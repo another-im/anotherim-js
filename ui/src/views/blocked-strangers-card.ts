@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
@@ -70,13 +70,26 @@ const rowStyles = css`
         margin-left: auto;
     }
 
+    .more {
+        display: block;
+        padding: 4px var(--list-gutter) 8px;
+        background: var(--surface);
+    }
 `;
+
+/**
+ * The senders drawn while the card is folded: it sits over the chat list,
+ * and a spam wave's fifty notices must not push the conversations off the
+ * screen (review 2026-11-08 J3). The rest are a "Show more" away.
+ */
+export const SHOWN_STRANGERS = 3;
 
 /**
  * A stranger's dropped messages, over the conversation list beside the room
  * invitations (state/blocked-strangers.ts): one quiet row per sender, "<name>
  * wrote to you" and why nothing arrived, with Add contact (the add-contact
- * sheet, prefilled) and Dismiss. Draws nothing at all while there is none.
+ * sheet, prefilled) and Dismiss. Draws nothing at all while there is none,
+ * and the first SHOWN_STRANGERS of them until "Show more" unfolds the rest.
  */
 @customElement('aim-blocked-strangers-card')
 export class AimBlockedStrangersCard extends LitElement {
@@ -85,6 +98,9 @@ export class AimBlockedStrangersCard extends LitElement {
     @property({ attribute: false }) store!: Store;
 
     @property({ type: String }) acc = '';
+
+    /** Whether every sender is drawn, not only the first SHOWN_STRANGERS. */
+    @state() private unfolded = false;
 
     #unsubscribe: (() => void) | undefined;
 
@@ -106,7 +122,17 @@ export class AimBlockedStrangersCard extends LitElement {
     override render() {
         const rows = blockedStrangers(this.store).rows(this.acc);
         if (!rows.length) return nothing;
-        return html`${rows.map((r) => this.#row(r))}`;
+        const folded = !this.unfolded && rows.length > SHOWN_STRANGERS;
+        const shown = folded ? rows.slice(0, SHOWN_STRANGERS) : rows;
+        return html`${shown.map((r) => this.#row(r))}${
+            rows.length > SHOWN_STRANGERS
+                ? html`<div class="more">
+                      <button class="btn btn--quiet toggle" @click=${() => (this.unfolded = !this.unfolded)}>
+                          ${folded ? t('Show more') : t('Show fewer')}
+                      </button>
+                  </div>`
+                : nothing
+        }`;
     }
 
     /** The sender as a chat of ours names them, else their bare address. */

@@ -1,5 +1,5 @@
 import type { VcardCard } from '../protocol/generated/api.js';
-import { sameChat, type ChatEntry } from '../protocol/model.js';
+import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { isListed } from './chat-actions.js';
 import { gateways } from './gateways.js';
@@ -33,9 +33,18 @@ export interface SubscriptionRequest {
  * A request is an ordinary row of the chat list (`withRequestRows`), answered
  * from the bar under the chat's header (`views/request-bar.ts`); one accepted
  * here stays a row for the session, the contact's chat, even with no history.
+ *
+ * Bounded (review 2026-11-08 J3): the askers are whoever sends a subscribe,
+ * one new JID per stanza in a spam wave. Each is kept by JID, so a stanza
+ * costs the same however many asked before, and at most MAX_REQUESTS per
+ * account: past that the oldest question is forgotten here, unanswered --
+ * the server keeps it, and repeats it at the next login.
  */
 export class SubscriptionRequests {
     #store: Store;
+    /** acc -> JID -> request, in the order they first asked. */
+    #asking = new Map<string, Map<string, SubscriptionRequest>>();
+    /** acc -> `rows` as last handed out: the same array until a change, which app-shell's memo relies on. */
     #rows = new Map<string, SubscriptionRequest[]>();
     #accepted = new Map<string, SubscriptionRequest[]>();
     #listeners = new Set<() => void>();
@@ -76,7 +85,12 @@ export class SubscriptionRequests {
     }
 
     rows(acc: string): SubscriptionRequest[] {
-        return this.#rows.get(acc) ?? [];
+        let rows = this.#rows.get(acc);
+        if (!rows) {
+            rows = [...(this.#asking.get(acc)?.values() ?? [])];
+            this.#rows.set(acc, rows);
+        }
+        return rows;
     }
 
     /** The requests accepted here this session, which keep their row once the contact's chat is empty. */
@@ -94,7 +108,7 @@ export class SubscriptionRequests {
         if (!jid) return;
         this.#store.backend.notify('roster', 'approve', { acc, jid });
         this.#store.backend.notify('roster', 'add', name ? { acc, jid, name } : { acc, jid });
-        const r = this.rows(acc).find((x) => x.jid === jid);
+        const r = this.#asking.get(acc)?.get(jid);
         if (r) this.#accepted.set(acc, [...this.accepted(acc).filter((x) => x.jid !== jid), r]);
         this.#remove(acc, jid);
     }
@@ -108,7 +122,7 @@ export class SubscriptionRequests {
 
     /** Whether `jid` is asking to see `acc`'s status, unanswered. */
     pending(acc: string, jid: string): boolean {
-        return this.rows(acc).some((r) => r.jid === jid);
+        return this.#asking.get(acc)?.has(jid) ?? false;
     }
 
     decline(acc: string, jid: string): void {
@@ -118,21 +132,24 @@ export class SubscriptionRequests {
     }
 
     #add(acc: string, jid: string, nick: string, status: string): void {
-        const rows = this.rows(acc);
-        const at = rows.findIndex((r) => r.jid === jid);
-        if (at >= 0) {
+        let asking = this.#asking.get(acc);
+        if (!asking) this.#asking.set(acc, (asking = new Map()));
+        const old = asking.get(jid);
+        if (old) {
             // Asked again: the newer words replace the older ones.
-            const old = rows[at]!;
-            this.#set(acc, rows.with(at, { ...old, nick, status, name: old.name || nick }));
+            asking.set(jid, { ...old, nick, status, name: old.name || nick });
+            this.#changed(acc);
             return;
         }
-        this.#set(acc, [...rows, { jid, nick, status, name: nick, at: Date.now() * 1000 }]);
+        asking.set(jid, { jid, nick, status, name: nick, at: Date.now() * 1000 });
+        // One over: the oldest question goes (the first in, never this one).
+        if (asking.size > MAX_REQUESTS) asking.delete(asking.keys().next().value as string);
+        this.#changed(acc);
         void this.#fetchName(acc, jid);
     }
 
     #remove(acc: string, jid: string): void {
-        const rows = this.rows(acc);
-        if (rows.some((r) => r.jid === jid)) this.#set(acc, rows.filter((r) => r.jid !== jid));
+        if (this.#asking.get(acc)?.delete(jid)) this.#changed(acc);
     }
 
     /** `fn`, else given + family, else the vCard nickname; nothing found leaves the nick. */
@@ -146,16 +163,21 @@ export class SubscriptionRequests {
         const pick = (k: 'fn' | 'given' | 'family' | 'nickname') => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
         const name = pick('fn') || `${pick('given')} ${pick('family')}`.trim() || pick('nickname');
         if (!name) return;
-        const rows = this.rows(acc);
-        const at = rows.findIndex((r) => r.jid === jid);
-        if (at >= 0) this.#set(acc, rows.with(at, { ...rows[at]!, name }));
+        const asking = this.#asking.get(acc);
+        const r = asking?.get(jid);
+        if (!asking || !r) return;
+        asking.set(jid, { ...r, name });
+        this.#changed(acc);
     }
 
-    #set(acc: string, rows: SubscriptionRequest[]): void {
-        this.#rows.set(acc, rows);
+    #changed(acc: string): void {
+        this.#rows.delete(acc);
         for (const fn of [...this.#listeners]) fn();
     }
 }
+
+/** The most open requests kept per account (review 2026-11-08 J3). */
+export const MAX_REQUESTS = 200;
 
 /**
  * `chats` with each of `acc`'s requests a row of the list: the asker's chat
@@ -163,6 +185,11 @@ export class SubscriptionRequests {
  * of their own, at the request's time in the list's order. The accepted ones
  * of `accepted` stay so, the contact's chat now. The same list when nobody
  * asks.
+ *
+ * One pass over each list, whatever their lengths (review 2026-11-08 J3):
+ * the chats are looked up by JID and the new rows merged in, newest first,
+ * each before the first chat of the account older than it as the list came
+ * (an empty chat a request lists takes the request's time only after).
  */
 export function withRequestRows(
     chats: ChatEntry[],
@@ -171,15 +198,28 @@ export function withRequestRows(
     accepted: readonly SubscriptionRequest[] = [],
 ): ChatEntry[] {
     if (!acc || (!asking.length && !accepted.length)) return chats;
+    // The first chat of `acc` (or of no account) per JID, as `sameChat` finds it.
+    const index = new Map<string, number>();
+    chats.forEach((c, i) => {
+        if ((!c.acc || c.acc === acc) && !index.has(c.jid)) index.set(c.jid, i);
+    });
     let out = chats;
+    const fresh: ChatEntry[] = [];
+    const made = new Set<string>();
     for (const r of [...asking, ...accepted]) {
-        const at = out.findIndex((c) => sameChat(c, acc, r.jid));
-        if (at >= 0) {
+        const at = index.get(r.jid);
+        if (at !== undefined) {
             const c = out[at]!;
-            if (!isListed(c)) out = out.with(at, { ...c, last_activity: c.last_activity || r.at, closed: false });
+            if (!isListed(c)) {
+                if (out === chats) out = chats.slice();
+                out[at] = { ...c, last_activity: c.last_activity || r.at, closed: false };
+            }
             continue;
         }
-        const row: ChatEntry = {
+        // Asked and accepted both: the one row, as the first made it.
+        if (made.has(r.jid)) continue;
+        made.add(r.jid);
+        fresh.push({
             acc,
             jid: r.jid,
             name: r.name,
@@ -192,12 +232,21 @@ export function withRequestRows(
             groups: [],
             source: 'free',
             pinned: 0,
-        };
-        // The backend's rows are newest first: in before the first older one.
-        const before = out.findIndex((c) => (c.acc || acc) === acc && c.last_activity < r.at);
-        out = before < 0 ? [...out, row] : [...out.slice(0, before), row, ...out.slice(before)];
+        });
     }
-    return out;
+    if (!fresh.length) return out;
+    // The backend's rows are newest first: each new row in before the first
+    // older chat of the account, the newer of two new rows first (a stable
+    // sort keeps the order they came in when their times are the same).
+    fresh.sort((a, b) => b.last_activity - a.last_activity);
+    const merged: ChatEntry[] = [];
+    let k = 0;
+    chats.forEach((c, i) => {
+        if ((c.acc || acc) === acc) while (k < fresh.length && c.last_activity < fresh[k]!.last_activity) merged.push(fresh[k++]!);
+        merged.push(out[i]!);
+    });
+    while (k < fresh.length) merged.push(fresh[k++]!);
+    return merged;
 }
 
 export function subscriptionRequests(store: Store): SubscriptionRequests {

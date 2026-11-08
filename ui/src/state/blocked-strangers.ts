@@ -22,9 +22,19 @@ export interface BlockedSender {
  * Kept per account and in memory only, from the app's start: nothing is
  * stored, and a block for any other reason is not shown. Adding the sender
  * to the roster some other way settles their notice too.
+ *
+ * Bounded (review 2026-11-08 J3): the senders are chosen by whoever writes,
+ * and a spam wave from throwaway accounts is one new JID per stanza. Each is
+ * kept by JID, so a stanza costs the same however many wrote before, and at
+ * most MAX_BLOCKED_SENDERS per account: past that, the sender who wrote
+ * least recently is dismissed as Dismiss would -- their messages were never
+ * kept, and a word from them again brings the notice back.
  */
 export class BlockedStrangers {
     #store: Store;
+    /** acc -> bare JID -> sender, in the order they first wrote. */
+    #senders = new Map<string, Map<string, BlockedSender>>();
+    /** acc -> `rows` as last handed out, made again only after a change. */
     #rows = new Map<string, BlockedSender[]>();
     #listeners = new Set<() => void>();
 
@@ -44,7 +54,12 @@ export class BlockedStrangers {
     }
 
     rows(acc: string): BlockedSender[] {
-        return this.#rows.get(acc) ?? [];
+        let rows = this.#rows.get(acc);
+        if (!rows) {
+            rows = [...(this.#senders.get(acc)?.values() ?? [])];
+            this.#rows.set(acc, rows);
+        }
+        return rows;
     }
 
     subscribe(fn: () => void): () => void {
@@ -59,22 +74,31 @@ export class BlockedStrangers {
 
     /** Drop the sender's notice until they write again. */
     dismiss(acc: string, jid: string): void {
-        const rows = this.rows(acc);
-        if (rows.some((r) => r.jid === jid)) this.#set(acc, rows.filter((r) => r.jid !== jid));
+        if (this.#senders.get(acc)?.delete(jid)) this.#changed(acc);
     }
 
     #add(acc: string, jid: string, at: number): void {
-        const rows = this.rows(acc);
-        const i = rows.findIndex((r) => r.jid === jid);
-        const row = i >= 0 ? { ...rows[i]!, last: at, count: rows[i]!.count + 1 } : { jid, first: at, last: at, count: 1 };
-        this.#set(acc, i >= 0 ? rows.with(i, row) : [...rows, row]);
+        let senders = this.#senders.get(acc);
+        if (!senders) this.#senders.set(acc, (senders = new Map()));
+        const old = senders.get(jid);
+        senders.set(jid, old ? { ...old, last: at, count: old.count + 1 } : { jid, first: at, last: at, count: 1 });
+        if (senders.size > MAX_BLOCKED_SENDERS) {
+            // One over: the sender quiet the longest goes, never the one just in.
+            let quiet: BlockedSender | undefined;
+            for (const r of senders.values()) if (r.jid !== jid && (!quiet || r.last < quiet.last)) quiet = r;
+            if (quiet) senders.delete(quiet.jid);
+        }
+        this.#changed(acc);
     }
 
-    #set(acc: string, rows: BlockedSender[]): void {
-        this.#rows.set(acc, rows);
+    #changed(acc: string): void {
+        this.#rows.delete(acc);
         for (const fn of [...this.#listeners]) fn();
     }
 }
+
+/** The most strangers' notices kept per account (review 2026-11-08 J3). */
+export const MAX_BLOCKED_SENDERS = 50;
 
 export function blockedStrangers(store: Store): BlockedStrangers {
     return store.feature('blocked-strangers', (s) => new BlockedStrangers(s));
