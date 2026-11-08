@@ -283,6 +283,27 @@ describe('the chat feed follows, holds and counts', () => {
         await p.done();
     });
 
+    it('keeps the reader on the nearest row by time when the row at the top leaves the window (review 2026-11-08 J2)', async () => {
+        const p = await page();
+        await p.up();
+        const keys = [...p.el.querySelectorAll<HTMLElement>('[data-ts]')].map((r) => r.dataset.key!);
+        expect(keys.length).toBeGreaterThan(5);
+        // happy-dom gives a row no height, so the top row the view measures
+        // is the first below 500: the fourth, at 600, 100 px into the viewport.
+        const top = keys.findIndex((_, i) => i * ROW > 500);
+        expect(top).toBe(3);
+        // The window read again without it and without the two rows at the
+        // start: the row after it is the nearest by time, now the second.
+        const gone = new Set([keys[0], keys[1], keys[top]]);
+        p.view.messages = p.view.messages.filter((m) => !gone.has(keyOf(m)));
+        await p.view.updateComplete;
+        await settle();
+        // At 200 now, and 100 px into the viewport as the row it replaces
+        // was; before, the viewport stayed at 500, two rows further on.
+        expect(p.el.scrollTop).toBe(100);
+        await p.done();
+    });
+
     it('lets go of the bottom when the scrollbar takes the reader up, with no wheel or pointer event', async () => {
         const p = await page();
         await p.toBottom();
