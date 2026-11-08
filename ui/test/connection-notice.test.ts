@@ -92,6 +92,51 @@ describe('Connectivity', () => {
         expect(conn.trouble).toMatchObject({ kind: 'reconnecting', acc: ACC, seconds: 3, count: 3 });
     });
 
+    it('ticks only while a countdown can change, and not while the window is hidden (review J5)', async () => {
+        const { transport, conn } = await setup();
+        let ticks = 0;
+        conn.subscribe(() => ticks++);
+        const hidden = (v: boolean) => {
+            Object.defineProperty(document, 'hidden', { configurable: true, get: () => v });
+            document.dispatchEvent(new Event('visibilitychange'));
+        };
+        try {
+            transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 30_000, attempt: 1 });
+            ticks = 0;
+            vi.advanceTimersByTime(3000);
+            expect(ticks).toBe(3);
+            // Hidden: silence however long it waits.
+            hidden(true);
+            ticks = 0;
+            vi.advanceTimersByTime(10_000);
+            expect(ticks).toBe(0);
+            // Shown again: the bubble reads the clock at once and counts on.
+            ticks = 0;
+            hidden(false);
+            expect(ticks).toBe(1);
+            expect(conn.trouble?.seconds).toBe(17);
+            vi.advanceTimersByTime(2000);
+            expect(ticks).toBe(3);
+            // Past the deadline nothing is left to count: the tick stops.
+            vi.advanceTimersByTime(20_000);
+            expect(conn.trouble?.seconds).toBe(0);
+            ticks = 0;
+            vi.advanceTimersByTime(10_000);
+            expect(ticks).toBe(0);
+            // A first connect ticks through its grace only, then the bubble stands still.
+            transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+            transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+            vi.advanceTimersByTime(CONNECTING_GRACE_MS);
+            expect(conn.trouble).toMatchObject({ kind: 'connecting' });
+            ticks = 0;
+            vi.advanceTimersByTime(10_000);
+            expect(ticks).toBe(0);
+        } finally {
+            hidden(false);
+            delete (document as { hidden?: boolean }).hidden;
+        }
+    });
+
     it('retry now asks the session to treat it as a network change', async () => {
         const { transport, conn } = await setup();
         transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 30000, attempt: 3 });

@@ -93,6 +93,9 @@ export class Connectivity extends Observable {
         this.#store = store;
         this.#accounts = accountsState(store);
         this.#accounts.subscribe(() => this.#recompute());
+        // Hidden stops the tick; shown again, the bubble reads the clock
+        // at once and counts on if anything is still counting.
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => this.#recompute());
         const { backend } = store;
         backend.on('conn', 'State', (a) => {
             const acc = String(a.acc ?? '');
@@ -232,12 +235,24 @@ export class Connectivity extends Observable {
         this.#recompute();
     }
 
-    /** Whether anything is counting: a wait, or a connect that may turn into a bubble. */
+    /**
+     * Whether a second's passing can change what the bubble says: a wait
+     * whose deadline is still ahead (the countdown), or a first connect
+     * still inside its grace (the moment it turns into a bubble). Nothing
+     * counts while the window is hidden -- a countdown nobody sees is a
+     * wake-up a second for nothing on an offline laptop (review 2026-11-08
+     * J5); `visibilitychange` recomputes when it shows again.
+     */
     #ticking(): boolean {
-        for (const [acc] of this.#since) {
+        if (typeof document !== 'undefined' && document.hidden) return false;
+        const now = Date.now();
+        for (const [acc, since] of this.#since) {
             if (!this.#accounts.enabled(acc)) continue;
             const state = this.#accounts.connState(acc);
-            if (state === 'waiting' || CONNECTING_STATES.has(state)) return true;
+            if (state === 'waiting' && (this.#retryAt.get(acc) ?? 0) > now) return true;
+            if (CONNECTING_STATES.has(state) && (this.#attempt.get(acc) ?? 0) === 0 && now - since < CONNECTING_GRACE_MS) {
+                return true;
+            }
         }
         return false;
     }
@@ -245,7 +260,7 @@ export class Connectivity extends Observable {
     #recompute(): void {
         const tick = this.#ticking();
         if (tick && this.#timer === undefined) {
-            this.#timer = setInterval(() => this.changed(), 1000);
+            this.#timer = setInterval(() => this.#recompute(), 1000);
         } else if (!tick && this.#timer !== undefined) {
             clearInterval(this.#timer);
             this.#timer = undefined;
