@@ -413,7 +413,7 @@ export type ChatEntry = {
     otr_trust?: OtrTrust;
     /** A `kind secret` row's contact, the bare JID its name, avatar and presence are the ones of; absent on other rows. Since 1.1.0-beta1. */
     peer?: Jid;
-    /** The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`). The order is synced across the account's devices, and a place may skip a number while a chat pinned on another device has no row on this one yet. */
+    /** The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin` / `move`). The order is synced across the account's devices, and a place may skip a number while a chat pinned on another device has no row on this one yet. */
     pinned?: number;
     /** Whether the row is a XEP-0045 private message with a room's occupant: its `jid` is `room@muc/nick`, the only chat JID with a resource, and `room`, `nick` and `room_name` say whose and where. */
     pm?: boolean;
@@ -2445,6 +2445,22 @@ export type Service = {
     identities?: Dict[];
 };
 
+/** Since 1.2.3. One message pinned for everyone in a chat (chats pin_shared / shared_pins), not the account's own pins (PinnedMessage): set by a message to the chat carrying urn:tacky:pin:0 (docs/protocol/pin-0.md), which everyone in it with a client that reads it sees. In a 1:1 chat either party pins while their subscription is mutual, in a room a moderator, admin or owner. Other fields may arrive, as strings. */
+export type SharedPin = {
+    /** When it was pinned (the marker's stamp). */
+    at: TimestampS;
+    /** Who pinned it: the contact's (or our) bare JID in a 1:1 chat, the occupant's nick (ours for our own) in a room. */
+    by: string;
+    /** The message's id as the chat references it: the room's stanza-id, else its origin-id, else the sender's id. */
+    id: string;
+    /** The stored message's own id (Message.id) on this device, '' while the message is not stored here. */
+    message_id: string;
+    /** Pinned by this account (on any of its devices). */
+    own: boolean;
+    /** The stored message's timestamp on this device, 0 while the message is not stored here. */
+    timestamp: TimestampUs;
+};
+
 /** One Signal device of a peer (signal devices). Reserved at 1.2.0; nothing returns it yet. Other fields may arrive, as strings. */
 export type SignalDevice = {
     /** Its Signal device id (1 the primary). */
@@ -3831,10 +3847,26 @@ export type ChatsPinMessageArgs = {
     timestamp?: TimestampUs;
 };
 
+export type ChatsPinSharedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The message's id (Message.id). */
+    id: string;
+    /** The chat's JID as its messages are filed: a contact's bare JID, or a room's room@service?join. */
+    jid: Jid;
+};
+
 export type ChatsPinnedMessagesArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+};
+
+export type ChatsSharedPinsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID as its messages are filed: a contact's bare JID, or a room's room@service?join. */
     jid: Jid;
 };
 
@@ -3861,6 +3893,15 @@ export type ChatsUnpinMessageArgs = {
     jid: Jid;
     /** The stored message's timestamp (its row key); it is pinned by its server stanza-id, else its origin-id, else our send id. Deprecated since 1.2.0, removed in 1.3: use `id`; given with it, the two must name the same message. */
     timestamp?: TimestampUs;
+};
+
+export type ChatsUnpinSharedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The message's id (Message.id). */
+    id: string;
+    /** The chat's JID as its messages are filed: a contact's bare JID, or a room's room@service?join. */
+    jid: Jid;
 };
 
 export type ChatsViewArgs = {
@@ -8450,6 +8491,16 @@ export type ChatsPinnedMessagesEvent = {
     pins?: PinnedMessage[];
 };
 
+/** The chat's shared pins changed: our pin_shared or unpin_shared, or a marker from someone allowed to set it, live or from history (the newest marker per message decides; one from someone not allowed is dropped). */
+export type ChatsSharedPinsEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat's JID. */
+    jid?: Jid;
+    /** Every shared pin of the chat, oldest first. */
+    pins?: SharedPin[];
+};
+
 /** A chat's mute policy changed. */
 export type ChatsUpdatedEvent = {
     /** The account the event is about. */
@@ -10378,6 +10429,7 @@ export interface TackyEvents {
     'chatlist.Remove': ChatlistRemoveEvent;
     'chats.Draft': ChatsDraftEvent;
     'chats.PinnedMessages': ChatsPinnedMessagesEvent;
+    'chats.SharedPins': ChatsSharedPinsEvent;
     'chats.Updated': ChatsUpdatedEvent;
     'conn.AuthError': ConnAuthErrorEvent;
     'conn.Bound': ConnBoundEvent;
@@ -11132,7 +11184,7 @@ export class ChatlistWire {
         return this.#backend.request<T>('chatlist', 'get', args);
     }
 
-    /** Move a pinned chat to another place in the pinned run, the chats between shifting by one: a place before the first is the first, one past the foot the foot. Places count as ChatEntry.pinned does, a chat pinned on another device that has no row here among them. Every row whose place changed is re-emitted, and the new order is synced as `pin`'s is; a secret chat's pin stays on this device wherever it moves. A move to the place the chat has changes nothing. Fails on a chat the list has no row for and on one that is not pinned ("not pinned: J"). Answers the pin list. */
+    /** Move a pinned chat to another place in the pinned run, the chats between shifting by one: a place before the first is the first, any place after the foot the foot. Places count as ChatEntry.pinned does, a chat pinned on another device that has no row here among them. Every pinned row this device has is re-emitted with its place, and the new order is synced as `pin`'s is; a secret chat's pin stays on this device wherever it moves and keeps its place through another device's list, and a move that changes only where a secret chat's pin sits is kept here, not synced. A move to the place the chat has changes nothing. Fails on a chat the list has no row for and on one that is not pinned ("not pinned: J"). Answers the pin list. */
     move<T = string>(args: ChatlistMoveArgs): Promise<T> {
         return this.#backend.request<T>('chatlist', 'move', args);
     }
@@ -11196,9 +11248,19 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'pin_message', args);
     }
 
+    /** Pin a message for everyone in the chat: a message to the chat carrying <pin xmlns='urn:tacky:pin:0' action='pin'/> (with a fallback body "pinned a message" for other clients), and answer the chat's shared pins, oldest first. `chats <SharedPins>` follows. Refused (error, nothing sent) where we may not pin for everyone: in a 1:1 chat without a mutual subscription (`both`), in a room without the role moderator or the affiliation admin or owner, in a room's private chat, an OTR, MTProto or encrypted Matrix chat; for a message the chat has no id for yet (our own room message before its echo); an error while the stream is down, and under OMEMO while the chat's keys are being fetched (try again). An error bounce of the marker puts the pin state back. In an OMEMO chat the marker goes as the chat's messages do: inside the OMEMO 2 envelope, beside a 0.3 ciphertext (the message id alone in the clear). */
+    pin_shared<T = SharedPin[]>(args: ChatsPinSharedArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'pin_shared', args);
+    }
+
     /** The chat's pinned messages, in the order they were pinned. */
     pinned_messages<T = PinnedMessage[]>(args: ChatsPinnedMessagesArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'pinned_messages', args);
+    }
+
+    /** The chat's messages pinned for everyone, oldest pin first. */
+    shared_pins<T = SharedPin[]>(args: ChatsSharedPinsArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'shared_pins', args);
     }
 
     /** The chat is on screen. Membership, not a count: show a chat once however many windows show it. While shown and the app active (conn set_active) the chat is looked at: chats view reads it and notify never alerts for it. Memory-only, and only the host knows when the user cannot see the screen: hide every shown chat when the app goes to the background or the screen locks, else what arrives meanwhile is read by the next view and never alerts. */
@@ -11214,6 +11276,11 @@ export class ChatsWire {
     /** Unpin a message of the chat and answer the pins left. */
     unpin_message<T = PinnedMessage[]>(args: ChatsUnpinMessageArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'unpin_message', args);
+    }
+
+    /** Unpin a message pinned for everyone (whoever pinned it), as pin_shared pins it (action='unpin'), and answer the shared pins left. The message itself is untouched. Refused as pin_shared is. */
+    unpin_shared<T = SharedPin[]>(args: ChatsUnpinSharedArgs): Promise<T> {
+        return this.#backend.request<T>('chats', 'unpin_shared', args);
     }
 
     /** The newest message on screen in a shown chat. While the chat is looked at it reads up to there: message mark_own_read, and mark_displayed (a 1:1's XEP-0333 marker, a room's XEP-0490 read point), forward only, so a stamp at or behind the watermark changes nothing and the marker goes out once. Call it on every scroll and arrival. A view while the app is inactive is held and read when conn set_active says active again; a view of a chat not shown is dropped. Messages below the fold stay unread, so chatlist's unread counts them until the user scrolls to them. To read a chat that is not shown, call message mark_own_read and mark_displayed directly. */
@@ -14550,8 +14617,16 @@ export class ChatsTell {
         this.#backend.notify('chats', 'pin_message', args);
     }
 
+    pin_shared(args: ChatsPinSharedArgs): void {
+        this.#backend.notify('chats', 'pin_shared', args);
+    }
+
     pinned_messages(args: ChatsPinnedMessagesArgs): void {
         this.#backend.notify('chats', 'pinned_messages', args);
+    }
+
+    shared_pins(args: ChatsSharedPinsArgs): void {
+        this.#backend.notify('chats', 'shared_pins', args);
     }
 
     show(args: ChatsShowArgs): void {
@@ -14564,6 +14639,10 @@ export class ChatsTell {
 
     unpin_message(args: ChatsUnpinMessageArgs): void {
         this.#backend.notify('chats', 'unpin_message', args);
+    }
+
+    unpin_shared(args: ChatsUnpinSharedArgs): void {
+        this.#backend.notify('chats', 'unpin_shared', args);
     }
 
     view(args: ChatsViewArgs): void {
@@ -17271,10 +17350,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chats.looking': 'request',
     'chats.mute': 'request',
     'chats.pin_message': 'request',
+    'chats.pin_shared': 'request',
     'chats.pinned_messages': 'request',
+    'chats.shared_pins': 'request',
     'chats.show': 'request',
     'chats.unmute': 'request',
     'chats.unpin_message': 'request',
+    'chats.unpin_shared': 'request',
     'chats.view': 'request',
     'clients.list': 'request',
     'clients.revoke': 'request',
