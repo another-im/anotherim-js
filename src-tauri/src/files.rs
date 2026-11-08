@@ -380,9 +380,14 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             // in place of the host's paths (dropped.rs, app.rs's `portal_drops`).
             let dropped = window.state::<Dropped>();
             let now = std::time::Instant::now();
+            let own = dropped.own_drag_ends(label);
             let paths = &dropped.through_portal(label, paths, now);
-            let noted = dropped.note(label, paths, now);
-            if noted.len() < paths.len() {
+            // A drag the page started itself is no file drop (dropped.rs,
+            // app.rs's `own_drags`): whatever file:// it names stays unread.
+            let noted = if own { Vec::new() } else { dropped.note(label, paths, now) };
+            if own && !paths.is_empty() {
+                eprintln!("anotherim: a drag that started in {label} itself dropped on it: none of its {} paths is read", paths.len());
+            } else if noted.len() < paths.len() {
                 eprintln!("anotherim: {} of the {} paths dropped on {label} are not files the page may read", paths.len() - noted.len(), paths.len());
             }
             DropStage { stage: "drop", paths: Some(noted) }

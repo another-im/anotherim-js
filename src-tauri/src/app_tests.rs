@@ -2503,6 +2503,127 @@ fn portal_drop(cx: &Ctx) {
     assert!(invoke(&main, "file_dropped", json!({ "path": host })).is_err(), "the host's path is not the page's to read");
 }
 
+/// The drop side of a drag GTK began from a widget of this process, as X11
+/// and Wayland make it: its source window the drag's own (GTK's IPC
+/// widget's), which gtk_drag_get_source_widget looks up. Broadway's drag
+/// contexts carry none, so it is set here in GdkDragContext's private
+/// struct: the field found as the one gdk_drag_context_get_source_window
+/// reads (a word-aligned pointer after the GObject), the window as the
+/// toplevel GDK window that tells GTK the drag is this process's.
+fn own_source(ctx: &gtk::gdk::DragContext) {
+    use gtk::glib::translate::ToGlibPtr;
+    use gtk::prelude::*;
+    let ctx_ptr: *mut gtk::gdk::ffi::GdkDragContext = ctx.to_glib_none().0;
+    let base = ctx_ptr.cast::<u8>();
+    let after = std::mem::size_of::<gtk::glib::gobject_ffi::GObject>();
+    let word = std::mem::size_of::<usize>();
+    for window in gtk::gdk::Screen::default().unwrap().toplevel_windows() {
+        let ptr: *mut gtk::gdk::ffi::GdkWindow = window.to_glib_none().0;
+        // SAFETY: the context is alive and at least this large (its struct
+        // has a protocol, a flag and three windows after the GObject); each
+        // word tried is put back unless the getter reads it. The window
+        // kept takes a reference, as GDK's own setter does.
+        let field = (0..6).map(|k| unsafe { base.add(after + k * word).cast::<*mut gtk::gdk::ffi::GdkWindow>() }).find(|&slot| unsafe {
+            let old = *slot;
+            *slot = ptr;
+            let read = gtk::gdk::ffi::gdk_drag_context_get_source_window(ctx_ptr);
+            *slot = old;
+            read == ptr && old.is_null()
+        });
+        let field = field.expect("the context's source window field");
+        unsafe { *field = gtk::glib::gobject_ffi::g_object_ref(ptr.cast()).cast() };
+        if ctx.drag_get_source_widget().is_some() {
+            return;
+        }
+        unsafe {
+            gtk::glib::gobject_ffi::g_object_unref((*field).cast());
+            *field = std::ptr::null_mut();
+        }
+    }
+}
+
+/// A drag the page started itself, naming a file:// it chose, is no file
+/// drop (review 2026-11-08 N1): the drop the page is told of names nothing
+/// and `file_dropped` reads nothing; a drag from outside still drops its
+/// file, and never one under the user's `.ssh`.
+fn own_drag(cx: &Ctx) {
+    use gtk::prelude::*;
+    let app = &cx.app;
+    let main = cx.main();
+    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
+    let secret = home.join("own-drag-secret.txt");
+    std::fs::write(&secret, b"the page may not read this").unwrap();
+    let ssh = home.join(".ssh");
+    std::fs::create_dir_all(&ssh).unwrap();
+    let key = ssh.join("id_ed25519");
+    std::fs::write(&key, b"a key").unwrap();
+    let outside = home.join("from-outside.txt");
+    std::fs::write(&outside, b"dropped from a file manager").unwrap();
+    let drops = hear(app, crate::files::DROP_EVENT);
+    // A drag over the view and its drop, as portal_drop's: from the view
+    // itself (`own`, gtk_drag_begin on it, so GTK knows its source widget)
+    // or from another program (a bare GdkDragContext, no source widget).
+    let drag = |own: bool, path: std::path::PathBuf| {
+        let (tx, rx) = channel();
+        main.with_webview(move |wv| {
+            let view = wv.inner();
+            let mut ours = Vec::new();
+            for signal in ["drag-motion", "drag-data-received", "drag-leave", "drag-drop"] {
+                ours.push(view.connect_local(signal, false, move |args| {
+                    let w = args[0].get::<gtk::Widget>().unwrap();
+                    w.stop_signal_emission_by_name(signal);
+                    if signal == "drag-motion" || signal == "drag-drop" { Some(false.to_value()) } else { None }
+                }));
+            }
+            let atom = gtk::gdk::Atom::intern("text/uri-list");
+            let ctx = if own {
+                let targets = gtk::TargetList::new(&[gtk::TargetEntry::new("text/uri-list", gtk::TargetFlags::empty(), 0)]);
+                view.drag_begin_with_coordinates(&targets, gtk::gdk::DragAction::COPY, 1, None, 10, 10)
+            } else {
+                gtk::gdk::DragContext::drag_begin(&view.window().unwrap(), &[atom])
+            };
+            let Some(ctx) = ctx else {
+                let _ = tx.send(None);
+                return;
+            };
+            if own {
+                own_source(&ctx);
+            }
+            let sourced = ctx.drag_get_source_widget().is_some();
+            view.emit_by_name::<bool>("drag-motion", &[&ctx, &10i32, &10i32, &0u32]);
+            view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(&[&path]), &2u32, &0u32]);
+            view.emit_by_name::<bool>("drag-motion", &[&ctx, &12i32, &12i32, &0u32]);
+            view.emit_by_name::<()>("drag-leave", &[&ctx, &0u32]);
+            let taken = view.emit_by_name::<bool>("drag-drop", &[&ctx, &10i32, &10i32, &0u32]);
+            for id in ours {
+                view.disconnect(id);
+            }
+            if own {
+                ctx.drag_cancel();
+            }
+            let _ = tx.send(Some((sourced, taken)));
+        })
+        .unwrap();
+        rx.recv_timeout(WAIT).unwrap()
+    };
+    let Some((sourced, taken)) = drag(true, secret.clone()) else {
+        panic!("GTK began no drag from the view");
+    };
+    assert!(sourced, "GTK knows the view as the drag's source");
+    assert!(taken, "wry took the drop");
+    assert_eq!(next(&drops), json!({ "stage": "enter" }));
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [] }), "the page's own drag names no file");
+    assert!(invoke(&main, "file_dropped", json!({ "path": secret })).is_err(), "nor may the page read the one it named");
+    // From outside: the key is refused, a file on the desktop is dropped.
+    assert_eq!(drag(false, key.clone()), Some((false, true)));
+    assert_eq!(next(&drops), json!({ "stage": "enter" }));
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [] }), "nothing under ~/.ssh is read");
+    assert_eq!(drag(false, outside.clone()), Some((false, true)));
+    assert_eq!(next(&drops), json!({ "stage": "enter" }));
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [outside] }), "a drag from outside after the page's own is a drop");
+    assert_eq!(invoke(&main, "file_dropped", json!({ "path": outside })).unwrap().raw(), b"dropped from a file manager");
+}
+
 /// The sleep, the wake and the screen's lock as macOS and Windows say them
 /// (device_lock.rs SleepLock; the user, 2026-10-27: "it should ask only
 /// after first launch and after suspend resume", "windows hello follows
@@ -2774,6 +2895,7 @@ fn the_app_on_a_real_display() {
                 ("small_commands", small_commands),
                 ("files", files),
                 ("portal_drop", portal_drop),
+                ("own_drag", own_drag),
                 ("sso_and_links", sso_and_links),
                 ("keys", keys),
                 ("background", background),

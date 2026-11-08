@@ -370,6 +370,9 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
         no_pinch_zoom(window);
         no_native_menu(window);
         no_empty_paste(window);
+        if crate::files::NATIVE_DROPS {
+            own_drags(window);
+        }
         if crate::files::NATIVE_DROPS && in_flatpak() {
             portal_drops(window);
         }
@@ -621,6 +624,35 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
 /// (app_tests.rs, `portal_drop`; broadway's drags list no targets).
 #[cfg(all(test, unix, not(target_os = "macos"), not(target_os = "android")))]
 pub(crate) static PORTAL_ASKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// A drag that starts in the page itself is no file drop (review
+/// 2026-11-08 N1). GTK hands the view's drag destination every drag over
+/// it, its own included, and WebKitGTK offers as `text/uri-list` whatever
+/// the page set in its `dataTransfer`, which wry reads as dropped paths; so
+/// a page with script in it could name any file and read it back with
+/// `file_dropped`. At each motion the drag's source is looked at: a widget
+/// of this process (gtk_drag_get_source_widget) is the page's own drag, and
+/// `files.rs`'s drop notes nothing for it (`Dropped::own_drag`); a drag
+/// from another program has no source widget here. Every drop comes after
+/// motions of its own drag (wry drops only the paths WebKit asked for
+/// during them), and each motion says again whose drag it is.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn own_drags(window: &tauri::WebviewWindow) {
+    use tauri::Manager;
+    let label = window.label().to_owned();
+    let app = window.app_handle().clone();
+    let done = window.with_webview(move |wv| {
+        use gtk::prelude::*;
+        let view = wv.inner();
+        view.connect_drag_motion(move |_, drag, _, _, _| {
+            app.state::<crate::dropped::Dropped>().own_drag(&label, drag.drag_get_source_widget().is_some());
+            false
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: a drag started in the page could not be told from a file drop, the webview was not reached: {err}");
+    }
+}
 
 /// Files dragged into the Flatpak from outside it come through the document
 /// portal (the user, 2026-10-21, Fedora 44, GNOME on Wayland, files from
@@ -1609,6 +1641,14 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             // the handle is set would otherwise be dropped.
             let _ = APP.set(app.handle().clone());
             crate::start_trace::step("setup");
+            // No file dropped on a window is read from the user's keys or
+            // the app's own store (dropped.rs, review 2026-11-08 N1).
+            if crate::files::NATIVE_DROPS {
+                let paths = app.path();
+                let own = [paths.app_config_dir(), paths.app_data_dir(), paths.app_local_data_dir()].into_iter().filter_map(Result::ok).chain(crate::profile::backend_dirs());
+                let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+                app.state::<crate::dropped::Dropped>().refuse_under(crate::dropped::sensitive_dirs(home.as_deref(), own));
+            }
             // Started for a link (`anotherim xmpp:...`): the page takes it once up.
             if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
                 crate::deep_link::put(uri);
