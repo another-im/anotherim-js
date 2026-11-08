@@ -14,6 +14,10 @@ new words: the end-to-end tests find controls by their English labels.
   closed) and, when the owner named a new room, "Go to the new room", in
   place of Join, which would make the room again. With libtacky 1.2.2
   a room found gone at sign-in says so too, and is not made again.
+- Your own server's services count as contacts for auto-download: the
+  sticker catalogue (pubsub.<your server>) and the packs it serves show
+  their stickers by themselves again. Another server's services, and
+  people on your server who are not your contacts, still wait for a tap.
 - Stickers and pictures download by themselves only from contacts:
   Settings, Chats' "Auto-download stickers" (Everyone, Contacts, Never)
   is now one switch, "Auto-download stickers from contacts", on by

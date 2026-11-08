@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
+import { ownService } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -129,5 +130,42 @@ describe('the contacts policy in a room', () => {
         await flush();
         expect(opened).toEqual(['https://files.example.org/me.png']);
         expect(store.state.transfers['https://files.example.org/me.png']?.state).toBe('active');
+    });
+});
+
+describe("our own server's services count as contacts (the user, 2026-11-08)", () => {
+    it('ownService: no localpart, no resource, the account domain or a subdomain', () => {
+        expect(ownService('pubsub.another.im', 'another.im')).toBe(true);
+        expect(ownService('another.im', 'another.im')).toBe(true);
+        expect(ownService('PubSub.Another.IM.', 'another.im')).toBe(true);
+        expect(ownService('pubsub.example.org', 'another.im')).toBe(false);
+        expect(ownService('evilanother.im', 'another.im')).toBe(false);
+        expect(ownService('stranger@another.im', 'another.im')).toBe(false);
+        expect(ownService('pubsub.another.im/res', 'another.im')).toBe(false);
+        expect(ownService('pubsub.another.im', '')).toBe(false);
+    });
+
+    it("a sticker the catalogue's service of our server serves comes by itself; another server's service's and a stranger of ours' wait", async () => {
+        const { store } = await seeded();
+        const from = {
+            'https://files.another.im/cat.webp': 'pubsub.another.im',
+            'https://files.example.org/svc.webp': 'pubsub.example.org',
+            'https://files.another.im/str.webp': 'stranger@another.im',
+            'https://files.another.im/res.webp': 'pubsub.another.im/bot',
+        };
+        for (const [url, jid] of Object.entries(from)) store.autoloadSticker(url, jid, 'image/webp', 1000);
+        await flush();
+        for (const url of Object.keys(from).slice(1)) expect(store.state.transfers[url]?.state, url).toBe('idle');
+        expect(store.state.transfers['https://files.another.im/cat.webp']?.state).not.toBe('idle');
+    });
+
+    it("a picture from our server's service comes by itself under contacts", async () => {
+        const { store, transport } = await seeded();
+        const m = { ...fromRoom('x', 'https://files.another.im/p.png'), jid: 'pubsub.another.im', from_jid: 'pubsub.another.im', nick: '' } as Message;
+        store.fetchPreview(m, m.content!.attachments![0]!);
+        await flush();
+        transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
+        await flush();
+        expect(opened).toEqual(['https://files.another.im/p.png']);
     });
 });
