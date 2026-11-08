@@ -731,6 +731,25 @@ SCREENS = [
         "window.__rowDrag('pavel@another.im', 340, 40, true)",
         ('let go past the threshold, the row slides out of sight', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"] button.row'); return !b || b.getBoundingClientRect().right <= 1; }})()"),
     ]),
+    # Pinned chats put in another order by Ctrl+drag on a desktop (the user,
+    # 2026-11-08: "re-arrange pinned chats - at least on desktop - using
+    # ctrl+drag/drop"): a line between the pinned rows says where the row
+    # lands, the drop moves it (chatlist move) and the rows come back in
+    # their new order; Esc calls it off, and without Ctrl nothing moves.
+    ('pinned chats reorder', 1100, 720, [
+        "for (const jid of ['pavel@another.im', 'mira@example.org', 'nadia@example.org']) anotherim.store.backend.request('chatlist', 'pin', { acc: 'ann@another.im', jid })",
+        ('three pinned rows, in pin order', f"[...{LIST}.querySelectorAll('ul.chats > li[data-place]')].map((li) => li.dataset.jid).join(' ') === 'pavel@another.im mira@example.org nadia@example.org'"),
+        "window.__pinDrag = (jid, to, end, ctrl = true) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(`li[data-jid=\"${jid}\"] button.row`); const r = b.getBoundingClientRect(); const t = L.querySelector(`li[data-jid=\"${to}\"]`).getBoundingClientRect(); const x = r.left + 40, y0 = r.top + r.height / 2, y1 = t.top + 4; const p = (type, y) => b.dispatchEvent(new PointerEvent(type, { pointerType: 'mouse', pointerId: 3, isPrimary: true, button: 0, buttons: 1, ctrlKey: ctrl, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', y0); for (let i = 1; i <= 6; i++) p('pointermove', y0 + (y1 - y0) * i / 6); if (end) { p('pointerup', y1); b.click(); } }",
+        "window.__pinDrag('nadia@example.org', 'pavel@another.im', false)",
+        ('dragging, the row dims and an accent line stands above the first pinned row', f"(() => {{ const li = {LIST}.querySelector('li.pin-drop-before'); if (!li || li.dataset.jid !== 'pavel@another.im') return false; const c = getComputedStyle(li, '::before'); return c.height === '2px' && c.backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle({LIST}.querySelector('li.pin-dragging')).opacity < 1; }})()"),
+        "window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+        ('Esc calls it off: no line, the order as it was', f"!{LIST}.querySelector('.pin-drop-before, .pin-drop-after, .pin-dragging') && [...{LIST}.querySelectorAll('ul.chats > li[data-place]')].map((li) => li.dataset.jid).join(' ') === 'pavel@another.im mira@example.org nadia@example.org'"),
+        f"{LIST}.querySelector('li[data-jid=\"nadia@example.org\"] button.row').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'mouse', pointerId: 3, isPrimary: true, bubbles: true, composed: true }}))",
+        "window.__pinDrag('nadia@example.org', 'pavel@another.im', true, false)",
+        ('without Ctrl nothing moves', f"!{LIST}.querySelector('.pin-drop-before, .pin-dragging') && [...{LIST}.querySelectorAll('ul.chats > li[data-place]')].map((li) => li.dataset.jid).join(' ') === 'pavel@another.im mira@example.org nadia@example.org'"),
+        "window.__pinDrag('nadia@example.org', 'pavel@another.im', true)",
+        ('the drop moves it to the top, the rows renumbered, no line left', f"!{LIST}.querySelector('.pin-drop-before, .pin-drop-after, .pin-dragging') && [...{LIST}.querySelectorAll('ul.chats > li[data-place]')].map((li) => li.dataset.jid + ':' + li.dataset.place).join(' ') === 'nadia@example.org:1 pavel@another.im:2 mira@example.org:3'"),
+    ]),
     # Our own voice note's play button: the glyph in the bubble's colour on
     # the white disc, not white on white (the user's screenshot, 2026-10-05).
     ('own voice note', 1100, 720, [

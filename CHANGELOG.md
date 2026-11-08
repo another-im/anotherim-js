@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chat list: on a desktop, pinned chats can be put in another order by
+  holding Ctrl (Cmd on a Mac) and dragging a pinned chat up or down
+  among the pinned ones; a line shows where it will land, Esc calls it
+  off. The new order is synced to your other devices as pins are.
+  Needs libtacky's `chatlist move`.
+
 ## 0.8.0-rc8 — 2026-11-08
 
 Built on libtacky 1.2.2.
