@@ -610,7 +610,7 @@ object DeviceLock {
     ShellNotifications.sealAll(context, forLock)
     val page = MainActivity.page
     val (latch, seq) = armFlush(flush && page != null)
-    page?.page("window.__anotherDeviceLocked && window.__anotherDeviceLocked(" + (if (kind.isEmpty()) "''" else "'$kind'") + ", $seq)")
+    page?.page("window.__anotherDeviceLocked && window.__anotherDeviceLocked(" + JSONObject.quote(kind) + ", $seq)")
     if (latch != null) {
       try {
         if (!latch.await(flushWaitMs, TimeUnit.MILLISECONDS)) Log.i(TAG, "the page did not say its drafts were out; the messages close anyway")
