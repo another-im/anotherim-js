@@ -1161,9 +1161,16 @@ describe('attaching a file to a chat', () => {
             // row can be seen rather than inferred.
             let finish = () => {};
             answer = (x) => {
+                x.progress(1, 4, true);
                 x.progress(2, 4, true);
                 finish = () => x.finish(201);
             };
+            // A burst of progress is told as its newest (review 2026-11-08, J1).
+            const told: number[] = [];
+            store.subscribe((s) => {
+                const l = s.uploads[0]?.loaded ?? 0;
+                if (l && l !== told.at(-1)) told.push(l);
+            });
 
             store.sendFile([file('duck.png', 'image/png', 'quack')]);
             // The row exists from the moment the file is chosen; waiting for
@@ -1176,6 +1183,7 @@ describe('attaching a file to a chat', () => {
             // An image draws itself while it goes up, from the page's own copy.
             expect(pending!.preview).toBe('blob:up-0');
             expect(pending!.loaded).toBe(2);
+            expect(told).toEqual([2]);
 
             finish();
             await settle(() => store.state.uploads.length === 0);

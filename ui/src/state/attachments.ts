@@ -14,7 +14,7 @@ import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, AUTOFETCH_METERED, AUTOFET
 import { type Thumb, thumbnail, tooManyPixels, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
 import { errorText } from './observable.js';
-import { batchSchedule, Coalesced, frameTimer, steadyTimer } from './batch.js';
+import { batchSchedule, Coalesced, frameTimer, type Schedule, steadyTimer } from './batch.js';
 
 /**
  * An encrypted share that did not decrypt, from Open, Save or Share: its
@@ -1456,14 +1456,21 @@ export class Attachments {
                 if (t?.state === 'active') this.#onChange(url, t);
             }
         },
-        // A test's schedule as it is; in the app a lane of its own, all
-        // files' ticks in one run.
-        batchSchedule() === frameTimer ? steadyTimer(TICK_MS) : batchSchedule(),
+        tickSchedule(),
     );
 }
 
 /** How often a running transfer's progress is told at most: ten times a second. */
 const TICK_MS = 100;
+
+/**
+ * What progress ticks are told on (`#set` here, the store's uploads): in
+ * the app a lane of its own, every file's newest numbers in one run at most
+ * every `TICK_MS`; under test the schedule in force, as it is.
+ */
+export function tickSchedule(): Schedule {
+    return batchSchedule() === frameTimer ? steadyTimer(TICK_MS) : batchSchedule();
+}
 
 const NO_TRANSFERS: Record<string, Transfer> = Object.freeze({}) as Record<string, Transfer>;
 
