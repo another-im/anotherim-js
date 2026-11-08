@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc9" date="2026-11-08" type="development">
+      <description>
+        <p>
+          The ninth release candidate of another.im 0.8, built on libtacky
+          1.2.3. Pinned chats can be put in another order by Ctrl+drag on a
+          desktop; fixes from the pre-0.8.0 review (drops, Open, the call
+          video, the Android lock); file progress, catch-up, lists and the
+          idle clock cost less.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc8" date="2026-11-08" type="development">
       <description>
         <p>

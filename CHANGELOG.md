@@ -8,11 +8,29 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.0-rc9 — 2026-11-08
+
+Built on libtacky 1.2.3.
+
 - Chat list: on a desktop, pinned chats can be put in another order by
   holding Ctrl (Cmd on a Mac) and dragging a pinned chat up or down
   among the pinned ones; a line shows where it will land, Esc calls it
   off. The new order is synced to your other devices as pins are.
-  Needs libtacky's `chatlist move`.
+- Safety (the pre-0.8.0 review): on Linux a drag that starts in the
+  app's own window is no file drop, and no drop reads your keys or the
+  app's own files; Open no longer hands a received Tcl, Lua, AutoHotkey
+  or AutoIt script or a Windows provisioning package to the system; a
+  call's video is read only from the app's own frame streams; Android
+  passes the lock's kind to the page quoted.
+- Speed: a download or upload in progress redraws only its own row, at
+  most ten times a second; a reader paged back keeps their rows and
+  place through a reconnect or catch-up; strangers' notices and the
+  avatar cache are bounded; the connection bubble's clock sleeps while
+  nothing it says can change; link cards and reply swipes no longer
+  redraw the whole message.
+- From libtacky 1.2.3: `chatlist move` for the new pin order; a secret
+  chat's pin keeps its place across devices; shared pins ("pin for
+  everyone") in the library, not yet in the app.
 
 ## 0.8.0-rc8 — 2026-11-08
 
