@@ -267,6 +267,10 @@ export class Store {
     #connected = new Set<(acc: string) => void>();
     /** Ears for a message sent from this device (`onSent`). */
     #sent = new Set<(acc: string, jid: string) => void>();
+    /** Ears for the open chat opened again (`onReopened`). */
+    #reopened = new Set<(acc: string, jid: string) => void>();
+    /** The chat whose opening page is out, and the promise its `openChat` gave (`openChat`). */
+    #opening: { acc: string; jid: string; done: Promise<void> } | null = null;
     #features = new Map<string, unknown>();
     #uploadAborts = new Map<string, AbortController>();
     /** The file behind each upload row, so a failed one can go again. */
@@ -416,6 +420,17 @@ export class Store {
 
     #sentHere(acc: string, jid: string): void {
         for (const fn of [...this.#sent]) fn(acc, jid);
+    }
+
+    /**
+     * Hear of the chat already open being opened again -- its own row in the
+     * list, a notification for it, a link to it. Nothing is read again for
+     * it (`openChat`); the chat view takes its feed to the newest row, as
+     * its arrow does.
+     */
+    onReopened(fn: (acc: string, jid: string) => void): () => void {
+        this.#reopened.add(fn);
+        return () => this.#reopened.delete(fn);
     }
 
     /**
@@ -587,9 +602,14 @@ export class Store {
      * chat of another account brings that account to the front first
      * (`#toFront`), so everything the open chat does goes by its account.
      *
-     * Opening the chat already open re-reads it from its newest page, which
-     * is also the way back to the tail after a jump. A chat the user closed
-     * (`chatlist close`) is reopened: back in the list.
+     * Opening the chat already open, its window shown or on its way, reads
+     * nothing again and changes no state, so nothing is redrawn (the user,
+     * 2026-11-08: "anotherim-js redraws active chat even if we click to
+     * already selected chat"): the `onReopened` ears hear of it, and the chat
+     * view goes to the newest row -- off the tail, by the newest page, as its
+     * arrow does. A window whose opening page failed, or in another thread
+     * scope, is read again. A chat the user closed (`chatlist close`) is
+     * reopened: back in the list.
      */
     async openChat(jid: string, acc?: string): Promise<void> {
         // Rows still gathering (a catch-up's land every STEADY_MS) go in
@@ -606,13 +626,40 @@ export class Store {
             this.#patch({ transfers: failedOnly(this.#state.transfers) });
         }
         acc = this.#state.activeAccount;
-        this.#patch({ openChat: jid });
         const entry = this.#state.chats.find((c) => sameChat(c, acc, jid));
         // Opened again -- from the contacts, the picker, a search hit or a
         // link -- a closed chat is a conversation again.
         if (acc && entry?.closed) this.#backend.notify('chatlist', 'reopen', { acc, jid });
+        const scope = this.timelineScope();
+        if (this.#holds(acc, jid, scope)) {
+            const opening = this.#opening;
+            for (const fn of [...this.#reopened]) fn(acc, jid);
+            if (opening && opening.acc === acc && opening.jid === jid) await opening.done;
+            return;
+        }
+        this.#patch({ openChat: jid });
         const groupchat = entry?.groupchat ?? false;
-        await this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', this.timelineScope());
+        const done = this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', scope);
+        const opening = (this.#opening = { acc, jid, done });
+        try {
+            await done;
+        } finally {
+            if (this.#opening === opening) this.#opening = null;
+        }
+    }
+
+    /**
+     * Whether the chat open is `jid` on `acc` and its window already holds
+     * it in `scope`: its opening page in, or on its way from the `openChat`
+     * that asked for it (a double click), and not failed.
+     */
+    #holds(acc: string, jid: string, scope: string | null): boolean {
+        if (!acc || !jid || jid !== this.#state.openChat) return false;
+        const h = this.history.state;
+        if (h.acc !== acc || h.chat !== jid || h.thread !== scope || h.loadError) return false;
+        if (!this.history.inflight('init')) return true;
+        const o = this.#opening;
+        return !!o && o.acc === acc && o.jid === jid;
     }
 
     /**

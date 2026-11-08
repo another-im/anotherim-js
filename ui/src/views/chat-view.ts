@@ -1500,6 +1500,9 @@ export class AimChatView extends LitElement {
                 this.requestUpdate();
             }),
             store.onSent((acc, jid) => this.#sentFromHere(acc, jid)),
+            store.onReopened((acc, jid) => {
+                if (acc === this.acc && jid === this.chat?.jid) this.#toLatest();
+            }),
             store.ui.subscribe(() => this.#onUi()),
             drafts(store).subscribe(() => this.#onDrafts()),
             // The composer's link preview came, or went (state/link-previews.ts).
