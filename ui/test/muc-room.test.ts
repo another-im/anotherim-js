@@ -510,6 +510,15 @@ describe('<aim-muc-details>', () => {
         el.remove();
     });
 
+    it("mentions by the bare real JID (Mention.jid is a bare JID, XEP-0513), as the @ picker does, never the full one presence gives", async () => {
+        const occupants = [...PEOPLE.filter((o) => o.nick !== 'Bob'), occ('Bob', { jid: 'bob@x/gajim.QS09', status: 'hi' })];
+        const { store, el, root } = await mounted(true, occupants);
+        root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
+        store.ui.state.menu!.items.find((i) => i.label === 'Mention')!.run();
+        expect(mentionAsks(store).take(ACC, ROOM)).toMatchObject({ nick: 'Bob', jid: 'bob@x' });
+        el.remove();
+    });
+
     it('offers a private message to anyone but oneself, and opens it as room/nick', async () => {
         const { store, el, root } = await mounted(true);
         store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
