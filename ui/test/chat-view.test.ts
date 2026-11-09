@@ -511,6 +511,80 @@ describe('<aim-message-row> for the chat page', () => {
         expect(root.querySelector('.reactions-pop')).toBeNull();
     });
 
+    it('takes the keyboard into the folded list, walks it with the arrows, and Escape gives it back to the pill (audit R-2)', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({
+            timestamp: 5,
+            reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: false }, '\u{2764}': { reactors: ['e@f'], mine: false }, '\u{1f62e}': { reactors: ['g@h'], mine: true } },
+        });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const pill = root.querySelector<HTMLButtonElement>('.reaction--folded')!;
+        pill.focus();
+        pill.click();
+        await el.updateComplete;
+        const kinds = [...root.querySelectorAll<HTMLButtonElement>('.reactions-pop .reaction')];
+        expect(root.activeElement).toBe(kinds[0]);
+        const key = (k: string) => root.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true }));
+        key('ArrowRight');
+        expect(root.activeElement).toBe(kinds[1]);
+        key('End');
+        expect(root.activeElement).toBe(kinds[2]);
+        key('ArrowDown');
+        expect(root.activeElement).toBe(kinds[0]);
+        key('ArrowLeft');
+        expect(root.activeElement).toBe(kinds[2]);
+        await new Promise((r) => setTimeout(r));
+        key('Escape');
+        await el.updateComplete;
+        expect(root.querySelector('.reactions-pop')).toBeNull();
+        expect(root.activeElement).toBe(pill);
+    });
+
+    it('drops the folded list and its listeners when the fold goes (audit R-1)', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        const three = { '\u{1f44d}': { reactors: ['a@b'], mine: false }, '\u{2764}': { reactors: ['e@f'], mine: false }, '\u{1f62e}': { reactors: ['g@h'], mine: false } };
+        el.message = row({ timestamp: 5, reactions: three });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const removed: string[] = [];
+        const spy = vi.spyOn(document, 'removeEventListener').mockImplementation(function (this: Document, type: string, ...rest: unknown[]) {
+            removed.push(type);
+            return EventTarget.prototype.removeEventListener.call(this, type, ...(rest as [EventListener]));
+        } as typeof document.removeEventListener);
+        try {
+            root.querySelector<HTMLButtonElement>('.reaction--folded')!.click();
+            await el.updateComplete;
+            await new Promise((r) => setTimeout(r));
+            // Every kind but one withdrawn while the list is open: list and listeners go.
+            el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
+            await el.updateComplete;
+            await el.updateComplete;
+            expect(removed).toEqual(expect.arrayContaining(['pointerdown', 'wheel', 'keydown']));
+        } finally {
+            spy.mockRestore();
+        }
+        // The fold back: the list stays shut until a tap opens it.
+        el.message = row({ timestamp: 5, reactions: three });
+        await el.updateComplete;
+        expect(root.querySelector('.reactions-pop')).toBeNull();
+        expect(root.querySelector('.reaction--folded')!.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('closes the folded list on a resize, its place being the pill\'s at the open (audit R-3)', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false }, '\u{2764}': { reactors: ['e@f'], mine: false } } });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.reaction--folded')!.click();
+        await el.updateComplete;
+        await new Promise((r) => setTimeout(r));
+        expect(root.querySelector('.reactions-pop')).not.toBeNull();
+        window.dispatchEvent(new Event('resize'));
+        await el.updateComplete;
+        expect(root.querySelector('.reactions-pop')).toBeNull();
+    });
+
     it('lets a long press on the folded pill open the message menu, as on any pill', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, reactions: { '\u{2764}': { reactors: ['e@f'], mine: false }, '\u{1f44d}': { reactors: ['a@b'], mine: false } } });

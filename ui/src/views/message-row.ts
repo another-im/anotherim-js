@@ -1614,6 +1614,9 @@ export class AimMessageRow extends LitElement {
 
     override updated() {
         this.#followIntent();
+        // The list goes when the folded pill does -- every kind but one
+        // withdrawn, or all of them -- and its listeners with it (audit R-1).
+        if (this.#reactionsPill && reactionKinds(this.message?.reactions).length < 2) this.#closeReactions();
         // The readers' list in the top layer (the Popover API): a row is
         // contained (bubble-styles.ts), which would make it the list's
         // frame and paint the rows after it over the list.
@@ -1623,6 +1626,14 @@ export class AimMessageRow extends LitElement {
                 pop.showPopover();
             } catch {
                 /* Not connected any more: nothing to show. */
+            }
+        }
+        // The keyboard into the opened list, once it is shown (audit R-2).
+        if (this.#reactionsFocus) {
+            const first = this.renderRoot.querySelector<HTMLElement>('.reactions-pop button.reaction');
+            if (first) {
+                this.#reactionsFocus = false;
+                first.focus();
             }
         }
     }
@@ -2946,7 +2957,7 @@ export class AimMessageRow extends LitElement {
                   @keydown=${(e: KeyboardEvent) => {
                       if (e.key === 'Escape' && this.reactionsAt) {
                           e.stopPropagation();
-                          this.#closeReactions();
+                          this.#closeReactions(true);
                       }
                   }}
               ><span class="emoji">${emoji}</span><span class="count">+${rest.length}</span></button>`
@@ -2980,6 +2991,7 @@ export class AimMessageRow extends LitElement {
             aria-label=${t('Reactions')}
             style="${place};left:${Math.round(left)}px;max-width:${width}px"
             @pointerdown=${(e: Event) => e.stopPropagation()}
+            @keydown=${this.#reactionsListKey}
         >
             ${reactionKinds(this.message?.reactions).map(
                 ([emoji, r]) => html`<button
@@ -2988,7 +3000,7 @@ export class AimMessageRow extends LitElement {
                     aria-label=${`${emoji} ${r.reactors.join(', ')}`}
                     aria-pressed=${r.mine ? 'true' : 'false'}
                     @click=${(e: Event) => {
-                        this.#closeReactions();
+                        this.#closeReactions(true);
                         this.#react(e, emoji);
                     }}
                 ><span class="emoji">${emoji}</span><span class="count">${r.reactors.length}</span></button>`,
@@ -3004,36 +3016,68 @@ export class AimMessageRow extends LitElement {
             return;
         }
         const pill = e.currentTarget as HTMLElement;
+        this.#reactionsPill = pill;
         this.reactionsAt = pill.getBoundingClientRect();
-        this.#reactionsAway = (ev: Event) => {
+        // The keyboard goes into the list with it (audit R-2).
+        this.#reactionsFocus = true;
+        const away = (ev: Event) => {
             const path = ev.composedPath();
             if (path.includes(pill)) return;
             if (path.some((n) => n instanceof HTMLElement && n.classList.contains('reactions-pop'))) return;
             this.#closeReactions();
         };
+        this.#reactionsAway = away;
         // The next turn: the tap that opened it is not the one that closes it.
         setTimeout(() => {
-            if (!this.#reactionsAway) return;
-            document.addEventListener('pointerdown', this.#reactionsAway, true);
-            document.addEventListener('wheel', this.#reactionsAway, true);
+            if (this.#reactionsAway !== away) return;
+            document.addEventListener('pointerdown', away, true);
+            document.addEventListener('wheel', away, true);
             document.addEventListener('keydown', this.#reactionsKey, true);
+            // Placed once, at the pill: a window that changes size closes it, as a scroll does (audit R-3).
+            window.addEventListener('resize', this.#reactionsResize);
         });
     };
 
+    /** Escape closes the list and gives the keyboard back to the pill. */
     #reactionsKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') this.#closeReactions();
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        this.#closeReactions(true);
+    };
+
+    #reactionsResize = () => this.#closeReactions();
+
+    /** Arrows, Home and End walk the list's kinds; Tab does too, in their order. */
+    #reactionsListKey = (e: KeyboardEvent) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (step === undefined && e.key !== 'Home' && e.key !== 'End') return;
+        const kinds = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button.reaction')];
+        if (!kinds.length) return;
+        e.preventDefault();
+        const at = kinds.indexOf((this.renderRoot as ShadowRoot).activeElement as HTMLButtonElement);
+        const rtl = getComputedStyle(e.currentTarget as HTMLElement).direction === 'rtl' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
+        const next =
+            e.key === 'Home' ? 0 : e.key === 'End' ? kinds.length - 1 : (Math.max(at, 0) + (rtl ? -step! : step!) + kinds.length) % kinds.length;
+        kinds[next]!.focus();
     };
 
     #reactionsAway: ((ev: Event) => void) | null = null;
+    #reactionsPill: HTMLElement | null = null;
+    #reactionsFocus = false;
 
-    #closeReactions() {
+    #closeReactions(refocus = false) {
+        const pill = this.#reactionsPill;
+        this.#reactionsPill = null;
+        this.#reactionsFocus = false;
         if (this.#reactionsAway) {
             document.removeEventListener('pointerdown', this.#reactionsAway, true);
             document.removeEventListener('wheel', this.#reactionsAway, true);
-            document.removeEventListener('keydown', this.#reactionsKey, true);
             this.#reactionsAway = null;
         }
+        document.removeEventListener('keydown', this.#reactionsKey, true);
+        window.removeEventListener('resize', this.#reactionsResize);
         if (this.reactionsAt) this.reactionsAt = null;
+        if (refocus && pill?.isConnected) pill.focus();
     }
 
     /** A chip toggles our own reaction of that kind (`react` is a toggle). */
