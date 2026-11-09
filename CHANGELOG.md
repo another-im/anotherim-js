@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room's owner sets, changes or removes the room's picture from Room
+  details: tap the picture, or the chip under it (XEP-0486). Everyone
+  else sees the picture as before and is offered none of it.
 - A file downloaded before shows Save, not Download, after a restart or
   when its chat is opened again: its bytes were kept, only the card
   forgot.

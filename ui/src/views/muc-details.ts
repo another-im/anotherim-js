@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
-import type { Occupant } from '../protocol/model.js';
+import { roomOf, type Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
@@ -48,6 +48,7 @@ import './sheet.js';
 import './sheets/room-settings.js';
 import { openRoomEncryptionInfo } from './encryption-info.js';
 import { modernOnlyRow } from './modern-only.js';
+import { roomPicture } from '../state/room-picture.js';
 import { switchStyles } from './settings-rows.js';
 
 /*
@@ -272,6 +273,72 @@ export class AimMucDetails extends LitElement {
                 gap: 14px;
                 align-items: flex-start;
                 --size: 60px;
+            }
+
+            /* The owner's picture: tap it, or the chip half past its lower edge. */
+            .picture {
+                position: relative;
+                flex: none;
+                width: 60px;
+                height: 72px;
+            }
+
+            .picture .tap {
+                display: block;
+                width: 60px;
+                height: 60px;
+                padding: 0;
+                border-radius: var(--radius-card);
+            }
+
+            .picture .tap:disabled {
+                cursor: default;
+            }
+
+            .picture aim-avatar {
+                transition: opacity 140ms;
+            }
+
+            .picture.busy aim-avatar {
+                opacity: 0.5;
+            }
+
+            .picture .chip-bar {
+                position: absolute;
+                left: 50%;
+                top: 46px;
+                transform: translateX(-50%);
+                display: flex;
+                gap: 2px;
+                padding: 2px;
+                border-radius: var(--radius-card);
+                background: var(--surface);
+                border: var(--hairline-width) solid var(--hairline);
+                box-shadow: var(--shadow-raised);
+            }
+
+            .picture .chip-bar button {
+                display: grid;
+                place-items: center;
+                width: 24px;
+                height: 24px;
+                border-radius: 50%;
+                color: var(--text-dim);
+            }
+
+            .picture .chip-bar button:hover {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
+
+            .picture-status {
+                margin: 8px 0 0;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .picture-status.error {
+                color: var(--negative);
             }
 
             /* The card's one column no wider than the card: else it takes
@@ -664,6 +731,12 @@ export class AimMucDetails extends LitElement {
         const offBlocking = blocking(this.store).subscribe(update);
         // The dots and badges switched: the members' dots come and go with it.
         const offBadges = networkBadges(this.store).subscribe(update);
+        // The owner's picture: busy while the room stores it, then its status.
+        const offPicture = roomPicture(this.store, this.acc, roomOf(this.jid)).subscribe(update);
+        // The room's own picture came or went: Remove follows it.
+        const offAvatar = this.store.avatars.subscribe((changed) => {
+            if (!changed || changed(this.acc, roomOf(this.jid))) update();
+        });
         blocking(this.store).ensure(this.acc);
         watchTints(this);
         this.#offStore = () => {
@@ -674,6 +747,8 @@ export class AimMucDetails extends LitElement {
             offMatrix();
             offBlocking();
             offBadges();
+            offPicture();
+            offAvatar();
             unwatchTints(this);
         };
         this.#muc = new MucRoom(this.store, this.acc, this.jid);
@@ -774,7 +849,7 @@ export class AimMucDetails extends LitElement {
         const n = r.occupants.length;
         return html`<section class="card room-card">
             <div class="room">
-                <aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${title} room></aim-avatar>
+                ${this.#picture(muc, title)}
                 <div class="two">
                     <span class="l1 room-name">${title}</span>
                     <div class="jidline">
@@ -795,10 +870,57 @@ export class AimMucDetails extends LitElement {
                 : html`<p class="caption no-subject">
                       ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
-            ${this.#joinFailed()} ${this.#autojoinRow()}
+            ${this.#pictureStatus(muc)} ${this.#joinFailed()} ${this.#autojoinRow()}
         </section>
         <aim-media-rows class="media-card" .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-rows>`;
     }
+
+    /**
+     * The room's picture; for its owner a button that picks a new one, with
+     * Change and Remove under it (XEP-0486, `state/room-picture.ts`), as
+     * Conversations lets an owner tap the room's avatar in its details. Only
+     * an owner may store the room's vCard, so nobody else is offered it.
+     */
+    #picture(muc: MucRoom, title: string) {
+        const avatar = html`<aim-avatar .acc=${this.acc} .jid=${this.jid} .name=${title} room></aim-avatar>`;
+        if (muc.me?.affiliation !== 'owner') return avatar;
+        const p = roomPicture(this.store, this.acc, muc.room);
+        return html`<div class="picture ${p.busy ? 'busy' : ''}">
+            <button class="tap" type="button" title=${t('Change the room picture')} aria-label=${t('Change the room picture')} ?disabled=${p.busy} @click=${this.#choosePicture}>
+                ${avatar}
+            </button>
+            ${p.busy
+                ? nothing
+                : html`<div class="chip-bar">
+                      <button type="button" class="set-picture" title=${t('Change the room picture')} @click=${this.#choosePicture}>
+                          ${icon('image', 15)}<span class="sr-only">${t('Change the room picture')}</span>
+                      </button>
+                      ${p.hasPicture
+                          ? html`<button type="button" class="remove-picture" title=${t('Remove the room picture')} @click=${() => void p.remove()}>
+                                ${icon('close', 15)}<span class="sr-only">${t('Remove the room picture')}</span>
+                            </button>`
+                          : nothing}
+                  </div>`}
+            <input class="sr-only" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabindex="-1" aria-hidden="true" @change=${this.#pickedPicture} />
+        </div>`;
+    }
+
+    #pictureStatus(muc: MucRoom) {
+        if (muc.me?.affiliation !== 'owner') return nothing;
+        const p = roomPicture(this.store, this.acc, muc.room);
+        return p.status ? html`<p class="picture-status ${p.error ? 'error' : ''}" role="status">${p.status}</p>` : nothing;
+    }
+
+    #choosePicture = () => {
+        this.renderRoot.querySelector<HTMLInputElement>('.picture input[type=file]')?.click();
+    };
+
+    #pickedPicture = (e: Event) => {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = '';
+        if (file && this.#muc) void roomPicture(this.store, this.acc, this.#muc.room).choose(file);
+    };
 
     /** A join the room refused: why, and Try again (`views/room-gate.ts`). */
     #joinFailed() {

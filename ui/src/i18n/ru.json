@@ -2949,5 +2949,7 @@
     "Auto-download from mutual contacts": "Автозагрузка от взаимных контактов",
     "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Картинки от ваших взаимных контактов (каждый из вас видит статус другого) загружаются сами, с любого сервера, до размера ниже. Если выключено, без нажатия ничего не загружается.",
     "Auto-download stickers from mutual contacts": "Автозагрузка стикеров от взаимных контактов",
-    "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Стикеры от ваших взаимных контактов показываются сами. Если выключено, каждый стикер ждёт нажатия."
+    "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Стикеры от ваших взаимных контактов показываются сами. Если выключено, каждый стикер ждёт нажатия.",
+    "Change the room picture": "Сменить картинку комнаты",
+    "Remove the room picture": "Удалить картинку комнаты"
 }

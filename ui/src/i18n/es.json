@@ -2863,5 +2863,7 @@
     "Auto-download from mutual contacts": "Descarga automática de contactos mutuos",
     "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Las imágenes que envían tus contactos mutuos (cada uno ve el estado del otro) llegan solas, desde cualquier servidor, hasta el tamaño de abajo. Desactivado: no se descarga nada sin tocar.",
     "Auto-download stickers from mutual contacts": "Descargar automáticamente stickers de contactos mutuos",
-    "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Los stickers que envían tus contactos mutuos se muestran solos. Desactivado: cada sticker espera un toque."
+    "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Los stickers que envían tus contactos mutuos se muestran solos. Desactivado: cada sticker espera un toque.",
+    "Change the room picture": "Cambiar la imagen de la sala",
+    "Remove the room picture": "Quitar la imagen de la sala"
 }
