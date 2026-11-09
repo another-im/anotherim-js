@@ -1,8 +1,10 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Occupant, OccupantCaps } from '../protocol/model.js';
 import type { Store } from './store.js';
+import type { Backend } from '../protocol/backend.js';
 import { roomOf } from '../protocol/model.js';
 import { reason } from './reason.js';
+import type { Bookmarks } from './bookmarks.js';
 import { t } from '../i18n/index.js';
 
 /** The four buckets the page groups people into; `none` and '' are the same thing. */
@@ -106,6 +108,29 @@ export interface InviteOutcome {
     sent: string[];
     granted: string[];
     failed: Array<{ jid: string; message: string }>;
+}
+
+/**
+ * Invite `to` into `room` as Conversations does a room's member: a XEP-0249
+ * direct invitation (`muc direct_invite`) from our own address, with the
+ * room's `password` when there is one. It reaches the invitee as ours, in
+ * our chat, with no words of the room's, and every client reads it.
+ * `mediated` adds the XEP-0045 one through the room (`muc invite`, 7.8.2):
+ * for a members-only room where the invitee is not known to be a member,
+ * since the room makes an owner's or admin's invitee a member and lets them
+ * in, which a direct invitation alone does not (the room grants nothing).
+ */
+export function sendInvite(
+    backend: Backend,
+    acc: string,
+    room: string,
+    to: string,
+    opts: { reason?: string; password?: string; mediated?: boolean } = {},
+): void {
+    const why = opts.reason?.trim() ?? '';
+    const said = why ? { reason: why } : {};
+    backend.notify('muc', 'direct_invite', { acc, jid: room, to, ...said, ...(opts.password ? { password: opts.password } : {}) });
+    if (opts.mediated) backend.notify('muc', 'invite', { acc, jid: room, to, ...said });
 }
 
 /**
@@ -273,7 +298,9 @@ export class MucRoom {
      * on, which is what makes a ban a ban and a kick only a kick.
      */
     setAffiliation(target: string, affiliation: 'outcast' | 'member' | 'none', why = ''): void {
-        if (target) this.#action(t('Affiliation change'), 'affiliation', { target, affiliation, ...(why ? { reason: why } : {}) });
+        // Always the bare JID (XEP-0045 9.1, 9.3): a resource gets jid-malformed from Prosody.
+        const bare = target.split('/')[0]!;
+        if (bare) this.#action(t('Affiliation change'), 'affiliation', { target: bare, affiliation, ...(why ? { reason: why } : {}) });
     }
 
     destroyRoom(why = ''): void {
@@ -282,13 +309,20 @@ export class MucRoom {
 
     // -- room chores: notifies -------------------------------------------
 
-    invite(to: string, why = ''): void {
-        if (to) this.#notify('muc', 'invite', { to, ...(why ? { reason: why } : {}) });
+    /** One invitation: direct, and through the room too when `mediated` (`sendInvite`). */
+    invite(to: string, why = '', mediated = false): void {
+        if (!to || !this.#acc || !this.room) return;
+        // The bookmarks as read (a type import only: bookmarks.ts reaches store.ts, which reaches here).
+        const password = this.#store.peekFeature<Bookmarks>('bookmarks')?.find(this.#acc, this.room)?.password ?? '';
+        sendInvite(this.#store.backend, this.#acc, this.room, to, { reason: why, password, mediated });
     }
 
     /**
-     * Invite everyone of `targets` (bare JIDs), one mediated invitation each
-     * (XEP-0045 7.8.2, `muc invite`), with `why` when given.
+     * Invite everyone of `targets` (bare JIDs), with `why` when given: a
+     * XEP-0249 direct invitation each (`sendInvite`), as Conversations
+     * invites a room's member, and in a members-only room also the XEP-0045
+     * mediated one (7.8.2, `muc invite`) for whoever is not known to be a
+     * member, since only the room can let them in.
      *
      * Into a members-only room an owner's or admin's invitation is also the
      * invitee's membership, which is what an owner expects of it: ejabberd
@@ -299,8 +333,10 @@ export class MucRoom {
      * none of the affiliation lists: an admin is not demoted to member nor a
      * ban lifted by an invitation, and when the lists cannot be read the
      * grant is left to the room. A refused grant is in `failed`; the
-     * invitation goes out regardless. A room that refuses the invitation
-     * itself says so later, as `muc <InviteFailed>` (`watchInviteRefusals`).
+     * invitation goes out regardless, through the room as well. A room that
+     * refuses a mediated invitation says so later, as `muc <InviteFailed>`
+     * (`watchInviteRefusals`). A room whose kind cannot be read is taken
+     * for members-only.
      */
     async inviteAll(targets: readonly string[], why = ''): Promise<InviteOutcome> {
         const out: InviteOutcome = { sent: [], granted: [], failed: [] };
@@ -309,29 +345,33 @@ export class MucRoom {
         const args = { acc: this.#acc, jid: this.room };
         const backend = this.#store.backend;
         const mine = this.me?.affiliation;
-        if (mine === 'owner' || mine === 'admin') {
-            const info = await backend.request<{ members_only?: boolean }>('muc', 'room_info', args).catch(() => null);
-            if (info?.members_only === true) {
-                const lists = await Promise.all(
-                    ['owners', 'admins', 'members', 'outcasts'].map((what) =>
-                        backend.request<Array<{ jid?: string }>>('muc', 'get_list', { ...args, what }).catch(() => null),
-                    ),
-                );
-                if (lists.every((l) => Array.isArray(l))) {
-                    const listed = new Set(lists.flatMap((l) => l!.map((i) => String(i.jid ?? '').split('/')[0]!.toLowerCase())));
-                    for (const jid of all.filter((j) => !listed.has(j.toLowerCase()))) {
-                        try {
-                            await backend.request('muc', 'affiliation', { ...args, target: jid, affiliation: 'member' });
-                            out.granted.push(jid);
-                        } catch (err) {
-                            out.failed.push({ jid, message: reason(err) });
-                        }
+        const info = await backend.request<{ members_only?: boolean }>('muc', 'room_info', args).catch(() => null);
+        const membersOnly = info?.members_only !== false;
+        // Who the room already counts as a member (owners and admins too).
+        const members = new Set<string>();
+        if (membersOnly && info && (mine === 'owner' || mine === 'admin')) {
+            const lists = await Promise.all(
+                ['owners', 'admins', 'members', 'outcasts'].map((what) =>
+                    backend.request<Array<{ jid?: string }>>('muc', 'get_list', { ...args, what }).catch(() => null),
+                ),
+            );
+            if (lists.every((l) => Array.isArray(l))) {
+                const bare = (l: Array<{ jid?: string }> | null) => l!.map((i) => String(i.jid ?? '').split('/')[0]!.toLowerCase());
+                const listed = new Set(lists.flatMap(bare));
+                for (const j of lists.slice(0, 3).flatMap(bare)) members.add(j);
+                for (const jid of all.filter((j) => !listed.has(j.toLowerCase()))) {
+                    try {
+                        await backend.request('muc', 'affiliation', { ...args, target: jid, affiliation: 'member' });
+                        out.granted.push(jid);
+                        members.add(jid.toLowerCase());
+                    } catch (err) {
+                        out.failed.push({ jid, message: reason(err) });
                     }
                 }
             }
         }
         for (const jid of all) {
-            this.invite(jid, why);
+            this.invite(jid, why, membersOnly && !members.has(jid.toLowerCase()));
             out.sent.push(jid);
         }
         return out;

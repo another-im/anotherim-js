@@ -269,13 +269,14 @@ describe('a deep link that would act for the user', () => {
 
     it('asks before inviting someone into a room, and sends the invitation only on yes', async () => {
         const { backend, store, sent } = await boot('#xmpp:club@conf.example?invite;jid=juliet@capulet.lit');
-        const invites = () => sent.filter((f) => f[0] === 'muc' && f[1] === 'invite');
+        const invites = () => sent.filter((f) => f[0] === 'muc' && (f[1] === 'invite' || f[1] === 'direct_invite'));
         const dialog = await question(store);
         expect(invites()).toEqual([]);
         expect(dialog.title).toBe('Invite juliet@capulet.lit?');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await until(() => expect(invites()).toHaveLength(1));
-        expect(invites().map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', to: 'juliet@capulet.lit' }]);
+        // A direct invitation (XEP-0249): the mock's room is not members-only, so not through the room as well.
+        expect(invites().map((f) => [f[1], f[2]])).toEqual([['direct_invite', { acc: ACCOUNT, jid: 'club@conf.example', to: 'juliet@capulet.lit' }]]);
         await backend.stop();
     });
 

@@ -67,11 +67,40 @@ describe('RoomInvites', () => {
         transport.sent = [];
         invites.accept(ACC, ROOM);
         expect(transport.sent).toEqual([['bookmarks', 'item', { acc: ACC, jid: ROOM, autojoin: 1, password: 'quack' }]]);
-        expect(open).toHaveBeenCalledWith(ROOM, ACC);
+        // The room's own row (`room?join`), never a 1:1 chat with the room's address (#28).
+        expect(open).toHaveBeenCalledWith(`${ROOM}?join`, ACC);
         expect(invites.rows(ACC)).toEqual([]);
     });
 
-    it('declines to the inviter, with the reason only when one is given', async () => {
+    it('declines on the stored row, which knows direct from relayed, and through the room only without one', async () => {
+        const { transport, invites } = await setup();
+        // A direct invitation, stored in the inviter's chat; a relayed one, in room?join.
+        transport.event('muc', 'Invite', direct());
+        transport.event('message', 'New', {
+            acc: ACC,
+            chat: 'pavel@another.im',
+            message: { id: 'd1', timestamp: 1, from_jid: 'pavel@another.im', content: { type: 'invite', room: ROOM, state: 'pending' } },
+        });
+        transport.event('muc', 'Invite', mediated({ request: 0 }));
+        transport.event('message', 'New', {
+            acc: ACC,
+            chat: 'meetup@rooms.example.org?join',
+            message: { id: 'm1', timestamp: 2, from_jid: 'meetup@rooms.example.org', content: { type: 'invite', room: 'meetup@rooms.example.org', state: 'pending' } },
+        });
+        // Something else in the same chat is no invite.
+        transport.event('message', 'New', { acc: ACC, chat: 'pavel@another.im', message: { id: 'x', content: { type: 'text', body: 'hi' } } });
+        transport.sent = [];
+        invites.decline(ACC, ROOM, ' busy ');
+        invites.decline(ACC, 'meetup@rooms.example.org');
+        expect(transport.sent.map((f) => [f[0], f[1], f[2]])).toEqual([
+            ['muc', 'decline_invite', { acc: ACC, chat: 'pavel@another.im', id: 'd1', reason: 'busy' }],
+            ['muc', 'decline_invite', { acc: ACC, chat: 'meetup@rooms.example.org?join', id: 'm1' }],
+        ]);
+        expect(transport.calls('muc', 'decline')).toEqual([]);
+        expect(invites.rows(ACC)).toEqual([]);
+    });
+
+    it('declines to the inviter, with the reason only when one is given, when no stored row came', async () => {
         const { transport, invites } = await setup();
         transport.event('muc', 'Invite', direct());
         transport.event('muc', 'Invite', mediated());
@@ -142,7 +171,7 @@ describe('<aim-room-invites-card>', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.row .accept')!.click();
         await el.updateComplete;
         expect(transport.sent).toEqual([['bookmarks', 'item', { acc: ACC, jid: ROOM, autojoin: 1, password: 'quack' }]]);
-        expect(store.openChat).toHaveBeenCalledWith(ROOM, ACC);
+        expect(store.openChat).toHaveBeenCalledWith(`${ROOM}?join`, ACC);
         expect(el.shadowRoot!.querySelector('.row')).toBeNull();
         el.remove();
     });

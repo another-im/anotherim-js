@@ -1130,6 +1130,8 @@ export class AimMucDetails extends LitElement {
         const muc = this.#muc!;
         const can = (k: keyof Occupant['caps']) => o.caps?.[k] === true;
         const real = o.jid ?? '';
+        // An affiliation names the bare JID (XEP-0045 9.1, 9.3): presence gives the full one, which Prosody refuses.
+        const account = real ? bareJid(real) : '';
         const items: Array<MenuItem | false> = [
             !self && {
                 label: t('Private message'),
@@ -1180,13 +1182,13 @@ export class AimMucDetails extends LitElement {
                         confirm: t('Ban'),
                         empty: true,
                         danger: true,
-                    }).then((v) => v !== null && muc.setAffiliation(real, 'outcast', v)),
+                    }).then((v) => v !== null && muc.setAffiliation(account, 'outcast', v)),
             },
             can('make_moderator') && { label: t('Make moderator'), icon: 'shield', run: () => muc.setRole(o.nick, 'moderator') },
             can('grant_voice') && { label: t('Grant voice'), icon: 'mic', run: () => muc.setRole(o.nick, 'participant') },
             can('revoke_voice') && { label: t('Revoke voice'), icon: 'micOff', run: () => muc.setRole(o.nick, 'visitor') },
-            can('grant_membership') && { label: t('Grant membership'), icon: 'personAdd', run: () => muc.setAffiliation(real, 'member') },
-            can('revoke_membership') && { label: t('Revoke membership'), icon: 'personRemove', run: () => muc.setAffiliation(real, 'none') },
+            can('grant_membership') && { label: t('Grant membership'), icon: 'personAdd', run: () => muc.setAffiliation(account, 'member') },
+            can('revoke_membership') && { label: t('Revoke membership'), icon: 'personRemove', run: () => muc.setAffiliation(account, 'none') },
             !!real && {
                 label: t('Copy address'),
                 icon: 'contentCopy',

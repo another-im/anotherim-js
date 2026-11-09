@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { chatActions } from './chat-actions.js';
+import { roomRow } from './bookmarks.js';
 
 /** One invitation to a room, waiting for the user's answer. */
 export interface RoomInvite {
@@ -22,8 +23,17 @@ export interface RoomInvite {
  * (XEP-0045). Neither is ever joined unasked -- each waits here, shown over
  * the conversation list beside the contact requests, until the user accepts
  * (the room is bookmarked with autojoin and the password it came with, as
- * the join sheet does, and opened) or declines (`muc decline`, with a reason
- * if one is given).
+ * the join sheet does, and opened on the room's own chat-list row, never a
+ * one-to-one chat with the room's address) or declines, with a reason if
+ * one is given.
+ *
+ * libtacky also stores each invitation as a message (content type `invite`,
+ * in the inviter's chat for a direct one, in `room?join` for a relayed one),
+ * which `message <New>` brings right after the `<Invite>`. A decline answers
+ * that row (`muc decline_invite`): libtacky sends the room's decline for a
+ * relayed one only (XEP-0249 has none), marks the row declined and drops a
+ * `room?join` chat left holding nothing but declined invites, so no unread
+ * room row stays behind. Without a row, `muc decline` through the room.
  *
  * Kept per account and in memory only: an invitation the user has not
  * answered lasts until it is answered or the app restarts. Joining the room
@@ -33,6 +43,8 @@ export interface RoomInvite {
 export class RoomInvites {
     #store: Store;
     #rows = new Map<string, RoomInvite[]>();
+    /** The stored invite row of each pending invitation, by account and room. */
+    #stored = new Map<string, { chat: string; id: string }>();
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
@@ -49,6 +61,15 @@ export class RoomInvites {
                 request: args.request === true || args.request === 1 || args.request === '1',
             });
         });
+        store.backend.on('message', 'New', (args) => {
+            const acc = String(args.acc ?? '');
+            const chat = String(args.chat ?? args.jid ?? '');
+            const m = args.message as { id?: string; is_outgoing?: boolean; content?: { type?: string; room?: string; state?: string } } | undefined;
+            const c = m?.content;
+            if (!acc || !chat || !m?.id || m.is_outgoing || c?.type !== 'invite' || !c.room) return;
+            if (c.state && c.state !== 'pending') return;
+            this.#stored.set(storeKey(acc, c.room), { chat, id: String(m.id) });
+        });
         store.backend.on('muc', 'Joined', (args) => {
             this.#remove(String(args.acc ?? ''), String(args.jid ?? ''));
         });
@@ -63,22 +84,36 @@ export class RoomInvites {
         return () => this.#listeners.delete(fn);
     }
 
-    /** Join with the invitation's password, and open the room. */
+    /**
+     * Join with the invitation's password, and open the room: its row in the
+     * chat list (`room?join`), as a bookmark opens it -- never the bare room
+     * address, which would open a one-to-one chat with the room.
+     */
     accept(acc: string, room: string): void {
         const invite = this.rows(acc).find((r) => r.room === room);
         if (!invite) return;
         chatActions(this.#store).joinRoom(acc, room, '', invite.password);
         this.#remove(acc, room);
-        if (acc === this.#store.state.activeAccount) void this.#store.openChat(room, acc);
+        if (acc === this.#store.state.activeAccount) {
+            void this.#store.openChat(roomRow(this.#store, acc, room)?.jid ?? `${room}?join`, acc);
+        }
     }
 
-    /** `muc decline` to the inviter, with the reason when there is one. */
+    /**
+     * Say no, with the reason when there is one: on the stored row
+     * (`muc decline_invite`), which knows a direct invitation from a relayed
+     * one; else `muc decline` to the inviter through the room.
+     */
     decline(acc: string, room: string, reason = ''): void {
         const invite = this.rows(acc).find((r) => r.room === room);
         if (!invite) return;
         const why = reason.trim();
-        if (invite.from) {
-            this.#store.backend.notify('muc', 'decline', { acc, jid: room, to: invite.from, ...(why ? { reason: why } : {}) });
+        const said = why ? { reason: why } : {};
+        const row = this.#stored.get(storeKey(acc, room));
+        if (row) {
+            void this.#store.backend.request('muc', 'decline_invite', { acc, chat: row.chat, id: row.id, ...said }).catch(() => undefined);
+        } else if (invite.from) {
+            this.#store.backend.notify('muc', 'decline', { acc, jid: room, to: invite.from, ...said });
         }
         this.#remove(acc, room);
     }
@@ -91,6 +126,7 @@ export class RoomInvites {
     }
 
     #remove(acc: string, room: string): void {
+        this.#stored.delete(storeKey(acc, room));
         const rows = this.rows(acc);
         if (rows.some((r) => r.room === room)) this.#set(acc, rows.filter((r) => r.room !== room));
     }
@@ -100,6 +136,8 @@ export class RoomInvites {
         for (const fn of [...this.#listeners]) fn();
     }
 }
+
+const storeKey = (acc: string, room: string) => `${acc}\n${room.toLowerCase()}`;
 
 export function roomInvites(store: Store): RoomInvites {
     return store.feature('room-invites', (s) => new RoomInvites(s));

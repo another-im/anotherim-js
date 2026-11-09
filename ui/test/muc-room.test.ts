@@ -19,6 +19,7 @@ import { blocking } from '../src/state/blocking.js';
 import { affiliationLabel, rankMark, roleLabel, showLabel } from '../src/views/muc-details.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
 import '../src/views/muc-details.js';
+import { bookmarks } from '../src/state/bookmarks.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -55,8 +56,8 @@ async function setup() {
 }
 
 /** Answer the four reads a room's page makes. */
-async function answerReads(transport: Awaited<ReturnType<typeof setup>>['transport'], joined = true) {
-    transport.answer('muc', 'occupants', PEOPLE as unknown as JsonValue);
+async function answerReads(transport: Awaited<ReturnType<typeof setup>>['transport'], joined = true, people: Occupant[] = PEOPLE) {
+    transport.answer('muc', 'occupants', people as unknown as JsonValue);
     transport.answer('muc', 'get_subject', 'Stage 5');
     transport.answer('muc', 'my_nick', 'ann');
     transport.answer('muc', 'is_joined', joined);
@@ -185,6 +186,7 @@ describe('MucRoom', () => {
         room.setRole('reed', 'participant');
         room.setAffiliation('alice@x', 'outcast', 'rude');
         room.setAffiliation('', 'member');
+        room.setAffiliation('carol@x/phone', 'member');
         room.destroyRoom();
         room.invite('bob@x');
         room.setSubject('');
@@ -195,8 +197,9 @@ describe('MucRoom', () => {
             ['muc', 'kick', { acc: ACC, jid: ROOM, nick: 'reed', reason: 'spam' }, 'request'],
             ['muc', 'role', { acc: ACC, jid: ROOM, nick: 'reed', role: 'participant' }, 'request'],
             ['muc', 'affiliation', { acc: ACC, jid: ROOM, target: 'alice@x', affiliation: 'outcast', reason: 'rude' }, 'request'],
+            ['muc', 'affiliation', { acc: ACC, jid: ROOM, target: 'carol@x', affiliation: 'member' }, 'request'],
             ['muc', 'destroy_room', { acc: ACC, jid: ROOM }, 'request'],
-            ['muc', 'invite', { acc: ACC, jid: ROOM, to: 'bob@x' }, 'notify'],
+            ['muc', 'direct_invite', { acc: ACC, jid: ROOM, to: 'bob@x' }, 'notify'],
             ['muc', 'subject', { acc: ACC, jid: ROOM, body: '' }, 'notify'],
             ['muc', 'request_voice', { acc: ACC, jid: ROOM }, 'notify'],
             ['bookmarks', 'nick', { acc: ACC, jid: ROOM, nick: 'annie' }, 'notify'],
@@ -263,7 +266,7 @@ describe('the members pane: sections and the count', () => {
 
 describe('<aim-muc-details>', () => {
     /** The room's details page, or its people (`people`). */
-    async function mounted(people = false) {
+    async function mounted(people = false, occupants: Occupant[] = PEOPLE) {
         const { transport, store } = await setup();
         const el = document.createElement('aim-muc-details') as AimMucDetails;
         el.people = people;
@@ -272,7 +275,7 @@ describe('<aim-muc-details>', () => {
         el.jid = `${ROOM}?join`;
         document.body.appendChild(el);
         await el.updateComplete;
-        await answerReads(transport);
+        await answerReads(transport, true, occupants);
         await el.updateComplete;
         return { transport, store, el, root: el.shadowRoot! };
     }
@@ -418,6 +421,29 @@ describe('<aim-muc-details>', () => {
         el.remove();
     });
 
+    it('bans, grants and revokes membership by the bare real JID, never the full one presence gives (interop B2 item 2)', async () => {
+        const caps = { ...NONE, ban: true, grant_membership: true, revoke_membership: true };
+        const occupants = [...PEOPLE.filter((o) => o.nick !== 'alice'), occ('alice', { jid: 'alice@x/gajim.QS09', caps })];
+        const { transport, store, el, root } = await mounted(true, occupants);
+        const pick = (label: string) => {
+            store.ui.menu({ x: 0, y: 0, items: [] });
+            root.querySelector<HTMLButtonElement>('[data-nick=alice] .occupant-menu')!.click();
+            store.ui.state.menu!.items.find((i) => i.label === label)!.run();
+        };
+        pick('Ban…');
+        const d = store.ui.state.dialog;
+        if (d?.type === 'prompt') d.resolve('');
+        await flush();
+        pick('Grant membership');
+        pick('Revoke membership');
+        expect(transport.calls('muc', 'affiliation').map(([a]) => [a.target, a.affiliation])).toEqual([
+            ['alice@x', 'outcast'],
+            ['alice@x', 'member'],
+            ['alice@x', 'none'],
+        ]);
+        el.remove();
+    });
+
     it('gates the occupant menu by caps and the room menu by our standing', async () => {
         const { transport, store, el, root } = await mounted(true);
         root.querySelector<HTMLButtonElement>('[data-nick=alice] .occupant-menu')!.click();
@@ -544,17 +570,47 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         return { transport, store, room };
     }
 
-    it('sends one mediated invitation per person, with the line, and asks nothing more when we are no owner or admin', async () => {
-        const { transport, room } = await owned(PEOPLE.map((o) => (o.nick === 'ann' ? { ...o, affiliation: 'member' as const } : o)));
-        const out = await room.inviteAll(['carol@x', 'dave@x', 'carol@x', ' '], 'come');
-        expect(out).toEqual({ sent: ['carol@x', 'dave@x'], granted: [], failed: [] });
-        expect(transport.sent.map((f) => [f[1], f[2]])).toEqual([
-            ['invite', { acc: ACC, jid: ROOM, to: 'carol@x', reason: 'come' }],
-            ['invite', { acc: ACC, jid: ROOM, to: 'dave@x', reason: 'come' }],
+    const invites = (transport: Awaited<ReturnType<typeof setup>>['transport']) =>
+        transport.sent.filter((f) => f[0] === 'muc' && (f[1] === 'invite' || f[1] === 'direct_invite')).map((f) => [f[1], f[2]]);
+
+    it('sends a direct invitation per person in an open room, with the line and the bookmark\'s password, and asks nothing more when we are no owner or admin', async () => {
+        const { transport, store, room } = await owned(PEOPLE.map((o) => (o.nick === 'ann' ? { ...o, affiliation: 'member' as const } : o)));
+        const marks = bookmarks(store);
+        void marks.refresh(ACC);
+        transport.answer('bookmarks', 'get', [{ jid: ROOM, name: '', nick: 'ann', password: 'quack', autojoin: true }] as JsonValue);
+        await flush();
+        transport.sent = [];
+        const done = room.inviteAll(['carol@x', 'dave@x', 'carol@x', ' '], 'come');
+        await flush();
+        transport.answer('muc', 'room_info', { jid: ROOM, members_only: false } as JsonValue);
+        expect(await done).toEqual({ sent: ['carol@x', 'dave@x'], granted: [], failed: [] });
+        expect(transport.calls('muc', 'get_list')).toHaveLength(0);
+        expect(invites(transport)).toEqual([
+            ['direct_invite', { acc: ACC, jid: ROOM, to: 'carol@x', reason: 'come', password: 'quack' }],
+            ['direct_invite', { acc: ACC, jid: ROOM, to: 'dave@x', reason: 'come', password: 'quack' }],
         ]);
     });
 
-    it('makes the unlisted members first in a members-only room we own, sparing admins and the banned', async () => {
+    it('in a members-only room we are no owner or admin of, or one that will not say, invites through the room as well', async () => {
+        const { transport, room } = await owned(PEOPLE.map((o) => (o.nick === 'ann' ? { ...o, affiliation: 'member' as const } : o)));
+        const done = room.inviteAll(['carol@x']);
+        await flush();
+        transport.answer('muc', 'room_info', { jid: ROOM, members_only: true } as JsonValue);
+        await done;
+        expect(transport.calls('muc', 'get_list')).toHaveLength(0);
+        expect(invites(transport)).toEqual([
+            ['direct_invite', { acc: ACC, jid: ROOM, to: 'carol@x' }],
+            ['invite', { acc: ACC, jid: ROOM, to: 'carol@x' }],
+        ]);
+        transport.sent = [];
+        const unknown = room.inviteAll(['dave@x']);
+        await flush();
+        transport.fail('muc', 'room_info', 'service-unavailable');
+        await unknown;
+        expect(invites(transport).map(([m]) => m)).toEqual(['direct_invite', 'invite']);
+    });
+
+    it('makes the unlisted members first in a members-only room we own, sparing admins and the banned; members get a direct invitation only', async () => {
         const { transport, room } = await owned();
         const done = room.inviteAll(['carol@x', 'boss@x', 'troll@x', 'Old@x']);
         await flush();
@@ -567,14 +623,16 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         answerList(transport, 'outcasts', [{ jid: 'troll@x' }]);
         await flush();
         expect(transport.calls('muc', 'affiliation').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM, target: 'carol@x', affiliation: 'member' }]);
-        expect(transport.calls('muc', 'invite')).toHaveLength(0);
+        expect(invites(transport)).toHaveLength(0);
         transport.answer('muc', 'affiliation', '');
         const out = await done;
         expect(out).toEqual({ sent: ['carol@x', 'boss@x', 'troll@x', 'Old@x'], granted: ['carol@x'], failed: [] });
-        expect(transport.calls('muc', 'invite').map(([a]) => a.to)).toEqual(['carol@x', 'boss@x', 'troll@x', 'Old@x']);
+        expect(transport.calls('muc', 'direct_invite').map(([a]) => a.to)).toEqual(['carol@x', 'boss@x', 'troll@x', 'Old@x']);
+        // The banned one is no member: only the room can say no to them.
+        expect(transport.calls('muc', 'invite').map(([a]) => a.to)).toEqual(['troll@x']);
     });
 
-    it('still invites when the grant is refused, and says so; leaves the grant to the room when the lists cannot be read', async () => {
+    it('still invites when the grant is refused, through the room too, and says so; leaves the grant to the room when the lists cannot be read', async () => {
         const { transport, room } = await owned();
         const done = room.inviteAll(['carol@x']);
         await flush();
@@ -584,7 +642,7 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         await flush();
         transport.fail('muc', 'affiliation', 'You do not have permission to do that');
         expect(await done).toEqual({ sent: ['carol@x'], granted: [], failed: [{ jid: 'carol@x', message: 'You do not have permission to do that' }] });
-        expect(transport.calls('muc', 'invite')).toHaveLength(1);
+        expect(invites(transport).map(([m]) => m)).toEqual(['direct_invite', 'invite']);
 
         transport.sent = [];
         const again = room.inviteAll(['dave@x']);
@@ -595,14 +653,16 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         for (const w of ['owners', 'admins', 'members']) answerList(transport, w, []);
         expect(await again).toEqual({ sent: ['dave@x'], granted: [], failed: [] });
         expect(transport.calls('muc', 'affiliation')).toHaveLength(0);
+        expect(invites(transport).map(([m]) => m)).toEqual(['direct_invite', 'invite']);
 
-        // An open room is no one's to be made a member of.
+        // An open room is no one's to be made a member of, and needs no word from the room.
         transport.sent = [];
         const open = room.inviteAll(['erin@x']);
         await flush();
         transport.answer('muc', 'room_info', { jid: ROOM, members_only: false } as JsonValue);
         expect(await open).toEqual({ sent: ['erin@x'], granted: [], failed: [] });
         expect(transport.calls('muc', 'get_list')).toHaveLength(0);
+        expect(invites(transport).map(([m]) => m)).toEqual(['direct_invite']);
     });
 
     it("tells a room's refusal as a toast, in the room's words or the condition's", async () => {

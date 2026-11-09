@@ -691,10 +691,11 @@ describe('the invite picker (the user, 2026-10-25: "i cannot invite anyone there
         for (let i = 0; i < 10; i++) await flush();
         const grants = request.mock.calls.filter(([m, f]) => m === 'muc' && f === 'affiliation').map(([, , a]) => (a as { target: string }).target);
         expect(grants.sort()).toEqual([NADIA, TELEGRAM_PEER].sort());
-        const invites = notify.mock.calls.filter(([m, f]) => m === 'muc' && f === 'invite').map(([, , a]) => a);
+        // Each a direct invitation (XEP-0249); made members, they need none through the room.
+        const invites = notify.mock.calls.filter(([m, f]) => m === 'muc' && (f === 'invite' || f === 'direct_invite')).map(([, f, a]) => [f, a]);
         expect(invites).toEqual([
-            { acc: ACC, jid: ROOM, to: TELEGRAM_PEER, reason: 'come in' },
-            { acc: ACC, jid: ROOM, to: NADIA, reason: 'come in' },
+            ['direct_invite', { acc: ACC, jid: ROOM, to: TELEGRAM_PEER, reason: 'come in' }],
+            ['direct_invite', { acc: ACC, jid: ROOM, to: NADIA, reason: 'come in' }],
         ]);
         expect(store.ui.state.toast).toBe('Invitations sent to 2 people');
     });
@@ -716,7 +717,7 @@ describe('the invite picker (the user, 2026-10-25: "i cannot invite anyone there
         expect(action().textContent!.trim()).toBe('Invite Olga');
         action().click();
         for (let i = 0; i < 10; i++) await flush();
-        const invites = notify.mock.calls.filter(([m, f]) => m === 'muc' && f === 'invite').map(([, , a]) => a);
+        const invites = notify.mock.calls.filter(([m, f]) => m === 'muc' && f === 'direct_invite').map(([, , a]) => a);
         expect(invites).toEqual([{ acc: ACC, jid: ROOM, to: 'olga@example.org' }]);
     });
 

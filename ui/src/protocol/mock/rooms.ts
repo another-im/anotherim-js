@@ -397,6 +397,7 @@ mockHandler('muc.subject', (args, ctx) => {
 });
 
 mockHandler('muc.invite', () => undefined);
+mockHandler('muc.direct_invite', () => undefined);
 mockHandler('muc.decline', () => undefined);
 
 /*
