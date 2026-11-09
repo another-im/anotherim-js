@@ -25,6 +25,22 @@ describe('no pinch-zoom', () => {
         expect(seen).toBe(true);
     });
 
+    /** A touch event with its finger count, as happy-dom's TouchEvent may not carry one. */
+    const touch = (type: string, fingers: number) => {
+        const e = new Event(type, { bubbles: true, composed: true, cancelable: true });
+        Object.defineProperty(e, 'touches', { value: Array.from({ length: fingers }, () => ({})) });
+        document.body.dispatchEvent(e);
+        return e;
+    };
+
+    it("takes a touchscreen's pinch from WebKitGTK's own zoom and leaves one finger be", () => {
+        for (const type of ['touchstart', 'touchmove']) {
+            expect(touch(type, 2).defaultPrevented).toBe(true);
+            expect(touch(type, 3).defaultPrevented).toBe(true);
+            expect(touch(type, 1).defaultPrevented).toBe(false);
+        }
+    });
+
     it("cancels Safari's gesture events", () => {
         for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
             const e = new Event(type, { cancelable: true, bubbles: true });

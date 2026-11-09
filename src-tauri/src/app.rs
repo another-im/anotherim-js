@@ -589,9 +589,10 @@ pub(crate) fn no_native_menu(window: &tauri::WebviewWindow) {
 /// asking for them, so they still arrive. So the view's own `event` signal,
 /// whose handlers run before WebKit's class handler (it is RUN_LAST), stops
 /// every touchpad pinch outright: WebKit's zoom gesture never sees one. A
-/// touchscreen's pinch is touch events, which the page's `touch-action`
-/// already keeps from zooming, and the media viewer's own pinch is pointer
-/// events, untouched.
+/// touchscreen's pinch is touch events, which WebKit zooms on unless the
+/// page cancels them (it ignores `touch-action`): no-zoom.ts cancels every
+/// touch of two fingers or more, and the media viewer's own pinch is
+/// pointer events, untouched.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn no_pinch_zoom(window: &tauri::WebviewWindow) {
     let done = window.with_webview(|wv| {
