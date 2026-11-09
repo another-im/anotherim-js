@@ -136,6 +136,8 @@ export class AimCreateRoomSheet extends LitElement {
 
     /** The address typed by hand: the name no longer writes it. */
     #localTouched = false;
+    /** The creation under way, stopped when the sheet goes. */
+    #creator: RoomCreator | undefined;
     #gen = 0;
 
     override connectedCallback() {
@@ -211,7 +213,7 @@ export class AimCreateRoomSheet extends LitElement {
                     ? html`${icon('globe', 16)}<span>${t('Anyone can find and join a channel. It cannot be end-to-end encrypted.')}</span>`
                     : html`${icon('lock', 16)}<span>${t('Only the people you add can join, and messages are end-to-end encrypted.')}</span>`}
             </p>
-            <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
+            <button slot="actions" class="btn btn--quiet cancel" @click=${this.#cancel}>${t('Cancel')}</button>
             <button slot="actions" class="btn create" form="create-room" type="submit" ?disabled=${!this.#ready()}>
                 ${this.#working ? t('Creating…') : t('Create')}
             </button>
@@ -308,7 +310,7 @@ export class AimCreateRoomSheet extends LitElement {
     #submit = (e: Event) => {
         e.preventDefault();
         if (!this.#ready()) return;
-        const creator = new RoomCreator(this.store.backend);
+        const creator = (this.#creator = new RoomCreator(this.store.backend));
         creator.subscribe((s) => (this.created = s));
         const acc = this.account;
         const name = this.name.trim();
@@ -322,13 +324,26 @@ export class AimCreateRoomSheet extends LitElement {
                 members: this.members,
             })
             .then((s) => {
-                if (s.phase !== 'done') return;
+                // Cancelled, or the sheet gone meanwhile: nothing opens.
+                if (s.phase !== 'done' || !this.isConnected) return;
                 for (const f of s.refused) {
                     this.store.ui.toast(t('{who} could not be made a member of {room}: {why}', { who: f.jid, room: name || s.room, why: f.message }), 6000);
                 }
+                if (s.unencrypted) this.store.ui.toast(s.unencrypted, 8000);
                 this.#close();
                 void openRoom(this.store, acc, s.room);
             });
+    };
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        // Closed while the room was being made (Esc, Back, the sheet's x): it stops.
+        this.#creator?.cancel();
+    }
+
+    #cancel = () => {
+        this.#creator?.cancel();
+        this.#close();
     };
 
     #close = () => {

@@ -47,7 +47,7 @@ export interface CreateRequest {
     members?: string[];
 }
 
-export type CreatePhase = 'idle' | 'working' | 'done' | 'taken' | 'failed';
+export type CreatePhase = 'idle' | 'working' | 'done' | 'taken' | 'failed' | 'cancelled';
 
 export interface CreateState {
     phase: CreatePhase;
@@ -59,9 +59,11 @@ export interface CreateState {
     refused: Array<{ jid: string; message: string }>;
     /** Whether we are subscribed to the room (MucSub). */
     subscribed: boolean;
+    /** A private group whose messages will not go out encrypted: why, for the user; '' when they will. */
+    unencrypted: string;
 }
 
-const IDLE: CreateState = { phase: 'idle', room: '', error: '', refused: [], subscribed: false };
+const IDLE: CreateState = { phase: 'idle', room: '', error: '', refused: [], subscribed: false, unencrypted: '' };
 
 /** The rooms a creator is making, by `acc room`: the 201 watcher leaves them to it. */
 const making = new Set<string>();
@@ -87,11 +89,21 @@ export function localFromName(name: string): string {
         .replace(/[-._]+$/, '');
 }
 
-/** A private group's address: ten random letters and digits, as Conversations makes one up. */
+/**
+ * A private group's address: ten random letters and digits, as Conversations
+ * makes one up, each equally likely (a byte at or over 252, which would
+ * favour the first four, is drawn again).
+ */
 export function randomLocal(): string {
     const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    const bytes = crypto.getRandomValues(new Uint8Array(10));
-    return [...bytes].map((b) => abc[b % abc.length]).join('');
+    const fair = 256 - (256 % abc.length);
+    let out = '';
+    while (out.length < 10) {
+        for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+            if (b < fair && out.length < 10) out += abc[b % abc.length];
+        }
+    }
+    return out;
 }
 
 /**
@@ -158,17 +170,36 @@ export function createAnswers(form: WireForm, kind: RoomKind, name: string, desc
     return answers;
 }
 
+/** Thrown inside `create` once `cancel` was called. */
+const CANCELLED = Symbol('cancelled');
+
+/** How long a private group's OMEMO is waited for (the room's disco#info, asked again after its configuration), and how often asked. */
+export interface CreatorOptions {
+    omemoWaitMs?: number;
+    omemoStepMs?: number;
+}
+
+/** How many random addresses a private group tries before giving up. */
+const PRIVATE_TRIES = 3;
+
 /**
  * Making one room: `create` walks it through and the state says where it
  * is. One creator makes one room; the sheet makes a new one for another try.
+ * `cancel` stops it at the next step: a room it made by then is destroyed,
+ * nothing is bookmarked or opened, and the state ends `cancelled`.
  */
 export class RoomCreator {
     #backend: Backend;
     #state: CreateState = IDLE;
     #listeners = new Set<(s: CreateState) => void>();
+    #cancelled = false;
+    #omemoWaitMs: number;
+    #omemoStepMs: number;
 
-    constructor(backend: Backend) {
+    constructor(backend: Backend, opts: CreatorOptions = {}) {
         this.#backend = backend;
+        this.#omemoWaitMs = opts.omemoWaitMs ?? 8000;
+        this.#omemoStepMs = opts.omemoStepMs ?? 250;
     }
 
     get state(): CreateState {
@@ -180,41 +211,92 @@ export class RoomCreator {
         return () => this.#listeners.delete(fn);
     }
 
+    /** Stop where it is: the sheet was closed. Nothing once it is done. */
+    cancel(): void {
+        if (this.#state.phase !== 'working') return;
+        this.#cancelled = true;
+    }
+
     async create(req: CreateRequest): Promise<CreateState> {
         if (this.#state.phase === 'working') return this.#state;
-        const { acc, kind } = req;
         const b = this.#backend;
         this.#patch({ ...IDLE, phase: 'working' });
-        let room = '';
+        try {
+            const service = await mucService(b, req.acc);
+            this.#check();
+            if (req.kind === 'channel') {
+                const local = (req.local ?? '').trim();
+                if (!validLocal(local)) return this.#fail('', t('That address is not valid'));
+                const room = `${local}@${service}`.toLowerCase();
+                return (await this.#attempt(req, room)) ?? this.#taken(room);
+            }
+            // A private group's address is ours to pick: one someone has is
+            // passed over for another, not put to the user.
+            for (let i = 0; i < PRIVATE_TRIES; i++) {
+                const made = await this.#attempt(req, `${randomLocal()}@${service}`);
+                if (made) return made;
+            }
+            return this.#taken(this.#state.room);
+        } catch (err) {
+            if (err === CANCELLED) return this.#patch({ phase: 'cancelled', error: '' });
+            return this.#fail(this.#state.room, errorText(err));
+        }
+    }
+
+    /** One room at one address: `done`, null when the address is taken, or a throw (`failed`, or CANCELLED). */
+    async #attempt(req: CreateRequest, room: string): Promise<CreateState | null> {
+        const { acc, kind } = req;
+        const b = this.#backend;
         let created = false;
         let off: (() => void) | undefined;
+        this.#patch({ room });
         try {
-            const service = await mucService(b, acc);
-            const local = kind === 'channel' ? (req.local ?? '').trim() : randomLocal();
-            if (!validLocal(local)) return this.#fail('', t('That address is not valid'));
-            room = `${local}@${service}`.toLowerCase();
-            this.#patch({ room });
             // A room that answers disco#info is there already: not joined, not touched.
-            if (await probeRoom(b, acc, room)) return this.#taken(room);
+            if (await probeRoom(b, acc, room)) return null;
+            this.#check();
             making.add(key(acc, room));
             off = b.on('muc', 'RoomCreated', (args) => {
                 if (String(args.acc ?? '') === acc && String(args.jid ?? '').toLowerCase() === room) created = true;
             });
             const nick = String((await b.request<JsonValue>('bookmarks', 'default_nick', { acc }).catch(() => '')) ?? '') || acc.split('@')[0]!;
+            this.#check();
             const joined = await b.request<JsonValue>('muc', 'join', { acc, jid: room, nick });
             const asNick = joined && typeof joined === 'object' && !Array.isArray(joined) && joined.nick ? String(joined.nick) : nick;
             // Answered after any <RoomCreated> of the join (see above).
             await b.request('muc', 'is_joined', { acc, jid: room }).catch(() => undefined);
             if (!created) {
                 b.notify('muc', 'leave', { acc, jid: room });
-                return this.#taken(room);
+                return null;
             }
+            this.#check();
 
             const raw = await b.request<JsonValue>('muc', 'get_config', { acc, jid: room });
             const form = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as unknown as WireForm) : null;
             if (!form?.fields?.length) throw new Error(t('The room sent no settings to change.'));
             const answers = createAnswers(form, kind, req.name, req.description ?? '');
+            this.#check();
             await b.request('muc', 'set_config', { acc, jid: room, form: configSubmit(form, answers) as unknown as JsonValue });
+            this.#check();
+
+            const refused: CreateState['refused'] = [];
+            let unencrypted = '';
+            const members = kind === 'private' ? [...new Set((req.members ?? []).map((j) => j.trim().toLowerCase()).filter(Boolean))] : [];
+            if (kind === 'private') {
+                for (const jid of members) {
+                    try {
+                        await b.request('muc', 'affiliation', { acc, jid: room, target: jid, affiliation: 'member' });
+                    } catch (err) {
+                        refused.push({ jid, message: errorText(err) });
+                    }
+                    this.#check();
+                }
+                // The room is opened only once its messages go out
+                // encrypted, or the user is told why they will not.
+                unencrypted = privateForm(form, answers)
+                    ? await this.#omemoOn(acc, room)
+                    : t('The server would not make this group members-only with real addresses shown, so its messages are not end-to-end encrypted.');
+                this.#check();
+            }
 
             // Joined on every connect, under its name, as any room joined from the list.
             await b.request('bookmarks', 'item', { acc, jid: room, name: req.name.trim(), nick: asNick, autojoin: 1 }).catch(() => undefined);
@@ -227,29 +309,56 @@ export class RoomCreator {
                     () => false,
                 );
             }
-
-            const refused: CreateState['refused'] = [];
-            if (kind === 'private') {
-                const members = [...new Set((req.members ?? []).map((j) => j.trim().toLowerCase()).filter(Boolean))];
-                for (const jid of members) {
-                    try {
-                        await b.request('muc', 'affiliation', { acc, jid: room, target: jid, affiliation: 'member' });
-                    } catch (err) {
-                        refused.push({ jid, message: errorText(err) });
-                    }
-                    b.notify('muc', 'invite', { acc, jid: room, to: jid });
-                }
-                // On by default in such a room; said so, as the padlock would.
-                await b.request('omemo', 'set_enabled', { acc, jid: room, value: 1 }).catch(() => undefined);
-            }
-            return this.#patch({ phase: 'done', refused, subscribed });
+            // Invited once the room is what it will be.
+            for (const jid of members) b.notify('muc', 'invite', { acc, jid: room, to: jid });
+            return this.#patch({ phase: 'done', refused, subscribed, unencrypted });
         } catch (err) {
-            if (room && created) b.notify('muc', 'leave', { acc, jid: room });
-            return this.#fail(room, errorText(err));
+            // A room we made goes again: on a service that does not lock new
+            // rooms (ejabberd) it would stay, kept, with the service's defaults.
+            if (created) {
+                await b.request('muc', 'destroy_room', { acc, jid: room }).catch(() => b.notify('muc', 'leave', { acc, jid: room }));
+            }
+            throw err;
         } finally {
             off?.();
-            if (room) making.delete(key(acc, room));
+            making.delete(key(acc, room));
         }
+    }
+
+    /**
+     * Turn the private group's OMEMO on and wait, bounded, until the room
+     * says it is: libtacky takes it only once the room's disco#info, asked
+     * again after the configuration, names it members-only and
+     * non-anonymous. '' once on, else why not, in words for the user.
+     */
+    async #omemoOn(acc: string, room: string): Promise<string> {
+        const b = this.#backend;
+        const deadline = Date.now() + this.#omemoWaitMs;
+        const status = () => b.request<{ enabled?: boolean; eligible?: boolean } | null>('omemo', 'room_status', { acc, jid: room }).catch(() => null);
+        let why = '';
+        for (;;) {
+            this.#check();
+            const s = await status();
+            if (s?.enabled) return '';
+            if (s?.eligible) {
+                try {
+                    await b.request('omemo', 'set_enabled', { acc, jid: room, value: 1 });
+                    why = '';
+                } catch (err) {
+                    why = errorText(err);
+                }
+                if ((await status())?.enabled) return '';
+            }
+            if (Date.now() >= deadline) break;
+            await new Promise((r) => setTimeout(r, this.#omemoStepMs));
+        }
+        return why
+            ? t('Messages in this group are not end-to-end encrypted: {why}', { why })
+            : t('Messages in this group are not end-to-end encrypted yet: the room did not allow it in time.');
+    }
+
+    #check(): void {
+        if (this.#cancelled) throw CANCELLED;
     }
 
     #taken(room: string): CreateState {
@@ -267,14 +376,35 @@ export class RoomCreator {
     }
 }
 
+/** Whether the answers make the room members-only and non-anonymous: the form had both questions and they are answered so. */
+function privateForm(form: WireForm, answers: Record<string, string[]>): boolean {
+    const has = (vars: string[], value: string) => (form.fields ?? []).some((f) => !!f.var && vars.includes(f.var) && answers[f.var]?.[0] === value);
+    return has(VARS.membersOnly, '1') && has(VARS.whois, 'anyone');
+}
+
 const watched = new WeakSet<Store>();
 
+/** Rooms the user just joined by an address typed into Join room, by `acc room`, with when. */
+const typed = new Map<string, number>();
+const TYPED_FOR_MS = 120_000;
+
 /**
- * A room a join of ours created that nobody configures (#9 C35): a room
- * typed into Join room that did not exist, say. XEP-0045 §10.1.1 keeps it
- * locked until its owner configures it, and Prosody keeps everyone else
- * out meanwhile, so it is unlocked as an instant room with the service's
- * defaults (§10.1.2). The create sheet's own rooms are its business.
+ * Join room's join of a typed address: should that join create the room,
+ * the watcher below unlocks it. Only these: a 201 at a bookmark's autojoin
+ * (a room gone from the server, made again by our rejoin) is left as the
+ * service has it.
+ */
+export function expectTypedJoin(acc: string, room: string): void {
+    typed.set(key(acc, room), Date.now());
+}
+
+/**
+ * A room the user made by joining a fresh address in Join room (#9 C35).
+ * XEP-0045 §10.1.1 keeps it locked until its owner configures it, and
+ * Prosody keeps everyone else out meanwhile, so it is unlocked as an
+ * instant room with the service's defaults (§10.1.2). The create sheet's
+ * own rooms are its business, and a 201 nobody asked for (a bookmarked
+ * room's rejoin) is not answered.
  */
 export function watchCreatedRooms(store: Store): void {
     if (watched.has(store)) return;
@@ -282,7 +412,11 @@ export function watchCreatedRooms(store: Store): void {
     store.backend.on('muc', 'RoomCreated', (args) => {
         const acc = String(args.acc ?? '');
         const room = String(args.jid ?? '');
-        if (!acc || !room || making.has(key(acc, room.toLowerCase()))) return;
+        if (!acc || !room) return;
+        const k = key(acc, room);
+        const at = typed.get(k);
+        typed.delete(k);
+        if (making.has(k) || at === undefined || Date.now() - at > TYPED_FOR_MS) return;
         void store.backend.request('muc', 'create_instant', { acc, jid: room }).catch(() => {
             // Nothing to tell: the room stays as the service left it.
         });

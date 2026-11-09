@@ -5,6 +5,8 @@ import { Store } from '../src/state/store.js';
 import type { AimCreateRoomSheet } from '../src/views/create-room-sheet.js';
 import '../src/views/create-room-sheet.js';
 import '../src/views/chat-picker.js';
+import '../src/views/join-room-sheet.js';
+import { watchCreatedRooms } from '../src/state/create-room.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
 /*
@@ -124,5 +126,61 @@ describe('<aim-chat-picker> picking members for a room still to be made', () => 
         expect(action.textContent!.trim()).toBe('Invite zed@example.org');
         action.click();
         expect(got).toEqual([['zed@example.org']]);
+    });
+});
+
+describe('closing the sheet while the room is made', () => {
+    it('stops the creation: nothing joined, nothing opened', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-create-room-sheet') as AimCreateRoomSheet;
+        el.store = store;
+        el.acc = ACC;
+        el.kind = 'channel';
+        document.body.appendChild(el);
+        await step(transport, 'search', 'services', SERVICES);
+        const name = el.shadowRoot!.querySelector<HTMLInputElement>('#create-room-name')!;
+        name.value = 'Pond two';
+        name.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLFormElement>('#create-room')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await step(transport, 'search', 'services', SERVICES);
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.cancel')!.click();
+        expect(closed).toBe(1);
+        el.remove();
+        transport.fail('disco', 'info', 'item-not-found');
+        await flush();
+        await flush();
+        expect(transport.calls('muc', 'join')).toEqual([]);
+        expect(transport.calls('bookmarks', 'default_nick')).toEqual([]);
+        expect(store.state.openChat).toBe('');
+    });
+});
+
+describe('Join room and the C35 watcher', () => {
+    it('a typed address joined from Join room is unlocked when the join makes it', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        watchCreatedRooms(store);
+        const el = document.createElement('aim-join-room-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const type = async (id: string, value: string) => {
+            const input = root.querySelector<HTMLInputElement>(id)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        };
+        await type('#join-room-jid', `fresh@${SERVICE}`);
+        await type('#join-room-nick', 'ann');
+        root.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
+        transport.event('muc', 'RoomCreated', { acc: ACC, jid: `fresh@${SERVICE}` });
+        await flush();
+        expect(transport.calls('muc', 'create_instant').map(([a]) => a)).toEqual([{ acc: ACC, jid: `fresh@${SERVICE}` }]);
     });
 });

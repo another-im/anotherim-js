@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
+import { expectTypedJoin } from '../state/create-room.js';
 import { RoomDiscovery, probeRoom, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -239,6 +240,8 @@ export class AimJoinRoomSheet extends LitElement {
         const jid = bareJid(this.room);
         const nick = this.nick.trim();
         if (!plausibleJid(jid) || !nick) return;
+        // A fresh address makes the room: the C35 watcher unlocks it then.
+        expectTypedJoin(this.acc, jid);
         chatActions(this.store).joinRoom(this.acc, jid, nick, this.password);
         this.#close();
     };
