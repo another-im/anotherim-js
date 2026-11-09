@@ -351,6 +351,13 @@ export class AimChatPicker extends LitElement {
     /** Invite: the room's JID (`?join` or bare) and its name for the heading. */
     @property({ type: String }) room = '';
     @property({ type: String }) roomName = '';
+    /**
+     * Invite for a room still to be made (create-room-sheet.ts's members):
+     * no room to read or tell, the people ticked handed to this instead,
+     * on the opener's account alone, starting with `preset` ticked.
+     */
+    @property({ attribute: false }) onPicked: ((jids: string[]) => void) | null = null;
+    @property({ attribute: false }) preset: string[] = [];
 
     /** The account the picker was opened from: the message's for a forward. */
     @property({ type: String }) acc = '';
@@ -429,7 +436,10 @@ export class AimChatPicker extends LitElement {
         this.#unsubscribe = this.store.subscribe(() => this.requestUpdate());
         // The dots and badges switched: whose row wears a dot.
         this.#offBadges = networkBadges(this.store).subscribe(() => this.requestUpdate());
-        if (this.mode === 'invite') {
+        if (this.mode === 'invite' && this.onPicked) {
+            this.picked = [...this.preset];
+            this.addresses = [...this.preset];
+        } else if (this.mode === 'invite') {
             this.#muc = new MucRoom(this.store, this.account, this.room);
             this.#muc.subscribe(() => this.requestUpdate());
             this.#muc.onActionFailed = (action, message) => this.store.ui.toast(t('{action} failed: {message}', { action, message }), 5000);
@@ -481,6 +491,7 @@ export class AimChatPicker extends LitElement {
 
     /** Every account for the selector; the picker's own when the store has none listed yet. */
     #accounts(): string[] {
+        if (this.onPicked) return [this.account];
         const all = accountsState(this.store).listed(this.store.state.accounts);
         if (!all.length) return this.account ? [this.account] : [];
         return all.includes(this.account) ? all : [...all, this.account];
@@ -801,8 +812,10 @@ export class AimChatPicker extends LitElement {
             ? t('Forward to')
             : sharing
               ? t('Share to…')
-              : inviting
-                ? t('Invite to {title}', { title: this.roomName || roomOf(this.room) })
+              : inviting && this.onPicked
+                ? t('Members')
+                : inviting
+                  ? t('Invite to {title}', { title: this.roomName || roomOf(this.room) })
                 : t('New chat');
         const action = this.#action();
         const rows = this.#visible();
@@ -850,7 +863,7 @@ export class AimChatPicker extends LitElement {
                     : nothing}
             </ul>
             ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
-            ${inviting
+            ${inviting && !this.onPicked
                 ? html`<label slot="actions" class="invite-why">
                       <span class="sr-only">${t('Message (optional)')}</span>
                       <input
@@ -1189,6 +1202,12 @@ export class AimChatPicker extends LitElement {
      * the toast says how many went, and any membership the room refused.
      */
     #invite() {
+        if (this.onPicked) {
+            const order = this.rows().map((r) => r.jid);
+            this.onPicked([...this.picked].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
+            this.#close();
+            return;
+        }
         const muc = this.#muc;
         if (!muc || !this.picked.length) return;
         const order = this.rows().map((r) => r.jid);
@@ -1279,6 +1298,8 @@ registerDialog(
         .acc=${String(props.acc ?? store.state.activeAccount)}
         .room=${String(props.jid ?? '')}
         .roomName=${String(props.name ?? '')}
+        .onPicked=${typeof props.onPicked === 'function' ? (props.onPicked as (jids: string[]) => void) : null}
+        .preset=${Array.isArray(props.preset) ? (props.preset as unknown[]).map(String) : []}
     ></aim-chat-picker>`,
 );
 

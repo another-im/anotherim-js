@@ -1,6 +1,7 @@
 import { contribute } from './menus.js';
 import { t } from '../i18n/index.js';
 import './join-room-sheet.js';
+import './create-room-sheet.js';
 import './muc-details.js';
 
 /*

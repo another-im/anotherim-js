@@ -120,6 +120,8 @@ export interface MenuSpec {
     /** Page coordinates the menu opens at (a click's clientX/Y). */
     x: number;
     y: number;
+    /** Opens upwards: `y` is where its foot goes (a menu from a button at the bottom, the list's floating pencil). */
+    up?: boolean;
     items: MenuItem[];
     /** A title line over the items, as ChatRowMenu.qml has. */
     title?: string;

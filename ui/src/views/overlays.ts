@@ -628,7 +628,8 @@ export class AimOverlays extends LitElement {
         const scrim = this.renderRoot.querySelector<HTMLElement>('.menu-scrim');
         const bounds = scrim?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
         const k = scrim ? cssPerWindowPx(scrim) : 1;
-        const p = placeInside(m, el.getBoundingClientRect(), bounds, k);
+        const size = el.getBoundingClientRect();
+        const p = placeInside(m.up ? { x: m.x, y: m.y - size.height } : m, size, bounds, k);
         el.style.left = `${p.left}px`;
         el.style.top = `${p.top}px`;
         if (document.activeElement !== el && !el.contains(document.activeElement)) {

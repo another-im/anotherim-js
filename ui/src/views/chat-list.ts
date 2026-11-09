@@ -1140,12 +1140,26 @@ export class AimChatList extends LitElement {
         return { x: r.left, y: r.bottom + 4 };
     }
 
-    /** The pencil's menu: New chat, then the `compose` menu (Join room, Find people, Invite). */
+    /**
+     * The pencil's menu: New chat, a new private group or public channel
+     * (Conversations' two kinds, create-room-sheet.ts), then the `compose`
+     * menu (Join room, Find people, Invite). The floating pencil of a phone
+     * opens the same menu, upwards from itself (the user, 2026-11-09: "the
+     * bottom's Write button in Android should also behave like a pencil").
+     */
     #composeMenu = (e: MouseEvent) => {
         if (!this.store) return this.#newChat();
+        const store = this.store;
         const r = (e.currentTarget as Element).getBoundingClientRect();
-        const items: MenuItem[] = [{ label: t('New chat…'), icon: 'compose', run: this.#newChat }, ...menuItems('compose', {}, this.store)];
-        this.store.ui.menu({ x: r.right, y: r.bottom + 4, items });
+        const fab = (e.currentTarget as Element).classList.contains('fab');
+        const create = (kind: 'private' | 'channel') => () => store.ui.open('create-room', { acc: this.acc, kind });
+        const items: MenuItem[] = [
+            { label: t('New chat…'), icon: 'compose', run: this.#newChat },
+            { label: t('New private group…'), icon: 'group', disabled: !this.acc, run: create('private') },
+            { label: t('New public channel…'), icon: 'globe', disabled: !this.acc, run: create('channel') },
+            ...menuItems('compose', {}, store),
+        ];
+        store.ui.menu(fab ? { x: r.right, y: r.top - 8, up: true, items } : { x: r.right, y: r.bottom + 4, items });
     };
 
     /** The unread messages of every account but the one in front. */
@@ -1230,7 +1244,7 @@ export class AimChatList extends LitElement {
                     : nothing}
             </div>
             ${this.acc
-                ? html`<button class="fab" title=${t('New chat')} @click=${this.#newChat}>
+                ? html`<button class="fab" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 26)}<span class="sr-only">${t('New chat')}</span>
                   </button>`
                 : nothing}
