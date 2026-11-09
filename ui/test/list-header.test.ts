@@ -183,18 +183,36 @@ describe('the chat list header', () => {
     it('starts a new chat from the pencil\'s menu and from the floating button, in the picker', async () => {
         const { store, el } = await mounted();
         const compose = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .compose')!;
-        expect(compose.getAttribute('title')).toBe('New chat');
+        expect(compose.getAttribute('title')).toBe('New chat, group or channel');
         expect(compose.querySelector('svg')!.getAttribute('data-icon')).toBe('compose');
-        // The pencil is a menu now: New chat first, then the ways to find or make a chat.
+        // The pencil is a menu now: New chat first, a new group or channel, then the ways to find or make a chat.
         compose.click();
         const items = store.ui.state.menu!.items;
-        expect(items.map((i) => i.label)).toEqual(['New chat…', 'Join room…', 'Find people…', 'Invite a contact…']);
+        expect(items.map((i) => i.label)).toEqual(['New chat…', 'New private group…', 'New public channel…', 'Join room…', 'Find people…', 'Invite a contact…']);
+        expect(store.ui.state.menu!.up).toBeFalsy();
         items[0]!.run();
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['new-chat', { acc: 'ann@another.im' }]]);
         store.ui.closeAll();
+        compose.click();
+        store.ui.state.menu!.items[1]!.run();
+        store.ui.closeMenu();
+        compose.click();
+        store.ui.state.menu!.items[2]!.run();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([
+            ['create-room', { acc: 'ann@another.im', kind: 'private' }],
+            ['create-room', { acc: 'ann@another.im', kind: 'channel' }],
+        ]);
+        store.ui.closeAll();
+        // The floating pencil (a phone's Write button) opens the same menu, upwards from itself.
         const fab = el.shadowRoot!.querySelector<HTMLButtonElement>('.fab')!;
-        expect(fab.getAttribute('title')).toBe('New chat');
+        expect(fab.getAttribute('title')).toBe('New chat, group or channel');
+        expect(fab.getAttribute('aria-haspopup')).toBe('menu');
         fab.click();
+        expect(store.ui.state.sheets).toEqual([]);
+        const menu = store.ui.state.menu!;
+        expect(menu.up).toBe(true);
+        expect(menu.items.map((i) => i.label)).toEqual(items.map((i) => i.label));
+        menu.items[0]!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['new-chat']);
         el.remove();
     });

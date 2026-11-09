@@ -2,6 +2,7 @@ import { BOT_COMMANDS, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
 import { findMockHandler, mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
+import { mockRoomExists } from './rooms.js';
 
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
@@ -109,7 +110,7 @@ mockHandler('disco.info', (args, ctx) => {
         };
     }
     // A room on the MUC service (the join sheet's hint asks, `probeRoom`).
-    if (jid.endsWith('@conference.another.im')) {
+    if (jid.endsWith('@conference.another.im') && mockRoomExists(ctx, jid)) {
         return {
             identities: [{ category: 'conference', type: 'text', name: jid.split('@')[0]! }],
             features: ['http://jabber.org/protocol/muc'],

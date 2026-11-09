@@ -30,6 +30,7 @@ import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
 import { destroyedRooms } from './state/destroyed-rooms.js';
 import { watchInviteRefusals } from './state/muc-room.js';
+import { watchCreatedRooms } from './state/create-room.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
@@ -188,6 +189,9 @@ export async function main(): Promise<void> {
     captchas(store).prompts = !beside;
     // A room's refusal of an invitation of ours comes after the picker is gone.
     watchInviteRefusals(store);
+    // A room our join created and nobody configures is unlocked (#9 C35):
+    // once, from the main window, which every window's events come to.
+    if (!beside) watchCreatedRooms(store);
     // A room destroyed (or found gone at sign-in) is told once, whatever is
     // on screen then (state/destroyed-rooms.ts).
     destroyedRooms(store);

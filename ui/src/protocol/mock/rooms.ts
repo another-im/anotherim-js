@@ -440,3 +440,88 @@ mockHandler('bookmarks.nick', (args, ctx) => {
     ctx.emit('muc', 'NickChanged', { acc: ctx.acc, jid: ctx.jid, oldNick: ME, newNick, self: true });
     presence(ctx, ctx.jid, { ...me, nick: newNick });
 });
+
+/*
+ * Making a room by joining it (XEP-0045 §10.1.1), for the pencil's New
+ * private group and New public channel (state/create-room.ts): a room the
+ * service has (a listed one, one of the mock's rooms, a bookmarked one) is
+ * joined, anything else on conference.another.im is created with the
+ * account as its owner, `muc <RoomCreated>` after `<Joined>` as tacky has
+ * it, its owner form the fresh one ejabberd hands out. The mock's events go
+ * out before the answer, so the creator's `is_joined` finds the 201 told.
+ */
+const CREATED_ON = 'conference.another.im';
+
+/** Whether the mock's service has the room: disco#info of it answers (`probeRoom`). */
+export function mockRoomExists(ctx: MockContext, jid: string): boolean {
+    const bare = bareRoom(jid).toLowerCase();
+    return (
+        Object.values(LISTED).some((rs) => rs.some((r) => r.jid === bare)) ||
+        !!roomsOf(ctx)[bare] ||
+        ctx.chats.some((c) => c.groupchat && bareRoom(c.jid).toLowerCase() === bare)
+    );
+}
+
+mockHandler('muc.join', (args, ctx) => {
+    const jid = bareRoom(ctx.jid).toLowerCase();
+    const nick = String(args.nick ?? ME);
+    const fresh = !mockRoomExists(ctx, jid);
+    if (fresh && !jid.endsWith(`@${CREATED_ON}`)) throw new Error('remote-server-not-found');
+    const rooms = roomsOf(ctx);
+    if (!rooms[jid]) {
+        const me: Row = { nick: ME, jid: ctx.acc, role: fresh ? 'moderator' : 'participant', affiliation: fresh ? 'owner' : 'none', show: '', status: '' };
+        rooms[jid] = { subject: '', occupants: [me] };
+    }
+    if (fresh) {
+        const form = ejabberdForm(jid.split('@')[0]!).map((f) => {
+            if (f.var === 'muc#roomconfig_roomdesc') return { ...f, value: [] };
+            if (f.var === 'muc#roomconfig_membersonly') return { ...f, value: ['0'] };
+            if (f.var === 'muc#roomconfig_whois') return { ...f, value: ['moderators'] };
+            if (f.var === 'muc#roomconfig_allow_subscription') return { ...f, value: ['0'] };
+            return f;
+        });
+        configs(ctx).set(jid, form);
+    }
+    let chat = ctx.chats.find((c) => c.groupchat && bareRoom(c.jid).toLowerCase() === jid);
+    if (!chat) {
+        chat = {
+            jid: `${jid}?join`,
+            name: '',
+            source: 'bookmarks',
+            room_state: 'joined',
+            groupchat: true,
+            autojoin: false,
+            last_activity: nowUs(),
+            unread: 0,
+            unread_mentions: 0,
+            approved: true,
+            groups: [],
+        };
+        ctx.chats.push(chat);
+    } else chat.room_state = 'joined';
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    ctx.emit('muc', 'Joined', { acc: ctx.acc, jid, nick });
+    if (fresh) ctx.emit('muc', 'RoomCreated', { acc: ctx.acc, jid });
+    return { jid, nick };
+});
+
+mockHandler('muc.leave', (_args, ctx) => {
+    const jid = bareRoom(ctx.jid).toLowerCase();
+    const chat = ctx.chats.find((c) => c.groupchat && bareRoom(c.jid).toLowerCase() === jid);
+    if (!chat) return;
+    chat.room_state = 'idle';
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    ctx.emit('muc', 'Left', { acc: ctx.acc, jid });
+});
+
+/** XEP-0045 §10.1.2: the room takes the service's defaults and opens. */
+mockHandler('muc.create_instant', () => '');
+
+/** ejabberd's MucSub: every room on the mock's service speaks it. */
+mockHandler('mucsub.supported', (args) => String(args.jid ?? '').endsWith(CREATED_ON));
+mockHandler('mucsub.subscribe', (_args, ctx) => {
+    const subs = (ctx.state.get('mucsub') as Set<string> | undefined) ?? new Set<string>();
+    subs.add(bareRoom(ctx.jid));
+    ctx.state.set('mucsub', subs);
+    return '';
+});
