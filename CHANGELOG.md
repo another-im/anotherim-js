@@ -14,6 +14,9 @@ new words: the end-to-end tests find controls by their English labels.
 - A room's owner sets, changes or removes the room's picture from Room
   details: tap the picture, or the chip under it (XEP-0486). Everyone
   else sees the picture as before and is offered none of it.
+- A link in a message ends where its words do: a blank that only looks
+  like a space (a Hangul filler, the Braille blank) no longer runs the
+  address on into the words after it, which opened a wrong page.
 - A file downloaded before shows Save, not Download, after a restart or
   when its chat is opened again: its bytes were kept, only the card
   forgot.

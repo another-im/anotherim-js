@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { render } from 'lit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Message, StyledBlock, StyledRun } from '../src/protocol/model.js';
+import { extractLinks, type Message, type StyledBlock, type StyledRun } from '../src/protocol/model.js';
 import { bodyLinks, link, linkify, linkRanges } from '../src/views/linkify.js';
 import { markup } from '../src/views/markup.js';
 import { styled } from '../src/views/styled.js';
@@ -232,6 +232,84 @@ describe('linkRanges', () => {
     });
 });
 
+/*
+ * Where an address ends (the user, 2026-11-10: a tapped link opened
+ * ".../18417745нувотещё", the words after the address run into it with
+ * their spaces gone). The address is the one id; what follows is words.
+ */
+describe('where an address ends', () => {
+    const URL0 = 'https://example.com/item/18417745';
+    const WORDS = 'ну вот ещё';
+
+    it('ends at a space or a line break of any kind, with the words after it left out of the link', () => {
+        for (const gap of [' ', '\n', '\r\n', '\r', '\t', ' ', ' ', ' ', '　', ' ', ' ', '\u0085', '\u000b', '\u000c']) {
+            const text = `${URL0}${gap}${WORDS}`;
+            const r = linkRanges(text);
+            expect(r.map((x) => text.slice(x.start, x.end)), JSON.stringify(gap)).toEqual([URL0]);
+            expect(r[0]!.href, JSON.stringify(gap)).toBe(URL0);
+        }
+    });
+
+    it('ends at a zero-width or format character', () => {
+        for (const gap of ['​', '‌', '‍', '⁠', '﻿', '­', '᠎', '‎', '‮']) {
+            expect(found(`${URL0}${gap}${WORDS}`), JSON.stringify(gap)).toEqual([URL0]);
+        }
+    });
+
+    it('ends at a blank that is a letter or a mark by its class but draws as a gap or as nothing', () => {
+        // Hangul fillers, the Braille blank, the combining grapheme joiner, the Khmer inherent vowels.
+        for (const gap of ['ㅤ', 'ᅟ', 'ᅠ', 'ﾠ', '⠀', '͏', '឴', '឵']) {
+            const text = `${URL0}${gap}${WORDS.replace(/ /g, gap)}`;
+            const r = linkRanges(text);
+            expect(r.map((x) => text.slice(x.start, x.end)), JSON.stringify(gap)).toEqual([URL0]);
+            expect(r[0]!.href, JSON.stringify(gap)).toBe(URL0);
+            expect(found(`https://ru.wikipedia.org/wiki/Москва${gap}ну`), JSON.stringify(gap)).toEqual(['https://ru.wikipedia.org/wiki/Москва']);
+            expect(found(`example.com/item/18417745${gap}ну`), JSON.stringify(gap)).toEqual(['example.com/item/18417745']);
+            expect(extractLinks(text), JSON.stringify(gap)).toEqual([URL0]);
+        }
+    });
+
+    it('keeps an address of non-ASCII path words whole when it is one unbroken token', () => {
+        const text = 'см. https://ru.wikipedia.org/wiki/Москва — столица';
+        const [r] = linkRanges(text);
+        expect(text.slice(r!.start, r!.end)).toBe('https://ru.wikipedia.org/wiki/Москва');
+        expect(r!.href).toBe('https://ru.wikipedia.org/wiki/%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0');
+        expect(found('https://ru.wikipedia.org/wiki/Москва\nну вот')).toEqual(['https://ru.wikipedia.org/wiki/Москва']);
+        expect(found('example.com/item/18417745\nну вот')).toEqual(['example.com/item/18417745']);
+        expect(found(`${URL0}?q=ёж&lang=ru ${WORDS}`)).toEqual([`${URL0}?q=ёж&lang=ru`]);
+        expect(found('https://пример.рф/путь/дальше ну')).toEqual(['https://пример.рф/путь/дальше']);
+    });
+
+    it('ends the same way in quotes, brackets, a quoted line and a fenced or code neighbour', () => {
+        expect(found(`«${URL0}»\n${WORDS}`)).toEqual([URL0]);
+        expect(found(`"${URL0}"${WORDS}`)).toEqual([URL0]);
+        expect(found(`(${URL0})\n${WORDS}`)).toEqual([URL0]);
+        expect(bodyLinks(`> ${URL0}\n${WORDS}`).length).toBe(1);
+        expect(bodyLinks(`\`code\` ${URL0}\n${WORDS}`).map((r) => r.href)).toEqual([URL0]);
+        expect(extractLinks(`${URL0}\n${WORDS}`)).toEqual([URL0]);
+        expect(extractLinks(`${URL0} ${WORDS}`)).toEqual([URL0]);
+    });
+
+    it('draws the words after the address as text, in the plain body and in the styled tree', () => {
+        const body = `${URL0}\n${WORDS}`;
+        const plain = draw(markup(body));
+        expect([...plain.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent])).toEqual([[URL0, URL0]]);
+        expect(plain.textContent).toBe(body);
+        const tree = draw(
+            styled([
+                { kind: 'plain', runs: [run(`${URL0} `), run('ну', ['bold']), run(' вот ещё')] },
+                { kind: 'plain', runs: [run('_', ['italic'], true), run(URL0, ['italic']), run('_', ['italic'], true), run(` ${WORDS}`)] },
+                { kind: 'plain', runs: [run(URL0), run('`', ['mono'], true), run(WORDS, ['mono']), run('`', ['mono'], true)] },
+            ]),
+        );
+        expect([...tree.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
+            [URL0, URL0],
+            [URL0, URL0],
+            [URL0, URL0],
+        ]);
+    });
+});
+
 describe('linkify', () => {
     it('draws each address as a link with its full target as the title, the rest as text', () => {
         const host = draw(linkify('read https://example.com/a/very/long/path?x=1 now'));
@@ -329,6 +407,34 @@ describe('<aim-message-row> links', () => {
         expect(a.getAttribute('href')).toBe('https://another.im/app');
         expect(a.getAttribute('title')).toBe('https://another.im/app');
         expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('look: https://another.im/app.');
+    });
+
+    it('opens the address alone when words follow it on the next line or after a blank, in a plain body and a styled one', async () => {
+        const url = 'https://example.com/item/18417745';
+        const bodies: Array<Partial<Message>> = [
+            { content: { type: 'text', body: `${url}\nну вот ещё` } },
+            { content: { type: 'text', body: `${url}\u3164ну\u3164вот\u3164ещё` } },
+            {
+                content: { type: 'text', body: `${url} *ну* вот ещё` },
+                styled: [{ kind: 'plain', runs: [run(`${url} `), run('*', ['bold'], true), run('ну', ['bold']), run('*', ['bold'], true), run(' вот ещё')] }],
+            },
+            {
+                content: { type: 'text', body: `${url}\nну вот ещё` },
+                styled: [
+                    { kind: 'plain', runs: [run(url)] },
+                    { kind: 'plain', runs: [run('ну вот ещё')] },
+                ],
+            },
+        ];
+        for (const over of bodies) {
+            const el = document.createElement('aim-message-row') as AimMessageRow;
+            document.body.appendChild(el);
+            el.message = row(over);
+            await el.updateComplete;
+            const as = [...el.shadowRoot!.querySelectorAll('.body a.link')];
+            expect(as.map((a) => [a.getAttribute('href'), a.textContent]), JSON.stringify(over)).toEqual([[url, url]]);
+            el.remove();
+        }
     });
 });
 

@@ -1036,7 +1036,8 @@ export function attachmentMediaKind(a: Pick<Attachment, 'type' | 'mime' | 'kind'
     return 'file';
 }
 
-const LINK = /https?:\/\/[^\s<>"'`]+/gi;
+/** An address runs to the first space or blank of any kind, as a linked one does (views/linkify.ts STOP). */
+const LINK = /https?:\/\/[^\s<>"'`\p{Cc}\p{Cf}\p{Zs}\p{Zl}\p{Zp}\u034F\u115F\u1160\u17B4\u17B5\u2800\u3164\uFFA0]+/giu;
 
 /**
  * The `http://` and `https://` addresses in a body, in order, once each,

@@ -88,6 +88,21 @@ mod tests {
     }
 
     #[test]
+    fn the_address_a_message_link_hands_over_is_opened_as_given() {
+        // The page hands over the URL parser's href: a Cyrillic path or host
+        // percent-encoded or in punycode, never a raw space (linkify.ts).
+        for url in [
+            "https://ru.wikipedia.org/wiki/%D0%9C%D0%BE%D1%81%D0%BA%D0%B2%D0%B0",
+            "https://example.com/item/18417745",
+            "https://example.com/item/18417745?q=%D1%91%D0%B6&lang=ru",
+        ] {
+            assert_eq!(openable(url).as_deref(), Ok(url), "{url}");
+        }
+        assert!(openable("https://example.com/item/18417745 \u{43d}\u{443}").is_err());
+        assert!(openable("https://example.com/item/18417745\u{a0}\u{43d}\u{443}").is_err());
+    }
+
+    #[test]
     fn a_tel_scheme_in_upper_case_is_handed_on_in_lower_case() {
         assert_eq!(openable("TEL:+15550100").as_deref(), Ok("tel:+15550100"));
         assert_eq!(openable("Tel:112").as_deref(), Ok("tel:112"));
