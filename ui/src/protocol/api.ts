@@ -1067,9 +1067,15 @@ export class TackyApi {
      * so for an `mtproto:` file since libtacky 1.1.3, unless attachments
      * are kept decrypted); a failure is the error reply. Untimed
      * (`Backend.UNTIMED`): the backend bounds the transfer itself.
+     *
+     * `auto` with `from` (the sender) is a download the page starts by
+     * itself: the backend judges it under its own autofetch policy and size
+     * cap, and one it holds back answers '' with nothing kept, so the
+     * `file read` after it fails (an `aescbc://` share from a contact).
      */
-    async fileDownload(acc: string, url: string): Promise<string> {
-        return String((await this.wire.file.download<string>({ acc, url })) ?? '');
+    async fileDownload(acc: string, url: string, opts: { auto?: boolean; from?: string } = {}): Promise<string> {
+        const gated = opts.auto ? { auto: true, ...(opts.from ? { from: opts.from } : {}) } : {};
+        return String((await this.wire.file.download<string>({ acc, url, ...gated })) ?? '');
     }
 
     /**

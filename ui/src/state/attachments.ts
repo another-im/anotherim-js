@@ -588,7 +588,10 @@ export class Attachments {
         if (draw && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
         // A Telegram secret chat's file, or a Matrix one, is never fetched by
         // itself: drawn when this device already holds it, else it waits for a tap.
-        if (opts.auto && secret) {
+        // An `aescbc://` share (Kaidan's) is a file like any other (the user,
+        // 2026-11-09): judged below as one, then the backend's own automatic
+        // download judges it again (`#fetchMtproto` with `auto`).
+        if (opts.auto && secret && !isAescbcUrl(url)) {
             this.#heldOrIdle(url, opts);
             return;
         }
@@ -629,6 +632,11 @@ export class Attachments {
             foreign: this.#foreign,
             metered: !opts.sticker && !this.#onMetered && this.#metered(),
         });
+        // A file the backend opens (`aescbc://`) is drawn when it holds it already.
+        if (isGatewayFileUrl(url)) {
+            this.#heldOrIdle(url, opts);
+            return;
+        }
         this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
         // The policy is about requests, and bytes already in the cache (the
         // reader loaded it by hand before, in another visit to this chat)
@@ -1104,7 +1112,7 @@ export class Attachments {
         // the sender's store does not hold (#47).
         const own = await this.#ownBytes(url);
         if (!own && isDirectUrl(url)) return this.#read(url, mime);
-        if (!own && isGatewayFileUrl(url)) return this.#fetchMtproto(url, mime);
+        if (!own && isGatewayFileUrl(url)) return this.#fetchMtproto(url, mime, auto ? from : null);
         if (own) {
             trace('media', 'fetch: our own file, from its path', { url: loggable(url), bytes: own.byteLength });
             return this.#finish(url, new Blob([own as BlobPart], { type: safeBlobType(mime) }), mime).catch((err: unknown) =>
@@ -1366,11 +1374,21 @@ export class Attachments {
      * A Telegram secret chat's file the reader asked for: the backend has
      * the gateway hand over the ciphertext, opens it and keeps it sealed
      * (`#mtprotoBytes`), and the bytes go the way a fetched file's go.
-     * Progress comes as `file <Update>` (`progress`).
+     * Progress comes as `file <Update>` (`progress`). With `auto` (the
+     * sender) the page started it by itself, which only an `aescbc://` share
+     * is (`want`): the backend's gate decides (`#autoBytes`), and one it held
+     * back is left `idle` for a tap, as a policy refusal is.
      */
-    async #fetchMtproto(url: string, mime: string): Promise<void> {
+    async #fetchMtproto(url: string, mime: string, auto: string | null = null): Promise<void> {
         try {
-            const bytes = await this.#mtprotoBytes(url);
+            const bytes = auto === null ? await this.#mtprotoBytes(url) : await this.#autoBytes(url, auto);
+            if (!bytes) {
+                // An automatic download the backend's policy held back: the
+                // neutral end, and a tap will start it.
+                trace('media', 'fetch: held back by the backend', { url: loggable(url) });
+                this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+                return;
+            }
             trace('media', 'mtproto: got bytes', { url: loggable(url), bytes: bytes.byteLength });
             await this.#finish(url, new Blob([bytes as BlobPart], { type: safeBlobType(mime) }), mime);
         } catch (err) {
@@ -1391,6 +1409,22 @@ export class Attachments {
         const acc = this.#account();
         await this.#api.fileDownload(acc, url);
         return this.#api.fileRead(acc, url);
+    }
+
+    /**
+     * The same, started by the page itself (an `aescbc://` share from a
+     * contact): `file download` with `auto` and the sender, so the
+     * backend's own autofetch policy and size cap decide; one it held back
+     * answers '' and keeps nothing, and that is null here.
+     */
+    async #autoBytes(url: string, from: string): Promise<Uint8Array | null> {
+        const acc = this.#account();
+        await this.#api.fileDownload(acc, url, { auto: true, from });
+        try {
+            return await this.#api.fileRead(acc, url);
+        } catch {
+            return null;
+        }
     }
 
     /**

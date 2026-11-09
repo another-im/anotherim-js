@@ -75,7 +75,7 @@ describe('an aescbc:// share', () => {
         expect(extractLinks('https://up.example/upload/abc/minutes.pdf', [{ url: CBC }])).toEqual([]);
     });
 
-    it('is fetched and opened by the backend on a tap, never GET or decrypted by the page, never by itself', async () => {
+    it("is fetched and opened by the backend, never GET or decrypted by the page, and a stranger's waits for a tap", async () => {
         expect(isGatewayFileUrl(CBC)).toBe(true);
         const get = vi.spyOn(http, 'httpGet');
         const onDisk = new Set<string>();
@@ -97,7 +97,7 @@ describe('an aescbc:// share', () => {
         vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:cbc', revokeObjectURL: () => undefined }));
         const att = new Attachments(api, () => undefined);
         att.useAccount(() => 'ann@another.im');
-        att.useContactTest(() => true);
+        att.useContactTest(() => false);
         att.want(CBC, { auto: true, mime: 'application/pdf', from: 'kaidan@example.org' });
         await until(() => calls.length === 1);
         await settle();
@@ -107,6 +107,76 @@ describe('an aescbc:// share', () => {
         await until(() => att.get(CBC)?.state === 'done');
         expect(calls.slice(1)).toEqual([`download ${CBC}`, `read ${CBC}`]);
         expect(get).not.toHaveBeenCalled();
+    });
+});
+
+describe('an aescbc:// picture from a contact (auto-download)', () => {
+    const PIC = `aescbc://upload.another.im/def/photo.jpg#${KEY}`;
+
+    /** A backend whose `file download -auto` keeps the file only when `admits` says so, as libtacky's gate does. */
+    function backend(admits: (from: string) => boolean) {
+        const onDisk = new Set<string>();
+        const calls: string[] = [];
+        const api = {
+            fileDownload: async (_acc: string, url: string, opts: { auto?: boolean; from?: string } = {}) => {
+                calls.push(`download ${url} auto=${opts.auto === true} from=${opts.from ?? ''}`);
+                // An automatic download the policy held back answers '' and keeps nothing.
+                if (!opts.auto || admits(opts.from ?? '')) onDisk.add(url);
+                return '';
+            },
+            fileRead: async (_acc: string, url: string) => {
+                calls.push(`read ${url}`);
+                if (!onDisk.has(url)) throw new Error('file is not on disk');
+                return new Uint8Array([0xff, 0xd8, 0xff]);
+            },
+            fileThumbnail: async () => null,
+            settingGet: async () => '',
+        } as unknown as TackyApi;
+        return { api, calls };
+    }
+
+    function attachments(api: TackyApi, contact: boolean): Attachments {
+        vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:cbc', revokeObjectURL: () => undefined }));
+        const att = new Attachments(api, () => undefined);
+        att.useAccount(() => 'ann@another.im');
+        att.useOwnDomain(() => 'another.im');
+        att.useContactTest(() => contact);
+        return att;
+    }
+
+    it("comes by itself through the backend's automatic download, which judges the sender, and is drawn when done", async () => {
+        const get = vi.spyOn(http, 'httpGet');
+        const { api, calls } = backend(() => true);
+        const att = attachments(api, true);
+        att.want(PIC, { auto: true, mime: 'application/octet-stream', from: 'kaidan@example.org' });
+        await until(() => att.get(PIC)?.state === 'done');
+        expect(calls).toContain(`download ${PIC} auto=true from=kaidan@example.org`);
+        expect(calls.at(-1)).toBe(`read ${PIC}`);
+        expect(get).not.toHaveBeenCalled();
+    });
+
+    it('waits for a tap when the backend holds it back, neutral and not failed', async () => {
+        const { api, calls } = backend(() => false);
+        const att = attachments(api, true);
+        att.want(PIC, { auto: true, mime: 'application/octet-stream', from: 'kaidan@example.org' });
+        await until(() => calls.some((c) => c.startsWith('download')));
+        await settle();
+        expect(att.get(PIC)?.state).toBe('idle');
+        expect(att.get(PIC)?.error ?? '').toBe('');
+        // The tap is not gated.
+        att.want(PIC, { mime: 'application/octet-stream' });
+        await until(() => att.get(PIC)?.state === 'done');
+        expect(calls).toContain(`download ${PIC} auto=false from=`);
+    });
+
+    it("is not asked for when the page's own policy already says no (a stranger), and is drawn if this device holds it", async () => {
+        const { api, calls } = backend(() => true);
+        const att = attachments(api, false);
+        att.want(PIC, { auto: true, mime: 'application/octet-stream', from: 'stranger@example.net' });
+        await until(() => calls.length > 0);
+        await settle();
+        expect(calls.filter((c) => c.startsWith('download'))).toEqual([]);
+        expect(att.get(PIC)?.state).toBe('idle');
     });
 });
 

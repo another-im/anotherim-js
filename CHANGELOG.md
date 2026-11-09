@@ -21,7 +21,8 @@ new words: the end-to-end tests find controls by their English labels.
   shows its trust; a trust menu near the window's bottom edge opens
   above its button instead of over it.
 - Files Kaidan sends encrypted (XEP-0448 with AES-CBC) open on a tap,
-  with libtacky 1.2.5 checking them; their key never goes into a log or,
+  and pictures from contacts come by themselves as any others do,
+  libtacky 1.2.5 fetching and checking them under its auto-download rule; their key never goes into a log or,
   when forwarded, into a chat that is not encrypted. A file shared with
   encryption this app cannot open says "Encrypted in a way this app
   cannot open" and offers no Download.
