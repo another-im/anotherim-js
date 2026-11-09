@@ -628,7 +628,7 @@ export function messageBody(m: Message): string {
     // A caption that is one `aesgcm://` url is the share's stand-in, its key
     // in the fragment, never words to show: such a forward into a plain chat
     // (until 2026-10-25) carried the original's url beside a fresh upload.
-    if (c.type === 'media' && /^aesgcm:\/\/\S+$/i.test(text.trim())) return '';
+    if (c.type === 'media' && /^aes(?:gcm|cbc):\/\/\S+$/i.test(text.trim())) return '';
     return isReply(m) ? withoutQuote(text) : text;
 }
 
@@ -820,7 +820,7 @@ export function noticeWords(body: string, m: Message | undefined): string {
         if (kind) return (m.content?.caption ?? '').replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
     }
     const text = body.trim();
-    if (/^aesgcm:\/\/\S+$/i.test(text)) return t('File');
+    if (/^aes(?:gcm|cbc):\/\/\S+$/i.test(text)) return t('File');
     return text ? body : t('Message');
 }
 
@@ -885,7 +885,7 @@ export function quoteParts(body: string, target?: Message | null, replyKind = ''
         return { kind: '', words: body.split('\n')[0] ?? '' };
     }
     const line = body.trim();
-    if (/\s/.test(line) || !/^(?:aesgcm|https?):\/\//i.test(line)) return { kind: '', words: body.split('\n')[0] ?? '' };
+    if (/\s/.test(line) || !/^(?:aesgcm|aescbc|https?):\/\//i.test(line)) return { kind: '', words: body.split('\n')[0] ?? '' };
     let path = line.replace(/[?#].*$/, '');
     try {
         path = decodeURIComponent(path);
@@ -894,7 +894,7 @@ export function quoteParts(body: string, target?: Message | null, replyKind = ''
     }
     if (IMAGE_EXT.test(path)) return { kind: 'image', words: t('Photo') };
     if (VIDEO_EXT.test(path)) return { kind: 'video', words: t('Video') };
-    if (!/^aesgcm:/i.test(line)) return { kind: '', words: line };
+    if (!/^aes(?:gcm|cbc):/i.test(line)) return { kind: '', words: line };
     // Tacky cuts the quoted line at 80 characters, and an encrypted share's
     // URL is longer: its name is gone with its extension, so it is only
     // "an attachment".
@@ -984,6 +984,13 @@ export interface Attachment {
     p2p_state?: string;
     /** On the sender's row: the full JID the file went to. */
     p2p_to?: string;
+    /**
+     * libtacky 1.2.5: a XEP-0448 share whose encrypted source cannot be
+     * opened -- `cipher` (one the backend does not read) or `source` (no
+     * usable key, iv or https source). Its `url` is then '' and the row
+     * draws it as a file that cannot be downloaded.
+     */
+    unreadable?: string;
 }
 
 /**
@@ -1026,7 +1033,7 @@ export function extractLinks(body: string, attachments: ReadonlyArray<Pick<Attac
     const own = new Set<string>();
     for (const a of attachments) {
         own.add(a.url);
-        const m = /^aesgcm:\/\/([^#]*)/i.exec(a.url);
+        const m = /^aes(?:gcm|cbc):\/\/([^#]*)/i.exec(a.url);
         if (m) own.add(`https://${m[1]}`);
     }
     const out: string[] = [];

@@ -835,8 +835,13 @@ describe('the attachment menu', () => {
         expect(cancel).toHaveBeenCalledWith('https://x/notes.pdf');
     });
 
+    it('offers nothing to fetch for a share this device cannot open (Attachment.unreadable)', async () => {
+        const { labels } = await menu(withFiles({ url: '', unreadable: 'cipher' }));
+        expect(labels).toEqual([]);
+    });
+
     it('greys Copy URL for an encrypted share and for a direct transfer', async () => {
-        for (const url of ['aesgcm://x/notes.pdf#ff00', 'p2p:abc/notes.pdf']) {
+        for (const url of ['aesgcm://x/notes.pdf#ff00', `aescbc://x/notes.pdf#${'ab'.repeat(48)}`, 'p2p:abc/notes.pdf']) {
             const { items } = await menu(withFiles({ url }), { [url]: done });
             const copy = items.find((i) => i.label === 'Copy URL')!;
             expect(copy.disabled).toBe(true);

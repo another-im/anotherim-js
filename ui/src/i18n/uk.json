@@ -479,6 +479,7 @@
     "Encrypt": "Зашифрувати",
     "Encrypted": "Зашифровано",
     "Encrypted Matrix chats cannot be scheduled": "Зашифровані чати Matrix не можна запланувати",
+    "Encrypted in a way this app cannot open": "Зашифровано способом, який цей застосунок не може відкрити",
     "Encrypted backup (.aimbak)": "Зашифрована резервна копія (.aimbak)",
     "Encrypted with OMEMO": "Зашифровано OMEMO",
     "Encrypted with {version}": "Зашифровано {version}",

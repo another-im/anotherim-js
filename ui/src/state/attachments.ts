@@ -3,6 +3,7 @@ import type { TackyApi } from '../protocol/api.js';
 import { HttpError, httpGet, type HttpOptions, type ResponseInfo } from '../protocol/http.js';
 import {
     decryptMedia,
+    isAescbcUrl,
     isAesgcmUrl,
     MediaDecryptError,
     parseAesgcmUrl,
@@ -193,9 +194,14 @@ export function isMatrixUrl(url: string): boolean {
     return /^mxc:\/\//i.test(url);
 }
 
-/** A file the backend fetches through its gateway (`mtproto:`, `mxc://`): `file download`, then `file read`. */
+/**
+ * A file the backend fetches and opens itself: through its gateway
+ * (`mtproto:`, `mxc://`), or a XEP-0448 aes-256-cbc share (`aescbc://`,
+ * which the backend decrypts and hash-checks): `file download`, then
+ * `file read`, and only on the reader's tap.
+ */
 export function isGatewayFileUrl(url: string): boolean {
-    return isMtprotoUrl(url) || isMatrixUrl(url);
+    return isMtprotoUrl(url) || isMatrixUrl(url) || isAescbcUrl(url);
 }
 
 /**
@@ -256,11 +262,12 @@ export function safeBlobType(mime: string): string {
 }
 
 /**
- * A url as a trace may show it: an `aesgcm://` fragment is the file's key,
- * and the trace goes to a log the reader may hand to someone.
+ * A url as a trace may show it: an `aesgcm://`, `aescbc://` or `mxc://`
+ * fragment is the file's key, and the trace goes to a log the reader may
+ * hand to someone.
  */
-function loggable(url: string): string {
-    if (!isAesgcmUrl(url) && !isMatrixUrl(url)) return url;
+export function loggable(url: string): string {
+    if (!isAesgcmUrl(url) && !isAescbcUrl(url) && !isMatrixUrl(url)) return url;
     const hash = url.indexOf('#');
     return hash < 0 ? url : `${url.slice(0, hash)}#...`;
 }

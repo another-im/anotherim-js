@@ -45,6 +45,17 @@ export function isAesgcmUrl(url: string): boolean {
 }
 
 /**
+ * A XEP-0448 share encrypted with aes-256-cbc-pkcs7 (Kaidan's), as libtacky
+ * 1.2.5 names it: `aescbc://host/path#<hex iv><hex key>`, the key in the
+ * fragment as an `aesgcm://` one's is. The page never decrypts it: the
+ * backend fetches it (`file download`), opens it and keeps it only when the
+ * plaintext's announced hash matches, and `file read` gives the bytes.
+ */
+export function isAescbcUrl(url: string): boolean {
+    return url.toLowerCase().startsWith('aescbc://');
+}
+
+/**
  * The `aesgcm://` form of an `https://` URL, with the secret in its fragment.
  * Any scheme is replaced, as `aesgcm_url`'s regexp does.
  */

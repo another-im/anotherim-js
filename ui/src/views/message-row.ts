@@ -2327,6 +2327,11 @@ export class AimMessageRow extends LitElement {
                 <span class="dim">${endedText(ended)}</span>
             </div>`;
         }
+        // A XEP-0448 share whose encrypted source this device cannot open
+        // (libtacky 1.2.5 Attachment.unreadable: a cipher it does not read,
+        // or a source of no usable shape): the file as announced, saying so,
+        // never a Download -- the url is '' and the ciphertext's is not offered.
+        if (!a.url && a.unreadable) return this.#unreadable(a);
         // Our own file not uploaded (yet): nothing to fetch, it is here. A
         // url still empty with no path is a share the page uploaded itself,
         // between the backend storing its row and the url landing on it.
@@ -2414,6 +2419,16 @@ export class AimMessageRow extends LitElement {
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || t('File')}</span>
             <span class="dim">${size(a.size)}</span>
+        </div>`;
+    }
+
+    /** A share this device cannot open (`Attachment.unreadable`): its name and size, and why, nothing to tap. */
+    #unreadable(a: Attachment) {
+        return html`<div class="attachment attachment--unreadable" data-unreadable=${a.unreadable ?? ''}>
+            ${icon('attachFile', 18)}
+            <span class="grow">${a.name || t('File')}</span>
+            ${a.size ? html`<span class="dim">${size(a.size)}</span>` : nothing}
+            <span class="dim">${t('Encrypted in a way this app cannot open')}</span>
         </div>`;
     }
 
