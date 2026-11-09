@@ -55,7 +55,7 @@ describe('the words for a failed join', () => {
         expect(joinFailure(room({ room_state: 'error', room_reason: 'Could not join room' }))).toBe('Could not join room');
     });
 
-    it('gates a failed or left room, never one joining, set to join, or offline', () => {
+    it('gates a failed room, with the nickname offer for one in use', () => {
         expect(roomGate(room({ room_state: 'error', room_error: 'forbidden' }), true)).toEqual({
             why: 'You are banned from this room.',
             failed: true,
@@ -63,6 +63,30 @@ describe('the words for a failed join', () => {
         });
         expect(roomGate(room({ room_state: 'error', room_error: 'conflict' }), true)?.nick).toBe(true);
         expect(roomGate(room({ room_state: 'error' }), true)?.why).toBe('The room did not let you in.');
+        expect(roomGate(room({ room_state: 'error' }), true)?.nick).toBe(false);
+    });
+
+    it('offers another nickname when the room refuses the one we have, with its own words', () => {
+        // xsf@muc.xmpp.org: "Your nick name is too long" as policy-violation.
+        const tooLong = roomGate(room({ room_state: 'error', room_error: 'policy-violation', room_reason: 'Your nick name is too long' }), true);
+        expect(tooLong).toEqual({ why: 'Your nick name is too long', failed: true, nick: true });
+        expect(roomGate(room({ room_state: 'error', room_error: 'not-acceptable', room_reason: 'Bad nick' }), true)).toEqual({
+            why: 'Bad nick',
+            failed: true,
+            nick: true,
+        });
+        expect(roomGate(room({ room_state: 'error', room_error: 'jid-malformed' }), true)?.nick).toBe(true);
+        expect(roomGate(room({ room_state: 'error', room_error: 'policy-violation' }), true)).toEqual({
+            why: 'The room did not let you in.',
+            failed: true,
+            nick: true,
+        });
+        for (const room_error of ['forbidden', 'registration-required', 'not-authorized', 'service-unavailable', 'item-not-found']) {
+            expect(roomGate(room({ room_state: 'error', room_error }), true)?.nick).toBe(false);
+        }
+    });
+
+    it('gates a left room, never one joining, set to join, or offline', () => {
         expect(roomGate(room({ room_state: 'idle', autojoin: false }), true)).toEqual({ why: 'You are not in this room.', failed: false, nick: false });
         expect(roomGate(room({ room_state: 'disconnected' }), true)?.failed).toBe(false);
         expect(roomGate(room({ room_state: 'joining' }), true)).toBeNull();
@@ -197,6 +221,20 @@ describe('a room we cannot write to', () => {
         await settle();
         expect(prompt).toHaveBeenCalledWith(expect.objectContaining({ value: 'ann' }));
         expect(p.frames('bookmarks', 'item')).toContainEqual(expect.objectContaining({ jid: p.chat, autojoin: 1, nick: 'ann2' }));
+        await p.done();
+    });
+
+    it('offers another nickname when the room refuses ours, its own words kept', async () => {
+        const p = await page();
+        p.row({ room_state: 'error', autojoin: true, nick: 'a-very-long-nickname', room_error: 'policy-violation', room_reason: 'Your nick name is too long' });
+        await p.redraw();
+        expect(p.gate()!.shadowRoot.querySelector('.why')!.textContent).toBe('Your nick name is too long');
+        expect(p.gate()!.shadowRoot.querySelector('.join')!.textContent!.trim()).toBe('Try again');
+        const prompt = vi.spyOn(p.store.ui, 'prompt').mockResolvedValue('ann');
+        p.gate()!.shadowRoot.querySelector<HTMLButtonElement>('.nick')!.click();
+        await settle();
+        expect(prompt).toHaveBeenCalledWith(expect.objectContaining({ value: 'a-very-long-nickname' }));
+        expect(p.frames('bookmarks', 'item')).toContainEqual(expect.objectContaining({ jid: p.chat, autojoin: 1, nick: 'ann' }));
         await p.done();
     });
 

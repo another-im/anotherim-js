@@ -11,7 +11,7 @@ import { sharedStyles } from './shared-styles.js';
 /*
  * The line over a room's composer when we cannot write there (`roomGate`):
  * why, and the way back in. "Join" and "Try again" are both `bookmarks item
- * -autojoin 1`, which joins a room we are not in; a nickname in use is
+ * -autojoin 1`, which joins a room we are not in; a nickname in use or refused is
  * changed the way the room page changes it, in the bookmark, which joins
  * again under the new one. A join held for the room's CAPTCHA offers
  * "Verify…", its dialog again (views/captcha-sheet.ts). A destroyed room
