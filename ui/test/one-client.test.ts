@@ -312,7 +312,7 @@ describe('the contacts-first gate, a preference in every build', () => {
         build();
         const { backend, store, shell } = await freshShell();
         // One page per category since 2026-10-05: straight to the one this
-        // looks at, Privacy and security's since 2026-10-12.
+        // looks at, Privacy's since 2026-10-12.
         store.ui.open('preferences', { section: 'privacy' });
         const overlays = shell.shadowRoot!.querySelector('aim-overlays')!;
         const box = await vi.waitFor(async () => {

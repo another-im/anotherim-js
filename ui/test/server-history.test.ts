@@ -110,7 +110,7 @@ describe('the row in Privacy', () => {
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId('privacy')}"]`)!.click();
         await el.updateComplete;
-        const sw = () => root.querySelector<HTMLButtonElement>('.privacy .switch.server-history');
+        const sw = () => root.querySelector<HTMLButtonElement>('.history .switch.server-history');
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(sw()).toBeTruthy();

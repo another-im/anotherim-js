@@ -184,18 +184,25 @@ describe('the settings search', () => {
         }
     });
 
-    it('finds what moved under its new place: database encryption on Privacy and security, the log and the version lines on Expert settings, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
+    it('finds what moved under its new place: database encryption on Data and storage, the history on Privacy, the log and the version lines on Expert settings, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
-            // The user, 2026-11-03: the database encryption on Privacy and
-            // security, the backup on Data and storage; the log and the
-            // version lines on Expert settings (2026-11-04).
+            // The user, 2026-11-09: the encryption on Data and storage, with
+            // the backup; the history on Privacy; the log and the version
+            // lines on Expert settings (2026-11-04).
             await search(el, 'database encryption');
-            expect(shown(root).pages).toEqual(['Privacy and security']);
+            expect(shown(root).pages).toEqual(['Data and storage']);
             expect(shown(root).rows).toContain('Database encryption');
             await search(el, 'attachments encryption');
             expect(shown(root).rows).toEqual(['Attachments encryption']);
-            expect(shown(root).pages).toEqual(['Privacy and security']);
+            expect(shown(root).pages).toEqual(['Data and storage']);
+            // Expert settings' secret chats speak of encryption too; Privacy no more.
+            await search(el, 'encryption');
+            expect(shown(root).pages).toContain('Data and storage');
+            expect(shown(root).pages).not.toContain('Privacy');
+            await search(el, 'preserve history');
+            expect(shown(root).pages).toEqual(['Privacy']);
+            expect(shown(root).rows).toEqual(['Preserve complete history']);
             await search(el, 'back up');
             expect(shown(root).rows).toEqual(['Back up…']);
             expect(shown(root).pages).toEqual(['Data and storage']);

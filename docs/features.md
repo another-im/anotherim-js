@@ -90,9 +90,10 @@ libtacky; its `docs/features.md` lists every specification with its status.
   the end of its page
 - Data and storage: Network (auto-download from contacts, largest image,
   auto-download on mobile data on Android, send files directly), Storage
-  (cache limit and Clear cache for the sent-file copies) and Backup
-- Privacy and security: the privacy rules, then Encryption (database
-  encryption, attachments encryption)
+  (cache limit and Clear cache for the sent-file copies), Encryption
+  (database encryption, attachments encryption) and Backup
+- Privacy: the privacy rules, then History (preserve complete history,
+  keep history on the server, let the server delete retracted messages)
 - Advanced: the log file and the log level
 - The app's and libtacky's version at the foot of the list, each copied
   with a tap

@@ -87,7 +87,7 @@ describe('a build without some modules', () => {
         const r = await rig({ hostUploads: true });
         const { el, root } = await prefs(r);
         const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
-        expect(sub('storage')).toBe('Auto-download, cache');
+        expect(sub('storage')).toBe('Auto-download, cache, encryption');
         expect(sub('expert')).toBe('Version, commit, build date, log level');
         root.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
         await el.updateComplete;
@@ -98,7 +98,7 @@ describe('a build without some modules', () => {
 
         const plain = await rig();
         const p = await prefs(plain);
-        expect(p.root.querySelector('.category[data-section="storage"] .sub')!.textContent!.trim()).toBe('Auto-download');
+        expect(p.root.querySelector('.category[data-section="storage"] .sub')!.textContent!.trim()).toBe('Auto-download, encryption');
         await plain.stop();
     });
 });
@@ -166,13 +166,13 @@ describe('an encrypted store', () => {
     // One status row, and its action only when Not encrypted (the review of 2026-10-27).
     it('offers no action, and a removal still pending keeps its Cancel', async () => {
         const r = await rig({ storageStatus: 'unlocked' });
-        const { root } = await prefs(r, { section: 'privacy' });
+        const { root } = await prefs(r, { section: 'storage' });
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.textContent).not.toContain('Remove encryption');
         await r.stop();
         const p = await rig({ storageStatus: 'pending-decrypt' });
-        const { root: pr } = await prefs(p, { section: 'privacy' });
+        const { root: pr } = await prefs(p, { section: 'storage' });
         expect(pr.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('Turns off at the next start.');
         expect(pr.querySelector('.storage-action')!.textContent).toContain('Cancel pending removal');
         await p.stop();

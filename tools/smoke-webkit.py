@@ -360,14 +360,14 @@ ACCT = f"{OVERLAYS}.querySelector('aim-account-page').shadowRoot"
 def ACCT_ROW(acc):
     return f"{PREFS}.querySelector('.card.accounts .account-row[data-acc=\"{acc}\"]')"
 
-# Preferences' Privacy page, "Preserve complete history" switched off: the
-# typed-phrase dialog up (the history switch screens).
+# Preferences' Privacy page, History card, "Preserve complete history"
+# switched off: the typed-phrase dialog up (the history switch screens).
 HISTORY_DLG = f"{OVERLAYS}.querySelector('.dialog')"
 HISTORY_ASK = [
     "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-    f"{PREFS}.querySelector('.privacy .preserve-history').scrollIntoView()",
-    ('Privacy has Preserve complete history, on', f"{PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'true'"),
-    f"{PREFS}.querySelector('.privacy .preserve-history').click()",
+    f"{PREFS}.querySelector('.history .preserve-history').scrollIntoView()",
+    ('Privacy\'s History card has Preserve complete history, on', f"{PREFS}.querySelector('.history .preserve-history').getAttribute('aria-checked') === 'true'"),
+    f"{PREFS}.querySelector('.history .preserve-history').click()",
     ('turning it off asks first', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Stop preserving history?'"),
     ('saying all it erases, on every account', f"(() => {{ const t = {HISTORY_DLG}.textContent; return t.includes('for every account') && {HISTORY_DLG}.querySelectorAll('li').length === 3 && t.includes('cannot be undone'); }})()"),
     ('the phrase field has the focus', f"{OVERLAYS}.activeElement === {HISTORY_DLG}.querySelector('input.type-phrase')"),
@@ -379,7 +379,7 @@ def HISTORY_TYPE(text):
     return f"(() => {{ const i = {HISTORY_DLG}.querySelector('input.type-phrase'); i.value = {text!r}; i.dispatchEvent(new Event('input')); }})()"
 
 PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
-# Privacy and security's Encryption card: its encryption switch and the attachments'.
+# Data and storage's Encryption card (since 2026-11-09): its encryption switch and the attachments'.
 DB_SWITCH = f"{PREFS}.querySelector('.switch.db-encryption')"
 ATT_SWITCH = f"{PREFS}.querySelector('.database .attachments-encryption')"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
@@ -2757,15 +2757,17 @@ SCREENS = [
         f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"night\"]').click()",
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('Auto-download from contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.attachments .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
-        # Data and storage (the user, 2026-11-03): Network, then Backup (a
-        # browser keeps no cache); the encryption on Privacy and security.
-        ('Data and storage is the Network and Backup cards, no encryption', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Network,Backup' && !{PREFS}.querySelector('.attachments-encryption, .db-encryption, .keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
+        # Data and storage (the user, 2026-11-03): Network, then (a browser
+        # keeps no cache) Encryption (2026-11-09) and Backup.
+        ('Data and storage is the Network, Encryption and Backup cards', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Network,Encryption,Backup' && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         # The browser's plaintext store holds Attachments encryption off (the
         # user, 2026-11-02: "unencrypted database means attachment encryption
         # makes no sense because the decryption key for OMEMO file is in plain sqlite").
+        ('Attachments encryption held off on the plaintext store', f"{PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
-        ('Privacy and security is the Privacy and Encryption cards, Attachments encryption held off on the plaintext store', f"[...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Privacy,Encryption' && {PREFS}.querySelector('.database .attachments-encryption').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.database .attachments-encryption').disabled"),
+        # Privacy (the user, 2026-11-09): the privacy rules, then History.
+        ('Privacy is the Privacy and History cards, no encryption', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Privacy,History' && !{PREFS}.querySelector('.attachments-encryption, .db-encryption') && !!{PREFS}.querySelector('.card.history .preserve-history') && !{PREFS}.querySelector('.card.history .preserve-history')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
         ('Expert settings is the Version information and Experimental cards; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Experimental' && {PREFS}.querySelector('.experimental select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
@@ -2783,7 +2785,7 @@ SCREENS = [
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         ('the Privacy card has a heading', f"!!{PREFS}.querySelector('.card.privacy > header h3')"),
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
-        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
+        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.history') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"calls\"]').click()",
         ('Calls is one card: the devices and a check of the microphone and the camera', f"!!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && {PREFS}.querySelectorAll('.pane .card').length === 1"),
         ("the device selects are one width, their left edges in line", f"(() => {{ const r = [...{PREFS}.querySelectorAll('.call-devices select')].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b) => Math.abs(b.left - r[0].left) < 1 && Math.abs(b.width - r[0].width) < 1); }})()"),
@@ -2799,7 +2801,7 @@ SCREENS = [
         ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
-        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.history') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
         f"{PREFS}.querySelector('.back').click()",
         ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
@@ -2847,8 +2849,9 @@ SCREENS = [
     ], '&storage=locked&keyring=linux&keyonly', None, theme)
     for theme in ('night', 'day')
 ] + [
-    # Settings › Privacy and security's Encryption card (since 2026-11-03;
-    # Media and storage's Database card from 2026-11-01, About before) over the stand-in keyring: encrypted at start, the status
+    # Settings › Data and storage's Encryption card (since 2026-11-09;
+    # Privacy and security's from 2026-11-03, Media and storage's Database
+    # card from 2026-11-01, About before) over the stand-in keyring: encrypted at start, the status
     # line per platform; with no keyring, said so, the switch off and held:
     # no passphrase is offered (the user, 2026-10-25, again 2026-11-02).
     (f'settings database encryption {kind}{" day" if theme == "day" else ""}', 1440, 960, [
@@ -2857,7 +2860,7 @@ SCREENS = [
         ('with no keyring, the first start warns that the data stays plain; otherwise no dialog',
          f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files on this device/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
         "anotherim.store.ui.cancelDialog()",
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
         ('the status line says where the key is kept, in its Database encryption row on the Encryption card, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').querySelector('.title').textContent.trim() === 'Database encryption' && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Encryption' && !{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
@@ -2908,7 +2911,7 @@ SCREENS = [
     # files are decrypted in the background; on again is the Encrypt it was,
     # and attachment encryption is back on.
     (f'settings database decrypt {kind}{" day" if theme == "day" else ""}', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         ('encrypted at start, its switch on', f"anotherim.store.state.storageStatus === 'unlocked' && {DB_SWITCH}.getAttribute('aria-checked') === 'true' && !{DB_SWITCH}.disabled"),
         f"{DB_SWITCH}.click()",
@@ -2930,13 +2933,13 @@ SCREENS = [
     # decrypted in the background; the database's switch is off and held,
     # its reason said, and no passphrase is offered (the user, 2026-11-02).
     ('settings database plaintext browser', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('the browser’s store is plaintext, its switch off and held with its reason', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && {DB_SWITCH}.disabled && {DB_SWITCH}.closest('.row').textContent.includes('Not available in the browser') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
         ('attachment encryption held off with its reason', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
         ('the stored files kept decrypted, by that hold', "anotherim.store.settings.get('keep_attachments_decrypted') === '1' && anotherim.store.settings.get('attachments_held_plain') === '1'"),
     ], '&browser'),
     ('settings database plaintext browser phone', 380, 760, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{ATT_SWITCH}.scrollIntoView()",
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
     ], '&browser', None, 'day'),
@@ -2959,29 +2962,29 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
-    # Privacy's "Let the server delete retracted messages" (libtacky
+    # Privacy's History card, "Let the server delete retracted messages" (libtacky
     # 1.2.4's account setting retract_hint, unset is on; interop #9 S14).
     ('settings retract hint', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         "",
-        f"{PREFS}.querySelector('.privacy .retract-hint').scrollIntoView({{ block: 'center' }})",
-        ('on while unset, with its words', f"{PREFS}.querySelector('.privacy .retract-hint').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy .retract-hint').closest('.row').textContent.includes('Let the server delete retracted messages') && {PREFS}.querySelector('.privacy .retract-hint').closest('.row').textContent.includes('the server keeps the encrypted original')"),
-        f"{PREFS}.querySelector('.privacy .retract-hint').click()",
+        f"{PREFS}.querySelector('.history .retract-hint').scrollIntoView({{ block: 'center' }})",
+        ('on while unset, with its words', f"{PREFS}.querySelector('.history .retract-hint').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.history .retract-hint').closest('.row').textContent.includes('Let the server delete retracted messages') && {PREFS}.querySelector('.history .retract-hint').closest('.row').textContent.includes('the server keeps the encrypted original')"),
+        f"{PREFS}.querySelector('.history .retract-hint').click()",
         "",
-        ('off is the account\'s, not the installation\'s', f"{PREFS}.querySelector('.privacy .retract-hint').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('retract_hint', '') === ''"),
-        f"{PREFS}.querySelector('.privacy .retract-hint').click()",
+        ('off is the account\'s, not the installation\'s', f"{PREFS}.querySelector('.history .retract-hint').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('retract_hint', '') === ''"),
+        f"{PREFS}.querySelector('.history .retract-hint').click()",
         "",
-        ('on again', f"{PREFS}.querySelector('.privacy .retract-hint').getAttribute('aria-checked') === 'true'"),
+        ('on again', f"{PREFS}.querySelector('.history .retract-hint').getAttribute('aria-checked') === 'true'"),
     ]),
     ('settings retract hint phone', 360, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         "",
-        f"{PREFS}.querySelector('.privacy .retract-hint').scrollIntoView({{ block: 'center' }})",
+        f"{PREFS}.querySelector('.history .retract-hint').scrollIntoView({{ block: 'center' }})",
         "",
-        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .retract-hint').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.history .retract-hint').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
     ('settings database decrypt cancel', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{DB_SWITCH}.click()",
         ('the confirm is up', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Turn off database encryption?'"),
         f"{HISTORY_DLG}.querySelector('.cancel').click()",
@@ -2990,7 +2993,7 @@ SCREENS = [
     # A decrypt the store refuses (`?decrypt=fail`, a staging out of room):
     # nothing changes, and the card says why.
     ('settings database decrypt fails', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{DB_SWITCH}.click()",
         f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Turn off').click()",
         ('the store stays encrypted, the choice undone', f"anotherim.store.state.storageStatus === 'unlocked' && anotherim.store.settings.get('store_plain') === '0' && {DB_SWITCH}.getAttribute('aria-checked') === 'true'"),
@@ -5937,7 +5940,7 @@ SCREENS += [
         ('Preferences has the contacts-first switch, off', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'false'"),
     ]),
     # "Preserve complete history" (the user, 2026-10-25: preserve_history is
-    # the master switch, on by default): on in Privacy and security, and
+    # the master switch, on by default): on in Privacy's History card, and
     # turning it off says all it erases and waits for a typed phrase (the
     # user, 2026-10-26: "like to type "Yes, I understand"").
     ('history switch', 1100, 720, HISTORY_ASK + [
@@ -5962,13 +5965,13 @@ SCREENS += [
         HISTORY_TYPE('Yes, I understand'),
         f"{HISTORY_DLG}.querySelector('.cancel').click()",
         ('Cancel closes it', f"!{OVERLAYS}.querySelector('.dialog')"),
-        ('and leaves the switch on', f"anotherim.store.settings.get('preserve_history', '1') !== '0' && {PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'true'"),
+        ('and leaves the switch on', f"anotherim.store.settings.get('preserve_history', '1') !== '0' && {PREFS}.querySelector('.history .preserve-history').getAttribute('aria-checked') === 'true'"),
     ]),
     ('history switch off', 1100, 720, HISTORY_ASK + [
         HISTORY_TYPE('Yes, I understand'),
         f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete').click()",
         ('a yes turns it off', "anotherim.store.settings.get('preserve_history') === '0'"),
-        ('and the switch reads off', f"{PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'false'"),
+        ('and the switch reads off', f"{PREFS}.querySelector('.history .preserve-history').getAttribute('aria-checked') === 'false'"),
     ]),
     ('profile sheet', 1100, 720, [
         OPEN_PROFILE,
@@ -7190,11 +7193,11 @@ def x9_screens(theme, width=1100):
             "",
             "void 0",
             "",
-            ('Keep history on the server: on, after Preserve complete history', f"(() => {{ const sw = {PREFS}.querySelector('.privacy .switch.server-history'); const rows = [...{PREFS}.querySelectorAll('.privacy .row')]; const i = rows.findIndex((r) => r.contains(sw)); return !!sw && sw.getAttribute('aria-checked') === 'true' && rows[i - 1].querySelector('.switch.preserve-history') !== null; }})()"),
-            f"{PREFS}.querySelector('.privacy .switch.server-history').click()",
+            ('Keep history on the server: on, on the History card after Preserve complete history', f"(() => {{ const sw = {PREFS}.querySelector('.history .switch.server-history'); const rows = [...{PREFS}.querySelectorAll('.history .row')]; const i = rows.findIndex((r) => r.contains(sw)); return !!sw && sw.getAttribute('aria-checked') === 'true' && rows[i - 1].querySelector('.switch.preserve-history') !== null; }})()"),
+            f"{PREFS}.querySelector('.history .switch.server-history').click()",
             "",
-            ('a click turns it off', f"{PREFS}.querySelector('.privacy .switch.server-history').getAttribute('aria-checked') === 'false'"),
-            f"{PREFS}.querySelector('.privacy .switch.server-history').scrollIntoView()",
+            ('a click turns it off', f"{PREFS}.querySelector('.history .switch.server-history').getAttribute('aria-checked') === 'false'"),
+            f"{PREFS}.querySelector('.history .switch.server-history').scrollIntoView()",
         ], '', None, theme),
     ]
 

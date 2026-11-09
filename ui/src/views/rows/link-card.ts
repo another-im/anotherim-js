@@ -15,7 +15,7 @@ import { bodyLinks } from '../linkify.js';
  * site). Nothing
  * here is fetched: the picture is drawn only from the `data:` URI the message
  * carried, so showing a preview tells no site that it was read (the setting
- * `link_previews`, Settings, Privacy and security).
+ * `link_previews`, Settings, Privacy).
  *
  * The whole card is the link, marked `data-ask` as a body's addresses are
  * (state/links.ts), so a tap asks before it leaves the app, showing the

@@ -221,9 +221,9 @@ const LEVEL_OPTIONS = [
  * `AppSettingsPage.qml`, as the `preferences` sheet. Categories, each a
  * page of cards (`settings-rows.ts`): Chats and appearance, Calls (the
  * devices, and a check of each), Notifications, Data and storage (the
- * network's auto-downloads, the cache, the backup), Privacy and security
- * (the privacy rules with the contacts-first switch and screenshot
- * protection, then the database's encryption), and Expert settings (the
+ * network's auto-downloads, the cache, the database's encryption, the
+ * backup), Privacy (the privacy rules with the contacts-first switch and
+ * screenshot protection, then the history's), and Expert settings (the
  * build's version lines, then the log).
  *
  * Two layouts of the same pages (the user, 2026-10-12: "quickly rework
@@ -741,37 +741,43 @@ export class AimPreferences extends LitElement {
             {
                 // "Data and storage" (the user, 2026-11-03: "we should have
                 // "Data and storage" (network, roaming, wifi, storage, cache,
-                // backup)"), three cards: Network -- the auto-downloads,
+                // backup)"), four cards: Network -- the auto-downloads,
                 // mobile data, files sent directly --, Storage -- the cache
-                // --, and Backup. The id stays, so a link or a search to it
-                // still lands. No roaming row: there is no such setting.
+                // --, Encryption -- how this device's store and the
+                // attachments are kept (the user, 2026-11-09: "move
+                // 'Encryption' to 'Data and storage'") --, and Backup, last
+                // since it copies out what the cards above describe. The id
+                // stays, so a link or a search to it still lands. No roaming
+                // row: there is no such setting.
                 id: 'storage',
                 title: t('Data and storage'),
                 subtitle:
                     sent && androidShell()
                         ? backup
-                            ? t('Auto-download, mobile data, cache, backup')
-                            : t('Auto-download, mobile data, cache')
+                            ? t('Auto-download, mobile data, cache, encryption, backup')
+                            : t('Auto-download, mobile data, cache, encryption')
                         : sent
                           ? backup
-                              ? t('Auto-download, cache, backup')
-                              : t('Auto-download, cache')
+                              ? t('Auto-download, cache, encryption, backup')
+                              : t('Auto-download, cache, encryption')
                           : backup
-                            ? t('Auto-download, backup')
-                            : t('Auto-download'),
+                            ? t('Auto-download, encryption, backup')
+                            : t('Auto-download, encryption'),
                 icon: 'hardDrive',
-                cards: () => [this.#network(p), this.#cache(), this.#backup()],
+                cards: () => [this.#network(p), this.#cache(), this.#database(p), this.#backup()],
             },
             {
-                // After Data and storage (the user, 2026-11-03: "after "Data
-                // and storage" we should have "Privacy and security", which
-                // privacy and database encryption settings"): the privacy
-                // rules, then the database's encryption and the attachments'.
+                // After Data and storage, "Privacy" (the user, 2026-11-09:
+                // "divide 'Privacy and security' (rename it to just Privacy)
+                // into two parts - about privacy and history"): the privacy
+                // rules, then what is kept of the history, here and on the
+                // server. The id stays, and `security` still leads here
+                // (SECTION_ALIASES).
                 id: 'privacy',
-                title: t('Privacy and security'),
-                subtitle: t('Strangers, contact requests, typing, read receipts, last active, link previews, history, encryption'),
+                title: t('Privacy'),
+                subtitle: t('Strangers, contact requests, typing, read receipts, last active, link previews, history'),
                 icon: 'shield',
-                cards: () => [this.#privacy(p), this.#database(p)],
+                cards: () => [this.#privacy(p), this.#history()],
             },
             {
                 // "Expert settings" (the user, 2026-11-04: "let's make
@@ -1788,12 +1794,19 @@ export class AimPreferences extends LitElement {
             this.#idleRow(),
             this.#linkPreviewsRow(),
             this.#legacyFileMetadataRow(),
-            this.#preserveHistory(),
-            this.#serverHistoryRow(),
-            this.#retractHintRows(),
             this.#screenRow(),
             this.#lockNowRow(),
         ]);
+    }
+
+    /**
+     * Privacy's second card, History (the user, 2026-11-09): what is kept of
+     * a conversation -- every earlier version on this device, the archive on
+     * the server, and whether the server may drop a retracted message from
+     * it --, in the order they were on the one Privacy card.
+     */
+    #history() {
+        return card({ title: t('History'), cls: 'history' }, [this.#preserveHistory(), this.#serverHistoryRow(), this.#retractHintRows()]);
     }
 
     /**
@@ -1914,10 +1927,10 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Privacy and security's second card, Encryption (the user, 2026-11-03:
-     * "Privacy and security", "which privacy and database encryption
-     * settings"; it was Media and storage's Database card, which held the
-     * log and the backup too): how this device's store is encrypted -- its
+     * Data and storage's Encryption card (the user, 2026-11-09: "move
+     * 'Encryption' to 'Data and storage'"; on Privacy and security from
+     * 2026-11-03, before that Media and storage's Database card, which held
+     * the log and the backup too): how this device's store is encrypted -- its
      * state, where the key is, what would lose it, what can still be done
      * about it --, then the attachments' encryption. There is no app lock (the user, 2026-10-25): the
      * messages lock with the device and open with its own prompt
@@ -2409,7 +2422,8 @@ export async function buildKindOf(): Promise<string> {
 
 /**
  * The page ids the sheet had before, to the page that holds their rows now:
- * Security's lock and encryption under Privacy and security (2026-10-10);
+ * Security's lock under Privacy (2026-10-10; its encryption on Data and
+ * storage since 2026-11-09);
  * Advanced's log and About's version lines under Expert settings
  * (2026-11-04). A `section` from anywhere goes through this, so a shortcut
  * written for the old pages still lands.
