@@ -1358,7 +1358,7 @@ export class AimMediaViewer extends LitElement {
                             : nothing}
                         ${item && this.#canForward(item)
                             ? html`<button class="tool forward" title=${t('Forward…')} @click=${() => this.#forward(item)}>
-                                  ${icon('send', 18)}<span class="sr-only">${t('Forward…')}</span>
+                                  ${icon('forwardTo', 18)}<span class="sr-only">${t('Forward…')}</span>
                               </button>`
                             : nothing}
                         ${item && this.#canCopy(item)

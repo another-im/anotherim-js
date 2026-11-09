@@ -31,6 +31,7 @@ const NAMES = {
     send: 'send-horizontal',
     reply: 'reply',
     forward: 'forward',
+    forwardTo: 'send',
     schedule: 'clock',
     check: 'check',
     doneAll: 'check-check',
