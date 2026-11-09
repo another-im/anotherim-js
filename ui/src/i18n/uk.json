@@ -2946,8 +2946,8 @@
     "Matrix keys": "Ключі Matrix",
     "Matrix keys…": "Ключі Matrix…",
     "{what}; tap for the encryption, hold for the Matrix keys": "{what}; торкніться для шифрування, утримуйте для ключів Matrix",
-    "Auto-download stickers from contacts": "Автозавантаження стікерів від контактів",
-    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Стікери від ваших контактів показуються самі. Якщо вимкнено, кожен стікер чекає натискання.",
     "Auto-download from mutual contacts": "Автозавантаження від взаємних контактів",
-    "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Зображення від ваших взаємних контактів (кожен із вас бачить статус іншого) завантажуються самі, з будь-якого сервера, до розміру нижче. Якщо вимкнути, без дотику нічого не завантажується."
+    "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Зображення від ваших взаємних контактів (кожен із вас бачить статус іншого) завантажуються самі, з будь-якого сервера, до розміру нижче. Якщо вимкнути, без дотику нічого не завантажується.",
+    "Auto-download stickers from mutual contacts": "Автозавантаження стікерів від взаємних контактів",
+    "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Стікери від ваших взаємних контактів показуються самі. Якщо вимкнено, кожен стікер чекає натискання."
 }

@@ -91,7 +91,7 @@ async function go(el: Prefs, id: string) {
 describe('the preferences sheet', () => {
     afterEach(() => forgetTheme());
 
-    it('Auto-download stickers from contacts is one switch, on by default; a stored everyone or anyone shows on and is written back as contacts at start', async () => {
+    it('Auto-download stickers from mutual contacts is one switch, on by default; a stored everyone or anyone shows on and is written back as contacts at start', async () => {
         for (const stored of ['', 'everyone', 'anyone']) {
             const { backend, store, overlays } = await opened(stored ? { settings: { attachment_autofetch_stickers: stored } } : {});
             await quiet(store);

@@ -200,12 +200,14 @@ describe('contacts are mutual contacts (the user, 2026-11-09; libtacky 1.2.5)', 
         expect(store.state.transfers[`https://files.example.org/${FROM}.png`]?.state).toBe('idle');
     });
 
-    it("a sticker keeps its own rule: a contact's comes by itself at to or from too", async () => {
+    it("a sticker too (the user, 2026-11-09: \"yes, stickers too\"; libtacky 1.2.5): to or from alone waits, both comes", async () => {
         const { store } = await seeded();
         store.autoloadSticker('https://files.example.org/to.webp', TO, 'image/webp', 1000);
         store.autoloadSticker('https://files.example.org/from.webp', FROM, 'image/webp', 1000);
+        store.autoloadSticker('https://files.example.org/both.webp', FRIEND, 'image/webp', 1000);
         await flush();
-        expect(store.state.transfers['https://files.example.org/to.webp']?.state).not.toBe('idle');
-        expect(store.state.transfers['https://files.example.org/from.webp']?.state).not.toBe('idle');
+        expect(store.state.transfers['https://files.example.org/to.webp']?.state).toBe('idle');
+        expect(store.state.transfers['https://files.example.org/from.webp']?.state).toBe('idle');
+        expect(store.state.transfers['https://files.example.org/both.webp']?.state).not.toBe('idle');
     });
 });

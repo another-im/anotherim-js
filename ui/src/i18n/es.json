@@ -2860,8 +2860,8 @@
     "{name}'s device changed its key": "El dispositivo de {name} cambió su clave",
     "{name}'s device is verified. Their messages show the verified shield from now on.": "El dispositivo de {name} está verificado. Sus mensajes muestran el escudo de verificado a partir de ahora.",
     "{what}; tap for the encryption, hold for the Matrix keys": "{what}; toca para el cifrado, mantén pulsado para las claves de Matrix",
-    "Auto-download stickers from contacts": "Descargar automáticamente stickers de contactos",
-    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Los stickers que envían tus contactos se muestran solos. Desactivado: cada sticker espera un toque.",
     "Auto-download from mutual contacts": "Descarga automática de contactos mutuos",
-    "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Las imágenes que envían tus contactos mutuos (cada uno ve el estado del otro) llegan solas, desde cualquier servidor, hasta el tamaño de abajo. Desactivado: no se descarga nada sin tocar."
+    "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Las imágenes que envían tus contactos mutuos (cada uno ve el estado del otro) llegan solas, desde cualquier servidor, hasta el tamaño de abajo. Desactivado: no se descarga nada sin tocar.",
+    "Auto-download stickers from mutual contacts": "Descargar automáticamente stickers de contactos mutuos",
+    "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Los stickers que envían tus contactos mutuos se muestran solos. Desactivado: cada sticker espera un toque."
 }

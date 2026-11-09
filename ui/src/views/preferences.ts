@@ -1277,8 +1277,8 @@ export class AimPreferences extends LitElement {
             // fetches them https only, 512 KiB at most, never from the
             // user's own network, and checks their hash.
             toggleRow({
-                title: t('Auto-download stickers from contacts'),
-                subtitle: t('Stickers your contacts send show by themselves. Off: every sticker waits for a tap.'),
+                title: t('Auto-download stickers from mutual contacts'),
+                subtitle: t('Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.'),
                 checked: p.get(AUTOFETCH_STICKERS) !== 'never',
                 cls: 'autofetch-stickers',
                 onChange: (on) => p.set(AUTOFETCH_STICKERS, on ? 'contacts' : 'never'),

@@ -118,11 +118,11 @@ describe('the settings search', () => {
         for (const narrow of [true, false]) {
             const { backend, store, root, el } = await prefsOf(narrow);
             // Not in Settings any more; Show stickers (how a sticker is drawn)
-            // and Auto-download stickers from contacts stay, on Chats.
+            // and Auto-download stickers from mutual contacts stay, on Chats.
             expect(root.querySelector('.sticker-packs')).toBeNull();
             await search(el, 'stickers');
             expect(shown(root).pages).toEqual(['Chats', 'Account settings']);
-            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers from contacts', 'Stickers']);
+            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers from mutual contacts', 'Stickers']);
             root.querySelector<HTMLButtonElement>('.account-results .sticker-packs')!.click();
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
             expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
@@ -222,7 +222,7 @@ describe('the settings search', () => {
             expect(shown(root).rows).toEqual(['Combine notifications']);
             await search(el, 'auto-download');
             expect(shown(root).pages).toEqual(['Chats', 'Data and storage']);
-            expect(shown(root).rows).toEqual(['Auto-download stickers from contacts', 'Auto-download from mutual contacts']);
+            expect(shown(root).rows).toEqual(['Auto-download stickers from mutual contacts', 'Auto-download from mutual contacts']);
             await search(el, 'other servers');
             expect(shown(root).rows).toEqual([]);
             await search(el, 'accent');

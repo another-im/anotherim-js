@@ -330,7 +330,7 @@ export class Store {
             }
         });
         this.#attachments.useOwnDomain(() => this.#state.activeAccount.split('@')[1] ?? '');
-        this.#attachments.useContactTest((from, mutual) => this.#isSubscribed(from, mutual));
+        this.#attachments.useContactTest((from) => this.#isSubscribed(from));
         this.#attachments.useAccount(() => this.#state.activeAccount);
         this.#attachments.useMetered(metered);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
@@ -1051,18 +1051,14 @@ export class Store {
      * backend holds when the room gave it, counts. A room's private
      * message comes from the same `room/nick`.
      */
-    #isSubscribed(from: string, mutual = false): boolean | Promise<boolean> {
+    #isSubscribed(from: string): boolean | Promise<boolean> {
         // Ourselves too (another device of ours, a carbon; ourselves in a
-        // room), as libtacky's SenderIsContact has it; `mutual` (an
-        // attachment's sender since libtacky 1.2.5) wants subscription both.
+        // room), as libtacky's SenderIsContact has it; a contact at
+        // subscription both since libtacky 1.2.5 (mutual contacts only).
         const self = this.#state.activeAccount.toLowerCase();
         const subscribed = (jid: string) =>
             (self !== '' && jid.toLowerCase() === self) ||
-            this.#state.roster.some(
-                (r) =>
-                    r.jid === jid &&
-                    (r.subscription === 'both' || (!mutual && (r.subscription === 'to' || r.subscription === 'from'))),
-            );
+            this.#state.roster.some((r) => r.jid === jid && r.subscription === 'both');
         const slash = from.indexOf('/');
         const bareJid = slash < 0 ? from : from.slice(0, slash);
         const nick = slash < 0 ? '' : from.slice(slash + 1);

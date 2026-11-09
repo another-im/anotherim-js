@@ -21,8 +21,8 @@ new words: the end-to-end tests find controls by their English labels.
   shows its trust; a trust menu near the window's bottom edge opens
   above its button instead of over it.
 - Auto-download comes from mutual contacts only (each of you sees the
-  other's status), as libtacky 1.2.5 has it; the setting says so.
-  Stickers keep their own rule.
+  other's status), pictures and stickers alike, as libtacky 1.2.5 has
+  it; both settings say so.
 - Files Kaidan sends encrypted (XEP-0448 with AES-CBC) open on a tap,
   and pictures from mutual contacts come by themselves as any others
   do, libtacky 1.2.5 fetching and checking them; their key never goes
