@@ -11,7 +11,7 @@ import { omemoDevices } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import './own-review.js';
 import { chatActions } from '../state/chat-actions.js';
-import { bookmarks } from '../state/bookmarks.js';
+import { bookmarks, roomRow } from '../state/bookmarks.js';
 import { sendInvite } from '../state/muc-room.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
@@ -668,7 +668,9 @@ export class AimAppShell extends LitElement {
             if (!yes) return;
             if (link.kind === 'join') {
                 chatActions(this.store).joinRoom(acc, link.jid, '', link.password ?? '');
-                void this.store.openChat(link.jid, acc);
+                // The room's own row (room?join), never the bare address: that
+                // would open a 1:1 chat with the room (libtacky #28).
+                void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
             } else if (link.kind === 'contact') {
                 // A name the link carries is its author's choice: offered in
                 // the name dialog, with the link's warning, never copied

@@ -95,7 +95,8 @@ describe('a deep link that would act for the user', () => {
         expect(dialog.type === 'confirm' && dialog.confirm).toBe('Join room');
 
         if (dialog.type === 'confirm') dialog.resolve(true);
-        await until(() => expect(store.state.openChat).toBe('evil@conf.example'));
+        // The room's row, never a 1:1 chat with the room's bare address (libtacky #28).
+        await until(() => expect(store.state.openChat).toBe('evil@conf.example?join'));
         expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'evil@conf.example', autojoin: 1 }]);
         expect(store.ui.state.dialog).toBeNull();
         await backend.stop();

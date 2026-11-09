@@ -1153,7 +1153,8 @@ export class AimMucDetails extends LitElement {
                         room: muc.room,
                         nick: o.nick,
                         ...(o.occupant_id ? { occupant_id: o.occupant_id } : {}),
-                        ...(real ? { jid: real } : {}),
+                        // Mention.jid is a bare JID (libtacky's schema, XEP-0513), as the @ picker gives it.
+                        ...(account ? { jid: account } : {}),
                     });
                 },
             },
