@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Notifications: with the window in front, a message in another chat now shows its notification, as Gajim and
+  Conversations do; the chat on screen stays quiet with its soft sound (interop #9 M26).
+
 ## 0.8.0-rc9 — 2026-11-08
 
 Built on libtacky 1.2.3.

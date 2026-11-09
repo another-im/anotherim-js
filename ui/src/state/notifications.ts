@@ -21,8 +21,8 @@ import { errorText } from './observable.js';
  * after a short delay in which a chat being read marks it read, and never
  * one for the chat the user is looking at (`chats looking`: the chat shown,
  * state/chat-screen.ts, in an active app) -- so every `notify <Notify>` is
- * shown while the window lacks the focus, one notice per chat replaced as
- * more arrive, and `message <OwnRead>` withdraws a chat's notice wherever
+ * shown, with the window in front too unless it is the chat on screen (the
+ * user, 2026-11-09), one notice per chat replaced as more arrive, and `message <OwnRead>` withdraws a chat's notice wherever
  * the watermark moved (here, another tab, another device). A click opens
  * that chat.
  *
@@ -44,7 +44,7 @@ import { errorText } from './observable.js';
  * - Sound (`notify_sound`, on by default): the app's soft sound
  *   (ui/public/sounds/notification.wav, "rising pair", made by
  *   tools/sounds/make-sounds.py) with each notice the desktop app shows --
- *   only with one that is shown, so never while the window is in front,
+ *   only with one that is shown, so never for the chat on screen,
  *   for a muted chat or one the throttle holds back. And, the user
  *   (2026-10-19): "in open (current) chat its pop-soft": while the window
  *   is in front, a message from someone else into the chat on screen plays
@@ -332,11 +332,13 @@ export class Notifications {
 
     /**
      * `focused`: whether the user is looking at the app now, in which case
-     * no notice goes up (the user, 2026-10-05: "when new message received,
-     * we need dbus notify send just like Gajim and Dino -- avatar, chat,
-     * message, if not focused / not muted"). The window having the focus by
-     * default; boot passes `() => false` for Android, whose notices follow
-     * the activity's own rules.
+     * the chat on screen puts up no notice (the user, 2026-10-05: "when new
+     * message received, we need dbus notify send just like Gajim and Dino --
+     * avatar, chat, message, if not focused / not muted"); another chat's
+     * message does, as Gajim's and Conversations' do (the user, 2026-11-09:
+     * "yes, notify for other chats while focused too"). The window having
+     * the focus by default; boot passes `() => false` for Android, whose
+     * notices follow the activity's own rules.
      *
      * `sound`: what plays with a notice shown (the desktop app's
      * `noticeSound`), null where the system sounds its own; `chatSound`:
@@ -361,12 +363,15 @@ export class Notifications {
             const acc = str(args.acc);
             const jid = str(args.jid);
             if (!acc || !jid || !this.#notifier.ready()) return;
-            // The app in front: the message is a click away. The chat on
-            // screen tacky keeps quiet itself, on Android too. Not the chat
-            // under a media viewer (chat-screen.ts's `mediaOver`): it is not
-            // on screen, tacky alerts for it, and its notice goes up even
-            // with the window in front.
-            if (focused() && !this.#underMedia(acc, jid)) return;
+            // The window in front: a message in another chat is told all
+            // the same, as Gajim and Conversations tell it (the user,
+            // 2026-11-09: "yes, notify for other chats while focused too";
+            // interop #9 M26). The chat on screen stays quiet -- tacky keeps
+            // it so itself (`chats looking`), on Android too, and this is
+            // the page's own word for it, the soft pop being its sound
+            // (`onNew`). Not the chat under a media viewer (chat-screen.ts's
+            // `mediaOver`): it is not on screen, and its notice goes up.
+            if (focused() && this.#onScreen(acc, jid)) return;
             const mention = flag(args.mention);
             // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves,
             // no notice -- but a mention in a chat muted "mentions only" (a
@@ -640,10 +645,10 @@ export class Notifications {
         return !this.#store.state.chats.some((c) => !!c.groupchat && roomOf(c.jid) === bare && (!c.acc || c.acc === acc));
     }
 
-    /** Whether a message of `jid` is for the open chat while a media viewer lies over it. */
-    #underMedia(acc: string, jid: string): boolean {
+    /** Whether `jid` is the chat on screen: the active account's open chat, no media viewer over it. */
+    #onScreen(acc: string, jid: string): boolean {
         const st = this.#store.state;
-        if (!mediaOver(this.#store.ui) || acc !== st.activeAccount || !st.openChat) return false;
+        if (mediaOver(this.#store.ui) || acc !== st.activeAccount || !st.openChat) return false;
         // A room's notice names it bare; the open chat may be the list's `room?join`.
         return roomOf(jid) === roomOf(st.openChat);
     }

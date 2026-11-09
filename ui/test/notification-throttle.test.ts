@@ -149,9 +149,10 @@ describe('Notification throttling', () => {
         expect(n.shown.map(([, a]) => a.body)).toEqual(['m0', '29 new messages', '30 new messages', '30 new messages']);
     });
 
-    it('holds nothing back while the window is in front: those messages are not notifications at all', async () => {
+    it('holds nothing back for the chat on screen with the window in front: those messages are not notifications at all', async () => {
         let focused = true;
         const { store, n, message, sounds } = await wired(() => focused);
+        void store.openChat(MIRA, ANN);
         store.settings.set(NOTIFY_THROTTLE, '30');
         message(MIRA, 'seen');
         vi.advanceTimersByTime(30_000);
@@ -309,10 +310,11 @@ describe('a message into the chat under a media viewer', () => {
         expect(n.shown).toHaveLength(1);
     });
 
-    it('another chat stays quiet with the window in front, and the viewer closed the chat pops again', async () => {
+    it('another chat is notified with the window in front too, and the viewer closed the chat pops again', async () => {
         const { n, store, notify, arrive, pops } = await viewing();
         notify(PAVEL);
-        expect(n.shown).toEqual([]);
+        expect(n.shown.map(([k]) => k)).toEqual([keyFor(ANN, PAVEL)]);
+        n.shown.length = 0;
         store.ui.closeKind('media-viewer');
         notify(MIRA);
         expect(n.shown).toEqual([]);
