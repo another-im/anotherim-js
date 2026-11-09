@@ -842,9 +842,12 @@ export class AimMessageRow extends LitElement {
                 font-size: 13px;
             }
 
+            /* A number and "+N" read left to right in a right-to-left page too. */
             .reaction .count {
                 font-weight: 600;
                 font-variant-numeric: tabular-nums;
+                direction: ltr;
+                unicode-bidi: isolate;
             }
 
             .reaction:hover {
@@ -2965,9 +2968,12 @@ export class AimMessageRow extends LitElement {
      */
     #reactionsList(at: DOMRect) {
         const above = at.top > window.innerHeight / 2;
-        const width = 260;
+        const width = Math.min(260, window.innerWidth - 16);
         const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
-        const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
+        // Kept in the window when the pill has scrolled half out of it.
+        const place = above
+            ? `bottom:${Math.round(Math.max(8, window.innerHeight - at.top + 6))}px`
+            : `top:${Math.round(Math.max(8, at.bottom + 6))}px`;
         return html`<div
             class="reactions-pop"
             popover="manual"

@@ -3868,67 +3868,89 @@ def red_screens(theme):
 
 SCREENS += red_screens('night') + red_screens('day')
 
-# Reactions as Telegram draws them (the user, 2026-11-08: "change the
-# reactions style to telegram-like", Telegram's Reactions picture): rows put
-# into Pavel's feed by hand -- his words with two reactions, his with ours
-# among them, ours with his and ours, his with nine that wrap, ours with six,
-# his file with a caption, a room member's words under her nick, and a
-# sticker. Each reaction a pill inside the bubble under what it holds, full
-# radius, the emoji and its count; ours filled with the accent, the count on
-# it; the time line at the bubble's bottom end, on the pills' last row where
-# it fits. In Night and Day, at a desktop's width and a phone's.
+# Reactions on the time line (the user, 2026-11-09, of rc9's Telegram pills:
+# smaller, centred with the shield, the time and the ticks, all on one line;
+# two kinds or more folded into the most given and "+N"; ours at the line's
+# start and the time at its end, someone else's mirrored). Rows put into
+# Pavel's feed by hand -- his words with two kinds, his with ours among two,
+# ours with two, his with nine, ours with six, his file with a caption, a
+# room member's words under her nick, a sticker, his short words with one
+# reaction, ours with one of ours, our picture with three kinds, his picture
+# with one, and his edited words with three. In Night and Day, at a
+# desktop's width and a 360 px phone's, and the phone right to left.
 REACTION_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-reactions'; "
     "const who = (n) => Array.from({ length: n }, (_, i) => `r${i}@another.im`); "
+    "const pic = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); "
+    "g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd166'; g.fillRect(0, h * 7 / 8, w, h / 8); return c.toDataURL('image/png'); }; "
+    "const photo = (url) => ({ type: 'image', url, name: 'shot.png', mime: 'image/png', size: 90000, path: '', thumb: pic(160, 120), thumb_width: 160, thumb_height: 120 }); "
     "const add = (n, over, set = () => {}) => { const r = document.createElement('aim-message-row'); "
-    "r.message = { timestamp: 9300 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', remote_status: '', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, content: { type: 'text', body: 'Hey all! Any plans for New Year\\u2019s Eve?' }, ...over }; "
+    "r.message = { timestamp: 9300 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', remote_status: '', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', content: { type: 'text', body: 'Hey all! Any plans for New Year\\u2019s Eve?' }, ...over }; "
     "set(r); box.append(r); }; "
     "add(1, { reactions: { '\\u{1f44d}': { reactors: who(22), mine: false }, '\\u{1f929}': { reactors: who(6), mine: false } } }); "
     "add(2, { content: { type: 'text', body: 'I\\u2019m going to Lapland! Ho-ho-ho!' }, reactions: { '\\u{1f44d}': { reactors: ['ann@another.im', ...who(2)], mine: true }, '\\u{1f602}': { reactors: who(3), mine: false } } }); "
-    "add(3, { is_outgoing: true, from_jid: '', content: { type: 'text', body: 'Not yet..' }, reactions: { '\\u{1f622}': { reactors: ['pavel@another.im'], mine: false }, '\\u{2764}\\u{fe0f}': { reactors: ['ann@another.im'], mine: true } } }); "
+    "add(3, { is_outgoing: true, from_jid: '', server_status: 'acked', remote_status: 'read', content: { type: 'text', body: 'Not yet..' }, reactions: { '\\u{1f622}': { reactors: ['pavel@another.im'], mine: false }, '\\u{2764}\\u{fe0f}': { reactors: ['ann@another.im'], mine: true } } }); "
     "add(4, { content: { type: 'text', body: 'You might as well ask where I see myself in 5 years at this company' }, reactions: Object.fromEntries(['\\u{2764}\\u{fe0f}', '\\u{1f602}', '\\u{1f44d}', '\\u{1f525}', '\\u{1f389}', '\\u{1f914}', '\\u{1f44f}', '\\u{1f60d}', '\\u{1f4af}'].map((e, i) => [e, { reactors: who(i + 1), mine: i === 2 }])) }); "
-    "add(5, { is_outgoing: true, from_jid: '', content: { type: 'text', body: 'Actually... I\\u2019m throwing a party, you\\u2019re all welcome to join.' }, reactions: Object.fromEntries(['\\u{1f44d}', '\\u{1f389}', '\\u{1f973}', '\\u{2764}\\u{fe0f}', '\\u{1f525}', '\\u{1f60e}'].map((e, i) => [e, { reactors: who(15 - i), mine: i === 1 }])) }); "
+    "add(5, { is_outgoing: true, from_jid: '', server_status: 'acked', remote_status: 'received', content: { type: 'text', body: 'Actually... I\\u2019m throwing a party, you\\u2019re all welcome to join.' }, reactions: Object.fromEntries(['\\u{1f44d}', '\\u{1f389}', '\\u{1f973}', '\\u{2764}\\u{fe0f}', '\\u{1f525}', '\\u{1f60e}'].map((e, i) => [e, { reactors: who(15 - i), mine: i === 1 }])) }); "
     "add(6, { content: { type: 'media', caption: 'The plan for the night', attachments: [{ type: 'file', url: 'https://another.im/f/plan.pdf', name: 'plan.pdf', mime: 'application/pdf', size: 71000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] }, reactions: { '\\u{1f440}': { reactors: who(4), mine: false } } }); "
     "add(7, { from_jid: 'tacky@conference.another.im/Wendy', nick: 'Wendy', content: { type: 'text', body: 'Count me in' }, reactions: { '\\u{1f44d}': { reactors: who(15), mine: false } } }, (r) => { r.showNick = true; r.author = 'Wendy'; }); "
     "add(8, { sticker: true, content: { type: 'media', caption: '\\u{2744}\\u{fe0f}', attachments: [{ type: 'video', url: 'https://another.im/s/snow.webm', name: 'snow.webm', mime: 'video/webm', size: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] }, reactions: { '\\u{2744}\\u{fe0f}': { reactors: who(2), mine: true } } }); "
+    "add(9, { content: { type: 'text', body: 'lol' }, reactions: { '\\u{1f62e}': { reactors: ['ann@another.im'], mine: false } } }); "
+    "add(10, { is_outgoing: true, from_jid: '', server_status: 'acked', remote_status: 'read', content: { type: 'text', body: 'ok' }, reactions: { '\\u{2764}\\u{fe0f}': { reactors: ['ann@another.im'], mine: true } } }); "
+    "add(11, { is_outgoing: true, from_jid: '', server_status: 'acked', remote_status: 'read', content: { type: 'media', caption: '', attachments: [photo('https://another.im/f/a.png')] }, reactions: { '\\u{1f525}': { reactors: who(3), mine: false }, '\\u{1f44d}': { reactors: who(1), mine: false }, '\\u{1f602}': { reactors: who(1), mine: false } } }, (r) => { r.transfers = { 'https://another.im/f/a.png': { state: 'done', loaded: 9, total: 9, src: pic(320, 240), width: 320, height: 240, error: '' } }; }); "
+    "add(12, { content: { type: 'media', caption: '', attachments: [photo('https://another.im/f/b.png')] }, reactions: { '\\u{1f60d}': { reactors: ['ann@another.im'], mine: true } } }, (r) => { r.transfers = { 'https://another.im/f/b.png': { state: 'done', loaded: 9, total: 9, src: pic(320, 240), width: 320, height: 240, error: '' } }; }); "
+    "add(13, { edited: true, content: { type: 'text', body: 'Fine.' }, reactions: { '\\u{1f44d}': { reactors: who(2), mine: false }, '\\u{1f44e}': { reactors: who(2), mine: false }, '\\u{1f914}': { reactors: who(1), mine: true } } }); "
     "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
 )
 REACTED = f"[...{CHAT}.querySelectorAll('#smoke-reactions aim-message-row')]"
 # A colour as the bubble's tokens resolve it, and a pill's own.
 TOKEN_IN = ("((el, v, prop = 'color') => { const d = document.createElement('span'); d.style[prop] = `var(${v})`; el.append(d); "
             "const c = getComputedStyle(d)[prop]; d.remove(); return c; })")
-# The time line at the bubble's bottom end, on the last pills' row where it
-# fits (its bottom is theirs), else under them.
-TIME_AT_END = ("((r) => { const root = r.shadowRoot; const b = root.querySelector('.bubble'); const m = root.querySelector('.reaction-foot > .meta'); if (!m) return false; "
-               "const p = [...root.querySelectorAll('.reaction')].at(-1).getBoundingClientRect(); const mm = m.getBoundingClientRect(); const bb = b.getBoundingClientRect(); const cs = getComputedStyle(b); "
-               "const end = bb.right - parseFloat(cs.paddingRight) - mm.right; const bottom = bb.bottom - parseFloat(cs.paddingBottom) - mm.bottom; "
-               "const shared = Math.abs(mm.bottom - p.bottom) <= 2 && mm.left >= p.right; const under = mm.top >= p.bottom - 1; "
-               "return Math.abs(end) <= 1 && bottom >= -1 && bottom <= 3 && (shared || under); })")
+# A row's pill, time line and bubble boxes.
+PARTS = ("((r) => { const root = r.shadowRoot; return { b: root.querySelector('.bubble').getBoundingClientRect(), "
+         "p: root.querySelector('.reaction-foot .reaction').getBoundingClientRect(), m: root.querySelector('.reaction-foot > .meta').getBoundingClientRect(), "
+         "own: r.message.is_outgoing, rtl: getComputedStyle(root.querySelector('.bubble')).direction === 'rtl' }; })")
+FOLDED = [(0, '\\u{1f44d}', '+1'), (1, '\\u{1f44d}', '+1'), (2, '\\u{1f622}', '+1'), (3, '\\u{1f4af}', '+8'), (4, '\\u{1f44d}', '+5'),
+          (10, '\\u{1f525}', '+2'), (12, '\\u{1f44d}', '+2')]
 
 
 def reaction_screens(theme):
     out = []
-    for kind, w in (('', 1100), (' phone', 380)):
-        out.append((f'reactions{kind} {theme}', w, 720, [
+    for kind, w, rtl in (('', 1100, False), (' phone', 360, False), (' phone rtl', 360, True)):
+        if rtl and theme != 'night':
+            continue
+        # Tall enough for every row in one picture.
+        out.append((f'reactions{kind} {theme}', w, 1900, [
             OPEN_PAVEL,
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            *(["document.documentElement.dir = 'rtl'"] if rtl else []),
             REACTION_ROWS,
-            ('eight rows, each pill inside its bubble, under what the bubble holds', f"(() => {{ const rows = {REACTED}; return rows.length === 8 && rows.every((r) => {{ const root = r.shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const f = root.querySelector('.bubble > .reaction-foot'); const before = f && f.previousElementSibling.getBoundingClientRect(); return !!f && before.bottom <= f.getBoundingClientRect().top + 1 && [...root.querySelectorAll('.reaction')].every((p) => {{ const q = p.getBoundingClientRect(); return q.left >= b.left - 0.5 && q.right <= b.right + 0.5 && q.top >= b.top - 0.5 && q.bottom <= b.bottom + 0.5; }}); }}); }})()"),
-            ('each a full-round pill with its emoji and count', f"{REACTED}.every((r) => [...r.shadowRoot.querySelectorAll('.reaction')].every((p) => {{ const q = p.getBoundingClientRect(); return parseFloat(getComputedStyle(p).borderTopLeftRadius) >= q.height / 2 && !!p.querySelector('.emoji').textContent && /^[0-9]+$/.test(p.querySelector('.count').textContent); }}))"),
-            ('the counts are who reacted', f"[...{REACTED}[0].shadowRoot.querySelectorAll('.reaction .count')].map((c) => c.textContent).join() === '22,6' && [...{REACTED}[3].shadowRoot.querySelectorAll('.reaction .count')].map((c) => c.textContent).join() === '1,2,3,4,5,6,7,8,9'"),
+            ('thirteen rows, each one pill inside its bubble on the time line, under what the bubble holds', f"(() => {{ const rows = {REACTED}; return rows.length === 13 && rows.every((r) => {{ const root = r.shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const f = root.querySelector('.bubble > .reaction-foot'); const before = f && f.previousElementSibling.getBoundingClientRect(); const pills = root.querySelectorAll('.bubble .reaction'); const q = pills[0]?.getBoundingClientRect(); return !!f && pills.length === 1 && !!f.querySelector(':scope > .meta') && before.bottom <= f.getBoundingClientRect().top + 1 && q.left >= b.left - 0.5 && q.right <= b.right + 0.5 && q.top >= b.top - 0.5 && q.bottom <= b.bottom + 0.5; }}); }})()"),
+            ('one line: the pill centred on the time line, no taller than the shield and two', f"{REACTED}.every((r) => {{ const {{ p, m }} = {PARTS}(r); const f = r.shadowRoot.querySelector('.reaction-foot').getBoundingClientRect(); return Math.abs((p.top + p.bottom) / 2 - (m.top + m.bottom) / 2) <= 1.5 && p.height <= 20 && f.height <= Math.max(p.height, m.height) + 1; }})"),
+            ('ours: the pill at the start, the time at the end; theirs mirrored' + (' (right to left)' if rtl else ''), f"{REACTED}.every((r) => {{ const {{ b, p, m, own, rtl }} = {PARTS}(r); const pillFirst = own !== rtl; const sticker = r.message.sticker; return pillFirst ? p.right <= m.left && (sticker || Math.abs(m.right - (b.right - 10)) <= 1.5) : m.right <= p.left && (sticker || Math.abs(p.right - (b.right - 10)) <= 1.5); }})"),
+            ('two kinds or more fold into the most given and "+N"', f"[{', '.join(f'[{i}, {chr(39)}{e}{chr(39)}, {chr(39)}{n}{chr(39)}]' for i, e, n in FOLDED)}].every(([i, e, n]) => {{ const p = {REACTED}[i].shadowRoot.querySelector('.reaction'); return p.classList.contains('reaction--folded') && p.querySelector('.emoji').textContent === e && p.querySelector('.count').textContent === n && p.getAttribute('aria-haspopup') === 'true'; }})"),
+            ('one kind: the emoji, and its count only past one', f"(() => {{ const one = (i) => {REACTED}[i].shadowRoot.querySelector('.reaction'); return [8, 9, 11].every((i) => !one(i).querySelector('.count')) && one(5).querySelector('.count').textContent === '4' && one(6).querySelector('.count').textContent === '15' && one(7).querySelector('.count').textContent === '2'; }})()"),
+            ('a pill is filled where one of the kinds is ours', f"[1, 2, 3, 4, 7, 9, 11, 12].every((i) => {REACTED}[i].shadowRoot.querySelector('.reaction').classList.contains('reaction--mine')) && [0, 5, 6, 8, 10].every((i) => !{REACTED}[i].shadowRoot.querySelector('.reaction--mine'))"),
             ("theirs on a wash of the accent with the count in the accent as words; ours filled with the accent, the count on it",
-             f"(() => {{ const root = {REACTED}[1].shadowRoot; const b = root.querySelector('.bubble'); const [mine, other] = [...root.querySelectorAll('.reaction')]; const cs = getComputedStyle(mine); const os = getComputedStyle(other); "
-             f"return mine.classList.contains('reaction--mine') && mine.getAttribute('aria-pressed') === 'true' && cs.backgroundColor === {TOKEN_IN}(b, '--accent-fill', 'backgroundColor') && cs.color === {TOKEN_IN}(b, '--text-on-accent') && os.color === {TOKEN_IN}(b, '--accent-strong') && os.backgroundColor !== cs.backgroundColor && os.backgroundColor !== getComputedStyle(b).backgroundColor; }})()"),
+             f"(() => {{ const root = {REACTED}[1].shadowRoot; const b = root.querySelector('.bubble'); const mine = root.querySelector('.reaction'); const other = {REACTED}[5].shadowRoot.querySelector('.reaction'); const cs = getComputedStyle(mine); const os = getComputedStyle(other); "
+             f"return cs.backgroundColor === {TOKEN_IN}(b, '--accent-fill', 'backgroundColor') && cs.color === {TOKEN_IN}(b, '--text-on-accent') && os.color === {TOKEN_IN}(b, '--accent-strong') && os.backgroundColor !== cs.backgroundColor && os.backgroundColor !== getComputedStyle(b).backgroundColor; }})()"),
             ("ours on our own bubble: the filled pill in the bubble's words, the count in its colour",
              f"(() => {{ const root = {REACTED}[2].shadowRoot; const b = root.querySelector('.bubble'); const mine = root.querySelector('.reaction--mine'); const cs = getComputedStyle(mine); return cs.backgroundColor === {TOKEN_IN}(b, '--bubble-out-text') && cs.color === getComputedStyle(b).backgroundColor; }})()"),
-            # A phone's bubble is too narrow for nine or six on one row; a desktop's is not.
-            ('many reactions wrap onto more rows inside the bubble on a phone, one row on a desktop', f"[3, 4].every((i) => new Set([...{REACTED}[i].shadowRoot.querySelectorAll('.reaction')].map((p) => Math.round(p.getBoundingClientRect().top))).size {'>= 2' if w < 500 else '=== 1'})"),
-            ("the time line ends the pills' last row at the bubble's bottom end, or its own line under them", f"{REACTED}.filter((r) => !r.message.sticker).every((r) => {TIME_AT_END}(r))"),
-            ("a short bubble's time shares the pills' row", f"[0, 1, 2, 6].every((i) => {{ const root = {REACTED}[i].shadowRoot; const p = [...root.querySelectorAll('.reaction')].at(-1).getBoundingClientRect(); const m = root.querySelector('.reaction-foot > .meta').getBoundingClientRect(); return Math.abs(m.bottom - p.bottom) <= 2; }})"),
-            ('a file under its caption, and the room nick above the words', f"!!{REACTED}[5].shadowRoot.querySelector('.body--caption + .reaction-foot') && !!{REACTED}[6].shadowRoot.querySelector('.nick')"),
-            ("a sticker's pills under it on the chat's ground, its time beside them, shown", f"(() => {{ const root = {REACTED}[7].shadowRoot; const s = root.querySelector('.emoji-sticker').getBoundingClientRect(); const p = root.querySelector('.reaction').getBoundingClientRect(); const m = root.querySelector('.reaction-foot > .meta'); return root.querySelector('.bubble').classList.contains('bubble--sticker') && p.top >= s.bottom - 1 && getComputedStyle(m).position === 'static' && getComputedStyle(m).opacity === '1'; }})()"),
-            ('no bubble overflows', f"{REACTED}.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble'); return b.scrollWidth <= b.clientWidth + 1; }})"),
+            ('a file under its caption, the room nick above the words, a picture above its line', f"!!{REACTED}[5].shadowRoot.querySelector('.body--caption + .reaction-foot') && !!{REACTED}[6].shadowRoot.querySelector('.nick') && [10, 11].every((i) => {{ const root = {REACTED}[i].shadowRoot; const img = root.querySelector('img.shot')?.getBoundingClientRect(); return !!img && img.bottom <= root.querySelector('.reaction-foot').getBoundingClientRect().top + 1; }})"),
+            ("a sticker's pill under it on the chat's ground, its time beside it, shown", f"(() => {{ const root = {REACTED}[7].shadowRoot; const s = root.querySelector('.emoji-sticker').getBoundingClientRect(); const p = root.querySelector('.reaction').getBoundingClientRect(); const m = root.querySelector('.reaction-foot > .meta'); return root.querySelector('.bubble').classList.contains('bubble--sticker') && p.top >= s.bottom - 1 && getComputedStyle(m).position === 'static' && getComputedStyle(m).opacity === '1'; }})()"),
+            ('"+N" reads left to right', f"getComputedStyle({REACTED}[0].shadowRoot.querySelector('.reaction .count')).direction === 'ltr'"),
+            ('no bubble overflows, no line wraps', f"{REACTED}.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble'); const f = r.shadowRoot.querySelector('.reaction-foot'); return b.scrollWidth <= b.clientWidth + 1 && f.scrollWidth <= f.clientWidth + 1; }})"),
         ], '', None, theme))
+    # A tap on a folded pill: the whole list over it, every kind with its count, ours pressed.
+    out.append((f'reactions list phone {theme}', 360, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        REACTION_ROWS,
+        f"{REACTED}[3].scrollIntoView({{ block: 'center' }})",
+        f"{REACTED}[3].shadowRoot.querySelector('.reaction--folded').click()",
+        ('the list is open in the top layer with the nine kinds, most given first', f"(() => {{ const pop = {REACTED}[3].shadowRoot.querySelector('.reactions-pop'); if (!pop || !pop.matches(':popover-open')) return false; const c = [...pop.querySelectorAll('.reaction .count')].map((x) => x.textContent).join(); return c === '9,8,7,6,5,4,3,2,1' && pop.querySelectorAll('.reaction--mine').length === 1 && pop.querySelector('.reaction--mine').getAttribute('aria-pressed') === 'true'; }})()"),
+        ('inside the window', f"(() => {{ const r = {REACTED}[3].shadowRoot.querySelector('.reactions-pop').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+    ], '', None, theme))
     return out
 
 
