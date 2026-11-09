@@ -2779,5 +2779,7 @@
     "Auto-download from mutual contacts": "Laadi vastastikustelt kontaktidelt automaatselt alla",
     "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Vastastikuste kontaktide (kumbki näeb teise olekut) saadetud pildid laaditakse ise alla mis tahes serverist kuni allpool toodud suuruseni. Väljas: puudutuseta ei laadita midagi.",
     "Auto-download stickers from mutual contacts": "Vastastikuste kontaktide kleebiste automaatne allalaadimine",
-    "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Vastastikuste kontaktide saadetud kleebised ilmuvad ise. Väljas: iga kleebis ootab puudutust."
+    "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Vastastikuste kontaktide saadetud kleebised ilmuvad ise. Väljas: iga kleebis ootab puudutust.",
+    "Removed by {nick}": "Eemaldas {nick}",
+    "Removed by {nick}: {reason}": "Eemaldas {nick}: {reason}"
 }

@@ -608,11 +608,15 @@ export class ChatHistory {
                 // A tombstone: kept for paging and anchoring, its payload gone
                 // -- to its history while tacky keeps one (`preserve_history`,
                 // on by default), which the event does not say.
+                // A room moderator's (XEP-0425) says who and why: kept on
+                // the row, as libtacky stores them from 1.2.6.
                 this.#patchRow(key, (m) => ({
                     ...m,
                     retracted: true,
                     content: undefined,
                     ...((this.#hooks.preserving?.() ?? true) ? { has_history: true } : {}),
+                    ...(str(args.moderated_by) ? { moderated_by: str(args.moderated_by) } : {}),
+                    ...(str(args.reason) ? { retract_reason: str(args.reason) } : {}),
                 }));
                 return;
             case 'Tail':

@@ -1424,6 +1424,8 @@
     "one": "Remove {n} contact from your contacts?",
     "other": "Remove {n} contacts from your contacts?"
   },
+  "Removed by {nick}": "",
+  "Removed by {nick}: {reason}": "",
   "Remove…": "",
   "Removing": "",
   "Rename": "",
