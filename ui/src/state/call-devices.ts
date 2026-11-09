@@ -343,6 +343,7 @@ export function callDevices(store: Store): CallDevices {
             onCaptureVolume: (v) => engine.markMuted(v === 0),
         });
         engine.useInputs(() => d.inputs());
+        engine.usePlayback(() => d.playback());
         s.onConnected(() => void d.refresh());
         void d.refresh();
         return d;

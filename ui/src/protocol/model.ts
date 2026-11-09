@@ -43,6 +43,14 @@ export interface Message {
      * revisions` lists them ("Edit history").
      */
     has_history?: boolean;
+    /**
+     * A room's moderation (XEP-0425) of a retracted row: the moderator as
+     * the room names them (usually room@service/nick), from the live
+     * `<Retracted>` and, since libtacky 1.2.6, stored on the row.
+     */
+    moderated_by?: string;
+    /** The moderator's reason, when the room gave one. */
+    retract_reason?: string;
     reply_to_ts: number;
     /** The id of the row this one answers (XEP-0461), when it is stored here. */
     reply_to_id?: string;
@@ -702,9 +710,18 @@ export function messageAttachments(m: Message): Attachment[] {
  * retracted too while `preserve_history` is on (libtacky 1.1.10), its `ttl`
  * and `expires_at` left on it: it reads "Message disappeared", its history
  * viewable as a retraction's. Off, libtacky deletes it (`<Expired>`).
+ * A room moderator's removal (XEP-0425) says who, by the nick the room
+ * names them with, and why when there is a reason, as Gajim does.
  */
-export function retractedWords(m: Pick<Message, 'ttl' | 'expires_at'>): string {
-    return m.ttl || m.expires_at ? t('Message disappeared') : t('Message retracted');
+export function retractedWords(m: Pick<Message, 'ttl' | 'expires_at' | 'moderated_by' | 'retract_reason'>): string {
+    if (m.ttl || m.expires_at) return t('Message disappeared');
+    if (m.moderated_by) {
+        const slash = m.moderated_by.indexOf('/');
+        const nick = slash >= 0 ? m.moderated_by.slice(slash + 1) : m.moderated_by;
+        const reason = (m.retract_reason ?? '').trim();
+        return reason ? t('Removed by {nick}: {reason}', { nick, reason }) : t('Removed by {nick}', { nick });
+    }
+    return t('Message retracted');
 }
 
 export function messagePreview(m: Message, groupchat: boolean, limit = 60): string {

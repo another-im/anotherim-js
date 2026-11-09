@@ -7,6 +7,7 @@ import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { mediaErrorText } from './media-errors.js';
 import { browserDisplayMedia, canCaptureScreen, newVideoTransceivers, videoSender } from './call-video.js';
+import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 
 export { mediaErrorText };
 
@@ -174,6 +175,13 @@ export interface CallDeps {
     displayMedia: (constraints: DisplayMediaStreamOptions) => Promise<MediaStream>;
     /** Whether `displayMedia` can work here at all: false on phones and where the webview has none. */
     canDisplay: () => boolean;
+    /**
+     * A group call's leg heard (its remote stream) or let go (`null`). A
+     * leg has no card, so the dock's sinks never see it, and Chrome decodes
+     * a remote track only while something plays it: without this the room
+     * is silent (call-media.ts's `<audio>` by default).
+     */
+    legAudio: (key: string, remote: MediaStream | null) => void;
 }
 
 /**
@@ -228,6 +236,8 @@ interface Peer {
     pending: { track: MediaStreamTrack; purpose: 'camera' | 'screen' } | null;
     /** The first offer/answer has been applied: a later `<MediaRemote> offer` is the peer's renegotiation. */
     negotiated: boolean;
+    /** A group call's leg: its sound went to `legAudio`, not to a card. */
+    leg?: boolean;
 }
 
 type Args = Record<string, JsonValue | undefined>;
@@ -267,7 +277,26 @@ export class Calls {
             micPermission: deps.micPermission ?? browserMicPermission,
             displayMedia: deps.displayMedia ?? browserDisplayMedia,
             canDisplay: deps.canDisplay ?? (deps.displayMedia ? () => true : canCaptureScreen),
+            legAudio: deps.legAudio ?? ((key, remote) => this.#legSink(key, remote)),
         };
+    }
+
+    /** The speaker's volume and output (call-devices.ts), for a leg's sink; unset, a leg plays at the element's own. */
+    #playback: (() => { volume: number; sinkId: string }) | null = null;
+
+    /** Where the speaker's volume and output are read, so a leg plays at them as a call does. */
+    usePlayback(fn: () => { volume: number; sinkId: string }): void {
+        this.#playback = fn;
+    }
+
+    /** A leg's sound onto an `<audio>` sink of its own (call-media.ts), outside the dock's cards. */
+    #legSink(key: string, remote: MediaStream | null): void {
+        if (!remote) {
+            releaseSinks(key);
+            return;
+        }
+        feedSinks(key, remote, null);
+        if (this.#playback) applyPlayback(this.#playback());
     }
 
     /** The devices the next `getUserMedia` asks for (`call-devices.ts`). */
@@ -1374,6 +1403,14 @@ export class Calls {
         };
         pc.ontrack = (e) => {
             remote.addTrack(e.track);
+            // A group call's leg (no card: handle() makes cards from
+            // <Outgoing>/<Incoming> only, which a leg never has) is heard
+            // all the same.
+            if (!this.#calls[key]) {
+                peer.leg = true;
+                this.#deps.legAudio(key, remote);
+                return;
+            }
             // A new object, or lit sees the same stream and draws nothing new.
             this.#update(key, (c) => ({ ...c, remoteStream: remote }));
         };
@@ -1471,6 +1508,7 @@ export class Calls {
         peer.pc.onconnectionstatechange = null;
         peer.pc.ontrack = null;
         peer.pc.ondatachannel = null;
+        if (peer.leg) this.#deps.legAudio(key, null);
         if (peer.channel) {
             peer.channel.onopen = null;
             peer.channel.onclose = null;
