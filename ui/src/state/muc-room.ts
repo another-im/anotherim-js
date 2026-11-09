@@ -273,7 +273,9 @@ export class MucRoom {
      * on, which is what makes a ban a ban and a kick only a kick.
      */
     setAffiliation(target: string, affiliation: 'outcast' | 'member' | 'none', why = ''): void {
-        if (target) this.#action(t('Affiliation change'), 'affiliation', { target, affiliation, ...(why ? { reason: why } : {}) });
+        // Always the bare JID (XEP-0045 9.1, 9.3): a resource gets jid-malformed from Prosody.
+        const bare = target.split('/')[0]!;
+        if (bare) this.#action(t('Affiliation change'), 'affiliation', { target: bare, affiliation, ...(why ? { reason: why } : {}) });
     }
 
     destroyRoom(why = ''): void {

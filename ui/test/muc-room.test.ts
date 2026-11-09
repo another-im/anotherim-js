@@ -55,8 +55,8 @@ async function setup() {
 }
 
 /** Answer the four reads a room's page makes. */
-async function answerReads(transport: Awaited<ReturnType<typeof setup>>['transport'], joined = true) {
-    transport.answer('muc', 'occupants', PEOPLE as unknown as JsonValue);
+async function answerReads(transport: Awaited<ReturnType<typeof setup>>['transport'], joined = true, people: Occupant[] = PEOPLE) {
+    transport.answer('muc', 'occupants', people as unknown as JsonValue);
     transport.answer('muc', 'get_subject', 'Stage 5');
     transport.answer('muc', 'my_nick', 'ann');
     transport.answer('muc', 'is_joined', joined);
@@ -185,6 +185,7 @@ describe('MucRoom', () => {
         room.setRole('reed', 'participant');
         room.setAffiliation('alice@x', 'outcast', 'rude');
         room.setAffiliation('', 'member');
+        room.setAffiliation('carol@x/phone', 'member');
         room.destroyRoom();
         room.invite('bob@x');
         room.setSubject('');
@@ -195,6 +196,7 @@ describe('MucRoom', () => {
             ['muc', 'kick', { acc: ACC, jid: ROOM, nick: 'reed', reason: 'spam' }, 'request'],
             ['muc', 'role', { acc: ACC, jid: ROOM, nick: 'reed', role: 'participant' }, 'request'],
             ['muc', 'affiliation', { acc: ACC, jid: ROOM, target: 'alice@x', affiliation: 'outcast', reason: 'rude' }, 'request'],
+            ['muc', 'affiliation', { acc: ACC, jid: ROOM, target: 'carol@x', affiliation: 'member' }, 'request'],
             ['muc', 'destroy_room', { acc: ACC, jid: ROOM }, 'request'],
             ['muc', 'invite', { acc: ACC, jid: ROOM, to: 'bob@x' }, 'notify'],
             ['muc', 'subject', { acc: ACC, jid: ROOM, body: '' }, 'notify'],
@@ -263,7 +265,7 @@ describe('the members pane: sections and the count', () => {
 
 describe('<aim-muc-details>', () => {
     /** The room's details page, or its people (`people`). */
-    async function mounted(people = false) {
+    async function mounted(people = false, occupants: Occupant[] = PEOPLE) {
         const { transport, store } = await setup();
         const el = document.createElement('aim-muc-details') as AimMucDetails;
         el.people = people;
@@ -272,7 +274,7 @@ describe('<aim-muc-details>', () => {
         el.jid = `${ROOM}?join`;
         document.body.appendChild(el);
         await el.updateComplete;
-        await answerReads(transport);
+        await answerReads(transport, true, occupants);
         await el.updateComplete;
         return { transport, store, el, root: el.shadowRoot! };
     }
@@ -415,6 +417,29 @@ describe('<aim-muc-details>', () => {
         await el.updateComplete;
         expect(input.value).toBe('');
         expect(root.querySelectorAll('.occupant')).toHaveLength(4);
+        el.remove();
+    });
+
+    it('bans, grants and revokes membership by the bare real JID, never the full one presence gives (interop B2 item 2)', async () => {
+        const caps = { ...NONE, ban: true, grant_membership: true, revoke_membership: true };
+        const occupants = [...PEOPLE.filter((o) => o.nick !== 'alice'), occ('alice', { jid: 'alice@x/gajim.QS09', caps })];
+        const { transport, store, el, root } = await mounted(true, occupants);
+        const pick = (label: string) => {
+            store.ui.menu({ x: 0, y: 0, items: [] });
+            root.querySelector<HTMLButtonElement>('[data-nick=alice] .occupant-menu')!.click();
+            store.ui.state.menu!.items.find((i) => i.label === label)!.run();
+        };
+        pick('Ban…');
+        const d = store.ui.state.dialog;
+        if (d?.type === 'prompt') d.resolve('');
+        await flush();
+        pick('Grant membership');
+        pick('Revoke membership');
+        expect(transport.calls('muc', 'affiliation').map(([a]) => [a.target, a.affiliation])).toEqual([
+            ['alice@x', 'outcast'],
+            ['alice@x', 'member'],
+            ['alice@x', 'none'],
+        ]);
         el.remove();
     });
 
