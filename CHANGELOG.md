@@ -8,10 +8,33 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Notifications: with the window in front, a message in another chat now shows its notification, as Gajim and
-  Conversations do; the chat on screen stays quiet with its soft sound (interop #9 M26).
-- Privacy: "Let the server delete retracted messages", per account, on by default (libtacky 1.2.4): off, nothing about
-  a retraction in an OMEMO 2 chat is sent unencrypted, and the server keeps the encrypted original (interop #9 S14).
+## 0.8.0-rc10 — 2026-11-09
+
+Built on libtacky 1.2.4.
+
+- Reactions sit on the message's meta line, beside the time and the
+  ticks, as one small pill: one kind shows its emoji and count; two or
+  more fold into the most given and "+N", a tap opening the whole list.
+- New private group… and New public channel… in the pencil's menu, and
+  the phone's Write button now opens that menu: a private group takes a
+  name and members and is OMEMO encrypted, members only; a public
+  channel takes a name, an address and a description and can be found
+  in the directory. Both use MucSub where the server has it. The pencil
+  is titled "New chat, group or channel" (was "New chat").
+- Forward has a tilted paper plane icon.
+- A room made by typing a new address into Join room is unlocked at
+  once (an instant room), so others can enter it.
+- Notifications: with the window in front, a message in another chat
+  is notified too; the chat on screen stays quiet with its soft sound.
+- Privacy: "Let the server delete retracted messages", per account, on
+  by default: off, nothing about a retraction in an OMEMO 2 chat leaves
+  the encryption and the server keeps the encrypted original.
+- From libtacky 1.2.4: calls with peers that do not multiplex RTCP;
+  retractions sealed in OMEMO 2 (the server's hint kept clear when
+  allowed); a sealed group-call invite carries the OMEMO fallback body;
+  a room's notification setting also written as XEP-0492's fallback for
+  other clients; stored messages name the OMEMO version they used;
+  "mark as unread" in the library, not yet in the app.
 
 ## 0.8.0-rc9 — 2026-11-08
 

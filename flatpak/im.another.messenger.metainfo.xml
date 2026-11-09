@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.8.0~rc10" date="2026-11-09" type="development">
+      <description>
+        <p>
+          The tenth release candidate of another.im 0.8, built on libtacky
+          1.2.4. Reactions on the message's meta line; new private groups
+          (OMEMO) and public channels from the pencil; a new room unlocked
+          at once; notifications for other chats while the window is in
+          front; a per-account switch for the server's deletion of
+          retracted messages.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc9" date="2026-11-08" type="development">
       <description>
         <p>
