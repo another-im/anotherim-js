@@ -946,6 +946,15 @@ export class AimMessageRow extends LitElement {
                 flex-wrap: wrap;
             }
 
+            /* A share this device cannot open: its name and size, why on a line of its own under them. */
+            .attachment--unreadable {
+                flex-wrap: wrap;
+            }
+
+            .attachment--unreadable .why {
+                flex-basis: 100%;
+            }
+
             .direct-line {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -2428,7 +2437,7 @@ export class AimMessageRow extends LitElement {
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || t('File')}</span>
             ${a.size ? html`<span class="dim">${size(a.size)}</span>` : nothing}
-            <span class="dim">${t('Encrypted in a way this app cannot open')}</span>
+            <span class="dim why">${t('Encrypted in a way this app cannot open')}</span>
         </div>`;
     }
 

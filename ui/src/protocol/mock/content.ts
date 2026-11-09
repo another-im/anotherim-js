@@ -297,6 +297,12 @@ export function contentRows(from: string, start: number): Message[] {
             },
         }),
         base({ ...them, timestamp: at(11), content: { type: 'service', kind: 'joined', actor: from, attrs: {}, body: 'Mari joined Telegram' } }),
+        // A XEP-0448 share whose encrypted source libtacky cannot open (1.2.5 Attachment.unreadable): url '', no Download.
+        base({
+            ...them,
+            timestamp: at(12),
+            content: { type: 'media', caption: '', attachments: [{ ...attachment({ url: '', type: 'file', name: 'minutes.pdf', mime: 'application/pdf', size: 48_000 }), unreadable: 'cipher' }] },
+        }),
     ];
 }
 

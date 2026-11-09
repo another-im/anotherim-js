@@ -7079,6 +7079,7 @@ def content_screens(theme, width=1100):
             ('the hidden link is a link over its words, the spoiler veiled', f"(() => {{ const r = {ROW_WITH('.spoiler')}.shadowRoot; return r.querySelector('a.link--hidden').textContent === 'the manual' && !r.querySelector('.spoiler').classList.contains('revealed') && getComputedStyle(r.querySelector('.spoiler')).filter.includes('blur'); }})()"),
             f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').click()",
             ('a tap shows the spoiler', f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').classList.contains('revealed')"),
+            ('a share this app cannot open: its whole name and why, no Download, inside its bubble', f"(() => {{ const r = {ROW_WITH('.attachment--unreadable')}.shadowRoot; const c = r.querySelector('.attachment--unreadable'); const b = r.querySelector('.bubble').getBoundingClientRect(); const x = c.getBoundingClientRect(); const n = c.querySelector('.grow'); return n.textContent === 'minutes.pdf' && n.scrollWidth <= n.clientWidth && c.querySelector('.why').textContent === 'Encrypted in a way this app cannot open' && !c.querySelector('button') && x.left >= b.left - 0.5 && x.right <= b.right + 0.5 && x.right <= innerWidth; }})()"),
         ], '', None, theme),
         (f'attach menu {theme}{phone}', width, 720, CONTENT_OPEN + [
             f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
