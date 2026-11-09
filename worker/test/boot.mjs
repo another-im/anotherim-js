@@ -63,10 +63,11 @@ for (const pkg of ['tacky::xmpp']) {
  * These drive it: a database that is a *file*, on Emscripten's filesystem,
  * in WAL mode, with FTS5 for the history -- which is what makes persistence
  * a matter of choosing a filesystem rather than writing a second backend.
+ * SQLCipher 4.20.0 (libtacky 1.2.5) carries SQLite 3.54.1.
  */
 console.log('\n  storage:');
 const sqlite = evalTcl('package require sqlite3');
-check('sqlite3 is the linked-in package, at the amalgamation’s version', sqlite === 'ok 3.51.3', sqlite);
+check('sqlite3 is the linked-in package, at the amalgamation’s version', sqlite === 'ok 3.54.1', sqlite);
 check(
     'a file-backed database opens in WAL mode',
     evalTcl('sqlite3 bootdb /tmp/boot.db; bootdb eval {PRAGMA journal_mode = WAL}') === 'ok wal',
