@@ -5638,6 +5638,33 @@ def delete_apart_screens(theme):
 
 SCREENS += delete_apart_screens('night') + delete_apart_screens('day')
 
+# A file downloaded before is not offered for download again (interop batch
+# 1: "after restarts aim offers Download again on Kaidan files it had
+# downloaded"). What outlives a restart is the browser's cache of the bytes;
+# the page's transfers do not, as they do not outlive leaving the chat. So
+# the bytes of one file are put in the cache as a Download leaves them,
+# then two plain files from Pavel arrive: the cached one is drawn with Save,
+# the other with Download; the same after the chat is left and opened again.
+HELD_URL = 'https://upload.another.im/kaidan/5tguSQyso9'
+HELD_CARD = ("[...{c}.querySelectorAll('aim-message-row')].find((r) => (r.message?.content?.attachments || []).some((a) => a.url === '{u}'))"
+             ".shadowRoot.querySelector('.attachment .link').textContent.trim()")
+SCREENS += [('file downloaded before', 1100, 720, [
+    f"caches.open('anotherim-attachments').then((c) => c.put('{HELD_URL}', new Response('held bytes')))",
+    '',
+    OPEN_PAVEL,
+    '',
+    "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', content: { type: 'media', caption: '', attachments: [{ type: 'file', url: '" + HELD_URL + "', name: 'pic-193013-kaidan.png.bin', mime: '', size: 10, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } })",
+    "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', content: { type: 'media', caption: '', attachments: [{ type: 'file', url: 'https://upload.another.im/kaidan/never-fetched', name: 'notes.txt', mime: 'text/plain', size: 10, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } })",
+    '',
+    ('the file whose bytes are here offers Save, not Download', f"{HELD_CARD.format(c=CHAT, u=HELD_URL)} === 'Save'"),
+    ('the one never fetched offers Download', f"{HELD_CARD.format(c=CHAT, u='https://upload.another.im/kaidan/never-fetched')} === 'Download'"),
+    "anotherim.store.openChat('mira@example.org')",
+    '',
+    OPEN_PAVEL,
+    '',
+    ('opened again: still Save', f"{HELD_CARD.format(c=CHAT, u=HELD_URL)} === 'Save'"),
+])]
+
 
 # The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,
 # 2026-10-26: Telegram's folder tabs): the tab bar under the header while

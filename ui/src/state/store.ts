@@ -14,7 +14,7 @@ import type {
     StorageStatus,
     Transfer,
 } from '../protocol/model.js';
-import { isAnimation, messageAttachments, sameChat, storageGating } from '../protocol/model.js';
+import { isAnimation, isAudio, isVideo, messageAttachments, sameChat, storageGating } from '../protocol/model.js';
 import { TackyApi, type AlbumShare, type SendOptions } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
@@ -1870,6 +1870,12 @@ export class Store {
             // Our own file sent by path, whatever it is: the viewer, Open
             // and "Save…" read it there, a direct one's `p2p:` url too (#47).
             if (m.is_outgoing && a.path) this.#attachments.notePath(a.url, a.path);
+            // A file drawn as a card: shown as here when a Download in an
+            // earlier visit or run left its bytes in the cache.
+            if (a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a) && !isVideo(a) && !isAudio(a) && !m.sticker) {
+                if (!(m.is_outgoing && a.path)) this.#attachments.held(a.url, a.size);
+                continue;
+            }
             if (a.type !== 'image' && a.kind !== 'video_note' && !isAnimation(a)) continue;
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,

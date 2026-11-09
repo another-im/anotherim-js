@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A file downloaded before shows Save, not Download, after a restart or
+  when its chat is opened again: its bytes were kept, only the card
+  forgot.
 - Settings on a phone: a choice's segments wrap between words and never
   break one ("Largest image fetched" read "Unlimite d").
 - Delete locally is the last item of a message's menu, past a divider,

@@ -292,6 +292,8 @@ export class Attachments {
     #aborts = new Map<string, AbortController>();
     /** What the message said each file's size is (`noteSize`). */
     #sizes = new Map<string, number>();
+    /** Files `held` is asking the cache about, so a row drawn twice asks once. */
+    #holding = new Set<string>();
     /** Full-size urls handed out by `full`, held only so they can be revoked. */
     #opened: string[] = [];
     #autofetch = AUTOFETCH_DEFAULT;
@@ -499,6 +501,29 @@ export class Attachments {
      */
     noteSize(url: string, size: number | undefined): void {
         if (typeof size === 'number' && Number.isFinite(size) && size > 0) this.#sizes.set(url, size);
+    }
+
+    /**
+     * A file drawn as a card -- not a picture, a clip, a sound or a circle,
+     * which `want` draws -- and never fetched by itself: shown as here
+     * ("Save", Open on its menu) when its bytes are in the cache already,
+     * from a Download in an earlier visit to the chat or an earlier run.
+     * Nothing is read: Open and Save read the cache when asked (`full`,
+     * `bytes`). Without it the card offered Download again after every
+     * restart (interop batch 1, Kaidan's files) and every chat switch.
+     */
+    held(url: string, size?: number): void {
+        this.noteSize(url, size);
+        if (!fetchable(url) || this.#state.has(url) || this.#holding.has(url)) return;
+        this.#holding.add(url);
+        void this.#isCached(url)
+            .then((yes) => {
+                if (!yes || this.#state.has(url)) return;
+                trace('media', 'held: the bytes are in the cache', { url: loggable(url) });
+                const n = this.#sizes.get(url) ?? 0;
+                this.#set(url, { state: 'done', loaded: n, total: n, src: '', width: 0, height: 0, error: '' });
+            })
+            .finally(() => this.#holding.delete(url));
     }
 
     /**
