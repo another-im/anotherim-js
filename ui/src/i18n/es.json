@@ -476,6 +476,7 @@
     "Encrypt": "Cifrar",
     "Encrypted": "Cifrado",
     "Encrypted Matrix chats cannot be scheduled": "Los chats cifrados de Matrix no se pueden programar",
+    "Encrypted in a way this app cannot open": "Cifrado de una forma que esta aplicación no puede abrir",
     "Encrypted backup (.aimbak)": "Copia de seguridad cifrada (.aimbak)",
     "Encrypted with OMEMO": "Cifrado con OMEMO",
     "Encrypted with {version}": "Cifrado con {version}",

@@ -473,6 +473,7 @@
     "Encrypt": "Krüpteeri",
     "Encrypted": "Krüpteeritud",
     "Encrypted Matrix chats cannot be scheduled": "Krüpteeritud Matrixi vestlusi ei saa ajastada",
+    "Encrypted in a way this app cannot open": "Krüpteeritud viisil, mida see rakendus avada ei saa",
     "Encrypted backup (.aimbak)": "Krüpteeritud varukoopia (.aimbak)",
     "Encrypted with OMEMO": "OMEMO-ga krüpteeritud",
     "Encrypted with {version}": "Krüpteeritud: {version}",

@@ -1,6 +1,6 @@
 import { t, tn } from '../i18n/index.js';
 import type { MsgKey } from '../protocol/message-key.js';
-import { isAesgcmUrl } from '../protocol/media.js';
+import { isAescbcUrl, isAesgcmUrl } from '../protocol/media.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
 import { authorOf, authors } from './authors.js';
@@ -21,9 +21,13 @@ import type { Store } from './store.js';
  * once for everything being forwarded.
  */
 
-/** Whether a message's file went encrypted: an `aesgcm://` share, or a Matrix one (`mxc://`, its key in the fragment too). */
+/**
+ * Whether a message's file went encrypted: an `aesgcm://` share, a
+ * XEP-0448 aes-256-cbc one (`aescbc://`), or a Matrix one (`mxc://`), each
+ * with its key in the fragment.
+ */
 export function carriesEncryptedFile(m: Message): boolean {
-    return messageAttachments(m).some((a) => !!a.url && (isAesgcmUrl(a.url) || /^mxc:\/\//i.test(a.url)));
+    return messageAttachments(m).some((a) => !!a.url && (isAesgcmUrl(a.url) || isAescbcUrl(a.url) || /^mxc:\/\//i.test(a.url)));
 }
 
 /** A chat the picker may send to: its address, its name, whether a room. */
