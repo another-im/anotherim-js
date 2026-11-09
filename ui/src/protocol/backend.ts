@@ -6,6 +6,15 @@ import type { Transport, TransportFiles } from './transport.js';
 /** A broadcast handler. `module` and `name` are the frame's, unbracketed. */
 export type EventHandler = (args: Record<string, JsonValue>, module: string, name: string) => void;
 
+/**
+ * Whether libtacky's main tier is open, as far as the page knows
+ * (`Backend.setMainTier`): `open`, `closed` (`storage close_main`: every
+ * account's client rebuilt with the call tier's modules alone), or
+ * `unsure` (a close is on its way, or the page has just come back to
+ * sight and has not read the store's status since).
+ */
+export type MainTier = 'open' | 'unsure' | 'closed';
+
 /** What a request rejects with, so a caller can tell the module apart. */
 export class BackendError extends Error {
     constructor(
@@ -85,6 +94,43 @@ export class Backend {
         'message.search',
     ]);
 
+    /**
+     * The modules of an account's client, libtacky's full tier
+     * (tacky/xmpp/modules/client.tcl `mods`; `gateway` is search's words),
+     * and those its call tier keeps (`CALL_MODULES`). While the main tier
+     * is closed -- the phone locked, the Mac asleep: `storage close_main`
+     * rebuilds every account's client with the call tier's modules alone --
+     * a word for an account's client module the call tier lacks has nobody
+     * to take it, and libtacky refuses it (since 1.2.6; before, a bgerror:
+     * an Android log of 2026-11-08/09, `chats hide` as the page went out of
+     * sight behind the lock, `chats show` and `avatar visible` as it came
+     * back before its reload). Here is the one place that holds such words
+     * back while the tier is not known to be open (`setMainTier`): a notify
+     * waits and goes out once it opens, the latest of each alike word kept
+     * (`chats show` then `hide` then `show` sends `hide`, `show`), so the
+     * chat on screen is shown again and the faces on screen asked for; a
+     * request waits while the page is unsure and fails at once, saying so,
+     * while the tier is closed. What does not name an account (`storage`,
+     * `conn`, `account`, `setting`, ...) and the call tier's own modules go
+     * as ever.
+     */
+    static readonly CLIENT_MODULES: ReadonlySet<string> = new Set(
+        (
+            'pubsub caps pte_seal bob message mam roster bookmarks presence avatar muc vcard ' +
+            'nick mood activity status tune geoloc chats chatlist author extdisco calls groupcall omemo file ibb jinglefile notify chatsync omemolink blocking clients push ' +
+            'search adhoc disco captcha serverinfo mucsub ephemeral polls webxdc ' +
+            'stickers stories spaces otr mtproto matrix signal payment microblog schedule mix linkmeta meetings gateway'
+        ).split(' '),
+    );
+    static readonly CALL_TIER: ReadonlySet<string> = new Set(['caps', 'presence', 'extdisco', 'calls', 'push', 'disco', 'mam']);
+    /** How many notifies held for the main tier are kept at most; the oldest go first. */
+    static readonly HELD_MAX = 256;
+
+    /** Whether `module` with `args` needs the main tier: an account's client module the call tier lacks. */
+    static needsMain(module: string, args: Args): boolean {
+        return typeof args.acc === 'string' && args.acc !== '' && Backend.CLIENT_MODULES.has(module) && !Backend.CALL_TIER.has(module);
+    }
+
     #transport: Transport;
     #pending = new Map<number, Pending>();
     #handlers = new Set<{ module: string | null; name: string | null; fn: EventHandler }>();
@@ -104,6 +150,12 @@ export class Backend {
      * normalised form (`normJid`). See `#spell`.
      */
     #accounts = new Map<string, string>();
+    /** The main tier as the page knows it (`setMainTier`). */
+    #tier: MainTier = 'open';
+    /** Notifies held for the main tier, by their words (module, method, args), in the order last said. */
+    #held = new Map<string, OutboundFrame>();
+    /** Requests held while unsure, by token, sent once the tier opens. */
+    #deferred = new Map<number, OutboundFrame>();
 
     /**
      * `firstToken`: where this page's request tokens start, 1 unless it is
@@ -194,6 +246,8 @@ export class Backend {
         this.#ready = false;
         this.#stopped = true;
         this.#early = [];
+        this.#held.clear();
+        this.#deferred.clear();
         await this.#transport.stop();
         this.#rejectAll('backend stopped before it replied');
     }
@@ -205,6 +259,56 @@ export class Backend {
             p.reject(new BackendError(p.module, p.method, why));
         }
         this.#pending.clear();
+    }
+
+    /** The main tier as the page knows it. */
+    get mainTier(): MainTier {
+        return this.#tier;
+    }
+
+    /**
+     * What the page now knows of the main tier (see `CLIENT_MODULES`):
+     * the store's status read (`call` and `locked` closed, anything else
+     * open), the shell's word that a close is coming or the page's return
+     * to sight (unsure), libtacky's `storage <Locked> -reason main` (closed,
+     * heard here). Open: what was held goes out, in order. Closed: the
+     * requests held fail; the notifies wait on.
+     */
+    setMainTier(tier: MainTier): void {
+        if (tier === this.#tier) return;
+        this.#tier = tier;
+        if (tier === 'closed') {
+            for (const token of this.#deferred.keys()) {
+                const p = this.#pending.get(token);
+                if (!p) continue;
+                this.#pending.delete(token);
+                if (p.timer !== undefined) clearTimeout(p.timer);
+                p.reject(new BackendError(p.module, p.method, Backend.TIER_CLOSED));
+            }
+            this.#deferred.clear();
+            return;
+        }
+        if (tier !== 'open' || this.#stopped) return;
+        const held = [...this.#held.values()];
+        this.#held.clear();
+        for (const frame of held) this.#out(frame);
+        const deferred = [...this.#deferred];
+        this.#deferred.clear();
+        for (const [token, frame] of deferred) if (this.#pending.has(token)) this.#transport.send(frame);
+    }
+
+    /** What a request for the main tier fails with while it is closed. */
+    static readonly TIER_CLOSED = 'the main tier is closed (storage `call`): this account has no such module until it opens';
+
+    /** A notify's frame out now, or queued behind the transport's start. */
+    #out(frame: OutboundFrame): void {
+        if (!this.#ready) {
+            const key = `${frame[0]}.${frame[1]}`;
+            if (Backend.COALESCED.has(key)) this.#early = this.#early.filter((e) => e.key !== key);
+            this.#early.push({ key, frame });
+            return;
+        }
+        this.#transport.send(frame);
     }
 
     /**
@@ -219,6 +323,10 @@ export class Backend {
         }
         if (this.#closed !== null) {
             return Promise.reject(new BackendError(module, method, `the backend stopped: ${this.#closed}`));
+        }
+        const gated = this.#tier !== 'open' && Backend.needsMain(module, args);
+        if (gated && this.#tier === 'closed') {
+            return Promise.reject(new BackendError(module, method, Backend.TIER_CLOSED));
         }
         const token = this.#nextToken++;
         const name = `${module}.${method}`;
@@ -248,7 +356,9 @@ export class Backend {
                 reject,
                 timer,
             });
-            this.#transport.send([module, method, this.#spellArgs(args), token]);
+            const frame: OutboundFrame = [module, method, this.#spellArgs(args), token];
+            if (gated) this.#deferred.set(token, frame);
+            else this.#transport.send(frame);
         });
     }
 
@@ -271,13 +381,24 @@ export class Backend {
     notify(module: string, method: string, args: Args = {}): void {
         if (this.#stopped) throw new BackendError(module, method, 'backend not started');
         const frame: OutboundFrame = [module, method, this.#spellArgs(args)];
-        if (!this.#ready) {
-            const key = `${module}.${method}`;
-            if (Backend.COALESCED.has(key)) this.#early = this.#early.filter((e) => e.key !== key);
-            this.#early.push({ key, frame });
+        if (this.#tier !== 'open' && Backend.needsMain(module, args)) {
+            this.#hold(frame);
             return;
         }
-        this.#transport.send(frame);
+        this.#out(frame);
+    }
+
+    /** A notify held for the main tier: the latest of alike words, at most `HELD_MAX`. */
+    #hold(frame: OutboundFrame): void {
+        const key = JSON.stringify(frame);
+        this.#held.delete(key);
+        this.#held.set(key, frame);
+        if (this.#held.size > Backend.HELD_MAX) this.#held.delete(this.#held.keys().next().value!);
+    }
+
+    /** How many notifies wait for the main tier to open. Used by the tests. */
+    get heldCount(): number {
+        return this.#held.size;
     }
 
     /** How many notifies wait for the backend to come up. Used by the tests. */
@@ -314,6 +435,9 @@ export class Backend {
 
     #onFrame(frame: InboundFrame): void {
         if (isEvent(frame)) {
+            // The tier closed: before the subscribers, whose reload may let
+            // a word or two out first.
+            if (frame[1] === 'storage' && (frame[2] === 'Locked' || frame[2] === '<Locked>') && frame[3]?.reason === 'main') this.setMainTier('closed');
             this.#dispatchEvent(frame);
             if (frame[1] === 'backend' && frame[2] === 'Dead') {
                 const error = frame[3]?.error;
