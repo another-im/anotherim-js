@@ -466,6 +466,7 @@ DISCO = sheet('aim-disco-browser')
 GREG = sheet('aim-gateway-register')
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
+CR = sheet('aim-create-room-sheet')
 
 
 # The card of the sheet of `kind` (overlays.ts draws each in a
@@ -1787,6 +1788,34 @@ SCREENS = [
         f"{sheet('aim-join-room-sheet')}.querySelector('.discover').click()",
         ('the service lists its rooms', f"{sheet('aim-join-room-sheet')}.querySelectorAll('.listed').length === 4"),
     ]),
+    # New private group and New public channel (the user, 2026-11-09): in
+    # the pencil's menu under New chat, the phone's floating pencil opening
+    # the same menu upwards from itself, and the sheet of each kind.
+    ('compose menu', 1100, 720, [
+        f"{LIST}.querySelector('.title .compose').click()",
+        ('New chat, New private group, New public channel, then Join room', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).slice(0, 4).join('|') === 'New chat…|New private group…|New public channel…|Join room…'"),
+    ]),
+    ('compose menu phone', 380, 720, [
+        f"{LIST}.querySelector('.fab').click()",
+        ('the floating pencil opens that menu above itself, on screen', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); const f = {LIST}.querySelector('.fab').getBoundingClientRect(); return m.bottom <= f.top + 1 && m.top >= 0 && m.right <= innerWidth && {OVERLAYS}.querySelectorAll('.menu button.item').length >= 6; }})()"),
+    ]),
+    *[(f'create channel{suffix}', width, 720, [
+        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', kind: 'channel' })",
+        f"(() => {{ const i = {CR}.querySelector('#create-room-name'); i.value = 'Kohvik Tallinn'; i.dispatchEvent(new Event('input')); }})()",
+        ("the address follows the name, on the server's MUC service", f"{CR}.querySelector('#create-room-local').value === 'kohvik-tallinn' && {CR}.querySelector('.service').textContent === '@conference.another.im'"),
+        ('one line says a channel cannot be encrypted, and every field is on screen', f"{CR}.querySelector('.note').textContent.includes('cannot be end-to-end encrypted') && [...{CR}.querySelectorAll('input')].every((i) => {{ const r = i.getBoundingClientRect(); return r.width > 80 && r.right <= innerWidth; }})"),
+        f"{CR}.querySelector('button.create').click()",
+        ('made: the sheet gone, the new room open', f"!{OVERLAYS}.querySelector('aim-create-room-sheet') && anotherim.store.state.openChat.startsWith('kohvik-tallinn@conference.another.im')"),
+    ]) for suffix, width in (('', 1100), (' phone', 360))],
+    *[(f'create group{suffix}', width, 720, [
+        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', kind: 'private' })",
+        ('a name and Add members, no address, the encryption line', f"!!{CR}.querySelector('#create-room-name') && !{CR}.querySelector('#create-room-local') && !!{CR}.querySelector('.add-members') && {CR}.querySelector('.note').textContent.includes('end-to-end encrypted')"),
+        f"{CR}.querySelector('.add-members').click()",
+        ('the contacts picker, Members, over the sheet', f"{sheet('aim-chat-picker')}.querySelector('aim-sheet').getAttribute('heading') === 'Members' && {sheet('aim-chat-picker')}.querySelectorAll('.picker-row').length > 1"),
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid=\"pavel@another.im\"]').click()",
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-action').click()",
+        ('Pavel back in the sheet as a member', f"[...{CR}.querySelectorAll('.member')].map((m) => m.dataset.jid).join() === 'pavel@another.im'"),
+    ]) for suffix, width in (('', 1100), (' phone', 360))],
     # Contact info as Telegram lays its profile out (the user, 2026-10-12,
     # /tmp/tg.png), in our cards: on a desktop window a dialog in the
     # preferences' bare card, the close button floating in its corner.
@@ -1937,6 +1966,7 @@ SCREENS = [
         ('presence', ["anotherim.store.ui.open('presence', { acc: 'ann@another.im' })"], '340px', None, True),
         ('find-people', ["anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })"], '440px', None, True),
         ('join-room', ["anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })"], '440px', None, True),
+        ('create-room', ["anotherim.store.ui.open('create-room', { acc: 'ann@another.im', kind: 'channel' })"], '440px', None, True),
         ('share-contact', [OPEN_PAVEL, "anotherim.store.ui.open('share-contact', { acc: 'ann@another.im', jid: 'pavel@another.im' })"], '440px', None, True),
         ('adhoc', ["anotherim.store.ui.open('adhoc', { acc: 'ann@another.im', jid: 'another.im', name: 'another.im', node: 'http://jabber.org/protocol/admin#get-online-users-list' })"], '420px', None, True),
         ('relink-device', ["anotherim.store.ui.open('relink-device', { acc: 'ann@another.im' })"], '420px', None, True),
