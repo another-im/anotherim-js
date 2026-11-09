@@ -1215,7 +1215,7 @@ export type Message = {
     mentions?: Mention[];
     /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
-    /** Since 1.2.6, on a row a room moderator retracted (XEP-0425): the moderator as the room names them (usually room@service/nick), live and from the archive; absent otherwise. */
+    /** Since 1.2.6. On a room message a moderator retracted (XEP-0425), the moderator as the room named them (usually room@service/nick), as <Retracted> -moderated_by told; kept on the tombstone, so it is there after a reload and for a moderation that came through the archive (MAM catch-up or history). Absent on every other row, a sender's own retraction included, when the room named no moderator, and on a tombstone stored before 1.2.6. */
     moderated_by?: string;
     /** Set when the server echoed a pending send under a new stamp. Deprecated since 1.2.0, removed in 1.3: the row's `id` does not change. */
     newtimestamp?: TimestampUs;
@@ -1244,7 +1244,7 @@ export type Message = {
     reply_to_ts: TimestampUs;
     /** Since 1.1.7 (XEP-0439 Quick Responses): the replies the message suggests, in the order sent. XEP-0439 has a client offer them for the chat's most recent received message with text only, which is the host's to pick; choosing one sends its value with `message send`. The fallback lines naming them are not in the body. Replaced by the sender's corrections as `actions` are. Absent when none, on a tombstone, and in a room's chat. */
     responses?: QuickResponse[];
-    /** Since 1.2.6, on a row a room moderator retracted (XEP-0425): the moderator's reason; absent when none was given. */
+    /** Since 1.2.6. The reason a room's moderator gave for retracting the message (XEP-0425), as <Retracted> -reason told, kept beside `moderated_by`. Absent when none was given, on every row that is no moderated tombstone, and on one stored before 1.2.6. */
     retract_reason?: string;
     retracted: boolean;
     /** Since 1.1.4, on a row of `schedule list` only: the scheduler's id for it, "" while it has not been taken. */
@@ -1300,7 +1300,7 @@ export type MessageContent = {
     attachments?: Attachment[];
     /** `service` only (since 1.1.5): the kind's own attributes as sent: `period` (seconds, `ttl`), `emoji` (`theme`), `text` (`custom`, `gift`). */
     attrs?: Dict;
-    /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). Since 1.1.5 also `contact` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body). */
+    /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (for `call_invite` the sender's body, or one tacky wrote for a bodyless invite; for `invite` since 1.2.6 always tacky's own words, "<inviter> invites you to the room <room>" or "Invitation to the room <room>", never the body it came with: a server writes the room's password into the body of an invite it relays, and the password stays out of the body, previews and notifications). Since 1.1.5 also `contact` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body). */
     body?: string;
     /** `media` only. */
     caption?: string;
@@ -2642,7 +2642,7 @@ export type StorageInfoReply = {
     tier?: string;
 };
 
-/** The store's state word, a bare string (`storage status`). Since 1.0.4 `call`: the call tier is open and the per-account stores are closed; only calls work. */
+/** The store's state word, a bare string (`storage status`). Since 1.0.4 `call`: the call tier is open and the per-account stores are closed; only calls work. Since 1.2.6 a request then for a module the call tier has not (chats, avatar, message and the rest but calls, presence, caps, disco, extdisco, push and mam) is answered with the error `<module> <method>: the main tier is closed (storage `call`): ...`, and a notify for one (`chats show`, `chats hide`, `avatar visible`) is dropped; before, both failed with a bare Tcl error, the notify's in the backend's log alone. */
 export type StorageStatus = 'locked' | 'plaintext' | 'call' | 'unlocked' | 'pending-encrypt' | 'pending-decrypt' | (string & {});
 export const StorageStatusValues = ['locked', 'plaintext', 'call', 'unlocked', 'pending-encrypt', 'pending-decrypt'] as const;
 
@@ -5847,7 +5847,7 @@ export type MucAffiliationArgs = {
     nick?: string;
     /** A reason. */
     reason?: string;
-    /** The bare JID. */
+    /** The bare JID. Since 1.2.6 a full JID (an occupant's real JID from its presence) is sent bare, as XEP-0045 9.1 and 9.3 want: Prosody refuses a full one (jid-malformed). */
     target: Jid;
 };
 
@@ -9199,9 +9199,9 @@ export type MessageRetractedEvent = {
     /** Since 1.2.0. The message's id (Message.id), what a host keys its row by; `timestamp` is where it is now. */
     id?: string;
     jid?: Jid;
-    /** For a room's moderation (XEP-0425), the moderator as the room names them (usually room@service/nick); "" otherwise, or when the room does not say. */
+    /** For a room's moderation (XEP-0425), the moderator as the room names them (usually room@service/nick); "" otherwise, or when the room does not say. Since 1.2.6 also kept on the row (Message.moderated_by). */
     moderated_by?: string;
-    /** For a room's moderation, the moderator's reason; "" for none. */
+    /** For a room's moderation, the moderator's reason; "" for none. Since 1.2.6 also kept on the row (Message.retract_reason). */
     reason?: string;
     timestamp?: number;
 };
@@ -9548,7 +9548,7 @@ export type MucInviteEvent = {
     /** The room's password the invitation carried, "" for none: the one place it reaches the host (the stored invite's content leaves it out; `accept_invite` joins with it). */
     password?: string;
     reason?: string;
-    /** 1 for a mediated invitation from a room we neither know nor admit, passed only because it names a roster contact as `from` and the room's disco#info says it is a conference: `from` is the room's unchecked word, so show it as a request for the user to accept or decline, never join on it unasked. 0 otherwise. Before 1.0.0-beta2 such an invitation was dropped as a stranger's. */
+    /** 1 for a mediated invitation from a room we neither know nor admit, passed only because it names a roster contact as `from`, or (since 1.2.6) an occupant JID of that very room (`room/nick`, as a semi-anonymous room relays a member's invitation: Prosody), and the room's disco#info says it is a conference: `from` is the room's unchecked word, so show it as a request for the user to accept or decline, never join on it unasked; since 1.2.6 another invitation from that room while its row is pending (neither accepted nor declined) comes as no new event and no new row, and one the account archive kept while we were away becomes the same row once the room answers (no event: history). 0 otherwise. Before 1.0.0-beta2 such an invitation was dropped as a stranger's. */
     request?: boolean;
 };
 
@@ -12155,7 +12155,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'pull', args);
     }
 
-    /** The stored XML of a message, for the XML view; empty for a retracted message, whose stanza is not kept. Since 1.2.5 an own message sent under OMEMO is stored as its wire stanza opened: the body and what the OMEMO 2 envelope sealed (a file's XEP-0447 share with its XEP-0448 source included) in place of the <encrypted/> elements, everything beside the ciphertext as it went, without the fallback body; as an incoming OMEMO message is stored. */
+    /** The stored XML of a message, for the XML view; empty for a retracted message, whose stanza is not kept. Since 1.2.5 an own message sent under OMEMO is stored as its wire stanza opened: the body and what the OMEMO 2 envelope sealed (a file's XEP-0447 share with its XEP-0448 source included) in place of the <encrypted/> elements, everything beside the ciphertext as it went, without the fallback body; as an incoming OMEMO message is stored. Since 1.2.6 a group chat invite's stored stanza hides the room's password: the mediated invite's <password/>, a XEP-0249 invite's password attribute and the password's words in the body read [hidden], the rest as it came; a store from before is redacted once at the client's start. */
     raw_xml<T = string>(args: MessageRawXmlArgs): Promise<T> {
         return this.#backend.request<T>('message', 'raw_xml', args);
     }
