@@ -32,14 +32,16 @@ type Stage = {
 type Reg = { registered: boolean; form?: { instructions: string; fields: Array<{ var: string; value: string[] }> }; error?: string; instructions?: string; media?: Record<string, { type: string; data: string }> };
 
 describe('the mock domain, as disco and presence answer for it', () => {
-    it('describes the server, a room on its MUC service and each service, and has no other', async () => {
+    it('describes the server, a room its MUC service has and each service, and has no other', async () => {
         await expect(rig.call('disco', 'info', { acc, jid: 'another.im' })).resolves.toMatchObject({
             identities: [{ category: 'server', type: 'im' }],
         });
-        await expect(rig.call('disco', 'info', { acc, jid: 'Kohvik@conference.another.im' })).resolves.toEqual({
-            identities: [{ category: 'conference', type: 'text', name: 'kohvik' }],
+        await expect(rig.call('disco', 'info', { acc, jid: 'Pond@conference.another.im' })).resolves.toEqual({
+            identities: [{ category: 'conference', type: 'text', name: 'pond' }],
             features: ['http://jabber.org/protocol/muc'],
         });
+        // A room the service does not have is not there to describe (a new room's address is free).
+        await expect(rig.refused('disco', 'info', { acc, jid: 'kohvik@conference.another.im' })).resolves.toBe('item-not-found');
         await expect(rig.call('disco', 'info', { acc, jid: SIP })).resolves.toMatchObject({
             identities: [{ category: 'gateway', type: 'sip', name: 'Telephone' }],
         });
