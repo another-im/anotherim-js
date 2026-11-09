@@ -1142,11 +1142,12 @@ export class MockTransport implements Transport {
                 // nothing for anyone else's (not fetched yet).
                 return (this.#featureState.get(`nick:${jid}`) as string | undefined) ?? (jid === acc ? (jid.split('@')[0] ?? jid) : '');
             case 'setting.get':
-                return this.#settings.get(String(args.key ?? '')) ?? '';
+                // An account's own setting (`-acc`, libtacky's account scope) apart from the installation's.
+                return this.#settings.get(settingKey(args)) ?? '';
             case 'setting.get_many':
                 return Object.fromEntries(((args.keys as string[] | undefined) ?? []).map((k) => [k, this.#settings.get(String(k)) ?? '']));
             case 'setting.set':
-                this.#settings.set(String(args.key ?? ''), String(args.value ?? ''));
+                this.#settings.set(settingKey(args), String(args.value ?? ''));
                 // tacky's history switch: off keeps nothing and erases what was kept.
                 if (args.key === 'preserve_history') {
                     const off = String(args.value ?? '') === '0';
@@ -1156,7 +1157,7 @@ export class MockTransport implements Transport {
                         for (const rows of Object.values(this.#history)) for (const m of rows) delete m.has_history;
                     }
                 }
-                this.#emit('setting', 'Changed', { key: String(args.key ?? ''), value: String(args.value ?? '') });
+                this.#emit('setting', 'Changed', { ...(args.acc ? { acc: String(args.acc) } : {}), key: String(args.key ?? ''), value: String(args.value ?? '') });
                 // The at-rest walk (file.tcl's Sweep, file <Sweep> since
                 // libtacky 1.2.0): each account's cached OMEMO files decrypted
                 // in place, or sealed again, in a few steps.
@@ -1709,4 +1710,10 @@ function captioned(row: Message, args: Record<string, unknown>): void {
         row.caption_ts = row.timestamp + 1;
     }
     if (args.reply_to_ts) row.reply_to_ts = Number(args.reply_to_ts);
+}
+
+/** A setting's place in the mock's map: the installation's by its key, an account's (`acc`) apart. */
+function settingKey(args: Record<string, unknown>): string {
+    const key = String(args.key ?? '');
+    return args.acc ? `${String(args.acc)}\u001f${key}` : key;
 }

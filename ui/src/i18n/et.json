@@ -2684,6 +2684,8 @@
     "In the room": "Ruumis",
     "Keep message history": "Hoia sõnumite ajalugu",
     "Keep metadata for legacy clients": "Säilita metaandmed vanematele klientidele",
+    "Let the server delete retracted messages": "Luba serveril tagasivõetud sõnumid kustutada",
+    "The server learns which message you retracted and deletes it from its archive. Off: nothing about a retraction is sent unencrypted, but the server keeps the encrypted original.": "Server saab teada, millise sõnumi tagasi võtsid, ja kustutab selle oma arhiivist. Väljas: tagasivõtmise kohta ei saadeta midagi krüptimata, kuid server jätab alles krüptitud originaali.",
     "Keep when empty": "Hoia alles ka tühjana",
     "Listed publicly": "Avalikus loendis",
     "Members only": "Ainult liikmetele",

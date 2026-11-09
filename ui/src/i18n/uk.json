@@ -2852,6 +2852,8 @@
     "In the room": "У кімнаті",
     "Keep message history": "Зберігати історію повідомлень",
     "Keep metadata for legacy clients": "Зберігати метадані для застарілих клієнтів",
+    "Let the server delete retracted messages": "Дозволити серверу видаляти відкликані повідомлення",
+    "The server learns which message you retracted and deletes it from its archive. Off: nothing about a retraction is sent unencrypted, but the server keeps the encrypted original.": "Сервер дізнається, яке повідомлення ви відкликали, і видаляє його зі свого архіву. Якщо вимкнути, нічого про відкликання не надсилається у відкритому вигляді, але сервер зберігає зашифрований оригінал.",
     "Keep when empty": "Зберігати порожньою",
     "Listed publicly": "У загальному списку",
     "Members only": "Лише для учасників",

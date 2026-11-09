@@ -67,16 +67,70 @@ describe('Notifications: as Gajim and Dino show them', () => {
     // The user, 2026-10-05: "when new message received, we need dbus notify
     // send just like Gajim and Dino - avatar, chat, message, if not focused /
     // not muted / etc".
-    it('shows nothing while the window has the focus, and the next message once it has not', async () => {
-        const seeded = await seededStore({ [ANN]: [], [WORK]: [] });
+    // And the user, 2026-11-09 (interop #9 M26): "yes, notify for other
+    // chats while focused too" -- as Gajim and Conversations do; only the
+    // chat on screen stays quiet (its soft pop is notification-throttle's).
+    it('shows nothing for the chat on screen while the window has the focus, and its next message once it has not', async () => {
+        const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA })], [WORK]: [] });
         const n = new Recorder();
         let focused = true;
         new Notifications(seeded.store, n, () => focused);
+        void seeded.store.openChat(MIRA, ANN);
+        expect(seeded.store.state.openChat).toBe(MIRA);
         seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'seen already', unread: 1 });
         expect(n.shown).toEqual([]);
         focused = false;
         seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'while away', unread: 2 });
         expect(n.shown.map(([, a]) => a.body)).toEqual(['while away']);
+    });
+
+    it('shows a message in another chat, or with no chat open, while the window has the focus', async () => {
+        const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA }), chatRow({ jid: ROOM, groupchat: true })], [WORK]: [] });
+        const n = new Recorder();
+        new Notifications(seeded.store, n, () => true);
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'no chat open', unread: 1 });
+        void seeded.store.openChat(ROOM, ANN);
+        expect(seeded.store.state.openChat).toBe(ROOM);
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'another chat open', unread: 2 });
+        expect(n.shown.map(([k, a]) => [k, a.body])).toEqual([
+            [keyFor(ANN, MIRA), 'no chat open'],
+            [keyFor(ANN, MIRA), 'another chat open'],
+        ]);
+    });
+
+    it("keeps a room on screen quiet when its notice names it bare and the list's `room?join` is open", async () => {
+        const seeded = await seededStore({ [ANN]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })], [WORK]: [] });
+        const n = new Recorder();
+        new Notifications(seeded.store, n, () => true);
+        void seeded.store.openChat(`${ROOM}?join`, ANN);
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'boss', body: 'ann: here', unread: 1, mention: 1 });
+        expect(n.shown).toEqual([]);
+    });
+
+    it('shows the same chat open on the account not in front, the window focused', async () => {
+        const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA })], [WORK]: [chatRow({ jid: MIRA })] });
+        const n = new Recorder();
+        new Notifications(seeded.store, n, () => true);
+        void seeded.store.openChat(MIRA, ANN);
+        expect(seeded.store.state.activeAccount).toBe(ANN);
+        seeded.transport.event('notify', 'Notify', { acc: WORK, jid: MIRA, nick: 'Mira', body: 'to work', unread: 1 });
+        expect(n.shown.map(([k]) => k)).toEqual([keyFor(WORK, MIRA)]);
+    });
+
+    it('keeps a muted chat quiet and lets a mention through a mentions-only room, the window focused', async () => {
+        const seeded = await seededStore({
+            [ANN]: [
+                chatRow({ jid: MIRA, muted: 1, muted_until: 'never' }),
+                chatRow({ jid: ROOM, groupchat: true, muted: 1, muted_until: 'never', notify: 'mentions' }),
+            ],
+            [WORK]: [],
+        });
+        const n = new Recorder();
+        new Notifications(seeded.store, n, () => true);
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'muted', unread: 1 });
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'boss', body: 'all hands', unread: 1, mention: 0 });
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'boss', body: 'ann: you', unread: 2, mention: 1 });
+        expect(n.shown.map(([, a]) => a.text)).toEqual(['ann: you']);
     });
 
     it("titles a contact's message with the chat's name, not the count, and carries the chat's picture", async () => {

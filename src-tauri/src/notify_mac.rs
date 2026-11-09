@@ -67,8 +67,8 @@ define_class!(
     unsafe impl NSObjectProtocol for Delegate {}
 
     unsafe impl UNUserNotificationCenterDelegate for Delegate {
-        /// The app in front: the page posts a notice only while none of its
-        /// windows has the focus, so one that comes is shown as in the
+        /// The app in front: the page posts no notice for the chat on
+        /// screen, so one that comes (another chat's) is shown as in the
         /// background, banner and sound.
         #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
         fn will_present(&self, _center: &UNUserNotificationCenter, _notification: &UNNotification, handler: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>) {

@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { onStoreOpen } from '../state/store.js';
 import { serverHistory } from '../state/server-history.js';
+import { retractHint } from '../state/retract-hint.js';
 import {
     AUTOFETCH,
     AUTOFETCH_FOREIGN,
@@ -593,6 +594,7 @@ export class AimPreferences extends LitElement {
             ownPresence(this.store).subscribe(bump),
             // "Keep history on the server": each online account's archive answers late.
             serverHistory(this.store).subscribe(bump),
+            retractHint(this.store).subscribe(bump),
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
@@ -1787,6 +1789,7 @@ export class AimPreferences extends LitElement {
             this.#linkPreviewsRow(),
             this.#legacyFileMetadataRow(),
             this.#preserveHistory(),
+            this.#retractHintRows(),
             this.#serverHistoryRow(),
             this.#screenRow(),
             this.#lockNowRow(),
@@ -1834,6 +1837,29 @@ export class AimPreferences extends LitElement {
             cls: 'preserve-history',
             onChange: (on) => void this.#setPreserveHistory(on),
         });
+    }
+
+    /**
+     * "Let the server delete retracted messages" (state/retract-hint.ts; the
+     * user, 2026-11-09, interop #9 S14): libtacky's account setting, so one
+     * switch per account, the account named under it when there are several.
+     */
+    #retractHintRows() {
+        const rh = retractHint(this.store);
+        rh.ensure();
+        const accounts = this.store.state.accounts;
+        if (!accounts.length) return nothing;
+        const hint = t('The server learns which message you retracted and deletes it from its archive. Off: nothing about a retraction is sent unencrypted, but the server keeps the encrypted original.');
+        const row = (acc: string, subtitle: string) =>
+            toggleRow({
+                title: t('Let the server delete retracted messages'),
+                subtitle,
+                checked: rh.on(acc),
+                cls: 'retract-hint',
+                onChange: (on) => rh.set(acc, on),
+            });
+        if (accounts.length === 1) return row(accounts[0]!, hint);
+        return [...accounts.map((acc) => row(acc, acc)), noteRow(hint, { cls: 'retract-hint-note' })];
     }
 
     /**

@@ -2767,6 +2767,8 @@
     "In the room": "En la sala",
     "Keep message history": "Guardar el historial de mensajes",
     "Keep metadata for legacy clients": "Mantener metadatos para clientes antiguos",
+    "Let the server delete retracted messages": "Permitir que el servidor borre los mensajes retirados",
+    "The server learns which message you retracted and deletes it from its archive. Off: nothing about a retraction is sent unencrypted, but the server keeps the encrypted original.": "El servidor sabe qué mensaje retiraste y lo borra de su archivo. Desactivado: nada de la retirada se envía sin cifrar, pero el servidor conserva el original cifrado.",
     "Keep when empty": "Conservar aunque quede vacía",
     "Listed publicly": "En la lista pública",
     "Members only": "Solo miembros",

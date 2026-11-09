@@ -2852,6 +2852,8 @@
     "In the room": "В комнате",
     "Keep message history": "Хранить историю сообщений",
     "Keep metadata for legacy clients": "Сохранять метаданные для устаревших клиентов",
+    "Let the server delete retracted messages": "Разрешить серверу удалять отозванные сообщения",
+    "The server learns which message you retracted and deletes it from its archive. Off: nothing about a retraction is sent unencrypted, but the server keeps the encrypted original.": "Сервер узнаёт, какое сообщение вы отозвали, и удаляет его из своего архива. Если выключено, ничего об отзыве не отправляется в открытом виде, но сервер хранит зашифрованный оригинал.",
     "Keep when empty": "Сохранять пустой",
     "Listed publicly": "В общем списке",
     "Members only": "Только для участников",
