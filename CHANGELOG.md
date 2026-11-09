@@ -32,6 +32,10 @@ new words: the end-to-end tests find controls by their English labels.
 - Your devices: while none of your other devices is marked Verified, a
   line says that encryption settings and key trust sync only with a
   Verified one.
+- Group calls in the browser: the others are heard (each one's sound
+  was received but never played).
+- A message a room moderator removed reads "Removed by {nick}" and the
+  reason when there is one, not "Message retracted".
 - From libtacky 1.2.5: SQLCipher 4.20 and LibreSSL 4.4; Kaidan's
   AES-CBC files; a key's trust taken back synced to your other devices;
   Jingle file transfer with Dino and Conversations; preview thumbnails
