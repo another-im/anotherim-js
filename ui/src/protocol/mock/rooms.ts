@@ -1,7 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import type { ChatEntry, Occupant } from '../model.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
-import { nowUs } from './fixtures.js';
+import { AVATARS, nowUs } from './fixtures.js';
 
 /*
  * The MUC service's side of the world: what `conference.another.im` lists
@@ -319,6 +319,22 @@ function ownConfig(ctx: MockContext): MockField[] {
     }
     return cfg;
 }
+
+/*
+ * The room's picture as its owner stores it (XEP-0486, `muc set_avatar`):
+ * refused to anyone else, as a room refuses its vCard; then the read-back
+ * `<Update>` libtacky gives, the bytes where `avatar.data` looks.
+ */
+mockHandler('muc.set_avatar', (args, ctx) => {
+    const jid = bareRoom(ctx.jid);
+    ownConfig(ctx);
+    const data = String(args.data ?? '');
+    if (data) AVATARS[jid] = { hash: `mock-room-${data.length.toString(16)}-${Date.now().toString(16)}`, data };
+    else delete AVATARS[jid];
+    const hash = AVATARS[jid]?.hash ?? '';
+    ctx.later(() => ctx.emit('avatar', 'Update', { acc: ctx.acc, jid, hash }), 10);
+    return '';
+});
 
 mockHandler('muc.get_config', (_args, ctx) => ({ type: 'form', title: 'Configuration of room ' + bareRoom(ctx.jid), fields: structuredClone(ownConfig(ctx)) }) as unknown as JsonValue);
 

@@ -2951,5 +2951,7 @@
     "Auto-download stickers from mutual contacts": "Автозагрузка стикеров от взаимных контактов",
     "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Стикеры от ваших взаимных контактов показываются сами. Если выключено, каждый стикер ждёт нажатия.",
     "Removed by {nick}": "Удалено модератором {nick}",
-    "Removed by {nick}: {reason}": "Удалено модератором {nick}: {reason}"
+    "Removed by {nick}: {reason}": "Удалено модератором {nick}: {reason}",
+    "Change the room picture": "Сменить картинку комнаты",
+    "Remove the room picture": "Удалить картинку комнаты"
 }

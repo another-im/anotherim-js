@@ -2865,5 +2865,7 @@
     "Auto-download stickers from mutual contacts": "Descargar automáticamente stickers de contactos mutuos",
     "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Los stickers que envían tus contactos mutuos se muestran solos. Desactivado: cada sticker espera un toque.",
     "Removed by {nick}": "Eliminado por {nick}",
-    "Removed by {nick}: {reason}": "Eliminado por {nick}: {reason}"
+    "Removed by {nick}: {reason}": "Eliminado por {nick}: {reason}",
+    "Change the room picture": "Cambiar la imagen de la sala",
+    "Remove the room picture": "Quitar la imagen de la sala"
 }

@@ -2781,5 +2781,7 @@
     "Auto-download stickers from mutual contacts": "Vastastikuste kontaktide kleebiste automaatne allalaadimine",
     "Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.": "Vastastikuste kontaktide saadetud kleebised ilmuvad ise. Väljas: iga kleebis ootab puudutust.",
     "Removed by {nick}": "Eemaldas {nick}",
-    "Removed by {nick}: {reason}": "Eemaldas {nick}: {reason}"
+    "Removed by {nick}: {reason}": "Eemaldas {nick}: {reason}",
+    "Change the room picture": "Muuda ruumi pilti",
+    "Remove the room picture": "Eemalda ruumi pilt"
 }
