@@ -3022,6 +3022,13 @@ SCREENS = [
 # The theme is the app's own pick (`anotherim.theme`, run_screen's `theme`),
 # so the theme cards and the accent are drawn as a reader who picked it sees
 # them. Each ends on what it shows, so the snapshot taken after the probe is
+# Every word of these elements on one line: a label may wrap between its
+# words, never inside one ("Unlimite d").
+NO_WORD_BROKEN = ("((els) => els.every((el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; "
+                  "while ((n = w.nextNode())) { for (const m of n.data.matchAll(/\\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); "
+                  "const tops = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))); if (tops.size > 1) return false; } } return true; }))")
+
+
 # that page.
 def settings_shots(pages):
     out = []
@@ -3055,6 +3062,8 @@ def settings_shots(pages):
             out.append((f'settings phone {page}{suffix}', 360, 760, [
                 f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
                 ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
+                # Interop batch 1: Data and storage's "Largest image fetched" read "Unlimite d" at 360 px.
+                ('no segment of a choice breaks a word', f"{NO_WORD_BROKEN}([...{PREFS}.querySelectorAll('.seg button')])"),
                 ('nothing on it runs past the window or scrolls sideways', f"(() => {{ const body = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const cards = [...{PREFS}.querySelectorAll('.card')]; return body.scrollWidth <= body.clientWidth + 1 && cards.every((c) => c.getBoundingClientRect().right <= innerWidth + 0.5); }})()"),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
     return out

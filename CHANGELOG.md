@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Settings on a phone: a choice's segments wrap between words and never
+  break one ("Largest image fetched" read "Unlimite d").
 - Delete locally is the last item of a message's menu, past a divider,
   and the last button of the selection bar, away from Delete (for
   everyone), so the one is not taken for the other.
