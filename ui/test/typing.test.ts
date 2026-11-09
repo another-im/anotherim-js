@@ -227,7 +227,7 @@ describe('the device locks while typing', () => {
     });
 
     it('says paused at once, clears the pause, and says nothing more after the unlock until the next keystroke', async () => {
-        const { store, typer, states } = await setup();
+        const { transport, store, typer, states } = await setup();
         const lock = new DeviceLock(store, () => undefined);
         typer.typed(ACC, PAVEL, 'h');
         expect(states()).toEqual([`${PAVEL}:composing`]);
@@ -240,6 +240,9 @@ describe('the device locks while typing', () => {
         lock.screenUnlocked();
         vi.advanceTimersByTime(PAUSE_MS * 2);
         expect(states()).toEqual([`${PAVEL}:composing`, `${PAVEL}:paused`]);
+        // The close was held back: the store's status, read after the lock, finds the tier open.
+        transport.answer('storage', 'status', 'unlocked');
+        await vi.advanceTimersByTimeAsync(0);
         typer.typed(ACC, PAVEL, 'he');
         expect(states()).toEqual([`${PAVEL}:composing`, `${PAVEL}:paused`, `${PAVEL}:composing`]);
     });

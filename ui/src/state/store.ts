@@ -496,7 +496,7 @@ export class Store {
             // the state directly and the schema table gives it no shape. A
             // close the Android shell asked for and libtacky holds back for a
             // call gates as `call` does (`shellStatus`).
-            const status = this.#gateStatus(await this.api.storageStatus());
+            const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus()));
             // A window beside the main one finds the store as the main one
             // left it; only the main window's start encrypts it.
             if (status === 'plaintext' && !front) for (const fn of [...plaintextStartHooks]) runOpenHook(fn, this);
@@ -2115,9 +2115,34 @@ export class Store {
         });
     }
 
+    /**
+     * libtacky's main tier from a `storage status` read, for the words that
+     * need it (`Backend.setMainTier`): closed in `call` and `locked`, open
+     * otherwise -- a close held back for a call (`#gateStatus`) keeps the
+     * full clients, so it is open there. The status, as given.
+     */
+    #tierOf<S>(raw: S): S {
+        this.#backend.setMainTier(raw === 'call' || raw === 'locked' ? 'closed' : 'open');
+        return raw;
+    }
+
+    /**
+     * Read the store's status again for the main tier alone (state/device-lock.ts:
+     * a close on its way, the page back in sight): nothing else of the page
+     * changes. A read that fails opens it, rather than holding the words
+     * for good; libtacky refuses what its call tier cannot take anyway.
+     */
+    async checkMainTier(): Promise<void> {
+        try {
+            this.#tierOf(await this.api.storageStatus());
+        } catch {
+            this.#backend.setMainTier('open');
+        }
+    }
+
     /** Re-read the gate, and load once it is open. */
     async #recheckStorage(): Promise<void> {
-        const status = this.#gateStatus(await this.api.storageStatus());
+        const status = this.#gateStatus(this.#tierOf(await this.api.storageStatus()));
         // `call` gates as `locked` does (storageGating): the store is open for
         // calls only and the chats stay behind the gate; a hold keeps it up
         // over an open store the gate is still splitting.

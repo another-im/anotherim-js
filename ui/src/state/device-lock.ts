@@ -92,6 +92,7 @@ export class DeviceLock extends Observable {
     #unlocks = 0;
     #reload: () => void;
     #store: Store;
+    #settle: ReturnType<typeof setTimeout> | undefined;
 
     constructor(store: Store, reload: () => void = () => location.reload()) {
         super();
@@ -106,12 +107,16 @@ export class DeviceLock extends Observable {
         androidCallbacks().__anotherDeviceLocked = (kind, seq) => this.locked(kind, seq);
         androidCallbacks().__anotherCloseHeld = (pending) => this.held(pending);
         androidCallbacks().__anotherScreenOff = () => this.screenOff();
-        androidCallbacks().__anotherScreenUnlocked = () => this.screenUnlocked();
+        androidCallbacks().__anotherScreenUnlocked = () => {
+            this.#backInSight();
+            this.screenUnlocked();
+        };
         this.#askPhone();
         if (androidShell() && typeof document !== 'undefined')
             document.addEventListener('visibilitychange', () => {
                 // Out of sight, Android's WebView runs no timer: the pause is said now.
                 if (document.visibilityState === 'hidden') pauseTyping(this.#store);
+                else this.#backInSight();
                 this.#askPhone();
             });
         if (inDesktopApp()) {
@@ -132,6 +137,42 @@ export class DeviceLock extends Observable {
             if (typeof window !== 'undefined') window.addEventListener('focus', () => this.#askShell());
             if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => document.visibilityState !== 'hidden' && this.#askShell());
         }
+    }
+
+    /**
+     * The Android page back in sight, or the phone unlocked under it: the
+     * main tier may have closed while the WebView ran no script (the lock's
+     * `storage <Locked> -reason main` and its reload still queued behind
+     * the page's own wake: an Android log of 2026-11-08, `avatar visible`
+     * and `chats show` sent to the call tier before the reload). The words
+     * that need the tier wait (`Backend.setMainTier`, unsure) until the
+     * store's status is read again; the chat on screen goes out then, once.
+     * Registered before any chat view's own listener (boot.ts), so it runs
+     * first.
+     */
+    #backInSight(): void {
+        const backend = this.#store.backend;
+        if (backend.mainTier === 'open') backend.setMainTier('unsure');
+        void this.#store.checkMainTier();
+    }
+
+    /**
+     * The shell's word that the device locked: the tier closes next (after
+     * the drafts, `#flushed`), or is held back for a call. The words that
+     * need it wait from now (`Backend.setMainTier`): libtacky's `storage
+     * <Locked> -reason main` closes it for good, else the store's status
+     * read `LOCK_SETTLE_MS` later says (a close held back, refused, or
+     * never made: open again). On Android the timer waits for the page's
+     * return to sight, which reads it at once (`#backInSight`).
+     */
+    #lockComing(): void {
+        const backend = this.#store.backend;
+        if (backend.mainTier === 'open') backend.setMainTier('unsure');
+        if (this.#settle !== undefined) clearTimeout(this.#settle);
+        this.#settle = setTimeout(() => {
+            this.#settle = undefined;
+            if (this.#store.backend.mainTier === 'unsure') void this.#store.checkMainTier();
+        }, LOCK_SETTLE_MS);
     }
 
     /** How many times the screen was unlocked since the page loaded: the gate's prompt is armed again at each. */
@@ -234,6 +275,8 @@ export class DeviceLock extends Observable {
             // A store already stopped has nowhere to publish them.
         }
         this.#flushed(seq);
+        // Only now: the drafts above are words for the main tier.
+        this.#lockComing();
         // The phone locked and the unlock opens the messages again: the
         // chat on screen opens again in the reloaded page (`takeLockChat`).
         if (kind === 'relock') keepLockChat(this.#store);
@@ -338,6 +381,9 @@ export class DeviceLock extends Observable {
         this.#reload();
     }
 }
+
+/** How long after the shell's word of a lock the main tier is read again (`DeviceLock.#lockComing`): the close waits up to a second for the drafts. */
+export const LOCK_SETTLE_MS = 5_000;
 
 /**
  * Words half typed as the device locks or the page leaves sight: `paused`

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { Backend, BackendError } from '../src/protocol/backend.js';
 import { parseInbound } from '../src/protocol/frames.js';
@@ -332,5 +333,95 @@ describe('parseInbound', () => {
         ['short event', '["event","conn","State"]'],
     ])('refuses %s', (_name, text) => {
         expect(() => parseInbound(text)).toThrow(TypeError);
+    });
+});
+
+/*
+ * The main tier (an Android log of 2026-11-08/09: `chats hide`, `chats
+ * show` and `avatar visible` reached the call tier's clients as the phone
+ * locked and came back): the words for an account's client module the call
+ * tier lacks wait while the tier is not known to be open.
+ */
+describe('Backend and the main tier', () => {
+    const ACC = { acc: 'ann@another.im' };
+    const sentWords = (t: FakeTransport) => t.sent.map((f) => `${f[0]} ${f[1]}`);
+
+    it('holds the main tier’s notifies while it is closed and sends the latest of each once it opens', async () => {
+        const { transport, backend } = await started();
+        backend.setMainTier('closed');
+        backend.notify('chats', 'show', { ...ACC, jid: 'a@x' });
+        backend.notify('avatar', 'visible', { ...ACC, jid: 'a@x' });
+        backend.notify('chats', 'hide', { ...ACC, jid: 'a@x' });
+        backend.notify('chats', 'show', { ...ACC, jid: 'a@x' });
+        backend.notify('avatar', 'visible', { ...ACC, jid: 'a@x' });
+        // The call tier's own modules, and words naming no account, go as ever.
+        backend.notify('calls', 'accept', { ...ACC, sid: 's1' });
+        backend.notify('conn', 'set_active', { active: true });
+        backend.notify('conn', 'suspend', ACC);
+        expect(sentWords(transport)).toEqual(['calls accept', 'conn set_active', 'conn suspend']);
+        expect(backend.heldCount).toBe(3);
+        backend.setMainTier('open');
+        expect(sentWords(transport).slice(3)).toEqual(['chats hide', 'chats show', 'avatar visible']);
+        expect(backend.heldCount).toBe(0);
+        backend.setMainTier('open');
+        expect(transport.sent).toHaveLength(6);
+    });
+
+    it('fails a request for the main tier at once while it is closed, and lets the call tier’s through', async () => {
+        const { transport, backend } = await started();
+        backend.setMainTier('closed');
+        await expect(backend.request('chats', 'pinned_messages', { ...ACC, jid: 'a@x' })).rejects.toThrow('chats.pinned_messages: the main tier is closed');
+        void backend.request('storage', 'status');
+        void backend.request('calls', 'list', ACC);
+        expect(sentWords(transport)).toEqual(['storage status', 'calls list']);
+    });
+
+    it('defers a request while unsure: sent once the tier opens, failed if it turns out closed', async () => {
+        const { transport, backend } = await started();
+        backend.setMainTier('unsure');
+        const first = backend.request('roster', 'get', ACC);
+        expect(transport.sent).toHaveLength(0);
+        backend.setMainTier('open');
+        expect(sentWords(transport)).toEqual(['roster get']);
+        transport.deliver(['result', transport.token(0), []]);
+        await expect(first).resolves.toEqual([]);
+        backend.setMainTier('unsure');
+        const second = backend.request('message', 'history', { ...ACC, jid: 'a@x' });
+        backend.setMainTier('closed');
+        await expect(second).rejects.toThrow('the main tier is closed');
+        backend.setMainTier('open');
+        expect(transport.sent).toHaveLength(1);
+        expect(backend.pendingCount).toBe(0);
+    });
+
+    it('closes on libtacky’s `storage <Locked> -reason main`, before the subscribers hear it, and not on another lock', async () => {
+        const { transport, backend } = await started();
+        transport.deliver(['event', 'storage', 'Locked', { reason: 'manual' }]);
+        expect(backend.mainTier).toBe('open');
+        backend.on('storage', '<Locked>', () => backend.notify('chats', 'hide', { ...ACC, jid: 'a@x' }));
+        transport.deliver(['event', 'storage', '<Locked>', { reason: 'main' }]);
+        expect(backend.mainTier).toBe('closed');
+        expect(transport.sent).toHaveLength(0);
+    });
+
+    it('holds a notify said before the start behind it too, and keeps HELD_MAX at most', async () => {
+        const transport = new FakeTransport();
+        const backend = new Backend(transport, { timeoutMs: 0 });
+        backend.setMainTier('unsure');
+        backend.notify('chats', 'show', { ...ACC, jid: 'a@x' });
+        await backend.start();
+        expect(transport.sent).toHaveLength(0);
+        for (let i = 0; i < Backend.HELD_MAX + 5; i++) backend.notify('avatar', 'visible', { ...ACC, jid: `p${i}@x` });
+        expect(backend.heldCount).toBe(Backend.HELD_MAX);
+        backend.setMainTier('open');
+        expect(transport.sent[0]).toEqual(['avatar', 'visible', { ...ACC, jid: 'p5@x' }]);
+    });
+
+    it('names the modules libtacky’s client and its call tier have (the pinned submodule’s client.tcl)', () => {
+        const tcl = readFileSync(new URL('../../libtacky/tacky/xmpp/modules/client.tcl', import.meta.url), 'utf8');
+        const mods = /set mods \{([^}]*)\}/.exec(tcl)![1]!.split(/\s+/).filter(Boolean);
+        const call = /typevariable CALL_MODULES \{([^}]*)\}/.exec(tcl)![1]!.split(/\s+/).filter(Boolean);
+        expect([...Backend.CLIENT_MODULES].filter((m) => m !== 'gateway').sort()).toEqual([...mods].sort());
+        expect([...Backend.CALL_TIER].sort()).toEqual([...call].sort());
     });
 });

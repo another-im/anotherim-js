@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { DeviceLock, reloadOnMainClose, LOCKED_NOW, SCREEN_LOCKED, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
+import { DeviceLock, LOCK_SETTLE_MS, reloadOnMainClose, LOCKED_NOW, SCREEN_LOCKED, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
+import { chatScreen } from '../src/state/chat-screen.js';
 import { AndroidNotifier, Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import { androidCallbacks, shellStatus } from '../src/state/android-shell.js';
@@ -619,5 +620,114 @@ describe('the desktop call window (the delta audit of 2026-10-27, finding 7)', (
         transport.event('storage', '<Locked>', { reason: 'main' });
         await flush();
         expect(reloads).toBe(1);
+    });
+});
+
+/*
+ * The words for the main tier while it is closed (an Android log of
+ * 2026-11-08/09: `chats hide` as the page went out of sight behind the
+ * lock, `avatar visible` and `chats show` as it came back before its
+ * reload, each reaching the call tier's client): held centrally
+ * (Backend.setMainTier), sent once the tier is open again.
+ */
+describe('the main tier’s words while it is closed', () => {
+    let visibility: DocumentVisibilityState = 'visible';
+    const see = (state: DocumentVisibilityState) => {
+        visibility = state;
+        document.dispatchEvent(new Event('visibilitychange'));
+    };
+    afterEach(() => {
+        delete (document as { visibilityState?: unknown }).visibilityState;
+        delete (globalThis as { AndroidShell?: unknown }).AndroidShell;
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    /** An open store with Mira's chat on screen, its lock made first as boot.ts makes it; what the tier would get, as words. */
+    async function onScreen(android = true) {
+        visibility = 'visible';
+        Object.defineProperty(document, 'visibilityState', { get: () => visibility, configurable: true });
+        vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+        if (android) (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}' };
+        const s = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        const lock = new DeviceLock(s.store, () => undefined);
+        void s.store.openChat(MIRA, ANN);
+        await flush();
+        chatScreen(s.store).attach();
+        // The status read the openChat's turn may have asked, answered.
+        const main = () =>
+            s.transport.sent.filter((f) => (f[0] === 'chats' && ['show', 'hide', 'view'].includes(f[1] as string)) || (f[0] === 'avatar' && f[1] === 'visible')).map((f) => `${f[0]} ${f[1]}`);
+        expect(main()).toContain('chats show');
+        s.transport.sent = [];
+        return { ...s, lock, main };
+    }
+
+    it('the phone locks: nothing for the main tier goes out after the shell’s word, nor after libtacky’s close', async () => {
+        const { transport, store, lock, main } = await onScreen();
+        lock.locked('relock');
+        // Out of sight behind the lock (21:08:31 in the log): held.
+        see('hidden');
+        transport.event('storage', 'Locked', { reason: 'main' });
+        store.avatars.src(ANN, LOUD);
+        expect(store.backend.mainTier).toBe('closed');
+        expect(main()).toEqual([]);
+    });
+
+    it('back in sight before the queued close is heard (12:04:45 in the log): the words wait for the status, and a tier found closed gets none', async () => {
+        const { transport, store, main } = await onScreen();
+        see('hidden');
+        expect(main()).toEqual(['chats hide']);
+        transport.sent = [];
+        // The tier closed while the WebView ran no script; the page wakes first.
+        see('visible');
+        store.avatars.src(ANN, LOUD);
+        expect(main()).toEqual([]);
+        transport.answer('storage', 'status', 'call');
+        await flush();
+        expect(store.backend.mainTier).toBe('closed');
+        expect(main()).toEqual([]);
+    });
+
+    it('back in sight with the tier open: the open chat’s `chats show` and the face go out once the status says so, once', async () => {
+        const { transport, store, main } = await onScreen();
+        see('hidden');
+        transport.sent = [];
+        see('visible');
+        store.avatars.src(ANN, LOUD);
+        expect(main()).toEqual([]);
+        transport.answer('storage', 'status', 'unlocked');
+        await flush();
+        expect(store.backend.mainTier).toBe('open');
+        expect(main()).toEqual(['chats show', 'avatar visible']);
+        store.avatars.src(ANN, LOUD);
+        expect(main()).toEqual(['chats show', 'avatar visible']);
+    });
+
+    it('a close held back for a call: the tier read again after the lock’s settle opens it, and the chat on screen is shown again once', async () => {
+        const { transport, store, lock, main } = await onScreen(false);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        lock.locked();
+        see('hidden');
+        see('visible');
+        expect(main()).toEqual([]);
+        expect(transport.calls('storage', 'status')).toHaveLength(0);
+        vi.advanceTimersByTime(LOCK_SETTLE_MS);
+        expect(transport.calls('storage', 'status')).toHaveLength(1);
+        transport.answer('storage', 'status', 'unlocked');
+        await vi.runAllTimersAsync();
+        expect(store.backend.mainTier).toBe('open');
+        expect(main()).toEqual(['chats hide', 'chats show']);
+    });
+
+    it('the lock’s settle finding the tier closed keeps the words held', async () => {
+        const { transport, store, lock, main } = await onScreen(false);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        lock.locked();
+        see('hidden');
+        vi.advanceTimersByTime(LOCK_SETTLE_MS);
+        transport.answer('storage', 'status', 'call');
+        await vi.runAllTimersAsync();
+        expect(store.backend.mainTier).toBe('closed');
+        expect(main()).toEqual([]);
     });
 });
