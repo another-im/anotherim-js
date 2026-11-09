@@ -776,57 +776,70 @@ export class AimMessageRow extends LitElement {
                 background: color-mix(in srgb, currentColor 16%, transparent);
             }
 
-            /* Reactions as Telegram draws them (the user, 2026-11-08:
-               "change the reactions style to telegram-like"), in our own
-               tokens: inside the bubble under its words, media or caption,
-               each emoji with its count on a pill of its own, full radius,
-               on a light wash of the accent with the count in the accent as
-               words; our own the accent filled, the count on it. The pills
-               wrap, and the time line ends the last of their rows at the
-               bubble's bottom corner where it fits, else under them on a
-               line of its own (\`.reaction-foot\`). */
+            /* Reactions on the time line (the user, 2026-11-09, of rc9's
+               Telegram pills: smaller, centred with the shield, the time
+               and the ticks, all on one line): a small pill at the line's
+               far end from the time -- ours at the start (left) with the
+               time at the end, someone else's mirrored, the time at the
+               start and the pill at the end -- one line that never wraps.
+               Two kinds or more fold into one pill, the most given and
+               "+N" for the rest, a tap on it the whole list
+               (\`.reactions-pop\`). A red bubble keeps its warning beside
+               the time, its pill on a line of its own. */
             .bubble {
                 position: relative;
             }
 
             .reaction-foot {
                 display: flex;
-                flex-wrap: wrap;
-                align-items: flex-end;
-                gap: 6px;
-                margin-top: 6px;
+                flex-wrap: nowrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-top: 2px;
+                min-width: 0;
             }
 
-            /* The group is a name for a screen reader; its pills are the
-               foot's own items, so the time can share their last row. */
+            /* The group is a name for a screen reader; its pill is the
+               line's own item. */
             .reactions {
-                display: contents;
+                display: flex;
+                flex: none;
+                align-items: center;
             }
 
             .reaction-foot .meta {
                 margin-top: 0;
+                flex: none;
+            }
+
+            .reaction-foot--theirs .reactions {
+                margin-inline-start: auto;
+            }
+
+            .reaction-foot--own .meta {
                 margin-inline-start: auto;
             }
 
             .reaction {
                 display: inline-flex;
                 align-items: center;
-                gap: 4px;
-                height: 26px;
-                padding: 0 9px 0 7px;
+                gap: 3px;
+                height: 18px;
+                padding: 0 6px;
                 border: 0;
                 border-radius: 999px;
                 background: color-mix(in srgb, var(--accent) 14%, transparent);
                 color: var(--accent-strong);
                 font: inherit;
-                font-size: var(--font-size-small);
+                font-size: var(--font-size-tiny);
                 line-height: 1;
                 white-space: nowrap;
                 cursor: pointer;
             }
 
             .reaction .emoji {
-                font-size: 16px;
+                font-size: 13px;
             }
 
             .reaction .count {
@@ -881,6 +894,36 @@ export class AimMessageRow extends LitElement {
                 position: static;
                 opacity: 1;
                 pointer-events: auto;
+            }
+
+            /* The folded pill's whole list: every kind as a pill with its
+               count, a tap toggles ours of it, in the top layer like the
+               readers' list. */
+            .reactions-pop {
+                position: fixed;
+                inset: auto;
+                margin: 0;
+                z-index: 20;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                padding: 8px;
+                border-radius: 8px;
+                background: var(--surface);
+                color: var(--text-primary);
+                border: 1px solid var(--hairline);
+                opacity: 1;
+            }
+
+            .reactions-pop .reaction {
+                height: 26px;
+                padding: 0 9px 0 7px;
+                gap: 4px;
+                font-size: var(--font-size-small);
+            }
+
+            .reactions-pop .reaction .emoji {
+                font-size: 16px;
             }
 
             .attachment {
@@ -1471,6 +1514,8 @@ export class AimMessageRow extends LitElement {
 
     /** The readers' list is open, and where: the eye's box when it opened. */
     @state() private readersAt: DOMRect | null = null;
+    /** Where the folded reaction pill stands while its list is open. */
+    @state() private reactionsAt: DOMRect | null = null;
 
     /**
      * The row went in the clear in a chat whose encryption is on (the chat
@@ -1557,6 +1602,7 @@ export class AimMessageRow extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#closeReaders();
+        this.#closeReactions();
         clearTimeout(this.#tick);
         this.#tick = undefined;
         unwatchTints(this);
@@ -1568,8 +1614,8 @@ export class AimMessageRow extends LitElement {
         // The readers' list in the top layer (the Popover API): a row is
         // contained (bubble-styles.ts), which would make it the list's
         // frame and paint the rows after it over the list.
-        const pop = this.renderRoot.querySelector<HTMLElement>('.readers-pop');
-        if (pop && typeof pop.showPopover === 'function' && !pop.matches(':popover-open')) {
+        for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.readers-pop, .reactions-pop')) {
+            if (typeof pop.showPopover !== 'function' || pop.matches(':popover-open')) continue;
             try {
                 pop.showPopover();
             } catch {
@@ -1690,9 +1736,9 @@ export class AimMessageRow extends LitElement {
         const readHere = own && this.readHere && (m.server_status ?? '') === '' && m.remote_status === 'read';
         const reactions = this.#reactions();
         const thread = modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.threadFooter : null;
-        // The time line ends the pills' last row when nothing stands between
-        // them: not under a thread's footer, nor beside a red bubble's warning.
-        const shared = !!reactions && !thread && !danger;
+        // The pill shares the time line, under a thread's footer too; a red
+        // bubble keeps its warning beside the time and the pill above them.
+        const shared = !!reactions && !danger;
         return html`<div
             class="row ${own ? 'row--own' : ''}"
             data-testid="message"
@@ -1716,10 +1762,12 @@ export class AimMessageRow extends LitElement {
                 ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
                 ${m.retracted || sticker ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
-                ${shared ? html`<div class="reaction-foot">${reactions}${this.#meta(m, own, readHere)}</div>` : reactions ? html`<div class="reaction-foot">${reactions}</div>` : nothing}
+                ${reactions && !shared ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">${reactions}</div>` : nothing}
                 ${thread ? this.#threadFooter(thread) : nothing}
                 ${shared
-                    ? nothing
+                    ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">
+                          ${own ? reactions : this.#meta(m, own, readHere)}${own ? this.#meta(m, own, readHere) : reactions}
+                      </div>`
                     : danger
                       ? html`<div class="foot">
                             <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
@@ -1734,6 +1782,7 @@ export class AimMessageRow extends LitElement {
             </div>
             ${own ? gutter : nothing}
             ${this.readersAt && readHere ? this.#readersList(this.readersAt) : nothing}
+            ${this.reactionsAt && reactions ? this.#reactionsList(this.reactionsAt) : nothing}
             ${this.selecting
                 ? html`<span class="pick ${this.selected ? 'on' : ''}" role="checkbox" aria-checked=${this.selected ? 'true' : 'false'} aria-label=${t('Select')}>
                       ${this.selected ? icon('check', 14) : nothing}
@@ -2869,24 +2918,117 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The reactions, one pill each (Telegram's look, 2026-11-08): the emoji
-     * and how many reacted with it, a button that toggles ours of that kind,
-     * named by who reacted; null for a row with none.
+     * The reactions as one small pill on the time line (the user,
+     * 2026-11-09): one kind is its emoji, and how many gave it when more
+     * than one did -- a lone "1" said nothing the emoji did not -- a button
+     * that toggles ours of that kind; two kinds or more fold into the most
+     * given (the first given on a tie) and "+N" for the other kinds, a
+     * button that opens the whole list (`#reactionsList`). Filled when one
+     * of them is ours; named by who gave each. Null for a row with none.
      */
     #reactions() {
-        const entries = Object.entries(this.message?.reactions ?? {});
+        const entries = reactionKinds(this.message?.reactions);
         if (!entries.length) return null;
-        return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>
-            ${entries.map(
+        const [[emoji, top], ...rest] = entries as [[string, Reaction], ...Array<[string, Reaction]>];
+        const mine = entries.some(([, r]) => r.mine);
+        const who = entries.map(([e, r]) => `${e} ${r.reactors.join(', ')}`).join('; ');
+        const pill = rest.length
+            ? html`<button
+                  class="reaction reaction--folded ${mine ? 'reaction--mine' : ''}"
+                  title=${who}
+                  aria-label=${who}
+                  aria-haspopup="true"
+                  aria-expanded=${this.reactionsAt ? 'true' : 'false'}
+                  @pointerdown=${(e: Event) => e.stopPropagation()}
+                  @click=${this.#reactionsToggle}
+                  @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === 'Escape' && this.reactionsAt) {
+                          e.stopPropagation();
+                          this.#closeReactions();
+                      }
+                  }}
+              ><span class="emoji">${emoji}</span><span class="count">+${rest.length}</span></button>`
+            : html`<button
+                  class="reaction ${top.mine ? 'reaction--mine' : ''}"
+                  title=${top.reactors.join(', ')}
+                  aria-label=${who}
+                  aria-pressed=${top.mine ? 'true' : 'false'}
+                  @click=${(e: Event) => this.#react(e, emoji)}
+              ><span class="emoji">${emoji}</span>${top.reactors.length > 1 ? html`<span class="count">${top.reactors.length}</span>` : nothing}</button>`;
+        return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>${pill}</div>`;
+    }
+
+    /**
+     * The folded pill's list: every kind with its count, ours filled, a tap
+     * toggling ours of it, over the pill (under it near the window's top)
+     * in the top layer, as the readers' list stands.
+     */
+    #reactionsList(at: DOMRect) {
+        const above = at.top > window.innerHeight / 2;
+        const width = 260;
+        const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
+        const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
+        return html`<div
+            class="reactions-pop"
+            popover="manual"
+            role="group"
+            aria-label=${t('Reactions')}
+            style="${place};left:${Math.round(left)}px;max-width:${width}px"
+            @pointerdown=${(e: Event) => e.stopPropagation()}
+        >
+            ${reactionKinds(this.message?.reactions).map(
                 ([emoji, r]) => html`<button
                     class="reaction ${r.mine ? 'reaction--mine' : ''}"
                     title=${r.reactors.join(', ')}
                     aria-label=${`${emoji} ${r.reactors.join(', ')}`}
                     aria-pressed=${r.mine ? 'true' : 'false'}
-                    @click=${(e: Event) => this.#react(e, emoji)}
+                    @click=${(e: Event) => {
+                        this.#closeReactions();
+                        this.#react(e, emoji);
+                    }}
                 ><span class="emoji">${emoji}</span><span class="count">${r.reactors.length}</span></button>`,
             )}
         </div>`;
+    }
+
+    #reactionsToggle = (e: Event) => {
+        e.stopPropagation();
+        if (this.selecting) return;
+        if (this.reactionsAt) {
+            this.#closeReactions();
+            return;
+        }
+        const pill = e.currentTarget as HTMLElement;
+        this.reactionsAt = pill.getBoundingClientRect();
+        this.#reactionsAway = (ev: Event) => {
+            const path = ev.composedPath();
+            if (path.includes(pill)) return;
+            if (path.some((n) => n instanceof HTMLElement && n.classList.contains('reactions-pop'))) return;
+            this.#closeReactions();
+        };
+        // The next turn: the tap that opened it is not the one that closes it.
+        setTimeout(() => {
+            if (!this.#reactionsAway) return;
+            document.addEventListener('pointerdown', this.#reactionsAway, true);
+            document.addEventListener('wheel', this.#reactionsAway, true);
+            document.addEventListener('keydown', this.#reactionsKey, true);
+        });
+    };
+
+    #reactionsKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') this.#closeReactions();
+    };
+
+    #reactionsAway: ((ev: Event) => void) | null = null;
+
+    #closeReactions() {
+        if (this.#reactionsAway) {
+            document.removeEventListener('pointerdown', this.#reactionsAway, true);
+            document.removeEventListener('wheel', this.#reactionsAway, true);
+            document.removeEventListener('keydown', this.#reactionsKey, true);
+            this.#reactionsAway = null;
+        }
+        if (this.reactionsAt) this.reactionsAt = null;
     }
 
     /** A chip toggles our own reaction of that kind (`react` is a toggle). */
@@ -3591,4 +3733,18 @@ export function openMessageHistory(store: Store, acc: string, chat: string, time
  */
 export function silentMark() {
     return html`<span class="silent" title=${t('Sent without sound')} aria-label=${t('Sent without sound')}>${icon('notificationsOff', 12)}</span>`;
+}
+
+type Reaction = Message['reactions'][string];
+
+/**
+ * A message's reactions as kinds, the most given first and, on a tie, in
+ * the order they came: the folded pill shows the first.
+ */
+export function reactionKinds(reactions: Message['reactions'] | undefined): Array<[string, Reaction]> {
+    return Object.entries(reactions ?? {})
+        .filter(([, r]) => r.reactors.length > 0)
+        .map((e, i) => [e, i] as const)
+        .sort((a, b) => b[0][1].reactors.length - a[0][1].reactors.length || a[1] - b[1])
+        .map(([e]) => e);
 }
