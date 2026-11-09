@@ -24,11 +24,18 @@ new words: the end-to-end tests find controls by their English labels.
   other's status), as libtacky 1.2.5 has it; the setting says so.
   Stickers keep their own rule.
 - Files Kaidan sends encrypted (XEP-0448 with AES-CBC) open on a tap,
-  and pictures from contacts come by themselves as any others do,
-  libtacky 1.2.5 fetching and checking them under its auto-download rule; their key never goes into a log or,
-  when forwarded, into a chat that is not encrypted. A file shared with
-  encryption this app cannot open says "Encrypted in a way this app
-  cannot open" and offers no Download.
+  and pictures from mutual contacts come by themselves as any others
+  do, libtacky 1.2.5 fetching and checking them; their key never goes
+  into a log or, when forwarded, into a chat that is not encrypted. A
+  file shared with encryption this app cannot open says "Encrypted in a
+  way this app cannot open" and offers no Download.
+- Your devices: while none of your other devices is marked Verified, a
+  line says that encryption settings and key trust sync only with a
+  Verified one.
+- From libtacky 1.2.5: SQLCipher 4.20 and LibreSSL 4.4; Kaidan's
+  AES-CBC files; a key's trust taken back synced to your other devices;
+  Jingle file transfer with Dino and Conversations; preview thumbnails
+  on file shares; View XML of your own sent message shows what was sent.
 
 ## 0.8.0-rc10 — 2026-11-09
 
