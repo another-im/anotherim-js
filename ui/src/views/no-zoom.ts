@@ -26,12 +26,16 @@
  *   two fingers or more is cancelled here, the media viewer's stage too:
  *   its pinch is pointer events, which a cancelled touch leaves alone,
  *   while an uncancelled one would zoom the page under the picture. One
- *   finger is left be, or WebKitGTK would make no click of a tap.
+ *   finger is left be, or WebKitGTK would make no click of a tap. Only
+ *   in WebKitGTK (`webKitGtk`): the other engines keep `touch-action` and
+ *   `user-scalable=no`, and a non-passive `touchstart`/`touchmove` on the
+ *   window would make Chromium (Android's WebView, WebView2) wait for the
+ *   page before every scroll and keep two fingers from scrolling a list.
  *
  * Ctrl with + and - is not touched here: in a browser tab it is the browser's
  * own zoom, and the shells have none (Tauri's zoomHotkeysEnabled is off).
  */
-export function installNoZoom(win: Window = window): void {
+export function installNoZoom(win: Window = window, userAgent: string = win.navigator.userAgent): void {
     win.addEventListener(
         'wheel',
         (e) => {
@@ -39,7 +43,7 @@ export function installNoZoom(win: Window = window): void {
         },
         { passive: false, capture: true },
     );
-    for (const type of ['touchstart', 'touchmove']) {
+    for (const type of webKitGtk(userAgent) ? ['touchstart', 'touchmove'] : []) {
         win.addEventListener(
             type,
             (e) => {
@@ -51,4 +55,13 @@ export function installNoZoom(win: Window = window): void {
     for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
         win.addEventListener(type, (e) => e.preventDefault(), { passive: false, capture: true });
     }
+}
+
+/**
+ * Whether the engine is WebKitGTK (the Linux shell, Epiphany), by its user
+ * agent: WebKit on `X11`/`Linux`, not Android's, nor Chromium's, which
+ * names AppleWebKit too.
+ */
+export function webKitGtk(userAgent: string): boolean {
+    return /\b(X11|Linux)\b/.test(userAgent) && /\bAppleWebKit\//.test(userAgent) && !/\b(Android|Chrome|Chromium|Edg)\b/.test(userAgent);
 }
