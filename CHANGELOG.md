@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- OMEMO keys in a narrow column or on a phone: each key's trust word sits
+  on its name's line, the key under both, so a key low in the column
+  shows its trust; a trust menu near the window's bottom edge opens
+  above its button instead of over it.
+
 ## 0.8.0-rc10 — 2026-11-09
 
 Built on libtacky 1.2.4.

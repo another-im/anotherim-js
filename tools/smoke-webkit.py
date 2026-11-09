@@ -1918,12 +1918,13 @@ SCREENS = [
         ('the fold is open on the inactive key', f"{KEYS}.querySelector('.fold').getAttribute('aria-expanded') === 'true' && {KEYS}.querySelectorAll('.device.inactive').length === 1"),
         ('dimmed, "Unused" with the clock, no menu', f"(() => {{ const d = {KEYS}.querySelector('.device.inactive'); const t = d.querySelector('.trust'); return getComputedStyle(d.querySelector('.name')).opacity === '0.55' && t.tagName === 'SPAN' && t.textContent.trim() === 'Unused' && !!t.querySelector('svg[data-icon=schedule]'); }})()"),
     ]),
-    # The rows at phone width: the trust word under the key, the groups
-    # wrapped to the width there is, nothing scrolling sideways.
+    # The rows at phone width: the trust word at the end of the name's line
+    # (a changed key's long word under its key), the key under both, the
+    # groups wrapped to the width there is, nothing scrolling sideways.
     *[(f'phone encryption info{suffix}', 360, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         "",
-        ('each row has its trust word under its key, inside the row', f"(() => {{ const rows = [...{KEYS}.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls').getBoundingClientRect(); const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); return c.top >= k.bottom - 1 && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
+        ('each row has its trust word on its name\'s line and the key under it, a changed key\'s word under its key, inside the row', f"(() => {{ const rows = [...{KEYS}.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls').getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); const place = r.classList.contains('trust--compromised') ? c.top >= k.bottom - 1 : c.top <= n.top + 6 && c.bottom <= k.top + 1 && c.left >= n.right - 1; return place && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Our own keys, from the Encryption tile of contact info about
@@ -3852,6 +3853,49 @@ def own_shield_screens(theme):
 
 
 SCREENS += own_shield_screens('night') + own_shield_screens('day')
+
+# The OMEMO keys column beside the chat in a 1280x800 window (interop
+# batch 1, the GUI-VM's size: rows low in the column had their trust word
+# under the window's edge, and the trust menu of a row near the bottom
+# opened pushed up over its button). Pavel with nine keys more: every row's
+# trust word on its name's line, the key under both; the last row's menu,
+# its button 30 px over the bottom edge, opens above the button, all of it
+# inside the window; our own column at 360 px keeps the word and the bin on
+# the name's line.
+KEYS_COL = f"{SHELL}.querySelector('aside.details aim-encryption-info').shadowRoot"
+KEYS_COL_THEIRS = f"{KEYS_COL}.querySelector('aim-trust-list.theirs').shadowRoot"
+KEYS_COL_BODY = f"{KEYS_COL}.querySelector('aim-sheet').shadowRoot.querySelector('.body')"
+TRUST_ON_NAME_LINE = ("((root) => { const rows = [...root.querySelectorAll('.devices:not(.inactive-devices) .device:not(.trust--compromised)')]; "
+                      "return rows.length > 0 && rows.every((r) => { const c = r.querySelector('.controls').getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); "
+                      "const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); "
+                      "return c.top <= n.top + 6 && c.bottom <= k.top + 1 && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }); })")
+
+
+def keys_column_screens(theme):
+    last = f"[...{KEYS_COL_THEIRS}.querySelectorAll('button.trust')].at(-1)"
+    return [(f'keys column 800 {theme}', 1280, 800, [
+        OPEN_PAVEL,
+        MANY_DEVICES,
+        "anotherim.store.ui.show('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        '',
+        ('the keys are the column beside the chat', f"!!{KEYS_COL_THEIRS} && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        ('every row has its trust word on its name\'s line, the key under both', f"{TRUST_ON_NAME_LINE}({KEYS_COL_THEIRS})"),
+        f"(() => {{ const b = {KEYS_COL_BODY}; const r = {last}.getBoundingClientRect(); b.scrollTop += r.bottom - (innerHeight - 30); }})()",
+        '',
+        ('the last trust word 30 px over the bottom edge', f"Math.abs({last}.getBoundingClientRect().bottom - (innerHeight - 30)) <= 2"),
+        f"{last}.click()",
+        '',
+        ('its menu opens above it, not over it, inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(), b = {last}.getBoundingClientRect(); return m.bottom <= b.top + 1 && m.top >= 0 && m.right <= innerWidth && m.left >= 0; }})()"),
+    ], '', None, theme), (f'own keys column phone {theme}', 360, 720, [
+        MANY_DEVICES,
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        '',
+        ('every row has its trust word and bin on its name\'s line, the key under them', f"{TRUST_ON_NAME_LINE}({TRUST})"),
+        ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ], '', None, theme)]
+
+
+SCREENS += keys_column_screens('night') + keys_column_screens('day')
 
 # Red bubbles (message-row.ts `#danger`; the user, 2026-10-12: "if refused
 # key - the *incoming message* bubble background should be red. as well as

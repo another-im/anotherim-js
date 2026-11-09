@@ -122,6 +122,12 @@ export interface MenuSpec {
     y: number;
     /** Opens upwards: `y` is where its foot goes (a menu from a button at the bottom, the list's floating pencil). */
     up?: boolean;
+    /**
+     * A menu under a button (`y` its bottom): the button's top, where the
+     * menu's foot goes when it does not fit below and there is more room
+     * above (state/scale.ts `placeInside`), so it never covers the button.
+     */
+    above?: number;
     items: MenuItem[];
     /** A title line over the items, as ChatRowMenu.qml has. */
     title?: string;
