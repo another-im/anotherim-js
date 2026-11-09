@@ -888,6 +888,35 @@ describe('fetching an attachment', () => {
         });
 
         /*
+         * Interop batch 1: "after restarts aim offers Download again on
+         * Kaidan files it had downloaded". A file card's bytes outlive the
+         * run in the cache; `held` shows it as here, asking nobody and
+         * reading nothing, and leaves a file never fetched as it was.
+         */
+        it('shows a file card whose bytes are in the cache as here, without a request or a read', async () => {
+            const told = new Map<string, Transfer>();
+            const attachments = new Attachments(await apiOn(new StubTransport()), (u, t) => told.set(u, t));
+            (await open('anotherim-attachments')).map.set('https://dl.example/GET/report.pdf', body('a report'));
+            const enc = await encryptMedia(new TextEncoder().encode('a secret file'));
+            (await open('anotherim-attachments')).map.set('https://dl.example/GET/sealed.bin', enc.bytes as ArrayBuffer);
+            const sealed = aesgcmUrl('https://dl.example/GET/sealed.bin', enc);
+            attachments.held('https://dl.example/GET/report.pdf', 8);
+            attachments.held(sealed, 13);
+            attachments.held('https://dl.example/GET/never.pdf', 8);
+            attachments.held('p2p:abc/never.pdf', 8);
+            await waitUntil(() => told.size >= 2);
+            await new Promise((r) => setTimeout(r, 5));
+            expect(told.get('https://dl.example/GET/report.pdf')).toEqual({ state: 'done', loaded: 8, total: 8, src: '', width: 0, height: 0, error: '' });
+            expect(told.get(sealed)?.state).toBe('done');
+            expect(told.has('https://dl.example/GET/never.pdf')).toBe(false);
+            expect(told.has('p2p:abc/never.pdf')).toBe(false);
+            expect(calls).toEqual([]);
+            // Open and Save read the cache when asked.
+            expect(new TextDecoder().decode(await attachments.bytes('https://dl.example/GET/report.pdf'))).toBe('a report');
+            expect(calls).toEqual([]);
+        });
+
+        /*
          * "I can't download some messages, 'The operation failed for an
          * operation-specific reason' while nothing in log." Bytes that are
          * not the file (the desktop shell once handed two downloads one

@@ -100,3 +100,16 @@ describe("the account's own list", () => {
         expect(store.ui.state.toast).toBe('The inactive devices could not be cleared.');
     });
 });
+
+describe("a key's trust menu", () => {
+    it("opens under the trust word with the word's top to flip to, never over it near the bottom edge", async () => {
+        const { store, root } = await ours();
+        const specs: Array<{ x: number; y: number; above?: number }> = [];
+        store.ui.menu = (spec) => void specs.push(spec);
+        const button = root.querySelector<HTMLElement>('.device[data-device="11"] button.trust')!;
+        button.getBoundingClientRect = () => ({ left: 1100, right: 1260, top: 636, bottom: 666, width: 160, height: 30 }) as DOMRect;
+        button.click();
+        expect(specs).toHaveLength(1);
+        expect(specs[0]).toMatchObject({ x: 1020, y: 670, above: 632 });
+    });
+});

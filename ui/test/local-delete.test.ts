@@ -215,6 +215,25 @@ describe('Delete locally', () => {
         expect(ids()).toEqual([]);
     });
 
+    it('stands apart from Delete (for everyone): last on the bubble menu past a divider, last on the selection bar', async () => {
+        const { store, view, chat } = await page();
+        const ours = store.state.messages.find((m) => m.is_outgoing && !m.retracted)!;
+        const items = menuItems('message', { acc: ACC, chat: chat(), message: ours }, store);
+        const names = labels(items);
+        // Interop batch 1: the two one above the other were taken for each other.
+        expect(names).toContain('Delete');
+        expect(names.at(-1)).toBe('Delete locally');
+        expect(items.at(-1)!.separator).toBe(true);
+        expect(Math.abs(names.indexOf('Delete') - names.indexOf('Delete locally'))).toBeGreaterThan(1);
+        selection(store).toggle(ours);
+        await view.updateComplete;
+        const bar = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header button.tool')].map((b) => b.title);
+        expect(bar).toContain('Delete');
+        expect(bar.at(-1)).toBe('Delete locally');
+        expect(bar.indexOf('Delete locally') - bar.indexOf('Delete')).toBeGreaterThan(1);
+        selection(store).clear();
+    });
+
     it('from the selection header: the plural with the count, one call with the picked ids, the selection left', async () => {
         const { store, view, frames } = await page();
         const [a, , c] = store.state.messages;

@@ -1918,12 +1918,13 @@ SCREENS = [
         ('the fold is open on the inactive key', f"{KEYS}.querySelector('.fold').getAttribute('aria-expanded') === 'true' && {KEYS}.querySelectorAll('.device.inactive').length === 1"),
         ('dimmed, "Unused" with the clock, no menu', f"(() => {{ const d = {KEYS}.querySelector('.device.inactive'); const t = d.querySelector('.trust'); return getComputedStyle(d.querySelector('.name')).opacity === '0.55' && t.tagName === 'SPAN' && t.textContent.trim() === 'Unused' && !!t.querySelector('svg[data-icon=schedule]'); }})()"),
     ]),
-    # The rows at phone width: the trust word under the key, the groups
-    # wrapped to the width there is, nothing scrolling sideways.
+    # The rows at phone width: the trust word at the end of the name's line
+    # (a changed key's long word under its key), the key under both, the
+    # groups wrapped to the width there is, nothing scrolling sideways.
     *[(f'phone encryption info{suffix}', 360, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         "",
-        ('each row has its trust word under its key, inside the row', f"(() => {{ const rows = [...{KEYS}.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls').getBoundingClientRect(); const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); return c.top >= k.bottom - 1 && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
+        ('each row has its trust word on its name\'s line and the key under it, a changed key\'s word under its key, inside the row', f"(() => {{ const rows = [...{KEYS}.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls').getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); const place = r.classList.contains('trust--compromised') ? c.top >= k.bottom - 1 : c.top <= n.top + 6 && c.bottom <= k.top + 1 && c.left >= n.right - 1; return place && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Our own keys, from the Encryption tile of contact info about
@@ -3021,6 +3022,13 @@ SCREENS = [
 # The theme is the app's own pick (`anotherim.theme`, run_screen's `theme`),
 # so the theme cards and the accent are drawn as a reader who picked it sees
 # them. Each ends on what it shows, so the snapshot taken after the probe is
+# Every word of these elements on one line: a label may wrap between its
+# words, never inside one ("Unlimite d").
+NO_WORD_BROKEN = ("((els) => els.every((el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; "
+                  "while ((n = w.nextNode())) { for (const m of n.data.matchAll(/\\S+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); "
+                  "const tops = new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))); if (tops.size > 1) return false; } } return true; }))")
+
+
 # that page.
 def settings_shots(pages):
     out = []
@@ -3054,6 +3062,8 @@ def settings_shots(pages):
             out.append((f'settings phone {page}{suffix}', 360, 760, [
                 f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
                 ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
+                # Interop batch 1: Data and storage's "Largest image fetched" read "Unlimite d" at 360 px.
+                ('no segment of a choice breaks a word', f"{NO_WORD_BROKEN}([...{PREFS}.querySelectorAll('.seg button')])"),
                 ('nothing on it runs past the window or scrolls sideways', f"(() => {{ const body = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const cards = [...{PREFS}.querySelectorAll('.card')]; return body.scrollWidth <= body.clientWidth + 1 && cards.every((c) => c.getBoundingClientRect().right <= innerWidth + 0.5); }})()"),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
     return out
@@ -3852,6 +3862,49 @@ def own_shield_screens(theme):
 
 
 SCREENS += own_shield_screens('night') + own_shield_screens('day')
+
+# The OMEMO keys column beside the chat in a 1280x800 window (interop
+# batch 1, the GUI-VM's size: rows low in the column had their trust word
+# under the window's edge, and the trust menu of a row near the bottom
+# opened pushed up over its button). Pavel with nine keys more: every row's
+# trust word on its name's line, the key under both; the last row's menu,
+# its button 30 px over the bottom edge, opens above the button, all of it
+# inside the window; our own column at 360 px keeps the word and the bin on
+# the name's line.
+KEYS_COL = f"{SHELL}.querySelector('aside.details aim-encryption-info').shadowRoot"
+KEYS_COL_THEIRS = f"{KEYS_COL}.querySelector('aim-trust-list.theirs').shadowRoot"
+KEYS_COL_BODY = f"{KEYS_COL}.querySelector('aim-sheet').shadowRoot.querySelector('.body')"
+TRUST_ON_NAME_LINE = ("((root) => { const rows = [...root.querySelectorAll('.devices:not(.inactive-devices) .device:not(.trust--compromised)')]; "
+                      "return rows.length > 0 && rows.every((r) => { const c = r.querySelector('.controls').getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); "
+                      "const k = r.querySelector('aim-fingerprint, .no-key').getBoundingClientRect(); const rr = r.getBoundingClientRect(); "
+                      "return c.top <= n.top + 6 && c.bottom <= k.top + 1 && c.right <= rr.right + 1 && r.scrollWidth <= r.clientWidth + 1; }); })")
+
+
+def keys_column_screens(theme):
+    last = f"[...{KEYS_COL_THEIRS}.querySelectorAll('button.trust')].at(-1)"
+    return [(f'keys column 800 {theme}', 1280, 800, [
+        OPEN_PAVEL,
+        MANY_DEVICES,
+        "anotherim.store.ui.show('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        '',
+        ('the keys are the column beside the chat', f"!!{KEYS_COL_THEIRS} && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        ('every row has its trust word on its name\'s line, the key under both', f"{TRUST_ON_NAME_LINE}({KEYS_COL_THEIRS})"),
+        f"(() => {{ const b = {KEYS_COL_BODY}; const r = {last}.getBoundingClientRect(); b.scrollTop += r.bottom - (innerHeight - 30); }})()",
+        '',
+        ('the last trust word 30 px over the bottom edge', f"Math.abs({last}.getBoundingClientRect().bottom - (innerHeight - 30)) <= 2"),
+        f"{last}.click()",
+        '',
+        ('its menu opens above it, not over it, inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(), b = {last}.getBoundingClientRect(); return m.bottom <= b.top + 1 && m.top >= 0 && m.right <= innerWidth && m.left >= 0; }})()"),
+    ], '', None, theme), (f'own keys column phone {theme}', 360, 720, [
+        MANY_DEVICES,
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        '',
+        ('every row has its trust word and bin on its name\'s line, the key under them', f"{TRUST_ON_NAME_LINE}({TRUST})"),
+        ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ], '', None, theme)]
+
+
+SCREENS += keys_column_screens('night') + keys_column_screens('day')
 
 # Red bubbles (message-row.ts `#danger`; the user, 2026-10-12: "if refused
 # key - the *incoming message* bubble background should be red. as well as
@@ -5560,6 +5613,57 @@ def local_delete_screens(theme, w=1100):
 
 
 SCREENS += [s for _t in ('night', 'day') for _w in (1100, 380) for s in local_delete_screens(_t, _w)]
+
+# Delete (for everyone) and Delete locally apart (interop batch 1: one above
+# the other, the two were taken for each other): on our own message's
+# menu, Delete under Edit and Delete locally last, past a divider; in a
+# 1280x800 window and on a 360 px phone.
+OWN_LAST = f"{ROWS}.filter((r) => r.message && r.message.is_outgoing && !r.message.retracted && r.message.content?.type === 'text').at(-1)"
+MENU_ITEMS = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')]"
+
+
+def delete_apart_screens(theme):
+    return [(f'message menu deletes apart{kind} {theme}', w, h, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"{OWN_LAST}.scrollIntoView({{ block: 'center' }})",
+        '',
+        f"(() => {{ const b = {OWN_LAST}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {OWN_LAST}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()",
+        '',
+        ('Delete and Delete locally both there, Delete locally last', f"(() => {{ const n = {MENU_ITEMS}.map((b) => b.textContent.trim()); return n.includes('Delete') && n.at(-1) === 'Delete locally' && n.indexOf('Delete locally') - n.indexOf('Delete') > 1; }})()"),
+        ('a divider before Delete locally', f"{MENU_ITEMS}.at(-1).previousElementSibling?.classList.contains('sep')"),
+        ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()"),
+    ], '', None, theme) for kind, w, h in (('', 1280, 800), (' phone', 360, 720))]
+
+
+SCREENS += delete_apart_screens('night') + delete_apart_screens('day')
+
+# A file downloaded before is not offered for download again (interop batch
+# 1: "after restarts aim offers Download again on Kaidan files it had
+# downloaded"). What outlives a restart is the browser's cache of the bytes;
+# the page's transfers do not, as they do not outlive leaving the chat. So
+# the bytes of one file are put in the cache as a Download leaves them,
+# then two plain files from Pavel arrive: the cached one is drawn with Save,
+# the other with Download; the same after the chat is left and opened again.
+HELD_URL = 'https://upload.another.im/kaidan/5tguSQyso9'
+HELD_CARD = ("[...{c}.querySelectorAll('aim-message-row')].find((r) => (r.message?.content?.attachments || []).some((a) => a.url === '{u}'))"
+             ".shadowRoot.querySelector('.attachment .link').textContent.trim()")
+SCREENS += [('file downloaded before', 1100, 720, [
+    f"caches.open('anotherim-attachments').then((c) => c.put('{HELD_URL}', new Response('held bytes')))",
+    '',
+    OPEN_PAVEL,
+    '',
+    "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', content: { type: 'media', caption: '', attachments: [{ type: 'file', url: '" + HELD_URL + "', name: 'pic-193013-kaidan.png.bin', mime: '', size: 10, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } })",
+    "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', content: { type: 'media', caption: '', attachments: [{ type: 'file', url: 'https://upload.another.im/kaidan/never-fetched', name: 'notes.txt', mime: 'text/plain', size: 10, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } })",
+    '',
+    ('the file whose bytes are here offers Save, not Download', f"{HELD_CARD.format(c=CHAT, u=HELD_URL)} === 'Save'"),
+    ('the one never fetched offers Download', f"{HELD_CARD.format(c=CHAT, u='https://upload.another.im/kaidan/never-fetched')} === 'Download'"),
+    "anotherim.store.openChat('mira@example.org')",
+    '',
+    OPEN_PAVEL,
+    '',
+    ('opened again: still Save', f"{HELD_CARD.format(c=CHAT, u=HELD_URL)} === 'Save'"),
+])]
 
 
 # The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,

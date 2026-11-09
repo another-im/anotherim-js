@@ -245,9 +245,14 @@ export const settingsStyles = css`
 
     ${switchStyles}
 
-    /* The segmented control: one track, equal segments. */
+    /* The segmented control: one track, equal segments where the words let
+       them be. A segment is never narrower than its longest word, so a
+       label wraps between words and never inside one ("Unlimite d" on a
+       360 px phone, interop batch 1); should the words of all the segments
+       not fit one line, the last ones go to a second. */
     .seg {
         display: flex;
+        flex-wrap: wrap;
         width: 100%;
         padding: 3px;
         border-radius: var(--radius-control);
@@ -257,17 +262,17 @@ export const settingsStyles = css`
 
     .seg button {
         flex: 1 1 0;
-        min-width: 0;
+        min-width: min-content;
         padding: 6px 8px;
         border-radius: var(--radius-control);
         font-size: var(--font-size-small);
         line-height: 1.25;
         color: var(--text-dim);
-        /* A label longer than its segment wraps inside it rather than being
-           cut (Russian, Estonian at phone width). */
+        /* A label longer than its segment wraps between its words rather
+           than being cut (Russian, Estonian at phone width). */
         white-space: normal;
-        overflow-wrap: anywhere;
-        hyphens: auto;
+        overflow-wrap: normal;
+        hyphens: manual;
     }
 
     .seg button:hover:not([aria-checked='true']):not(:disabled) {

@@ -136,6 +136,18 @@ describe('a menu placed under the scale', () => {
         expect(p.left / 0.8 + 250).toBeLessThanOrEqual(1100 - 8 + 1e-9);
     });
 
+    it('under a button near the bottom edge, flips above the button rather than over it', () => {
+        // The trust menu of a key row low in an 800 px window (interop, the
+        // OMEMO keys column): button 636-666, the menu 148 tall. Below it
+        // does not fit, so its foot goes 4 above the button's top.
+        const tall = { left: 0, top: 0, right: 1280, bottom: 800 };
+        expect(placeInside({ x: 1000, y: 670, above: 632 }, { width: 240, height: 148 }, tall, 1)).toEqual({ left: 1000, top: 484 });
+        // Where it fits below, `above` changes nothing.
+        expect(placeInside({ x: 1000, y: 300, above: 262 }, { width: 240, height: 148 }, tall, 1)).toEqual({ left: 1000, top: 300 });
+        // Short of room on both sides, the larger: a button near the top stays under, pushed in.
+        expect(placeInside({ x: 1000, y: 120, above: 82 }, { width: 240, height: 760 }, tall, 1)).toEqual({ left: 1000, top: 32 });
+    });
+
     it('never goes out past the left or the top, even when taller than the window', () => {
         expect(placeInside({ x: 2, y: 2 }, { width: 200, height: 900 }, win, 0.8)).toEqual({ left: 8 * 0.8, top: 8 * 0.8 });
     });

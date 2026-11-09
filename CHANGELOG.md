@@ -8,6 +8,19 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A file downloaded before shows Save, not Download, after a restart or
+  when its chat is opened again: its bytes were kept, only the card
+  forgot.
+- Settings on a phone: a choice's segments wrap between words and never
+  break one ("Largest image fetched" read "Unlimite d").
+- Delete locally is the last item of a message's menu, past a divider,
+  and the last button of the selection bar, away from Delete (for
+  everyone), so the one is not taken for the other.
+- OMEMO keys in a narrow column or on a phone: each key's trust word sits
+  on its name's line, the key under both, so a key low in the column
+  shows its trust; a trust menu near the window's bottom edge opens
+  above its button instead of over it.
+
 ## 0.8.0-rc10 — 2026-11-09
 
 Built on libtacky 1.2.4.

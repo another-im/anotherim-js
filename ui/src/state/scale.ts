@@ -134,16 +134,24 @@ export interface Box {
  * goes so it stays `margin` clear of the edges of `bounds` (the window, as a
  * fixed `inset: 0` element's rect says it) -- pushed back in from the right
  * and the bottom, never out past the left and the top -- as the `left`/`top`
- * of a fixed box, in its CSS pixels (`k` of them per window pixel).
+ * of a fixed box, in its CSS pixels (`k` of them per window pixel). With
+ * `above`, the top of the button it opens under, it flips above the button
+ * when it does not fit below and the room above is the larger.
  */
 export function placeInside(
-    at: { x: number; y: number },
+    at: { x: number; y: number; above?: number },
     size: { width: number; height: number },
     bounds: Box,
     k: number,
     margin = 8,
 ): { left: number; top: number } {
     const x = Math.max(bounds.left + margin, Math.min(at.x, bounds.right - size.width - margin));
-    const y = Math.max(bounds.top + margin, Math.min(at.y, bounds.bottom - size.height - margin));
+    // A box opened under a button (`above`: the button's top) that does not
+    // fit below it opens above it when there is more room there, its foot
+    // at `above`, rather than pushed up over the button it came from.
+    const short = at.y + size.height > bounds.bottom - margin;
+    const flip = at.above !== undefined && short && at.above - bounds.top > bounds.bottom - at.y;
+    const want = flip ? at.above! - size.height : at.y;
+    const y = Math.max(bounds.top + margin, Math.min(want, bounds.bottom - size.height - margin));
     return { left: (x - bounds.left) * k, top: (y - bounds.top) * k };
 }

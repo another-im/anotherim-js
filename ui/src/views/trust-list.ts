@@ -111,7 +111,7 @@ export class AimTrustList extends LitElement {
                 min-width: 0;
                 gap: 10px;
                 /* The rows follow the list's own width, not the window's:
-                   at a phone's, the trust word goes under the key. */
+                   at a phone's, the key goes under the name and the trust word. */
                 container-type: inline-size;
                 container-name: keys;
             }
@@ -293,20 +293,29 @@ export class AimTrustList extends LitElement {
                 justify-self: start;
             }
 
+            /* A narrow list (a phone, the keys column beside the chat): the
+               trust word at the end of the name's line and the key under
+               both at the full width, so a row whose name is on screen has
+               its trust on screen too and a row is three lines, not four
+               (interop: in an 800 px window the word sat under the key,
+               below the edge, for every row low in the column). */
             @container keys (max-width: 360px) {
                 .device {
-                    grid-template-columns: 24px minmax(0, 1fr);
                     grid-template-areas:
-                        'shield name'
-                        'shield seen'
-                        'shield key'
-                        'shield controls'
-                        'shield extra';
+                        'shield name controls'
+                        'shield seen seen'
+                        'shield key key'
+                        'shield extra extra';
                 }
 
-                .controls {
-                    justify-self: start;
-                    margin-top: 2px;
+                .device:not(.trust--compromised) .controls {
+                    align-self: start;
+                }
+
+                /* Beside the word the name has less room: it wraps between
+                   words rather than losing its end. */
+                .name .label {
+                    white-space: normal;
                 }
             }
 
@@ -655,10 +664,14 @@ export class AimTrustList extends LitElement {
         );
     }
 
-    /** The app's menu, under `from` and its right edge at `from`'s (the overlays keep it on screen). */
+    /**
+     * The app's menu, under `from` and its right edge at `from`'s, or above
+     * it for a row near the window's bottom edge (the overlays keep it on
+     * screen; interop: a menu pushed up over its own button).
+     */
     #openMenu(from: HTMLElement, items: MenuItem[]) {
         const r = from.getBoundingClientRect();
-        this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, items });
+        this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, items });
     }
 
     /**

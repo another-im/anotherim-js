@@ -650,7 +650,7 @@ export class AimEncryptionInfo extends LitElement {
         const items = matrixTrustMenuItems(d.trust, (trust) => {
             if (trust !== d.trust) matrixChats(this.store).setTrust(this.acc, d.mxid, d.device_id, trust);
         });
-        this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, items });
+        this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, items });
     }
 
     #matrixOwnDevice(d: MatrixDevice, v: MatrixView) {
