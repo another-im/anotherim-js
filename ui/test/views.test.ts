@@ -428,7 +428,7 @@ describe('<aim-message-row>', () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = withImage();
         await el.updateComplete;
-        const pill = el.shadowRoot!.querySelector('.bubble .reaction')!;
+        const pill = el.shadowRoot!.querySelector('.bubble .reaction-foot .reaction')!;
         expect([pill.querySelector('.emoji')!.textContent, pill.querySelector('.count')!.textContent]).toEqual(['\u{1f44d}', '2']);
         expect(text(el)).toContain('y.jpg');
         expect(text(el)).toContain('2.0 kB');

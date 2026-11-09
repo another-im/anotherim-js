@@ -429,36 +429,33 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.forwarded')?.getAttribute('title')).toMatch(/^Forwarded from mira@example.org, /);
     });
 
-    it('draws the reactions inside the bubble, a pill each with its count, the time ending their row', async () => {
-        // Telegram's look (the user, 2026-11-08): under the words, emoji and
-        // count on a pill of their own, ours filled, the time on the last row.
+    it('draws the reactions as one small pill on the time line, ours at its start and theirs at its end', async () => {
+        // The user, 2026-11-09: smaller, centred with the shield, the time and
+        // the ticks, all on one line; ours left, theirs mirrored.
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, reactions: { '\u{1f4af}': { reactors: ['a@b'], mine: false } } });
         await el.updateComplete;
         const root = el.shadowRoot!;
-        const foot = root.querySelector('.bubble > .reaction-foot')!;
-        expect(foot).not.toBeNull();
-        expect(foot.previousElementSibling!.classList.contains('body')).toBe(true);
-        expect(foot.querySelector(':scope > .reactions[role=group]')).not.toBeNull();
-        const pills = () => [...root.querySelectorAll('.reaction')].map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')!.textContent]);
-        expect(pills()).toEqual([['\u{1f4af}', '1']]);
-        // The time line is the foot's last item, not a line of the bubble's own.
-        expect(foot.lastElementChild!.classList.contains('meta')).toBe(true);
+        const foot = () => root.querySelector('.bubble > .reaction-foot')!;
+        const kids = () => [...foot().children].map((c) => c.className.split(' ')[0]);
+        expect(foot()).not.toBeNull();
+        expect(foot().previousElementSibling!.classList.contains('body')).toBe(true);
+        expect(foot().classList.contains('reaction-foot--theirs')).toBe(true);
+        // Theirs: the time line first, the pill at the far end.
+        expect(kids()).toEqual(['meta', 'reactions']);
         expect(root.querySelector('.bubble > .meta')).toBeNull();
-        el.message = row({
-            timestamp: 5,
-            reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true }, '\u{2764}': { reactors: ['e@f'], mine: false } },
-        });
+        const pills = () => [...root.querySelectorAll('.bubble .reaction')].map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')?.textContent ?? null]);
+        // One reactor: the emoji alone, no "1".
+        expect(pills()).toEqual([['\u{1f4af}', null]]);
+        // Ours: the pill first, the time line at the end.
+        el.message = row({ timestamp: 5, is_outgoing: true, reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: true } } });
         await el.updateComplete;
-        expect(pills()).toEqual([
-            ['\u{1f44d}', '2'],
-            ['\u{2764}', '1'],
-        ]);
+        expect(foot().classList.contains('reaction-foot--own')).toBe(true);
+        expect(kids()).toEqual(['reactions', 'meta']);
+        expect(pills()).toEqual([['\u{1f44d}', '2']]);
         const mine = root.querySelector('.reaction--mine')!;
-        expect(mine.querySelector('.emoji')!.textContent).toBe('\u{1f44d}');
         expect(mine.getAttribute('aria-pressed')).toBe('true');
         expect(mine.getAttribute('title')).toBe('a@b, c@d');
-        expect(root.querySelectorAll('.reaction--mine').length).toBe(1);
         el.message = row({ timestamp: 5, reactions: {} });
         await el.updateComplete;
         expect(root.querySelector('.reaction-foot')).toBeNull();
@@ -466,7 +463,149 @@ describe('<aim-message-row> for the chat page', () => {
         expect(root.querySelector('.bubble > .meta')).not.toBeNull();
     });
 
-    it('keeps the pills inside a media bubble under its caption, and a red bubble\'s time beside its warning', async () => {
+    it('folds two kinds or more into the most given and "+N", a tap opening the whole list', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({
+            timestamp: 5,
+            reactions: {
+                '\u{2764}': { reactors: ['e@f'], mine: false },
+                '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: false },
+                '\u{1f62e}': { reactors: ['g@h'], mine: true },
+            },
+        });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const folded = root.querySelectorAll('.bubble .reaction');
+        expect(folded.length).toBe(1);
+        const pill = folded[0] as HTMLButtonElement;
+        expect(pill.classList.contains('reaction--folded')).toBe(true);
+        expect([pill.querySelector('.emoji')!.textContent, pill.querySelector('.count')!.textContent]).toEqual(['\u{1f44d}', '+2']);
+        // One of them is ours: the folded pill is filled.
+        expect(pill.classList.contains('reaction--mine')).toBe(true);
+        expect(pill.getAttribute('aria-label')).toBe('\u{1f44d} a@b, c@d; \u{2764} e@f; \u{1f62e} g@h');
+        const got: unknown[] = [];
+        el.addEventListener('react', (e) => got.push((e as CustomEvent).detail));
+        pill.click();
+        await el.updateComplete;
+        // The tap does not toggle anything: it opens the list.
+        expect(got).toEqual([]);
+        expect(pill.getAttribute('aria-expanded')).toBe('true');
+        const list = () => [...root.querySelectorAll('.reactions-pop .reaction')];
+        expect(list().map((b) => [b.querySelector('.emoji')!.textContent, b.querySelector('.count')!.textContent, b.getAttribute('aria-pressed')])).toEqual([
+            ['\u{1f44d}', '2', 'false'],
+            ['\u{2764}', '1', 'false'],
+            ['\u{1f62e}', '1', 'true'],
+        ]);
+        // A kind in the list toggles ours of it, and the list closes.
+        (list()[1] as HTMLButtonElement).click();
+        await el.updateComplete;
+        expect(got).toEqual([{ key: '@5', emoji: '\u{2764}' }]);
+        expect(root.querySelector('.reactions-pop')).toBeNull();
+        // Escape closes a list opened again.
+        pill.click();
+        await el.updateComplete;
+        expect(root.querySelector('.reactions-pop')).not.toBeNull();
+        await new Promise((r) => setTimeout(r));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await el.updateComplete;
+        expect(root.querySelector('.reactions-pop')).toBeNull();
+    });
+
+    it('takes the keyboard into the folded list, walks it with the arrows, and Escape gives it back to the pill (audit R-2)', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({
+            timestamp: 5,
+            reactions: { '\u{1f44d}': { reactors: ['a@b', 'c@d'], mine: false }, '\u{2764}': { reactors: ['e@f'], mine: false }, '\u{1f62e}': { reactors: ['g@h'], mine: true } },
+        });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const pill = root.querySelector<HTMLButtonElement>('.reaction--folded')!;
+        pill.focus();
+        pill.click();
+        await el.updateComplete;
+        const kinds = [...root.querySelectorAll<HTMLButtonElement>('.reactions-pop .reaction')];
+        expect(root.activeElement).toBe(kinds[0]);
+        const key = (k: string) => root.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true }));
+        key('ArrowRight');
+        expect(root.activeElement).toBe(kinds[1]);
+        key('End');
+        expect(root.activeElement).toBe(kinds[2]);
+        key('ArrowDown');
+        expect(root.activeElement).toBe(kinds[0]);
+        key('ArrowLeft');
+        expect(root.activeElement).toBe(kinds[2]);
+        await new Promise((r) => setTimeout(r));
+        key('Escape');
+        await el.updateComplete;
+        expect(root.querySelector('.reactions-pop')).toBeNull();
+        expect(root.activeElement).toBe(pill);
+    });
+
+    it('drops the folded list and its listeners when the fold goes (audit R-1)', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        const three = { '\u{1f44d}': { reactors: ['a@b'], mine: false }, '\u{2764}': { reactors: ['e@f'], mine: false }, '\u{1f62e}': { reactors: ['g@h'], mine: false } };
+        el.message = row({ timestamp: 5, reactions: three });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const removed: string[] = [];
+        const spy = vi.spyOn(document, 'removeEventListener').mockImplementation(function (this: Document, type: string, ...rest: unknown[]) {
+            removed.push(type);
+            return EventTarget.prototype.removeEventListener.call(this, type, ...(rest as [EventListener]));
+        } as typeof document.removeEventListener);
+        try {
+            root.querySelector<HTMLButtonElement>('.reaction--folded')!.click();
+            await el.updateComplete;
+            await new Promise((r) => setTimeout(r));
+            // Every kind but one withdrawn while the list is open: list and listeners go.
+            el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
+            await el.updateComplete;
+            await el.updateComplete;
+            expect(removed).toEqual(expect.arrayContaining(['pointerdown', 'wheel', 'keydown']));
+        } finally {
+            spy.mockRestore();
+        }
+        // The fold back: the list stays shut until a tap opens it.
+        el.message = row({ timestamp: 5, reactions: three });
+        await el.updateComplete;
+        expect(root.querySelector('.reactions-pop')).toBeNull();
+        expect(root.querySelector('.reaction--folded')!.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('closes the folded list on a resize, its place being the pill\'s at the open (audit R-3)', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false }, '\u{2764}': { reactors: ['e@f'], mine: false } } });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.reaction--folded')!.click();
+        await el.updateComplete;
+        await new Promise((r) => setTimeout(r));
+        expect(root.querySelector('.reactions-pop')).not.toBeNull();
+        window.dispatchEvent(new Event('resize'));
+        await el.updateComplete;
+        expect(root.querySelector('.reactions-pop')).toBeNull();
+    });
+
+    it('lets a long press on the folded pill open the message menu, as on any pill', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 5, reactions: { '\u{2764}': { reactors: ['e@f'], mine: false }, '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
+        await el.updateComplete;
+        const menus: unknown[] = [];
+        el.addEventListener('message-menu', (e) => menus.push((e as CustomEvent).detail));
+        vi.useFakeTimers();
+        try {
+            el.shadowRoot!.querySelector('.reaction--folded')!.dispatchEvent(
+                new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 4, clientX: 30, clientY: 40, bubbles: true, composed: true, cancelable: true }),
+            );
+            vi.advanceTimersByTime(1000);
+        } finally {
+            vi.useRealTimers();
+            // The finger lifts: the hold on the page's contextmenu ends.
+            window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }));
+        }
+        expect(menus).toEqual([{ key: '@5', x: 30, y: 40, long: true }]);
+    });
+
+    it('keeps the pill on the time line under a caption and a thread footer, and a red bubble\'s time beside its warning', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({
             timestamp: 6,
@@ -481,8 +620,16 @@ describe('<aim-message-row> for the chat page', () => {
         const root = el.shadowRoot!;
         const foot = root.querySelector('.bubble > .reaction-foot')!;
         expect(foot.previousElementSibling!.classList.contains('body--caption')).toBe(true);
-        expect(foot.lastElementChild!.classList.contains('meta')).toBe(true);
-        // A red bubble: the pills on their own row, the time stays with the warning.
+        expect(foot.querySelector(':scope > .meta')).not.toBeNull();
+        // Under a thread's footer the pill still shares the time line.
+        el.threadFooter = { count: 2, lastTs: Date.now() * 1000, repliers: [] };
+        await el.updateComplete;
+        const under = root.querySelector('.bubble > .reaction-foot')!;
+        expect(under.previousElementSibling!.classList.contains('thread')).toBe(true);
+        expect(under.querySelector(':scope > .meta')).not.toBeNull();
+        expect(root.querySelectorAll('.bubble .meta').length).toBe(1);
+        el.threadFooter = null;
+        // A red bubble: the pill on its own row, the time stays with the warning.
         el.message = row({ timestamp: 7, is_outgoing: true, reactions: { '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
         el.exposed = true;
         await el.updateComplete;
