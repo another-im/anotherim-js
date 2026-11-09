@@ -91,7 +91,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 - Categories with search; Accounts first, the app's own certificates at
   the end of its page
-- Data and storage: Network (auto-download from contacts, largest image,
+- Data and storage: Network (auto-download from mutual contacts, largest image,
   auto-download on mobile data on Android, send files directly), Storage
   (cache limit and Clear cache for the sent-file copies), Encryption
   (database encryption, attachments encryption) and Backup

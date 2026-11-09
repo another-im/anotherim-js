@@ -145,7 +145,6 @@
     "Audio packets lost": "Paquetes de audio perdidos",
     "Auto": "Automático",
     "Auto takes its colour from a picture set as the chat wallpaper; until then, the theme's own.": "Automático toma su color de una imagen puesta como fondo del chat; hasta entonces, el del propio tema.",
-    "Auto-download from contacts": "Descarga automática de contactos",
     "Auto-download, encryption": "Descarga automática, cifrado",
     "Auto-download, encryption, backup": "Descarga automática, cifrado, copia de seguridad",
     "Auto-download, cache, encryption": "Descarga automática, caché, cifrado",
@@ -1128,7 +1127,6 @@
     "Pick the words to copy, or copy it all.": "Elige las palabras que quieres copiar, o cópialo todo.",
     "Picture": "Imagen",
     "Picture and nickname public": "Foto y apodo públicos",
-    "Pictures your contacts send come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Las imágenes que envían tus contactos llegan solas, desde cualquier servidor, hasta el tamaño de abajo. Desactivado: no se descarga nada sin tocar.",
     "Pin": "Fijar",
     "Pin chat": "Fijar chat",
     "Pink": "Rosa",
@@ -2863,5 +2861,7 @@
     "{name}'s device is verified. Their messages show the verified shield from now on.": "El dispositivo de {name} está verificado. Sus mensajes muestran el escudo de verificado a partir de ahora.",
     "{what}; tap for the encryption, hold for the Matrix keys": "{what}; toca para el cifrado, mantén pulsado para las claves de Matrix",
     "Auto-download stickers from contacts": "Descargar automáticamente stickers de contactos",
-    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Los stickers que envían tus contactos se muestran solos. Desactivado: cada sticker espera un toque."
+    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Los stickers que envían tus contactos se muestran solos. Desactivado: cada sticker espera un toque.",
+    "Auto-download from mutual contacts": "Descarga automática de contactos mutuos",
+    "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Las imágenes que envían tus contactos mutuos (cada uno ve el estado del otro) llegan solas, desde cualquier servidor, hasta el tamaño de abajo. Desactivado: no se descarga nada sin tocar."
 }

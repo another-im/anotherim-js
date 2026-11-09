@@ -222,7 +222,7 @@ describe('the settings search', () => {
             expect(shown(root).rows).toEqual(['Combine notifications']);
             await search(el, 'auto-download');
             expect(shown(root).pages).toEqual(['Chats', 'Data and storage']);
-            expect(shown(root).rows).toEqual(['Auto-download stickers from contacts', 'Auto-download from contacts']);
+            expect(shown(root).rows).toEqual(['Auto-download stickers from contacts', 'Auto-download from mutual contacts']);
             await search(el, 'other servers');
             expect(shown(root).rows).toEqual([]);
             await search(el, 'accent');

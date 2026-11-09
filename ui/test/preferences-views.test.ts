@@ -1340,7 +1340,7 @@ describe('Data and storage', () => {
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Data and storage');
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Network', 'Storage', 'Encryption', 'Backup']);
         // No mobile data on a desktop, and no compression row.
-        expect(rows('network')).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Send files directly']);
+        expect(rows('network')).toEqual(['Auto-download from mutual contacts', 'Largest image fetched', 'Send files directly']);
         expect(rows('cache')).toEqual(['Cache limit', 'Clear cache…']);
         expect(rows('backups')).toEqual(['Back up…']);
         // The store's encryption and the attachments' here again (2026-11-09); not the log.
@@ -1409,7 +1409,7 @@ describe('Data and storage', () => {
     it('on Android: Auto-download on mobile data, off, after the largest image, and what it writes', async () => {
         g.AndroidShell = fakeAndroidShell({ metered: () => true });
         const { backend, store, el, root, rows } = await page();
-        expect(rows('network').slice(0, 4)).toEqual(['Auto-download from contacts', 'Largest image fetched', 'Auto-download on mobile data', 'Send files directly']);
+        expect(rows('network').slice(0, 4)).toEqual(['Auto-download from mutual contacts', 'Largest image fetched', 'Auto-download on mobile data', 'Send files directly']);
         const sw = () => root.querySelector<HTMLButtonElement>('.attachments .switch.autofetch-metered')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         sw().click();

@@ -148,7 +148,6 @@
     "Audio packets lost": "Втрачено аудіопакетів",
     "Auto": "Авто",
     "Auto takes its colour from a picture set as the chat wallpaper; until then, the theme's own.": "«Авто» бере колір із зображення, встановленого як шпалери чату; доти — колір самої теми.",
-    "Auto-download from contacts": "Автозавантаження від контактів",
     "Auto-download, encryption": "Автозавантаження, шифрування",
     "Auto-download, encryption, backup": "Автозавантаження, шифрування, резервна копія",
     "Auto-download, cache, encryption": "Автозавантаження, кеш, шифрування",
@@ -1142,7 +1141,6 @@
     "Pick the words to copy, or copy it all.": "Виберіть слова, щоб скопіювати, або скопіюйте все.",
     "Picture": "Зображення",
     "Picture and nickname public": "Фото й псевдонім публічні",
-    "Pictures your contacts send come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Зображення від ваших контактів завантажуються самі, з будь-якого сервера, до розміру нижче. Якщо вимкнути, без дотику нічого не завантажується.",
     "Pin": "Закріпити",
     "Pin chat": "Закріпити чат",
     "Pink": "Рожевий",
@@ -2949,5 +2947,7 @@
     "Matrix keys…": "Ключі Matrix…",
     "{what}; tap for the encryption, hold for the Matrix keys": "{what}; торкніться для шифрування, утримуйте для ключів Matrix",
     "Auto-download stickers from contacts": "Автозавантаження стікерів від контактів",
-    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Стікери від ваших контактів показуються самі. Якщо вимкнено, кожен стікер чекає натискання."
+    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Стікери від ваших контактів показуються самі. Якщо вимкнено, кожен стікер чекає натискання.",
+    "Auto-download from mutual contacts": "Автозавантаження від взаємних контактів",
+    "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Зображення від ваших взаємних контактів (кожен із вас бачить статус іншого) завантажуються самі, з будь-якого сервера, до розміру нижче. Якщо вимкнути, без дотику нічого не завантажується."
 }

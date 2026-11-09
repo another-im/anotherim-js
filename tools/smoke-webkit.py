@@ -2772,7 +2772,7 @@ SCREENS = [
         ('System picked follows the system', "localStorage.getItem('anotherim.theme') === 'system'"),
         f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"night\"]').click()",
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
-        ('Auto-download from contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.attachments .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
+        ('Auto-download from mutual contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.attachments .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
         # Data and storage (the user, 2026-11-03): Network, then (a browser
         # keeps no cache) Encryption (2026-11-09) and Backup.
         ('Data and storage is the Network, Encryption and Backup cards', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Data and storage' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Network,Encryption,Backup' && !{PREFS}.querySelector('.keep-attachments-decrypted, .card.about, .card.diagnostics, .sent-files')"),

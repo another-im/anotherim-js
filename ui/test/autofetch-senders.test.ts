@@ -18,6 +18,9 @@ import { fakeBackend, flush } from './fake-transport.js';
 const ACC = 'ann@another.im';
 const FRIEND = 'friend@example.org';
 const ROOM = 'pond@conference.example.org';
+/** Half a subscription each way: we see TO's presence, FROM sees ours. */
+const TO = 'to@example.org';
+const FROM = 'from@example.org';
 
 /** An XHR that records the request and never answers: started is all we ask. */
 const opened: string[] = [];
@@ -71,7 +74,15 @@ async function seeded() {
     transport.answer('account', 'list', [ACC]);
     await flush();
     transport.answer('chatlist', 'get', [chat({ jid: ROOM, groupchat: true })] as never);
-    transport.answer('roster', 'get', [{ jid: FRIEND, subscription: 'both', approved: true, groups: [] }] as never);
+    transport.answer(
+        'roster',
+        'get',
+        [
+            { jid: FRIEND, subscription: 'both', approved: true, groups: [] },
+            { jid: TO, subscription: 'to', approved: true, groups: [] },
+            { jid: FROM, subscription: 'from', approved: true, groups: [] },
+        ] as never,
+    );
     await flush();
     transport.answer('calls', 'list', []);
     await begun;
@@ -167,5 +178,34 @@ describe("our own server's services count as contacts (the user, 2026-11-08)", (
         transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
         await flush();
         expect(opened).toEqual(['https://files.another.im/p.png']);
+    });
+});
+
+describe('contacts are mutual contacts (the user, 2026-11-09; libtacky 1.2.5)', () => {
+    function direct(jid: string, url: string): Message {
+        return { ...fromRoom('', url), jid, from_jid: jid, nick: '' } as Message;
+    }
+
+    it('a picture comes by itself only from a contact at subscription both; to or from alone waits for a tap', async () => {
+        const { store, transport } = await seeded();
+        for (const jid of [TO, FROM, FRIEND]) {
+            const m = direct(jid, `https://files.example.org/${jid}.png`);
+            store.fetchPreview(m, m.content!.attachments![0]!);
+            await flush();
+        }
+        transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
+        await flush();
+        expect(opened).toEqual([`https://files.example.org/${FRIEND}.png`]);
+        expect(store.state.transfers[`https://files.example.org/${TO}.png`]?.state).toBe('idle');
+        expect(store.state.transfers[`https://files.example.org/${FROM}.png`]?.state).toBe('idle');
+    });
+
+    it("a sticker keeps its own rule: a contact's comes by itself at to or from too", async () => {
+        const { store } = await seeded();
+        store.autoloadSticker('https://files.example.org/to.webp', TO, 'image/webp', 1000);
+        store.autoloadSticker('https://files.example.org/from.webp', FROM, 'image/webp', 1000);
+        await flush();
+        expect(store.state.transfers['https://files.example.org/to.webp']?.state).not.toBe('idle');
+        expect(store.state.transfers['https://files.example.org/from.webp']?.state).not.toBe('idle');
     });
 });

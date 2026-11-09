@@ -1439,8 +1439,8 @@ export class AimPreferences extends LitElement {
             // (libtacky's gate since 1.1.5; a stored `everyone` became
             // `contacts`, attachments.ts).
             toggleRow({
-                title: t('Auto-download from contacts'),
-                subtitle: t('Pictures your contacts send come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.'),
+                title: t('Auto-download from mutual contacts'),
+                subtitle: t("Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap."),
                 checked: p.get(AUTOFETCH) !== 'never',
                 cls: 'autofetch',
                 onChange: (on) => {

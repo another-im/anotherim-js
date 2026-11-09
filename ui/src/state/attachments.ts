@@ -319,7 +319,7 @@ export class Attachments {
     #byHash = new Map<string, string>();
     #keepDecrypted = false;
     #ownDomain: () => string = () => '';
-    #isContact: (jid: string) => boolean | Promise<boolean> = () => false;
+    #isContact: (jid: string, mutual: boolean) => boolean | Promise<boolean> = () => false;
     /** Automatic fetches waiting on an asynchronous contact test. */
     #judging = new Set<string>();
     /** Whose page this is, for `file read`; the store knows. */
@@ -471,7 +471,7 @@ export class Attachments {
      * where the answer may need the room's word on the occupant's real JID
      * and so may come later.
      */
-    useContactTest(fn: (jid: string) => boolean | Promise<boolean>): void {
+    useContactTest(fn: (jid: string, mutual: boolean) => boolean | Promise<boolean>): void {
         this.#isContact = fn;
     }
 
@@ -1218,7 +1218,7 @@ export class Attachments {
      * Whether an automatic fetch of `url` sent by `from` is made, as
      * libtacky's `AutofetchRefusal` has it. `never` refuses all. Otherwise
      * (`contacts`, the only other the app has) the sender must be on the
-     * roster (or ourselves) -- a room's occupant is no contact (the user,
+     * roster at subscription both (since libtacky 1.2.5; or ourselves) -- a room's occupant is no contact (the user,
      * 2026-11-08; libtacky since 1.2.2), ourselves excepted -- wherever the
      * file is (the user, 2026-10-27: strangers
      * never auto-download, not even from our own server); and the file on
@@ -1234,7 +1234,7 @@ export class Attachments {
         if (this.#autofetch === 'never') return false;
         if (!this.#onMetered && this.#metered()) return false;
         if (!this.#ownHost(url) && !this.#foreign) return false;
-        return this.#fromContact(from);
+        return this.#fromContact(from, true);
     }
 
     /**
@@ -1253,7 +1253,7 @@ export class Attachments {
         if (this.#stickers === 'never') return false;
         const https = parseAesgcmUrl(url)?.url ?? url;
         if (!/^https:\/\//i.test(https) || localHost(https)) return false;
-        return this.#fromContact(from);
+        return this.#fromContact(from, false);
     }
 
     /**
@@ -1261,12 +1261,15 @@ export class Attachments {
      * roster (or ourselves, as the store's test has it), or a service of
      * our own server (`ownService`: the sticker catalogue's pubsub service
      * and the pack sheets it serves; the user, 2026-11-08), as libtacky's
-     * SenderIsContact has it since 1.2.2.
+     * SenderIsContact has it since 1.2.2. `mutual`: at subscription both,
+     * as an attachment's sender must be since libtacky 1.2.5 (the user,
+     * 2026-11-09: auto-download from mutual contacts only); a sticker's
+     * keeps to or from too.
      */
-    #fromContact(from: string): boolean | Promise<boolean> {
+    #fromContact(from: string, mutual: boolean): boolean | Promise<boolean> {
         if (from === '') return false;
         if (ownService(from, this.#ownDomain())) return true;
-        return this.#isContact(from);
+        return this.#isContact(from, mutual);
     }
 
     /**

@@ -142,7 +142,6 @@
     "Audio packets lost": "Kadunud helipaketid",
     "Auto": "Automaatne",
     "Auto takes its colour from a picture set as the chat wallpaper; until then, the theme's own.": "Automaatne võtab värvi vestluse taustapildist; kuni seda pole, kasutatakse teema enda värvi.",
-    "Auto-download from contacts": "Laadi kontaktidelt automaatselt alla",
     "Auto-download, encryption": "Automaatne allalaadimine, krüpteerimine",
     "Auto-download, encryption, backup": "Automaatne allalaadimine, krüpteerimine, varukoopia",
     "Auto-download, cache, encryption": "Automaatne allalaadimine, vahemälu, krüpteerimine",
@@ -1114,7 +1113,6 @@
     "Pick the words to copy, or copy it all.": "Vali kopeeritavad sõnad või kopeeri kõik.",
     "Picture": "Pilt",
     "Picture and nickname public": "Pilt ja hüüdnimi avalikud",
-    "Pictures your contacts send come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Kontaktide saadetud pildid laaditakse ise alla mis tahes serverist kuni allpool toodud suuruseni. Väljas: puudutuseta ei laadita midagi.",
     "Pin": "Kinnita",
     "Pin chat": "Kinnita vestlus",
     "Pink": "Roosa",
@@ -2779,5 +2777,7 @@
     "Matrix keys…": "Matrixi võtmed…",
     "{what}; tap for the encryption, hold for the Matrix keys": "{what}; puuduta krüpteerimise jaoks, hoia all Matrixi võtmete jaoks",
     "Auto-download stickers from contacts": "Kontaktide kleebiste automaatne allalaadimine",
-    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Kontaktide saadetud kleebised ilmuvad ise. Väljas: iga kleebis ootab puudutust."
+    "Stickers your contacts send show by themselves. Off: every sticker waits for a tap.": "Kontaktide saadetud kleebised ilmuvad ise. Väljas: iga kleebis ootab puudutust.",
+    "Auto-download from mutual contacts": "Laadi vastastikustelt kontaktidelt automaatselt alla",
+    "Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.": "Vastastikuste kontaktide (kumbki näeb teise olekut) saadetud pildid laaditakse ise alla mis tahes serverist kuni allpool toodud suuruseni. Väljas: puudutuseta ei laadita midagi."
 }
