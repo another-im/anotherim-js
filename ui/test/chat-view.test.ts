@@ -511,6 +511,26 @@ describe('<aim-message-row> for the chat page', () => {
         expect(root.querySelector('.reactions-pop')).toBeNull();
     });
 
+    it('lets a long press on the folded pill open the message menu, as on any pill', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 5, reactions: { '\u{2764}': { reactors: ['e@f'], mine: false }, '\u{1f44d}': { reactors: ['a@b'], mine: false } } });
+        await el.updateComplete;
+        const menus: unknown[] = [];
+        el.addEventListener('message-menu', (e) => menus.push((e as CustomEvent).detail));
+        vi.useFakeTimers();
+        try {
+            el.shadowRoot!.querySelector('.reaction--folded')!.dispatchEvent(
+                new PointerEvent('pointerdown', { pointerType: 'touch', pointerId: 4, clientX: 30, clientY: 40, bubbles: true, composed: true, cancelable: true }),
+            );
+            vi.advanceTimersByTime(1000);
+        } finally {
+            vi.useRealTimers();
+            // The finger lifts: the hold on the page's contextmenu ends.
+            window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }));
+        }
+        expect(menus).toEqual([{ key: '@5', x: 30, y: 40, long: true }]);
+    });
+
     it('keeps the pill on the time line under a caption and a thread footer, and a red bubble\'s time beside its warning', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({

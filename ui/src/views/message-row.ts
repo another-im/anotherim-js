@@ -2942,7 +2942,6 @@ export class AimMessageRow extends LitElement {
                   aria-label=${who}
                   aria-haspopup="true"
                   aria-expanded=${this.reactionsAt ? 'true' : 'false'}
-                  @pointerdown=${(e: Event) => e.stopPropagation()}
                   @click=${this.#reactionsToggle}
                   @keydown=${(e: KeyboardEvent) => {
                       if (e.key === 'Escape' && this.reactionsAt) {
