@@ -34,7 +34,9 @@ export class Settings {
         this.#api = api;
         backend.on('setting', 'Changed', (args) => {
             const key = typeof args.key === 'string' ? args.key : '';
-            if (!key) return;
+            // An account's own setting (`setting set -acc`, e.g. retract_hint)
+            // is not the installation's: its owner (state/retract-hint.ts) keeps it.
+            if (!key || (typeof args.acc === 'string' && args.acc !== '')) return;
             const value = args.value === undefined || args.value === null ? '' : String(args.value);
             this.#wrote(key);
             this.#store(key, value);

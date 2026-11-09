@@ -86,6 +86,18 @@ describe('Settings', () => {
         expect(seen).toEqual(['chat_avatars=', 'chat_avatars=0']);
     });
 
+    it("leaves an account's own <Changed> (setting set -acc) out of the installation's values", async () => {
+        const { transport, backend } = await fakeBackend();
+        const settings = new Settings(backend, new TackyApi(backend));
+        const seen: string[] = [];
+        settings.subscribe((k, v) => seen.push(`${k}=${v}`));
+        transport.event('setting', 'Changed', { acc: 'ann@another.im', key: 'retract_hint', value: '0' });
+        expect(settings.has('retract_hint')).toBe(false);
+        expect(seen).toEqual([]);
+        transport.event('setting', 'Changed', { key: 'retract_hint', value: '0' });
+        expect(settings.get('retract_hint', '1')).toBe('0');
+    });
+
     it('loads a view\'s keys as one get_many, each answer under its own key, joining a read already out', async () => {
         const { transport, backend } = await fakeBackend();
         const settings = new Settings(backend, new TackyApi(backend));

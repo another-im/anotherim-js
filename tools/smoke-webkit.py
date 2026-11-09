@@ -2929,6 +2929,27 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
+    # Privacy's "Let the server delete retracted messages" (libtacky
+    # 1.2.4's account setting retract_hint, unset is on; interop #9 S14).
+    ('settings retract hint', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "",
+        f"{PREFS}.querySelector('.privacy .retract-hint').scrollIntoView({{ block: 'center' }})",
+        ('on while unset, with its words', f"{PREFS}.querySelector('.privacy .retract-hint').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy .retract-hint').closest('.row').textContent.includes('Let the server delete retracted messages') && {PREFS}.querySelector('.privacy .retract-hint').closest('.row').textContent.includes('the server keeps the encrypted original')"),
+        f"{PREFS}.querySelector('.privacy .retract-hint').click()",
+        "",
+        ('off is the account\'s, not the installation\'s', f"{PREFS}.querySelector('.privacy .retract-hint').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('retract_hint', '') === ''"),
+        f"{PREFS}.querySelector('.privacy .retract-hint').click()",
+        "",
+        ('on again', f"{PREFS}.querySelector('.privacy .retract-hint').getAttribute('aria-checked') === 'true'"),
+    ]),
+    ('settings retract hint phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "",
+        f"{PREFS}.querySelector('.privacy .retract-hint').scrollIntoView({{ block: 'center' }})",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .retract-hint').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
     ('settings database decrypt cancel', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{DB_SWITCH}.click()",

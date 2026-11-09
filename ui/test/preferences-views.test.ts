@@ -6,6 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { LEGACY_FILE_METADATA, Preferences, legacyFileMetadata, preferences } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
+import { RETRACT_HINT } from '../src/state/retract-hint.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
 import { ACCENT_AUTO_KEY, ACCENT_CUSTOM_KEY, ACCENT_KEY, accentPick, chooseAccent, contrast, setPixelSampler, startAccent } from '../src/state/accent.js';
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
@@ -473,6 +474,53 @@ describe('the preferences sheet', () => {
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         await vi.waitFor(async () => expect(await store.api.settingGet(LEGACY_FILE_METADATA)).toBe('1'), WAIT);
+    });
+
+    it('offers "Let the server delete retracted messages" on the Privacy page: on while unset, written to the account, not the installation', async () => {
+        const { store, overlays, backend } = await opened();
+        const acc = store.state.accounts[0]!;
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy button.switch.retract-hint')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect(sw().closest('.row')!.textContent).toContain('Let the server delete retracted messages');
+        expect(sw().closest('.row')!.textContent).toContain('the server keeps the encrypted original');
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => expect(await store.api.wire.setting.get<string>({ acc, key: RETRACT_HINT })).toBe('0'), WAIT);
+        expect(await store.api.settingGet(RETRACT_HINT)).toBe('');
+        expect(store.settings.get(RETRACT_HINT, '')).toBe('');
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => expect(await store.api.wire.setting.get<string>({ acc, key: RETRACT_HINT })).toBe('1'), WAIT);
+        // Another window turns it off: the account's <Changed> moves the switch.
+        backend.notify('setting', 'set', { acc, key: RETRACT_HINT, value: '0' });
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        await backend.stop();
+    });
+
+    it('draws one "Let the server delete retracted messages" switch per account, each named, the hint once', async () => {
+        const { store, overlays, backend } = await opened({ accounts: ['ann@another.im', 'ann@work.example'] });
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.privacy button.switch.retract-hint')];
+        expect(rows.map((b) => b.closest('.row')!.querySelector('.sub')!.textContent!.trim())).toEqual(store.state.accounts);
+        expect(el.shadowRoot!.querySelectorAll('.privacy .retract-hint-note')).toHaveLength(1);
+        rows[1]!.click();
+        await el.updateComplete;
+        await vi.waitFor(async () => expect(await store.api.wire.setting.get<string>({ acc: store.state.accounts[1]!, key: RETRACT_HINT })).toBe('0'), WAIT);
+        expect(await store.api.wire.setting.get<string>({ acc: store.state.accounts[0]!, key: RETRACT_HINT })).toBe('');
+        expect(rows[0]!.getAttribute('aria-checked')).toBe('true');
+        await backend.stop();
     });
 
     it('offers "Preserve complete history" on the Privacy page, on by default, and asks for a typed phrase before turning it off', async () => {
