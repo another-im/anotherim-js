@@ -1036,8 +1036,8 @@ export class AimChatList extends LitElement {
             </button>
             ${this.#findButton()}
             ${acc
-                ? html`<button class="tool compose" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
-                      ${icon('compose', 18)}<span class="sr-only">${t('New chat')}</span>
+                ? html`<button class="tool compose" title=${t('New chat, group or channel')} aria-haspopup="menu" @click=${this.#composeMenu}>
+                      ${icon('compose', 18)}<span class="sr-only">${t('New chat, group or channel')}</span>
                   </button>`
                 : nothing}
             <aim-window-controls side="end"></aim-window-controls>
@@ -1244,8 +1244,8 @@ export class AimChatList extends LitElement {
                     : nothing}
             </div>
             ${this.acc
-                ? html`<button class="fab" title=${t('New chat')} aria-haspopup="menu" @click=${this.#composeMenu}>
-                      ${icon('compose', 26)}<span class="sr-only">${t('New chat')}</span>
+                ? html`<button class="fab" title=${t('New chat, group or channel')} aria-haspopup="menu" @click=${this.#composeMenu}>
+                      ${icon('compose', 26)}<span class="sr-only">${t('New chat, group or channel')}</span>
                   </button>`
                 : nothing}
         `;

@@ -183,7 +183,7 @@ describe('the chat list header', () => {
     it('starts a new chat from the pencil\'s menu and from the floating button, in the picker', async () => {
         const { store, el } = await mounted();
         const compose = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .compose')!;
-        expect(compose.getAttribute('title')).toBe('New chat');
+        expect(compose.getAttribute('title')).toBe('New chat, group or channel');
         expect(compose.querySelector('svg')!.getAttribute('data-icon')).toBe('compose');
         // The pencil is a menu now: New chat first, a new group or channel, then the ways to find or make a chat.
         compose.click();
@@ -205,7 +205,7 @@ describe('the chat list header', () => {
         store.ui.closeAll();
         // The floating pencil (a phone's Write button) opens the same menu, upwards from itself.
         const fab = el.shadowRoot!.querySelector<HTMLButtonElement>('.fab')!;
-        expect(fab.getAttribute('title')).toBe('New chat');
+        expect(fab.getAttribute('title')).toBe('New chat, group or channel');
         expect(fab.getAttribute('aria-haspopup')).toBe('menu');
         fab.click();
         expect(store.ui.state.sheets).toEqual([]);
