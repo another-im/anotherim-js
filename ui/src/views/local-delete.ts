@@ -105,11 +105,15 @@ contribute('chat-row', 400, ({ acc, chat }, store) => [clearEntry(acc, chat, sto
 contribute('chat-header', 400, ({ acc, chat }, store) => [clearEntry(acc, chat, store)]);
 
 // Any row of the chat, ours or theirs, a call's, a sticker, a tombstone.
-contribute('message', 250, ({ acc, chat, message: m }, store) => [
+// Last, on its own past a divider, far from Delete (for everyone) under
+// Edit: one read for the other deletes the wrong thing (interop batch 1:
+// the two one above the other were taken for each other).
+contribute('message', 950, ({ acc, chat, message: m }, store) => [
     deletableLocally(m) && {
         label: t('Delete locally'),
         icon: 'trash',
         danger: true,
+        separator: true,
         run: () => void deleteLocally(store, acc, [{ chat: chat.jid, message: m }]),
     },
 ]);

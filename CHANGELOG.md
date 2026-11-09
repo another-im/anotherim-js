@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Delete locally is the last item of a message's menu, past a divider,
+  and the last button of the selection bar, away from Delete (for
+  everyone), so the one is not taken for the other.
 - OMEMO keys in a narrow column or on a phone: each key's trust word sits
   on its name's line, the key under both, so a key low in the column
   shows its trust; a trust menu near the window's bottom edge opens

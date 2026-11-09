@@ -2630,8 +2630,8 @@ export class AimChatView extends LitElement {
 
     /**
      * "%n selected", and what can be done to them: Copy, Forward and
-     * Delete locally for any number, the rest for exactly one -- there is
-     * no answering two messages at once. Edit and Delete under the same folds as the bubble menu's, so a
+     * Delete locally (last, away from Delete) for any number, the rest for
+     * exactly one -- there is no answering two messages at once. Edit and Delete under the same folds as the bubble menu's, so a
      * long press reaches both without it. Every action ends the selection
      * that offered it.
      */
@@ -2662,18 +2662,6 @@ export class AimChatView extends LitElement {
         if (lone && !lone.retracted) out.push({ id: 'reply', label: t('Reply'), icon: 'reply', run: act((m) => drafts(store).replyTo(this.acc, chat.jid, m)) });
         if (lone && canEdit(lone)) out.push({ id: 'edit', label: t('Edit'), icon: 'edit', run: act((m) => drafts(store).edit(this.acc, chat.jid, m)) });
         if (lone && canDelete(lone, chat)) out.push({ id: 'delete', label: t('Delete'), icon: 'trash', run: act((m) => void confirmDelete(store, this.acc, chat.jid, m)) });
-        if (sel.rows.some(deletableLocally)) {
-            out.push({
-                id: 'delete-locally',
-                label: t('Delete locally'),
-                icon: 'trash',
-                run: () => {
-                    const picks = sel.rows.map((message) => ({ chat: chat.jid, message }));
-                    sel.clear();
-                    void deleteLocally(store, this.acc, picks);
-                },
-            });
-        }
         if (lone && canRetry(lone) && !uploadGone(this.goneFiles, lone)) out.push({ id: 'retry', label: t('Retry'), icon: 'refresh', run: act((m) => retry(store, this.acc, chat.jid, m)) });
         if (lone && canResendPlain(lone)) {
             out.push({
@@ -2704,6 +2692,20 @@ export class AimChatView extends LitElement {
             });
         }
         out.push({ id: 'copy', label: t('Copy'), icon: 'contentCopy', run: () => void sel.copy() });
+        // Last, away from Delete (for everyone), as on the bubble's menu:
+        // two bins side by side were taken for each other (interop batch 1).
+        if (sel.rows.some(deletableLocally)) {
+            out.push({
+                id: 'delete-locally',
+                label: t('Delete locally'),
+                icon: 'trash',
+                run: () => {
+                    const picks = sel.rows.map((message) => ({ chat: chat.jid, message }));
+                    sel.clear();
+                    void deleteLocally(store, this.acc, picks);
+                },
+            });
+        }
         return out;
     }
 
@@ -2723,7 +2725,7 @@ export class AimChatView extends LitElement {
         const actions = this.#selectionActions(store);
         const first = ['copy', 'forward'];
         const items: MenuItem[] = [...first.flatMap((id) => actions.filter((a) => a.id === id)), ...actions.filter((a) => !first.includes(a.id))].map(
-            (a) => ({ label: a.label, icon: a.icon, run: a.run }),
+            (a) => ({ label: a.label, icon: a.icon, run: a.run, ...(a.id === 'delete-locally' ? { separator: true, danger: true } : {}) }),
         );
         items.push({ label: t('Clear selection'), icon: 'close', separator: true, run: () => selection(store).clear() });
         store.ui.menu({ x: e.clientX, y: e.clientY, items });

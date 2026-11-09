@@ -5605,6 +5605,30 @@ def local_delete_screens(theme, w=1100):
 
 SCREENS += [s for _t in ('night', 'day') for _w in (1100, 380) for s in local_delete_screens(_t, _w)]
 
+# Delete (for everyone) and Delete locally apart (interop batch 1: one above
+# the other, the two were taken for each other): on our own message's
+# menu, Delete under Edit and Delete locally last, past a divider; in a
+# 1280x800 window and on a 360 px phone.
+OWN_LAST = f"{ROWS}.filter((r) => r.message && r.message.is_outgoing && !r.message.retracted && r.message.content?.type === 'text').at(-1)"
+MENU_ITEMS = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')]"
+
+
+def delete_apart_screens(theme):
+    return [(f'message menu deletes apart{kind} {theme}', w, h, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"{OWN_LAST}.scrollIntoView({{ block: 'center' }})",
+        '',
+        f"(() => {{ const b = {OWN_LAST}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {OWN_LAST}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()",
+        '',
+        ('Delete and Delete locally both there, Delete locally last', f"(() => {{ const n = {MENU_ITEMS}.map((b) => b.textContent.trim()); return n.includes('Delete') && n.at(-1) === 'Delete locally' && n.indexOf('Delete locally') - n.indexOf('Delete') > 1; }})()"),
+        ('a divider before Delete locally', f"{MENU_ITEMS}.at(-1).previousElementSibling?.classList.contains('sep')"),
+        ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()"),
+    ], '', None, theme) for kind, w, h in (('', 1280, 800), (' phone', 360, 720))]
+
+
+SCREENS += delete_apart_screens('night') + delete_apart_screens('day')
+
 
 # The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,
 # 2026-10-26: Telegram's folder tabs): the tab bar under the header while
