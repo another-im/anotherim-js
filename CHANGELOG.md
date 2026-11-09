@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room that refuses your nickname itself (too long, not allowed)
+  offers "Change my nickname…" beside Try again, as for a nickname in
+  use; the room's own words stay the reason.
 - A file downloaded before shows Save, not Download, after a restart or
   when its chat is opened again: its bytes were kept, only the card
   forgot.

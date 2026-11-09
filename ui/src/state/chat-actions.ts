@@ -602,8 +602,8 @@ export function joinFailure(chat: ChatEntry): string {
 
 /**
  * What stands in the way of writing to a room, or null when nothing does:
- * a join that failed (with its reason, and for a nickname in use the offer
- * of another), or a room we are out of and not set to join. A room on its
+ * a join that failed (with its reason, and for a nickname in use or refused
+ * the offer of another), or a room we are out of and not set to join. A room on its
  * way in, or set to join (autojoin, which the next connect or the bookmark
  * fetch joins), takes the composer as ever: libtacky writes a message after
  * the join presence, so the room takes it once we are in, and an OMEMO one
@@ -614,7 +614,7 @@ export interface RoomGate {
     why: string;
     /** The join was tried and refused: "Try again" rather than "Join". */
     failed: boolean;
-    /** The nickname was in use: another can be picked. */
+    /** The nickname was in use or refused (`NICK_REFUSALS`): another can be picked. */
     nick: boolean;
     /** The room asks a CAPTCHA before it lets us in: "Verify…" brings its dialog back. */
     verify?: boolean;
@@ -625,6 +625,14 @@ export interface RoomGate {
      */
     destroyed?: DestroyedRoom;
 }
+
+/**
+ * The join refusals another nickname may get past, as Conversations reads
+ * them: one in use (`conflict`), and one the room will not take -- too long,
+ * not allowed (`policy-violation`, `not-acceptable`) or not a valid resource
+ * (`jid-malformed`). The room's own words stay the reason.
+ */
+const NICK_REFUSALS = new Set(['conflict', 'policy-violation', 'not-acceptable', 'jid-malformed']);
 
 export function roomGate(chat: ChatEntry, connected: boolean, verifying = false, destroyed?: DestroyedRoom): RoomGate | null {
     if (!chat.groupchat) return null;
@@ -639,7 +647,7 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
     }
     switch (chat.room_state) {
         case 'error':
-            return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: chat.room_error === 'conflict' };
+            return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: NICK_REFUSALS.has(chat.room_error ?? '') };
         case 'disconnected':
             return { why: t('You are not in this room.'), failed: false, nick: false };
         case 'idle':
