@@ -288,6 +288,8 @@ export class AimMucDetails extends LitElement {
                 width: 60px;
                 height: 60px;
                 padding: 0;
+                border: 0;
+                background: none;
                 border-radius: var(--radius-card);
             }
 

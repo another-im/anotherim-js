@@ -1361,6 +1361,30 @@ SCREENS = [
         ('the room, you and its encryption, and no list of people (the user, 2026-10-13: separate the members)', f"!!{sheet('aim-muc-details')}.querySelector('.room-card') && !!{sheet('aim-muc-details')}.querySelector('.you-card') && {sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 0"),
         ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
     ]),
+    # The room's picture (XEP-0486, the user 2026-11-10: "yes, 'room
+    # picture' should be"): its owner taps the picture or the chip under
+    # it; Remove and a new pick reach the chat list's row at once.
+    ('room picture', 1100, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('the owner\'s picture is a button, Change and Remove under it', f"!!{sheet('aim-muc-details')}.querySelector('.room-card .picture .tap aim-avatar') && {sheet('aim-muc-details')}.querySelector('.set-picture').title === 'Change the room picture' && {sheet('aim-muc-details')}.querySelector('.remove-picture').title === 'Remove the room picture'"),
+        ('the chip sits on the picture\'s lower edge, inside the card', f"(() => {{ const r = {sheet('aim-muc-details')}; const c = r.querySelector('.picture .chip-bar').getBoundingClientRect(); const a = r.querySelector('.picture .tap').getBoundingClientRect(); const k = r.querySelector('.room-card').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom && c.left >= k.left && c.right <= k.right; }})()"),
+        ('the sheet\'s body does not scroll sideways', SIDEWAYS_NOT),
+        f"{sheet('aim-muc-details')}.querySelector('.remove-picture').click()",
+        ('Remove takes the picture from the details and the chat list at once', f"!{sheet('aim-muc-details')}.querySelector('.remove-picture') && !{sheet('aim-muc-details')}.querySelector('.room-card aim-avatar').shadowRoot.querySelector('.shape--picture') && !{LIST}.querySelector('li[data-jid=\"tacky@conference.another.im\"] aim-avatar').shadowRoot.querySelector('.shape--picture')"),
+        ("(() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#3a7'; g.fillRect(0, 0, 64, 64); "
+         "const b = Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]), (x) => x.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([b], 'room.png', { type: 'image/png' })); "
+         f"const i = {sheet('aim-muc-details')}.querySelector('.picture input[type=file]'); i.files = dt.files; i.dispatchEvent(new Event('change')); }})()"),
+        ('a picked picture shows in the details and the chat list, Remove back', f"!!{sheet('aim-muc-details')}.querySelector('.remove-picture') && !!{sheet('aim-muc-details')}.querySelector('.room-card aim-avatar').shadowRoot.querySelector('.shape--picture') && !!{LIST}.querySelector('li[data-jid=\"tacky@conference.another.im\"] aim-avatar').shadowRoot.querySelector('.shape--picture') && !{sheet('aim-muc-details')}.querySelector('.picture-status')"),
+    ]),
+    ('room picture phone', 380, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('the owner\'s picture with its chip, inside the window', f"(() => {{ const c = {sheet('aim-muc-details')}.querySelector('.picture .chip-bar').getBoundingClientRect(); return c.width > 40 && c.left >= 0 && c.right <= innerWidth; }})()"),
+        ('the sheet\'s body does not scroll sideways', SIDEWAYS_NOT),
+    ]),
+    ('room picture member', 1100, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: '-1001234567@telegram.another.im' })",
+        ('a member sees the room\'s picture and is offered no change', f"!!{sheet('aim-muc-details')}.querySelector('.room-card .room aim-avatar') && !{sheet('aim-muc-details')}.querySelector('.picture, .set-picture, .remove-picture')"),
+    ]),
     ('room details long nick', 1100, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         LONG_NICK_IN('.my-nick'),
