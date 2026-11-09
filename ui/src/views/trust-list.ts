@@ -516,7 +516,7 @@ export class AimTrustList extends LitElement {
         const unused = this.own && this.removable ? active.filter((r) => unusedFor(r, UNUSED_DAYS)) : [];
         const setAll = d.activeSettableCount >= 2;
         return html`
-            ${this.own ? this.#own(d) : nothing}
+            ${this.own ? this.#own(d, active) : nothing}
             ${unused.length
                 ? html`<button type="button" class="btn btn--quiet remove-unused" @click=${() => void this.#removeUnused(d, unused)}>
                       ${icon('trash', 18)}${t('Remove unused devices…')}
@@ -817,7 +817,17 @@ export class AimTrustList extends LitElement {
         if (failed) this.store.ui.toast(tn('{n} device could not be removed.', '{n} devices could not be removed.', failed));
     }
 
-    #own(d: OmemoDevices) {
+    /**
+     * Our own list. `others` are the account's other active devices: while
+     * there are some and none of them is Verified, a line says that
+     * settings and key trust come over only from a device marked Verified
+     * here (libtacky reads the sealed omemo-chats and omemo-trust lists of
+     * our own devices only from one the user verified; Accepted, and so
+     * "Trust new devices automatically", is not enough), so the sync does
+     * not silently do nothing (interop inspection 2026-11-09, item 8).
+     */
+    #own(d: OmemoDevices, others: readonly OmemoDevice[]) {
+        const unsynced = others.length > 0 && !others.some((r) => trustLevel(r) === 'verified');
         // The name row: plain, or a field to rename this device in where the
         // list holds the account's own controls.
         const name = this.ownControls
@@ -866,6 +876,9 @@ export class AimTrustList extends LitElement {
                           <span>${t('Trust new devices automatically')}</span>
                       </label>
                       <p class="note">${t('Applies to this account. New keys are trusted until you decide otherwise.')}</p>`
+                : nothing}
+            ${unsynced
+                ? html`<p class="note sync-hint">${t('Mark your other devices Verified to sync encryption settings and key trust with them; Accepted is not enough.')}</p>`
                 : nothing}
         </div>`;
     }
