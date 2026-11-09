@@ -170,6 +170,8 @@ export type Attachment = {
     /** The thumbnail's size, as XEP-0264 defines those attributes. */
     thumb_width: number;
     type: string;
+    /** Since 1.2.5. A XEP-0448 share whose encrypted source Tacky cannot open: `cipher` (a cipher this build does not read) or `source` (its key, iv or source is not of a usable shape, or no https source is named). `url` is then '': the share's OOB or body url, the ciphertext's, is never offered in its place. Draw it from name, size and mime as a file that cannot be downloaded. Absent otherwise; a <sources/> attached later that can be opened fills `url` and drops it. */
+    unreadable?: string;
     /** Where the file can be had. '' on a share announced before its source (XEP-0447 with no <sources/>: anotherim-desktop's album announcement, our own while it uploads): draw it as a waiting tile from name, size, mime and thumb; the url arrives later as `message <Edited>` of the row (a <sources/> attached to it), and autofetch then fetches it as any other. */
     url: string;
     /** Whether the file's bytes on disk were checked: true when a hash its sender gave, in a function Tacky computes, matched them (a share's XEP-0300 hash for an HTTP or SFS download, a direct offer's or <checksum/>'s for a Jingle file), when an OMEMO (aesgcm) or JET file's GCM tag held, or for our own file; false when the file is not on disk, or was kept with nothing to check it by (an HTTP or SFS share with no hash, or only hashes in functions Tacky lacks; a direct file whose sender gave no hash in a function Tacky computes). A file that fails a check is never kept. On the attachments `message media` returns (the `file describe` fact), and on a direct file's row once it is received; absent elsewhere. */
