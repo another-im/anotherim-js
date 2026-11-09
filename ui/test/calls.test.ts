@@ -462,6 +462,55 @@ describe('when the page cannot do its half', () => {
     });
 });
 
+describe("a group call's leg", () => {
+    it('plays the remote stream on a sink of its own, and lets it go on close (B2 item 8)', async () => {
+        const fed: Array<[string, unknown]> = [];
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        await backend.start();
+        let calls: Record<string, Call> = {};
+        const eng = new Calls(new TackyApi(backend), (c) => (calls = c), {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia,
+            legAudio: (key, remote) => fed.push([key, remote]),
+        });
+        backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+        // A leg: no <Outgoing>/<Incoming>, straight to the page's pc.
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'leg-1', role: 'answer', video: false, ice_servers: [], participant: 'mira@x' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        pc.ontrack?.({ track: new FakeTrack('audio') });
+        expect(calls['leg-1']).toBeUndefined();
+        expect(fed).toHaveLength(1);
+        expect(fed[0]![0]).toBe('leg-1');
+        expect((fed[0]![1] as unknown as FakeMediaStream).getAudioTracks()).toHaveLength(1);
+        transport.emit('calls', 'MediaClose', { acc: ACC, sid: 'leg-1' });
+        expect(pc.closed).toBe(true);
+        expect(fed[1]).toEqual(['leg-1', null]);
+    });
+
+    it('a one-to-one call keeps its card stream and never touches the leg sink', async () => {
+        const fed: unknown[] = [];
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        await backend.start();
+        let calls: Record<string, Call> = {};
+        const eng = new Calls(new TackyApi(backend), (c) => (calls = c), {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia,
+            legAudio: (key, remote) => fed.push([key, remote]),
+        });
+        backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        FakePeerConnection.made[0]!.ontrack?.({ track: new FakeTrack('audio') });
+        expect(calls[sid]?.remoteStream).not.toBeNull();
+        transport.emit('calls', 'MediaClose', { acc: ACC, sid });
+        expect(fed).toEqual([]);
+    });
+});
+
 describe('closing', () => {
     it('<MediaClose> stops the devices, closes the pc, and stops reporting', async () => {
         const { transport, eng, calls } = await engine();
