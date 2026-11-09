@@ -1789,8 +1789,8 @@ export class AimPreferences extends LitElement {
             this.#linkPreviewsRow(),
             this.#legacyFileMetadataRow(),
             this.#preserveHistory(),
-            this.#retractHintRows(),
             this.#serverHistoryRow(),
+            this.#retractHintRows(),
             this.#screenRow(),
             this.#lockNowRow(),
         ]);
