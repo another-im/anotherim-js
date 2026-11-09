@@ -1785,8 +1785,13 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /**
+     * Privacy's first card, the privacy rules: bare, as a card named like its
+     * page is (no heading repeats the page title), so History below it is
+     * the page's one heading.
+     */
     #privacy(p: Preferences) {
-        return card({ title: t('Privacy'), cls: 'privacy' }, [
+        return card({ title: t('Privacy'), cls: 'privacy', bare: true }, [
             this.#strangers(p),
             this.#contactsFirst(),
             this.#typingRow(),

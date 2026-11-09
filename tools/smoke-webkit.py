@@ -2783,7 +2783,7 @@ SCREENS = [
         ('the page title is in the accent', f"getComputedStyle({PREFS}.querySelector('.page-title')).color === getComputedStyle({PREFS}.querySelector('.nav-item[aria-current=\"page\"]')).color"),
         ('the Appearance card has no heading repeating the page title', f"!{PREFS}.querySelector('.card.appearance > header h3')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
-        ('the Privacy card has a heading', f"!!{PREFS}.querySelector('.card.privacy > header h3')"),
+        ('the Privacy card has no heading repeating the page title, History has its own', f"!{PREFS}.querySelector('.card.privacy > header h3') && {PREFS}.querySelector('.card.history > header h3')?.textContent.trim() === 'History'"),
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
         ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.history') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"calls\"]').click()",

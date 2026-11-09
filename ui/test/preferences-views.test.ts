@@ -997,6 +997,9 @@ describe('the preferences sheet', () => {
         await go(el, 'privacy');
         expect(root.querySelector('.lock.storage, .storage-status, .db-encryption, .attachments-encryption')).toBeNull();
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Privacy', 'History']);
+        // No heading repeats the page's title: the rules' card is bare, History headed.
+        expect(root.querySelector('.card.privacy > header h3')).toBeNull();
+        expect(root.querySelector('.card.history > header h3')?.textContent?.trim()).toBe('History');
         const home = (cls: string) => root.querySelector(`.${cls}`)!.closest('.card')!.getAttribute('aria-label');
         for (const cls of ['messages-from-strangers', 'contacts-first', 'send-chat-states', 'send-chat-markers', 'send-idle', 'link-previews', 'legacy-file-metadata'])
             expect(home(cls), cls).toBe('Privacy');
