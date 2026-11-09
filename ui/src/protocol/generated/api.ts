@@ -1215,6 +1215,8 @@ export type Message = {
     mentions?: Mention[];
     /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
+    /** Since 1.2.6, on a row a room moderator retracted (XEP-0425): the moderator as the room names them (usually room@service/nick), live and from the archive; absent otherwise. */
+    moderated_by?: string;
     /** Set when the server echoed a pending send under a new stamp. Deprecated since 1.2.0, removed in 1.3: the row's `id` does not change. */
     newtimestamp?: TimestampUs;
     nick?: string;
@@ -1242,6 +1244,8 @@ export type Message = {
     reply_to_ts: TimestampUs;
     /** Since 1.1.7 (XEP-0439 Quick Responses): the replies the message suggests, in the order sent. XEP-0439 has a client offer them for the chat's most recent received message with text only, which is the host's to pick; choosing one sends its value with `message send`. The fallback lines naming them are not in the body. Replaced by the sender's corrections as `actions` are. Absent when none, on a tombstone, and in a room's chat. */
     responses?: QuickResponse[];
+    /** Since 1.2.6, on a row a room moderator retracted (XEP-0425): the moderator's reason; absent when none was given. */
+    retract_reason?: string;
     retracted: boolean;
     /** Since 1.1.4, on a row of `schedule list` only: the scheduler's id for it, "" while it has not been taken. */
     schedule_id?: string;
