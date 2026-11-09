@@ -11,6 +11,8 @@ import { omemoDevices } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import './own-review.js';
 import { chatActions } from '../state/chat-actions.js';
+import { bookmarks } from '../state/bookmarks.js';
+import { sendInvite } from '../state/muc-room.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows, type SubscriptionRequest } from '../state/requests.js';
@@ -675,10 +677,16 @@ export class AimAppShell extends LitElement {
                     if (added) void this.store.openChat(link.jid, acc);
                 });
             } else if (link.kind === 'room-invite') {
-                // `muc invite` is a notify (the room page sends it so too):
-                // nothing answers it, so a request would only time out.
-                this.store.backend.notify('muc', 'invite', { acc, jid: link.jid, to: link.to });
-                this.store.ui.toast(t('Invitation sent to {jid}.', { jid: link.to }));
+                // Directly (XEP-0249), and through the room too when it
+                // admits members only (or will not say), as the room page
+                // invites. Both are notifies: nothing answers them.
+                const { jid, to } = link;
+                const password = bookmarks(this.store).find(acc, jid)?.password ?? '';
+                void this.store.backend
+                    .request<{ members_only?: boolean }>('muc', 'room_info', { acc, jid })
+                    .catch(() => null)
+                    .then((info) => sendInvite(this.store.backend, acc, jid, to, { password, mediated: info?.members_only !== false }));
+                this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to }));
             } else {
                 this.#pendingInvite = link.uri;
                 this.#acceptPendingInvite(acc);

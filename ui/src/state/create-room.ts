@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
 import { probeRoom } from './room-discovery.js';
+import { sendInvite } from './muc-room.js';
 import { configSubmit, seedAnswers } from './room-config.js';
 import type { WireForm } from './forms.js';
 import type { Store } from './store.js';
@@ -309,8 +310,10 @@ export class RoomCreator {
                     () => false,
                 );
             }
-            // Invited once the room is what it will be.
-            for (const jid of members) b.notify('muc', 'invite', { acc, jid: room, to: jid });
+            // Invited once the room is what it will be: directly (XEP-0249),
+            // and through the room as well for anyone it would not make a
+            // member, so the room can still let them in.
+            for (const jid of members) sendInvite(b, acc, room, jid, { mediated: refused.some((r) => r.jid === jid) });
             return this.#patch({ phase: 'done', refused, subscribed, unencrypted });
         } catch (err) {
             // A room we made goes again: on a service that does not lock new
