@@ -2688,7 +2688,7 @@ export class AimChatView extends LitElement {
             out.push({
                 id: 'forward',
                 label: t('Forward…'),
-                icon: 'send',
+                icon: 'forwardTo',
                 run: () => {
                     const rows = this.#forwardable(sel.rows);
                     sel.clear();

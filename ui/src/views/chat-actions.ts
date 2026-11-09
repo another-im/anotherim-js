@@ -213,7 +213,7 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
             !isMtproto(chat) &&
             !isSecret(chat) && {
             label: t('Forward…'),
-            icon: 'send',
+            icon: 'forwardTo',
             run: () =>
                 store.ui.open('forward', {
                     acc,

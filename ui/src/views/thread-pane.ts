@@ -407,7 +407,7 @@ export class AimThreadPane extends LitElement {
                     ? [
                           {
                               label: t('Forward…'),
-                              icon: 'send' as const,
+                              icon: 'forwardTo' as const,
                               run: () =>
                                   store.ui.open('forward', {
                                       acc: pane.acc,
