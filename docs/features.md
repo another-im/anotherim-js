@@ -52,6 +52,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
   a long press or the context-menu key chooses OMEMO or No encryption
   (turning it off asks first)
 - Key verification by QR code
+- Your devices: rename this one, remove another or the unused ones,
+  remove unused keys; chat encryption and key trust sync only with an own
+  device you marked Verified, which the list says while none is
 - Telegram secret chats through the gateway (apps only)
 - Local store encrypted by default with the system keyring
 - Messages lock with the device (Android, macOS, Windows)

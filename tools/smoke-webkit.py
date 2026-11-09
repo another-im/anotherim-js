@@ -1941,6 +1941,21 @@ SCREENS = [
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the rows draw their keys in colour', f"[...{TRUST}.querySelectorAll('.device aim-fingerprint')].every((f) => f.hasAttribute('colored'))"),
     ]),
+    # Our own keys while no other device of ours is Verified (the mock's
+    # other one is undecided): the line that the sync needs one Verified
+    # (interop inspection 2026-11-09 item 8), on screen under the blind
+    # trust switch; gone once that device is marked Verified from its menu.
+    *[(f'own keys sync hint{suffix}', w, 720, [
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        "",
+        ('the line under the switch, inside the window', f"(() => {{ const h = {TRUST}.querySelector('.own .sync-hint'); if (!h) return false; const r = h.getBoundingClientRect(), s = {TRUST}.querySelector('.own .blind-trust').getBoundingClientRect(); return h.textContent.trim().startsWith('Mark your other devices Verified') && r.top >= s.bottom && r.right <= innerWidth && r.width > 0; }})()"),
+        ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"{TRUST}.querySelector('.device .controls button.trust').click()",
+        "",
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
+        "",
+        ('gone once the other device is Verified', f"!{TRUST}.querySelector('.sync-hint') && !!{TRUST}.querySelector('.device .controls button.trust.verified')"),
+    ]) for suffix, w in (('', 1100), (' phone', 360))],
     # -- unified dialogs (0.7.x): every modal kind at a desktop and a phone width
     # Each kind the unified dialogs moved (registerDialog with its meta, the
     # user, 2026-10-27: "the unification of *ALL* modal dialogs"), opened

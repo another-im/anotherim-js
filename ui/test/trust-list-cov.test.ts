@@ -25,7 +25,7 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-async function ours(set: (el: AimTrustList) => void = () => {}) {
+async function ours(set: (el: AimTrustList) => void = () => {}, rows: readonly object[] = ROWS) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     void store.begin();
@@ -37,7 +37,7 @@ async function ours(set: (el: AimTrustList) => void = () => {}) {
     set(el);
     document.body.appendChild(el);
     await el.updateComplete;
-    transport.answer('omemo', 'trust_list', ROWS as never);
+    transport.answer('omemo', 'trust_list', rows as never);
     transport.answer('omemo', 'own_fingerprint', FP);
     transport.answer('omemo', 'device_id', 4242);
     await flush();
@@ -98,6 +98,29 @@ describe("the account's own list", () => {
         await flush();
         await flush();
         expect(store.ui.state.toast).toBe('The inactive devices could not be cleared.');
+    });
+
+    // Interop inspection 2026-11-09 item 8: our devices' sealed lists are
+    // read only from one verified here, whatever blind trust says.
+    const HINT = 'Mark your other devices Verified to sync encryption settings and key trust with them; Accepted is not enough.';
+
+    it('says the sync needs a Verified device while none of the other active ones is', async () => {
+        const accepted = [ROWS[0], { device: 11, active: true, trust: 'trusted', verified: false, fingerprint: FP }, ROWS[2]];
+        const { root } = await ours(() => {}, accepted);
+        expect(root.querySelector('.own .sync-hint')!.textContent).toBe(HINT);
+    });
+
+    it('says it without the own controls too, and not once one other device is Verified', async () => {
+        expect((await ours((el) => (el.ownControls = false))).root.querySelector('.sync-hint')!.textContent).toBe(HINT);
+        document.body.innerHTML = '';
+        const verified = [ROWS[0], { device: 11, active: true, trust: 'trusted', verified: true, fingerprint: FP }, ROWS[2]];
+        expect((await ours(() => {}, verified)).root.querySelector('.sync-hint')).toBeNull();
+    });
+
+    it('says nothing while there is no other active device to sync with', async () => {
+        // An inactive Verified one (12 is no longer listed) does not count either way.
+        const { root } = await ours(() => {}, [ROWS[0], ROWS[2]]);
+        expect(root.querySelector('.sync-hint')).toBeNull();
     });
 });
 
