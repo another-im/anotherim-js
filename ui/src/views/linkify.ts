@@ -12,8 +12,9 @@ import { t } from '../i18n/index.js';
  * scanner only ever starts at one of those prefixes or at a host, and the
  * href it builds is checked again by `URL` before it is used.
  *
- * Where a link ends: at whitespace, or a character a URL never carries raw
- * (`<`, `>`, `"`, a control); then trailing sentence punctuation is given
+ * Where a link ends: at whitespace of any kind, a blank that draws as one
+ * (`STOP`), or a character a URL never carries raw (`<`, `>`, `"`, a
+ * control); then trailing sentence punctuation is given
  * back to the sentence (`.`, `,`, `:`, `;`, `!`, `?`, quotes, `…`) and a
  * closing bracket is kept only when the link opened one of its own, so
  * `(see https://en.wikipedia.org/wiki/Tcl_(language))` keeps the inner
@@ -61,8 +62,16 @@ const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'xmpp:']);
 /** Where an address may begin, case-insensitively. */
 const START = /(?:https?:\/\/|www\.|mailto:|xmpp:)/giu;
 
-/** A character no address in prose runs through: space of any kind, `<`, `>`, `"`, a backtick, a control. */
-const STOP = /[\s<>"`\p{Cc}\p{Cf}\p{Zs}\p{Zl}\p{Zp}]/u;
+/**
+ * A character no address in prose runs through: space of any kind (a line
+ * break, a no-break or a thin one), `<`, `>`, `"`, a backtick, a control or
+ * a format character (a zero-width space or joiner), and the blanks that
+ * are letters or marks by their class but draw as a gap or as nothing --
+ * the Hangul fillers, the Braille blank, the combining grapheme joiner, the
+ * Khmer inherent vowels. Typed for a space, any of those used to run an
+ * address on into the words after it.
+ */
+const STOP = /[\s<>"`\p{Cc}\p{Cf}\p{Zs}\p{Zl}\p{Zp}\u034F\u115F\u1160\u17B4\u17B5\u2800\u3164\uFFA0]/u;
 
 /** Characters given back to the sentence when they end an address (with the closing quotes and the ellipsis). */
 const TRAILING = new Set(['.', ',', ':', ';', '!', '?', "'", '"', '’', '”', '»', '…', '*', '_', '~']);
