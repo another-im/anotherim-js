@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { chatAcc, chatKey, messageCall, mediaWord, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
+import { cardPreview, chatAcc, chatKey, meLine, messageCall, mediaWord, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -96,7 +96,10 @@ export type { PreviewKind };
 export function previewParts(m: Message, groupchat: boolean): { lead: string; forwarded: boolean; kind: PreviewKind; words: string } {
     const call = messageCall(m);
     let lead = '';
-    if (!call) {
+    // An action (XEP-0245) names its sender in its own words: no lead.
+    const action = !call && !m.retracted && !m.sticker && !cardPreview(m);
+    const me = action ? meLine(m, groupchat ? m.nick || (m.from_jid ?? '').split('/')[1] || '' : '') : null;
+    if (!call && me === null) {
         if (m.is_outgoing) lead = t('Me:');
         else if (groupchat) {
             const nick = m.nick || (m.from_jid ?? '').split('/')[1] || '';
@@ -114,11 +117,12 @@ export function previewParts(m: Message, groupchat: boolean): { lead: string; fo
         // "Picture" rather than its thumbnail (the user, 2026-10-25:
         // "because of image preview in chat list, there are inconsistent
         // height"), so every row keeps one height.
-        words = (m.content?.caption ?? '').replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
+        words = (me ?? m.content?.caption ?? '').replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
     } else {
         // The line without its prefix, nor the forward's mark, which the
         // glyph says: neither ours nor a room's, so nobody is named twice.
-        words = messagePreview({ ...m, is_outgoing: false, forward_author: '', forward_from: '' }, false);
+        // An action keeps the name found above, the room's nick included.
+        words = messagePreview({ ...m, is_outgoing: false, forward_author: '', forward_from: '', ...(me !== null ? { me_text: me } : {}) }, false);
     }
     return { lead, forwarded, kind, words };
 }

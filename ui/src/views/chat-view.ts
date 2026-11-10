@@ -3853,7 +3853,7 @@ export class AimChatView extends LitElement {
             who = authors(store).names(this.acc, chat.jid)[author] || author.split('/').pop() || name;
         }
         // A file is its glyph and caption, or "Photo", as the bubble's quote has it.
-        const q = quoteParts(d.reply.body, this.#find(d.reply.key));
+        const q = quoteParts(d.reply.body, this.#find(d.reply.key), '', who);
         return { title: t('Reply to {who}', { who }), kind: q.kind, body: q.words, cancel: t('Cancel reply') };
     }
 

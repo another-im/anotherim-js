@@ -184,7 +184,7 @@ export function forwardPreview(store: Store, acc: string, chat: string, messages
     }
     const m = messages[0]!;
     const words = m.sticker && !m.retracted ? stickerWord(m) : messageBody(m) || messageAttachments(m)[0]?.name || '';
-    const q = quoteParts(words, m);
+    const q = quoteParts(words, m, '', author);
     return { author, body: q.words.replace(/\s+/g, ' ').trim(), kind: q.kind, thumb, ...(src ? { src } : {}) };
 }
 

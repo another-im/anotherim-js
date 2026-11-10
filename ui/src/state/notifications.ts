@@ -416,12 +416,15 @@ export class Notifications {
                   ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
                   : jid;
             const body = noticeWords(str(args.body), this.#rowOf(acc, jid, Number(args.timestamp), row));
+            // An action (XEP-0245) comes as "* <nick> <rest>" (libtacky's
+            // notify body): it names its sender already.
+            const action = !!nick && body.startsWith(`* ${nick} `);
             this.#deliver(keyFor(acc, jid), {
                 acc,
                 jid,
                 // An alert with a blank sender is worse than one naming the JID.
                 title: chatName,
-                body: room && nick ? `${nick}: ${body}` : body,
+                body: room && nick && !action ? `${nick}: ${body}` : body,
                 sender: room ? nick : '',
                 text: body,
                 unread,
