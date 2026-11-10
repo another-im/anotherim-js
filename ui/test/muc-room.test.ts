@@ -600,26 +600,23 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         ]);
     });
 
-    it('in a members-only room we are no owner or admin of, or one that will not say, invites through the room as well', async () => {
+    it('in a members-only room we are no owner or admin of, or one that will not say, invites through the room instead, never both ways', async () => {
         const { transport, room } = await owned(PEOPLE.map((o) => (o.nick === 'ann' ? { ...o, affiliation: 'member' as const } : o)));
-        const done = room.inviteAll(['carol@x']);
+        const done = room.inviteAll(['carol@x'], 'come');
         await flush();
         transport.answer('muc', 'room_info', { jid: ROOM, members_only: true } as JsonValue);
         await done;
         expect(transport.calls('muc', 'get_list')).toHaveLength(0);
-        expect(invites(transport)).toEqual([
-            ['direct_invite', { acc: ACC, jid: ROOM, to: 'carol@x' }],
-            ['invite', { acc: ACC, jid: ROOM, to: 'carol@x' }],
-        ]);
+        expect(invites(transport)).toEqual([['invite', { acc: ACC, jid: ROOM, to: 'carol@x', reason: 'come' }]]);
         transport.sent = [];
         const unknown = room.inviteAll(['dave@x']);
         await flush();
         transport.fail('muc', 'room_info', 'service-unavailable');
         await unknown;
-        expect(invites(transport).map(([m]) => m)).toEqual(['direct_invite', 'invite']);
+        expect(invites(transport).map(([m]) => m)).toEqual(['invite']);
     });
 
-    it('makes the unlisted members first in a members-only room we own, sparing admins and the banned; members get a direct invitation only', async () => {
+    it('makes the unlisted members first in a members-only room we own, sparing admins and the banned; each gets one invitation, direct for members', async () => {
         const { transport, room } = await owned();
         const done = room.inviteAll(['carol@x', 'boss@x', 'troll@x', 'Old@x']);
         await flush();
@@ -636,12 +633,12 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         transport.answer('muc', 'affiliation', '');
         const out = await done;
         expect(out).toEqual({ sent: ['carol@x', 'boss@x', 'troll@x', 'Old@x'], granted: ['carol@x'], failed: [] });
-        expect(transport.calls('muc', 'direct_invite').map(([a]) => a.to)).toEqual(['carol@x', 'boss@x', 'troll@x', 'Old@x']);
-        // The banned one is no member: only the room can say no to them.
+        expect(transport.calls('muc', 'direct_invite').map(([a]) => a.to)).toEqual(['carol@x', 'boss@x', 'Old@x']);
+        // The banned one is no member: only the room can say no to them, through it alone.
         expect(transport.calls('muc', 'invite').map(([a]) => a.to)).toEqual(['troll@x']);
     });
 
-    it('still invites when the grant is refused, through the room too, and says so; leaves the grant to the room when the lists cannot be read', async () => {
+    it('still invites when the grant is refused, through the room instead, and says so; leaves the grant to the room when the lists cannot be read', async () => {
         const { transport, room } = await owned();
         const done = room.inviteAll(['carol@x']);
         await flush();
@@ -651,7 +648,7 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         await flush();
         transport.fail('muc', 'affiliation', 'You do not have permission to do that');
         expect(await done).toEqual({ sent: ['carol@x'], granted: [], failed: [{ jid: 'carol@x', message: 'You do not have permission to do that' }] });
-        expect(invites(transport).map(([m]) => m)).toEqual(['direct_invite', 'invite']);
+        expect(invites(transport).map(([m]) => m)).toEqual(['invite']);
 
         transport.sent = [];
         const again = room.inviteAll(['dave@x']);
@@ -662,7 +659,7 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         for (const w of ['owners', 'admins', 'members']) answerList(transport, w, []);
         expect(await again).toEqual({ sent: ['dave@x'], granted: [], failed: [] });
         expect(transport.calls('muc', 'affiliation')).toHaveLength(0);
-        expect(invites(transport).map(([m]) => m)).toEqual(['direct_invite', 'invite']);
+        expect(invites(transport).map(([m]) => m)).toEqual(['invite']);
 
         // An open room is no one's to be made a member of, and needs no word from the room.
         transport.sent = [];

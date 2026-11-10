@@ -1,6 +1,6 @@
 import type { JsonValue } from '../frames.js';
-import type { ChatEntry, Occupant } from '../model.js';
-import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import type { ChatEntry, Message, Occupant } from '../model.js';
+import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { AVATARS, nowUs } from './fixtures.js';
 
 /*
@@ -415,6 +415,36 @@ mockHandler('muc.subject', (args, ctx) => {
 mockHandler('muc.invite', () => undefined);
 mockHandler('muc.direct_invite', () => undefined);
 mockHandler('muc.decline', () => undefined);
+
+/*
+ * A stored invite row answered (rows/room-invite-row.ts): accepting
+ * bookmarks the room to join, as libtacky's `accept_invite` does, and the
+ * row reads joined; declining reads declined. Each comes again as `message
+ * <Edited>`.
+ */
+function inviteRow(ctx: MockContext, args: Record<string, unknown>): { chat: string; row: Message } {
+    const chat = String(args.chat ?? '');
+    const row = (ctx.history[chat] ?? []).find((m) => m.timestamp === Number(args.timestamp) && m.content?.type === 'invite');
+    if (!row) throw new Error('item-not-found: no invite there');
+    return { chat, row };
+}
+
+function inviteState(ctx: MockContext, chat: string, row: Message, state: string): void {
+    row.content = { ...row.content, state } as Message['content'];
+    ctx.emit('message', 'Edited', { acc: ctx.acc, jid: chat, timestamp: row.timestamp, message: row as unknown as JsonValue });
+}
+
+mockHandler('muc.accept_invite', (args, ctx) => {
+    const { chat, row } = inviteRow(ctx, args);
+    const room = String(row.content?.room ?? '');
+    findMockHandler('bookmarks.item')?.({ acc: ctx.acc, jid: room, autojoin: 1 }, { ...ctx, jid: room });
+    inviteState(ctx, chat, row, 'joined');
+});
+
+mockHandler('muc.decline_invite', (args, ctx) => {
+    const { chat, row } = inviteRow(ctx, args);
+    inviteState(ctx, chat, row, 'declined');
+});
 
 /*
  * Two invitations a while after connecting, for the room invitations card:

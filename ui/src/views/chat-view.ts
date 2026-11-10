@@ -87,6 +87,7 @@ import './call-log-row.js';
 import './unreadable-row.js';
 import './omemo-session-row.js';
 import './rows/call-invite-row.js';
+import './rows/room-invite-row.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
@@ -2051,7 +2052,7 @@ export class AimChatView extends LitElement {
             if (this.isUpdatePending) await this.updateComplete;
             seen = this.#updates;
             const rows = [
-                ...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row, aim-omemo-session-row, aim-service-row, aim-call-invite-row'),
+                ...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row, aim-omemo-session-row, aim-service-row, aim-call-invite-row, aim-room-invite-row'),
             ];
             await Promise.all(rows.map((r) => r.updateComplete));
         } while (seen !== this.#updates || this.isUpdatePending);
@@ -2871,6 +2872,19 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
+            // An invitation to a room: a card with Join and Decline
+            // (rows/room-invite-row.ts), in the inviter's chat for a direct
+            // one, in room?join for a relayed one.
+            if (m.content?.type === 'invite' && m.content.room && !m.retracted) {
+                const by = (m.content.inviter ?? '').split('/')[0] ?? '';
+                const room = m.content.room.toLowerCase();
+                const named = store?.state.chats.find((c) => c.groupchat && roomOf(c.jid).toLowerCase() === room)?.name ?? '';
+                put(
+                    `m:${keyOf(m)}`,
+                    html`<aim-room-invite-row data-key=${keyOf(m)} data-ts=${m.timestamp} .message=${m} .store=${store ?? null} .acc=${this.acc} .chat=${chat.jid} .roomName=${named} .inviter=${by ? (by === chat.jid && chat.name ? chat.name : this.#memberName(by)) : ''}></aim-room-invite-row>`,
+                );
+                continue;
+            }
             // A group call's invitation: a card with Join (rows/call-invite-row.ts).
             if (m.content?.type === 'call_invite' && !m.retracted) {
                 const by = (m.content.inviter ?? '').split('/')[0] ?? '';
@@ -2944,6 +2958,7 @@ export class AimChatView extends LitElement {
             const runEnd = next
                 ? next.content?.type === 'call' ||
                   next.content?.type === 'call_invite' ||
+                  next.content?.type === 'invite' ||
                   next.content?.type === 'unreadable' ||
                   isNotice(next) ||
                   (next.from_jid ?? '') !== from
