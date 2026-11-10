@@ -5,11 +5,11 @@ import { fromBase64 } from '../protocol/bytes.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
-import { mediaErrorText } from './media-errors.js';
+import { MEDIA_TIMEOUT_MS, bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { browserDisplayMedia, canCaptureScreen, newVideoTransceivers, videoSender } from './call-video.js';
 import { applyPlayback, feedSinks, releaseSinks } from '../views/call-media.js';
 
-export { mediaErrorText };
+export { MEDIA_TIMEOUT_MS, mediaErrorText };
 
 /**
  * Calls, and the peer connection behind each one.
@@ -350,7 +350,7 @@ export class Calls {
      * before the peer is rung for a call that could only fail.
      */
     async place(acc: string, peer: string, video: boolean, checkMic: boolean): Promise<string | null> {
-        if (checkMic && (await this.#deps.micPermission().catch(() => '')) === 'denied') {
+        if (checkMic && (await bounded(this.#deps.micPermission()).catch(() => '')) === 'denied') {
             this.notice(acc, peer, mediaErrorText({ name: 'NotAllowedError' }, false));
             return null;
         }
@@ -531,7 +531,7 @@ export class Calls {
         this.#enqueue(key, async () => {
             let fresh: MediaStream;
             try {
-                fresh = await this.#deps.userMedia(this.#constraints(true, 'camera'));
+                fresh = await bounded(this.#deps.userMedia(this.#constraints(true, 'camera')), stopStream);
             } catch (err) {
                 this.#update(key, (x) => ({ ...x, warning: mediaErrorText(err, true) }));
                 return;
@@ -956,7 +956,7 @@ export class Calls {
                 }
                 let fresh: MediaStream;
                 try {
-                    fresh = await this.#deps.userMedia(this.#constraints(kind === 'camera', kind));
+                    fresh = await bounded(this.#deps.userMedia(this.#constraints(kind === 'camera', kind)), stopStream);
                 } catch (err) {
                     this.#update(key, (c) => ({ ...c, warning: mediaErrorText(err, kind === 'camera') }));
                     return;
@@ -1418,7 +1418,7 @@ export class Calls {
         this.#enqueue(key, async () => {
             let local: MediaStream;
             try {
-                local = await this.#deps.userMedia(this.#constraints(video));
+                local = await bounded(this.#deps.userMedia(this.#constraints(video)), stopStream);
             } catch (err) {
                 // The reason becomes the card's "Call failed" line, so it is
                 // said the way a person reads it rather than as the DOMException.

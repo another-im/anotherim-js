@@ -4,7 +4,7 @@ import { TackyApi } from '../src/protocol/api.js';
 import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { MediaEngine } from '../src/protocol/model.js';
 import { CallDevices, callDevices, type BrowserDevices } from '../src/state/call-devices.js';
-import { Calls, NOTICE_MS, mediaErrorText, noticeFor, type Call } from '../src/state/calls.js';
+import { Calls, MEDIA_TIMEOUT_MS, NOTICE_MS, mediaErrorText, noticeFor, type Call } from '../src/state/calls.js';
 import { Store } from '../src/state/store.js';
 import { FakeTransport, fakeBackend, flush } from './fake-transport.js';
 
@@ -244,6 +244,22 @@ describe('devices where the page owns the media', () => {
         await d.refresh();
         expect(d.state.playback.pickable).toBe(false);
         expect(d.playback().sinkId).toBe('');
+    });
+
+    it('an enumerateDevices that never settles does not hold refresh() for ever', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { d } = await remote({ enumerate: () => new Promise(() => undefined) });
+        vi.useFakeTimers();
+        try {
+            let done = false;
+            void d.refresh().then(() => (done = true));
+            await vi.advanceTimersByTimeAsync(MEDIA_TIMEOUT_MS);
+            expect(done).toBe(true);
+            expect(d.state.capture.devices).toEqual([]);
+        } finally {
+            vi.useRealTimers();
+            warn.mockRestore();
+        }
     });
 
     it('lists again when a device comes or goes', async () => {

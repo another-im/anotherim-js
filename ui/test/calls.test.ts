@@ -3,7 +3,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { TackyApi } from '../src/protocol/api.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
-import { Calls, type Call } from '../src/state/calls.js';
+import { Calls, MEDIA_TIMEOUT_MS, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
 
 /*
@@ -371,6 +371,84 @@ describe('an incoming call', () => {
 });
 
 describe('when the page cannot do its half', () => {
+    // B2 17a: a web caller with no device got the peer's proceed and never
+    // sent session-initiate -- the browser's getUserMedia never settled, so
+    // nothing reached the backend and the call hung at "connecting".
+    it('a getUserMedia that never settles is reported as mediaFailed after MEDIA_TIMEOUT_MS', async () => {
+        let late: FakeMediaStream | null = null;
+        let resolveLate: (m: MediaStream) => void = () => undefined;
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        await backend.start();
+        const api = new TackyApi(backend);
+        const eng = new Calls(api, () => undefined, {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia: () => new Promise<MediaStream>((r) => (resolveLate = r)),
+        });
+        backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        vi.useFakeTimers();
+        try {
+            transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+            await vi.advanceTimersByTimeAsync(MEDIA_TIMEOUT_MS - 1);
+            expect(transport.notifies('calls', 'media_failed')).toEqual([]);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(transport.notifies('calls', 'media_failed')).toEqual([
+                { acc: ACC, sid, reason: 'The microphone did not open in time.' },
+            ]);
+            expect(transport.notifies('calls', 'local_description')).toEqual([]);
+            // A device that turns up after all is let go, not left recording.
+            late = new FakeMediaStream();
+            late.addTrack(new FakeTrack('audio'));
+            resolveLate(late as unknown as MediaStream);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(late.tracks[0]!.stopped).toBe(true);
+            expect(FakePeerConnection.made[0]!.log.filter(([m]) => m === 'addTrack')).toEqual([]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('no device (NotFoundError) and an impossible device (OverconstrainedError) are mediaFailed with the plain reason', async () => {
+        for (const [name, reason] of [
+            ['NotFoundError', 'No microphone was found.'],
+            ['OverconstrainedError', 'The chosen microphone is not available.'],
+        ] as const) {
+            const transport = new StubTransport();
+            const backend = new Backend(transport, { timeoutMs: 1000 });
+            await backend.start();
+            const eng = new Calls(new TackyApi(backend), () => undefined, {
+                peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+                userMedia: () => Promise.reject(Object.assign(new Error('x'), { name })),
+            });
+            backend.on('calls', null, (args, _m, n) => eng.handle(n, args));
+            const sid = await eng.start(ACC, 'pavel@example.test');
+            transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+            await settle();
+            expect(transport.notifies('calls', 'media_failed')).toEqual([{ acc: ACC, sid, reason }]);
+        }
+    });
+
+    it('a microphone permission query that never answers does not stop the call being placed', async () => {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 60_000 });
+        await backend.start();
+        const eng = new Calls(new TackyApi(backend), () => undefined, {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia,
+            micPermission: () => new Promise(() => undefined),
+        });
+        vi.useFakeTimers();
+        try {
+            let placed: string | null | undefined;
+            void eng.place(ACC, 'pavel@example.test', false, true).then((s) => (placed = s));
+            await vi.advanceTimersByTimeAsync(MEDIA_TIMEOUT_MS);
+            expect(placed).toBeTruthy();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('a refused microphone is reported as mediaFailed, and no offer goes out', async () => {
         const { transport, eng } = await engine();
         denyMedia = 'Permission denied';
