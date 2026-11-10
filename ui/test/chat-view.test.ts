@@ -1808,14 +1808,26 @@ describe('<aim-chat-view> opening a chat', () => {
         expect(d.shown && d.panel).toBe('people');
         expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
         await settle();
-        // No count beside the icon (the user, 2026-10-25: "please remove
-        // count of members in header"), even once the room has said.
+        // With the members up, no count beside the icon (the user, 2026-10-25):
+        // the Members heading has it.
         await vi.waitFor(() => expect(roomHeadcount(store).count(ACC, ROOM)).toBe(6), WAIT);
         await view.updateComplete;
         const button = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
         expect(button.querySelector('.people-count')).toBeNull();
         expect(button.textContent!.trim()).toBe('People');
         expect(button.title).toBe('People');
+        // Put away, the button says how many beside the icon, in its colour
+        // (the user, 2026-11-10), and loses it again when they come back.
+        button.click();
+        await view.updateComplete;
+        const away = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
+        expect(away.getAttribute('aria-pressed')).toBe('false');
+        expect(away.querySelector('.people-count')!.textContent).toBe('6');
+        expect(away.title).toBe('6 members');
+        expect(away.querySelector('.sr-only')!.textContent).toBe('6 members');
+        away.click();
+        await view.updateComplete;
+        expect(view.shadowRoot!.querySelector('.tool.people .people-count')).toBeNull();
         await done();
         vi.unstubAllGlobals();
     });

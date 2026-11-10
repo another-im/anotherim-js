@@ -543,6 +543,20 @@ export class AimChatView extends LitElement {
                 color: var(--accent);
             }
 
+            /* The count beside the icon, in its colour, while the pane is away. */
+            .tool.people--count {
+                display: inline-flex;
+                gap: 3px;
+                width: auto;
+                padding: 0 6px;
+            }
+
+            .people-count {
+                font-size: 13px;
+                font-variant-numeric: tabular-nums;
+                line-height: 1;
+            }
+
             /* The shield's marks are cut out of it in the bar's colour. */
             header {
                 --shield-cut: var(--surface);
@@ -4659,15 +4673,22 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const up = d.visible && d.panel === 'people';
-        // No count beside the icon (the user, 2026-10-25: "please remove
-        // count of members in header"): the members pane's heading has it.
+        // How many are in, beside the icon in its colour, while the members
+        // pane is away (the user, 2026-11-10); with the pane up the button is
+        // the accent and the count is the Members heading's alone (2026-10-25).
+        // The header's own watcher (state/room-headcount.ts), ignored not counted.
+        const n = up ? null : roomHeadcount(store).count(this.acc, chat.jid);
+        const label = n ? tn('{n} member', '{n} members', n, { n }) : t('People');
         return html`<button
-            class="tool people"
-            title=${t('People')}
+            class="tool people ${n ? 'people--count' : ''}"
+            title=${label}
             aria-pressed=${up ? 'true' : 'false'}
             @click=${() => d.togglePeople(this.acc, chat.jid)}
         >
-            ${icon('group', 18)}<span class="sr-only">${t('People')}</span>
+            ${icon('group', 18)}${n ? html`<span class="people-count" aria-hidden="true">${n}</span>` : nothing}<span
+                class="sr-only"
+                >${label}</span
+            >
         </button>`;
     }
 
