@@ -42,8 +42,13 @@ object PushNotices {
     return if (slash < 0) jid.lowercase() else jid.substring(0, slash).lowercase() + jid.substring(slash)
   }
 
-  /** A chat's notice key, `acc\u001fjid`, both sides as [noticeJid] writes them. */
-  fun keyOf(acc: String, jid: String): String = noticeJid(acc) + "\u001f" + noticeJid(jid)
+  /**
+   * A chat's notice key, `acc\u001fjid`, both sides as [noticeJid] writes
+   * them and a room's `?join` left out, as the page's keyFor leaves it out:
+   * the call tier's `<Sealed>` for a room's invite names `room?join`, the
+   * page reading the room the bare address, and the two are one notice.
+   */
+  fun keyOf(acc: String, jid: String): String = noticeJid(acc) + "\u001f" + noticeJid(jid.removeSuffix("?join"))
 
   /** A key as the page or an older shell spelled it, in [keyOf]'s form. */
   fun normKey(key: String): String {

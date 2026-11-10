@@ -172,7 +172,7 @@ class PushConnectTest {
     // the shell draws a room's message under its sender: the nick and the words apart
     assertEquals("mira", room.sender)
     assertEquals("lunch?", room.text)
-    assertEquals("a\u001fteam@rooms.example.org?join", room.key)
+    assertEquals("a\u001fteam@rooms.example.org", room.key)
     // a room not in the list: no nick for a title, the JID instead
     assertEquals("x@rooms.example.org?join", PushConnect.notice(notify("""{"acc":"a","jid":"x@rooms.example.org?join","nick":"mira","body":"b"}"""), emptyMap(), emptyMap(), t0)!!.title)
     // nothing without an account or a chat

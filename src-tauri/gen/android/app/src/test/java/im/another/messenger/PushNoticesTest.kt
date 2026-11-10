@@ -74,6 +74,9 @@ class PushNoticesTest {
     // a room PM's nick keeps its case
     assertEquals("ann@another.im\u001flobby@rooms.example.org/Mira K", PushNotices.keyOf("Ann@Another.IM", "Lobby@Rooms.Example.org/Mira K"))
     assertEquals("ann@another.im\u001f", PushNotices.normKey("Ann@Another.IM\u001f"))
+    // a room's ?join (the call tier's <Sealed> invite) is the page's bare room
+    assertEquals("ann@another.im\u001fteam@rooms.example.org", PushNotices.keyOf("ann@another.im", "team@rooms.example.org?join"))
+    assertEquals(SealedNotices.Sealed("ann@another.im", "team@rooms.example.org?join", "", "invite", false).key, PushNotices.keyOf("ann@another.im", "team@rooms.example.org"))
   }
 
   @Test fun neverShowsAMessageText() {
