@@ -7,7 +7,7 @@ import { ChatHistory } from '../src/state/history.js';
 import { selectable } from '../src/state/selection.js';
 import type { Store } from '../src/state/store.js';
 import { CHATS, HISTORY } from '../src/protocol/mock/fixtures.js';
-import { unreadableFailedText, unreadableText, unreadableUnknownText } from '../src/views/unreadable-row.js';
+import { unreadableText } from '../src/views/unreadable-row.js';
 import { typing } from '../src/state/typing.js';
 import { Store as RealStore } from '../src/state/store.js';
 import { sheetRenderer } from '../src/views/sheets/registry.js';
@@ -147,10 +147,14 @@ describe('the pill', () => {
         expect(unreadableText({ count: 358, notForUs: 346, crypto: 12, unknownSender: 0 })).toBe(
             "358 encrypted messages can't be read on this device",
         );
-        expect(unreadableFailedText({ count: 358, notForUs: 346, crypto: 12, unknownSender: 0 })).toBe('(12 could not be decrypted)');
+        // Some keyed for this device and failing changes nothing on the pill: one line, the sheet splits it.
+        expect(unreadableText({ count: 2, notForUs: 1, crypto: 1, unknownSender: 0 })).toBe("2 encrypted messages can't be read on this device");
+        // All of them keyed for this device and failing: that, compactly.
+        expect(unreadableText({ count: 2, notForUs: 0, crypto: 2, unknownSender: 0 })).toBe('2 messages could not be decrypted');
+        expect(unreadableText({ count: 1, notForUs: 0, crypto: 1, unknownSender: 0 })).toBe('1 message could not be decrypted');
     });
 
-    it('is drawn by the chat view in place of a bubble, with the crypto suffix only when some failed', async () => {
+    it('is drawn by the chat view in place of a bubble, as one line with no suffix', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.chat = CHATS[0]!;
         el.messages = [row(Date.UTC(2026, 9, 9, 9) * 1000), run(Date.UTC(2026, 9, 9, 10) * 1000, 358, 12), run(Date.UTC(2026, 9, 10, 10) * 1000, 1)];
@@ -159,7 +163,8 @@ describe('the pill', () => {
         expect(pills).toHaveLength(2);
         expect(el.shadowRoot!.querySelectorAll('aim-message-row')).toHaveLength(1);
         await Promise.all(pills.map((p) => p.updateComplete));
-        expect(text(pills[0]!)).toBe("358 encrypted messages can't be read on this device (12 could not be decrypted)");
+        expect(text(pills[0]!)).toBe("358 encrypted messages can't be read on this device");
+        expect(pills[0]!.shadowRoot!.querySelectorAll('.pill span')).toHaveLength(1);
         expect(text(pills[1]!)).toBe("1 encrypted message can't be read on this device");
         expect(pills[0]!.shadowRoot!.querySelector('svg')?.getAttribute('data-icon')).toBe('lock');
     });
@@ -258,16 +263,16 @@ describe('messages from members the room does not name', () => {
         expect(unreadableRun(anonymous(10))).toBeNull();
     });
 
-    it('the pill says how many came from members the room does not name', async () => {
-        expect(unreadableUnknownText({ count: 9, notForUs: 3, crypto: 1, unknownSender: 5 })).toBe("(5 from members the room doesn't name)");
-        expect(unreadableUnknownText({ count: 1, notForUs: 0, crypto: 0, unknownSender: 1 })).toBe("(1 from a member the room doesn't name)");
+    it('the pill stays one line whatever the run holds; the reasons are the sheet\'s', async () => {
         const el = await mount(document.createElement('aim-unreadable-row'));
         el.message = run(500, 9, 1, 5);
         await el.updateComplete;
-        expect(text(el)).toBe("9 encrypted messages can't be read on this device (1 could not be decrypted) (5 from members the room doesn't name)");
-        el.message = run(600, 3);
+        expect(text(el)).toBe("9 encrypted messages can't be read on this device");
+        expect(el.shadowRoot!.querySelector('.failed, .unknown')).toBeNull();
+        el.message = run(600, 2, 2);
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.unknown')).toBeNull();
+        expect(text(el)).toBe('2 messages could not be decrypted');
+        expect(el.shadowRoot!.querySelectorAll('.pill span')).toHaveLength(1);
     });
 
     it('a tap hands the count to the explanation', async () => {
