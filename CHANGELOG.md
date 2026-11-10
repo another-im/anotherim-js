@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: the line for encrypted messages this device cannot read is one
+  short line again. "2 encrypted messages can't be read on this device
+  (2 could not be decrypted)" is now "2 messages could not be decrypted"
+  when all of them failed to decrypt, and "N encrypted messages can't be
+  read on this device" otherwise; the split by reason is in the sheet a
+  tap opens.
+
 ## 0.8.0 — 2026-11-10
 
 Built on libtacky 1.2.7. It sums up 0.8.0-beta1 to rc10; the entries

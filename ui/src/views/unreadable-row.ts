@@ -21,10 +21,11 @@ import './sheet.js';
  * hundreds of them; libtacky now counts them into one row per chat and day,
  * and this draws it as a pill like the day heading's, muted and with a lock,
  * so it reads as a fact about the chat rather than something said. A tap
- * opens `unreadable-info`, which says why and what helps. Its suffixes say
- * how many would not decrypt and how many came from members a room that
- * hides their real JIDs did not name (`unknown_sender`), where OMEMO cannot
- * work at all.
+ * opens `unreadable-info`, which says why and what helps. The pill is one
+ * short line: how many could not be read, or, when every one of them was
+ * keyed for this device and would not open, how many could not be
+ * decrypted. The split by reason (would not decrypt, from members a room
+ * that hides their real JIDs did not name) is the sheet's to tell.
  */
 @customElement('aim-unreadable-row')
 export class AimUnreadableRow extends LitElement {
@@ -65,8 +66,7 @@ export class AimUnreadableRow extends LitElement {
                 opacity: 0.8;
             }
 
-            .failed,
-            .unknown {
+            .failed {
                 opacity: 0.85;
             }
         `,
@@ -85,8 +85,6 @@ export class AimUnreadableRow extends LitElement {
         return html`<button class="pill" type="button" @click=${() => this.#explain(run)}>
             ${icon('lock', 14)}
             <span class="what">${unreadableText(run)}</span>
-            ${run.crypto > 0 ? html`<span class="failed">${unreadableFailedText(run)}</span>` : nothing}
-            ${run.unknownSender > 0 ? html`<span class="unknown">${unreadableUnknownText(run)}</span>` : nothing}
         </button>`;
     }
 
@@ -102,19 +100,16 @@ export class AimUnreadableRow extends LitElement {
     }
 }
 
-/** The pill's line: how many messages this device cannot read. */
+/**
+ * The pill's line: how many messages could not be decrypted when every one
+ * of them was keyed for this device and would not open, else how many this
+ * device cannot read.
+ */
 export function unreadableText(run: UnreadableRun): string {
+    if (run.count > 0 && run.crypto >= run.count) {
+        return tn('{n} message could not be decrypted', '{n} messages could not be decrypted', run.count);
+    }
     return tn("{n} encrypted message can't be read on this device", "{n} encrypted messages can't be read on this device", run.count);
-}
-
-/** The pill's suffix when some of them were for this device but would not open. */
-export function unreadableFailedText(run: UnreadableRun): string {
-    return tn('({n} could not be decrypted)', '({n} could not be decrypted)', run.crypto);
-}
-
-/** The pill's suffix when some came from members a room that hides their real JIDs did not name. */
-export function unreadableUnknownText(run: UnreadableRun): string {
-    return tn("({n} from a member the room doesn't name)", "({n} from members the room doesn't name)", run.unknownSender);
 }
 
 /**

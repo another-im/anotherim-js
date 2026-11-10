@@ -1,16 +1,6 @@
 {
     "(name unconfirmed)": "(nombre sin confirmar)",
     "(you)": "(tú)",
-    "({n} could not be decrypted)": {
-        "one": "({n} no se pudo descifrar)",
-        "many": "({n} no se pudieron descifrar)",
-        "other": "({n} no se pudieron descifrar)"
-    },
-    "({n} from a member the room doesn't name)": {
-        "one": "({n} de un miembro que la sala no nombra)",
-        "many": "({n} de miembros que la sala no nombra)",
-        "other": "({n} de miembros que la sala no nombra)"
-    },
     "1 MB": "1 MB",
     "128 MB": "128 MB",
     "2 GB": "2 GB",
@@ -2269,6 +2259,11 @@
         "one": "{n} mensaje cifrado no se puede leer en este dispositivo",
         "many": "{n} mensajes cifrados no se pueden leer en este dispositivo",
         "other": "{n} mensajes cifrados no se pueden leer en este dispositivo"
+    },
+    "{n} message could not be decrypted": {
+        "one": "{n} mensaje no se pudo descifrar",
+        "many": "{n} mensajes no se pudieron descifrar",
+        "other": "{n} mensajes no se pudieron descifrar"
     },
     "{n} file": {
         "one": "{n} archivo",

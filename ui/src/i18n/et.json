@@ -1,14 +1,6 @@
 {
     "(name unconfirmed)": "(nimi kinnitamata)",
     "(you)": "(sina)",
-    "({n} could not be decrypted)": {
-        "one": "({n} jäi dekrüptimata)",
-        "other": "({n} jäi dekrüptimata)"
-    },
-    "({n} from a member the room doesn't name)": {
-        "one": "({n} liikmelt, keda ruum ei nimeta)",
-        "other": "({n} liikmetelt, keda ruum ei nimeta)"
-    },
     "1 MB": "1 MB",
     "128 MB": "128 MB",
     "2 GB": "2 GB",
@@ -2229,6 +2221,10 @@
     "{n} encrypted message can't be read on this device": {
         "one": "{n} krüpteeritud sõnum pole selles seadmes loetav",
         "other": "{n} krüpteeritud sõnumit pole selles seadmes loetavad"
+    },
+    "{n} message could not be decrypted": {
+        "one": "{n} sõnum jäi dekrüptimata",
+        "other": "{n} sõnumit jäi dekrüptimata"
     },
     "{n} file": {
         "one": "{n} fail",
