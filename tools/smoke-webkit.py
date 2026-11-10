@@ -1504,6 +1504,7 @@ SCREENS = [
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
         ('a second tap puts them away', f"!{SHELL}.querySelector('aside.details') && {CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'false'"),
+        ('put away, the button says how many beside the icon, in its colour (the user, 2026-11-10)', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return !!c && c.textContent === '6' && getComputedStyle(c).color === getComputedStyle(b.querySelector('svg')).color && b.getAttribute('aria-pressed') === 'false' && c.getBoundingClientRect().left >= b.querySelector('svg').getBoundingClientRect().right; }})()"),
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
     ]),
@@ -2305,13 +2306,13 @@ SCREENS = [
         ('the sheet\'s body does not scroll sideways', SIDEWAYS_NOT),
     ]),
     # A phone's room header: the subject under the name, cut to one line,
-    # the People button bare; its sheet's heading says how many are in (the
-    # user, 2026-10-25).
+    # the People button with the count beside its icon while its sheet is
+    # away (the user, 2026-11-10); the sheet's heading says it too.
     ('phone room header', 380, 720, [
         OPEN_ROOM,
         "",
         ('the subject under the name, cut to one line inside the header', f"(() => {{ const l = {CHAT}.querySelector('header .subject.room-line'); const r = l.getBoundingClientRect(); return l.textContent.trim().startsWith('Tacky in the browser') && r.height <= 20 && r.right <= innerWidth && l.scrollWidth > l.clientWidth; }})()"),
-        ('the People button has no count', f"!{CHAT}.querySelector('header .tool.people .people-count')"),
+        ('the People button says how many, inside the header', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return !!c && c.textContent === '6' && b.getBoundingClientRect().right <= innerWidth; }})()"),
     ]),
     ('phone room members', 380, 720, [
         OPEN_ROOM,
