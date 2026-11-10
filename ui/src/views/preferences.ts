@@ -1708,7 +1708,7 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * libtacky's legacy_file_metadata (unset is on): a file's name and type
+     * libtacky's legacy_file_metadata (unset is off since 1.2.8): a file's name and type
      * for devices with only the old OMEMO, sent unencrypted, which servers may read.
      */
     #legacyFileMetadataRow() {

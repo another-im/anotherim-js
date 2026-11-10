@@ -456,9 +456,9 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers "Keep metadata for legacy clients" on the Privacy page: unset reads as on, and the switch writes 0 and 1', async () => {
+    it('offers "Keep metadata for legacy clients" on the Privacy page: unset reads as off (libtacky 1.2.8), and the switch writes 1 and 0', async () => {
         const { store, overlays } = await opened();
-        expect(legacyFileMetadata({ get: (_k, d) => d ?? '' })).toBe(true);
+        expect(legacyFileMetadata({ get: (_k, d) => d ?? '' })).toBe(false);
         expect(legacyFileMetadata({ get: () => '0' })).toBe(false);
         expect(legacyFileMetadata({ get: () => '1' })).toBe(true);
         store.ui.open('preferences', { section: 'privacy' });
@@ -466,16 +466,16 @@ describe('the preferences sheet', () => {
         await quiet(store);
         await el.updateComplete;
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy button.switch.legacy-file-metadata')!;
-        expect(sw().getAttribute('aria-checked')).toBe('true');
-        expect(sw().closest('.row')!.textContent).toContain('Keep metadata for legacy clients');
-        sw().click();
-        await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        await vi.waitFor(async () => expect(await store.api.settingGet(LEGACY_FILE_METADATA)).toBe('0'), WAIT);
+        expect(sw().closest('.row')!.textContent).toContain('Keep metadata for legacy clients');
         sw().click();
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         await vi.waitFor(async () => expect(await store.api.settingGet(LEGACY_FILE_METADATA)).toBe('1'), WAIT);
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => expect(await store.api.settingGet(LEGACY_FILE_METADATA)).toBe('0'), WAIT);
     });
 
     it('offers "Let the server delete retracted messages" on the Privacy page: on while unset, written to the account, not the installation', async () => {
