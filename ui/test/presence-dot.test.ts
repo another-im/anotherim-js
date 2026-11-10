@@ -103,8 +103,9 @@ describe('presenceDot', () => {
         expect(dot(TG_AWAY, { presence: 'away', idle_since: ago(4 * 3600_000) })).toEqual({ show: 'away', tone: 'busy', presence: 'away', stale: false });
         expect(dot(TG_XA, { presence: 'xa' })?.tone).toBe('xa');
         expect(dot(TG_ON, { presence: 'available' })?.tone).toBe('good');
-        // An XMPP contact: no idle time is "recent", idle for hours away, typing online.
-        expect(dot(FRESH, { presence: 'available' })?.tone).toBe('recent');
+        // An XMPP contact: no idle time is online's green as a gateway's is
+        // (the "recent" tone is the status line's), idle for hours away, typing online.
+        expect(dot(FRESH, { presence: 'available' })?.tone).toBe('good');
         expect(dot(IDLE, { presence: 'available', idle_since: ago(3 * 3600_000) })?.tone).toBe('busy');
         expect(dot(FRESH, { presence: 'available' }, true)?.tone).toBe('good');
         // Stale is told; offline is no dot.
@@ -127,7 +128,7 @@ describe('the same dot in the chat list, the forward picker and the Contacts win
         expect(list.out[TG_XA]!.cls).toBe('dot dot--xa');
         expect(list.out[TG_ON]!.cls).toBe('dot dot--good');
         expect(list.out[IDLE]!.cls).toBe('dot dot--busy');
-        expect(list.out[FRESH]!.cls).toBe('dot dot--recent');
+        expect(list.out[FRESH]!.cls).toBe('dot dot--good');
         expect(list.out[DND]!.cls).toBe('dot dot--bad');
         expect(list.out[STALE]!.cls).toBe('dot dot--busy dot--stale');
         expect(list.out[OFF]).toBeNull();

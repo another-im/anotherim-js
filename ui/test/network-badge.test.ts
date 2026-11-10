@@ -412,9 +412,9 @@ describe('the badge beside the dot beyond the chat list', () => {
         expect(plain.occupant('Tom').querySelector('.dot')).not.toBeNull();
         expect(plain.occupant('Bob').querySelector('.dot')).not.toBeNull();
         // The chat list's dot (state/presence-dot.ts): the gateway's online is
-        // online; an XMPP occupant with no idle time reads as the list's "recent".
+        // online, and so is an XMPP occupant with no idle time: one green.
         expect(plain.occupant('Tom').querySelector('.face .dot')!.className).toContain('dot--good');
-        expect(plain.occupant('Bob').querySelector('.face .dot')!.className).toContain('dot--recent');
+        expect(plain.occupant('Bob').querySelector('.face .dot')!.className).toContain('dot--good');
         plain.el.remove();
     });
 });

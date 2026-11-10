@@ -50,6 +50,9 @@ export function presenceDot(
     if (!showStatusDots(store)) return null;
     const presence = src.presence ?? '';
     const show = (store && !engaged ? gatewayShow(store, acc, jid, presence, src.idle_since ?? 0) : undefined) ?? seenShow(presence, src.idle_since, now, engaged);
-    const tone = presenceTone(show);
+    // Online is one green wherever it comes from (the user, 2026-11-10: a
+    // Telegram contact's green and an XMPP contact's with no idle time
+    // differed): the "recent" tone stays the status line's, not the dot's.
+    const tone = show === 'recent' ? 'good' : presenceTone(show);
     return tone ? { show, tone, presence, stale: !!src.presence_stale } : null;
 }

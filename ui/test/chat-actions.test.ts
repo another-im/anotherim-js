@@ -757,13 +757,13 @@ describe('the row indicators', () => {
         expect(q(1, '.preview')!.textContent!.trim()).toBe('bo: hey');
         expect(q(1, '.face .dot')).toBeNull();
         // Bob: delivered is the dim pair (the user, 2026-10-25); a 1:1
-        // chat wears no bell; available with no idle time to confirm it is the
-        // "recent" dot (state/idle.ts).
+        // chat wears no bell; available with no idle time to confirm it is
+        // online's one green dot all the same (the user, 2026-11-10).
         expect(q(2, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
         expect(q(2, '.tick')!.classList.contains('tick--delivered')).toBe(true);
         expect(q(2, '.tick')!.classList.contains('tick--read')).toBe(false);
         expect(q(2, '.bell')).toBeNull();
-        expect(q(2, '.face .dot')!.classList.contains('dot--recent')).toBe(true);
+        expect(q(2, '.face .dot')!.classList.contains('dot--good')).toBe(true);
         // The dot's tooltip is the show in words, not the raw XMPP word (0.7.9 T5).
         expect(q(2, '.face .dot')!.getAttribute('title')).toBe('Online');
         // Cy: no ticks on her words, the crossed bell, the dimmed badge, busy.
