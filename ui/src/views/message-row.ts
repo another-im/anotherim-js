@@ -4,7 +4,7 @@ import { closeEdgeTakes } from './swipe-close.js';
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAnimation, isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAnimation, isAudio, isCard, isNotice, isReply, isVideo, meRest, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -186,6 +186,12 @@ export function ttlPie(fraction: number) {
     </svg>`;
 }
 
+/** Ranges over a body moved `cut` code points back, those before it gone: an action's past its `/me `. */
+function past<T extends { begin: number; end: number }>(list: T[], cut: number): T[] {
+    if (!cut) return list;
+    return list.filter((x) => x.begin >= cut).map((x) => ({ ...x, begin: x.begin - cut, end: x.end - cut }));
+}
+
 @customElement('aim-message-row')
 export class AimMessageRow extends LitElement {
     static override styles = [
@@ -285,6 +291,19 @@ export class AimMessageRow extends LitElement {
 
             .body {
                 white-space: pre-wrap;
+            }
+
+            /* An action (XEP-0245), "* Ann waves", in italics as Gajim and
+               Dino draw it; the name in the sender's weight, and a styled
+               body's first line on the name's. */
+            .body--me {
+                font-style: italic;
+            }
+            .me-lead {
+                font-weight: 600;
+            }
+            .me-lead + .line {
+                display: inline;
             }
 
             .show-history {
@@ -1876,21 +1895,35 @@ export class AimMessageRow extends LitElement {
      * the reader jumped for.
      */
     #body(m: Message, caption = false) {
-        const text = messageBody(m);
-        if (!text) return nothing;
-        const mentions = this.#mentionSpans(m, text);
-        const spans = this.#spans(m, text);
-        const cls = caption ? 'body body--caption' : 'body';
+        const whole = messageBody(m);
+        if (!whole) return nothing;
+        // XEP-0245: an action draws the sender's name where `/me` stood (the
+        // nick in a room), then its words, as Gajim and Dino draw it; tacky
+        // parsed `styled` from those words, and every range moves past `/me `.
+        const rest = meRest(m, whole);
+        const text = rest ?? whole;
+        const cut = rest === null ? 0 : 4;
+        const mentions = past(this.#mentionSpans(m, whole), cut);
+        const spans = past(this.#spans(m, whole), cut);
+        const lead = rest === null ? nothing : html`<span class="me-lead">* ${this.#meName(m)}</span> `;
+        const cls = `${caption ? 'body body--caption' : 'body'}${rest === null ? '' : ' body--me'}`;
         if (!this.plain && !this.marks.length && m.styled?.length) {
             // A reply's quote is its banner's, not its body's (messageBody).
             const blocks = isReply(m) ? withoutQuoteBlocks(m.styled) : m.styled;
             // On one line: the body keeps its white space, so none may lie
             // around what is drawn in it.
             const drawn = styled(blocks, [...this.#styledMentions(text, mentions), ...styledSpans(text, spans)]);
-            return html`<div class="${cls} body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
+            return html`<div class="${cls} body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${lead}${drawn}</div>`;
         }
-        const drawn = markup(text, this.#shifted(m, text), mentions, spans);
-        return html`<div class=${cls} @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
+        const marks = this.#shifted(m, whole);
+        const drawn = markup(text, cut ? marks.filter((r) => r.offset >= cut).map((r) => ({ ...r, offset: r.offset - cut })) : marks, mentions, spans);
+        return html`<div class=${cls} @click=${this.#onMention} @keydown=${this.#onMentionKey}>${lead}${drawn}</div>`;
+    }
+
+    /** Who an action names: the nick in a room, else the sender's name. */
+    #meName(m: Message): string {
+        if (this.showNick) return nickOf(m.from_jid ?? '') || m.nick || this.author;
+        return this.author || m.nick || '';
     }
 
     /**
@@ -1991,7 +2024,7 @@ export class AimMessageRow extends LitElement {
      * the target was sent as (`quoteParts`).
      */
     #quote(m: Message) {
-        const q = this.replySticker ? { kind: '' as const, words: t('Sticker') } : quoteParts(m.reply_body ?? '', this.replyTarget, m.reply_kind);
+        const q = this.replySticker ? { kind: '' as const, words: t('Sticker') } : quoteParts(m.reply_body ?? '', this.replyTarget, m.reply_kind, this.replyAuthor || m.reply_author_jid || '');
         return html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
             <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
             <span class="what">${q.kind ? html`<span class="glyph">${icon(KIND_ICON[q.kind], 14)}</span>` : nothing}${q.words}</span>

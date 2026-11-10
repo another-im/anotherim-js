@@ -214,6 +214,14 @@ export interface Message {
      */
     mentions_me?: boolean;
     /**
+     * XEP-0245: the shown text begins with `/me ` (its space included), a
+     * third-person action; `styled` is parsed from the words after it, the
+     * body keeps the command as sent (`meRest`, `meLine`).
+     */
+    me?: boolean;
+    /** On a chat entry's `last_message` that is an action: its line, "* <name> <rest>". */
+    me_text?: string;
+    /**
      * XEP-0449: the row is a sticker, its one attachment the picture and its
      * caption the sticker's name; drawn without a bubble unless the reader
      * turned stickers off (`SHOW_STICKERS`). Absent from a backend from
@@ -640,6 +648,28 @@ export function messageBody(m: Message): string {
     return isReply(m) ? withoutQuote(text) : text;
 }
 
+/**
+ * XEP-0245: the words after `/me ` when the row is an action (libtacky's
+ * `me`, set when the shown text begins with `/me ` and its space), else
+ * null. `shown` is the text drawn, `messageBody`'s.
+ */
+export function meRest(m: Pick<Message, 'me'>, shown: string): string | null {
+    return m.me && shown.startsWith('/me ') ? shown.slice(4) : null;
+}
+
+/**
+ * An action as one line, as libtacky's `me_text` and notify body read it:
+ * "* <name> <rest>", the name standing where `/me` was. A chat entry's
+ * `last_message` brings its own `me_text`, named by the author module; any
+ * other row is named here, or "* <rest>" with no name to give.
+ */
+export function meLine(m: Message, name = ''): string | null {
+    const rest = meRest(m, messageBody(m));
+    if (rest === null) return null;
+    if (m.me_text) return m.me_text;
+    return name ? `* ${name} ${rest}` : `* ${rest}`;
+}
+
 /** Whether a row answers another (XEP-0461): its banner shows what it quotes. */
 export function isReply(m: Message): boolean {
     return m.reply_to_ts > 0 || !!m.reply_id;
@@ -728,7 +758,11 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
     const call = messageCall(m);
     let text: string;
     const card = m.retracted ? '' : cardPreview(m);
+    // An action names its sender in its own words (XEP-0245), so no one leads it.
+    const room = groupchat ? m.nick || (m.from_jid ?? '').split('/')[1] || '' : '';
+    const action = m.retracted || call || m.sticker || card ? null : meLine(m, room);
     if (m.retracted) text = retractedWords(m);
+    else if (action !== null) text = action;
     else if (call) text = callPreview(call);
     else if (m.sticker) text = stickerWord(m);
     else if (card) text = card;
@@ -749,9 +783,9 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
     if ([...text].length > limit) text = [...text].slice(0, limit - 1).join('') + '\u2026';
     // A call is not said by anyone; the row's name already says who with.
     let who = '';
-    if (!call) {
+    if (!call && action === null) {
         if (m.is_outgoing) who = t('You');
-        else if (groupchat) who = m.nick || (m.from_jid ?? '').split('/')[1] || '';
+        else if (groupchat) who = room;
     }
     return who && text ? t('{who}: {text}', { who, text }) : text;
 }
@@ -834,7 +868,8 @@ export function noticeWords(body: string, m: Message | undefined): string {
     if (m && !m.retracted) {
         if (m.sticker) return stickerWord(m);
         const kind = previewKind(m);
-        if (kind) return (m.content?.caption ?? '').replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
+        // An action's caption is the body tacky worded, "* <nick> <rest>".
+        if (kind) return (m.me && body.startsWith('* ') ? body : (m.content?.caption ?? '')).replace(/\s+/g, ' ').trim() || mediaWord(m, kind);
     }
     const text = body.trim();
     if (/^aes(?:gcm|cbc):\/\/\S+$/i.test(text)) return t('File');
@@ -871,7 +906,12 @@ const VIDEO_EXT = /\.(?:mp4|m4v|mov|webm|mkv|3gp)$/i;
  * by its extension where that is absent. A plain web link stays words:
  * only an `aesgcm://` URL or a picture's or a video's is taken for a file.
  */
-export function quoteParts(body: string, target?: Message | null, replyKind = ''): { kind: PreviewKind; words: string } {
+export function quoteParts(body: string, target?: Message | null, replyKind = '', who = ''): { kind: PreviewKind; words: string } {
+    // An action (XEP-0245) is quoted as it is drawn, "* <who> <rest>".
+    if (body.startsWith('/me ') && (target ? !!target.me && !target.retracted : !replyKind)) {
+        const rest = body.slice(4).split('\n')[0] ?? '';
+        return { kind: '', words: who ? `* ${who} ${rest}` : `* ${rest}` };
+    }
     if (replyKind && !(target && !target.retracted)) {
         const words = body.split('\n')[0] ?? '';
         switch (replyKind) {

@@ -98,6 +98,18 @@ describe('Notifications: as Gajim and Dino show them', () => {
         ]);
     });
 
+    it("leads a room's message with the nick, but not an action, whose body names it (XEP-0245)", async () => {
+        const seeded = await seededStore({ [ANN]: [chatRow({ jid: ROOM, groupchat: true })], [WORK]: [] });
+        const n = new Recorder();
+        new Notifications(seeded.store, n, () => false);
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'Olga', body: 'hello', unread: 1 });
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'Olga', body: '* Olga waves', unread: 2 });
+        expect(n.shown.map(([, a]) => [a.body, a.text])).toEqual([
+            ['Olga: hello', 'hello'],
+            ['* Olga waves', '* Olga waves'],
+        ]);
+    });
+
     it("keeps a room on screen quiet when its notice names it bare and the list's `room?join` is open", async () => {
         const seeded = await seededStore({ [ANN]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })], [WORK]: [] });
         const n = new Recorder();
