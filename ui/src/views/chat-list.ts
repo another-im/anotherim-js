@@ -58,6 +58,7 @@ import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
 import { RowSwipe, type RowTarget } from './row-swipe.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
+import { holdUntilLift } from './hold-until-lift.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -1125,6 +1126,8 @@ export class AimChatList extends LitElement {
             this.#press = undefined;
             this.#swallowClick = true;
             this.#openAux(row);
+            // The engine's own long press of this touch would close it (hold-until-lift.ts).
+            holdUntilLift();
         }, LONG_PRESS_MS);
         this.#press = { timer, x, y };
     };
@@ -1706,6 +1709,7 @@ export class AimChatList extends LitElement {
             this.#press = undefined;
             this.#swallowClick = true;
             this.#menu(c, x, y);
+            holdUntilLift();
         }, LONG_PRESS_MS);
         this.#press = { timer, x, y };
     }
