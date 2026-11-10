@@ -1013,14 +1013,14 @@ SCREENS = [
         ('a click lights the original up', f"{ROWS}.some((r) => r.message?.timestamp === window.__fwdOf && r.hasAttribute('highlighted'))"),
         ('the feed moved, the window did not: the headers on screen, no strip under the composer', f"(() => {{ const shell = document.querySelector('aim-app-shell'); const c = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); return shell.scrollTop === 0 && document.scrollingElement.scrollTop === 0 && document.body.scrollTop === 0 && {CHAT}.querySelector('header').getBoundingClientRect().top >= 0 && Math.abs(c.bottom - innerHeight) < 2; }})()"),
     ]),
-    ('message menu', 1100, 720, [
+    *[(f'message menu{suffix}', w, 720, [
         OPEN_PAVEL,
         MENU_ON_LAST,
         ('the menu opens with Reply and View XML', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('View XML'); }})()"),
         ('and the reaction bar above it: the quick six, then "+" for any other', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.quick button')]; return b.length === 7 && b.at(-1).classList.contains('more') && b.at(-1).getAttribute('aria-label') === 'Add reaction'; }})()"),
         ('the bar inside the menu, nothing cut', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return [...{OVERLAYS}.querySelectorAll('.quick button')].every((b) => {{ const r = b.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right + 0.5; }}); }})()"),
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
-    ]),
+    ]) for w, suffix in ((1100, ''), (360, ' phone'))],
     # Any emoji as a reaction (r11 EP, the user, 2026-11-10: "add
     # possibility to add custom reaction (not only pre-defined)"): the "+"
     # after the quick six opens our own picker, a card on a desktop and the
