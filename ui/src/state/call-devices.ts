@@ -4,6 +4,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { AudioDevice, CameraDevice, MediaEngine } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
+import { bounded } from './media-errors.js';
 
 /**
  * The microphone, the speaker and the camera: which one, and how loud.
@@ -225,7 +226,7 @@ export class CallDevices {
         if (!enumerate) return;
         let list: MediaDeviceInfo[];
         try {
-            list = await enumerate();
+            list = await bounded(enumerate());
         } catch (err) {
             console.warn('anotherim: enumerateDevices failed:', message(err));
             return;
