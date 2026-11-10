@@ -462,6 +462,11 @@ audit:
 i18n-extract:
 	$(NODE) tools/i18n-extract.mjs
 
+## emoji-data: regenerate the reaction picker's emoji and search words (ui/src/vendor/emoji) from Unicode's
+##   emoji-test.txt and CLDR's annotations, fetched into build/emoji-src against pinned sha256s (tools/emoji-data.mjs)
+emoji-data:
+	$(NODE) tools/emoji-data.mjs
+
 ## i18n-check: the same, read-only; fails on a stale en.json or an untranslatable call (STRICT=1: on missing translations too)
 i18n-check:
 	$(NODE) tools/i18n-extract.mjs --check $(if $(STRICT),--strict)

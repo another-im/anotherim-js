@@ -11,6 +11,7 @@ import { selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
 import { modules } from '../edition.js';
 import type { Store } from '../state/store.js';
+import type { MenuSpec } from '../state/ui.js';
 import { failure, saveAttachment, shareAttachment } from './file-actions.js';
 import { callText } from './call-log-row.js';
 import { contribute } from './menus.js';
@@ -24,6 +25,7 @@ import { omemoVersionLabel } from './omemo-version.js';
 import './sheets/message-text.js';
 import './sheets/message-xml.js';
 import './sheets/message-history.js';
+import './sheets/reaction-picker.js';
 import { isSecret } from '../state/secret-chat.js';
 import { dismissRootLayer } from '../state/shell.js';
 
@@ -152,6 +154,24 @@ export function react(store: Store, acc: string, chat: string, key: MsgKey, emoj
     store.api.messageReact(acc, chat, key, emoji).catch((err: unknown) => {
         store.ui.toast(t('Reaction not sent: {reason}', { reason: reason(err) }));
     });
+}
+
+/**
+ * The message menu's reaction bar: the quick six, ours marked, and a "+"
+ * that opens the picker (`reaction-picker`) for any other emoji. Either way
+ * the pick toggles that emoji in our set (`message react`).
+ */
+export function reactionBar(store: Store, acc: string, chat: string, m: Message): NonNullable<MenuSpec['quick']> {
+    const mine = Object.entries(m.reactions ?? {})
+        .filter(([, r]) => r.mine)
+        .map(([emoji]) => emoji);
+    const pick = (emoji: string) => react(store, acc, chat, keyOf(m), emoji);
+    return {
+        emoji: QUICK_REACTIONS,
+        mine,
+        pick,
+        more: () => store.ui.open('reaction-picker', { mine, pick }),
+    };
 }
 
 export function viewXml(store: Store, acc: string, chat: string, m: Message): void {

@@ -68,6 +68,11 @@ let active: Language = 'en';
 let catalogue: Catalogue = {};
 let rules: Intl.PluralRules | null = null;
 
+/** The language in force (`setLanguage`'s last), for what loads words of its own (the emoji picker's search). */
+export function language(): Language {
+    return active;
+}
+
 function isSupported(tag: string): tag is Language {
     return (SUPPORTED as readonly string[]).includes(tag);
 }
