@@ -154,6 +154,15 @@ fn main() {
         ] {
             println!("cargo:rustc-link-lib=dylib={lib}");
         }
+        // libgcc_eh, which the Rust std links at the end with its static
+        // libpthread.a, wants pthread_mutex_init. Since libtacky 1.2.5 the
+        // archive no longer asks for it, so nothing took it from the
+        // winpthread import library above, the linker pulled libpthread.a's
+        // mutex object for it, and that object's pthread_mutex_lock and
+        // _unlock clashed with the import library's (multiple definition).
+        // Asked for from the start, it comes from libwinpthread-1.dll, which
+        // the installer ships, as every other pthread call does.
+        println!("cargo:rustc-link-arg=-Wl,--undefined=pthread_mutex_init");
     } else if target_os == "macos" {
         // No libdl or librt there (both are in libSystem). The frameworks are
         // what anotherim-desktop names for the same
