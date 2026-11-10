@@ -381,6 +381,7 @@ export interface MessageContent {
         | 'mtproto_ttl'
         | 'mtproto_screenshot'
         | 'ephemeral_timer'
+        | 'invite'
         | 'call_invite';
     /**
      * `text`; on `location` its geo: URI, on `contact` and `poll` the
@@ -453,7 +454,7 @@ export interface MessageContent {
     video?: boolean;
     /** `call` only: the Jingle sid. */
     sid?: string;
-    /** `call` only: the backend's reason text, often empty. */
+    /** `call`: the backend's reason text, often empty; `invite`: the inviter's line, '' for none. */
     reason?: string;
     /** `unreadable` only: how many messages of the day could not be read here. */
     count?: number;
@@ -466,9 +467,9 @@ export interface MessageContent {
     /** `unreadable` only: the oldest and newest message counted, microseconds. */
     first_ts?: number;
     last_ts?: number;
-    /** `call_invite` (XEP-0482 with XEP-0272 Muji): the call's room, what `groupcall` takes as `jid`. */
+    /** `call_invite` (XEP-0482 with XEP-0272 Muji): the call's room, what `groupcall` takes as `jid`; `invite`: the room's bare JID. */
     room?: string;
-    /** `call_invite`: who invites, a bare JID; '' when the room hides it. */
+    /** `call_invite`: who invites, a bare JID; '' when the room hides it. `invite`: the inviter, as the invitation names them. */
     inviter?: string;
     /** `call_invite`: the XEP-0482 invite id. */
     id?: string;
@@ -598,6 +599,30 @@ export interface CallInvite {
     active: boolean;
     /** Anyone is in the call, as its room last said: true, false, or null while the room has not answered. */
     live: boolean | null;
+}
+
+/** How an invitation to a room stands (libtacky's `invite` state): `joined` while the room is bookmarked to join. */
+export type RoomInviteState = 'pending' | 'joined' | 'declined';
+
+/** An invitation to a group chat (XEP-0249 direct or XEP-0045 relayed), as an `invite` row carries it. */
+export interface RoomInviteRow {
+    room: string;
+    inviter: string;
+    reason: string;
+    state: RoomInviteState;
+}
+
+/** The room invitation a row is, or null for every other kind of message (and a retracted one). */
+export function roomInviteOf(m: Message): RoomInviteRow | null {
+    const c = m.content;
+    if (!c || c.type !== 'invite' || m.retracted || !c.room) return null;
+    const state = String((c as { state?: unknown }).state ?? '');
+    return {
+        room: c.room,
+        inviter: c.inviter ?? '',
+        reason: c.reason ?? '',
+        state: state === 'joined' || state === 'declined' ? state : 'pending',
+    };
 }
 
 /** The group-call invitation a row is, or null for every other kind of message (and a retracted one). */

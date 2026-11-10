@@ -310,10 +310,10 @@ export class RoomCreator {
                     () => false,
                 );
             }
-            // Invited once the room is what it will be: directly (XEP-0249),
-            // and through the room as well for anyone it would not make a
-            // member, so the room can still let them in.
-            for (const jid of members) sendInvite(b, acc, room, jid, { mediated: refused.some((r) => r.jid === jid) });
+            // Invited once the room is what it will be, once each: directly
+            // (XEP-0249), or through the room instead for anyone it would not
+            // make a member, so the room can still let them in.
+            for (const jid of members) sendInvite(b, acc, room, jid, { throughRoom: refused.some((r) => r.jid === jid) });
             return this.#patch({ phase: 'done', refused, subscribed, unencrypted });
         } catch (err) {
             // A room we made goes again: on a service that does not lock new

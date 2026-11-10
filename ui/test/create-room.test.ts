@@ -242,12 +242,9 @@ describe('RoomCreator', () => {
         await step(transport, 'mucsub', 'supported', false);
         expect(transport.calls('mucsub', 'subscribe')).toEqual([]);
         const s = await done;
-        // A direct invitation (XEP-0249) each; through the room as well only for
-        // the one it would not make a member, so the room can still let them in.
-        expect(transport.calls('muc', 'direct_invite').map(([a]) => a)).toEqual([
-            { acc: ACC, jid: room, to: 'mira@example.org' },
-            { acc: ACC, jid: room, to: 'pavel@another.im' },
-        ]);
+        // One invitation each: direct (XEP-0249), or through the room instead
+        // for the one it would not make a member, so the room can still let them in.
+        expect(transport.calls('muc', 'direct_invite').map(([a]) => a)).toEqual([{ acc: ACC, jid: room, to: 'mira@example.org' }]);
         expect(transport.calls('muc', 'invite').map(([a]) => a.to)).toEqual(['pavel@another.im']);
         expect(s).toMatchObject({ phase: 'done', subscribed: false, unencrypted: '', refused: [{ jid: 'pavel@another.im', message: 'not-allowed' }] });
     });

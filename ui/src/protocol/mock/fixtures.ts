@@ -328,6 +328,22 @@ export const HISTORY: Record<string, Message[]> = {
         }),
     ],
     'mira@example.org': [
+        // Mira's direct invitation (XEP-0249) to a members-only room, as
+        // libtacky files it in her chat: a card with Decline and Join
+        // (rows/room-invite-row.ts, `muc accept_invite` in mock/rooms.ts).
+        msg({
+            timestamp: NOW - 30 * HOUR,
+            is_outgoing: false,
+            from_jid: 'mira@example.org',
+            content: {
+                type: 'invite',
+                room: 'design@conference.another.im',
+                inviter: 'mira@example.org',
+                reason: 'The redesign crew',
+                state: 'pending',
+                body: 'mira@example.org invites you to the room design@conference.another.im',
+            } as unknown as MessageContent,
+        }),
         /*
          * A day's run of OMEMO messages this device could not read, as
          * libtacky keeps it: one row standing for them all, stamped with the

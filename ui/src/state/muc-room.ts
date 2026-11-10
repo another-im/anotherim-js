@@ -111,26 +111,29 @@ export interface InviteOutcome {
 }
 
 /**
- * Invite `to` into `room` as Conversations does a room's member: a XEP-0249
- * direct invitation (`muc direct_invite`) from our own address, with the
- * room's `password` when there is one. It reaches the invitee as ours, in
- * our chat, with no words of the room's, and every client reads it.
- * `mediated` adds the XEP-0045 one through the room (`muc invite`, 7.8.2):
- * for a members-only room where the invitee is not known to be a member,
- * since the room makes an owner's or admin's invitee a member and lets them
- * in, which a direct invitation alone does not (the room grants nothing).
+ * Invite `to` into `room` with ONE invitation (the user, 2026-11-10: the
+ * invitee had two rows of one invitation, one in our chat and one in the
+ * room's): a XEP-0249 direct invitation (`muc direct_invite`) from our own
+ * address, with the room's `password` when there is one. It reaches the
+ * invitee as ours, in our chat, and every client reads it; libtacky 1.2.8
+ * gives it a fallback body, so the account archive keeps it for a device
+ * that was away. `throughRoom` sends the XEP-0045 one through the room
+ * (`muc invite`, 7.8.2) INSTEAD, for a members-only room where the invitee
+ * could not be made a member first: a direct invitation grants nothing,
+ * while the room makes an invitee it relays to a member (ejabberd, and
+ * Prosody for an owner's or admin's) or refuses it (`<InviteFailed>`).
  */
 export function sendInvite(
     backend: Backend,
     acc: string,
     room: string,
     to: string,
-    opts: { reason?: string; password?: string; mediated?: boolean } = {},
+    opts: { reason?: string; password?: string; throughRoom?: boolean } = {},
 ): void {
     const why = opts.reason?.trim() ?? '';
     const said = why ? { reason: why } : {};
-    backend.notify('muc', 'direct_invite', { acc, jid: room, to, ...said, ...(opts.password ? { password: opts.password } : {}) });
-    if (opts.mediated) backend.notify('muc', 'invite', { acc, jid: room, to, ...said });
+    if (opts.throughRoom) backend.notify('muc', 'invite', { acc, jid: room, to, ...said });
+    else backend.notify('muc', 'direct_invite', { acc, jid: room, to, ...said, ...(opts.password ? { password: opts.password } : {}) });
 }
 
 /**
@@ -309,34 +312,33 @@ export class MucRoom {
 
     // -- room chores: notifies -------------------------------------------
 
-    /** One invitation: direct, and through the room too when `mediated` (`sendInvite`). */
-    invite(to: string, why = '', mediated = false): void {
+    /** One invitation: direct, or through the room instead when `throughRoom` (`sendInvite`). */
+    invite(to: string, why = '', throughRoom = false): void {
         if (!to || !this.#acc || !this.room) return;
         // The bookmarks as read (a type import only: bookmarks.ts reaches store.ts, which reaches here).
         const password = this.#store.peekFeature<Bookmarks>('bookmarks')?.find(this.#acc, this.room)?.password ?? '';
-        sendInvite(this.#store.backend, this.#acc, this.room, to, { reason: why, password, mediated });
+        sendInvite(this.#store.backend, this.#acc, this.room, to, { reason: why, password, throughRoom });
     }
 
     /**
-     * Invite everyone of `targets` (bare JIDs), with `why` when given: a
-     * XEP-0249 direct invitation each (`sendInvite`), as Conversations
-     * invites a room's member, and in a members-only room also the XEP-0045
-     * mediated one (7.8.2, `muc invite`) for whoever is not known to be a
-     * member, since only the room can let them in.
+     * Invite everyone of `targets` (bare JIDs), with `why` when given, one
+     * invitation each (`sendInvite`): the member grant where the room needs
+     * one and a XEP-0249 direct invitation (the user's ruling of 2026-11-10:
+     * never a direct and a relayed one for the same person).
      *
      * Into a members-only room an owner's or admin's invitation is also the
-     * invitee's membership, which is what an owner expects of it: ejabberd
-     * and Prosody add an invitee with no affiliation to the member list on
-     * their own when an owner or admin invites, and this sets it first with
-     * the standard admin request (`muc affiliation` member, XEP-0045 9.3)
-     * so a room that does not do so admits them too. Only for someone on
-     * none of the affiliation lists: an admin is not demoted to member nor a
-     * ban lifted by an invitation, and when the lists cannot be read the
-     * grant is left to the room. A refused grant is in `failed`; the
-     * invitation goes out regardless, through the room as well. A room that
-     * refuses a mediated invitation says so later, as `muc <InviteFailed>`
-     * (`watchInviteRefusals`). A room whose kind cannot be read is taken
-     * for members-only.
+     * invitee's membership, which is what an owner expects of it: this sets
+     * it first with the standard admin request (`muc affiliation` member,
+     * XEP-0045 9.3), then sends the direct invitation, which the invitee
+     * answers from our chat. Only for someone on none of the affiliation
+     * lists: an admin is not demoted to member nor a ban lifted by an
+     * invitation. Whoever is still not known to be a member afterwards --
+     * we are no owner or admin, the lists cannot be read, the grant was
+     * refused (`failed`), or they are banned -- is invited through the room
+     * instead (XEP-0045 7.8.2, `muc invite`), the one invitation that can
+     * still let them in: the room makes them a member or says no, as `muc
+     * <InviteFailed>` (`watchInviteRefusals`). An open room gets the direct
+     * one alone. A room whose kind cannot be read is taken for members-only.
      */
     async inviteAll(targets: readonly string[], why = ''): Promise<InviteOutcome> {
         const out: InviteOutcome = { sent: [], granted: [], failed: [] };

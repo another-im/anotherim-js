@@ -679,15 +679,17 @@ export class AimAppShell extends LitElement {
                     if (added) void this.store.openChat(link.jid, acc);
                 });
             } else if (link.kind === 'room-invite') {
-                // Directly (XEP-0249), and through the room too when it
-                // admits members only (or will not say), as the room page
-                // invites. Both are notifies: nothing answers them.
+                // One invitation: directly (XEP-0249) into an open room,
+                // through the room instead when it admits members only (or
+                // will not say), since only the room can make them a member
+                // here (the room page's inviteAll grants first). A notify:
+                // nothing answers it.
                 const { jid, to } = link;
                 const password = bookmarks(this.store).find(acc, jid)?.password ?? '';
                 void this.store.backend
                     .request<{ members_only?: boolean }>('muc', 'room_info', { acc, jid })
                     .catch(() => null)
-                    .then((info) => sendInvite(this.store.backend, acc, jid, to, { password, mediated: info?.members_only !== false }));
+                    .then((info) => sendInvite(this.store.backend, acc, jid, to, { password, throughRoom: info?.members_only !== false }));
                 this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to }));
             } else {
                 this.#pendingInvite = link.uri;

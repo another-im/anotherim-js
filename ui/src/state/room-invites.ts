@@ -1,6 +1,9 @@
 import type { Store } from './store.js';
 import { chatActions } from './chat-actions.js';
 import { roomRow } from './bookmarks.js';
+import { keyArgs, type MsgKey } from '../protocol/message-key.js';
+import { errorText } from './observable.js';
+import { t } from '../i18n/index.js';
 
 /** One invitation to a room, waiting for the user's answer. */
 export interface RoomInvite {
@@ -36,7 +39,10 @@ export interface RoomInvite {
  * room row stays behind. Without a row, `muc decline` through the room.
  *
  * Kept per account and in memory only: an invitation the user has not
- * answered lasts until it is answered or the app restarts. Joining the room
+ * answered lasts until it is answered or the app restarts; after that, or
+ * for one a catch-up brought with no `<Invite>`, the stored row answers it
+ * in its chat (rows/room-invite-row.ts: `acceptRow`, `declineRow`, through
+ * `muc accept_invite` / `muc decline_invite`). Joining the room
  * some other way (another client, the join sheet) settles it too. A blocked
  * sender's invitation never arrives here; tacky reports it as `<Blocked>`.
  */
@@ -114,6 +120,44 @@ export class RoomInvites {
             void this.#store.backend.request('muc', 'decline_invite', { acc, chat: row.chat, id: row.id, ...said }).catch(() => undefined);
         } else if (invite.from) {
             this.#store.backend.notify('muc', 'decline', { acc, jid: room, to: invite.from, ...said });
+        }
+        this.#remove(acc, room);
+    }
+
+    /**
+     * Join from the stored invite row `key` in `chat` (rows/room-invite-row.ts):
+     * `muc accept_invite`, which bookmarks the room with autojoin and the
+     * password the invitation carried (kept in the store, never shown), so
+     * a direct invitation can be answered from the inviter's chat after a
+     * restart or a catch-up, when no `<Invite>` came to this session. The
+     * card's invitation to the room, if any, is settled with it, and the
+     * room's own row opens, as the card's Accept opens it.
+     */
+    async acceptRow(acc: string, chat: string, key: MsgKey, room: string): Promise<void> {
+        try {
+            await this.#store.backend.request('muc', 'accept_invite', { acc, chat, ...keyArgs(key) });
+        } catch (err) {
+            this.#store.ui.toast(t('Could not join {room}: {why}', { room, why: errorText(err) }), 4000);
+            return;
+        }
+        this.#remove(acc, room);
+        if (acc === this.#store.state.activeAccount) {
+            void this.#store.openChat(roomRow(this.#store, acc, room)?.jid ?? `${room}?join`, acc);
+        }
+    }
+
+    /**
+     * Turn down the stored invite row `key` in `chat`, with the reason when
+     * there is one (`muc decline_invite`: the room's decline for a relayed
+     * invitation, none for a direct one, which XEP-0249 has no answer for).
+     */
+    async declineRow(acc: string, chat: string, key: MsgKey, room: string, reason = ''): Promise<void> {
+        const why = reason.trim();
+        try {
+            await this.#store.backend.request('muc', 'decline_invite', { acc, chat, ...keyArgs(key), ...(why ? { reason: why } : {}) });
+        } catch (err) {
+            this.#store.ui.toast(t('Could not decline the invitation: {why}', { why: errorText(err) }), 4000);
+            return;
         }
         this.#remove(acc, room);
     }
