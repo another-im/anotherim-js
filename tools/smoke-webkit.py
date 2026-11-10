@@ -1220,7 +1220,10 @@ SCREENS = [
     ('unreadable pill all failed phone', 380, 720, [
         "anotherim.store.openChat('mira@example.org')",
         ('the run is drawn', f"!!{CHAT}.querySelector('aim-unreadable-row')?.shadowRoot?.querySelector('.pill')"),
-        f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const m = row.message; row.message = {{ ...m, content: {{ ...m.content, not_for_us: 0, crypto: m.content.count }} }}; }})()",
+        # The run made all-failed and held so: the chat view may hand the row
+        # a fresh message object after the open (its rows read again), which
+        # put the mock's mixed run back before the check in the 0.8.1 gate.
+        f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const m = row.message; const held = {{ ...m, content: {{ ...m.content, not_for_us: 0, crypto: m.content.count }} }}; Object.defineProperty(row, 'message', {{ configurable: true, get: () => held, set: () => {{}} }}); row.requestUpdate(); }})()",
         f"{CHAT}.querySelector('aim-unreadable-row').scrollIntoView({{ block: 'center' }})",
         "",
         ('the pill is centred in its row, the lock and the words inside it', f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const r = row.getBoundingClientRect(); const p = row.shadowRoot.querySelector('.pill').getBoundingClientRect(); const i = row.shadowRoot.querySelector('.pill .icon').getBoundingClientRect(); const w = row.shadowRoot.querySelector('.pill .what').getBoundingClientRect(); return Math.abs((p.left + p.right) / 2 - (r.left + r.right) / 2) <= 2 && p.right <= innerWidth && i.left >= p.left && w.right <= p.right + 0.5 && i.top - p.top < 16; }})()"),
@@ -3017,17 +3020,17 @@ SCREENS = [
         ('attachment encryption held off, its reason on screen', f"(() => {{ const r = {ATT_SWITCH}.closest('.row').getBoundingClientRect(); return {ATT_SWITCH}.disabled && r.left >= 0 && r.right <= innerWidth; }})()"),
     ], '&browser', None, 'day'),
     # Privacy's "Keep metadata for legacy clients" (libtacky
-    # 1.2.1's legacy_file_metadata, unset is on).
+    # 1.2.1's legacy_file_metadata, unset is off since 1.2.8).
     ('settings legacy file names', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.privacy .legacy-file-metadata').scrollIntoView()",
-        ('on while unset, with its words', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('Keep metadata for legacy clients') && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('servers may read them')"),
+        ('off while unset, with its words', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('Keep metadata for legacy clients') && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('servers may read them')"),
         f"{PREFS}.querySelector('.privacy .legacy-file-metadata').click()",
         "",
-        ('off writes 0', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('legacy_file_metadata') === '0'"),
+        ('on writes 1', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('legacy_file_metadata') === '1'"),
         f"{PREFS}.querySelector('.privacy .legacy-file-metadata').click()",
         "",
-        ('on again writes 1', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('legacy_file_metadata') === '1'"),
+        ('off again writes 0', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('legacy_file_metadata') === '0'"),
     ]),
     ('settings legacy file names phone', 360, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
