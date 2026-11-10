@@ -230,6 +230,17 @@ describe('the picker', () => {
         expect(p.root.activeElement).toBe(input);
     });
 
+    it('starts once its store comes, when it was drawn before its module loaded', async () => {
+        // The sheet draws <aim-emoji-picker> before the chunk defining it is
+        // in: on the upgrade Lit keeps .store aside until the first update.
+        const { store } = await rigged();
+        const el = document.createElement('aim-emoji-picker') as AimEmojiPicker;
+        document.body.appendChild(el);
+        el.store = store;
+        await until(() => !!el.shadowRoot?.querySelector('.grid button'));
+        expect(el.shadowRoot!.querySelectorAll('.tabs [role=tab]')).toHaveLength(9);
+    });
+
     it("shows a room's own list alone, with no groups or tone", async () => {
         const p = await picker((el) => (el.allowed = ['\u{1F44D}', '❤', '\u{1F389}']));
         expect(p.tabs()).toHaveLength(0);

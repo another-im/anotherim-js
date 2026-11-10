@@ -230,12 +230,20 @@ export class AimEmojiPicker extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        // Drawn before its module loaded (sheets/reaction-picker.ts), the
+        // element is upgraded with its store still kept aside by Lit until
+        // the first update: then it starts in firstUpdated instead.
+        if (this.store) this.#attach();
+    }
+
+    #attach() {
+        if (this.#off.length) return;
         this.#off = [this.store.settings.subscribe((key) => (key === EMOJI_RECENTS || key === EMOJI_TONE) && this.requestUpdate())];
         void this.store.settings.load([EMOJI_RECENTS, EMOJI_TONE]).then(
             () => this.requestUpdate(),
             () => undefined,
         );
-        void this.#load();
+        if (!this.data) void this.#load();
     }
 
     override disconnectedCallback() {
@@ -255,6 +263,7 @@ export class AimEmojiPicker extends LitElement {
     }
 
     override firstUpdated() {
+        this.#attach();
         // A pointer reader goes straight to typing; a phone's keyboard is not
         // raised over the grid it came to tap.
         if (!matchMedia('(pointer: coarse)').matches) this.renderRoot.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });

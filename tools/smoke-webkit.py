@@ -1017,8 +1017,45 @@ SCREENS = [
         OPEN_PAVEL,
         MENU_ON_LAST,
         ('the menu opens with Reply and View XML', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('View XML'); }})()"),
-        ('and the reaction bar above it', f"{OVERLAYS}.querySelectorAll('.quick button').length === 6"),
+        ('and the reaction bar above it: the quick six, then "+" for any other', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.quick button')]; return b.length === 7 && b.at(-1).classList.contains('more') && b.at(-1).getAttribute('aria-label') === 'Add reaction'; }})()"),
+        ('the bar inside the menu, nothing cut', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return [...{OVERLAYS}.querySelectorAll('.quick button')].every((b) => {{ const r = b.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right + 0.5; }}); }})()"),
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
+    ]),
+    # Any emoji as a reaction (r11 EP, the user, 2026-11-10: "add
+    # possibility to add custom reaction (not only pre-defined)"): the "+"
+    # after the quick six opens our own picker, a card on a desktop and the
+    # whole window on a phone, in the night and the day themes: a search
+    # field and the tone, the groups' tabs, a grid of emoji a finger can
+    # hit, nothing cut at the edges; a Russian word finds its emoji.
+    *[(f'reaction picker{suffix}', w, 720, [
+        OPEN_PAVEL,
+        MENU_ON_LAST,
+        f"{OVERLAYS}.querySelector('.quick button.more').click()",
+        ('the picker opens with its emoji', f"!!{sheet('aim-emoji-picker')}.querySelector('.grid button')"),
+        ('the menu went', f"!{OVERLAYS}.querySelector('.menu')"),
+        ('headed Add reaction', f"{OVERLAYS}.querySelector('.sheet-slot[data-kind=\"reaction-picker\"] aim-sheet').getAttribute('heading') === 'Add reaction'"),
+        ('a search field, the tone and nine group tabs, smileys first and picked', f"(() => {{ const r = {sheet('aim-emoji-picker')}; const t = [...r.querySelectorAll('.tabs [role=tab]')]; return !!r.querySelector('.top input[type=search]') && !!r.querySelector('.tone-toggle') && t.length === 9 && t[0].getAttribute('aria-selected') === 'true'; }})()"),
+        ('cells a finger can hit, in rows that fill the width', f"(() => {{ const r = {sheet('aim-emoji-picker')}; const c = [...r.querySelectorAll('.grid button')].slice(0, 12).map((b) => b.getBoundingClientRect()); const g = r.querySelector('.grid').getBoundingClientRect(); return c.every((x) => x.width >= 40 && x.height >= 40) && new Set(c.map((x) => Math.round(x.top))).size >= 2 && c.every((x) => x.right <= g.right + 0.5); }})()"),
+        ('nothing scrolls sideways but the tabs', f"(() => {{ const r = {sheet('aim-emoji-picker')}; const p = r.querySelector('.panel'); const top = r.querySelector('.top'); return p.scrollWidth <= p.clientWidth + 1 && top.scrollWidth <= top.clientWidth + 1 && r.host.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
+        ('the emoji drawn in colour, not as text glyphs', f"(() => {{ const b = {sheet('aim-emoji-picker')}.querySelector('.grid button'); const c = document.createElement('canvas'); c.width = c.height = 40; const x = c.getContext('2d'); x.font = getComputedStyle(b).fontSize + ' ' + getComputedStyle(b).fontFamily; x.textBaseline = 'top'; x.fillText(b.textContent.trim(), 4, 4); const d = x.getImageData(0, 0, 40, 40).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && (Math.abs(d[i] - d[i + 1]) > 30 || Math.abs(d[i + 1] - d[i + 2]) > 30)) return true; return false; }})()"),
+    ], '', None, theme)
+      for theme, suffix0 in (('night', ''), ('day', ' day'))
+      for w, suffix in ((1100, suffix0), (360, f' phone{suffix0}'))],
+    # Picking from it reacts as a quick one does, and the search finds by a
+    # Russian word once the language is Russian.
+    ('reaction picker reacts', 1100, 720, [
+        OPEN_PAVEL,
+        MENU_ON_LAST,
+        f"{OVERLAYS}.querySelector('.quick button.more').click()",
+        ('the picker opens with its emoji', f"!!{sheet('aim-emoji-picker')}.querySelector('.grid button')"),
+        f"(() => {{ const i = {sheet('aim-emoji-picker')}.querySelector('.top input'); i.value = 'volcano'; i.dispatchEvent(new Event('input')); }})()",
+        ('the search finds the volcano first', f"{sheet('aim-emoji-picker')}.querySelector('.grid button')?.dataset.emoji === '\\u{{1F30B}}'"),
+        f"{sheet('aim-emoji-picker')}.querySelector('.grid button').click()",
+        ('the sheet closed', f"!{OVERLAYS}.querySelector('aim-emoji-picker')"),
+        ('the row wears the volcano as ours', f"{ROWS}.some((r) => r.message?.reactions?.['\\u{{1F30B}}']?.mine)"),
+        MENU_ON_LAST,
+        f"{OVERLAYS}.querySelector('.quick button.more').click()",
+        ('opened again it starts on the clock, the volcano in it and marked ours', f"(() => {{ const r = {sheet('aim-emoji-picker')}; const t = r.querySelector('.tabs [role=tab]'); const b = r.querySelector('.grid button'); return t?.getAttribute('aria-selected') === 'true' && b?.dataset.emoji === '\\u{{1F30B}}' && b.classList.contains('mine'); }})()"),
     ]),
     # A retracted row reads "Message retracted"; its menu offers "Edit
     # history" only when something was kept (the fixture's row has nothing:
@@ -2015,6 +2052,7 @@ SCREENS = [
         ('log-view', ["anotherim.store.ui.open('log-view', {})"], '960px', None, True),
         ('threads', ["anotherim.store.settings.set('use_threads', '1')", "anotherim.store.openChat('mira@example.org')", "anotherim.store.ui.open('threads', { acc: 'ann@another.im', chat: 'mira@example.org' })"], '380px', None, True),
         ('sticker-pack', ["anotherim.store.ui.open('sticker-pack', { acc: 'ann@another.im', name: 'Pond' })"], '440px', None, True),
+        ('reaction-picker', [OPEN_PAVEL, "anotherim.store.ui.open('reaction-picker', { mine: [], pick: () => {} })"], '400px', '70%', True),
         # Phone scenes of their own already: the desktop's card here.
         ('contacts', ["anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })"], '560px', '80%', False),
         ('disco', ["anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })"], '640px', None, False),
