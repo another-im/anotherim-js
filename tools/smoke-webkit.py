@@ -7579,6 +7579,39 @@ def invite_screens(theme):
 for _theme in ('night', 'day'):
     SCREENS += invite_screens(_theme)
 
+# A room invitation kept as a row (rows/room-invite-row.ts, the mock's
+# direct one from Mira in her chat): a card naming the room, who invites
+# and their line, with Decline and Join, inside the chat at a phone width
+# too; Join (muc accept_invite) bookmarks the room and the card reads
+# joined with no button (the user, 2026-11-10: the app sends one direct
+# invitation, so it is answered where it lands).
+ROOM_INVITE = f"{CHAT}.querySelector('aim-room-invite-row')"
+ROOM_INVITE_CARD = f"{ROOM_INVITE}.shadowRoot.querySelector('.card')"
+
+
+def room_invite_screens(theme):
+    out = []
+    for layout, w in (('desktop', 1100), ('phone', 360)):
+        out.append((f'room invitation {layout} {theme}', w, 720, [
+            "anotherim.store.openChat('mira@example.org')",
+            f"{ROOM_INVITE}?.scrollIntoView({{block: 'center'}})",
+            ('the invitation is a card in the chat', f"!!{ROOM_INVITE_CARD} && {ROOM_INVITE_CARD}.textContent.includes('Invitation to design@conference.another.im') && {ROOM_INVITE_CARD}.textContent.includes('The redesign crew')"),
+            ('with Decline and Join', f"[...{ROOM_INVITE}.shadowRoot.querySelectorAll('button')].map((b) => b.dataset.action).join() === 'decline,join'"),
+            ('the card is inside the chat, nothing scrolls sideways', f"(() => {{ const c = {ROOM_INVITE_CARD}.getBoundingClientRect(); const v = {CHAT}.querySelector('.scroll'); const r = v.getBoundingClientRect(); return c.width > 0 && c.left >= r.left && c.right <= r.right + 1 && v.scrollWidth <= v.clientWidth + 1; }})()"),
+            ('its buttons are a finger high, their words whole', f"[...{ROOM_INVITE}.shadowRoot.querySelectorAll('button')].every((b) => b.getBoundingClientRect().height >= 36 && b.scrollWidth <= b.clientWidth + 1)"),
+            ('the words do not run out of the card', f"(() => {{ const c = {ROOM_INVITE_CARD}.getBoundingClientRect(); return [...{ROOM_INVITE}.shadowRoot.querySelectorAll('.title, .status, .reason')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.right <= c.right + 1 && r.left >= c.left - 1; }}); }})()"),
+            f"{ROOM_INVITE}.shadowRoot.querySelector('button[data-action=join]').click()",
+            ('Join bookmarks the room: its row comes to the list', "anotherim.store.state.chats.some((c) => c.jid === 'design@conference.another.im?join' && c.groupchat)"),
+            "anotherim.store.openChat('mira@example.org')",
+            f"{ROOM_INVITE}?.scrollIntoView({{block: 'center'}})",
+            ('the card reads joined, with no button', f"!!{ROOM_INVITE_CARD} && {ROOM_INVITE_CARD}.textContent.includes('You joined') && !{ROOM_INVITE}.shadowRoot.querySelector('button')"),
+        ], '', 100, theme))
+    return out
+
+
+for _theme in ('night', 'day'):
+    SCREENS += room_invite_screens(_theme)
+
 # -- unified dialogs (0.7.x): the attached kinds (W2)
 # The columns beside the chat as views/attached-columns.ts draws them from
 # Ui's slots (state/ui.ts `attached`): at 1100x720 the details column
