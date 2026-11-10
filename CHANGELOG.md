@@ -8,6 +8,42 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.0 — 2026-11-10
+
+Built on libtacky 1.2.7. It sums up 0.8.0-beta1 to rc10; the entries
+below keep the detail.
+
+- Chat list: tags as tabs over the list (People, Groups, Channels, Bots
+  and your own), pinned chats in your own order (Ctrl-drag on a
+  desktop, synced), a swipe to close a chat, search behind its button.
+- Rooms: New private group (OMEMO, members only) and New public channel
+  from the pencil; Room settings and the room's picture for an owner;
+  invitations as XEP-0249 direct ones; a destroyed room says so.
+- Secret chats: one "Start secret chat" for OTR with SMP, Telegram-style
+  MTProto between two another.im apps, and a Telegram contact's own.
+- Encryption: "OMEMO keys", a list with each key's own trust; "Only
+  devices with modern encryption" per chat; files from Kaidan open.
+- Messages: reactions as one pill on the meta line; a send that missed
+  someone says who; Clear history and Delete locally act on this
+  device alone, kept apart from Delete.
+- Calls: add video to an audio call, share the screen on Linux and the
+  web, Bluetooth headsets and the system's call screen on Android.
+- Auto-download only from mutual contacts, pictures and stickers alike.
+- Settings regrouped (Data and storage holds Encryption; Privacy has a
+  History card); dialogs open beside the chat or as popups; Change
+  password…; Disconnect per account replaces the offline mode.
+- Android: lock and unlock keep the connection; lighter reconnects;
+  notices with Reply and Mark read, gone once read elsewhere.
+- Desktop: native notices with Reply on Windows and macOS, less CPU at
+  idle on Linux, a daily update check.
+- From libtacky 1.2: a catch-up that loses nothing and fetches only what
+  was missed; a stable id for every message; call invites, timers and
+  retractions inside OMEMO 2; Jingle file transfer with Dino and
+  Conversations; SQLCipher 4.20 and LibreSSL 4.4; interop fixes with
+  Prosody, ejabberd, MongooseIM, Conversations, Dino, Gajim and Kaidan.
+
+### Since 0.8.0-rc10
+
 - A room that refuses your nickname itself (too long, not allowed)
   offers "Change my nickname…" beside Try again, as for a nickname in
   use; the room's own words stay the reason.
@@ -45,10 +81,37 @@ new words: the end-to-end tests find controls by their English labels.
   was received but never played).
 - A message a room moderator removed reads "Removed by {nick}" and the
   reason when there is one, not "Message retracted".
+- Settings: Encryption moved to Data and storage; "Privacy and
+  security" is now Privacy, with a History card (Preserve complete
+  history, Keep history on the server, Let the server delete retracted
+  messages).
+- Linux: a two-finger pinch on a touchscreen no longer zooms the whole
+  app (#96).
+- Rooms: Accept on an invitation, and an xmpp:?join link, open the
+  room, not a chat with the room's address; Decline answers the
+  invitation the way it came and leaves no unread row; invitations go
+  as XEP-0249 direct invitations, and also through the room where only
+  the room can let the person in; Ban, Grant membership, Revoke
+  membership and Mention name the member's bare address.
+- Android: while the phone is locked the app asks the backend nothing
+  that needs the unlocked messages, and on unlock it says again which
+  chat is open, so no request fails behind the lock.
+- In the browser: a microphone that never opens ends a call or a voice
+  note with "The microphone did not open in time." instead of hanging.
 - From libtacky 1.2.5: SQLCipher 4.20 and LibreSSL 4.4; Kaidan's
   AES-CBC files; a key's trust taken back synced to your other devices;
   Jingle file transfer with Dino and Conversations; preview thumbnails
   on file shares; View XML of your own sent message shows what was sent.
+- From libtacky 1.2.6 and 1.2.7: a room invite's row, preview, notice
+  and XML view never show the room's password, and an invite is never
+  filed as a chat with the room's address (a store an earlier build
+  left so is tidied once); a ban or a membership change names the
+  member's bare address; an invite a room relays from someone known
+  only by nick is shown to accept or decline instead of dropped; a
+  group call invite that came unencrypted is answered unencrypted; a
+  moderator's removal keeps who and why after a reload; a destroyed
+  room is marked at once, not after a restart (#95); a hang-up reaches
+  the other side even when the audio device is slow to close.
 
 ## 0.8.0-rc10 — 2026-11-09
 

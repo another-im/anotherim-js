@@ -42,6 +42,19 @@
   </developer>
 
   <releases>
+    <release version="0.8.0" date="2026-11-10" type="stable">
+      <description>
+        <p>
+          another.im 0.8, built on libtacky 1.2.7. Tags as tabs over the
+          chat list; new private groups (OMEMO) and public channels;
+          secret chats over OTR and MTProto; OMEMO keys with each key's
+          own trust; reactions on the message's meta line; video and
+          screen sharing added to calls; auto-download from mutual
+          contacts only; regrouped settings; a lighter, steadier
+          connection on Android.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0~rc10" date="2026-11-09" type="development">
       <description>
         <p>
