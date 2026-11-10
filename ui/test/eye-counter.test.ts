@@ -90,6 +90,18 @@ describe('the eye and its count', () => {
         expect(el.shadowRoot!.querySelector('.readers-pop')).toBeNull();
     });
 
+    it("names the one reader in a room too (the user, 2026-11-10)", async () => {
+        const el = await row(1, ['mira']);
+        const eye = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.read-eye')!;
+        expect(eye.textContent!.trim()).toBe('1');
+        expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
+        eye.click();
+        await el.updateComplete;
+        const pop = el.shadowRoot!.querySelector('.readers-pop')!;
+        expect([...pop.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['mira']);
+        expect(pop.querySelector('.readers-head')!.textContent).toBe('Read by 1 person');
+    });
+
     it('opens the list on a tap, which stays until another tap', async () => {
         const el = await row(2, ['reed', 'mira']);
         const eye = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.read-eye')!;
