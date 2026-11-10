@@ -1711,6 +1711,7 @@
     "There is no way to recover your data if you forget this passphrase.": "Якщо ви забудете цю парольну фразу, відновити дані буде неможливо.",
     "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "Від цих ваших пристроїв не було звісток тиждень або довше. Кожен позначений буде прибрано з ваших списків пристроїв, а його ключі видалено; пристрій, яким ще користуються, додасть себе знову під час наступного підключення.",
     "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Ці повідомлення захищено наскрізним шифруванням, але не для цього пристрою. Зазвичай їх надіслали до того, як цей пристрій додали до вашого облікового запису, або застосунок відправника ще не довіряє цьому пристрою.",
+    "These messages were encrypted for this device, but could not be decrypted on it. The connection repairs itself, and new messages should read again.": "Ці повідомлення було зашифровано для цього пристрою, але розшифрувати їх на ньому не вдалося. З’єднання відновиться саме, і нові повідомлення мають читатися знову.",
     "They are blocked too.": "Контакт теж буде заблоковано.",
     "They ask to see your status.": "Просить дозволу бачити ваш статус.",
     "They can take no kind of secret chat": "Їм недоступний жоден вид секретного чату",

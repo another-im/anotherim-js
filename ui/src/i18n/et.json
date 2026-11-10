@@ -1663,6 +1663,7 @@
     "There is no way to recover your data if you forget this passphrase.": "Kui unustad selle paroolifraasi, ei saa sinu andmeid kuidagi taastada.",
     "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "Nendest sinu seadmetest pole nädal aega või kauem midagi kuulda olnud. Iga märgitud seade eemaldatakse sinu seadmete loenditest ja selle võtmed kustutatakse; kasutusel olev seade lisab end järgmisel ühendumisel tagasi.",
     "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Need sõnumid on otspunktkrüpteeritud, kuid mitte selle seadme jaoks. Tavaliselt saadeti need enne selle seadme lisamist sinu kontole või saatja rakendus ei usalda seda seadet veel.",
+    "These messages were encrypted for this device, but could not be decrypted on it. The connection repairs itself, and new messages should read again.": "Need sõnumid krüpteeriti selle seadme jaoks, kuid neid ei õnnestunud sellel seadmel dekrüptida. Ühendus parandab end ise ja uued sõnumid peaksid taas loetavad olema.",
     "They are blocked too.": "Ka tema blokeeritakse.",
     "They ask to see your status.": "Ta palub luba sinu oleku nägemiseks.",
     "They can take no kind of secret chat": "Neile ei sobi ükski salavestluse liik",

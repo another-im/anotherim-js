@@ -240,7 +240,13 @@ export class AimUnreadableInfo extends LitElement {
         // A run of nothing but unnamed senders is the room's doing: the
         // reasons about this device and its keys would only mislead.
         const unknown = Math.max(0, this.unknownSender);
-        const device = unknown === 0 || this.count > unknown;
+        const crypto = Math.max(0, this.crypto);
+        // Only messages neither from an unnamed sender nor keyed for this
+        // device and failed are "not for this device": a run whose every
+        // message was keyed for this device and would not open says so
+        // alone, as its pill does (the r11 round, 2026-11-10).
+        const device = this.count - unknown - crypto > 0 || (unknown === 0 && crypto === 0);
+        const failedOnly = !device && unknown === 0;
         return html`<aim-sheet data-sheet="unreadable-info" heading=${t('Messages this device cannot read')}>
             ${device
                 ? html`<p class="why">
@@ -258,16 +264,36 @@ export class AimUnreadableInfo extends LitElement {
                       )}
                   </p>`
                 : nothing}
-            ${this.crypto > 0
+            ${failedOnly
+                ? html`<p class="crypto failed-only">
+                      ${t(
+                          'These messages were encrypted for this device, but could not be decrypted on it. The connection repairs itself, and new messages should read again.',
+                      )}
+                  </p>`
+                : nothing}
+            ${crypto > 0 && !failedOnly
                 ? html`<p class="crypto">
                       ${tn(
                           '{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.',
                           '{n} messages were encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.',
-                          this.crypto,
+                          crypto,
                       )}
                   </p>`
                 : nothing}
-            <h3>${t('What helps')}</h3>
+            ${unknown > 0 || device ? this.#helps(unknown, device) : nothing}
+            <button slot="actions" type="button" class="btn btn--quiet own-keys" @click=${() => this.#open('encryption-info', { acc: this.acc, jid: this.acc })}>
+                ${t('Your devices')}
+            </button>
+            ${this.chat
+                ? html`<button slot="actions" type="button" class="btn encryption-info" @click=${() => this.#openChat()}>
+                      ${t('Encryption information')}
+                  </button>`
+                : nothing}
+        </aim-sheet>`;
+    }
+
+    #helps(unknown: number, device: boolean) {
+        return html`<h3>${t('What helps')}</h3>
             <ul>
                 ${unknown > 0
                     ? html`<li class="admin">
@@ -281,16 +307,7 @@ export class AimUnreadableInfo extends LitElement {
                           <li>${t('Ask the contact to trust this device in their app.')}</li>
                           <li>${t('Messages sent before this device was added stay unreadable here; read them on a device that had them.')}</li>`
                     : nothing}
-            </ul>
-            <button slot="actions" type="button" class="btn btn--quiet own-keys" @click=${() => this.#open('encryption-info', { acc: this.acc, jid: this.acc })}>
-                ${t('Your devices')}
-            </button>
-            ${this.chat
-                ? html`<button slot="actions" type="button" class="btn encryption-info" @click=${() => this.#openChat()}>
-                      ${t('Encryption information')}
-                  </button>`
-                : nothing}
-        </aim-sheet>`;
+            </ul>`;
     }
 
     #open(kind: string, props: Record<string, unknown>) {

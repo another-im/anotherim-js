@@ -13,7 +13,13 @@ new words: the end-to-end tests find controls by their English labels.
   (2 could not be decrypted)" is now "2 messages could not be decrypted"
   when all of them failed to decrypt, and "N encrypted messages can't be
   read on this device" otherwise; the split by reason is in the sheet a
-  tap opens.
+  tap opens. That sheet no longer says "encrypted, but not for this
+  device" when every message was encrypted for it and failed to decrypt:
+  it says they could not be decrypted on this device.
+- Stickers: "Save sticker" and "Add sticker from link" put a PNG or JPEG
+  into your pack as a still WebP of at most 512 px, as adding a file
+  already did, so the Telegram gateway sends it as a sticker and not as
+  a photo. A GIF or WebP at the link goes in as it is.
 
 ## 0.8.0 — 2026-11-10
 
