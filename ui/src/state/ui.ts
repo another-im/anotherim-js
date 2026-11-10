@@ -138,8 +138,11 @@ export interface MenuSpec {
      * encrypted"). Without it an empty list opens nothing.
      */
     titleOnly?: boolean;
-    /** Emoji shown as a quick bar above the items (the reaction bar). */
-    quick?: { emoji: string[]; mine: string[]; pick: (emoji: string) => void };
+    /**
+     * Emoji shown as a quick bar above the items (the reaction bar); `more`,
+     * when given, ends it with a "+" for any other emoji (the reaction picker).
+     */
+    quick?: { emoji: string[]; mine: string[]; pick: (emoji: string) => void; more?: () => void };
 }
 
 export type DialogSpec =

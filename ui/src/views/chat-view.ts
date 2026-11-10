@@ -54,7 +54,7 @@ import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import {
-    QUICK_REACTIONS,
+    reactionBar,
     canDelete,
     canEdit,
     canResendPlain,
@@ -3481,13 +3481,7 @@ export class AimChatView extends LitElement {
             // A Telegram secret chat has no reactions (mtproto refuses them).
             quick: m.retracted || call || isMtproto(chat) || isSecret(chat)
                 ? undefined
-                : {
-                      emoji: QUICK_REACTIONS,
-                      mine: Object.entries(m.reactions ?? {})
-                          .filter(([, r]) => r.mine)
-                          .map(([emoji]) => emoji),
-                      pick: (emoji) => react(store, this.acc, chat.jid, keyOf(m), emoji),
-                  },
+                : reactionBar(store, this.acc, chat.jid, m),
         });
     }
 

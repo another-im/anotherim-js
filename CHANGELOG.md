@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Messages: any emoji as a reaction. The reaction bar on a message's
+  menu ends with a new "+" button ("Add reaction") that opens an emoji
+  picker: search in your language or English, a skin tone it remembers,
+  the emoji you picked there last, and Unicode's groups.
 - Chats: the line for encrypted messages this device cannot read is one
   short line again. "2 encrypted messages can't be read on this device
   (2 could not be decrypted)" is now "2 messages could not be decrypted"

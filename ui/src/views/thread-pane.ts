@@ -12,7 +12,7 @@ import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
-import { QUICK_REACTIONS, react, replyStep, viewXml } from './chat-actions.js';
+import { react, reactionBar, replyStep, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
 import { label } from '../state/drafts.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
@@ -422,15 +422,7 @@ export class AimThreadPane extends LitElement {
                     : []),
                 { label: t('View XML'), icon: 'code' as const, separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
             ],
-            quick: live
-                ? {
-                      emoji: QUICK_REACTIONS,
-                      mine: Object.entries(m.reactions ?? {})
-                          .filter(([, r]) => r.mine)
-                          .map(([emoji]) => emoji),
-                      pick: (emoji) => react(store, pane.acc, pane.jid, keyOf(m), emoji),
-                  }
-                : undefined,
+            quick: live ? reactionBar(store, pane.acc, pane.jid, m) : undefined,
         });
     }
 }

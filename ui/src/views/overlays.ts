@@ -270,6 +270,16 @@ export class AimOverlays extends LitElement {
                 background: var(--selection);
             }
 
+            .quick button.more {
+                display: grid;
+                place-items: center;
+                color: var(--text-dim);
+            }
+
+            .quick button.more:hover {
+                color: var(--text-primary);
+            }
+
             /* -- dialog ----------------------------------------------- */
 
             .dialog-scrim {
@@ -673,6 +683,19 @@ export class AimOverlays extends LitElement {
                                   ${e}
                               </button>`,
                           )}
+                          ${m.quick.more
+                              ? html`<button
+                                    class="more"
+                                    title=${t('Add reaction')}
+                                    aria-label=${t('Add reaction')}
+                                    @click=${() => {
+                                        close();
+                                        m.quick!.more!();
+                                    }}
+                                >
+                                    ${icon('add', 20)}
+                                </button>`
+                              : nothing}
                       </div>`
                     : nothing}
                 ${m.items.map(
