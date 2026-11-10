@@ -42,7 +42,7 @@
  * the button -- `media <RecordLevel>`'s role in the Qt client.
  */
 import { t } from '../i18n/index.js';
-import { mediaErrorText } from './media-errors.js';
+import { bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { sniffContainer, webmToOggOpus } from './ogg-opus.js';
 
 export type NoteKind = 'voice' | 'video';
@@ -252,7 +252,8 @@ export class VoiceRecorder {
         try {
             const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
             if (!md?.getUserMedia) throw Object.assign(new Error('no mediaDevices'), { name: 'NoMediaDevices' });
-            this.#stream = await md.getUserMedia(noteConstraints(this.kind, this.#devices));
+            // Bounded as a call's is: a device that never opens says so and a late one is let go.
+            this.#stream = await bounded(md.getUserMedia(noteConstraints(this.kind, this.#devices)), stopStream);
         } catch (err) {
             throw new Error(mediaErrorText(err, video));
         }

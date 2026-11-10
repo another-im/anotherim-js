@@ -13,6 +13,7 @@ vi.mock('../src/state/ogg-opus.js', async (importOriginal) => {
     };
 });
 
+import { MEDIA_TIMEOUT_MS } from '../src/state/media-errors.js';
 import { VoiceRecorder, asOggOpus, canRecordVideo, recorderErrorText } from '../src/state/voice-recorder.js';
 
 /*
@@ -108,6 +109,31 @@ afterEach(() => {
 });
 
 describe('recording a voice note', () => {
+    // B2 17a, as for calls: a getUserMedia that never settles (no device, a
+    // prompt nobody answers) must not leave the record button stuck.
+    it('gives up on a microphone that never opens with the plain reason, and lets a late one go', async () => {
+        stubMedia();
+        let resolveLate: (m: FakeStream) => void = () => undefined;
+        Object.defineProperty(navigator, 'mediaDevices', {
+            configurable: true,
+            value: { getUserMedia: () => new Promise<FakeStream>((r) => (resolveLate = r)) },
+        });
+        vi.useFakeTimers();
+        const rec = new VoiceRecorder();
+        let why = '';
+        const started = rec.start().catch((e: Error) => (why = e.message));
+        await vi.advanceTimersByTimeAsync(MEDIA_TIMEOUT_MS);
+        await started;
+        expect(why).toBe('The microphone did not open in time.');
+        expect(rec.recording).toBe(false);
+        expect(FakeRecorder.last).toBeNull();
+        const late = new FakeStream([track('audio')]);
+        resolveLate(late);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(late.tracks[0]!.stop).toHaveBeenCalled();
+        expect(FakeRecorder.last).toBeNull();
+    });
+
     it('reports the microphone’s level about fifteen times a second, capped at full, and closes the meter after', async () => {
         vi.useFakeTimers();
         stubMedia();
