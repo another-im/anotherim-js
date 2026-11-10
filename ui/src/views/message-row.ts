@@ -3444,7 +3444,8 @@ export class AimMessageRow extends LitElement {
     /**
      * The chat's one eye, in the newest of our messages the other side has
      * read; in its shield's colour, at half strength, and right after it
-     * how many read it. A count other than 1 opens the list of who: on
+     * how many read it. In a room any count opens the list of who (a 1:1
+     * chat's 1 has no names and stays a plain eye): on
      * hovering it with a mouse (a pointer that can hover), on a tap or a
      * click (touch, the keyboard), closed by leaving it, a tap elsewhere,
      * Escape or another tap.
@@ -3454,7 +3455,7 @@ export class AimMessageRow extends LitElement {
         const n = this.readCount;
         const cls = `read-eye ${verified ? 'read-eye--verified' : ''}`;
         const count = n > 0 ? html`<span class="read-count">${n}</span>` : nothing;
-        if (n <= 1 || !this.readers.length) {
+        if (n < 1 || !this.readers.length) {
             const label = n > 0 ? tn('Read by {n} person', 'Read by {n} people', n, { n }) : t('Read up to here');
             return html`<span class=${cls} role="img" title=${label} aria-label=${label}>${readEye(16)}${count}</span>`;
         }
