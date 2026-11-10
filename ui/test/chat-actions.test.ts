@@ -384,6 +384,29 @@ describe('<aim-chat-list> with a store', () => {
         vi.useRealTimers();
         el.remove();
     });
+
+    it("keeps a row menu a long press opened while the finger is still down (anotherim-js#98)", async () => {
+        const { el, store } = await list([chat({ jid: 'p@x', name: 'Pavel', source: 'roster', last_activity: 1 })]);
+        vi.useFakeTimers();
+        const button = el.shadowRoot!.querySelector<HTMLButtonElement>('li button')!;
+        button.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 }));
+        vi.advanceTimersByTime(600);
+        expect(store.ui.state.menu?.title).toBe('Pavel');
+        // Android 16's touch-and-hold delay can be longer than ours: the
+        // engine's own contextmenu of the same touch comes after the menu
+        // and is swallowed before the menu's scrim can close it.
+        const late = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(late);
+        expect(late.defaultPrevented).toBe(true);
+        expect(store.ui.state.menu?.title).toBe('Pavel');
+        window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch', bubbles: true, composed: true }));
+        const after = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(after);
+        expect(after.defaultPrevented).toBe(false);
+        vi.useRealTimers();
+        store.ui.closeMenu();
+        el.remove();
+    });
 });
 
 // -- the conversations, not the address book (CHATLIST.md §2) ----------------
