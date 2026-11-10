@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.8.1" date="2026-11-11" type="stable">
+      <description>
+        <p>
+          another.im 0.8.1, built on libtacky 1.2.8: a room's invitation
+          that came while away opens the room again, /me shown as an
+          action, a one-line note for messages that could not be
+          decrypted, stickers stored as WebP, custom reactions from an
+          emoji picker, and no clear file metadata under OMEMO 0.3
+          unless turned on.
+        </p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-11-10" type="stable">
       <description>
         <p>

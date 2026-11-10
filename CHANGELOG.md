@@ -8,24 +8,49 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Messages: any emoji as a reaction. The reaction bar on a message's
-  menu ends with a new "+" button ("Add reaction") that opens an emoji
-  picker: search in your language or English, a skin tone it remembers,
-  the emoji you picked there last, and Unicode's groups.
+## 0.8.1 — 2026-11-11
+
+Built on libtacky 1.2.8. A patch of the 0.8 line.
+
+- Rooms: an invitation to a members-only room that came while you were
+  away no longer shows the room as a contact ("Not available") whose
+  messages bounce; a chat an earlier build filed that way is put back
+  as the room's after the first catch-up (from libtacky 1.2.8). On
+  Android the notice for a room's invitation opens the room and goes
+  away once the room is read.
+- Invitations: one invitation instead of two. The app makes the person
+  a member where it can and sends a direct invitation (XEP-0249), which
+  now carries a fallback text for clients that do not know it; where
+  membership cannot be granted it invites through the room instead. An
+  invitation in a chat is a card with Join and Decline, also after a
+  restart or a catch-up.
+- /me: "/me waves" is drawn as an action ("* Olga waves") in the chat,
+  the chat list, replies and notices (XEP-0245).
 - Chats: the line for encrypted messages this device cannot read is one
-  short line again. "2 encrypted messages can't be read on this device
-  (2 could not be decrypted)" is now "2 messages could not be decrypted"
-  when all of them failed to decrypt, and "N encrypted messages can't be
-  read on this device" otherwise; the split by reason is in the sheet a
-  tap opens. The pill is as wide as its words again, centred like the
-  day headings; on a narrow screen its words wrap as one centred line
-  under the lock instead of stretching into columns. That sheet no longer says "encrypted, but not for this
-  device" when every message was encrypted for it and failed to decrypt:
-  it says they could not be decrypted on this device.
+  short centred line again: "2 messages could not be decrypted" when all
+  of them failed, else "N encrypted messages can't be read on this
+  device"; the split by reason is in the sheet a tap opens, which no
+  longer says "not for this device" when every message was encrypted
+  for it and failed.
 - Stickers: "Save sticker" and "Add sticker from link" put a PNG or JPEG
   into your pack as a still WebP of at most 512 px, as adding a file
-  already did, so the Telegram gateway sends it as a sticker and not as
-  a photo. A GIF or WebP at the link goes in as it is.
+  already did, so the Telegram gateway sends it as a sticker. A GIF or
+  WebP goes in as it is.
+- Privacy: "Keep metadata for legacy clients" is off unless you turn it
+  on, so a file sent under the older OMEMO 0.3 no longer carries its
+  name, size and type in the clear (from libtacky 1.2.8). A choice you
+  made before is kept.
+- Rooms: the read eye on a message one occupant read names that reader,
+  as it does for two or more.
+- Android: a long press on a chat row or the account row keeps its menu
+  open until the finger lifts; on Android 16 with a longer touch-and-hold
+  delay it flashed and closed (#98).
+- Reactions: custom reactions, any emoji. The reaction bar on a
+  message's menu ends with a new "+" button ("Add reaction") that opens
+  an emoji picker: search in your language or English, a skin tone it
+  remembers, the emoji you picked there last, and Unicode's groups.
+- Contacts: online shows the same green for every contact, a Telegram
+  contact's or an XMPP contact's.
 
 ## 0.8.0 — 2026-11-10
 
