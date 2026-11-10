@@ -13,7 +13,9 @@ new words: the end-to-end tests find controls by their English labels.
   (2 could not be decrypted)" is now "2 messages could not be decrypted"
   when all of them failed to decrypt, and "N encrypted messages can't be
   read on this device" otherwise; the split by reason is in the sheet a
-  tap opens. That sheet no longer says "encrypted, but not for this
+  tap opens. The pill is as wide as its words again, centred like the
+  day headings; on a narrow screen its words wrap as one centred line
+  under the lock instead of stretching into columns. That sheet no longer says "encrypted, but not for this
   device" when every message was encrypted for it and failed to decrypt:
   it says they could not be decrypted on this device.
 - Stickers: "Save sticker" and "Add sticker from link" put a PNG or JPEG

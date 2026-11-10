@@ -32,17 +32,24 @@ export class AimUnreadableRow extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* A block, not a flex box: a flex item's inline-block is made a block. */
             :host {
-                display: flex;
-                justify-content: center;
+                display: block;
+                text-align: center;
                 padding: 4px var(--gutter);
             }
 
+            /*
+             * As wide as its words and centred, as the day heading is; past
+             * the row's width the words wrap as one centred paragraph with
+             * the lock at its start (an inline box, never flex columns: the
+             * phone picture of 2026-11-10, r11/decr.png).
+             */
             .pill {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
+                display: inline-block;
                 max-width: 100%;
+                text-wrap: balance;
+                overflow-wrap: anywhere;
                 padding: 3px 12px;
                 border: var(--hairline-width, 1px) dashed var(--hairline);
                 border-radius: var(--radius-control);
@@ -62,11 +69,14 @@ export class AimUnreadableRow extends LitElement {
             }
 
             .pill .icon {
-                flex: none;
+                display: inline-block;
+                vertical-align: -0.2em;
+                margin-inline-end: 6px;
                 opacity: 0.8;
             }
 
             .failed {
+                margin-inline-start: 6px;
                 opacity: 0.85;
             }
         `,
@@ -82,10 +92,9 @@ export class AimUnreadableRow extends LitElement {
     override render() {
         const run = this.message ? unreadableRun(this.message) : null;
         if (!run) return nothing;
-        return html`<button class="pill" type="button" @click=${() => this.#explain(run)}>
-            ${icon('lock', 14)}
-            <span class="what">${unreadableText(run)}</span>
-        </button>`;
+        // The lock and the words side by side, no space between them: the
+        // gap is the lock's margin.
+        return html`<button class="pill" type="button" @click=${() => this.#explain(run)}>${icon('lock', 14)}<span class="what">${unreadableText(run)}</span></button>`;
     }
 
     #explain(run: UnreadableRun) {
@@ -169,9 +178,7 @@ export class AimMatrixUtdRow extends LitElement {
             ?disabled=${this.#asking}
             @click=${() => void this.#ask()}
         >
-            ${icon('lock', 14)}
-            <span class="what">${t('Waiting for the key…')}</span>
-            ${why ? html`<span class="failed withheld">${why}</span>` : nothing}
+            ${icon('lock', 14)}<span class="what">${t('Waiting for the key…')}</span>${why ? html`<span class="failed withheld">${why}</span>` : nothing}
         </button>`;
     }
 

@@ -1194,6 +1194,39 @@ SCREENS = [
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'Look at this one'; a.dispatchEvent(new Event('input')); }})()",
         ('the comment is typed under the bar, the shot is the bar', f"!!{COMPOSER}.querySelector('.banner.forward') && {COMPOSER}.querySelector('textarea').value === 'Look at this one'"),
     ], '', None, 'day'),
+    # A day's run this device cannot read: a pill as the day heading is,
+    # as wide as its words and centred, the lock leading its one line (the
+    # user's reference of 2026-11-10); on a phone its words wrap as one
+    # centred paragraph with the lock at the start, never stretched into
+    # columns (r11/decr.png).
+    ('unreadable pill', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        ('the run is drawn', f"!!{CHAT}.querySelector('aim-unreadable-row')?.shadowRoot?.querySelector('.pill')"),
+        f"{CHAT}.querySelector('aim-unreadable-row').scrollIntoView({{ block: 'center' }})",
+        "",
+        ('the pill is centred in its row, the lock and the words inside it', f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const r = row.getBoundingClientRect(); const p = row.shadowRoot.querySelector('.pill').getBoundingClientRect(); const i = row.shadowRoot.querySelector('.pill .icon').getBoundingClientRect(); const w = row.shadowRoot.querySelector('.pill .what').getBoundingClientRect(); return Math.abs((p.left + p.right) / 2 - (r.left + r.right) / 2) <= 2 && p.right <= innerWidth && i.left >= p.left && w.right <= p.right + 0.5 && i.top - p.top < 16; }})()"),
+        ('one paragraph: the words are inline after the lock, not a flex column beside it', f"(() => {{ const sr = {CHAT}.querySelector('aim-unreadable-row').shadowRoot; return getComputedStyle(sr.querySelector('.pill')).display === 'inline-block' && getComputedStyle(sr.querySelector('.pill .what')).display === 'inline'; }})()"),
+        ('as wide as its words, on one line', f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const p = row.shadowRoot.querySelector('.pill').getBoundingClientRect(); return p.width < row.getBoundingClientRect().width - 200 && p.height < 36; }})()"),
+    ]),
+    ('unreadable pill phone', 380, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        ('the run is drawn', f"!!{CHAT}.querySelector('aim-unreadable-row')?.shadowRoot?.querySelector('.pill')"),
+        f"{CHAT}.querySelector('aim-unreadable-row').scrollIntoView({{ block: 'center' }})",
+        "",
+        ('the pill is centred in its row, the lock and the words inside it', f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const r = row.getBoundingClientRect(); const p = row.shadowRoot.querySelector('.pill').getBoundingClientRect(); const i = row.shadowRoot.querySelector('.pill .icon').getBoundingClientRect(); const w = row.shadowRoot.querySelector('.pill .what').getBoundingClientRect(); return Math.abs((p.left + p.right) / 2 - (r.left + r.right) / 2) <= 2 && p.right <= innerWidth && i.left >= p.left && w.right <= p.right + 0.5 && i.top - p.top < 16; }})()"),
+        ('one paragraph: the words are inline after the lock, not a flex column beside it', f"(() => {{ const sr = {CHAT}.querySelector('aim-unreadable-row').shadowRoot; return getComputedStyle(sr.querySelector('.pill')).display === 'inline-block' && getComputedStyle(sr.querySelector('.pill .what')).display === 'inline'; }})()"),
+        ('wrapped, it stays inside the phone', f"(() => {{ const p = {CHAT}.querySelector('aim-unreadable-row').shadowRoot.querySelector('.pill').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth; }})()"),
+    ], '', None, 'day'),
+    ('unreadable pill all failed phone', 380, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        ('the run is drawn', f"!!{CHAT}.querySelector('aim-unreadable-row')?.shadowRoot?.querySelector('.pill')"),
+        f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const m = row.message; row.message = {{ ...m, content: {{ ...m.content, not_for_us: 0, crypto: m.content.count }} }}; }})()",
+        f"{CHAT}.querySelector('aim-unreadable-row').scrollIntoView({{ block: 'center' }})",
+        "",
+        ('the pill is centred in its row, the lock and the words inside it', f"(() => {{ const row = {CHAT}.querySelector('aim-unreadable-row'); const r = row.getBoundingClientRect(); const p = row.shadowRoot.querySelector('.pill').getBoundingClientRect(); const i = row.shadowRoot.querySelector('.pill .icon').getBoundingClientRect(); const w = row.shadowRoot.querySelector('.pill .what').getBoundingClientRect(); return Math.abs((p.left + p.right) / 2 - (r.left + r.right) / 2) <= 2 && p.right <= innerWidth && i.left >= p.left && w.right <= p.right + 0.5 && i.top - p.top < 16; }})()"),
+        ('one paragraph: the words are inline after the lock, not a flex column beside it', f"(() => {{ const sr = {CHAT}.querySelector('aim-unreadable-row').shadowRoot; return getComputedStyle(sr.querySelector('.pill')).display === 'inline-block' && getComputedStyle(sr.querySelector('.pill .what')).display === 'inline'; }})()"),
+        ('the all-failed words, in the same pill', f"{CHAT}.querySelector('aim-unreadable-row').shadowRoot.querySelector('.pill .what').textContent.trim() === '358 messages could not be decrypted'"),
+    ]),
     ('threads sheet', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
         "anotherim.store.settings.set('use_threads', '1')",
