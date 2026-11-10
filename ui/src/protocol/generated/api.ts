@@ -8221,7 +8221,7 @@ export type BookmarksChangedEvent = {
     jid?: Jid;
 };
 
-/** A bookmarked room's join state changed. */
+/** A bookmarked room's join state changed. Since 1.2.7 a destroyed room (muc <Destroyed>) is told here too, no longer `joined` (`idle`, or `disconnected` while its bookmark's autojoin is still on), and the chat list's row (chatlist <Item>, ChatEntry.room_state) with it; before, the row kept reading `joined` until the next session. */
 export type BookmarksRoomStateEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9507,7 +9507,7 @@ export type MucDeclineEvent = {
     reason?: string;
 };
 
-/** The room was destroyed (XEP-0045 10.9), and we are out of it; a room destroyed with an alternate venue (a gateway's group that moved, as a Telegram group upgraded to a supergroup) names it in altRoom. The room is not rejoined; the alternate is joined by its own bookmark or by the host. Since 1.2.2 the room's bookmark has its autojoin cleared (the bookmark itself is kept, for the host to remove or keep), so no later sign-in joins the room and so creates it again; and our own `destroy_room` tells it once on the room's answer as well, for a room we were not in or one that sent no <destroy/> presence. */
+/** The room was destroyed (XEP-0045 10.9), and we are out of it; a room destroyed with an alternate venue (a gateway's group that moved, as a Telegram group upgraded to a supergroup) names it in altRoom. The room is not rejoined; the alternate is joined by its own bookmark or by the host. Since 1.2.2 the room's bookmark has its autojoin cleared (the bookmark itself is kept, for the host to remove or keep), so no later sign-in joins the room and so creates it again; and our own `destroy_room` tells it once on the room's answer as well, for a room we were not in or one that sent no <destroy/> presence. Since 1.2.7 it is followed by bookmarks <RoomState> with the room no longer `joined`, and the chat list's row told again (ChatEntry.room_state); the library drops the room's state as it does on <Left>, which a destroy does not send. */
 export type MucDestroyedEvent = {
     /** The account the event is about. */
     acc: Jid;
