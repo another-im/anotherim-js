@@ -32,17 +32,24 @@ export class AimUnreadableRow extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* A block, not a flex box: a flex item's inline-block is made a block. */
             :host {
-                display: flex;
-                justify-content: center;
+                display: block;
+                text-align: center;
                 padding: 4px var(--gutter);
             }
 
+            /*
+             * As wide as its words and centred, as the day heading is; past
+             * the row's width the words wrap as one centred paragraph with
+             * the lock at its start (an inline box, never flex columns: the
+             * phone picture of 2026-11-10, r11/decr.png).
+             */
             .pill {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
+                display: inline-block;
                 max-width: 100%;
+                text-wrap: balance;
+                overflow-wrap: anywhere;
                 padding: 3px 12px;
                 border: var(--hairline-width, 1px) dashed var(--hairline);
                 border-radius: var(--radius-control);
@@ -62,11 +69,14 @@ export class AimUnreadableRow extends LitElement {
             }
 
             .pill .icon {
-                flex: none;
+                display: inline-block;
+                vertical-align: -0.2em;
+                margin-inline-end: 6px;
                 opacity: 0.8;
             }
 
             .failed {
+                margin-inline-start: 6px;
                 opacity: 0.85;
             }
         `,
@@ -82,10 +92,9 @@ export class AimUnreadableRow extends LitElement {
     override render() {
         const run = this.message ? unreadableRun(this.message) : null;
         if (!run) return nothing;
-        return html`<button class="pill" type="button" @click=${() => this.#explain(run)}>
-            ${icon('lock', 14)}
-            <span class="what">${unreadableText(run)}</span>
-        </button>`;
+        // The lock and the words side by side, no space between them: the
+        // gap is the lock's margin.
+        return html`<button class="pill" type="button" @click=${() => this.#explain(run)}>${icon('lock', 14)}<span class="what">${unreadableText(run)}</span></button>`;
     }
 
     #explain(run: UnreadableRun) {
@@ -169,9 +178,7 @@ export class AimMatrixUtdRow extends LitElement {
             ?disabled=${this.#asking}
             @click=${() => void this.#ask()}
         >
-            ${icon('lock', 14)}
-            <span class="what">${t('Waiting for the key…')}</span>
-            ${why ? html`<span class="failed withheld">${why}</span>` : nothing}
+            ${icon('lock', 14)}<span class="what">${t('Waiting for the key…')}</span>${why ? html`<span class="failed withheld">${why}</span>` : nothing}
         </button>`;
     }
 
@@ -240,7 +247,13 @@ export class AimUnreadableInfo extends LitElement {
         // A run of nothing but unnamed senders is the room's doing: the
         // reasons about this device and its keys would only mislead.
         const unknown = Math.max(0, this.unknownSender);
-        const device = unknown === 0 || this.count > unknown;
+        const crypto = Math.max(0, this.crypto);
+        // Only messages neither from an unnamed sender nor keyed for this
+        // device and failed are "not for this device": a run whose every
+        // message was keyed for this device and would not open says so
+        // alone, as its pill does (the r11 round, 2026-11-10).
+        const device = this.count - unknown - crypto > 0 || (unknown === 0 && crypto === 0);
+        const failedOnly = !device && unknown === 0;
         return html`<aim-sheet data-sheet="unreadable-info" heading=${t('Messages this device cannot read')}>
             ${device
                 ? html`<p class="why">
@@ -258,16 +271,36 @@ export class AimUnreadableInfo extends LitElement {
                       )}
                   </p>`
                 : nothing}
-            ${this.crypto > 0
+            ${failedOnly
+                ? html`<p class="crypto failed-only">
+                      ${t(
+                          'These messages were encrypted for this device, but could not be decrypted on it. The connection repairs itself, and new messages should read again.',
+                      )}
+                  </p>`
+                : nothing}
+            ${crypto > 0 && !failedOnly
                 ? html`<p class="crypto">
                       ${tn(
                           '{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.',
                           '{n} messages were encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.',
-                          this.crypto,
+                          crypto,
                       )}
                   </p>`
                 : nothing}
-            <h3>${t('What helps')}</h3>
+            ${unknown > 0 || device ? this.#helps(unknown, device) : nothing}
+            <button slot="actions" type="button" class="btn btn--quiet own-keys" @click=${() => this.#open('encryption-info', { acc: this.acc, jid: this.acc })}>
+                ${t('Your devices')}
+            </button>
+            ${this.chat
+                ? html`<button slot="actions" type="button" class="btn encryption-info" @click=${() => this.#openChat()}>
+                      ${t('Encryption information')}
+                  </button>`
+                : nothing}
+        </aim-sheet>`;
+    }
+
+    #helps(unknown: number, device: boolean) {
+        return html`<h3>${t('What helps')}</h3>
             <ul>
                 ${unknown > 0
                     ? html`<li class="admin">
@@ -281,16 +314,7 @@ export class AimUnreadableInfo extends LitElement {
                           <li>${t('Ask the contact to trust this device in their app.')}</li>
                           <li>${t('Messages sent before this device was added stay unreadable here; read them on a device that had them.')}</li>`
                     : nothing}
-            </ul>
-            <button slot="actions" type="button" class="btn btn--quiet own-keys" @click=${() => this.#open('encryption-info', { acc: this.acc, jid: this.acc })}>
-                ${t('Your devices')}
-            </button>
-            ${this.chat
-                ? html`<button slot="actions" type="button" class="btn encryption-info" @click=${() => this.#openChat()}>
-                      ${t('Encryption information')}
-                  </button>`
-                : nothing}
-        </aim-sheet>`;
+            </ul>`;
     }
 
     #open(kind: string, props: Record<string, unknown>) {

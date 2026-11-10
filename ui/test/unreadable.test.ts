@@ -225,6 +225,24 @@ describe('the pill', () => {
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.crypto')).toBeNull();
     });
+
+    it('a run that only failed to decrypt says so, and nothing about "not for this device"', async () => {
+        const store = { ui: { open: vi.fn(), closeKind: vi.fn() }, state: { activeAccount: ACC } } as unknown as Store;
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const { render: litRender } = await import('lit');
+        litRender(sheetRenderer('unreadable-info')!({ acc: ACC, chat: CHAT, count: 2, crypto: 2 }, { store, close: () => {}, id: 4 }), host);
+        const el = host.querySelector('aim-unreadable-info')!;
+        await el.updateComplete;
+        const words = text(el);
+        expect(words).toContain('These messages were encrypted for this device, but could not be decrypted on it.');
+        expect(words).not.toContain('but not for this device');
+        expect(words).not.toContain('sent before this device was added');
+        expect(words).not.toContain('Ask the contact to trust this device');
+        expect(words).not.toContain('2 messages were encrypted');
+        expect(el.shadowRoot!.querySelector('h3')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.own-keys')).not.toBeNull();
+    });
 });
 
 describe('the chat list preview', () => {
@@ -315,6 +333,12 @@ describe('messages from members the room does not name', () => {
         const words = text(el);
         expect(words).toContain("2 messages came from members the room doesn't name");
         expect(words).toContain('sent before this device was added');
+        // Failed decryptions and unnamed senders, none "not for this device":
+        // both counted, nothing about this device.
+        const both = await sheet({ acc: ACC, chat: 'pond@conference.another.im?join', room: true, count: 5, crypto: 3, unknown_sender: 2 });
+        expect(text(both)).toContain('3 messages were encrypted for this device but could not be decrypted');
+        expect(text(both)).toContain("2 messages came from members the room doesn't name");
+        expect(text(both)).not.toContain('but not for this device');
         const plain = await sheet({ acc: ACC, chat: CHAT, count: 3, crypto: 0 });
         expect(plain.shadowRoot!.querySelector('.unknown')).toBeNull();
         expect(text(plain)).not.toContain('admin');

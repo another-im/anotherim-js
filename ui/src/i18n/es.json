@@ -1687,6 +1687,7 @@
     "There is no way to recover your data if you forget this passphrase.": "No hay forma de recuperar tus datos si olvidas esta frase de contraseña.",
     "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "No se sabe nada de estos dispositivos tuyos desde hace una semana o más. Cada uno marcado se quita de tus listas de dispositivos y se borran sus claves; uno que siga en uso se vuelve a añadir la próxima vez que se conecte.",
     "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "Estos mensajes están cifrados de extremo a extremo, pero no para este dispositivo. Normalmente se enviaron antes de añadir este dispositivo a tu cuenta, o la app del remitente aún no confía en este dispositivo.",
+    "These messages were encrypted for this device, but could not be decrypted on it. The connection repairs itself, and new messages should read again.": "Estos mensajes se cifraron para este dispositivo, pero no se pudieron descifrar en él. La conexión se repara sola y los mensajes nuevos deberían volver a leerse.",
     "They are blocked too.": "También se bloqueará.",
     "They ask to see your status.": "Pide ver tu estado.",
     "They can take no kind of secret chat": "No pueden recibir ningún tipo de chat secreto",

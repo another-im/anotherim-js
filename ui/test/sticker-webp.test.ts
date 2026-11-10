@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { stickers } from '../src/state/stickers.js';
-import { STICKER_MAX_INPUT, STICKER_TIMEOUT_MS, canvasWebp, isWebp, stickerPicture, stickerSource, webpName } from '../src/state/sticker-webp.js';
+import { STICKER_MAX_INPUT, STICKER_TIMEOUT_MS, canvasWebp, isWebp, stickerFromUrl, stickerNameOfUrl, stickerPicture, stickerSource, stillSource, webpName } from '../src/state/sticker-webp.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
@@ -175,5 +175,53 @@ describe('adding pictures', () => {
         expect(transport.calls('stickers', 'create_pack').map(([a]) => a)).toEqual([{ acc: ACC, name: 'Ducks', files: [{ path: '/tmp/duck.webp' }] }]);
         transport.answer('stickers', 'create_pack', 'ducks');
         await making;
+    });
+});
+
+describe('a sticker saved by its link', () => {
+    const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]);
+    const GIF = ascii('GIF89a....');
+
+    it('is converted only from a still PNG or JPEG', () => {
+        expect(stillSource(PNG)).toBe(true);
+        expect(stillSource(JPEG)).toBe(true);
+        expect(stillSource(GIF)).toBe(false);
+        expect(stillSource(WEBP)).toBe(false);
+        expect(stillSource(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]))).toBe(false); // webm
+        expect(stillSource(new Uint8Array([0x89, 0x50]))).toBe(false);
+    });
+
+    it('is named as libtacky names a fetched one', () => {
+        expect(stickerNameOfUrl('https://up.another.im/abc/duck.png')).toBe('duck');
+        expect(stickerNameOfUrl('https://up.another.im/abc/%D0%BA%D0%BE%D1%82.final.jpg?x=1#k')).toBe('кот.final');
+        expect(stickerNameOfUrl('https://up.another.im/abc/a%E2%80%AEb.png')).toBe('ab');
+        expect(stickerNameOfUrl('https://up.another.im/')).toBe('sticker');
+        expect(stickerNameOfUrl('https://up.another.im')).toBe('sticker');
+        expect(stickerNameOfUrl('https://up.another.im/%E0%A4%A.png')).toBe('%E0%A4%A');
+    });
+
+    it('a PNG or JPEG fetched, capped, and made WebP', async () => {
+        const get = vi.fn(async () => PNG.slice().buffer);
+        const stickerWebp = vi.fn(async () => WEBP);
+        expect(await stickerFromUrl('https://up.another.im/x/duck.png', { stickerWebp }, get)).toEqual({ name: 'duck.webp', bytes: WEBP });
+        expect(get).toHaveBeenCalledWith('https://up.another.im/x/duck.png', STICKER_MAX_INPUT);
+        expect(await stickerFromUrl('https://up.another.im/x/cat.jpg', { stickerWebp }, async () => JPEG)).toEqual({ name: 'cat.webp', bytes: WEBP });
+    });
+
+    it('nothing for anything else, a failed fetch or a failed conversion: the link goes as before', async () => {
+        const stickerWebp = vi.fn(async () => WEBP);
+        expect(await stickerFromUrl('https://h/a.gif', { stickerWebp }, async () => GIF)).toBeNull();
+        expect(await stickerFromUrl('https://h/a.webp', { stickerWebp }, async () => WEBP)).toBeNull();
+        expect(await stickerFromUrl('https://h/a.png', { stickerWebp }, async () => new Uint8Array())).toBeNull();
+        expect(await stickerFromUrl('https://h/a.png', { stickerWebp }, async () => Promise.reject(new Error('404')))).toBeNull();
+        const big = new Uint8Array(STICKER_MAX_INPUT + 1);
+        big.set(PNG);
+        expect(await stickerFromUrl('https://h/a.png', { stickerWebp }, async () => big)).toBeNull();
+        const get = vi.fn(async () => PNG);
+        expect(await stickerFromUrl('xmpp:x@y', { stickerWebp }, get)).toBeNull();
+        expect(get).not.toHaveBeenCalled();
+        expect(stickerWebp).not.toHaveBeenCalled();
+        expect(await stickerFromUrl('https://h/a.png', { stickerWebp: async () => PNG }, async () => PNG)).toBeNull();
+        expect(await stickerFromUrl('https://h/a.png', { stickerWebp: async () => Promise.reject(new Error('no')) }, async () => PNG)).toBeNull();
     });
 });

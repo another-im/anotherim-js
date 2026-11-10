@@ -1,7 +1,8 @@
 import type { Store } from './store.js';
 import type { Sticker, StickerAdded, StickerPack, StickersCreateProgressEvent } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
-import { stickerPicture } from './sticker-webp.js';
+import { httpGet } from '../protocol/http.js';
+import { stickerFromUrl, stickerNameOfUrl, stickerPicture } from './sticker-webp.js';
 
 /**
  * The setting that keeps an account's recently sent stickers, under
@@ -157,9 +158,28 @@ export class Stickers extends Observable {
         return this.#store.api.wire.stickers.send({ acc, jid, pack_id: packId, sticker_id: stickerId });
     }
 
-    /** One picture at an https: URL into the account's own pack. */
+    /**
+     * One picture at an https: URL into the account's own pack ("Save
+     * sticker", "Add sticker from link"). A PNG or JPEG goes in as the
+     * still WebP of at most 512 px a picked file is made (`stickerFromUrl`):
+     * fetched here, converted, written where the backend can open it and
+     * added from there (`stickers add -path`, which uploads it), named as
+     * the link would have named it; anything else, or where that cannot be
+     * done, is added by its link (`stickers add -url`) as before.
+     */
     async add(acc: string, url: string): Promise<void> {
-        await this.#store.api.wire.stickers.add({ acc, url });
+        const files = this.#store.backend.files;
+        const pic = files ? await stickerFromUrl(url, files, (u, maxBytes) => httpGet(u, { acc, maxBytes })) : null;
+        if (files && pic) {
+            const path = await files.put(pic.name, pic.bytes);
+            try {
+                await this.#store.api.wire.stickers.add({ acc, path, name: stickerNameOfUrl(url) });
+            } finally {
+                await files.drop?.(path).catch(() => undefined);
+            }
+        } else {
+            await this.#store.api.wire.stickers.add({ acc, url });
+        }
         this.#read(acc);
     }
 

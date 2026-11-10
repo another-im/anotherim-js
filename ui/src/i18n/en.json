@@ -1943,6 +1943,7 @@
   "These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.": "",
   "These lines as plain text, for a bug report.": "",
   "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.": "",
+  "These messages were encrypted for this device, but could not be decrypted on it. The connection repairs itself, and new messages should read again.": "",
   "They are blocked too.": "",
   "They ask to see your status.": "",
   "They cannot message or call you, and are not told.": "",
