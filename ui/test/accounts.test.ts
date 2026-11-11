@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { AccountSettings } from '../src/state/account-settings.js';
 import { AccountsState, stateText } from '../src/state/accounts.js';
 import { Store } from '../src/state/store.js';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'me@another.im';
@@ -240,6 +243,23 @@ describe('AccountsState', () => {
         } finally {
             vi.unstubAllGlobals();
         }
+    });
+
+    it('made before the backend started (boot makes Delivery, which reads it), reads the enabled set again with the account list', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        // Its reads fail: the backend is not started yet.
+        const a = new AccountsState(store);
+        await flush();
+        expect(a.known(ACCOUNT)).toBe(false);
+        await backend.start();
+        await store.begin();
+        await flush();
+        expect([a.known(ACCOUNT), a.enabled(ACCOUNT)]).toEqual([true, true]);
+        // The account menu's Disconnect: the row says Disconnected and the menu offers Reconnect by this.
+        a.disable(ACCOUNT);
+        await flush();
+        expect([a.known(ACCOUNT), a.enabled(ACCOUNT)]).toEqual([true, false]);
     });
 
     it('has words for every state AccountRail.qml names', () => {

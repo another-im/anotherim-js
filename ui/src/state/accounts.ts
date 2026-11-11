@@ -78,6 +78,15 @@ export class AccountsState extends Observable {
             if (String(a.jid ?? '') === '') this.#setCatchingUp(String(a.acc ?? ''), false);
         });
         this.refresh();
+        // Made before the backend started (boot makes Delivery, which reads
+        // this), those reads failed: read again once the store has its list.
+        if (!store.state.accountsKnown) {
+            const off = store.subscribe(() => {
+                if (!store.state.accountsKnown) return;
+                off();
+                if (!this.#enabledKnown) this.refresh();
+            });
+        }
     }
 
     /** Re-read the enabled set and ask every account for its state again. */
