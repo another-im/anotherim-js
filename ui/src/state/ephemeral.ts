@@ -207,8 +207,8 @@ export class Ephemeral extends Observable {
             // the menu says so rather than promise every device.
             subtitle: preservesHistory(this.#store.settings)
                 ? room
-                    ? t('Messages vanish this long after sending; this device keeps a copy. Moderators only.')
-                    : t('Messages vanish this long after sending; this device keeps a copy.')
+                    ? t('Messages vanish this long after sending; with full history on, a copy stays here. Moderators only.')
+                    : t('Messages vanish this long after sending; with full history on, this device keeps a copy.')
                 : room
                   ? t("Messages vanish from every member's device this long after sending. Moderators only.")
                   : t('Messages vanish on both sides this long after sending.'),

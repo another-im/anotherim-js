@@ -1115,7 +1115,7 @@ export function keyLossText(where: 'desktop' | 'phone-lock' | 'phone'): string {
     }
     if (where === 'phone-lock') {
         return t(
-            'There is no recovery key: turning off the screen lock erases it, and your messages here are gone. Keep a backup.',
+            "There is no recovery key: turning off the screen lock erases this phone's key, and your messages here are gone. Keep a backup.",
         );
     }
     return t(

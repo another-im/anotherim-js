@@ -554,7 +554,7 @@ describe('the preferences sheet', () => {
             'earlier versions of edited messages',
             'what retracted messages said, and their downloaded files',
             'the cleared (archived) history of chats',
-            'Later edits and retractions overwrite for good',
+            'clearing a chat delete for good',
             'This cannot be undone.',
             'To confirm, type “Yes, I understand”:',
         ])

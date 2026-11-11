@@ -518,7 +518,7 @@ export class AimEncryptionInfo extends LitElement {
                         ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
                     </button>
                 </div>
-                <p class="caption">${t("Scan each other's code or compare keys in person before marking one verified. Tap a key to copy it.")}</p>
+                <p class="caption">${t("Scan each other's code or compare keys another way before marking one verified. Tap a key to copy.")}</p>
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
             ${this.#ownSection()}
@@ -761,7 +761,7 @@ export class AimEncryptionInfo extends LitElement {
                 ? html`<section class="card keys members">
                       <h3>${t("Members' devices")}</h3>
                       ${st.attention ? html`<p class="caption attention-count">${t('Need attention: {n}', { n: st.attention })}</p>` : nothing}
-                      <p class="caption">${t("Scan each other's code or compare keys in person before marking one verified. Tap a key to copy it.")}</p>
+                      <p class="caption">${t("Scan each other's code or compare keys another way before marking one verified. Tap a key to copy.")}</p>
                       ${st.members.length
                           ? repeat(
                                 this.#steadyOrder(st.members),

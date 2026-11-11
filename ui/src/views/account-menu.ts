@@ -426,7 +426,7 @@ contribute('contact-info', 50, ({ acc, kind }, store) =>
         ? []
         : [
               { label: t('Set status…'), icon: 'edit', run: () => store.ui.open('presence', { acc }) },
-              { label: t('Invite a contact'), icon: 'qrCode', run: () => store.ui.open('invite', { acc }) },
+              { label: t('Invite a contact…'), icon: 'qrCode', run: () => store.ui.open('invite', { acc }) },
               { label: t('Connection info'), icon: 'globe', run: () => store.ui.open('server-info', { acc }) },
           ],
 );

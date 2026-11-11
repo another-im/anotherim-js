@@ -20,9 +20,7 @@ new words: the end-to-end tests find controls by their English labels.
   "Find people", "Encryption information…" → "Encryption information",
   "Matrix keys…" → "Matrix keys", "Threads…" → "Threads", "Blocked
   contacts…" → "Blocked contacts", "View log…" → "View log", "Fix…" →
-  "Fix", "Also show other chats…" → "Also show other chats", "Invite a
-  contact…" → "Invite a contact", "Room details…" → "Room details",
-  "Commands…" → "Commands".
+  "Fix", "Room details…" → "Room details", "Commands…" → "Commands".
 - Tags: ticking chats in a tag's "Add chats…" or "Leave out chats…"
   list no longer scrolls the list back to the top after each tick.
 - Tags: the chats a tag lists by hand say what they are: "Chosen

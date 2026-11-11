@@ -39,7 +39,7 @@ export function stayConnectedRow(
         title: t('Stay connected when closed'),
         subtitle: available
             ? hint && !checked
-                ? t('Off, messages arrive only while the window is open.')
+                ? t('Off, messages arrive only while the window is open, unless push is set up.')
                 : where === 'background'
                   ? // No tray here (GNOME without the AppIndicator extension):
                     // the Flatpak asks the desktop's Background portal, and

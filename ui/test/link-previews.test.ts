@@ -240,8 +240,8 @@ describe('the setting', () => {
         expect(sw().getAttribute('aria-label')).toBe('Link previews');
         // Unset is libtacky's `sender`: on.
         expect(sw().getAttribute('aria-checked')).toBe('true');
-        expect(sw().closest('.row')!.textContent).toContain("Opens each link's page, so the site sees your address");
-        expect(sw().closest('.row')!.textContent).toContain('so the site sees your address');
+        expect(sw().closest('.row')!.textContent).toContain('Links you send get a preview; the site sees your address');
+        expect(sw().closest('.row')!.textContent).toContain('the site sees your address');
         sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;

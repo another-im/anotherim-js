@@ -728,7 +728,7 @@ describe('<aim-contact-info> about ourselves', () => {
         expect(open).toHaveBeenCalledWith(ACC, ACC);
         // More: our presence, an invitation, the connection (no Account settings); the address copies from its fact.
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact', 'Connection info']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact…', 'Connection info']);
         // Our own name is the pencil's, not the head's.
         expect(q('.head .rename')).toBeNull();
         el.remove();

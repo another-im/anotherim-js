@@ -18,7 +18,7 @@ const MAX_COPY = 100;
 const ALLOWED: Record<string, string> = {
     "There is no recovery key: if this computer's keyring is reset or lost, your messages here are gone. Keep a backup.":
         'the one warning a lost key cannot be undone; the consequence and the remedy both have to be in it',
-    'There is no recovery key: turning off the screen lock erases it, and your messages here are gone. Keep a backup.':
+    "There is no recovery key: turning off the screen lock erases this phone's key, and your messages here are gone. Keep a backup.":
         'the same warning in the words of a phone with a screen lock',
     'There is no recovery key: if the phone is reset or its data moved, your messages here are gone. Keep a backup.':
         'the same warning in the words of a phone without one',

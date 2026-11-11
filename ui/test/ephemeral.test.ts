@@ -178,9 +178,9 @@ describe('the chat timer', () => {
     it('says this device keeps the messages while “Preserve complete history” is on, and every device when it is off', async () => {
         const { store: s } = await store();
         ephemeral(s).menu(ACC, MIRA, { x: 0, y: 0 });
-        expect(s.ui.state.menu!.subtitle).toBe('Messages vanish this long after sending; this device keeps a copy.');
+        expect(s.ui.state.menu!.subtitle).toBe('Messages vanish this long after sending; with full history on, this device keeps a copy.');
         ephemeral(s).menu(ACC, `${ROOM}?join`, { x: 0, y: 0 });
-        expect(s.ui.state.menu!.subtitle).toMatch(/this device keeps a copy\. Moderators only/);
+        expect(s.ui.state.menu!.subtitle).toMatch(/a copy stays here\. Moderators only/);
         s.settings.set('preserve_history', '0');
         ephemeral(s).menu(ACC, MIRA, { x: 0, y: 0 });
         expect(s.ui.state.menu!.subtitle).toBe('Messages vanish on both sides this long after sending.');

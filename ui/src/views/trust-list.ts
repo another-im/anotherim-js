@@ -781,7 +781,7 @@ export class AimTrustList extends LitElement {
         const ok = await this.store.ui.confirm({
             title: t('Remove this device?'),
             text: t(
-                '{device} is removed with its keys and gets no new encrypted messages. In use, it adds itself back.',
+                '{device} loses its keys and gets no new encrypted messages. If still in use, it adds itself back.',
                 { device: label || `#${device}` },
             ),
             confirm: t('Remove device'),

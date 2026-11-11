@@ -164,7 +164,7 @@ contribute('compose', 120, (_ctx, store) => {
             subtitle: acc ? directoryNote(has) : undefined,
             run: open('find-people'),
         },
-        { label: t('Invite a contact'), icon: 'qrCode', disabled: !acc, run: open('invite') },
+        { label: t('Invite a contact…'), icon: 'qrCode', disabled: !acc, run: open('invite') },
     ];
 });
 

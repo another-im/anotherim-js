@@ -1694,7 +1694,7 @@ export class AimPreferences extends LitElement {
     #linkPreviewsRow() {
         return toggleRow({
             title: t('Link previews'),
-            subtitle: t("Opens each link's page, so the site sees your address."),
+            subtitle: t('Links you send get a preview; the site sees your address.'),
             checked: linkPreviewsOn(this.store.settings),
             cls: 'link-previews',
             onChange: (on) => this.store.settings.set(LINK_PREVIEWS, on ? 'always' : 'never'),
@@ -1909,7 +1909,7 @@ export class AimPreferences extends LitElement {
                     t('the cleared (archived) history of chats.'),
                 ],
                 note: t(
-                    'Later edits and retractions overwrite for good. This cannot be undone.',
+                    'From now on edits, retractions and clearing a chat delete for good. This cannot be undone.',
                 ),
                 typePhrase: t('Yes, I understand'),
                 confirm: t('Delete'),
