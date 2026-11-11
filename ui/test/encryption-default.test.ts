@@ -165,9 +165,9 @@ describe('the first start on the desktop', () => {
         expect(storageControl(store).keyStoreMissing).toBe(true);
         const dialog = store.ui.state.dialog!;
         expect(dialog).toMatchObject({ type: 'confirm', title: 'Your data is not encrypted', confirm: 'OK' });
-        expect((dialog as { text?: string }).text).toContain('stay in plain files on this device');
+        expect((dialog as { text?: string }).text).toContain('stays in plain files until one does');
         // No passphrase offered (the user, 2026-10-25: "Remove it fully"; again 2026-11-02).
-        expect((dialog as { text?: string }).text).toContain('encrypted at the first start a keyring answers');
+        expect((dialog as { text?: string }).text).toContain('until one does');
         expect((dialog as { text?: string }).text).not.toMatch(/passphrase/i);
         expect(store.settings.get('plain_warned')).toBe('1');
         (dialog as { resolve: (ok: boolean) => void }).resolve(true);
@@ -253,7 +253,7 @@ describe('an existing plaintext install', () => {
         expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
         // What loses the key, said where the encryption is made (the audit of 2026-10-26, finding 5).
-        expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toContain('If the system keyring is reset or lost');
+        expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toContain("if this computer's keyring is reset or lost");
         go();
         await until(() => !store.state.storageBlocked, 'the gate let go');
         expect(sent.find(([m]) => m === 'encrypt')![1]).toEqual({ key: shell.kept.k1 });
@@ -324,7 +324,7 @@ describe('the gate over a store this device’s key alone opens', () => {
         await until(() => !!g.shadowRoot!.querySelector('.lost'), 'the lost card');
         const root = g.shadowRoot!;
         expect(root.querySelector('h2')!.textContent).toBe('Your data cannot be opened');
-        expect(root.querySelector('.why')!.textContent).toContain("This device's key could not open your data.");
+        expect(root.querySelector('.why')!.textContent).toContain("This device's key could not open your data");
         expect(root.querySelector('#pass')).toBeNull();
         expect(root.textContent).not.toMatch(/recovery key/i);
         // Try again: the keyring answers now.
@@ -345,7 +345,7 @@ describe('the gate over a store this device’s key alone opens', () => {
         await g.updateComplete;
         const confirm = g.shadowRoot!.querySelector('.confirm-start-over')!;
         expect(confirm.getAttribute('role')).toBe('alertdialog');
-        expect(confirm.textContent).toContain('Everything stored on this device is deleted');
+        expect(confirm.textContent).toContain('Accounts, chats and keys on this device are deleted');
         expect(sent.filter(([m]) => m === 'destroy')).toHaveLength(0);
         confirm.querySelector<HTMLButtonElement>('.cancel')!.click();
         await g.updateComplete;
@@ -518,7 +518,7 @@ describe('on a phone', () => {
         expect(g.shadowRoot!.querySelector('h2')).toBeNull();
         expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
-        expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toMatch(/Turning off the screen lock|If that key is lost/);
+        expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toMatch(/turning off the screen lock|if the phone is reset/);
         go();
         await until(() => !store.state.storageBlocked, 'the gate let go');
         await until(() => store.state.accounts.length === 1, 'the accounts');
@@ -553,7 +553,7 @@ describe('on a phone', () => {
         await until(() => !!g.shadowRoot!.querySelector('.lost'), 'the lost card');
         const root = g.shadowRoot!;
         expect(root.querySelector('h2')!.textContent).toBe('Your data cannot be opened');
-        expect(root.querySelector('.lost .blurb')!.textContent).toContain('A phone restored from a backup of another');
+        expect(root.querySelector('.lost .blurb')!.textContent).toContain('A phone reset or restored from another\'s backup');
         expect(root.textContent).not.toMatch(/keyring|recovery key|passphrase/i);
         expect(root.querySelector('#pass')).toBeNull();
         // Try again: nothing kept, nothing destroyed.

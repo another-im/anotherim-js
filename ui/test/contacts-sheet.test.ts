@@ -134,7 +134,7 @@ describe('the Contacts window', () => {
             'find-people',
             'btn btn--quiet select',
         ]);
-        expect([...root.querySelectorAll('[slot=actions].action .label')].map((n) => n.textContent)).toEqual(['Add contact…', 'Find people…']);
+        expect([...root.querySelectorAll('[slot=actions].action .label')].map((n) => n.textContent)).toEqual(['Add contact…', 'Find people']);
         expect(action('add-contact').getAttribute('aria-disabled')).toBeNull();
         // Not known yet: greyed but focusable, saying so, and the domain is asked (#45).
         const toast = vi.spyOn(store.ui, 'toast');
@@ -152,7 +152,7 @@ describe('the Contacts window', () => {
         expect(closed()).toBe(0);
         await services([PEOPLE, SIP]);
         expect(action('find-people').getAttribute('aria-disabled')).toBeNull();
-        expect(action('find-people').title).toBe('Find people…');
+        expect(action('find-people').title).toBe('Find people');
         expect(ids()).toEqual(['add-contact', 'find-people']);
     });
 
@@ -237,7 +237,7 @@ describe('the Contacts window', () => {
         expect(closed()).toBe(1);
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="bob@example.org"] .row-more')!.click();
         expect(menu()!.title).toBe('Bob');
-        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // A right-click is the same menu.
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="alice@tg.x"] .open')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         expect(menu()!.title).toBe('Alice');
@@ -578,7 +578,7 @@ describe("the pencil's Find people", () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
         vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, activeAccount: ACC });
-        const find = () => menuItems('compose', {}, store).find((i) => i.label === 'Find people…')!;
+        const find = () => menuItems('compose', {}, store).find((i) => i.label === 'Find people')!;
         expect(find()).toMatchObject({ disabled: true, subtitle: 'Checking for a people directory…' });
         directories(store).apply(ACC, []);
         expect(find()).toMatchObject({ disabled: true, subtitle: 'This server has no people directory.' });

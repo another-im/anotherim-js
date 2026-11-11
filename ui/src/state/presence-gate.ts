@@ -74,7 +74,7 @@ export function gateText(state: GateState, name: string): string {
         case 'waiting':
             return t('Waiting for {name} to accept your contact request. Messages can be sent once they do.', { name });
         case 'bounced':
-            return t('The server did not deliver your message: {name} has not accepted you as a contact yet. Ask first.', {
+            return t('Not delivered: {name} has not accepted you as a contact yet.', {
                 name,
             });
         case 'ask':

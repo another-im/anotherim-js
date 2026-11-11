@@ -27,12 +27,12 @@ export function localDeleteText(store: Store, n: number): string {
     const keep = preservesHistory(store.settings);
     if (n === 1) {
         return keep
-            ? t('The message leaves this chat and stays in this device\'s archive. Nothing is deleted on the server or for the other side.')
-            : t('The message is deleted from this device with its files. Nothing is deleted on the server or for the other side.');
+            ? t("The message leaves this chat but stays in this device's archive. Nothing is deleted elsewhere.")
+            : t('The message and its files are deleted from this device only.');
     }
     return keep
-        ? t('The messages leave this chat and stay in this device\'s archive. Nothing is deleted on the server or for the other side.')
-        : t('The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.');
+        ? t("The messages leave this chat but stay in this device's archive. Nothing is deleted elsewhere.")
+        : t('The messages and their files are deleted from this device only.');
 }
 
 /** "Clear history…": the chat's rows off this device, asked first. */

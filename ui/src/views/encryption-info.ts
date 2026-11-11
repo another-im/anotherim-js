@@ -121,18 +121,18 @@ export function roomEncryptionReason(s: OmemoRoomState): string {
     const anonymous = s.reasons.includes('anonymous');
     if (open && anonymous) {
         return t(
-            "Anyone may join this room and it does not show its members' addresses, so its messages cannot be end-to-end encrypted. OMEMO needs a members-only, non-anonymous room.",
+            "Anyone may join and members' addresses are hidden, so it cannot be end-to-end encrypted.",
         );
     }
     if (open) {
-        return t('Anyone may join this room, so who reads it is not known and its messages cannot be end-to-end encrypted. OMEMO needs a members-only room.');
+        return t('Anyone may join, so it cannot be end-to-end encrypted. OMEMO needs a members-only room.');
     }
     if (anonymous) {
         return t(
-            "This room does not show its members' addresses, so their keys cannot be found and its messages cannot be end-to-end encrypted. OMEMO needs a non-anonymous room.",
+            "Members' addresses are hidden, so it cannot be end-to-end encrypted. OMEMO needs them shown.",
         );
     }
-    return t("It isn't known yet whether this room can use encryption: OMEMO needs a members-only, non-anonymous room, and the room says what it is once you join it.");
+    return t('Whether this room can be encrypted is known once you join it.');
 }
 
 /** Whether "Enable encryption" can do anything: a peer that announces no device has nothing to encrypt to. */
@@ -518,7 +518,7 @@ export class AimEncryptionInfo extends LitElement {
                         ${icon('qrScan', 18)}<span class="sr-only">${t('Verify keys with a QR code')}</span>
                     </button>
                 </div>
-                <p class="caption">${t("Scan each other's code, or compare a key over another channel, before you mark it verified. Tap a key to copy it.")}</p>
+                <p class="caption">${t("Scan each other's code or compare keys another way before marking one verified. Tap a key to copy.")}</p>
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
             ${this.#ownSection()}
@@ -571,7 +571,7 @@ export class AimEncryptionInfo extends LitElement {
             </section>
             <section class="card keys matrix-members">
                 <h3>${this.room ? t("Members' devices") : t('Their devices')}</h3>
-                <p class="caption">${t("Verify with emoji, or compare a device's key with what their app shows, before you mark it verified.")}</p>
+                <p class="caption">${t('Verify with emoji, or compare the key with their app, before marking it verified.')}</p>
                 ${!v.known
                     ? html`<p class="caption reading">${t("Reading the members' devices…")}</p>`
                     : others.length
@@ -734,7 +734,7 @@ export class AimEncryptionInfo extends LitElement {
                     <p class="why">${roomEncryptionReason(st)}</p>
                     ${st.enabled && partial
                         ? html`<p class="why partial">
-                              ${t("Not all of this room's member lists could be read: only the members seen in it are encrypted to.")}
+                              ${t('Some member lists could not be read: only members seen here are encrypted to.')}
                           </p>`
                         : nothing}
                 </div>
@@ -746,7 +746,7 @@ export class AimEncryptionInfo extends LitElement {
                       <p class="caption">
                           ${st.unreachableSent
                               ? t('It went to the other members, but could not be encrypted to these.')
-                              : t("It could not be encrypted to every member, so it was not sent at all. Send it again once they can be reached, or turn encryption off for this room.")}
+                              : t('Not sent: it could not be encrypted to every member. Try again later, or turn encryption off.')}
                       </p>
                       <ul class="who">
                           ${st.unreachable.map(
@@ -761,7 +761,7 @@ export class AimEncryptionInfo extends LitElement {
                 ? html`<section class="card keys members">
                       <h3>${t("Members' devices")}</h3>
                       ${st.attention ? html`<p class="caption attention-count">${t('Need attention: {n}', { n: st.attention })}</p>` : nothing}
-                      <p class="caption">${t("Scan each other's code, or compare a key over another channel, before you mark it verified. Tap a key to copy it.")}</p>
+                      <p class="caption">${t("Scan each other's code or compare keys another way before marking one verified. Tap a key to copy.")}</p>
                       ${st.members.length
                           ? repeat(
                                 this.#steadyOrder(st.members),

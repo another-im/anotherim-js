@@ -92,7 +92,7 @@ describe('the settings search', () => {
         await search(el, '  NIGHT   ');
         expect(shown(root).pages).toContain('Appearance');
         // A subtitle's words find its row too.
-        await search(el, '  ENTER   again sends ');
+        await search(el, '  ENTER   sends shift ');
         expect(shown(root).rows).toContain('Send with a double Enter');
         // Every word has to be somewhere about the row: its page's title counts.
         await search(el, 'calls camera');
@@ -162,7 +162,7 @@ describe('the settings search', () => {
             for (const [words, row, card] of [
                 ['password', 'Account', 'account'],
                 ['push', 'Push', 'push'],
-                ['blocked', 'Blocked contacts…', 'blocked'],
+                ['blocked', 'Blocked contacts', 'blocked'],
                 ['link a device', 'Link a device', 'link-device'],
                 ['disable account', 'Disable account', 'danger'],
                 ['log out', 'Log out…', 'danger'],

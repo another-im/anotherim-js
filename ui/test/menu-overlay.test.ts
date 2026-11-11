@@ -248,7 +248,7 @@ describe("an item's own menu (context)", () => {
         // Third of three: the kinds' menu has two, so the held button leaves the page.
         await open([
             { label: 'Search this chat', icon: 'search', run: () => undefined },
-            { label: 'Details…', icon: 'info', run: () => undefined },
+            { label: 'Details', icon: 'info', run: () => undefined },
             { label: 'Start secret chat', icon: 'lock', context: kinds, run: () => tapped++ },
         ]);
         const item = buttons()[2]!;

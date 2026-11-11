@@ -333,7 +333,7 @@ describe('someone we are not joining asks a CAPTCHA', () => {
         transport.event('captcha', 'Challenge', challenge({ from: 'bot@spam.example', about: '', known: false, text: '' }));
         const { el, root, button } = await sheet(store, 'bot@spam.example');
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Verification request');
-        expect(root.querySelector('.unknown')!.textContent).toContain('bot@spam.example asks you to solve a CAPTCHA.');
+        expect(root.querySelector('.unknown')!.textContent).toContain('You are not joining bot@spam.example, so this CAPTCHA may be a trick');
         expect(button('dismiss')!.hasAttribute('autofocus')).toBe(true);
         expect(captchas(store).waiting(ACC, 'bot@spam.example')).toBe(false);
         el.remove();

@@ -122,7 +122,7 @@ describe('a deep link that would act for the user', () => {
         const dialog = await question(store);
         expect(accepts(asked)).toEqual([]);
         expect(dialog.title).toBe('Add mallory@example.org as a contact?');
-        expect(dialog.type === 'confirm' && dialog.text).toContain('contact request');
+        expect(dialog.type === 'confirm' && dialog.text).toContain('once accepted, see when you are online');
         expect(dialog.type === 'confirm' && dialog.confirm).toBe('Add contact');
 
         if (dialog.type === 'confirm') dialog.resolve(true);
@@ -198,7 +198,7 @@ describe('a deep link that would act for the user', () => {
         const signIns = () => asked.filter((f) => f[0] === 'account' && f[1] === 'add_from_uri');
         const dialog = await question(store);
         expect(dialog.title).toBe('Sign in as ann@another.im?');
-        expect(dialog.type === 'confirm' && dialog.text).toContain("through the server xmpp.evil.example, which is not another.im's");
+        expect(dialog.type === 'confirm' && dialog.text).toContain("through xmpp.evil.example, not another.im's own server");
         expect(dialog.type === 'confirm' && dialog.safeFocus).toBe(true);
         if (dialog.type === 'confirm') dialog.resolve(false);
         await wait(50);
@@ -242,7 +242,7 @@ describe('a deep link that would act for the user', () => {
         const dialog = await question(store);
         expect(adds()).toEqual([]);
         expect(dialog.title).toBe('Add contact');
-        expect(dialog.text).toContain('A link asks this app to add tybalt@capulet.lit to your contacts.');
+        expect(dialog.text).toContain('They get your address and, once accepted, see when you are online.');
         expect(dialog.type === 'prompt' && [dialog.value, dialog.address]).toEqual(['Tybalt', 'tybalt@capulet.lit']);
         if (dialog.type === 'prompt') dialog.resolve('Tybalt');
         await until(() => expect(adds()).toHaveLength(1));

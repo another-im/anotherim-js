@@ -95,7 +95,7 @@ describe('a room whose member lists were read in part', () => {
         });
         await redraw();
         expect(root.querySelector('.status .why.partial')!.textContent!.trim()).toBe(
-            "Not all of this room's member lists could be read: only the members seen in it are encrypted to.",
+            "Some member lists could not be read: only members seen here are encrypted to.",
         );
         const why = Object.fromEntries(
             [...root.querySelectorAll<HTMLElement>('.member')].map((m) => [m.dataset.jid, m.querySelector('.member-attention')!.textContent]),

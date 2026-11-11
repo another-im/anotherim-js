@@ -1651,14 +1651,14 @@ export class AimContactInfo extends LitElement {
         try {
             await this.store.backend.request('roster', 'preapprove', { acc: this.acc, jid: this.jid });
         } catch {
-            this.store.ui.toast(t('Your server cannot share your status before they ask. Ask to see theirs, and they can ask back.'));
+            this.store.ui.toast(t('Your server shares your status only once they ask. Ask to see theirs first.'));
         }
     }
 
     async #stopSeeing(who: string) {
         const ok = await this.store.ui.confirm({
             title: t('Stop seeing their status?'),
-            text: t('You will no longer see when {name} is online or their status message. You can ask again later.', { name: who }),
+            text: t('You will no longer see when {name} is online. You can ask again later.', { name: who }),
             confirm: t('Stop seeing'),
             danger: true,
             safeFocus: true,
@@ -1670,7 +1670,7 @@ export class AimContactInfo extends LitElement {
     async #stopSharing(who: string) {
         const ok = await this.store.ui.confirm({
             title: t('Stop sharing your status?'),
-            text: t('{name} will no longer see when you are online or your status message. They can ask again later.', { name: who }),
+            text: t('{name} will no longer see when you are online. They can ask again later.', { name: who }),
             confirm: t('Stop sharing'),
             danger: true,
             safeFocus: true,
@@ -1694,7 +1694,7 @@ export class AimContactInfo extends LitElement {
         const rows = [];
         if (offersCommands(this.store, this.acc, this.jid)) {
             rows.push(
-                this.#glyphRow('terminal', t('Commands\u2026'), 'commands', () => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: entry?.name || this.jid }), false),
+                this.#glyphRow('terminal', t('Commands'), 'commands', () => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: entry?.name || this.jid }), false),
             );
         }
         if (kind === 'contact') {

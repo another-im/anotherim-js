@@ -8,6 +8,19 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Words: the settings subtitles, dialogs, notes and captions say one short
+  thing or nothing, where many explained a feature in two or three lines.
+  A subtitle that only restated its title is gone ("Show avatars in chats",
+  "Format text", "Interface scale", "Show icon in the tray", "Send typing
+  notifications", "Share when I was last active", "Lock now", "View log",
+  "Copy all"); the rest name the consequence in one line. Every language
+  pack follows, at the same length.
+- Menus: the ellipsis stays only where a dialog asks for more before acting.
+  Renamed: "Details…" → "Details", "Groups…" → "Groups", "Find people…" →
+  "Find people", "Encryption information…" → "Encryption information",
+  "Matrix keys…" → "Matrix keys", "Threads…" → "Threads", "Blocked
+  contacts…" → "Blocked contacts", "View log…" → "View log", "Fix…" →
+  "Fix", "Room details…" → "Room details", "Commands…" → "Commands".
 - Tags: ticking chats in a tag's "Add chats…" or "Leave out chats…"
   list no longer scrolls the list back to the top after each tick.
 - Tags: the chats a tag lists by hand say what they are: "Chosen

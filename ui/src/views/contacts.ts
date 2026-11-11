@@ -158,13 +158,13 @@ contribute('compose', 120, (_ctx, store) => {
     const has = dirs.has(acc);
     return [
         {
-            label: t('Find people\u2026'),
+            label: t('Find people'),
             icon: 'search',
             disabled: !acc || has !== true,
             subtitle: acc ? directoryNote(has) : undefined,
             run: open('find-people'),
         },
-        { label: t('Invite a contact\u2026'), icon: 'qrCode', disabled: !acc, run: open('invite') },
+        { label: t('Invite a contact…'), icon: 'qrCode', disabled: !acc, run: open('invite') },
     ];
 });
 
@@ -191,8 +191,8 @@ contribute('compose', 120, (_ctx, store) => {
  */
 contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
-        ? { label: t('Room details\u2026'), icon: 'group', run: () => details(store).open(acc, chat.jid, true) }
-        : { label: t('Details\u2026'), icon: 'info', run: () => details(store).open(acc, isMtproto(chat) ? mtprotoPeer(chat) : personOf(chat), false) },
+        ? { label: t('Room details'), icon: 'group', run: () => details(store).open(acc, chat.jid, true) }
+        : { label: t('Details'), icon: 'info', run: () => details(store).open(acc, isMtproto(chat) ? mtprotoPeer(chat) : personOf(chat), false) },
     // A room's way to invite someone, where it is looked for first (the
     // user, 2026-10-25: "i cannot invite even in '...' despite im an owner").
     chat.groupchat &&
@@ -205,7 +205,7 @@ contribute('chat-header', 100, ({ acc, chat }, store) => [
         !isMtproto(chat) &&
         !isSecret(chat) &&
         offersCommands(store, acc, chat.jid) && {
-            label: t('Commands\u2026'),
+            label: t('Commands'),
             icon: 'terminal',
             run: () => store.ui.open('adhoc', { acc, jid: chat.jid, name: chat.name || chat.jid }),
         },

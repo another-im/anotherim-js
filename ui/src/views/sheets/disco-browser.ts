@@ -671,7 +671,7 @@ export class AimDiscoBrowser extends LitElement {
         }
         const ok = await this.store.ui.confirm({
             title: t('Unlink {network}?', { network: name }),
-            text: t('The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.', { network: name }),
+            text: t('The gateway forgets your {network} account and its contacts leave your list. Chats stay.', { network: name }),
             confirm: t('Unlink'),
             danger: true,
             safeFocus: true,

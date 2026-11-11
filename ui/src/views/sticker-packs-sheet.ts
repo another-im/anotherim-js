@@ -327,7 +327,7 @@ export class AimStickerPacksSheet extends LitElement {
         if (!list.length) {
             return html`<p class="status empty">
                 ${t('No public packs on this server yet.')}
-                <br /><span class="small">${t('An admin publishes one with tackyd stickers publish, or from Telegram through the gateway\'s import command.')}</span>
+                <br /><span class="small">${t('An admin can publish packs, or import them from Telegram.')}</span>
             </p>`;
         }
         return html`<ul class="packs">${list.map((p) => this.#row(p))}</ul>`;
@@ -419,7 +419,7 @@ export class AimStickerPacksSheet extends LitElement {
             <label class="field"><span>${t('Summary (optional)')}</span>
                 <input type="text" class="pack-summary" .value=${this.packSummary} @input=${(e: Event) => (this.packSummary = (e.target as HTMLInputElement).value)} />
             </label>
-            <p class="caption">${t('Then pick the pictures, up to {n}: each is uploaded to your server and the pack goes to your other devices too.', { n: PACK_MAX_FILES })}</p>
+            <p class="caption">${t('Then pick up to {n} pictures; they are uploaded to your server.', { n: PACK_MAX_FILES })}</p>
             <div class="row-inline">
                 <button type="button" class="btn btn--quiet" ?disabled=${this.busy} @click=${() => (this.creating = false)}>${t('Cancel')}</button>
                 <button type="submit" class="btn choose" ?disabled=${!this.packName.trim() || this.busy}>${this.busy ? t('Creating…') : t('Choose pictures…')}</button>

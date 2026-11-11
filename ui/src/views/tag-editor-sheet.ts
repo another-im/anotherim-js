@@ -447,7 +447,7 @@ export class AimTagEditorSheet extends LitElement {
             this.more
                 ? html`<div id="tag-more-rows">
                       ${chosen
-                          ? noteRow(t('Only the chosen chats are shown; groups and the address pattern apply to the other choices.'))
+                          ? noteRow(t('Only the chosen chats are shown; groups and the pattern apply to the rest.'))
                           : [
                                 groups.length
                                     ? blockRow(
@@ -468,7 +468,7 @@ export class AimTagEditorSheet extends LitElement {
                                 fieldRow({
                                     label: t('Address pattern'),
                                     htmlFor: 'tag-jid',
-                                    hint: t('Matched against the chat address, ignoring case: * stands for any run of characters, ? for any one.'),
+                                    hint: t('Matched against the address; * is any run of characters, ? any one.'),
                                     control: html`<input
                                         id="tag-jid"
                                         type="text"

@@ -595,13 +595,13 @@ export class AimTrustList extends LitElement {
             title: t('Remove unused keys?'),
             text: this.own
                 ? tn(
-                      'The keys of {n} device that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects.',
-                      'The keys of {n} devices that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects.',
+                      'The keys of {n} device your account no longer lists are deleted. One still in use adds itself back.',
+                      'The keys of {n} devices your account no longer lists are deleted. Those in use add themselves back.',
                       n,
                   )
                 : tn(
-                      'The keys of {n} device that no device list names any more are deleted from this device. A device still in use adds itself back the next time it connects.',
-                      'The keys of {n} devices that no device list names any more are deleted from this device. A device still in use adds itself back the next time it connects.',
+                      'The keys of {n} device no device list names any more are deleted. One still in use adds itself back.',
+                      'The keys of {n} devices no device list names any more are deleted. Those in use add themselves back.',
                       n,
                   ),
             confirm: t('Remove'),
@@ -756,7 +756,7 @@ export class AimTrustList extends LitElement {
     async #acceptKey(d: OmemoDevices, row: OmemoDevice) {
         const ok = await this.store.ui.confirm({
             title: t('Accept the new key?'),
-            text: t('Accept it only if you checked this fingerprint with the contact. Messages to {device} are then encrypted to the new key.', {
+            text: t('Accept only after checking the fingerprint with the contact.', {
                 device: row.label || `#${row.device}`,
             }),
             confirm: t('Accept new key'),
@@ -781,7 +781,7 @@ export class AimTrustList extends LitElement {
         const ok = await this.store.ui.confirm({
             title: t('Remove this device?'),
             text: t(
-                '{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.',
+                '{device} loses its keys and gets no new encrypted messages. If still in use, it adds itself back.',
                 { device: label || `#${device}` },
             ),
             confirm: t('Remove device'),
@@ -810,7 +810,7 @@ export class AimTrustList extends LitElement {
         const picked = await this.store.ui.confirmChecks({
             title: t('Remove unused devices?'),
             text: t(
-                'These devices of yours have not been heard from for a week or more. Each one ticked is taken off your device lists and its keys are deleted; one still in use adds itself back the next time it connects.',
+                'Silent for a week or more. Ticked ones are removed with their keys; one in use adds itself back.',
             ),
             items: rows.map((r) => ({ label: `${r.label || t('Unnamed device')} #${r.device}`, sub: deviceActivity(r.lastActive) })),
             confirm: t('Remove'),
@@ -891,7 +891,7 @@ export class AimTrustList extends LitElement {
                       <p class="note">${t('Applies to this account. New keys are trusted until you decide otherwise.')}</p>`
                 : nothing}
             ${unsynced
-                ? html`<p class="note sync-hint">${t('Mark your other devices Verified to sync encryption settings and key trust with them; Accepted is not enough.')}</p>`
+                ? html`<p class="note sync-hint">${t('Verify your other devices to sync encryption settings with them; Accepted is not enough.')}</p>`
                 : nothing}
         </div>`;
     }

@@ -366,7 +366,7 @@ describe('the key sheet', () => {
         expect(root.querySelector('.trust')!.getAttribute('data-verified')).toBe('false');
         expect(root.querySelector('.trust')!.textContent).toContain('Not verified yet');
         expect(root.querySelector('.trust .exp-badge')).not.toBeNull();
-        expect(root.querySelector('.words')!.textContent).toContain("If this image and text look the same on Romeo's laptop");
+        expect(root.querySelector('.words')!.textContent).toContain("Mark it verified only if this image and text match on Romeo's laptop");
         expect(root.querySelector('svg.identicon')).not.toBeNull();
         expect(root.querySelector('.unverify')).toBeNull();
         root.querySelector<HTMLButtonElement>('.mark')!.click();

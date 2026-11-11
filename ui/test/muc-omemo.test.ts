@@ -149,12 +149,12 @@ describe('the room state line', () => {
         const s = (over: Partial<OmemoRoomStatus>) => roomStateFrom(status(over));
         expect(roomEncryptionTitle(s({}))).toBe('Encrypted with OMEMO');
         expect(roomEncryptionTitle(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe('Not encrypted');
-        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toMatch(/^Anyone may join this room, so/);
-        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatch(/needs a non-anonymous room/);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toMatch(/^Anyone may join, so/);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatch(/OMEMO needs them shown/);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'] }))).toMatch(
-            /members-only, non-anonymous room\.$/,
+            /cannot be end-to-end encrypted\.$/,
         );
-        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['unknown'] }))).toMatch(/^It isn't known yet/);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['unknown'] }))).toMatch(/^Whether this room can be encrypted/);
         expect(roomEncryptionReason(s({ enabled: false }))).toMatch(/^Turned off by you/);
         expect(unreachableReason('no_devices')).toBe('no device with OMEMO keys');
     });
@@ -240,7 +240,7 @@ describe('the padlock in a room', () => {
         const { items, title, subtitle } = store.ui.state.menu!;
         expect(title).toBe('Not end-to-end encrypted');
         expect(subtitle).toBeUndefined();
-        expect(items.map((i) => i.label)).toEqual(['Encryption information…']);
+        expect(items.map((i) => i.label)).toEqual(['Encryption information']);
         items[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
         await done();
@@ -372,7 +372,7 @@ describe('the room\'s Encryption information window', () => {
         const el = await info(store);
         const root = el.shadowRoot!;
         expect(root.querySelector('.status .title')!.textContent).toBe('Not encrypted');
-        expect(root.querySelector('.status .why')!.textContent).toMatch(/does not show its members' addresses/);
+        expect(root.querySelector('.status .why')!.textContent).toMatch(/Members' addresses are hidden/);
         expect(root.querySelector('.members')).toBeNull();
         el.remove();
         await done();
@@ -456,7 +456,7 @@ describe("room details' modern-only switch", () => {
         const row = el.shadowRoot!.querySelector('.card.encryption .row.toggle')!;
         expect(row.querySelector('.title')!.textContent).toBe('Only devices with modern encryption');
         expect(row.querySelector('.sub')!.textContent).toBe(
-            "Messages go only to devices with OMEMO 2. Members whose apps have only the old OMEMO can't read them.",
+            "Members on older apps won't be able to read your messages.",
         );
         sw()!.click();
         await redraw();
@@ -546,7 +546,7 @@ describe("the members' cards", () => {
  * yet is caught by the room's domain being a gateway the app knows.
  */
 describe('a gateway room', () => {
-    const TG_WHY = 'This chat goes through the Telegram gateway at telegram.another.im.';
+    const TG_WHY = 'Not end-to-end encrypted: the Telegram gateway at telegram.another.im reads your messages to pass them on.';
 
     it("has the open padlock, saying Not encrypted, and a menu with no OMEMO switch, naming the gateway", async () => {
         const { store, frames, lock, notice, redraw, done } = await page(undefined, GATEWAY_ROOM);

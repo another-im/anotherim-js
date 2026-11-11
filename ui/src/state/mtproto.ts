@@ -440,7 +440,7 @@ export class Mtproto extends Observable {
             title: t('Delete the secret chat with {name}?', { name }),
             // Kept here only while preserve_history is on (the audit of 2026-10-27, U8).
             text: preservesHistory(this.#store.settings)
-                ? t('The chat ends and its messages are deleted on {name}\'s side. Here they are cleared from the chat but kept on this device.', { name })
+                ? t("The chat ends; {name}'s side deletes the messages. Here they leave the chat but stay on this device.", { name })
                 : t('The chat ends and its messages are deleted on {name}\'s side and on this device too.', { name }),
             confirm: t('Delete'),
             danger: true,
@@ -454,7 +454,7 @@ export class Mtproto extends Observable {
         const ok = await this.#store.ui.confirm({
             title: t('Clear the history?'),
             text: preservesHistory(this.#store.settings)
-                ? t('The messages are deleted on the other side. Here they are cleared from the chat but kept on this device.')
+                ? t('The other side deletes them; here they leave the chat but stay on this device.')
                 : t('The messages are deleted on the other side and on this device too.'),
             confirm: t('Clear history'),
             danger: true,
@@ -487,7 +487,7 @@ export class Mtproto extends Observable {
             x: at.x,
             y: at.y,
             title: t('Self-destruct timer'),
-            subtitle: t('This long after a message is read, the other side deletes it and here it reads “Message disappeared”.'),
+            subtitle: t('The other side deletes a message this long after reading it; here it reads “Message disappeared”.'),
             items: TTL_CHOICES.map((s) => ({
                 label: ttlLabel(s),
                 icon: s ? 'timer' : 'close',

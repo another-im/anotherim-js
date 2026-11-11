@@ -1554,7 +1554,7 @@ SCREENS = [
     # returns a contact").
     ('find people', 1100, 720, [
         "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",
-        ('one line saying what it searches, one field and Search, no networks', f"(() => {{ const s = {FP}; return s.querySelector('.intro').textContent.trim() === 'People on another.im who chose to be listed: search by name, phone number or personal code.' && !!s.querySelector('#find-text') && !!s.querySelector('.search') && !s.querySelector('.section, .network'); }})()"),
+        ('one line saying what it searches, one field and Search, no networks', f"(() => {{ const s = {FP}; return s.querySelector('.intro').textContent.trim() === 'People on another.im who chose to be listed, by name, phone or code.' && !!s.querySelector('#find-text') && !!s.querySelector('.search') && !s.querySelector('.section, .network'); }})()"),
         f"(() => {{ const i = {FP}.querySelector('#find-text'); i.value = 'Riho'; i.dispatchEvent(new Event('input')); }})()",
         f"{FP}.querySelector('.search').click()",
         ('a name finds Riho Moisaar, with Open chat and Add', f"(() => {{ const h = {FP}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].dataset.jid === 'riho@another.im' && h[0].querySelector('.l1').textContent === 'Riho Moisaar' && [...h[0].querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Open chat,Add'; }})()"),
@@ -1747,7 +1747,7 @@ SCREENS = [
         ("a subscription that is not both ways is said, dim; Pavel's is not", f"(() => {{ const s = {CB}; return s.querySelector('.entry.contact[data-jid=\"reed@example.net\"] .state').textContent.trim() === 'Sees you, asked' && !s.querySelector('.entry.contact[data-jid=\"pavel@another.im\"] .state'); }})()"),
         ('a group has its "…", No group none, Rooms its own', f"(() => {{ const s = {CB}; return !!s.querySelector('.group[data-group=\"Duck pond\"] .group-more') && !s.querySelector('.group[data-group=\"\"] .group-more') && !!s.querySelector('.group[data-section=rooms] .group-more'); }})()"),
         ('every row has its "…" at the right, inside the card, and no round check out of a selection', f"(() => {{ const c = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const rows = [...{CB}.querySelectorAll('.entry')]; return rows.length >= 5 && !{CB}.querySelector('.row-check') && rows.every((r) => {{ const m = r.querySelector('.row-more').getBoundingClientRect(); return m.width === 34 && m.right <= c.right; }}); }})()"),
-        ('the bar: Add contact… and Find people… on the left, Select on the right, one row, no New group… of its own', f"(() => {{ const c = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const b = [...{CB}.querySelectorAll('[slot=actions]')]; const r = b.map((x) => x.getBoundingClientRect()); return b.map((x) => x.textContent.trim()).join() === 'Add contact…,Find people…,Select' && r[0].left - c.left < 40 && c.right - r[2].right < 40 && r[2].left - r[1].right > 100 && r.every((x) => Math.abs(x.top - r[0].top) < 2); }})()"),
+        ('the bar: Add contact… and Find people… on the left, Select on the right, one row, no New group… of its own', f"(() => {{ const c = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const b = [...{CB}.querySelectorAll('[slot=actions]')]; const r = b.map((x) => x.getBoundingClientRect()); return b.map((x) => x.textContent.trim()).join() === 'Add contact…,Find people,Select' && r[0].left - c.left < 40 && c.right - r[2].right < 40 && r[2].left - r[1].right > 100 && r.every((x) => Math.abs(x.top - r[0].top) < 2); }})()"),
         f"{CB}.querySelector('.group[data-group=\"Duck pond\"] .group-toggle').click()",
         "",
         ('a tap folds the group away, its count kept', f"[...{CB}.querySelectorAll('.entry.contact')].map((r) => r.dataset.jid).join() === '100200300@telegram.another.im,reed@example.net' && {CB}.querySelector('.group[data-group=\"Duck pond\"] .group-count').textContent === '2'"),
@@ -1755,8 +1755,8 @@ SCREENS = [
         "",
         f"{CB}.querySelector('.entry.contact[data-jid=\"reed@example.net\"] .row-more').click()",
         "",
-        ("Reed's menu: Open chat first, Details…, Groups…, Rename…, his subscription's verbs, Remove… last", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l[0] === 'Open chat' && l.includes('Details…') && l.slice(-5).join('|') === 'Groups…|Rename…|Stop sharing presence|Stop receiving presence|Remove…'; }})()"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.includes('Groups…')).click()",
+        ("Reed's menu: Open chat first, Details…, Groups…, Rename…, his subscription's verbs, Remove… last", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()); return l[0] === 'Open chat' && l.includes('Details') && l.slice(-5).join('|') === 'Groups|Rename…|Stop sharing presence|Stop receiving presence|Remove…'; }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.includes('Groups')).click()",
         "",
         ('Groups… lists the groups, unticked, and New group…', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Duck pond|New group…'"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
@@ -1795,7 +1795,7 @@ SCREENS = [
         "",
         f"{CB}.querySelector('.select').click()",
         "",
-        ('Select: a round check on every row, each heading 0 selected and its own check on its right, the bar the ways in, Cancel and Actions (greyed)', f"(() => {{ const s = {CB}; const g = [...s.querySelectorAll('.group')]; return s.querySelectorAll('.entry .row-check').length === s.querySelectorAll('.entry').length && g.every((x) => x.querySelector('.selection-count').textContent.trim() === '0 selected' && !!x.querySelector('.section-check') && !x.querySelector('.group-more')) && [...s.querySelectorAll('[slot=actions]')].map((x) => x.textContent.trim()).join() === 'Add contact…,Find people…,Cancel,Actions' && s.querySelector('.batch').disabled; }})()"),
+        ('Select: a round check on every row, each heading 0 selected and its own check on its right, the bar the ways in, Cancel and Actions (greyed)', f"(() => {{ const s = {CB}; const g = [...s.querySelectorAll('.group')]; return s.querySelectorAll('.entry .row-check').length === s.querySelectorAll('.entry').length && g.every((x) => x.querySelector('.selection-count').textContent.trim() === '0 selected' && !!x.querySelector('.section-check') && !x.querySelector('.group-more')) && [...s.querySelectorAll('[slot=actions]')].map((x) => x.textContent.trim()).join() === 'Add contact…,Find people,Cancel,Actions' && s.querySelector('.batch').disabled; }})()"),
         f"{CB}.querySelector('.entry.contact[data-jid=\"reed@example.net\"] .row-check').click()",
         "",
         ('a tap on a round check ticks Reed: No group says 1 selected, Actions enabled', f"(() => {{ const s = {CB}; return s.querySelector('.entry.contact[data-jid=\"reed@example.net\"] .row-check').getAttribute('aria-pressed') === 'true' && s.querySelector('.group[data-group=\"\"] .selection-count').textContent.trim() === '1 selected' && !s.querySelector('.batch').disabled; }})()"),
@@ -2046,7 +2046,7 @@ SCREENS = [
     *[(f'own keys sync hint{suffix}', w, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         "",
-        ('the line under the switch, inside the window', f"(() => {{ const h = {TRUST}.querySelector('.own .sync-hint'); if (!h) return false; const r = h.getBoundingClientRect(), s = {TRUST}.querySelector('.own .blind-trust').getBoundingClientRect(); return h.textContent.trim().startsWith('Mark your other devices Verified') && r.top >= s.bottom && r.right <= innerWidth && r.width > 0; }})()"),
+        ('the line under the switch, inside the window', f"(() => {{ const h = {TRUST}.querySelector('.own .sync-hint'); if (!h) return false; const r = h.getBoundingClientRect(), s = {TRUST}.querySelector('.own .blind-trust').getBoundingClientRect(); return h.textContent.trim().startsWith('Verify your other devices') && r.top >= s.bottom && r.right <= innerWidth && r.width > 0; }})()"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{TRUST}.querySelector('.device .controls button.trust').click()",
         "",
@@ -2375,7 +2375,7 @@ SCREENS = [
         f"{E2E}.querySelector('.key').click()",
         "",
         ('the identicon: 144 cells in Telegram\'s four colours, square', f"(() => {{ const svg = {KEY}.querySelector('svg.identicon'); const r = svg.getBoundingClientRect(); const fills = new Set([...svg.querySelectorAll('rect')].map((x) => x.getAttribute('fill'))); return svg.querySelectorAll('rect').length === 144 && fills.size === 4 && Math.abs(r.width - r.height) < 1 && r.width >= 150; }})()"),
-        ('the five emoji, the hex in four lines, Telegram\'s words', f"{KEY}.querySelector('.emoji').textContent.trim().split(' ').length === 5 && {KEY}.querySelector('.hex').textContent.split('\\n').length === 4 && {KEY}.querySelector('.words').textContent.includes(\"look the same on Mari Kask's device\")"),
+        ('the five emoji, the hex in four lines, Telegram\'s words', f"{KEY}.querySelector('.emoji').textContent.trim().split(' ').length === 5 && {KEY}.querySelector('.hex').textContent.split('\\n').length === 4 && {KEY}.querySelector('.words').textContent.includes(\"match on Mari Kask's device\")"),
         ('the sheet fits', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     ('secret key sheet phone', 380, 720, [
@@ -2548,7 +2548,7 @@ SCREENS = [
         "",
         f"{E2E}.querySelector('.verify').click()",
         "",
-        ('the key sheet: not verified yet, the badge, the picture and the words name the desk', f"(() => {{ const k = {KEY}; return k.querySelector('.trust').dataset.verified === 'false' && !!k.querySelector('.trust .exp-badge') && k.querySelector('svg.identicon').querySelectorAll('rect').length === 144 && k.querySelector('.words').textContent.includes(\"look the same on Mira's desk\") && !!k.querySelector('.mark'); }})()"),
+        ('the key sheet: not verified yet, the badge, the picture and the words name the desk', f"(() => {{ const k = {KEY}; return k.querySelector('.trust').dataset.verified === 'false' && !!k.querySelector('.trust .exp-badge') && k.querySelector('svg.identicon').querySelectorAll('rect').length === 144 && k.querySelector('.words').textContent.includes(\"match on Mira's desk\") && !!k.querySelector('.mark'); }})()"),
         ('the sheet fits', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{KEY}.querySelector('.mark').click()",
         "",
@@ -2614,7 +2614,7 @@ SCREENS = [
         ("Mira's key changed: the bar says so, the composer gives way to Review key", f"{OTR_BAR}.querySelector('.key-changed').textContent.includes('Mira’s key changed') && !{CHAT}.querySelector('aim-composer') && !!{OTR_GATE}.querySelector('.review')"),
         f"{OTR_GATE}.querySelector('.review').click()",
         "",
-        ('the sheet opens on the fingerprints with the change, Mark as verified and Keep unverified', f"{OTR_VERIFY}.querySelector('.way-manual').getAttribute('aria-checked') === 'true' && {OTR_VERIFY}.querySelector('.changed').textContent.includes('Mira’s key changed') && !!{OTR_VERIFY}.querySelector('.mark') && {OTR_VERIFY}.querySelector('.unverify').textContent.trim() === 'Keep unverified'"),
+        ('the sheet opens on the fingerprints with the change, Mark as verified and Keep unverified', f"{OTR_VERIFY}.querySelector('.way-manual').getAttribute('aria-checked') === 'true' && {OTR_VERIFY}.querySelector('.changed').textContent.includes(\"Mira's key changed\") && !!{OTR_VERIFY}.querySelector('.mark') && {OTR_VERIFY}.querySelector('.unverify').textContent.trim() === 'Keep unverified'"),
         f"{OTR_VERIFY}.querySelector('.unverify').click()",
         "",
         ('kept unverified: the chat writes again, the lock still saying so', f"!{OTR_VERIFY}.querySelector('.changed') && {OTR_HEADER_LOCK}.getAttribute('title') === 'Secret chat, not verified' && !!{CHAT}.querySelector('aim-composer')"),
@@ -2973,7 +2973,7 @@ SCREENS = [
         # No keyring: the first start warned that the data stays plain (the
         # user, 2026-10-25), a dialog with OK; the other kinds show none.
         ('with no keyring, the first start warns that the data stays plain; otherwise no dialog',
-         f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files on this device/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
+         f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files until one does/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
         "anotherim.store.ui.cancelDialog()",
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
@@ -2995,7 +2995,7 @@ SCREENS = [
         # user, 2026-11-02), the stored files then decrypted.
         ('attachment encryption on, as the store is encrypted' if kind != 'no keyring' else 'attachment encryption held off with its reason, the files kept decrypted',
          f"{ATT_SWITCH}.getAttribute('aria-checked') === 'true' && !{ATT_SWITCH}.disabled" if kind != 'no keyring'
-         else f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted') && anotherim.store.settings.get('keep_attachments_decrypted') === '1'"),
+         else f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Needs database encryption.') && anotherim.store.settings.get('keep_attachments_decrypted') === '1'"),
         # No app lock (the user, 2026-10-25): the messages lock with the
         # device, one line where they do (Android, macOS, Windows), none on
         # Linux or with no keyring.
@@ -3005,15 +3005,15 @@ SCREENS = [
     ], f'&keyring={param}', None, theme)
     for theme in ('night', 'day')
     for kind, param, words, lock in (
-        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.', ''),
-        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac sleeps and open again with Touch ID or your password.'),
-        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC sleeps and open again with Windows Hello.'),
+        ('linux', 'linux', 'Key in your login keyring, readable while you are logged in.', ''),
+        ('macos', 'macos', 'Key in the Secure Enclave, behind Touch ID or your password.', 'Locks when the Mac sleeps; opens with Touch ID or your password.'),
+        ('windows', 'windows', 'Key held by Windows Hello.', 'Locks when the PC sleeps; opens with Windows Hello.'),
         ('no keyring', 'none', 'No keyring was found on this system.', ''),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
         # the device key (the user, 2026-10-25: "android - keychain").
-        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.', 'Your messages close when the phone locks and reopen when you unlock it.'),
-        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.', 'Your messages close when the phone locks and reopen when you unlock it.'),
+        ('android', 'android', 'Key in StrongBox, behind your screen lock or fingerprint.', 'Locks with the phone and opens again with your screen lock.'),
+        ('android keystore', 'android-keystore', 'Key in the Android Keystore, behind your screen lock or fingerprint.', 'Locks with the phone and opens again with your screen lock.'),
         # A phone with no secure screen lock: no line that would not be true, the honest note instead.
         ('android no lock', 'android-nolock', 'Key in the Android Keystore.', ''),
     )
@@ -3030,11 +3030,11 @@ SCREENS = [
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         ('encrypted at start, its switch on', f"anotherim.store.state.storageStatus === 'unlocked' && {DB_SWITCH}.getAttribute('aria-checked') === 'true' && !{DB_SWITCH}.disabled"),
         f"{DB_SWITCH}.click()",
-        ('turning it off asks once, saying what is lost', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Turn off database encryption?' && {HISTORY_DLG}.querySelectorAll('li').length === 2 && {HISTORY_DLG}.textContent.includes('attachment encryption turns off too') && !{HISTORY_DLG}.querySelector('input.type-phrase')"),
+        ('turning it off asks once, saying what is lost', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Turn off database encryption?' && {HISTORY_DLG}.querySelectorAll('li').length === 2 && {HISTORY_DLG}.textContent.includes('stored attachments are decrypted too') && !{HISTORY_DLG}.querySelector('input.type-phrase')"),
         f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Turn off').click()",
         ('a yes decrypts the store and keeps the choice', "anotherim.store.state.storageStatus === 'plaintext' && anotherim.store.settings.get('store_plain') === '1'"),
         ('the switch reads off, its line says what that means', f"{DB_SWITCH}.getAttribute('aria-checked') === 'false' && !{DB_SWITCH}.disabled && {PREFS}.querySelector('.storage-status').closest('.row').textContent.includes('Anyone with the files can read your messages.') && !{PREFS}.querySelector('.key-loss')"),
-        ('attachment encryption off and held, with its reason', f"anotherim.store.settings.get('keep_attachments_decrypted') === '1' && {ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
+        ('attachment encryption off and held, with its reason', f"anotherim.store.settings.get('keep_attachments_decrypted') === '1' && {ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Needs database encryption.')"),
         ('the stored attachments are decrypted in the background, the card counting them', f"/Decrypting stored attachments: \\d+ of \\d+/.test({PREFS}.querySelector('.attachments-unsealing')?.textContent ?? '')"),
         ('and the count goes once they are', f"!{PREFS}.querySelector('.attachments-unsealing')"),
         f"{DB_SWITCH}.click()",
@@ -3050,7 +3050,7 @@ SCREENS = [
     ('settings database plaintext browser', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('the browser’s store is plaintext, its switch off and held with its reason', f"anotherim.store.state.storageStatus === 'plaintext' && {DB_SWITCH}.getAttribute('aria-checked') === 'false' && {DB_SWITCH}.disabled && {DB_SWITCH}.closest('.row').textContent.includes('Not available in the browser') && !/passphrase/i.test({PREFS}.querySelector('.lock.storage').textContent)"),
-        ('attachment encryption held off with its reason', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Off while the database is not encrypted')"),
+        ('attachment encryption held off with its reason', f"{ATT_SWITCH}.getAttribute('aria-checked') === 'false' && {ATT_SWITCH}.disabled && {ATT_SWITCH}.closest('.row').textContent.includes('Needs database encryption.')"),
         ('the stored files kept decrypted, by that hold', "anotherim.store.settings.get('keep_attachments_decrypted') === '1' && anotherim.store.settings.get('attachments_held_plain') === '1'"),
     ], '&browser'),
     ('settings database plaintext browser phone', 380, 760, [
@@ -3063,7 +3063,7 @@ SCREENS = [
     ('settings legacy file names', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.privacy .legacy-file-metadata').scrollIntoView()",
-        ('off while unset, with its words', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('Keep metadata for legacy clients') && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('servers may read them')"),
+        ('off while unset, with its words', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('Keep metadata for legacy clients') && {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').textContent.includes('go unencrypted to apps with the old OMEMO')"),
         f"{PREFS}.querySelector('.privacy .legacy-file-metadata').click()",
         "",
         ('on writes 1', f"{PREFS}.querySelector('.privacy .legacy-file-metadata').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('legacy_file_metadata') === '1'"),
@@ -3138,7 +3138,7 @@ SCREENS = [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         "",
         f"{PREFS}.querySelector('.history .retract-hint').scrollIntoView({{ block: 'center' }})",
-        ('on while unset, with its words', f"{PREFS}.querySelector('.history .retract-hint').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.history .retract-hint').closest('.row').textContent.includes('Let the server delete retracted messages') && {PREFS}.querySelector('.history .retract-hint').closest('.row').textContent.includes('the server keeps the encrypted original')"),
+        ('on while unset, with its words', f"{PREFS}.querySelector('.history .retract-hint').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.history .retract-hint').closest('.row').textContent.includes('Let the server delete retracted messages') && {PREFS}.querySelector('.history .retract-hint').closest('.row').textContent.includes('deletes it from its archive')"),
         f"{PREFS}.querySelector('.history .retract-hint').click()",
         "",
         ('off is the account\'s, not the installation\'s', f"{PREFS}.querySelector('.history .retract-hint').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('retract_hint', '') === ''"),
@@ -3176,7 +3176,7 @@ SCREENS = [
     (f'storage gate lost key android{" day" if theme == "day" else ""}', 1100, 720, [
         "",
         ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
-        ('your data cannot be opened, in a phone\'s words', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.lost .blurb').textContent.includes('A phone restored from a backup of another') && !/keyring/i.test({GATE}.textContent)"),
+        ('your data cannot be opened, in a phone\'s words', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.lost .blurb').textContent.includes('reset or restored from another') && !/keyring/i.test({GATE}.textContent)"),
         ('Try again and Start over, no passphrase field and no recovery key', f"!!{GATE}.querySelector('.retry') && !!{GATE}.querySelector('.start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
         ('the card fits the window', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
         f"{GATE}.querySelector('.start-over').click()",
@@ -3302,9 +3302,9 @@ SCREENS += [
         # (The mock is a browser tab, whose one line about notifying comes first.)
         ('Sound, Combine notifications, Filter muted chats on the server, Show icon in the tray and Stay connected when closed, in that order, and nothing else', f"(() => {{ const rows = [...{NOTICES}.querySelectorAll('.card.notices .rows > .row')].map((r) => r.querySelector('.title')?.textContent.trim()).filter(Boolean); return rows.join('|') === 'Sound|Combine notifications|Filter muted chats on the server|Show icon in the tray|Stay connected when closed'; }})()"),
         ('Sound says the rising pair', f"{NOTICES}.querySelector('.notify-sound').textContent.includes('Rising pair')"),
-        ('Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('Messages within this time of a notification come as one.'); }})()"),
+        ('Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('Messages this close together notify once.'); }})()"),
         ('no This device, no While the window is closed, no Delivery, no distributor card', f"!{PREFS}.querySelector('.card.desktop, .card.closed, .card.alerts, .delivery-card, .row.delivery') && !{NOTICES}.textContent.includes('New messages are announced')"),
-        ('off, with no distributor, Stay connected says the UnifiedPush hint in one line', f"{STAY}.closest('.row').textContent.includes('UnifiedPush distributor such as ntfy')"),
+        ('off, with no distributor, Stay connected says the UnifiedPush hint in one line', f"{STAY}.closest('.row').textContent.includes('messages arrive only while the window is open')"),
         f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); s.value = '30'; s.dispatchEvent(new Event('change')); }})()",
         ('a pick is kept', "anotherim.store.settings.get('notify_throttle') === '30'"),
         ('the select sits on the row, inside the card', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]').getBoundingClientRect(); const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); return s.width > 0 && s.right <= c.right && s.left >= c.left; }})()"),
@@ -3377,7 +3377,7 @@ SCREENS += [
     ('settings no tray', 1440, 960, [
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
         ('no "Show icon in the tray" where the system has no tray', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'notifications' && !{PREFS}.querySelector('.tray-icon')"),
-        ('"Stay connected when closed" greyed, and why', f"{STAY}.disabled && {PREFS}.querySelector('.notices').textContent.includes('this desktop cannot show')"),
+        ('"Stay connected when closed" greyed, and why', f"{STAY}.disabled && {PREFS}.querySelector('.notices').textContent.includes('This desktop has no tray')"),
     ], '&tray=none', None, 'day'),
 ]
 
@@ -4009,7 +4009,7 @@ def own_shield_screens(theme):
             f"{OWN_SHIELD}.click()",
             ('the line counts the devices', f"{OWN_SHIELD}.getAttribute('aria-label') === '22 devices · Undecided (OMEMO 2)'"),
             ('the menu says theirs and ours apart in one line', f"{OVERLAYS}.querySelector('.menu-title span').textContent === 'Sent to 8 devices of Pavel and 14 of yours that nobody has decided about'"),
-            ('four items, no device by name', f"{MENU_LABELS}.join('|') === 'Review devices…|Trust Pavel\\'s new devices|Trust my new devices|Encryption information…'"),
+            ('four items, no device by name', f"{MENU_LABELS}.join('|') === 'Review devices…|Trust Pavel\\'s new devices|Trust my new devices|Encryption information'"),
             ('the menu fits the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()"),
         ], '', None, theme))
         out.append((f'own devices by activity{kind} {theme}', w, 720, [
@@ -4479,8 +4479,7 @@ SCREENS += review_screens('night') + review_screens('day')
 TG_PEER = '100200300@telegram.another.im'
 TG_ROOM = '-1001234567@telegram.another.im'
 NO_E2E = 'Not encrypted'
-TG_WHY = ('This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, '
-          'and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.')
+TG_WHY = 'Not end-to-end encrypted: the Telegram gateway at telegram.another.im reads your messages to pass them on.'
 TG_CARD = 'Messages go through the Telegram gateway and are not end-to-end encrypted'
 # The padlock's words and its tap menu (the user, 2026-11-04: "just 'not end
 # to end encrypted'"): one line, no why under it, no switch and no Encryption
@@ -5398,7 +5397,7 @@ def modern_only_screens(theme):
     for name, w in (('', 1100), ('phone ', 380)):
         out.append((f'{name}room modern-only switch{sfx}', w, 760, [
             "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
-            ('the switch under Encryption information, off, with its words', f"(() => {{ const s = {MODERN_ROOM}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Messages go only to devices with OMEMO 2. Members') && r.getBoundingClientRect().top >= {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info').getBoundingClientRect().bottom - 1; }})()"),
+            ('the switch under Encryption information, off, with its words', f"(() => {{ const s = {MODERN_ROOM}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Members on older apps') && r.getBoundingClientRect().top >= {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info').getBoundingClientRect().bottom - 1; }})()"),
             ('the switch inside the card, nothing sideways', f"(() => {{ const c = {sheet('aim-muc-details')}.querySelector('.card.encryption').getBoundingClientRect(); const q = {MODERN_ROOM}.getBoundingClientRect(); const b = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return q.width === 40 && q.right <= c.right && q.left >= c.left && b.scrollWidth <= b.clientWidth + 1; }})()"),
             f"{MODERN_ROOM}.click()",
             ('on, and the room is modern', f"{MODERN_ROOM}.getAttribute('aria-checked') === 'true' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'tacky@conference.another.im') === 'modern'"),
@@ -5407,7 +5406,7 @@ def modern_only_screens(theme):
         ], '', None, theme))
         out.append((f'{name}contact modern-only switch{sfx}', w, 800, [
             "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-            ('the switch on its own card between the tiles and the info, off, with its words', f"(() => {{ const s = {MODERN_CI}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Messages go only to devices with OMEMO 2. Their apps') && (() => {{ const c = s.closest('.card').getBoundingClientRect(); return c.top >= {CI}.querySelector('.tiles').getBoundingClientRect().bottom - 1 && c.bottom <= {CI}.querySelector('.card.info').getBoundingClientRect().top + 1; }})(); }})()"),
+            ('the switch on its own card between the tiles and the info, off, with its words', f"(() => {{ const s = {MODERN_CI}; if (!s) return false; const r = s.closest('.row'); return s.getAttribute('aria-checked') === 'false' && !s.disabled && r.querySelector('.title').textContent === 'Only devices with modern encryption' && r.querySelector('.sub').textContent.startsWith('Older apps of theirs') && (() => {{ const c = s.closest('.card').getBoundingClientRect(); return c.top >= {CI}.querySelector('.tiles').getBoundingClientRect().bottom - 1 && c.bottom <= {CI}.querySelector('.card.info').getBoundingClientRect().top + 1; }})(); }})()"),
             ('the switch inside the card', f"(() => {{ const c = {MODERN_CI}.closest('.card').getBoundingClientRect(); const q = {MODERN_CI}.getBoundingClientRect(); return q.width === 40 && q.right <= c.right && q.left >= c.left; }})()"),
             f"{MODERN_CI}.click()",
             ('on, and the chat is modern', f"{MODERN_CI}.getAttribute('aria-checked') === 'true' && anotherim.store.feature('omemo-chat').mode('ann@another.im', 'pavel@another.im') === 'modern'"),
@@ -5719,9 +5718,9 @@ LD_SHOWS = ("(() => {{ const d = " + LD_DLG + "; if (!d) return false; const r =
             "&& [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()")
 LD_CANCEL = f"{OVERLAYS}.querySelector('.dialog .cancel').click()"
 LD_OK = f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()"
-LD_KEEP_ONE = "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side."
-LD_KEEP_MANY = "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side."
-LD_GONE_MANY = 'The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.'
+LD_KEEP_ONE = "The message leaves this chat but stays in this device's archive. Nothing is deleted elsewhere."
+LD_KEEP_MANY = "The messages leave this chat but stay in this device's archive. Nothing is deleted elsewhere."
+LD_GONE_MANY = 'The messages and their files are deleted from this device only.'
 
 
 def local_delete_screens(theme, w=1100):

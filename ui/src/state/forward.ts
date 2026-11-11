@@ -85,14 +85,14 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
               )
         : one
         ? tn(
-              'It was sent to you encrypted. {chat} is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.',
-              'They were sent to you encrypted. {chat} is not end-to-end encrypted, so the files will be uploaded again without encryption and the server can read them.',
+              '{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.',
+              '{chat} is not end-to-end encrypted: the files are re-uploaded unencrypted, readable by the server.',
               files,
               { chat: one.name || one.jid },
           )
         : tn(
-              'It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.',
-              'They were sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the files will be uploaded again without encryption and the server can read them.',
+              'Some chats you picked are not end-to-end encrypted: the file is uploaded again unencrypted there.',
+              'Some chats you picked are not end-to-end encrypted: the files are uploaded again unencrypted there.',
               files,
           );
     return store.ui.confirm({

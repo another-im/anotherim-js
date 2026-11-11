@@ -142,7 +142,7 @@ export class AimSecretBar extends LitElement {
                     'warn',
                     'lock',
                     device
-                        ? t('{name} asks for a secret chat on their device {device}. It would be kept on this device only.', { name, device })
+                        ? t('{name} asks for a secret chat from {device}. It stays on this device only.', { name, device })
                         : t('{name} asks for a secret chat. It would be kept on this device only.', { name }),
                 )}`;
             case 'awaiting':
@@ -319,7 +319,7 @@ export class AimSecretGate extends LitElement {
 export async function endAndWipe(store: Store, acc: string, jid: string): Promise<boolean> {
     const ok = await store.ui.confirm({
         title: t('Delete secret chat'),
-        text: t('End the secret chat and delete it with all its messages from this device? This cannot be undone.'),
+        text: t('Delete the secret chat and all its messages from this device? This cannot be undone.'),
         confirm: t('Delete'),
         danger: true,
         safeFocus: true,

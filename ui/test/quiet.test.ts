@@ -222,7 +222,7 @@ describe('mute (NOTIFY.md §2)', () => {
         document.body.appendChild(sheet);
         await sheet.updateComplete;
         expect(sheet.shadowRoot!.querySelector('[data-group="mute-keep"]')).toBeNull();
-        expect(sheet.shadowRoot!.textContent).toContain('This room already notifies only when you are mentioned');
+        expect(sheet.shadowRoot!.textContent).toContain('This room notifies only on mentions');
         sheet.shadowRoot!.querySelector<HTMLButtonElement>('[data-choice="8h"]')!.click();
         expect(transport.calls('chats', 'mute').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, until: 8 * 3600, mentions: false });
     });

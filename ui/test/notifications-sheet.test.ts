@@ -99,13 +99,13 @@ describe('the Notifications sheet in a browser', () => {
 
     it('says this browser cannot, on a secure page or not, and offers nothing to press', async () => {
         const { root, text } = await sheet({ supported: () => false });
-        expect(text('.notices .browser-unsupported')).toMatch(/This browser cannot show notifications for another\.im/);
+        expect(text('.notices .browser-unsupported')).toMatch(/^This browser cannot show notifications/);
         expect(root.querySelector('.notify-push')).toBeNull();
     });
 
     it("says how to unblock a site the reader blocked, with no switch and no account rows", async () => {
         const { root, text } = await sheet({ permission: () => 'denied' });
-        expect(text('.notices .browser-denied')).toBe("Notifications are blocked for this site. Allow them in the browser's site settings, then come back here.");
+        expect(text('.notices .browser-denied')).toBe("Blocked for this site. Allow them in the browser's site settings.");
         expect(root.querySelector('.notify-push')).toBeNull();
         expect(root.querySelector('.row.account')).toBeNull();
     });
@@ -187,7 +187,7 @@ describe('the Notifications sheet in a shell', () => {
         const { root, text } = await sheet({ supported: () => false }, {}, (store) =>
             store.feature('native-calls', () => ({ fullScreenAllowed: () => false, requestFullScreen }) as unknown as NativeCalls),
         );
-        expect(text('.full-screen-calls')).toMatch(/^Allow calls over the lock screen A ringing call can show over the lock screen/);
+        expect(text('.full-screen-calls')).toMatch(/^Allow calls over the lock screen Otherwise a call rings as a plain notification/);
         expect(root.querySelector('.note')).toBeNull();
         root.querySelector<HTMLButtonElement>('.full-screen-calls')!.click();
         expect(requestFullScreen).toHaveBeenCalledOnce();
@@ -325,7 +325,7 @@ describe('the Notifications sheet: Sound and Combine notifications', () => {
         const select = root.querySelector<HTMLSelectElement>('.card.notices select[data-group=notify-throttle]')!;
         const row = select.closest('.row')!;
         expect(row.textContent).toContain('Combine notifications');
-        expect(row.textContent).toContain('Messages within this time of a notification come as one.');
+        expect(row.textContent).toContain('Messages this close together notify once.');
         expect(root.textContent).not.toContain('Notification throttling');
         expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Off', '10 seconds', '30 seconds', '1 minute', '5 minutes']);
         expect(select.value).toBe('0');

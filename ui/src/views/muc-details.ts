@@ -963,7 +963,7 @@ export class AimMucDetails extends LitElement {
                 <span class="l1">${t('Join automatically')}</span>
                 <p class="caption">
                     ${on
-                        ? t('Bookmarked: joined whenever this account connects. Off leaves the room and keeps the bookmark.')
+                        ? t('Joined whenever this account connects. Off leaves the room.')
                         : t('Not joined on connect. On bookmarks the room and joins it now.')}
                 </p>
             </span>
@@ -1154,7 +1154,7 @@ export class AimMucDetails extends LitElement {
 
     /** An empty list has three different reasons, and says which. */
     #emptyText(r: RoomState): string {
-        if (!r.joined) return t('You are not in this room, so nobody is listed. Join it from the chat list to see who is here.');
+        if (!r.joined) return t('Join the room to see who is here.');
         if (!r.occupants.length) return t('Nobody is here yet.');
         return t('Nobody in this room matches that.');
     }

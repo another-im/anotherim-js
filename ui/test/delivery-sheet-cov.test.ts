@@ -107,7 +107,7 @@ describe('the delivery step, Android', () => {
         const shell = androidShell({ exempt: false, service: false, notifications: true });
         const push = fakePush(pushState({ enabled: false, permission: 'default' }, {}));
         const { backend, el, root } = await sheet({ platform: 'android', pushSupported: () => true, android: shell.env }, push);
-        expect(textOf(root.querySelector('.push-off'))).toContain('A UnifiedPush app is installed.');
+        expect(textOf(root.querySelector('.push-off'))).toContain('Allow notifications to get push through your UnifiedPush app.');
         await click(el, '.turn-on');
         expect(push.enabled).toEqual([[ACCOUNT]]);
         await vi.waitFor(() => expect(root.querySelector('.push-on')).not.toBeNull(), WAIT);
@@ -118,7 +118,7 @@ describe('the delivery step, Android', () => {
         const shell = androidShell({ exempt: false, service: false, notifications: false });
         const { backend, el, root } = await sheet({ platform: 'android', pushSupported: () => true, android: shell.env }, fakePush(pushState()));
         expect(root.querySelector('.push-on')).not.toBeNull();
-        expect(textOf(root.querySelector('.no-permission'))).toContain('Without the notification permission');
+        expect(textOf(root.querySelector('.no-permission'))).toContain('Without this permission no message can be shown.');
         // Push carries it, so no background card.
         expect(root.querySelector('.background')).toBeNull();
         await click(el, '.allow-notifications');
@@ -181,7 +181,7 @@ describe('the delivery step, desktop', () => {
             push,
         );
         await vi.waitFor(() => expect(root.querySelector('.no-autostart')).not.toBeNull(), WAIT);
-        expect(textOf(root.querySelector('.no-autostart'))).toContain('Starting with the system is not available');
+        expect(textOf(root.querySelector('.no-autostart'))).toContain('Not available on this platform yet');
         await click(el, '.turn-on');
         expect(push.enabled).toEqual([[ACCOUNT]]);
         // Push on: the background card goes, push carries the messages.
@@ -197,7 +197,7 @@ describe('the delivery step, desktop', () => {
             fakePush(pushState()),
         );
         await vi.waitFor(() => expect(root.querySelector('.autostart-stale')).not.toBeNull(), WAIT);
-        expect(textOf(root.querySelector('.autostart-stale'))).toContain('was moved or removed');
+        expect(textOf(root.querySelector('.autostart-stale'))).toContain('was moved. Turn this off and on again.');
         expect(root.querySelector('.autostart')!.getAttribute('aria-checked')).toBe('true');
         await backend.stop();
     });
@@ -220,9 +220,9 @@ describe('the delivery step, desktop', () => {
             fakePush(pushState()),
         );
         await vi.waitFor(() => expect(root.querySelector('.stay-connected')).not.toBeNull(), WAIT);
-        expect(textOf(root.querySelector('.background-note'))).toContain('listed among the system’s background apps');
+        expect(textOf(root.querySelector('.background-note'))).toContain('Or keep another.im running in the background when its window is closed.');
         const row = textOf(root.querySelector('.stay-connected')!.closest('.row'));
-        expect(row).toContain('quick settings menu');
+        expect(row).toContain('running in the background');
         expect(row).not.toContain('tray');
         await backend.stop();
     });
@@ -242,7 +242,7 @@ describe('the delivery step, desktop', () => {
 describe('the delivery step, browser', () => {
     it('on a page not served over https, says push needs https', async () => {
         const { backend, root } = await sheet({ platform: 'browser', pushSupported: () => false, secure: false }, fakePush(pushState()));
-        expect(textOf(root.querySelector('.unsupported'))).toContain('on a page that is not served over https');
+        expect(textOf(root.querySelector('.unsupported'))).toContain('Push needs an https page.');
         await backend.stop();
     });
 

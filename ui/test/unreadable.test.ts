@@ -202,9 +202,9 @@ describe('the pill', () => {
         const el = host.querySelector('aim-unreadable-info')!;
         await el.updateComplete;
         const words = text(el);
-        expect(words).toContain('sent before this device was added');
-        expect(words).toContain("the sender's app does not trust this device yet");
-        expect(words).toContain('4 messages were encrypted for this device but could not be decrypted');
+        expect(words).toContain('sent before it was added');
+        expect(words).toContain("the sender doesn't trust it yet");
+        expect(words).toContain('4 messages could not be decrypted on this device');
         expect(words).toContain('Verify this device from another device of yours');
         expect(words).toContain('Ask the contact to trust this device');
         el.shadowRoot!.querySelector<HTMLButtonElement>('.encryption-info')!.click();
@@ -235,9 +235,9 @@ describe('the pill', () => {
         const el = host.querySelector('aim-unreadable-info')!;
         await el.updateComplete;
         const words = text(el);
-        expect(words).toContain('These messages were encrypted for this device, but could not be decrypted on it.');
+        expect(words).toContain('Could not be decrypted on this device.');
         expect(words).not.toContain('but not for this device');
-        expect(words).not.toContain('sent before this device was added');
+        expect(words).not.toContain('sent before it was added');
         expect(words).not.toContain('Ask the contact to trust this device');
         expect(words).not.toContain('2 messages were encrypted');
         expect(el.shadowRoot!.querySelector('h3')).toBeNull();
@@ -320,24 +320,24 @@ describe('messages from members the room does not name', () => {
     it('the explanation says OMEMO cannot work where the room hides addresses, and that its admin can change that', async () => {
         const el = await sheet({ acc: ACC, chat: 'pond@conference.another.im?join', room: true, count: 6, crypto: 0, unknown_sender: 6 });
         const words = text(el);
-        expect(words).toContain("6 messages came from members the room doesn't name");
-        expect(words).toContain("hides its members' addresses");
+        expect(words).toContain("6 messages are from members the room doesn't name");
+        expect(words).toContain('no keys to decrypt them with');
         expect(words).toContain("Ask the room's admin to make it members-only and non-anonymous");
         // Every message is the room's doing: nothing about this device.
-        expect(words).not.toContain('sent before this device was added');
+        expect(words).not.toContain('sent before it was added');
         expect(words).not.toContain('Ask the contact to trust this device');
     });
 
     it('the explanation keeps the device reasons when the run has both kinds', async () => {
         const el = await sheet({ acc: ACC, chat: 'pond@conference.another.im?join', room: true, count: 9, crypto: 0, unknown_sender: 2 });
         const words = text(el);
-        expect(words).toContain("2 messages came from members the room doesn't name");
-        expect(words).toContain('sent before this device was added');
+        expect(words).toContain("2 messages are from members the room doesn't name");
+        expect(words).toContain('sent before it was added');
         // Failed decryptions and unnamed senders, none "not for this device":
         // both counted, nothing about this device.
         const both = await sheet({ acc: ACC, chat: 'pond@conference.another.im?join', room: true, count: 5, crypto: 3, unknown_sender: 2 });
-        expect(text(both)).toContain('3 messages were encrypted for this device but could not be decrypted');
-        expect(text(both)).toContain("2 messages came from members the room doesn't name");
+        expect(text(both)).toContain('3 messages could not be decrypted on this device');
+        expect(text(both)).toContain("2 messages are from members the room doesn't name");
         expect(text(both)).not.toContain('but not for this device');
         const plain = await sheet({ acc: ACC, chat: CHAT, count: 3, crypto: 0 });
         expect(plain.shadowRoot!.querySelector('.unknown')).toBeNull();

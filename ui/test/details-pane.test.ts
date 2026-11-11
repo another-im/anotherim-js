@@ -126,7 +126,7 @@ describe('the conversation details: sheet or side panel', () => {
         width(false);
         void store.openChat('reed@example.net');
         const chat = store.state.chats.find((c) => c.jid === 'reed@example.net')!;
-        menuItems('chat-header', { acc: ACC, chat }, store).find((i) => i.label === 'Details…')!.run();
+        menuItems('chat-header', { acc: ACC, chat }, store).find((i) => i.label === 'Details')!.run();
         expect(details(store).shown).toBe(true);
         expect(store.ui.state.sheets).toEqual([]);
     });

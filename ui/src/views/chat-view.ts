@@ -4151,7 +4151,7 @@ export class AimChatView extends LitElement {
                 { label: t('Refuse this key'), icon: 'shieldCross', danger: true, run: () => keys.trustKey(fingerprint, 'untrusted') },
             );
         }
-        items.push({ label: t('Encryption information…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
+        items.push({ label: t('Encryption information'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
         store.ui.menu({ x, y, title, subtitle: e.detail.subtitle || fingerprintGroups(fingerprint).join(' ') || undefined, items });
     };
 
@@ -4192,7 +4192,7 @@ export class AimChatView extends LitElement {
             if (mine.length) {
                 items.push({ label: t('Trust my new devices'), icon: 'shieldCheck', run: () => own.trustUnchecked(mine.map((d) => d.fingerprint)) });
             }
-            items.push({ label: t('Encryption information…'), icon: 'info', separator: true, run: () => this.#openEncryption() });
+            items.push({ label: t('Encryption information'), icon: 'info', separator: true, run: () => this.#openEncryption() });
             store.ui.menu({ x, y, title, subtitle: this.#weakSummary(chat, theirs, mine), items });
             return;
         }
@@ -4201,7 +4201,7 @@ export class AimChatView extends LitElement {
             if (!list) continue;
             items.push({ label: t('Trust {device}', { device: this.#deviceName(w.device, w.mine) }), icon: 'shieldCheck', run: () => list.trustKey(w.device.fingerprint, 'trusted') });
         }
-        items.push({ label: t('Encryption information…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
+        items.push({ label: t('Encryption information'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
         store.ui.menu({ x, y, title, subtitle: subtitle || undefined, items });
     }
 
@@ -4385,7 +4385,7 @@ export class AimChatView extends LitElement {
                 },
             });
         }
-        items.push({ label: t('Matrix keys…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
+        items.push({ label: t('Matrix keys'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
         store.ui.menu({ x: at.x, y: at.y, title: this.#matrixLine(encrypted), subtitle: matrixExplanation(via, encrypted, room), items });
     }
 
@@ -4556,7 +4556,7 @@ export class AimChatView extends LitElement {
         }
         const items: MenuItem[] = chat.groupchat ? [] : padlockStarters(store, this.acc, chat);
         if (chat.groupchat && !this.#gateway()) {
-            items.push({ label: t('Encryption information…'), icon: 'info', run: () => this.#openEncryption() });
+            items.push({ label: t('Encryption information'), icon: 'info', run: () => this.#openEncryption() });
         }
         store.ui.menu({ x: at.x, y: at.y, title: t('Not end-to-end encrypted'), titleOnly: true, items });
     }
@@ -4570,11 +4570,11 @@ export class AimChatView extends LitElement {
             title: t('Disable encryption?'),
             text: chat.groupchat
                 ? t(
-                      "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.",
+                      'Messages in {name} will be readable by the servers they pass through.',
                       { name },
                   )
                 : t(
-                      "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.",
+                      'Messages to {name} will be readable by the servers they pass through.',
                       { name },
                   ),
             confirm: t('Disable encryption'),

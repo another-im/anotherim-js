@@ -272,7 +272,7 @@ describe('RoomCreator', () => {
         const { transport, done } = await privateConfigured(f);
         await step(transport, 'bookmarks', 'item', '');
         await step(transport, 'mucsub', 'supported', false);
-        expect((await done).unencrypted).toBe('The server would not make this group members-only with real addresses shown, so its messages are not end-to-end encrypted.');
+        expect((await done).unencrypted).toBe('The server refused a members-only, non-anonymous group, so it is not end-to-end encrypted.');
         expect(transport.calls('omemo', 'room_status')).toEqual([]);
     });
 

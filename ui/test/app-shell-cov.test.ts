@@ -224,7 +224,7 @@ describe('a QR link between two devices', () => {
         transport.event('omemo', 'LinkVerifyFailed', { acc: ACC, device: 7 });
         await flush();
         expect(store.ui.state.toast).toBe(
-            'Your devices could not verify each other through the QR code. Compare their keys in the account’s encryption settings.',
+            'Your devices could not verify each other. Compare their keys in the encryption settings.',
         );
         expect(transport.calls('omemo', 'trust_list')).toEqual([]);
     });

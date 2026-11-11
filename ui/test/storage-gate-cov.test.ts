@@ -106,7 +106,7 @@ describe('a phone with no secure screen lock', () => {
         document.body.replaceChildren(el);
         await until(() => !!el.shadowRoot?.querySelector('.not-hardware'));
         expect(el.shadowRoot!.querySelector('.not-hardware')!.textContent).toBe(
-            'This phone has no secure screen lock, so the key that opens your messages is not protected by hardware.',
+            'No secure screen lock, so the key is not protected by hardware.',
         );
         await backend.stop();
     });

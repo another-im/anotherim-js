@@ -145,11 +145,11 @@ export class AimE2eKeySheet extends LitElement {
                       <pre class="hex">${k.hex}</pre>
                       <p class="words">
                           ${direct && device
-                              ? t("If this image and text look the same on {name}'s {device}, end-to-end encryption is guaranteed. Mark it verified only if they do.", {
+                              ? t("Mark it verified only if this image and text match on {name}'s {device}.", {
                                     name: this.name,
                                     device,
                                 })
-                              : t("If this image and text look the same on {name}'s device, end-to-end encryption is guaranteed.", { name: this.name })}
+                              : t("If this image and text match on {name}'s device, end-to-end encryption is guaranteed.", { name: this.name })}
                       </p>
                   </div>`
                 : this.error

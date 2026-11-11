@@ -322,7 +322,7 @@ export class AimAccountFields extends LitElement {
                     // next card's to change (#94).
                     label: t('Stored password'),
                     htmlFor: 'password',
-                    hint: t('The password this app signs in with. Changing it here does not change it on the server.'),
+                    hint: t('Changing it here does not change it on the server.'),
                     control: html`<input
                         id="password"
                         type="password"
@@ -602,7 +602,7 @@ export class AimAccountFields extends LitElement {
             {
                 title: t('Certificates'),
                 cls: 'certificates',
-                desc: t('Server certificates you chose to accept although they could not be verified.'),
+                desc: t('Certificates you accepted although they could not be verified.'),
             },
             list.map((c) =>
                 actionRow({
@@ -619,7 +619,7 @@ export class AimAccountFields extends LitElement {
     async #untrust(host: string) {
         const ok = await this.store.ui.confirm({
             title: t('Stop trusting this certificate?'),
-            text: t('The next time {host} is connected to, its certificate is checked as any other.', { host }),
+            text: t("{host}'s certificate is checked again at the next connection.", { host }),
             confirm: t('Remove'),
             danger: true,
         });
@@ -654,7 +654,7 @@ export class AimAccountFields extends LitElement {
                               <label class="sr-only" for="link-device-uri">${t('Device link')}</label>
                               <input id="link-device-uri" class="link-text" type="text" readonly .value=${link.uri} />
                               <p class="link-note">
-                                  ${t("Scan this with the other device's another.im within five minutes; it signs in without your password.")}
+                                  ${t("Scan within five minutes with the other device's another.im.")}
                               </p>
                               <div class="link-row">
                                   <button
@@ -696,7 +696,7 @@ export class AimAccountFields extends LitElement {
     #blockedCard() {
         return card({ title: t('Blocked contacts'), cls: 'blocked', bare: true }, [
             actionRow({
-                title: t('Blocked contacts…'),
+                title: t('Blocked contacts'),
                 subtitle: t('They cannot message or call you.'),
                 cls: 'blocked-contacts',
                 onClick: () => this.store.ui.open('blocked-contacts', { acc: this.acc }),

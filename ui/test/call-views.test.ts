@@ -782,7 +782,7 @@ describe('the call screen', () => {
         keys.click();
         await w.view()!.updateComplete;
         const panel = root(w).querySelector('.panel--keys')!;
-        expect(panel.textContent).toContain('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.');
+        expect(panel.textContent).toContain('If you both see the same seven emoji, the call is end-to-end encrypted.');
         expect([...panel.querySelectorAll('.sas small')].map((x) => x.textContent)).toEqual(['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant']);
         expect(panel.textContent).toContain('Verified with a trusted OMEMO key');
         expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
@@ -864,7 +864,7 @@ describe('the call screen', () => {
         const panel = root(w).querySelector('.panel--keys')!;
         expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
         expect([...panel.querySelectorAll('.sas small')].map((x) => x.textContent)).toEqual(['Rooster', 'Corn', 'Lion', 'Rocket', 'Gift', 'Robot', 'Turtle']);
-        expect(panel.textContent).toContain('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.');
+        expect(panel.textContent).toContain('If you both see the same seven emoji, the call is end-to-end encrypted.');
         expect(panel.textContent).not.toContain('other person');
     });
 

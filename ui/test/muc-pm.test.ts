@@ -160,7 +160,7 @@ describe('the header of a private message', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, jid: PM } });
         const row = store.state.chats.find((c) => c.jid === PM)!;
         const labels = menuItems('chat-header', { acc: ACC, chat: row as ChatEntry }, store).map((i) => i.label);
-        expect(labels).toContain('Details…');
+        expect(labels).toContain('Details');
         expect(labels.some((l) => l.startsWith('Block'))).toBe(false);
         // A private chat is no room to invite anyone to.
         expect(labels).not.toContain('Invite…');

@@ -30,10 +30,10 @@ const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
 const ROOM = 'tacky@conference.another.im';
 
-const KEEP_ONE = "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side.";
-const GONE_ONE = 'The message is deleted from this device with its files. Nothing is deleted on the server or for the other side.';
-const KEEP_MANY = "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side.";
-const GONE_MANY = 'The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.';
+const KEEP_ONE = "The message leaves this chat but stays in this device's archive. Nothing is deleted elsewhere.";
+const GONE_ONE = 'The message and its files are deleted from this device only.';
+const KEEP_MANY = "The messages leave this chat but stay in this device's archive. Nothing is deleted elsewhere.";
+const GONE_MANY = 'The messages and their files are deleted from this device only.';
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
 

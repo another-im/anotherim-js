@@ -283,7 +283,7 @@ describe('<aim-connection-notice>', () => {
         await flush();
         const d = store.ui.state.dialog;
         expect(d?.type === 'confirm' && d.title).toBe('Link this device again through xmpp.evil.example?');
-        expect(d?.type === 'confirm' && d.text).toContain("through the server xmpp.evil.example, which is not another.im's");
+        expect(d?.type === 'confirm' && d.text).toContain("through xmpp.evil.example, not another.im's own server");
         expect(d?.type === 'confirm' && d.safeFocus).toBe(true);
         if (d?.type === 'confirm') d.resolve(false);
         expect(await using).toBe(false);

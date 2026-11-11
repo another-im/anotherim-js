@@ -85,8 +85,8 @@ export function otrErrorWords(text: string, name = ''): { line: string; theirs: 
     if (raw === OTR_NO_ANSWER) {
         return {
             line: name
-                ? t('{name} did not answer. Secret chats may be turned off on their device, or they have not seen the request yet. Start again to ask once more.', { name })
-                : t('No answer. Secret chats may be turned off on their device, or they have not seen the request yet. Start again to ask once more.'),
+                ? t('{name} did not answer. Secret chats may be off on their device. Start again to retry.', { name })
+                : t('No answer. Secret chats may be off on their device. Start again to retry.'),
             theirs: '',
         };
     }

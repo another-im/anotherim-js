@@ -333,7 +333,7 @@ describe('the storage gate', () => {
         // The store's slots are read first: whether it has a passphrase to ask for.
         await vi.waitFor(async () => expect((await child(shell, 'aim-storage-gate')).querySelector('#pass')).toBeTruthy(), WAIT);
         const gate = await child(shell, 'aim-storage-gate');
-        expect(gate.textContent).toContain('locked');
+        expect(gate.textContent).toContain('Enter your passphrase');
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
         // Nothing but `storage` is installed while the gate is up, so the UI
         // must not have asked for anything else.

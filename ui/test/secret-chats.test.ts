@@ -543,7 +543,7 @@ describe('the verification sheet', () => {
     it('opens on a changed key with Mark as verified and Keep unverified, either releasing the chat', async () => {
         const { transport, root } = await sheet('smp', { fingerprint_changed: true });
         expect(root.querySelector('.way-manual')!.getAttribute('aria-checked')).toBe('true');
-        expect(root.querySelector('.changed')!.textContent).toContain('Romeo’s key changed');
+        expect(root.querySelector('.changed')!.textContent).toContain("Romeo's key changed");
         expect(root.querySelector('.unverify')!.textContent!.trim()).toBe('Keep unverified');
         root.querySelector<HTMLButtonElement>('.unverify')!.click();
         expect(transport.calls('otr', 'verify').map(([a]) => a)).toEqual([{ acc: ACC, jid: CHAT, fingerprint: FP, value: 0 }]);

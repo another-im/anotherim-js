@@ -1139,7 +1139,7 @@ describe('closing a chat', () => {
         expect(d?.type).toBe('confirm');
         if (d?.type === 'confirm') {
             expect(d.title).toBe('Leave and close Tacky?');
-            expect(d.text).toContain('The bookmark stays, with automatic joining turned off');
+            expect(d.text).toContain('bookmark are kept, with auto-join off');
             expect(d.danger).toBe(true);
             expect(d.safeFocus).toBe(true);
             expect(d.confirm).toBe('Leave and close');

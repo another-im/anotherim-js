@@ -29,7 +29,7 @@ contribute('message', 150, ({ message: m }, store) => {
 });
 
 contribute('chat-header', 60, ({ acc, chat }, store) =>
-    threads(store).enabled ? [{ label: t('Threads…'), icon: 'forum', run: () => void store.ui.show('threads', { acc, chat: chat.jid }) }] : [],
+    threads(store).enabled ? [{ label: t('Threads'), icon: 'forum', run: () => void store.ui.show('threads', { acc, chat: chat.jid }) }] : [],
 );
 
 /** "Threads": the chat's threads, newest activity first -- `ThreadsSheet.qml`. */

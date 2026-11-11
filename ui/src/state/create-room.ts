@@ -295,7 +295,7 @@ export class RoomCreator {
                 // encrypted, or the user is told why they will not.
                 unencrypted = privateForm(form, answers)
                     ? await this.#omemoOn(acc, room)
-                    : t('The server would not make this group members-only with real addresses shown, so its messages are not end-to-end encrypted.');
+                    : t('The server refused a members-only, non-anonymous group, so it is not end-to-end encrypted.');
                 this.#check();
             }
 

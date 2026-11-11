@@ -608,7 +608,7 @@ describe('the Stickers page', () => {
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.empty')!.textContent).toContain('No public packs on this server yet.');
-        expect(root.querySelector('.empty')!.textContent).toContain('tackyd stickers publish');
+        expect(root.querySelector('.empty')!.textContent).toContain('An admin can publish packs');
     });
 
     it('lists my packs, and keeps the link and address entries on its menu', async () => {

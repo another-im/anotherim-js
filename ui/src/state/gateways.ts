@@ -346,7 +346,7 @@ export function resolutionText(r: GatewayResolution | null): string {
             case 'no-gateway':
                 return t('No {network} gateway on this server.', { network: networkName(r.kind) });
             case 'lookup-unsupported':
-                return t('Telegram contacts cannot be looked up by phone number; they appear once they write to you.');
+                return t('Telegram contacts appear once they write to you; no lookup by number.');
             case 'not-an-address':
                 return t('Not an address this server can reach: someone@server or a phone number.');
             default:

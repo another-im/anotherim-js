@@ -197,7 +197,7 @@ export class AimCallInviteRow extends LitElement {
             if (this.#elsewhere(inv) && !inv.active) {
                 const ok = await s.ui.confirm({
                     title: t('Join this call?'),
-                    text: t('The call is held in a room on {host}, which the person who invited you chose. Joining shows your address to that server and sends your microphone there.', {
+                    text: t('The call is in a room on {host}, which gets your address and your microphone when you join.', {
                         host: hostOf(inv.room),
                     }),
                     confirm: t('Join'),

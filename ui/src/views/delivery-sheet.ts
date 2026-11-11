@@ -39,17 +39,17 @@ export function stayConnectedRow(
         title: t('Stay connected when closed'),
         subtitle: available
             ? hint && !checked
-                ? t('Off: messages arrive only while the window is open, unless a UnifiedPush distributor such as ntfy is installed.')
+                ? t('Off, messages arrive only while the window is open, unless push is set up.')
                 : where === 'background'
                   ? // No tray here (GNOME without the AppIndicator extension):
                     // the Flatpak asks the desktop's Background portal, and
                     // the desktop lists the app among its background apps
                     // (linux-8, the supervisor's ruling R2).
-                    t('Closing the window keeps another.im running in the background, where the system lists it among its background apps (on GNOME, in the quick settings menu): it stays connected and announces messages. Quit from there or with Ctrl+Q. Off, closing the window quits.')
-                  : t('Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.')
+                    t('Closing the window keeps it running in the background. Quit with Ctrl+Q.')
+                  : t('Closing the window hides it in the tray. Quit from there or with Ctrl+Q.')
             : supported
-              ? t('Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.')
-              : t('Needs a tray icon, which this desktop cannot show. Closing the window quits.'),
+              ? t('Turn on “Show icon in the tray” first.')
+              : t('This desktop has no tray, so closing the window quits.'),
         checked: available && checked,
         disabled: !available,
         cls: 'stay-connected',
@@ -64,15 +64,15 @@ export function deliveryLine(a: Assessment): string {
             return t('Checking…');
         case 'push':
             return a.notifications
-                ? t('Messages reach this device through push while another.im is closed.')
-                : t('Push is set up, but notifications are not allowed, so nothing is shown.');
+                ? t('Messages arrive by push while another.im is closed.')
+                : t('Push is on, but notifications are not allowed.');
         case 'background':
             if (a.platform === 'android') {
                 return a.android?.exempt
-                    ? t('another.im stays connected in the background, so messages arrive while it is out of sight.')
-                    : t('another.im tries to stay connected in the background, but the system may still stop it to save battery.');
+                    ? t('another.im stays connected in the background.')
+                    : t('Connected in the background, but the system may stop it to save battery.');
             }
-            return t('another.im keeps running when its window is closed, so messages arrive and are announced.');
+            return t('another.im keeps running when its window is closed.');
         case 'none':
             return t('Messages arrive only while another.im is open.');
     }
@@ -203,10 +203,10 @@ export class AimDeliverySheet extends LitElement {
             case 'no-service':
                 return noteRow(
                     a.failing.length > 1
-                        ? t('The servers of {accounts} offer no push service, so nothing wakes another.im for their messages.', {
+                        ? t('The servers of {accounts} offer no push service.', {
                               accounts: a.failing.join(', '),
                           })
-                        : t('The server of {account} offers no push service, so nothing wakes another.im for its messages.', {
+                        : t('The server of {account} offers no push service.', {
                               account: a.failing[0] ?? '',
                           }),
                     { cls: 'no-service' },
@@ -246,7 +246,7 @@ export class AimDeliverySheet extends LitElement {
             rows.push(
                 noteRow(
                     t(
-                        'No UnifiedPush app is installed. With one — ntfy, Sunup, or the distributor built into Conversations — the server wakes another.im for each message, which uses the least battery.',
+                        'Push needs a UnifiedPush app such as ntfy or Sunup.',
                     ),
                     { cls: 'no-distributor' },
                 ),
@@ -254,7 +254,7 @@ export class AimDeliverySheet extends LitElement {
             );
         } else if (a.pushProblem === 'off') {
             rows.push(
-                noteRow(t('A UnifiedPush app is installed. Allow notifications and another.im registers for push through it.'), { cls: 'push-off' }),
+                noteRow(t('Allow notifications to get push through your UnifiedPush app.'), { cls: 'push-off' }),
                 actionRow({
                     title: t('Turn on notifications'),
                     cls: 'turn-on',
@@ -275,7 +275,7 @@ export class AimDeliverySheet extends LitElement {
             a.notifications
                 ? nothing
                 : card({ title: t('Notifications'), cls: 'permission' }, [
-                      noteRow(t('Without the notification permission neither a push nor the running app can show a message.'), {
+                      noteRow(t('Without this permission no message can be shown.'), {
                           cls: 'no-permission',
                       }),
                       actionRow({
@@ -293,7 +293,7 @@ export class AimDeliverySheet extends LitElement {
         const background = card({ title: t('In the background'), cls: 'background' }, [
             noteRow(
                 t(
-                    'Or let another.im stay connected while it is out of sight. It shows a quiet "connected" notice and asks the system not to stop it to save battery; this uses more battery than push.',
+                    'Without push, another.im can stay connected itself. This uses more battery.',
                 ),
                 { cls: 'background-note' },
             ),
@@ -302,14 +302,14 @@ export class AimDeliverySheet extends LitElement {
                       title: t('Stay connected in the background'),
                       subtitle: bg.exempt
                           ? t('On. Exempt from battery optimisation.')
-                          : t('On, but not exempt from battery optimisation: the system may still stop it.'),
+                          : t('On, but the system may still stop it to save battery.'),
                       checked: true,
                       cls: 'background-switch',
                       onChange: () => d.stopBackground(),
                   })
                 : actionRow({
                       title: t('Allow running in background'),
-                      subtitle: t('Starts the "connected" notice and opens the system\'s battery dialog.'),
+                      subtitle: t("Opens the system's battery settings."),
                       cls: 'allow-background',
                       trailing: 'none',
                       disabled: this.busy,
@@ -335,7 +335,7 @@ export class AimDeliverySheet extends LitElement {
             rows.push(
                 noteRow(
                     t(
-                        'No UnifiedPush distributor is running on this desktop. With one — KUnifiedPush on KDE, or ntfy\'s — the server wakes another.im for each message, even after it has quit.',
+                        'Push needs a UnifiedPush distributor, such as KUnifiedPush or ntfy.',
                     ),
                     { cls: 'no-distributor' },
                 ),
@@ -359,9 +359,7 @@ export class AimDeliverySheet extends LitElement {
         const where = bg?.hideOnCloseWhere ?? 'tray';
         const background = card({ title: t('In the background'), cls: 'background' }, [
             noteRow(
-                where === 'background'
-                    ? t('Or keep another.im running: closing the window leaves it running in the background, listed among the system’s background apps; the connection stays up, and a message is announced like any other.')
-                    : t('Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.'),
+                t('Or keep another.im running in the background when its window is closed.'),
                 { cls: 'background-note' },
             ),
             // The tray's "Stay connected when closed" (background.rs reads and
@@ -383,11 +381,11 @@ export class AimDeliverySheet extends LitElement {
                       cls: 'autostart',
                       onChange: (on) => void d.setDesktop({ autostart: on }),
                   })
-                : noteRow(t('Starting with the system is not available on this platform yet; add another.im to your session\'s autostart by hand.'), { cls: 'no-autostart' }),
+                : noteRow(t('Not available on this platform yet; add another.im to autostart by hand.'), { cls: 'no-autostart' }),
             // background.rs: the entry starts a program that is gone (an
             // AppImage moved or deleted); writing it again points it here.
             bg?.autostartAvailable && bg.autostart && bg.autostartStale
-                ? noteRow(t('The program this starts at login was moved or removed. Turn it off and on again to start this copy.'), { cls: 'autostart-stale' })
+                ? noteRow(t('The copy set to start at login was moved. Turn this off and on again.'), { cls: 'autostart-stale' })
                 : nothing,
         ]);
         return html`${push}${background}`;
@@ -401,18 +399,18 @@ export class AimDeliverySheet extends LitElement {
                 rows.push(
                     noteRow(
                         a.secure === false
-                            ? t('This browser cannot receive push for another.im on a page that is not served over https. Messages arrive only while this tab is open.')
-                            : t('This browser cannot receive push for another.im. Messages arrive only while this tab is open; the desktop or Android app can do better.'),
+                            ? t('Push needs an https page. Messages arrive only while this tab is open.')
+                            : t('This browser has no push. Messages arrive only while this tab is open.'),
                         { cls: 'unsupported' },
                     ),
                 );
                 break;
             case 'denied':
-                rows.push(noteRow(t("Notifications are blocked for this site. Allow them in the browser's site settings, then come back here."), { cls: 'denied' }));
+                rows.push(noteRow(t("Blocked for this site. Allow them in the browser's site settings."), { cls: 'denied' }));
                 break;
             case 'off':
                 rows.push(
-                    noteRow(t('Allow notifications and messages reach this browser through push while the tab is closed.'), { cls: 'push-off' }),
+                    noteRow(t('Allow notifications to get messages while this tab is closed.'), { cls: 'push-off' }),
                     actionRow({
                         title: t('Turn on notifications'),
                         cls: 'turn-on',

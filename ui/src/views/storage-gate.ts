@@ -465,11 +465,11 @@ export class AimStorageGate extends LitElement {
         if (this.#desktop()) {
             const p = this.#key!.presence;
             return p?.available && !p.hardware
-                ? t('On this computer the key that opens your messages is kept in the system keyring and is not protected by hardware; the lock is a screen lock only.')
+                ? t('The key is in the system keyring, not in hardware; the lock is a screen lock only.')
                 : '';
         }
         return this.#control?.deviceTiers && this.#control.deviceHardware === false
-            ? t('This phone has no secure screen lock, so the key that opens your messages is not protected by hardware.')
+            ? t('No secure screen lock, so the key is not protected by hardware.')
             : '';
     }
 
@@ -563,9 +563,9 @@ export class AimStorageGate extends LitElement {
         const mismatch = encrypting && this.again.length >= this.entry.length && this.again !== this.entry && this.again !== '';
         const title = unlocking ? t('Unlock local storage') : encrypting ? t('Enable encryption') : t('Remove encryption');
         const blurb = unlocking
-            ? t('Your message store is locked. Enter your passphrase to unlock local storage.')
+            ? t('Enter your passphrase to open your messages.')
             : encrypting
-              ? t('Everything stored on this device is about to be rewritten, encrypted. It can take a while.')
+              ? t('Everything on this device is being encrypted. It can take a while.')
               : t('Local storage will be written back out as plaintext.');
         // A failed migration is worth another try in place: nothing live was
         // touched, so retrying starts from scratch.
@@ -665,11 +665,11 @@ export class AimStorageGate extends LitElement {
             ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
             ${overLock ? html`<p class="blurb over-lock">${t('Unlock your phone to open your messages.')}</p>` : nothing}
             ${call && this.#noRelock
-                ? html`<p class="blurb no-relock">${t('Your messages closed when the phone locked, and this time they need your fingerprint, face or screen lock to open again.')}</p>`
+                ? html`<p class="blurb no-relock">${t('This time your messages need your screen lock to open again.')}</p>`
                 : nothing}
             ${note ? html`<p class="blurb not-hardware">${note}</p>` : nothing}
             ${why ? html`<p class="why" role="alert">${why}</p>` : nothing}
-            ${startOver ? html`<p class="blurb lost">${t('Nothing else opens your messages on this device. Try again, or start over: sign in again, or restore a backup.')}</p>` : nothing}
+            ${startOver ? html`<p class="blurb lost">${t('Try again, or start over: sign in again or restore a backup.')}</p>` : nothing}
             ${wantsPassphrase
                 ? html`<label class="sr-only" for="pass">${t('Passphrase')}</label>
                       <input
@@ -739,11 +739,11 @@ export class AimStorageGate extends LitElement {
     #lostCard(c: StorageControl) {
         const why = c.error || this.#key?.error || '';
         const blurb = c.deviceAvailable
-            ? t('Try again in a moment. A phone restored from a backup of another, or whose security settings were reset, no longer has the key: start over, then sign in again or restore a backup.')
-            : t('If your keyring is locked or still starting, unlock it and try again. Otherwise start over: sign in again, or restore a backup.');
+            ? t("Try again in a moment. A phone reset or restored from another's backup has lost the key: start over.")
+            : t('If your keyring is locked or still starting, unlock it and try again. Otherwise start over.');
         return html`<div class="card lost" role="dialog" aria-modal="true" aria-label=${t('Your data cannot be opened')}>
             <div class="title">${icon('lock', 22)}<h2>${t('Your data cannot be opened')}</h2></div>
-            <p class="why" role="alert">${t("This device's key could not open your data. Nothing else opens it, so without this key the messages on this device cannot be recovered.")}</p>
+            <p class="why" role="alert">${t("This device's key could not open your data; without it, the messages here cannot be recovered.")}</p>
             <p class="blurb">${blurb}</p>
             ${why ? html`<p class="blurb detail">${why}</p>` : nothing}
             <div class="buttons">
@@ -764,7 +764,7 @@ export class AimStorageGate extends LitElement {
         return html`<div class="card confirm-start-over" role="alertdialog" aria-modal="true" aria-label=${t('Start over?')}>
             <div class="title">${icon('triangleAlert', 22)}<h2>${t('Start over?')}</h2></div>
             <p class="blurb">
-                ${t('Everything stored on this device is deleted: your accounts, chats and keys here. Your accounts stay on their servers; sign in again or restore a backup afterwards.')}
+                ${t('Accounts, chats and keys on this device are deleted. Your accounts stay on their servers.')}
             </p>
             ${c.error ? html`<p class="why" role="alert">${c.error}</p>` : nothing}
             <div class="buttons">

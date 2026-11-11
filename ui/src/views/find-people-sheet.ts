@@ -108,7 +108,7 @@ export class AimFindPeopleSheet extends LitElement {
             return p.servicesKnown ? this.#none() : html`<p class="caption busy">${t('Looking for the people directory…')}</p>`;
         }
         return html`<p class="caption intro">
-                ${t('People on {domain} who chose to be listed: search by name, phone number or personal code.', { domain: domainOf(this.acc) })}
+                ${t('People on {domain} who chose to be listed, by name, phone or code.', { domain: domainOf(this.acc) })}
             </p>
             <form class="find row-inline" @submit=${this.#submit}>
                 <input
@@ -135,7 +135,7 @@ export class AimFindPeopleSheet extends LitElement {
     #none() {
         return html`<p class="caption none">
                 ${t(
-                    'The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.',
+                    '{domain} has no people directory. You can still add anyone by their address.',
                     { domain: domainOf(this.acc) },
                 )}
             </p>

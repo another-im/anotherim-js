@@ -90,7 +90,7 @@ describe('the Back up sheet', () => {
             plain.dispatchEvent(new Event('change'));
             await el.updateComplete;
             expect(q(root, '#backup-passphrase')).toBeNull();
-            expect(q(root, '.caption')!.textContent).toContain('It is not encrypted');
+            expect(q(root, '.caption')!.textContent).toContain('Not encrypted');
             const pw = q<HTMLInputElement>(root, '#backup-passwords')!;
             expect(pw.checked).toBe(true);
             pw.checked = false;

@@ -396,11 +396,9 @@ export function windowFrameRows(rerender: () => void): unknown[] {
         toggleRow({
             title: t('Use the system title bar'),
             subtitle:
-                frame.platform === 'macos'
-                    ? t('The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.')
-                    : frame.nextStart
-                      ? t('The window manager’s frame and buttons over the window, instead of the app’s own in its header bars. From the next start.')
-                      : t('The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.'),
+                frame.platform === 'macos' || frame.nextStart
+                    ? t("The system's own frame instead of the app's. From the next start.")
+                    : t("The system's own frame instead of the app's."),
             checked: frame.systemTitleBar,
             cls: 'system-title-bar',
             onChange: (on) => void frame.setSystemTitleBar(on).then(rerender, rerender),

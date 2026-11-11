@@ -136,7 +136,7 @@ export class AimSignInQr extends LitElement {
 
     override render() {
         return html`<p class="caption how">
-                ${t('On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link.')}
+                ${t('On a signed-in device, choose Link a device, then scan the code it shows or paste its link.')}
             </p>
             ${this.canScan
                 ? this.cameraState === 'failed'

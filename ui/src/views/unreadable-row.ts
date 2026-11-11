@@ -258,15 +258,15 @@ export class AimUnreadableInfo extends LitElement {
             ${device
                 ? html`<p class="why">
                       ${t(
-                          "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet.",
+                          "Encrypted, but not for this device: sent before it was added, or the sender doesn't trust it yet.",
                       )}
                   </p>`
                 : nothing}
             ${unknown > 0
                 ? html`<p class="unknown">
                       ${tn(
-                          "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.",
-                          "{n} messages came from members the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.",
+                          "{n} message is from a member the room doesn't name, so there is no key to decrypt it with.",
+                          "{n} messages are from members the room doesn't name, so there are no keys to decrypt them with.",
                           unknown,
                       )}
                   </p>`
@@ -274,15 +274,15 @@ export class AimUnreadableInfo extends LitElement {
             ${failedOnly
                 ? html`<p class="crypto failed-only">
                       ${t(
-                          'These messages were encrypted for this device, but could not be decrypted on it. The connection repairs itself, and new messages should read again.',
+                          'Could not be decrypted on this device. New messages should read again.',
                       )}
                   </p>`
                 : nothing}
             ${crypto > 0 && !failedOnly
                 ? html`<p class="crypto">
                       ${tn(
-                          '{n} message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.',
-                          '{n} messages were encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again.',
+                          '{n} message could not be decrypted on this device. New messages should read again.',
+                          '{n} messages could not be decrypted on this device. New messages should read again.',
                           crypto,
                       )}
                   </p>`
@@ -305,14 +305,14 @@ export class AimUnreadableInfo extends LitElement {
                 ${unknown > 0
                     ? html`<li class="admin">
                           ${t(
-                              "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.",
+                              "Ask the room's admin to make it members-only and non-anonymous.",
                           )}
                       </li>`
                     : nothing}
                 ${device
-                    ? html`<li>${t('Verify this device from another device of yours, so your own messages are encrypted for it.')}</li>
+                    ? html`<li>${t('Verify this device from another device of yours.')}</li>
                           <li>${t('Ask the contact to trust this device in their app.')}</li>
-                          <li>${t('Messages sent before this device was added stay unreadable here; read them on a device that had them.')}</li>`
+                          <li>${t('Earlier messages stay unreadable here; read them on a device that had them.')}</li>`
                     : nothing}
             </ul>`;
     }

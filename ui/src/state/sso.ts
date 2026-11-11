@@ -460,7 +460,7 @@ export class SsoLogin extends Observable {
     setBrokerUrl(url: string): boolean {
         const v = normaliseBroker(url);
         if (v && !isAllowedBroker(v)) {
-            this.#setError(t('The SSO broker address must start with https:// - the sign-in would otherwise send your new account’s password in clear.'));
+            this.#setError(t('The SSO broker address must start with https://, or the password would be sent in clear.'));
             return false;
         }
         this.#store.settings.set(SETTING, v);

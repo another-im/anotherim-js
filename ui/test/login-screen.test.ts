@@ -425,7 +425,7 @@ describe('own devices after a QR verification', () => {
         await el.updateComplete;
         const items = el.shadowRoot!.querySelectorAll('li.own-device');
         expect(items).toHaveLength(1);
-        expect(items[0]!.textContent).toContain('Your device Laptop is not verified, so it no longer receives encrypted messages. Verify it or trust it.');
+        expect(items[0]!.textContent).toContain('Your device Laptop is not verified and gets no encrypted messages. Verify or trust it.');
         el.shadowRoot!.querySelector<HTMLButtonElement>('.trust')!.click();
         expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc, jid: acc, device: 2, state: 'trusted' }]);
         const opened: unknown[] = [];

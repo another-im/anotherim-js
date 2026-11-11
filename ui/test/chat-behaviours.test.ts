@@ -194,8 +194,8 @@ describe('pinned chats', () => {
         const header = menuItems('chat-header', { acc: ACC, chat: pavel }, store);
         expect(header.map((i) => i.label)).toEqual([
             'Search this chat',
-            // "Threads…" only with "Use threads" on.
-            'Details…',
+            // "Threads" only with "Use threads" on.
+            'Details',
             'Pin chat',
             // A secret chat, with one of Pavel's devices: OTR or, as his
             // devices speak it, a Telegram-style one, from its own menu.
@@ -753,7 +753,7 @@ describe('the selection bar', () => {
         view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Delete"]')!.click();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete for everyone? It will read “Message retracted”; the text stays in its history here.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         expect(retract).toHaveBeenCalledWith(ACC, PAVEL, keyOf(own));

@@ -196,7 +196,7 @@ describe('the header', () => {
         lock.click();
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('Via Matrix, end-to-end encrypted');
-        expect(menu.items.map((i) => i.label)).toEqual(['Verify with emoji', 'Matrix keys…']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Verify with emoji', 'Matrix keys']);
         menu.items[0]!.run();
         await until(() => transport.calls('matrix', 'verify_user').length === 1);
         expect(transport.calls('matrix', 'verify_user')[0]).toMatchObject({ mxid: '@bob:matrix.org' });
@@ -212,7 +212,7 @@ describe('the header', () => {
         expect(root.querySelector('.plain-card .text')!.textContent).toBe('This Matrix chat is not end-to-end encrypted');
         lock().click();
         const menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Encrypt this chat (Matrix)', 'Matrix keys…']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Encrypt this chat (Matrix)', 'Matrix keys']);
         menu.items[0]!.run();
         await until(() => transport.calls('matrix', 'set_encrypted').length === 1);
         await until(() => lock().getAttribute('aria-pressed') === 'true');

@@ -824,7 +824,7 @@ export class StorageControl extends Observable {
         void this.#store.ui.confirm({
             title: t('Your data is not encrypted'),
             text: t(
-                'No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. They are encrypted at the first start a keyring answers.',
+                'No keyring (GNOME Keyring or KWallet) answered, so your data stays in plain files until one does.',
             ),
             confirm: t('OK'),
         });
@@ -1110,16 +1110,16 @@ export class StorageControl extends Observable {
 export function keyLossText(where: 'desktop' | 'phone-lock' | 'phone'): string {
     if (where === 'desktop') {
         return t(
-            'Only the key this computer keeps opens your messages: there is no passphrase and no recovery key. If the system keyring is reset or lost (a reset login password, Windows Hello set up again, a new Mac), your messages on this computer cannot be opened again. Keep a backup.',
+            "There is no recovery key: if this computer's keyring is reset or lost, your messages here are gone. Keep a backup.",
         );
     }
     if (where === 'phone-lock') {
         return t(
-            "Only the key this phone keeps opens your messages: there is no passphrase and no recovery key. Turning off the screen lock, or resetting the phone's security settings, erases that key, and your messages on this phone cannot be opened again. Keep a backup.",
+            "There is no recovery key: turning off the screen lock erases this phone's key, and your messages here are gone. Keep a backup.",
         );
     }
     return t(
-        'Only the key this phone keeps opens your messages: there is no passphrase and no recovery key. If that key is lost (the phone reset, or its data moved to another phone), your messages cannot be opened again. Keep a backup.',
+        'There is no recovery key: if the phone is reset or its data moved, your messages here are gone. Keep a backup.',
     );
 }
 

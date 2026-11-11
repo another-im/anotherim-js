@@ -536,7 +536,7 @@ describe('the preferences sheet', () => {
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.history button.switch.retract-hint')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         expect(sw().closest('.row')!.textContent).toContain('Let the server delete retracted messages');
-        expect(sw().closest('.row')!.textContent).toContain('the server keeps the encrypted original');
+        expect(sw().closest('.row')!.textContent).toContain('deletes it from its archive');
         sw().click();
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
@@ -602,9 +602,7 @@ describe('the preferences sheet', () => {
             'earlier versions of edited messages',
             'what retracted messages said, and their downloaded files',
             'the cleared (archived) history of chats',
-            'an edit overwrites the message',
-            'a retraction wipes it',
-            'clearing a chat deletes its history',
+            'clearing a chat delete for good',
             'This cannot be undone.',
             'To confirm, type “Yes, I understand”:',
         ])
@@ -694,7 +692,7 @@ describe('the preferences sheet', () => {
         // A push setting (the review of 2026-10-27), its privacy wording kept.
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.notices .server-mute-lists')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(sw().closest('.row')!.textContent).toContain('sent to your own server');
+        expect(sw().closest('.row')!.textContent).toContain('The server keeps your mute list');
         const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
         sw().click();
         await vi.waitFor(async () => {
@@ -830,7 +828,7 @@ describe('the preferences sheet', () => {
             await picker.updateComplete;
             expect(pressed()).toEqual(['auto']);
             expect(html.style.getPropertyValue('--accent')).toBe('');
-            expect(pr.querySelector('.note')?.textContent).toContain('Auto takes its colour from a picture');
+            expect(pr.querySelector('.note')?.textContent).toContain("Auto follows the chat wallpaper's picture");
             expect(pr.querySelector('.accent[data-accent="auto"]')?.classList.contains('has-colour')).toBe(false);
 
             // Custom…: the system's chooser opened (no colour of the reader's
@@ -1156,8 +1154,8 @@ describe('Encryption, encrypted by default', () => {
         const { load } = keyShell({ device_key_probe: true, device_key_read: K, presence_key_probe: { available: true, hardware: false, kind: 'secret-service' } });
         const { backend, root } = await page({ storageStatus: 'unlocked', deviceKey: K, keyOnly: true }, (s) => desktopKey(s, load, 'linux'));
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
-        expect(status(root)).toContain('Key in your login keyring (GNOME Keyring or KWallet).');
-        expect(status(root)).toContain('Readable while you are logged in.');
+        expect(status(root)).toContain('Key in your login keyring');
+        expect(status(root)).toContain('readable while you are logged in.');
         // No Remove encryption, no recovery key: the switch is the way off (the user, 2026-11-02).
         expect(root.querySelector('.switch.db-encryption')!.getAttribute('aria-checked')).toBe('true');
         expect(root.querySelector<HTMLButtonElement>('.switch.db-encryption')!.disabled).toBe(false);
@@ -1215,8 +1213,8 @@ describe('Encryption, encrypted by default', () => {
         if (d.type !== 'confirm') throw new Error('no confirm');
         // What is lost, said once: no phrase to type.
         expect(d.list).toHaveLength(2);
-        expect(d.list!.join(' ')).toContain('can read your messages and the keys');
-        expect(d.list!.join(' ')).toContain('attachment encryption turns off too');
+        expect(d.list!.join(' ')).toContain('can read your messages and keys');
+        expect(d.list!.join(' ')).toContain('stored attachments are decrypted too');
         expect([d.danger, d.safeFocus, d.typePhrase]).toEqual([true, true, undefined]);
         d.resolve(true);
         await vi.waitFor(async () => {
@@ -1225,7 +1223,7 @@ describe('Encryption, encrypted by default', () => {
             expect(sw().getAttribute('aria-checked')).toBe('false');
             expect(att().getAttribute('aria-checked')).toBe('false');
             expect(att().disabled).toBe(true);
-            expect(att().closest('.row')!.textContent).toContain('Off while the database is not encrypted');
+            expect(att().closest('.row')!.textContent).toContain('Needs database encryption.');
             expect(status(root)).toContain('Anyone with the files can read your messages.');
             expect(root.querySelector('.key-loss')).toBeNull();
         }, WAIT);
@@ -1314,14 +1312,14 @@ describe('Encryption, encrypted by default', () => {
         const acl = { available: true, hardware: false, kind: 'keychain-acl' as const };
         const hello = { available: true, hardware: true, kind: 'windows-hello' as const };
         const plain = { available: true, hardware: false, kind: 'secret-service' as const };
-        expect(deviceKeyStatus('macos', enclave, true)).toBe("Key in the Secure Enclave, released with Touch ID or your password.");
-        expect(deviceKeyStatus('macos', { ...enclave, hardware: false }, true)).toBe("Key in the keychain, released with Touch ID or your password.");
-        expect(deviceKeyStatus('macos', acl, true)).toBe("Key in the keychain, released with Touch ID or your password.");
+        expect(deviceKeyStatus('macos', enclave, true)).toBe("Key in the Secure Enclave, behind Touch ID or your password.");
+        expect(deviceKeyStatus('macos', { ...enclave, hardware: false }, true)).toBe("Key in the keychain, behind Touch ID or your password.");
+        expect(deviceKeyStatus('macos', acl, true)).toBe("Key in the keychain, behind Touch ID or your password.");
         expect(deviceKeyStatus('macos', enclave, false)).toBe("Key in the keychain.");
         expect(deviceKeyStatus('windows', hello, true)).toBe('Key held by Windows Hello.');
         expect(deviceKeyStatus('windows', plain, true)).toBe('Key in the Credential Manager.');
         expect(deviceKeyStatus('windows', hello, false)).toBe('Key in the Credential Manager.');
-        expect(deviceKeyStatus('linux', plain, true)).toContain('Readable while you are logged in.');
+        expect(deviceKeyStatus('linux', plain, true)).toContain('readable while you are logged in.');
     });
 });
 
@@ -1413,7 +1411,7 @@ describe('Data and storage', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(store.settings.get('log_to_file')).toBe('1');
-            expect(rows('logs').slice(0, 3)).toEqual(['Write a log file', 'Log level', 'View log…']);
+            expect(rows('logs').slice(0, 3)).toEqual(['Write a log file', 'Log level', 'View log']);
             expect(root.querySelector('.logs .log-warning')).toBeTruthy();
         }, WAIT);
         await backend.stop();
@@ -1502,7 +1500,7 @@ describe('Attachments encryption on a plaintext store', () => {
             const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.attachments-encryption')!;
             expect(sw.getAttribute('aria-checked')).toBe('false');
             expect(sw.disabled).toBe(true);
-            expect(sw.closest('.row')!.textContent).toContain('Off while the database is not encrypted');
+            expect(sw.closest('.row')!.textContent).toContain('Needs database encryption.');
             sw.click();
             expect(store.settings.get('keep_attachments_decrypted')).not.toBe('0');
             await backend.stop();
@@ -2028,9 +2026,9 @@ describe('unlock with this device', () => {
         vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['device'], split, mainSlots: ['device'] } as never);
 
     for (const [what, o, split, words] of [
-        ['StrongBox and the presence key', { strongBox: true }, true, "Key in StrongBox, released with your screen lock or fingerprint."],
+        ['StrongBox and the presence key', { strongBox: true }, true, "Key in StrongBox, behind your screen lock or fingerprint."],
         ['StrongBox, not split yet', { strongBox: true }, false, "Key in StrongBox."],
-        ['the Keystore and the presence key', { strongBox: false }, true, 'Key in the Android Keystore, released with your screen lock or fingerprint.'],
+        ['the Keystore and the presence key', { strongBox: false }, true, 'Key in the Android Keystore, behind your screen lock or fingerprint.'],
         ['the Keystore, not split yet', { strongBox: false }, false, 'Key in the Android Keystore.'],
         ['the Keystore on a phone with no screen lock', { strongBox: false, hardware: false }, true, 'Key in the Android Keystore.'],
     ] as const) {
@@ -2058,7 +2056,7 @@ describe('unlock with this device', () => {
         let locks = 0;
         (s as { lockNow?: () => void }).lockNow = () => void locks++;
         const { backend, el, root } = await page('unlocked', keyOnly(true));
-        expect(root.textContent).toContain('Your messages close when the phone locks and reopen when you unlock it.');
+        expect(root.textContent).toContain('Locks with the phone and opens again with your screen lock.');
         await go(el, 'privacy');
         await el.updateComplete;
         const row = root.querySelector('.lock-now')!;

@@ -131,7 +131,7 @@ describe("a room's private message from a refused key", () => {
         b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, clientX: 5, clientY: 5 }));
         await redraw();
         const items = store.ui.state.menu!.items;
-        expect(items.map((i) => i.label)).toEqual(['Trust this key', 'Refuse this key', 'Encryption information…']);
+        expect(items.map((i) => i.label)).toEqual(['Trust this key', 'Refuse this key', 'Encryption information']);
         const sent = vi.spyOn(store.api, 'omemoTrust');
         items[1]!.run();
         expect(sent).toHaveBeenCalledWith(ACC, MOCK_KALEV, 662001, 'untrusted');
