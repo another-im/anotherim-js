@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import type { TagFilter } from '../protocol/generated/api.js';
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { isListed } from '../state/chat-actions.js';
@@ -115,10 +115,65 @@ const sheetCss = css`
         font-size: var(--font-size-small);
     }
 
-    .chat .drop {
-        flex: 0 0 auto;
-        padding: 6px;
+    /* What a list is, and how many, over its chips. */
+    .caption {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
         color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+
+    /*
+     * A list's chats: chips across the card's width, in at most three rows of
+     * 28 px, then scrolling, so a picker opened under them moves down a row
+     * at a time as chats are ticked and never past three.
+     */
+    .chips {
+        display: flex;
+        flex-wrap: wrap;
+        align-content: flex-start;
+        gap: 6px;
+        min-height: 28px;
+        max-height: calc(3 * 28px + 2 * 6px);
+        overflow-y: auto;
+        margin-top: 6px;
+    }
+
+    .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        box-sizing: border-box;
+        height: 28px;
+        max-width: 100%;
+        padding: 0 2px 0 3px;
+        border-radius: 14px;
+        background: var(--field);
+    }
+
+    .chip aim-avatar {
+        --size: 22px;
+        flex: 0 0 auto;
+    }
+
+    .chip .name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .chip .drop {
+        flex: 0 0 auto;
+        padding: 4px;
+        color: var(--text-dim);
+    }
+
+    .chips .none {
+        align-self: center;
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
     }
 
     .picker input[type='search'] {
@@ -304,12 +359,11 @@ export class AimTagEditorSheet extends LitElement {
             }),
             listShown
                 ? [
-                      // The chosen in a list of their own, so the picker after
-                      // them keeps its place in this one: lit matches a list's
-                      // items by position, and a tick that adds a row above a
-                      // picker spread in beside it drew a new picker, scrolled
-                      // back to the top.
-                      this.include.map((jid) => this.#chatRow(jid, () => (this.include = this.include.filter((x) => x !== jid)))),
+                      // The chosen as one item, so the picker after them keeps
+                      // its place in this list: lit matches a list's items by
+                      // position, and a picker spread in beside them was drawn
+                      // anew, scrolled back to the top, whenever one came.
+                      this.#chosen('include'),
                       this.picking === 'include'
                           ? this.#picker()
                           : actionRow({
@@ -328,12 +382,53 @@ export class AimTagEditorSheet extends LitElement {
             toggleRow({ title: t('Muted chats'), checked: this.skipMuted, cls: 'skip-muted', onChange: (on) => (this.skipMuted = on) }),
             toggleRow({ title: t('Read chats'), subtitle: t('Only chats with unread messages are shown.'), checked: this.skipRead, cls: 'skip-read', onChange: (on) => (this.skipRead = on) }),
             toggleRow({ title: t('Offline contacts'), subtitle: t('Contacts who are not online are left out; rooms stay.'), checked: this.skipOffline, cls: 'skip-offline', onChange: (on) => (this.skipOffline = on) }),
-            // A list of their own, as in #included, so the picker keeps its scroll.
-            this.exclude.map((jid) => this.#chatRow(jid, () => (this.exclude = this.exclude.filter((x) => x !== jid)))),
+            // One item, as in #included, so the picker keeps its scroll.
+            this.#chosen('exclude'),
             this.picking === 'exclude'
                 ? this.#picker()
                 : actionRow({ title: t('Leave out chats…'), cls: 'add-exclude', trailing: 'none', onClick: () => this.#pick('exclude') }),
         ]);
+    }
+
+    /**
+     * A list's chats as chips under what the list is and how many, open or
+     * not, so the picker opens under them with nothing above it going away;
+     * with none yet, nothing, or while its picker is open a line that says so.
+     */
+    #chosen(which: Exclude<Picking, ''>) {
+        const list = this[which];
+        if (!list.length && this.picking !== which) return nothing;
+        const caption = this.#caption(which);
+        return blockRow(
+            html`<div class="caption"><span>${caption}</span><span class="count">${list.length ? tn('{n} chosen', '{n} chosen', list.length) : nothing}</span></div>
+                <div class="chips" role="list" aria-label=${caption}>
+                    ${list.length ? list.map((key) => this.#chip(which, key)) : html`<span class="none">${t('None yet: tick the chats below.')}</span>`}
+                </div>`,
+            'chosen',
+        );
+    }
+
+    /** What a list is: under Left out its rows came after the three switches with nothing to say they are chats left out. */
+    #caption(which: Exclude<Picking, ''>): string {
+        if (which === 'exclude') return t('Chats left out');
+        return this.show === 'chosen' ? t('Chosen chats') : t('Also shown');
+    }
+
+    /** One chosen chat: its picture, its name (its address on hover) and the cross that takes it out. */
+    #chip(which: Exclude<Picking, ''>, key: string) {
+        const row = this.#candidates().find((c) => chatKeyOf(c.jid) === key);
+        const name = row ? this.#name(row) : shortJid(key);
+        return html`<span class="chip" role="listitem" data-chat=${key} title=${key}>
+            <aim-avatar .acc=${row ? chatAcc(row, this.#acc) : this.#acc} .jid=${row?.jid ?? key} .name=${name} ?room=${!!row?.groupchat}></aim-avatar>
+            <span class="name">${name}</span>
+            <button type="button" class="tool drop" title=${t('Remove')} @click=${() => this.#drop(which, key)}>
+                ${icon('close', 14)}<span class="sr-only">${t('Remove')}</span>
+            </button>
+        </span>`;
+    }
+
+    #drop(which: Exclude<Picking, ''>, key: string) {
+        this[which] = this[which].filter((x) => x !== key);
     }
 
     #moreCard() {
@@ -404,21 +499,6 @@ export class AimTagEditorSheet extends LitElement {
                   </div>`
                 : nothing,
         ]);
-    }
-
-    /** One chat of a list, with its picture, name and address, and the cross that takes it out. */
-    #chatRow(key: string, drop: () => void) {
-        const row = this.#candidates().find((c) => chatKeyOf(c.jid) === key);
-        const name = row ? this.#name(row) : shortJid(key);
-        return blockRow(
-            html`<div class="chat" data-chat=${key}>
-                <aim-avatar .acc=${row ? chatAcc(row, this.#acc) : this.#acc} .jid=${row?.jid ?? key} .name=${name} ?room=${!!row?.groupchat}></aim-avatar>
-                <span class="who"><span class="name">${name}</span><span class="jid">${key}</span></span>
-                <button type="button" class="tool drop" title=${t('Remove')} @click=${drop}>
-                    ${icon('close', 16)}<span class="sr-only">${t('Remove')}</span>
-                </button>
-            </div>`,
-        );
     }
 
     /** The chats to add from: the account in front's conversations and rooms, by name; the search narrows them. */
@@ -499,6 +579,12 @@ export class AimTagEditorSheet extends LitElement {
         this[mine] = next;
         // A chat is in or out, never both.
         if (on) this[other] = this[other].filter((x) => x !== key);
+        // The new chip is the last; past three rows the chips scroll, so show it.
+        if (on)
+            void this.updateComplete.then(() => {
+                const chips = this.renderRoot.querySelector<HTMLElement>(`.tag-${mine} .chips`);
+                if (chips) chips.scrollTop = chips.scrollHeight;
+            });
     }
 
     #tickGroup(g: string, on: boolean) {

@@ -2623,6 +2623,16 @@
     "Also show other chats…": "Показувати й інші чати…",
     "Chats in this tag": "Чати в цьому тезі",
     "Chosen": "Вибрані",
+    "Chosen chats": "Вибрані чати",
+    "Chats left out": "Виключені чати",
+    "Also shown": "Показуються також",
+    "None yet: tick the chats below.": "Поки жодного: позначте чати нижче.",
+    "{n} chosen": {
+        "one": "Вибрано: {n}",
+        "few": "Вибрано: {n}",
+        "many": "Вибрано: {n}",
+        "other": "Вибрано: {n}"
+    },
     "Delete tag": "Видалити тег",
     "Delete tag…": "Видалити тег…",
     "Delete the tag \"{name}\"? The chats under it are not touched.": "Видалити тег «{name}»? Чати в ньому не зачіпаються.",

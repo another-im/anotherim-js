@@ -2461,6 +2461,14 @@
     "Also show other chats…": "Näita ka teisi vestlusi…",
     "Chats in this tag": "Selle sildi vestlused",
     "Chosen": "Valitud",
+    "Chosen chats": "Valitud vestlused",
+    "Chats left out": "Välja jäetud vestlused",
+    "Also shown": "Näidatakse ka",
+    "None yet: tick the chats below.": "Veel mitte ühtegi: märgi vestlused allpool.",
+    "{n} chosen": {
+        "one": "{n} valitud",
+        "other": "{n} valitud"
+    },
     "Delete tag": "Kustuta silt",
     "Delete tag…": "Kustuta silt…",
     "Delete the tag \"{name}\"? The chats under it are not touched.": "Kas kustutada silt „{name}”? Selle vestlusi see ei puuduta.",

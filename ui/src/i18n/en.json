@@ -111,6 +111,7 @@
   "Allow them to see my status": "",
   "Also search the server's archive": "",
   "Also show other chats…": "",
+  "Also shown": "",
   "Also the key you marked Not trusted": {
     "one": "Also the key you marked Not trusted",
     "other": "Also the {n} keys you marked Not trusted"
@@ -278,6 +279,7 @@
   "Chatroom directory": "",
   "Chats": "",
   "Chats in this tag": "",
+  "Chats left out": "",
   "Checking encryption…": "",
   "Checking for a people directory…": "",
   "Checking whether this chat can be scheduled…": "",
@@ -291,6 +293,7 @@
   "Choose who sees your profile on your profile page.": "",
   "Choose {label}": "",
   "Chosen": "",
+  "Chosen chats": "",
   "City": "",
   "Clear": "",
   "Clear cache…": "",
@@ -1120,6 +1123,7 @@
   "Node": "",
   "Nodes": "",
   "None": "",
+  "None yet: tick the chats below.": "",
   "None.": "",
   "Not a sticker picture.": "",
   "Not a time zone: write a name like Europe/Tallinn or an offset like +02:00.": "",
@@ -2585,6 +2589,10 @@
   "{n} attachment": {
     "one": "{n} attachment",
     "other": "{n} attachments"
+  },
+  "{n} chosen": {
+    "one": "{n} chosen",
+    "other": "{n} chosen"
   },
   "{n} contact selected": {
     "one": "{n} contact selected",

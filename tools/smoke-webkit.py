@@ -5840,7 +5840,7 @@ def tag_screens(theme):
         (f'tag editor{sfx}', 1100, 720, [
             "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",
             ('the form opens on the tag', f"{TAGED}.querySelector('#tag-name').value === 'Work'"),
-            ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('select[data-group=tag-show]').value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chat').length === 2"),
+            ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('select[data-group=tag-show]').value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chip').length === 2"),
             ('Show lists All, the four kinds and Chosen (#84)', f"[...{TAGED}.querySelectorAll('select[data-group=tag-show] option')].map((o) => o.textContent.trim()).join('|') === 'All|People|Groups|Channels|Bots|Chosen'"),
             ('Left out has Muted chats, Read chats and Offline contacts, off', f"[...{TAGED}.querySelectorAll('.tag-exclude button.switch')].map((b) => b.classList.contains('skip-muted') ? 'm' : b.classList.contains('skip-read') ? 'r' : b.classList.contains('skip-offline') ? 'o' : '?').join('') === 'mro' && [...{TAGED}.querySelectorAll('.tag-exclude button.switch')].every((b) => b.getAttribute('aria-checked') === 'false')"),
             f"{TAGED}.querySelector('.add-exclude').click()",
@@ -5851,6 +5851,31 @@ def tag_screens(theme):
             ('Save waits for a name', f"{TAGED}.querySelector('button.save').disabled"),
             ('the sheet does not scroll sideways', f"(() => {{ const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !b || b.scrollWidth <= b.clientWidth + 1; }})()"),
             ('the six choices fit the line, a select inside the sheet', f"(() => {{ const g = {TAGED}.querySelector('select[data-group=tag-show]'), b = {TAGED}.querySelector('.tag-include').getBoundingClientRect(), r = g.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; }})()"),
+        ], '', None, theme),
+        # A list's chats as chips under its caption, open or not, at a phone's
+        # 360 px, where they wrap soonest: three rows of 28 px at most, the
+        # picker's search under them, each chip whole inside the card with its
+        # name cut short rather than spilling.
+        (f'tag editor chips{sfx}', 360, 720, [
+            "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",
+            ('Work\'s two chats are chips under "Chosen chats" and "2 chosen", no rows', f"(() => {{ const c = {TAGED}.querySelector('.tag-include .caption'); return !!c && c.firstElementChild.textContent.trim() === 'Chosen chats' && c.querySelector('.count').textContent.trim() === '2 chosen' && {TAGED}.querySelectorAll('.tag-include .chips .chip').length === 2 && !{TAGED}.querySelector('.tag-include div.chat') && c.getBoundingClientRect().bottom <= {TAGED}.querySelector('.tag-include .chips').getBoundingClientRect().top + 0.5; }})()"),
+            f"{TAGED}.querySelector('.add-include').click()",
+            ('the picker opens under the chips, which stay', f"{TAGED}.querySelectorAll('.tag-include .chips .chip').length === 2 && {TAGED}.querySelector('.pick-search').getBoundingClientRect().top >= {TAGED}.querySelector('.tag-include .chips').getBoundingClientRect().bottom"),
+            f"[...{TAGED}.querySelectorAll('.picker label.chat input')].filter((i) => !i.checked).forEach((i) => i.click())",
+            ('every chat ticked is a chip', f"{TAGED}.querySelectorAll('.tag-include .chips .chip').length === {TAGED}.querySelectorAll('.picker label.chat input:checked').length && {TAGED}.querySelectorAll('.tag-include .chips .chip').length >= 5"),
+            ('the chips wrap inside the card, at most three rows high, each with a size and inside the strip', f"(() => {{ const s = {TAGED}.querySelector('.tag-include .chips'); const r = s.getBoundingClientRect(); const c = [...s.querySelectorAll('.chip')].map((x) => x.getBoundingClientRect()); return r.height >= 27 && r.height <= 96.5 && s.scrollWidth <= s.clientWidth + 1 && new Set(c.map((b) => Math.round(b.top))).size >= 2 && c.every((b) => b.width > 40 && Math.round(b.height) === 28 && b.left >= r.left - 0.5 && b.right <= r.right + 0.5); }})()"),
+            ('a chip\'s picture, name and cross are drawn, the name cut rather than spilling', f"(() => {{ const c = [...{TAGED}.querySelectorAll('.tag-include .chip')]; return c.length >= 5 && c.every((x) => {{ const a = x.querySelector('aim-avatar').getBoundingClientRect(), d = x.querySelector('.drop').getBoundingClientRect(), n = x.querySelector('.name'); return a.width >= 20 && d.width >= 16 && (n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).textOverflow === 'ellipsis'); }}); }})()"),
+            ('the search sits under the chips', f"{TAGED}.querySelector('.pick-search').getBoundingClientRect().top >= {TAGED}.querySelector('.tag-include .chips').getBoundingClientRect().bottom"),
+            ('the sheet does not scroll sideways', f"(() => {{ const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !b || b.scrollWidth <= b.clientWidth + 1; }})()"),
+            f"{TAGED}.querySelector('.tag-include .chip[data-chat=\"nadia@example.org\"] .drop').click()",
+            ('a chip\'s cross takes its chat out and unticks it', f"!{TAGED}.querySelector('.tag-include .chip[data-chat=\"nadia@example.org\"]') && !{TAGED}.querySelector('.picker label.chat[data-chat=\"nadia@example.org\"] input').checked"),
+            f"{TAGED}.querySelector('.pick-done').click()",
+            ('Done leaves the chips as they were', f"{TAGED}.querySelectorAll('.tag-include .chips .chip').length >= 4 && !{TAGED}.querySelector('.picker')"),
+            f"{TAGED}.querySelector('.add-exclude').click()",
+            ('Left out with none yet says so where the chips go', f"(() => {{ const n = {TAGED}.querySelector('.tag-exclude .chips .none'); return !!n && n.textContent.trim() === 'None yet: tick the chats below.' && n.getBoundingClientRect().height > 0; }})()"),
+            f"{TAGED}.querySelector('.picker label.chat[data-chat=\"nadia@example.org\"] input').click()",
+            f"{TAGED}.querySelector('.pick-done').click()",
+            ('after Done the chat left out is a chip under "Chats left out"', f"(() => {{ const c = {TAGED}.querySelector('.tag-exclude .caption'); return !!c && c.firstElementChild.textContent.trim() === 'Chats left out' && !!{TAGED}.querySelector('.tag-exclude .chip[data-chat=\"nadia@example.org\"]'); }})()"),
         ], '', None, theme),
         # Folders by a chat's kind (anotherim-js #84): the mock's bot and
         # channel (`mock kinds`) in a Bots and a Channels tag, each alone,

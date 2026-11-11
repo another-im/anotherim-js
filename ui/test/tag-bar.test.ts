@@ -273,7 +273,7 @@ describe('the tag editor', () => {
         await vi.waitFor(() => expect(tags(store).active).toBe(made.id));
     });
 
-    it('keeps the chat picker where it was scrolled while chats are ticked in or out, in Chosen and in Left out', async () => {
+    it('keeps the chat picker in its place, scrolled, while chats are ticked in or out, in Chosen and in Left out, the ticked ones chips over it', async () => {
         const { store, overlays } = await opened();
         store.ui.open('tag-editor', {});
         const ed = await editor(overlays);
@@ -290,13 +290,15 @@ describe('the tag editor', () => {
             list.scrollTop = 120;
             const keys = [...list.querySelectorAll('label.chat')].map((l) => l.getAttribute('data-chat')!);
             expect(keys.length).toBeGreaterThan(2);
-            // Each tick puts a row of the chosen above the picker; the picker
-            // is the same element after it, so its scroll and search stay.
+            // Each tick is a chip over the picker, and the picker is the same
+            // element after it, so it stays where it was, scrolled, with its search.
+            const chips = () => [...r.querySelectorAll(`.tag-${which} .chips .chip`)].map((c) => c.getAttribute('data-chat'));
             for (const key of keys.slice(-2)) {
                 const box = list.querySelector<HTMLInputElement>(`label.chat[data-chat="${key}"] input`)!;
                 box.checked = true;
                 box.dispatchEvent(new Event('change'));
                 await ed.updateComplete;
+                expect(chips().at(-1)).toBe(key);
                 expect(r.querySelector('.picker .list')).toBe(list);
                 expect(r.querySelector('.pick-search')).toBe(search);
                 expect(list.scrollTop).toBe(120);
@@ -309,7 +311,88 @@ describe('the tag editor', () => {
             expect(ed.filter()[which === 'include' ? 'chats' : 'exclude']).toEqual(keys.slice(-2, -1));
             r.querySelector<HTMLButtonElement>('.pick-done')!.click();
             await ed.updateComplete;
+            // Done leaves the chips as they were, each with its cross.
+            expect(chips()).toEqual(keys.slice(-2, -1));
+            expect(r.querySelector(`.tag-${which} .chip[data-chat="${keys.at(-2)}"] .drop`)).not.toBeNull();
         }
+    });
+
+    it('shows a list’s chats as chips under what the list is and how many, open or not, and a chip’s cross takes its chat out', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', { id: 't0c0ffee0' });
+        const ed = await editor(overlays);
+        const r = root(ed);
+        const chips = (card: string) => [...r.querySelectorAll(`.tag-${card} .chips .chip`)].map((c) => c.getAttribute('data-chat'));
+        // The caption's words, its count apart: "Chosen chats 2 chosen".
+        const caption = (card: string) => {
+            const c = r.querySelector(`.tag-${card} .caption`);
+            return c ? [...c.children].map((s) => s.textContent!.trim()).filter(Boolean).join(' ') : undefined;
+        };
+        // A tag saved before the chips: its chats are chips at once, no rows.
+        expect(chips('include')).toEqual(['tacky@conference.another.im', 'nadia@example.org']);
+        expect(caption('include')).toBe('Chosen chats 2 chosen');
+        expect(r.querySelector('.tag-include div.chat')).toBeNull();
+        r.querySelector<HTMLButtonElement>('.add-include')!.click();
+        await ed.updateComplete;
+        expect(chips('include')).toEqual(['tacky@conference.another.im', 'nadia@example.org']);
+        const box = r.querySelector<HTMLInputElement>('.picker label.chat[data-chat="mira@example.org"] input')!;
+        box.checked = true;
+        box.dispatchEvent(new Event('change'));
+        await ed.updateComplete;
+        expect(chips('include')).toEqual(['tacky@conference.another.im', 'nadia@example.org', 'mira@example.org']);
+        expect(caption('include')).toBe('Chosen chats 3 chosen');
+        r.querySelector<HTMLButtonElement>('.tag-include .chip[data-chat="nadia@example.org"] .drop')!.click();
+        await ed.updateComplete;
+        expect(chips('include')).toEqual(['tacky@conference.another.im', 'mira@example.org']);
+        expect(r.querySelector<HTMLInputElement>('.picker label.chat[data-chat="nadia@example.org"] input')!.checked).toBe(false);
+        expect(ed.filter()).toEqual({ chats: ['tacky@conference.another.im', 'mira@example.org'] });
+        r.querySelector<HTMLButtonElement>('.pick-done')!.click();
+        await ed.updateComplete;
+        // Left out: nothing while none is chosen; with its picker open, a line that says so.
+        expect(caption('exclude')).toBeUndefined();
+        r.querySelector<HTMLButtonElement>('.add-exclude')!.click();
+        await ed.updateComplete;
+        expect(chips('exclude')).toEqual([]);
+        expect(r.querySelector('.tag-exclude .chips .none')!.textContent).toBe('None yet: tick the chats below.');
+        expect(caption('exclude')).toBe('Chats left out');
+        const out = r.querySelector<HTMLInputElement>('.picker label.chat[data-chat="pavel@another.im"] input')!;
+        out.checked = true;
+        out.dispatchEvent(new Event('change'));
+        await ed.updateComplete;
+        expect(chips('exclude')).toEqual(['pavel@another.im']);
+        expect(caption('exclude')).toBe('Chats left out 1 chosen');
+        r.querySelector<HTMLButtonElement>('.pick-done')!.click();
+        await ed.updateComplete;
+        expect(chips('exclude')).toEqual(['pavel@another.im']);
+        expect(ed.filter()).toEqual({ chats: ['tacky@conference.another.im', 'mira@example.org'], exclude: ['pavel@another.im'] });
+        r.querySelector<HTMLButtonElement>('.tag-exclude .chip[data-chat="pavel@another.im"] .drop')!.click();
+        await ed.updateComplete;
+        expect(caption('exclude')).toBeUndefined();
+    });
+
+    it('says what each list of chats is: Chosen chats, Also shown, Chats left out, and nothing over an empty one', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', { id: 't0c0ffee0' });
+        const ed = await editor(overlays);
+        const r = root(ed);
+        const caption = (card: string) => r.querySelector(`.tag-${card} .caption > span`)?.textContent!.trim();
+        expect(caption('include')).toBe('Chosen chats');
+        expect(caption('exclude')).toBeUndefined();
+        await show(ed, 'people');
+        expect(caption('include')).toBe('Also shown');
+        r.querySelector<HTMLButtonElement>('.add-exclude')!.click();
+        await ed.updateComplete;
+        const out = r.querySelector<HTMLInputElement>('.picker label.chat[data-chat="pavel@another.im"] input')!;
+        out.checked = true;
+        out.dispatchEvent(new Event('change'));
+        await ed.updateComplete;
+        r.querySelector<HTMLButtonElement>('.pick-done')!.click();
+        await ed.updateComplete;
+        expect(caption('exclude')).toBe('Chats left out');
+        r.querySelector<HTMLButtonElement>('.tag-exclude .chip[data-chat="pavel@another.im"] .drop')!.click();
+        await ed.updateComplete;
+        expect(caption('exclude')).toBeUndefined();
+        expect(ed.filter()).toEqual({ kind: 'chat', bot: false, chats: ['tacky@conference.another.im', 'nadia@example.org'] });
     });
 
     it('maps the kinds, drops chosen chats that every chat already covers, and keeps a chat in one list only', async () => {
