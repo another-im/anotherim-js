@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { chatActions } from '../src/state/chat-actions.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
@@ -286,6 +287,35 @@ describe('the chat list header', () => {
         expect(row().hidden).toBe(true);
         expect(root.querySelector('.title.bare .find')).not.toBeNull();
         second.el.remove();
+        localStorage.removeItem(SEARCH_BAR_KEY);
+    });
+
+    it('puts a search away when another account comes to the front: no words, no row, and the next account’s list unfiltered', async () => {
+        localStorage.removeItem(SEARCH_BAR_KEY);
+        const { store, el } = await mounted();
+        const root = el.shadowRoot!;
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        const input = () => root.querySelector<HTMLInputElement>('#chat-filter')!;
+        root.querySelector<HTMLButtonElement>('.title .find')!.click();
+        await el.updateComplete;
+        input().value = 'pav';
+        input().dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect(chatActions(store).filter).toBe('pav');
+        el.acc = 'ann@example.org';
+        await el.updateComplete;
+        expect(input().value).toBe('');
+        expect(row().hidden).toBe(true);
+        expect(chatActions(store).filter).toBe('');
+        // A row brought out and left empty is no search: another switch leaves it be.
+        root.querySelector<HTMLButtonElement>('.title .find')!.click();
+        await el.updateComplete;
+        input().dispatchEvent(new FocusEvent('blur'));
+        await el.updateComplete;
+        el.acc = 'ann@another.im';
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        el.remove();
         localStorage.removeItem(SEARCH_BAR_KEY);
     });
 

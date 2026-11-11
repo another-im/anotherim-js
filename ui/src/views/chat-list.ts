@@ -889,6 +889,13 @@ export class AimChatList extends LitElement {
     }
 
     override willUpdate(changed: Map<string, unknown>) {
+        // Another account in front: a search typed for the one before is put
+        // away, words and row, as its cross does (reported by tlasol). Kept,
+        // it narrowed the new account's list by words meant for the other,
+        // and that account's gateway chats were never read for it, since
+        // they are read only when a search's first words are typed.
+        const was = changed.get('acc') as string | undefined;
+        if (was && was !== this.acc && this.#searchOpen) this.#closeSearch();
         // The block list is loaded once the list draws an account's rows (NOTIFY.md §4).
         if ((changed.has('store') || changed.has('acc') || changed.has('chats')) && this.store) {
             const accs = new Set(this.chats.map((c) => chatAcc(c, this.acc)));
