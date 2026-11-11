@@ -2674,7 +2674,6 @@
     "The Android app ({build})": "Androidi rakendus ({build})",
     "The desktop app": "Töölauarakendus",
     "The desktop app ({build})": "Töölauarakendus ({build})",
-    "These lines as plain text, for a bug report.": "Need read lihttekstina, veateate jaoks.",
     "This browser": "See brauser",
     "This browser (WebRTC)": "See brauser (WebRTC)",
     "Version": "Versioon",
@@ -2817,5 +2816,6 @@
     "Smileys & emotion": "Naerunäod ja emotsioonid",
     "Symbols": "Sümbolid",
     "The emoji did not load.": "Emojid ei laadinud.",
-    "Travel & places": "Reisimine ja kohad"
+    "Travel & places": "Reisimine ja kohad",
+    "Messages and status": "Sõnumid ja olek"
 }

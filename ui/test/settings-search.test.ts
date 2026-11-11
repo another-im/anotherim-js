@@ -210,9 +210,9 @@ describe('the settings search', () => {
             expect(shown(root).pages).toEqual(['Expert settings']);
             await search(el, 'expert');
             expect(shown(root).pages).toEqual(['Expert settings']);
-            await search(el, 'commit');
+            await search(el, 'libtacky');
             expect(shown(root).pages).toEqual(['Expert settings']);
-            expect(shown(root).rows).toEqual(['Commit']);
+            expect(shown(root).rows).toContain('libtacky');
             for (const gone of ['keep attachments decrypted', 'diagnostics', 'sent-file']) {
                 await search(el, gone);
                 expect(shown(root).rows, gone).toEqual([]);

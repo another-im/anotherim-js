@@ -86,7 +86,7 @@ describe('screenshot protection on Android', () => {
         const { backend, store } = await opened();
         const el = await privacy(store);
         const toggle = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.screen-protect')!;
-        expect(toggle().closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
+        expect(toggle().closest('.card')!.getAttribute('aria-label')).toBe('Messages and status');
         expect(toggle().closest('.row')!.textContent).toContain('recent-apps preview');
         expect(toggle().getAttribute('aria-checked')).toBe('false');
         toggle().click();

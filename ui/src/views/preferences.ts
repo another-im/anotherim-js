@@ -792,7 +792,7 @@ export class AimPreferences extends LitElement {
                 title: t('Expert settings'),
                 subtitle: TauriTransport.available() ? t('Version, commit, build date, log file, log level') : t('Version, commit, build date, log level'),
                 icon: 'terminal',
-                cards: () => [this.#versionCard(), this.#experimental(p)],
+                cards: () => [this.#versionCard(), this.#logCard(p), this.#experimental(p)],
             },
         ];
     }
@@ -1519,6 +1519,8 @@ export class AimPreferences extends LitElement {
      */
     #experimental(p: Preferences) {
         const native = !this.store.backend.browser;
+        // Nothing experimental in a browser: no card (the log is its own card now).
+        if (!native) return nothing;
         return card({ title: t('Experimental'), cls: 'experimental' }, [
             native
                 ? toggleRow({
@@ -1547,7 +1549,6 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
                   })
                 : nothing,
-            ...this.#logRows(p),
         ]);
     }
 
@@ -1603,38 +1604,41 @@ export class AimPreferences extends LitElement {
      */
     #versionCard() {
         const shell: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
-        const lines = this.#versionLines();
-        const cls: Record<VersionLine['key'], string> = {
-            version: 'version',
-            commit: 'commit',
-            tacky: 'tacky-version',
-            built: 'build-date',
-            engine: 'media-engine',
-            'runs-in': 'runs-in',
-        };
         const head = [
             appVersionLine(__APP_VERSION__, shell, this.buildKind, shell === 'desktop' ? desktopKey(this.store).os : undefined),
             tackyVersionLine(__TACKY_VERSION__),
         ];
+        // Three lines and Copy all (the user, 2026-11-11: "reduce version
+        // information to 3-4 lines"); the media engine and the rest go in
+        // the copied text only.
+        const rows = [
+            { label: t('Version'), value: versionValue(__APP_VERSION__, __APP_COMMIT__), cls: 'version' },
+            { label: 'libtacky', value: describeLabel(__TACKY_VERSION__), cls: 'tacky-version' },
+            { label: t('Built'), value: `${__BUILD_DATE__} · ${this.#runsIn().value}`, cls: 'build-date' },
+        ];
         return card({ title: t('Version information'), cls: 'version-info' }, [
-            ...lines.map((l) =>
+            ...rows.map((l) =>
                 infoRow({
                     label: l.label,
                     value: l.value,
                     mono: true,
-                    cls: cls[l.key],
+                    cls: l.cls,
                     title: t('Copy'),
                     onClick: () => void this.store.ui.copy(l.value),
                 }),
             ),
             actionRow({
                 title: t('Copy all'),
-                subtitle: t('These lines as plain text, for a bug report.'),
                 cls: 'copy-version',
                 trailing: { button: t('Copy') },
                 onClick: () => void this.store.ui.copy(versionText(head, this.#versionLines()), t('Copied')),
             }),
         ]);
+    }
+
+    /** The log's rows as a card of their own, after the version (the user, 2026-11-11). */
+    #logCard(p: Preferences) {
+        return card({ title: t('Log'), cls: 'logs' }, this.#logRows(p));
     }
 
     /**
@@ -1786,12 +1790,12 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Privacy's first card, the privacy rules: bare, as a card named like its
-     * page is (no heading repeats the page title), so History below it is
-     * the page's one heading.
+     * Privacy's first card, the privacy rules, under its own heading like
+     * History below it (the user, 2026-11-11: "first section's title is
+     * missing").
      */
     #privacy(p: Preferences) {
-        return card({ title: t('Privacy'), cls: 'privacy', bare: true }, [
+        return card({ title: t('Messages and status'), cls: 'privacy' }, [
             this.#strangers(p),
             this.#contactsFirst(),
             this.#typingRow(),
@@ -2362,6 +2366,12 @@ export function versionText(head: readonly string[], lines: readonly VersionLine
  * build on a tag still names its commit. A bare hash (no tag to describe
  * by), "unknown" and anything else are shown as they came.
  */
+/** The Version row: the tag, commits since and hash when the build's describe reads so ("v0.8.1 +8 · 7cc77881"), else the version and the describe. */
+export function versionValue(version: string, describe: string): string {
+    const label = describeLabel(describe);
+    return label !== describe.trim() ? label : `${version} · ${describe.trim()}`;
+}
+
 export function describeLabel(describe: string): string {
     const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(describe.trim());
     if (!m) return describe;

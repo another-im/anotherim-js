@@ -2842,7 +2842,6 @@
     "The Android app ({build})": "Приложение для Android ({build})",
     "The desktop app": "Настольное приложение",
     "The desktop app ({build})": "Настольное приложение ({build})",
-    "These lines as plain text, for a bug report.": "Эти строки простым текстом, для отчёта об ошибке.",
     "This browser": "Этот браузер",
     "This browser (WebRTC)": "Этот браузер (WebRTC)",
     "Version": "Версия",
@@ -2987,5 +2986,6 @@
     "Smileys & emotion": "Смайлики и эмоции",
     "Symbols": "Символы",
     "The emoji did not load.": "Эмодзи не загрузились.",
-    "Travel & places": "Путешествия и места"
+    "Travel & places": "Путешествия и места",
+    "Messages and status": "Сообщения и статус"
 }

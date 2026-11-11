@@ -15,7 +15,7 @@ import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, appVersionLine, buildKindOf, describeLabel, deviceKeyStatus, sectionId, tackyVersionLine, versionText } from '../src/views/preferences.js';
+import { SECTION_ALIASES, appVersionLine, buildKindOf, describeLabel, versionValue, deviceKeyStatus, sectionId, tackyVersionLine, versionText } from '../src/views/preferences.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
@@ -307,15 +307,15 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         await go(el, 'expert');
         expect(root.querySelector('.log-to-file')).toBeFalsy();
-        expect(root.querySelector('.experimental select[data-group="log-level"]')).toBeTruthy();
+        expect(root.querySelector('.logs select[data-group="log-level"]')).toBeTruthy();
         // The mock's get_native_level errors, which is what says there are none.
         expect(preferences(store).nativeLogs).toBe(false);
         expect(root.querySelector('.log-native')).toBeFalsy();
         // happy-dom has no RTCPeerConnection, so the mock says `native`.
         expect(store.state.mediaEngine).toBe('native');
-        // Not a choice: a line of Expert settings' Version card (the user,
-        // 2026-11-04), nothing at the foot of the list.
-        expect(root.querySelector('.version-info .media-engine .value')?.textContent?.trim()).toBeTruthy();
+        // Not a choice and not a line of the Version card any more
+        // (2026-11-11): only in Copy all's text; nothing at the foot of the list.
+        expect(root.querySelector('.version-info .media-engine')).toBeNull();
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(root.querySelector('.version-lines, .media-fixed')).toBeNull();
@@ -347,13 +347,13 @@ describe('the preferences sheet', () => {
         await go(el, 'calls');
         expect(labels()).toEqual(['Devices']);
         await go(el, 'privacy');
-        expect(labels()).toEqual(['Privacy', 'History']);
+        expect(labels()).toEqual(['Messages and status', 'History']);
         // No Storage card in a browser tab, which keeps no copies of sent
         // files; the store's encryption before the backup (2026-11-09).
         await go(el, 'storage');
         expect(labels()).toEqual(['Network', 'Encryption', 'Backup']);
         await go(el, 'expert');
-        expect(labels()).toEqual(['Version information', 'Experimental']);
+        expect(labels()).toEqual(['Version information', 'Log', 'Experimental']);
         // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -996,13 +996,13 @@ describe('the preferences sheet', () => {
         // history"): the privacy rules, then History; no encryption.
         await go(el, 'privacy');
         expect(root.querySelector('.lock.storage, .storage-status, .db-encryption, .attachments-encryption')).toBeNull();
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Privacy', 'History']);
-        // No heading repeats the page's title: the rules' card is bare, History headed.
-        expect(root.querySelector('.card.privacy > header h3')).toBeNull();
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Messages and status', 'History']);
+        // Each card headed, none repeating the page's title (the user, 2026-11-11: the first had none).
+        expect(root.querySelector('.card.privacy > header h3')?.textContent?.trim()).toBe('Messages and status');
         expect(root.querySelector('.card.history > header h3')?.textContent?.trim()).toBe('History');
         const home = (cls: string) => root.querySelector(`.${cls}`)!.closest('.card')!.getAttribute('aria-label');
         for (const cls of ['messages-from-strangers', 'contacts-first', 'send-chat-states', 'send-chat-markers', 'send-idle', 'link-previews', 'legacy-file-metadata'])
-            expect(home(cls), cls).toBe('Privacy');
+            expect(home(cls), cls).toBe('Messages and status');
         expect(home('preserve-history')).toBe('History');
         // Blocked contacts is each account's, on its page (the review of 2026-10-27).
         expect(root.querySelector('.blocked-contacts')).toBeNull();
@@ -1353,20 +1353,20 @@ describe('Data and storage', () => {
         g.__TAURI_INTERNALS__ = {};
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Expert settings');
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Experimental']);
-        // 0.7.5-beta1's About lines (the user, 2026-11-04), then Copy all.
-        expect(rows('version-info')).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in', 'Copy all']);
-        expect(root.querySelector('.version-info .version .value')?.textContent?.trim()).toBe(__APP_VERSION__);
-        expect(root.querySelector('.version-info .build-date .value')?.textContent?.trim()).toBe(__BUILD_DATE__);
-        expect(root.querySelector('.version-info .runs-in .value')?.textContent?.trim()).toMatch(/^The desktop app/);
-        // The experimental switches, then the log off: its switch alone.
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Write a log file']);
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Log', 'Experimental']);
+        // Three lines and Copy all (the user, 2026-11-11: "reduce version information to 3-4 lines").
+        expect(rows('version-info')).toEqual(['Version', 'libtacky', 'Built', 'Copy all']);
+        expect(root.querySelector('.version-info .version .value')?.textContent?.trim()).toBe(versionValue(__APP_VERSION__, __APP_COMMIT__));
+        expect(root.querySelector('.version-info .build-date .value')?.textContent?.trim()).toMatch(new RegExp(`^${__BUILD_DATE__} · The desktop app`));
+        // The log after the version, off: its switch alone; then the experimental switches.
+        expect(rows('logs')).toEqual(['Write a log file']);
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(store.settings.get('log_to_file')).toBe('1');
-            expect(rows('experimental').slice(3, 6)).toEqual(['Write a log file', 'Log level', 'View log…']);
-            expect(root.querySelector('.experimental .log-warning')).toBeTruthy();
+            expect(rows('logs').slice(0, 3)).toEqual(['Write a log file', 'Log level', 'View log…']);
+            expect(root.querySelector('.logs .log-warning')).toBeTruthy();
         }, WAIT);
         await backend.stop();
     });
@@ -1585,7 +1585,7 @@ describe('the settings categories', () => {
             ['appearance', 'Appearance', '[data-group="theme"]'],
             ['storage', 'Data and storage', '.backup'],
             ['advanced', 'Expert settings', '[data-group="log-level"]'],
-            ['about', 'Expert settings', '.version-info .commit'],
+            ['about', 'Expert settings', '.version-info .version'],
             ['expert', 'Expert settings', '.copy-version'],
             ['privacy', 'Privacy', '.messages-from-strangers'],
             ['notifications', 'Notifications', 'aim-notification-settings'],
@@ -1674,17 +1674,15 @@ describe('the settings categories', () => {
             await el.updateComplete;
             const card = root.querySelector('.card.version-info')!;
             expect(card).toBeTruthy();
-            // First on the page, the Experimental card with the log after it.
-            expect(card.nextElementSibling?.classList.contains('experimental')).toBe(true);
+            // First on the page, the Log card after it, then Experimental.
+            expect(card.nextElementSibling?.classList.contains('logs')).toBe(true);
             const value = (cls: string) => card.querySelector(`.${cls} .value`)!.textContent!.trim();
-            expect(value('version')).toBe(__APP_VERSION__);
-            expect(value('commit')).toBe(describeLabel(__APP_COMMIT__));
+            expect(value('version')).toBe(versionValue(__APP_VERSION__, __APP_COMMIT__));
             expect(value('tacky-version')).toBe(describeLabel(__TACKY_VERSION__));
-            expect(value('build-date')).toBe(__BUILD_DATE__);
-            expect(value('runs-in')).toBe('This browser');
+            expect(value('build-date')).toBe(`${__BUILD_DATE__} · This browser`);
             const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
-            card.querySelector<HTMLButtonElement>('.commit')!.click();
-            expect(copy).toHaveBeenLastCalledWith(describeLabel(__APP_COMMIT__));
+            card.querySelector<HTMLButtonElement>('.version')!.click();
+            expect(copy).toHaveBeenLastCalledWith(versionValue(__APP_VERSION__, __APP_COMMIT__));
             card.querySelector<HTMLButtonElement>('.copy-version')!.click();
             const all = copy.mock.lastCall![0] as string;
             expect(all.split('\n')[0]).toBe(`anotherim-js ${__APP_VERSION__} (browser)`);
@@ -1763,7 +1761,7 @@ describe('the settings categories', () => {
                 const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
                 await vi.waitFor(async () => {
                     await el.updateComplete;
-                    expect(el.shadowRoot!.querySelector('.version-info .runs-in .value')!.textContent!.trim()).toBe(runs);
+                    expect(el.shadowRoot!.querySelector('.version-info .build-date .value')!.textContent!.trim().endsWith(` · ${runs}`)).toBe(true);
                     el.shadowRoot!.querySelector<HTMLButtonElement>('.version-info .copy-version')!.click();
                     expect((copy.mock.lastCall![0] as string).split('\n')[0]).toBe(`anotherim-js ${__APP_VERSION__} ${words}`);
                 }, WAIT);
@@ -1785,11 +1783,12 @@ describe('the settings categories', () => {
         } as never);
         store.ui.open('preferences', { section: 'expert' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        // No Media engine line on the card any more (2026-11-11): the reason is in Copy all's text.
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(el.shadowRoot!.querySelector('.version-info .media-engine .value')?.textContent?.trim()).toBe(
-                'unavailable: media backend webrtc would not open: its native binding is not in this build',
-            );
+            el.shadowRoot!.querySelector<HTMLButtonElement>('.version-info .copy-version')!.click();
+            expect(copy.mock.lastCall![0] as string).toContain('media backend webrtc would not open: its native binding is not in this build');
         }, WAIT);
         expect(el.shadowRoot!.querySelector('.version-lines')).toBeNull();
         await backend.stop();

@@ -2757,7 +2757,6 @@
     "The Android app ({build})": "La aplicación de Android ({build})",
     "The desktop app": "La aplicación de escritorio",
     "The desktop app ({build})": "La aplicación de escritorio ({build})",
-    "These lines as plain text, for a bug report.": "Estas líneas como texto sin formato, para un informe de errores.",
     "This browser": "Este navegador",
     "This browser (WebRTC)": "Este navegador (WebRTC)",
     "Version": "Versión",
@@ -2901,5 +2900,6 @@
     "Smileys & emotion": "Caras y emociones",
     "Symbols": "Símbolos",
     "The emoji did not load.": "Los emoji no se cargaron.",
-    "Travel & places": "Viajes y lugares"
+    "Travel & places": "Viajes y lugares",
+    "Messages and status": "Mensajes y estado"
 }
