@@ -809,8 +809,14 @@ export class TackyApi {
         });
     }
 
-    messageEdit(acc: string, jid: string, key: MsgKey, body: string): void {
-        this.wire.tell.message.edit({ acc, chat: jid, ...keyArgs(key), body });
+    /**
+     * Correct our message (XEP-0308). A call, not a tell: since libtacky
+     * 1.2.9 an edit that cannot go (no such message, not ours, no id to
+     * name it by, no encryption for it) is an error, and the caller says
+     * so; one refused after it went comes back as `message <EditRefused>`.
+     */
+    messageEdit(acc: string, jid: string, key: MsgKey, body: string): Promise<void> {
+        return this.wire.message.edit<string>({ acc, chat: jid, ...keyArgs(key), body }).then(() => undefined);
     }
 
     /**

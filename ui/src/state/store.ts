@@ -2107,6 +2107,14 @@ export class Store {
             this.#uploadNeeded(str(args.acc), str(args.chat), eventKey(args) || (own ? `@${own}` : ''), str(args.path));
         });
 
+        // A correction of ours refused after it went (libtacky 1.2.9): the
+        // row is back as it was (its <Edited>), and the edit was not sent.
+        this.#backend.on('message', 'EditRefused', (args) => {
+            if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
+            const why = str(args.error) || str(args.condition);
+            this.ui.toast(t('Edit not sent: {reason}', { reason: why }), 4000);
+        });
+
         // A backend error with no token behind it is the only way a module
         // reports a failure it was not asked about; surface it rather than
         // letting it vanish into the console.

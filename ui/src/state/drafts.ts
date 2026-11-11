@@ -8,6 +8,8 @@ import type { SendOptions } from '../protocol/api.js';
 import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
 import { errorText } from './observable.js';
+import { reason } from './reason.js';
+import { t } from '../i18n/index.js';
 import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
 import { heldOf } from './held-file.js';
 import { learnedLimit, longThreshold, partLimit, partMentions, splitMessage, textFile, textFileCaption } from './long-message.js';
@@ -300,7 +302,12 @@ export class Drafts {
         if (d.editing) {
             if (!body) return;
             if (d.scheduled) void schedule(this.#store).edit(acc, jid, keyStamp(d.editing), body);
-            else this.#store.api.messageEdit(acc, jid, d.editing, body);
+            else {
+                // An edit that did not go says so, never nothing.
+                this.#store.api.messageEdit(acc, jid, d.editing, body).catch((err: unknown) => {
+                    this.#store.ui.toast(t('Edit not sent: {reason}', { reason: reason(err) }), 4000);
+                });
+            }
             // The field gets back what the edit displaced.
             this.cancelEdit(acc, jid);
             return;
