@@ -8,45 +8,39 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Words: the settings subtitles, dialogs, notes and captions say one short
-  thing or nothing, where many explained a feature in two or three lines.
-  A subtitle that only restated its title is gone ("Show avatars in chats",
-  "Format text", "Interface scale", "Show icon in the tray", "Send typing
-  notifications", "Share when I was last active", "Lock now", "View log",
-  "Copy all"); the rest name the consequence in one line. Every language
-  pack follows, at the same length.
-- Menus: the ellipsis stays only where a dialog asks for more before acting.
-  Renamed: "Details…" → "Details", "Groups…" → "Groups", "Find people…" →
-  "Find people", "Encryption information…" → "Encryption information",
-  "Matrix keys…" → "Matrix keys", "Threads…" → "Threads", "Blocked
-  contacts…" → "Blocked contacts", "View log…" → "View log", "Fix…" →
-  "Fix", "Room details…" → "Room details", "Commands…" → "Commands".
-- Tags: ticking chats in a tag's "Add chats…" or "Leave out chats…"
-  list no longer scrolls the list back to the top after each tick.
-- Tags: the chats a tag lists by hand say what they are: "Chosen
-  chats" (or "Also shown") under "Chats in this tag", and "Chats left
-  out" under "Left out", where they used to follow the three switches
-  with nothing over them.
-- Tags: the chats a tag lists by hand are chips instead of rows, across
-  the width in up to three rows, with how many beside the caption; a
-  chip's cross takes its chat out. "Add chats…" and "Leave out chats…"
-  open under them, so the search and the list no longer move down a row
-  with every tick.
-- Settings, Privacy: "Never send files unencrypted", on by default. Every
-  file you send is stored encrypted on the server, in chats without OMEMO
-  and in groups too. Without OMEMO the key travels in the message, so this
-  keeps files encrypted at rest on the server, not hidden from whoever runs
-  it. Older and web clients may show a link they cannot open, and Telegram
-  contacts need tackygram 0.4.2 or later (an older gateway refuses the file
-  and the message shows its words).
-- Settings, Data and storage: "If the upload fails, send directly", on by
-  default, under "Send files directly". A file your server will not take
-  (too big, out of space, no connection) goes straight to the contact's
-  device when one is online. Off, a dialog asks first ("Send directly?",
-  buttons Send directly and Cancel). Never in groups or to Telegram or
-  Matrix contacts. "Send files directly"'s subtitle loses its last clause.
-- Forwarding an encrypted file into a chat without OMEMO now says the
-  server can read the file's key (the file itself is stored encrypted).
+## 0.8.2 — 2026-11-11
+
+Built on libtacky 1.2.9. A patch of the 0.8 line.
+
+- Files: "Never send files unencrypted" (Settings, Privacy), on by
+  default. Every file you send is stored encrypted on the server, in
+  chats without OMEMO and in groups too. Without OMEMO the key travels
+  in the message, so the file is encrypted at rest on the server, not
+  hidden from whoever runs it. Older and web clients may show a link
+  they cannot open; Telegram contacts need tackygram 0.4.3 or later.
+- Files: "If the upload fails, send directly" (Settings, Data and
+  storage), on by default. A file your server will not take goes
+  straight to the contact's device when one is online; off, the app
+  asks first. Never in groups or to Telegram or Matrix contacts.
+- Forwarding an encrypted file into a chat without OMEMO says the server
+  can read the file's key.
+- Secret chats: a secret chat shows only its own messages, no longer the
+  contact's older encrypted history; it is listed among the newest from
+  the moment it starts; a start nobody answers ends after a minute with
+  "Romeo did not answer" (or "could not be reached") instead of waiting
+  for good.
+- Messages: "Delete for everyone" and an edit that did not go say so
+  ("Message not deleted: …", "Edit not sent: …"), and an edit the
+  other side refused is put back (#99).
+- Rooms: the People button shows how many are in while the members pane
+  is closed.
+- Tags: the chats a tag lists by hand are chips under a caption, and
+  ticking chats no longer scrolls the picker back to the top.
+- Words: settings subtitles, dialogs and notes say one short thing or
+  nothing; menu entries keep the ellipsis only where a dialog asks for
+  more ("Details", "Find people", "View log").
+- Settings: the version information is three lines, then the log, then
+  Experimental; the Privacy page's first section has its title.
 
 ## 0.8.1 — 2026-11-11
 

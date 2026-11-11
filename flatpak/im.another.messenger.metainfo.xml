@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.8.2" date="2026-11-11" type="stable">
+      <description>
+        <p>
+          another.im 0.8.2, built on libtacky 1.2.9: files are stored
+          encrypted on the server in every chat, a failed upload goes
+          straight to the contact's device, secret chats show only their
+          own messages and stop waiting for a device that does not
+          answer, and a delete or an edit that did not go says so.
+        </p>
+      </description>
+    </release>
     <release version="0.8.1" date="2026-11-11" type="stable">
       <description>
         <p>
