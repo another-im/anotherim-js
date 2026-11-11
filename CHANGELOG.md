@@ -8,9 +8,38 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Chats: switching accounts puts away a search typed above the chat
-  list, as its cross does, rather than narrowing the next account's
-  chats by the same words and missing its Telegram chats.
+## 0.8.3 — 2026-11-11
+
+Built on libtacky 1.2.11. A patch of the 0.8 line.
+
+- Delivery: the banner over an account's chat list warns for that
+  account's own push registration, no longer for another account's;
+  a disconnected account no longer keeps the answer at "Checking…", and
+  after Disconnect its row says Disconnected and the menu offers
+  Reconnect.
+- Chats: switching accounts closes a search typed above the chat list.
+- Reactions have the same rounded corners as the message bubble.
+- Files to Telegram contacts and groups go through the gateway's own
+  upload when it offers one (tackygram 0.5), and fall back to your
+  server's if that fails; albums to them stay one album (from libtacky
+  1.2.11).
+- Downloads a server answers "too busy" (429 or 503) are tried again
+  after the wait it asks for; contacts' avatars published as links load
+  four at a time and fall back to the picture stored beside them (from
+  libtacky 1.2.11).
+- Privacy: a picture's thumbnail in an encrypted message is never asked
+  from the sender's server in the clear; the app draws it from the file
+  (from libtacky 1.2.11).
+- Sign-in: a server reached under a certificate exception that asks for
+  a weak password hash (under 4096 SCRAM rounds) is refused (from
+  libtacky 1.2.11).
+- Backups made by 0.8.1 or earlier that held a message stamped at time
+  zero restore again (from libtacky 1.2.11).
+- From libtacky 1.2.10: reactions on posts are shown only when the
+  server vouches for who left them; joining a contact's address as a
+  room says "This is a contact, not a group chat"; a contact's mood or
+  location removed while you were away is cleared; files sent through
+  Prosody's proxy finish; an album's caption follows every file.
 
 ## 0.8.2 — 2026-11-11
 
