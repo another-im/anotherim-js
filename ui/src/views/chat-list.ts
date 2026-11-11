@@ -1215,7 +1215,7 @@ export class AimChatList extends LitElement {
                     : nothing}
             </header>
             <div class="scroll" @scroll=${this.#onScroll}>
-                ${this.store ? html`<aim-delivery-banner .store=${this.store}></aim-delivery-banner>` : nothing}
+                ${this.store ? html`<aim-delivery-banner .store=${this.store} .acc=${this.acc}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
                 ${this.store ? html`<aim-blocked-strangers-card .store=${this.store} .acc=${this.acc}></aim-blocked-strangers-card>` : nothing}
                 ${rows.length

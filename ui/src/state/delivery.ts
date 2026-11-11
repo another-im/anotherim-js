@@ -203,6 +203,7 @@ export class Delivery extends Observable {
     #desktop: DesktopBackground | null = null;
     #dismissed = false;
     #assessment: Assessment;
+    #warns: Map<string, boolean>;
 
     constructor(store: Store, push: PushLike, env: DeliveryEnv) {
         super();
@@ -211,6 +212,7 @@ export class Delivery extends Observable {
         this.#env = env;
         this.#accounts = accountsState(store);
         this.#assessment = this.#assess();
+        this.#warns = this.#assessEach();
         push.subscribe(() => this.#update());
         store.subscribe(() => this.#update());
         this.#accounts.subscribe(() => this.#update());
@@ -224,6 +226,16 @@ export class Delivery extends Observable {
 
     get platform(): Platform {
         return this.#env.platform;
+    }
+
+    /**
+     * Whether the banner warns over `acc`'s chat list: this device's
+     * reasons, or that account's own registration, not another account's.
+     * A list of no one account (`acc` empty), or an account not listed,
+     * has the answer over every account.
+     */
+    warnsFor(acc: string): boolean {
+        return (acc ? this.#warns.get(acc) : undefined) ?? this.#assessment.warn;
     }
 
     /** The banner was closed; it stays closed for this page's life. */
@@ -356,10 +368,10 @@ export class Delivery extends Observable {
         return this.#store.state.accounts.filter((acc) => !a.known(acc) || a.enabled(acc));
     }
 
-    #assess(): Assessment {
+    #assess(accounts = this.#active()): Assessment {
         return assess({
             platform: this.#env.platform,
-            accounts: this.#active(),
+            accounts,
             push: this.#push.state,
             pushSupported: this.#env.pushSupported(),
             android: this.#env.android?.status() ?? null,
@@ -369,12 +381,32 @@ export class Delivery extends Observable {
         });
     }
 
+    /**
+     * Each listed account's own warning: the rule over that account alone,
+     * so this device's reasons (no push here, no permission, a background
+     * the system may stop) warn over every account, and a registration's
+     * over its own account only. A disabled account is assessed with none,
+     * so it warns only for this device's reasons.
+     */
+    #assessEach(): Map<string, boolean> {
+        const active = this.#active();
+        return new Map(this.#store.state.accounts.map((acc) => [acc, this.#assess(active.includes(acc) ? [acc] : []).warn]));
+    }
+
     #update(): void {
         const next = this.#assess();
-        if (sameAssessment(next, this.#assessment)) return;
+        const warns = this.#assessEach();
+        if (sameAssessment(next, this.#assessment) && sameWarns(warns, this.#warns)) return;
         this.#assessment = next;
+        this.#warns = warns;
         this.changed();
     }
+}
+
+function sameWarns(a: Map<string, boolean>, b: Map<string, boolean>): boolean {
+    if (a.size !== b.size) return false;
+    for (const [acc, warn] of a) if (b.get(acc) !== warn) return false;
+    return true;
 }
 
 function sameAssessment(a: Assessment, b: Assessment): boolean {

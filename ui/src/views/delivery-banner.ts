@@ -11,7 +11,9 @@ import { t } from '../i18n/index.js';
  * (`state/delivery.ts`: the path is `none`, or a background the system may
  * still stop, or notices are not allowed): one line, "Fix…" opens the
  * delivery step, the cross closes the banner for this page's life. Nothing
- * while the answer is good or still being found.
+ * while the answer is good or still being found. Over one account's list
+ * (`acc`) it warns for this device's reasons and that account's own push
+ * registration, not another account's (`Delivery.warnsFor`).
  */
 @customElement('aim-delivery-banner')
 export class AimDeliveryBanner extends LitElement {
@@ -82,6 +84,8 @@ export class AimDeliveryBanner extends LitElement {
     ];
 
     @property({ attribute: false }) store: Store | null = null;
+    /** The account whose chat list this is; empty for a list of several. */
+    @property({ type: String }) acc = '';
 
     @state() private rev = 0;
 
@@ -105,7 +109,7 @@ export class AimDeliveryBanner extends LitElement {
     /** Whether the banner has something to say right now. */
     get showing(): boolean {
         const d = this.#delivery;
-        return !!d && d.assessment.warn && !d.dismissed;
+        return !!d && d.warnsFor(this.acc) && !d.dismissed;
     }
 
     override willUpdate() {

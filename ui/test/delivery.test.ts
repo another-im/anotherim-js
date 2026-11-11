@@ -288,6 +288,42 @@ describe('Delivery', () => {
         expect(brief(d.assessment)).toEqual(['pending', '', false]);
     });
 
+    it('warns over an account for its own registration and this device, not for another account\'s', async () => {
+        const { transport, store } = await storeWith([ACC, ACC2]);
+        const push = fakePush(pushState({}, { [ACC]: 'working', [ACC2]: 'error' }));
+        const d = new Delivery(store, push, { platform: 'browser', pushSupported: () => true, seen: memorySeen() });
+        const ask = transport.sent.find((f) => f[0] === 'account' && f[1] === 'list' && (f[2] as { enabled?: number }).enabled === 1);
+        transport.deliver(['result', ask![3] as number, [ACC, ACC2] as never]);
+        await flush();
+        // ACC still registering holds the answer over every account at pending; ACC2's own failure warns over ACC2.
+        expect(brief(d.assessment)).toEqual(['pending', '', false]);
+        expect([d.warnsFor(ACC), d.warnsFor(ACC2), d.warnsFor('')]).toEqual([false, true, false]);
+        let told = 0;
+        d.subscribe(() => told++);
+        // ACC registers: the answer over every account is now none, but over ACC it is good.
+        push.set(pushState({}, { [ACC]: 'on', [ACC2]: 'error' }));
+        expect(told).toBe(1);
+        expect([d.warnsFor(ACC), d.warnsFor(ACC2), d.warnsFor('')]).toEqual([false, true, true]);
+        // Told when only one account's own answer changed, the answer over every account staying pending.
+        push.set(pushState({}, { [ACC]: 'error', [ACC2]: 'working' }));
+        const before = told;
+        push.set(pushState({}, { [ACC]: 'on', [ACC2]: 'working' }));
+        expect(brief(d.assessment)).toEqual(['pending', '', false]);
+        expect(told).toBe(before + 1);
+        expect([d.warnsFor(ACC), d.warnsFor(ACC2)]).toEqual([false, false]);
+        // An account not listed has the answer over every account.
+        expect(d.warnsFor('nobody@another.im')).toBe(false);
+    });
+
+    it('warns over every account for this device\'s reasons, a disabled one included', async () => {
+        const { transport, store } = await storeWith([ACC, ACC2]);
+        const d = new Delivery(store, fakePush(pushState({}, { [ACC]: 'on' })), { platform: 'browser', pushSupported: () => false, seen: memorySeen() });
+        const ask = transport.sent.find((f) => f[0] === 'account' && f[1] === 'list' && (f[2] as { enabled?: number }).enabled === 1);
+        transport.deliver(['result', ask![3] as number, [ACC] as never]);
+        await flush();
+        expect([d.warnsFor(ACC), d.warnsFor(ACC2), d.warnsFor('')]).toEqual([true, true, true]);
+    });
+
     it('Android: allowing the background asks for notifications first, starts the service, then opens the system dialog; the answer is a status change', async () => {
         const { store } = await storeWith();
         const calls: string[] = [];
@@ -532,6 +568,28 @@ describe('the delivery banner', () => {
         const banner = list.shadowRoot!.querySelector('aim-delivery-banner') as AimDeliveryBanner;
         await banner.updateComplete;
         expect(banner.hidden).toBe(true);
+    });
+
+    it('over one account\'s list, shows for that account\'s failed registration only; over a list of several, for any', async () => {
+        const { store } = await storeWith([ACC, ACC2]);
+        store.feature('delivery', (s) => new Delivery(s, fakePush(pushState({}, { [ACC]: 'on', [ACC2]: 'no-service' })), { platform: 'browser', pushSupported: () => true, seen: memorySeen() }));
+        const list = document.createElement('aim-chat-list') as AimChatList;
+        list.store = store;
+        list.acc = ACC;
+        document.body.appendChild(list);
+        await list.updateComplete;
+        const banner = list.shadowRoot!.querySelector('aim-delivery-banner') as AimDeliveryBanner;
+        await banner.updateComplete;
+        expect(banner.acc).toBe(ACC);
+        expect(banner.hidden).toBe(true);
+        list.acc = ACC2;
+        await list.updateComplete;
+        await banner.updateComplete;
+        expect(banner.hidden).toBe(false);
+        list.acc = '';
+        await list.updateComplete;
+        await banner.updateComplete;
+        expect(banner.hidden).toBe(false);
     });
 });
 
