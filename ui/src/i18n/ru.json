@@ -1177,6 +1177,8 @@
     "Push through {service}": "Push через {service}",
     "QR code": "QR-код",
     "Quit": "Выход",
+    "Edit not sent: {reason}": "Правка не отправлена: {reason}",
+    "Message not deleted: {reason}": "Сообщение не удалено: {reason}",
     "Reaction not sent: {reason}": "Реакция не отправлена: {reason}",
     "Read": "Прочитано",
     "Read a picture instead": "Лучше ввести текст с картинки",

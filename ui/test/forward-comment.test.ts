@@ -170,7 +170,7 @@ describe('the forward waiting over a composer', () => {
         const store = await seeded();
         await store.openChat(MIRA);
         const calls = wire(store);
-        const edit = vi.spyOn(store.api, 'messageEdit').mockImplementation(() => undefined);
+        const edit = vi.spyOn(store.api, 'messageEdit').mockImplementation(() => Promise.resolve());
         const d = drafts(store);
         d.forward(ACC, MIRA, PAVEL, ['r10'], { author: 'Pavel', body: 'hi', kind: '', thumb: '' });
         d.edit(ACC, MIRA, row({ timestamp: 7, is_outgoing: true, content: { type: 'text', body: 'old' } as Message['content'] }));

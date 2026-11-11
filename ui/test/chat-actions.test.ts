@@ -11,10 +11,11 @@ import { menuItems } from '../src/views/menus.js';
 import '../src/views/common-actions.js';
 import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
-import '../src/views/chat-actions.js';
+import { confirmDelete } from '../src/views/chat-actions.js';
 import '../src/views/chat-keys.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { chatKeys } from '../src/state/keys.js';
+import { drafts } from '../src/state/drafts.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { dropFileShell, fakeFileShell } from './android-file-shell.js';
 import { Attachments } from '../src/state/attachments.js';
@@ -1341,3 +1342,67 @@ describe('the search finds a Telegram contact by its @username (#61)', () => {
     });
 });
 
+
+// anotherim-js#99: a delete for everyone that tacky could not send (the row
+// not ours, gone, or with no id to name it by) says so instead of nothing.
+describe('Delete for everyone', () => {
+    it('says why when tacky refuses the retraction, and nothing when it goes', async () => {
+        const { transport, store } = await seeded();
+        const own = { ...HISTORY['pavel@another.im']!.find((m) => m.is_outgoing)!, id: 'r1' };
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const toast = vi.spyOn(store.ui, 'toast');
+        const refused = confirmDelete(store, ACC, 'chan@telegram.example', own);
+        await vi.waitFor(() => expect(transport.calls('message', 'retract')).toHaveLength(1));
+        expect(transport.calls('message', 'retract')[0]![0]).toEqual({ acc: ACC, chat: 'chan@telegram.example', id: 'r1' });
+        transport.fail('message', 'retract', 'No such message to retract');
+        await refused;
+        expect(toast).toHaveBeenCalledWith('Message not deleted: No such message to retract');
+        toast.mockClear();
+        const sent = confirmDelete(store, ACC, 'chan@telegram.example', own);
+        await vi.waitFor(() => expect(transport.calls('message', 'retract')).toHaveLength(2));
+        transport.answer('message', 'retract', '');
+        await sent;
+        expect(toast).not.toHaveBeenCalled();
+    });
+});
+
+// An edit that did not go says so (lane ED, as #99's delete): refused at
+// once by tacky (no such message, not ours, no id, no encryption), or
+// refused after it went (`message <EditRefused>`, the row put back by
+// tacky's <Edited>).
+describe('Edit', () => {
+    it('says why when tacky refuses the edit, and nothing when it goes', async () => {
+        const { transport, store } = await seeded();
+        const own = { ...HISTORY['pavel@another.im']!.find((m) => m.is_outgoing)!, id: 'r1' };
+        const toast = vi.spyOn(store.ui, 'toast');
+        const d = drafts(store);
+        d.edit(ACC, 'pavel@another.im', own);
+        d.setText(ACC, 'pavel@another.im', 'fixed');
+        d.send(ACC, 'pavel@another.im');
+        await vi.waitFor(() => expect(transport.calls('message', 'edit')).toHaveLength(1));
+        expect(transport.calls('message', 'edit')[0]![0]).toEqual({ acc: ACC, chat: 'pavel@another.im', id: 'r1', body: 'fixed' });
+        transport.fail('message', 'edit', 'Not our message: only its author edits it');
+        await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Edit not sent: Not our message: only its author edits it', 4000));
+        toast.mockClear();
+        d.edit(ACC, 'pavel@another.im', own);
+        d.setText(ACC, 'pavel@another.im', 'fixed again');
+        d.send(ACC, 'pavel@another.im');
+        await vi.waitFor(() => expect(transport.calls('message', 'edit')).toHaveLength(2));
+        transport.answer('message', 'edit', '');
+        await flush();
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('says why when the edit comes back refused', async () => {
+        const { transport, store } = await seeded();
+        const toast = vi.spyOn(store.ui, 'toast');
+        transport.event('message', 'EditRefused', { acc: ACC, jid: 'chan@telegram.example', id: 'r1', timestamp: 1, condition: 'item-not-found', error: 'Telegram has no such message' });
+        transport.event('message', 'EditRefused', { acc: ACC, jid: 'chan@telegram.example', id: 'r1', timestamp: 1, condition: 'not-acceptable', error: '' });
+        transport.event('message', 'EditRefused', { acc: 'other@another.im', jid: 'x@y', id: 'r2', timestamp: 2, condition: 'forbidden', error: 'no' });
+        await flush();
+        expect(toast.mock.calls).toEqual([
+            ['Edit not sent: Telegram has no such message', 4000],
+            ['Edit not sent: not-acceptable', 4000],
+        ]);
+    });
+});
