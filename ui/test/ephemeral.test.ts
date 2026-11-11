@@ -178,14 +178,14 @@ describe('the chat timer', () => {
     it('says this device keeps the messages while “Preserve complete history” is on, and every device when it is off', async () => {
         const { store: s } = await store();
         ephemeral(s).menu(ACC, MIRA, { x: 0, y: 0 });
-        expect(s.ui.state.menu!.subtitle).toBe('New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.');
+        expect(s.ui.state.menu!.subtitle).toBe('Messages vanish this long after sending; this device keeps a copy.');
         ephemeral(s).menu(ACC, `${ROOM}?join`, { x: 0, y: 0 });
-        expect(s.ui.state.menu!.subtitle).toMatch(/this device keeps them\. Only moderators/);
+        expect(s.ui.state.menu!.subtitle).toMatch(/this device keeps a copy\. Moderators only/);
         s.settings.set('preserve_history', '0');
         ephemeral(s).menu(ACC, MIRA, { x: 0, y: 0 });
-        expect(s.ui.state.menu!.subtitle).toBe('New messages in this chat disappear from every device, on both sides, this long after they are sent.');
+        expect(s.ui.state.menu!.subtitle).toBe('Messages vanish on both sides this long after sending.');
         ephemeral(s).menu(ACC, `${ROOM}?join`, { x: 0, y: 0 });
-        expect(s.ui.state.menu!.subtitle).toBe('New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.');
+        expect(s.ui.state.menu!.subtitle).toBe("Messages vanish from every member's device this long after sending. Moderators only.");
     });
 
     it("a Telegram contact's are Telegram's: off, a day, a week, a month", async () => {
@@ -226,7 +226,7 @@ describe('a room\'s timer (the 2026-10-27 final audit, H2)', () => {
         expect(offered(s)?.label).toBe('Disappearing messages: 1 hour');
         offered(s)!.run();
         const spec = s.ui.state.menu!;
-        expect(spec.subtitle).toMatch(/Only moderators/);
+        expect(spec.subtitle).toMatch(/Moderators only/);
         expect(spec.items[0]!.label).toBe('Off');
         spec.items[0]!.run();
         expect(transport.calls('ephemeral', 'set_timer')[0]![0]).toEqual({ acc: ACC, jid: ROOM_CHAT, seconds: 0 });

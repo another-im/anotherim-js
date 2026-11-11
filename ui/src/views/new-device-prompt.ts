@@ -122,7 +122,7 @@ export class AimNewDevicePrompt extends LitElement {
                 <span class="glyph">${icon('shieldQuestion', 20)}</span>
                 ${d.own
                     ? t('If this was not you, decline it: someone else may have signed in to {jid}.', { jid: d.acc })
-                    : t('{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.', {
+                    : t('{jid} has a new device. Compare its key with what it shows before you trust it.', {
                           jid: d.jid,
                       })}
             </p>

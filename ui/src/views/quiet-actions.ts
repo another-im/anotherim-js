@@ -187,7 +187,7 @@ export async function reportSpammer(store: Store, acc: string, jid: string): Pro
 export async function confirmBlock(store: Store, acc: string, jid: string, name: string): Promise<void> {
     const b = blocking(store);
     const title = t('Block {name}?', { name });
-    const text = t('They will not be able to message or call you, and will not be told. You can unblock them any time.');
+    const text = t("They can't message or call you and are not told. You can unblock them any time.");
     if (!b.isBlocked(acc, jid) && isReportable(store, acc, jid) && (await b.canReport(acc))) {
         const answer = await store.ui.confirmOption({ title, text, option: spamOption(), confirm: t('Block'), danger: true });
         if (!answer) return;
@@ -306,10 +306,10 @@ export class AimMuteSheet extends LitElement {
         const what = this.silences;
         const desc =
             what === 'mentions'
-                ? t('Only messages that mention you notify, until the time is up. Unread counts keep moving.')
+                ? t('Only mentions notify until the time is up.')
                 : what === 'none' && this.room
-                  ? t('No notifications and no sound from this room, mentions included. Unread counts keep moving.')
-                  : t('No notifications and no sound from this chat. Unread counts keep moving.');
+                  ? t('No notifications from this room, mentions included.')
+                  : t('No notifications from this chat.');
         return html`<aim-sheet data-sheet="mute-chat" heading=${t('Mute {name}', { name: this.name || this.jid })}>
             <div class="settings">
                 ${this.room ? this.#roomCard(what!) : nothing}
@@ -337,7 +337,7 @@ export class AimMuteSheet extends LitElement {
                 <h3>${t('What to silence')}</h3>
                 ${roomOffersMentions(this.room as RoomNotifyMode)
                     ? nothing
-                    : html`<p class="desc">${t('This room already notifies only when you are mentioned, so muting it silences mentions too.')}</p>`}
+                    : html`<p class="desc">${t('This room notifies only on mentions, so muting silences those too.')}</p>`}
             </header>
             ${roomOffersMentions(this.room as RoomNotifyMode)
                 ? html`<div class="rows">

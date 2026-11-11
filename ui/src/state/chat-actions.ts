@@ -276,7 +276,7 @@ export class ChatActions {
         const ok = await this.#store.ui.confirm({
             title: t('Leave and close {room}?', { room }),
             text: t(
-                'You leave the room and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join again from Rooms.',
+                'The chat leaves your list; its history and bookmark are kept, with auto-join off.',
             ),
             confirm: t('Leave and close'),
             danger: true,

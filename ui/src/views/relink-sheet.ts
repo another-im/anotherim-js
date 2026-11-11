@@ -117,7 +117,7 @@ export class AimRelinkSheet extends LitElement {
         return html`<aim-sheet data-sheet="relink-device" heading=${t('Link this device again')}>
             <p class="caption">
                 ${t(
-                    'The server no longer accepts the sign-in this device was linked with. On a device where {account} is signed in, open the account and choose Link a device, then scan the code it shows or paste its link here.',
+                    "This device's sign-in expired. On another device, choose Link a device, then scan or paste its code here.",
                     { account: this.acc },
                 )}
             </p>
@@ -173,7 +173,7 @@ export class AimRelinkSheet extends LitElement {
             const yes = await this.store.ui.confirm({
                 title: t('Link this device again through {host}?', { host }),
                 text: t(
-                    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.",
+                    "{account} would connect through {host}, not {domain}'s own server. Continue only if you expect that.",
                     { account: this.acc, host, domain: jidDomain(this.acc) },
                 ),
                 confirm: t('Continue'),

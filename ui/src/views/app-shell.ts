@@ -293,7 +293,7 @@ export class AimAppShell extends LitElement {
             this.store.ui.toast(
                 verified
                     ? t('Your devices verified each other through the QR code.')
-                    : t('Your devices could not verify each other through the QR code. Compare their keys in the account’s encryption settings.'),
+                    : t('Your devices could not verify each other. Compare their keys in the encryption settings.'),
                 5000,
             );
             if (verified) void this.#reviewOwnDevices(String(args.acc ?? '') || this.store.state.activeAccount);
@@ -675,7 +675,7 @@ export class AimAppShell extends LitElement {
                 // A name the link carries is its author's choice: offered in
                 // the name dialog, with the link's warning, never copied
                 // unasked (state/contact-name.ts); asked there, not twice.
-                void addContactNamed(this.store, { acc, jid: link.jid, name: link.name ?? '', text: contactLinkText(link.jid) }).then((added) => {
+                void addContactNamed(this.store, { acc, jid: link.jid, name: link.name ?? '', text: contactLinkText() }).then((added) => {
                     if (added) void this.store.openChat(link.jid, acc);
                 });
             } else if (link.kind === 'room-invite') {
@@ -708,7 +708,7 @@ export class AimAppShell extends LitElement {
             return this.store.ui.confirm({
                 title: t('Join {jid}?', { jid: link.jid }),
                 text: t(
-                    'A link asks this app to join the room {jid}. Joining tells the room and everyone in it your address, and shows you what they say. Join only if you know who runs it.',
+                    'Joining shows your address to the room and everyone in it. Join only if you know who runs it.',
                     { jid: link.jid },
                 ),
                 confirm: t('Join room'),
@@ -719,14 +719,14 @@ export class AimAppShell extends LitElement {
             if (link.name?.trim()) return Promise.resolve(true);
             return this.store.ui.confirm({
                 title: t('Add {jid} as a contact?', { jid: link.jid }),
-                text: contactLinkText(link.jid),
+                text: contactLinkText(),
                 confirm: t('Add contact'),
             });
         }
         if (link.kind === 'room-invite') {
             return this.store.ui.confirm({
                 title: t('Invite {jid}?', { jid: link.to }),
-                text: t('A link asks this app to invite {who} into the room {room}. They get your invitation with your address.', {
+                text: t('{who} gets an invitation to {room}, with your address.', {
                     who: link.to,
                     room: link.jid,
                 }),
@@ -737,8 +737,8 @@ export class AimAppShell extends LitElement {
             return this.store.ui.confirm({
                 title: t('Verify the keys of {jid}?', { jid: link.jid }),
                 text: tn(
-                    'The link carries {n} OMEMO key of {jid}. A key of theirs that matches it is marked verified; nothing else changes. Use it only if it came from them over a channel you trust.',
-                    'The link carries {n} OMEMO keys of {jid}. Their keys that match are marked verified; nothing else changes. Use it only if it came from them over a channel you trust.',
+                    'The link carries {n} key of {jid}; a match is marked verified. Use it only if it came from them.',
+                    'The link carries {n} keys of {jid}; matches are marked verified. Use it only if it came from them.',
                     link.keys,
                     { jid: link.jid },
                 ),
@@ -754,7 +754,7 @@ export class AimAppShell extends LitElement {
                 return this.store.ui.confirm({
                     title: t('Sign in as {jid}?', { jid }),
                     text: t(
-                        "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.",
+                        "{jid} would connect through {host}, not {domain}'s own server. Continue only if you expect that.",
                         { jid, host, domain: jidDomain(jid) },
                     ),
                     confirm: t('Sign in'),
@@ -764,7 +764,7 @@ export class AimAppShell extends LitElement {
             return this.store.ui.confirm({
                 title: t('Sign in as {jid}?', { jid }),
                 text: t(
-                    'A link asks this app to sign in as {jid}. Everything that account receives would then come to this device, and what you send would go out as it. Continue only if this is your own account.',
+                    'Everything {jid} receives would come to this device. Continue only if this is your own account.',
                     { jid },
                 ),
                 confirm: t('Sign in'),
@@ -775,10 +775,7 @@ export class AimAppShell extends LitElement {
             if (!who) return Promise.resolve(false);
             return this.store.ui.confirm({
                 title: t('Add {jid} as a contact?', { jid: who }),
-                text: t(
-                    'A link carries an invitation from {jid}. Accepting sends them a contact request with your address and lets them see when you are online. Continue only if you know who this is.',
-                    { jid: who },
-                ),
+                text: contactLinkText(),
                 confirm: t('Add contact'),
             });
         }
@@ -839,9 +836,6 @@ declare global {
 }
 
 /** What an xmpp: link that adds a contact is warned with. */
-function contactLinkText(jid: string): string {
-    return t(
-        'A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.',
-        { jid },
-    );
+function contactLinkText(): string {
+    return t('They get your address and, once accepted, see when you are online. Continue only if you know who this is.');
 }

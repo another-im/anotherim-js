@@ -555,7 +555,7 @@ describe('<aim-muc-details>', () => {
         expect(root.querySelector('.you-card')).toBeNull();
         el.people = true;
         await el.updateComplete;
-        expect(root.querySelector('.empty')!.textContent).toContain('You are not in this room');
+        expect(root.querySelector('.empty')!.textContent).toContain('Join the room to see who is here.');
         el.remove();
     });
 });

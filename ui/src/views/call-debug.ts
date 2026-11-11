@@ -95,7 +95,7 @@ export function debugRows(input: DebugInput): DebugView {
     let missing = '';
     if (engine === 'native') {
         missing = t(
-            'The native engine reports no statistics: codecs, bitrates, resolution, round trip, packet loss, jitter and the ICE candidate pair are not available.',
+            'The native engine reports no statistics.',
         );
     } else if (!stats && c.state !== 'ended' && c.state !== 'failed') {
         missing = t('No statistics yet: they come once the media is connected.');

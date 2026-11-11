@@ -181,7 +181,7 @@ export class AimMatrixSas extends LitElement {
                             <span>${t('{name} wants to verify with you', { name })}</span>
                         </p>
                         ${device}
-                        <p class="device">${t('You will compare seven emoji with what their app shows, to make sure your messages reach them and nobody else.')}</p>
+                        <p class="device">${t('You will compare seven emoji with what their app shows.')}</p>
                         <button slot="actions" type="button" class="btn btn--quiet ignore" @click=${() => chats.dismiss(s.txn)}>${t('Ignore')}</button>
                         <button slot="actions" type="button" class="btn accept" @click=${() => void chats.answer(s.txn, 'accept')}>${t('Accept')}</button>`;
                 }
@@ -191,7 +191,7 @@ export class AimMatrixSas extends LitElement {
                 return this.#waiting(s, t('Starting the verification…'), device);
             case 'keys':
                 if (s.matched) return this.#waiting(s, t('Waiting for {name} to confirm…', { name }), device);
-                return html`<p>${t("Compare these emoji with the ones on {name}'s screen. They should be the same, in the same order.", { name })}</p>
+                return html`<p>${t("Compare these emoji with {name}'s screen: the same, in the same order.", { name })}</p>
                     <ul class="emoji" aria-label=${t('Emoji to compare')}>
                         ${s.emoji.map((e) => html`<li><span class="glyph" aria-hidden="true">${e.emoji}</span><span class="name">${e.name}</span></li>`)}
                     </ul>

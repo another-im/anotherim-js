@@ -182,7 +182,7 @@ export class AimCertificatePrompt extends LitElement {
                 ? html`<p class="note ended">${t('The seven days you chose to ignore certificate errors for this server are over.')}</p>`
                 : nothing}
             <p class="note">
-                ${t('Compare the fingerprint with the one the server’s administrator gives you before you trust it.')}
+                ${t("Compare the fingerprint with the server administrator's before trusting it.")}
             </p>
             ${this.#certs?.error ? html`<p class="error">${this.#certs.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => this.#certs?.dismiss()}>
@@ -213,7 +213,7 @@ export class AimCertificatePrompt extends LitElement {
         return html`<div class="alarm" role="alert">
             ${t('Warning: this is not the certificate you trusted for this server.')}
             <p>
-                ${t('Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced.')}
+                ${t('Someone may be intercepting the connection. Continue only if you know the certificate was replaced.')}
             </p>
             ${c.previousSha256 ? html`<p>${t('Trusted before:')} <span class="fp previous">${c.previousSha256}</span></p>` : nothing}
         </div>`;

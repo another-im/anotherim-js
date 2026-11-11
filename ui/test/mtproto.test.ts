@@ -278,7 +278,7 @@ describe('the key sheet', () => {
         expect(rects.slice(4).filter((r, i) => i + 4 !== 12 && r.getAttribute('fill') !== '#ffffff')).toEqual([]);
         expect(root.querySelector('.emoji')!.textContent).toBe('🐳 🍀 🚲 🎈 🦉');
         expect(root.querySelector('.hex')!.textContent).toBe('E4 00 00 02  00 00 00 00\n00 00 00 00  00 00 00 00\n00 00 00 00  00 00 00 00\n00 00 00 00  00 00 00 00');
-        expect(root.querySelector('.words')!.textContent!.trim()).toBe("If this image and text look the same on Mari Kask's device, end-to-end encryption is guaranteed.");
+        expect(root.querySelector('.words')!.textContent!.trim()).toBe("If this image and text match on Mari Kask's device, end-to-end encryption is guaranteed.");
     });
 
     it("draws the mock's key too, every colour in it", () => {

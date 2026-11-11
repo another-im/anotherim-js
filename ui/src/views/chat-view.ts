@@ -4570,11 +4570,11 @@ export class AimChatView extends LitElement {
             title: t('Disable encryption?'),
             text: chat.groupchat
                 ? t(
-                      "Messages in {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.",
+                      'Messages in {name} will be readable by the servers they pass through.',
                       { name },
                   )
                 : t(
-                      "Messages to {name} will be sent without end-to-end encryption, readable by the servers they pass through. You can turn encryption back on from the padlock's menu at any time.",
+                      'Messages to {name} will be readable by the servers they pass through.',
                       { name },
                   ),
             confirm: t('Disable encryption'),

@@ -1704,7 +1704,7 @@ export class AimCallView extends LitElement {
                 <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: sasWords(c) })}>
                     ${c.sas.map((e) => html`<span>${e.emoji}${e.name ? html`<small>${e.name}</small>` : nothing}</span>`)}
                 </div>
-                ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.')}</p>
+                ${c.sasGateway ? this.#gatewayWords(c) : html`<p>${t('If you both see the same seven emoji, the call is end-to-end encrypted.')}</p>
                       <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>`}
                 ${verdict}
             </div>

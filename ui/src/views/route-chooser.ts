@@ -124,15 +124,15 @@ export class AimRouteChooser extends LitElement {
         switch (k) {
             case 'tor':
                 return t(
-                    'Everything this account sends goes through Tor, files included, on circuits no other account shares. Calls are off. Leave the port empty for a system Tor or Orbot; Tor Browser listens on socks5://127.0.0.1:9150.',
+                    'All traffic through Tor; calls are off. Port empty for system Tor or Orbot; Tor Browser uses 9150.',
                 );
             case 'i2p':
                 return t(
-                    "Everything this account sends goes through I2P, files included. Calls are off. Leave the port empty for i2pd's or I2P's SOCKS proxy at 127.0.0.1:4447; the server is named by its .i2p address.",
+                    "All traffic through I2P; calls are off. Port empty for i2pd's proxy at 4447; server by its .i2p address.",
                 );
             default:
                 return t(
-                    'Everything this account sends goes through the proxy, files included. Calls are off while it is set. A login goes in as socks5://user:password@host:port.',
+                    'All traffic through the proxy; calls are off. A login goes in as socks5://user:password@host:port.',
                 );
         }
     }

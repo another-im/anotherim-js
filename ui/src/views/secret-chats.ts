@@ -69,7 +69,7 @@ export async function endSecretChat(store: Store, acc: string, chat: ChatEntry):
     const name = secretName(chat, store.state.chats);
     const ok = await store.ui.confirm({
         title: t('End secret chat'),
-        text: t('End the secret chat with {name}? Both sides throw the keys away; the messages stay on this device until you delete the chat.', { name }),
+        text: t('End the secret chat with {name}? Its messages stay on this device.', { name }),
         confirm: t('End'),
         danger: true,
     });
@@ -376,10 +376,8 @@ export class AimSecretStart extends LitElement {
         const tg = this.protocol === 'mtproto';
         return html`<aim-sheet data-sheet="secret-start" heading=${t('Start secret chat')}>
             <p class="caption">
-                ${tg
-                    ? html`${experimentalBadge()}
-                      ${t('A Telegram-style secret chat is with one device of {name}’s, and is kept on this device only. Which device?', { name })}`
-                    : t('A secret chat is with one device of {name}’s, and is kept on this device only. Which device?', { name })}
+                ${tg ? experimentalBadge() : nothing}
+                ${t('A secret chat is with one of {name}’s devices and stays on this device. Which device?', { name })}
             </p>
             <ul class="rows">
                 ${this.devices.map(
@@ -679,7 +677,7 @@ export class AimSecretVerify extends LitElement {
                         ${run.phase === 'succeeded'
                             ? t('Verified: {name} gave the same answer.', { name })
                             : run.phase === 'failed'
-                              ? t('Not verified: the answers did not match. It may not be {name} at the other end, or the answer was typed differently.', { name })
+                              ? t('Not verified: the answers did not match. It may not be {name}, or it was typed differently.', { name })
                               : t('The verification was cancelled.')}
                     </p>
                     <span slot="actions" class="spacer"></span>
@@ -689,7 +687,7 @@ export class AimSecretVerify extends LitElement {
                     <button slot="actions" class="btn done" @click=${this.#done}>${t('Close')}</button>`;
         }
         return html`<p class="caption">
-                ${t('Ask something only {name} can answer, or leave the question empty and type a secret you agreed on elsewhere. Neither of you sees the other’s answer: only whether the two match.', { name })}
+                ${t("A question only {name} can answer, or a secret you agreed on elsewhere. Neither sees the other's answer.", { name })}
             </p>
             <form id="smp" @submit=${this.#ask}>
                 <label class="field">
@@ -712,7 +710,7 @@ export class AimSecretVerify extends LitElement {
         const verified = isVerified(s.trust);
         return html`${s.fingerprintChanged
                 ? html`<p class="changed" role="alert">
-                      ${t('{name}’s key changed. Nothing is sent in this chat until you have looked at the new one: compare it, then mark it verified or keep it unverified.', { name })}
+                      ${t("{name}'s key changed. Nothing is sent until you compare the new one and mark it verified or not.", { name })}
                   </p>`
                 : nothing}
             <section class="card key theirs">
@@ -725,7 +723,7 @@ export class AimSecretVerify extends LitElement {
                 <h3>${t('This device')}</h3>
                 ${this.ours ? this.#key(this.ours) : html`<p class="pending">${t('Working…')}</p>`}
             </section>
-            <p class="caption">${t('Compare both with what {name} sees, over a call or in person. Only mark it verified if every group matches.', { name })}</p>
+            <p class="caption">${t('Compare both with what {name} sees, in a call or in person. Verify only if every group matches.', { name })}</p>
             <span slot="actions" class="spacer"></span>
             ${s.fingerprint && (verified || s.fingerprintChanged)
                 ? html`<button slot="actions" class="btn btn--quiet unverify" @click=${() => ctl.verify(this.acc, this.jid, s.fingerprint, false)}>

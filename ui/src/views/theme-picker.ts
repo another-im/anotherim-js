@@ -237,7 +237,7 @@ export class AimThemePicker extends LitElement {
         if (picked === 'custom') return html`<b>${t('Custom')}</b> · ${customAccent() ?? ''}`;
         if (picked !== 'auto') return name;
         let why: string;
-        if (!autoHasPicture()) why = t("Auto takes its colour from a picture set as the chat wallpaper; until then, the theme's own.");
+        if (!autoHasPicture()) why = t("Auto follows the chat wallpaper's picture; until then, the theme's own.");
         else if (autoAccent()) why = t("Taken from the chat wallpaper's picture.");
         else why = t("The chat wallpaper's picture gives no clear colour, so the theme's own is used.");
         return html`${name} · ${why}`;

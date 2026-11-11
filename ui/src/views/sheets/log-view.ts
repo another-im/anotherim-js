@@ -149,7 +149,7 @@ export class AimLogView extends LitElement {
         if (this.tail === null) return html`<p class="dim">${t('Reading…')}</p>`;
         if (!this.tail.path)
             return html`<p class="dim none">
-                ${t('There is no log file yet. Turn on “Write a log file”, do the thing that goes wrong, then look here.')}
+                ${t('No log file yet. Turn on “Write a log file” and reproduce the problem.')}
             </p>`;
         if (!this.tail.text) return html`<p class="dim empty">${t('The log is empty.')}</p>`;
         return html`<pre>${this.tail.text}</pre>`;
@@ -158,7 +158,7 @@ export class AimLogView extends LitElement {
     override render() {
         const text = this.tail?.text ?? '';
         return html`<aim-sheet data-sheet="log-view" heading=${t('Log')}>
-            <p class="note">${t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.')}</p>
+            <p class="note">${t('The log holds who you talk to and may hold what you said.')}</p>
             ${this.tail?.path
                 ? html`<p class="note">
                       ${this.tail.truncated ? html`${t('The newest lines; older ones are left out.')} ` : nothing}

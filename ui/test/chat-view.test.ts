@@ -884,7 +884,7 @@ describe('<aim-chat-view> with the store', () => {
         items.find((i) => i.label === 'Delete')!.run();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete for everyone? It will read “Message retracted”; the text stays in its history here.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, id: mockId(own.timestamp) }]);
@@ -966,7 +966,7 @@ describe('<aim-chat-view> with the store', () => {
         store.ui.state.menu!.items.find((i) => i.label === 'Delete')!.run();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete for everyone? It will read “Message retracted”, and the text is not kept.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;

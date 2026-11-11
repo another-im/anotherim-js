@@ -126,7 +126,7 @@ export class AimCaptchaSheet extends LitElement {
         return html`<aim-sheet data-sheet="captcha" heading=${heading}>
             ${kind === 'other'
                 ? html`<p class="caution unknown">
-                      ${t('{jid} asks you to solve a CAPTCHA. You are not joining anything there, so this may be a trick to make you solve it for someone else. Cancel unless you expected it.', { jid: c.from })}
+                      ${t('You are not joining {jid}, so this CAPTCHA may be a trick to make you solve it for someone else.', { jid: c.from })}
                   </p>`
                 : nothing}
             ${stuck

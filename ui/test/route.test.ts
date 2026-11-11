@@ -118,7 +118,7 @@ describe('<aim-route-chooser>', () => {
         await pick('tor');
         expect(el.querySelector<HTMLInputElement>('#route-tor')!.placeholder).toBe('socks5://127.0.0.1:9050');
         expect(el.querySelector('.route-field label')!.textContent).toBe("Tor's SOCKS port");
-        expect(el.querySelector('.route-hint')!.textContent).toContain('Tor Browser listens on socks5://127.0.0.1:9150');
+        expect(el.querySelector('.route-hint')!.textContent).toContain('Tor Browser uses 9150');
         expect(el.value).toEqual({ proxy: '', tor: true, i2p: false });
         await type('#route-tor', ' socks5://127.0.0.1:9150 ');
         expect(el.value).toEqual({ proxy: 'socks5://127.0.0.1:9150', tor: true, i2p: false });

@@ -184,8 +184,8 @@ export async function confirmDelete(store: Store, acc: string, chat: string, m: 
     const ok = await store.ui.confirm({
         title: t('Delete message'),
         text: preservesHistory(store.settings)
-            ? t('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.')
-            : t('Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.'),
+            ? t('Delete for everyone? It will read “Message retracted”; the text stays in its history here.')
+            : t('Delete for everyone? It will read “Message retracted”, and the text is not kept.'),
         confirm: t('Delete'),
         danger: true,
     });

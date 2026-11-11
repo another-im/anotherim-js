@@ -1027,7 +1027,7 @@ export class AimSignInCard extends LitElement {
 
     /** The host, port and TLS mode by hand, and the WebSocket URL that outranks them. */
     #tcpFields() {
-        return html`<p class="hint">${t('Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.')}</p>
+        return html`<p class="hint">${t('Optional; found from the server name when empty.')}</p>
             <div class="row host-port">
                 <label class="sr-only" for="server-host">${t('Host')}</label>
                 <input
@@ -1255,7 +1255,7 @@ export class AimSignInCard extends LitElement {
                               }}
                           />
                       </div>
-                      <p class="hint">${t('The server that signs you in and hands out the account: https, or plain http on this machine only.')}</p>`
+                      <p class="hint">${t('The server that signs you in: https, or plain http on this machine only.')}</p>`
                 : nothing}`;
     }
 
@@ -1403,7 +1403,7 @@ export class AimSignInCard extends LitElement {
                 ? html`<p class="status pow-note">
                       ${reg.sending
                           ? t('Your device is solving the server’s proof of work…')
-                          : t('Your device proves you are not a robot with a short calculation when you create the account; there is nothing to read or type.')}
+                          : t('A short calculation proves you are not a robot; nothing to type.')}
                   </p>`
                 : nothing}
             ${reg.challenges.includes('captcha')
@@ -1471,7 +1471,7 @@ export class AimSignInCard extends LitElement {
     #blurb(reg: Registration): string {
         if (reg.state === 'connecting') return t('Asking {host} what it needs…', { host: reg.host });
         if (reg.state === 'registered' && !reg.registeredJid) {
-            return t('The account was created, but the server never asked for a username, so it could not be added here.');
+            return t('The account was created, but the server gave no username, so it could not be added here.');
         }
         return t('Not every server hands out accounts; the default one does.');
     }

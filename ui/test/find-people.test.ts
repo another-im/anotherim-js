@@ -137,7 +137,7 @@ describe('<aim-find-people-sheet>', () => {
     it('says what it searches in one line, sends the text by its shape, and lists whom the directory answered', async () => {
         const { transport, store, el, root, closed, search } = await sheet([PEOPLE, TELEGRAM, SIP]);
         expect(root.querySelector('.intro')!.textContent!.trim()).toBe(
-            'People on another.im who chose to be listed: search by name, phone number or personal code.',
+            'People on another.im who chose to be listed, by name, phone or code.',
         );
         expect(root.querySelector<HTMLInputElement>('#find-text')!.placeholder).toBe('Name, phone number or personal code');
         // Nothing about gateways here any more.
@@ -208,7 +208,7 @@ describe('<aim-find-people-sheet>', () => {
     it('says what a people directory is, that this server has none, and offers Add contact for the account, when none is listed (#45)', async () => {
         const { store, root, closed } = await sheet([TELEGRAM, MATRIX]);
         expect(root.querySelector('.none')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-            'The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. another.im has none, but you can still add anyone by their address.',
+            'another.im has no people directory. You can still add anyone by their address.',
         );
         expect(root.querySelector('#find-text')).toBeNull();
         expect(root.querySelector('.intro')).toBeNull();

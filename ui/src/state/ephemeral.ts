@@ -207,11 +207,11 @@ export class Ephemeral extends Observable {
             // the menu says so rather than promise every device.
             subtitle: preservesHistory(this.#store.settings)
                 ? room
-                    ? t('New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.')
-                    : t('New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.')
+                    ? t('Messages vanish this long after sending; this device keeps a copy. Moderators only.')
+                    : t('Messages vanish this long after sending; this device keeps a copy.')
                 : room
-                  ? t('New messages in this group disappear from every member’s devices this long after they are sent. Only moderators can change this.')
-                  : t('New messages in this chat disappear from every device, on both sides, this long after they are sent.'),
+                  ? t("Messages vanish from every member's device this long after sending. Moderators only.")
+                  : t('Messages vanish on both sides this long after sending.'),
             items: choices.map((s) => ({
                 label: ephemeralLabel(s),
                 icon: s ? 'timer' : 'close',

@@ -3005,15 +3005,15 @@ SCREENS = [
     ], f'&keyring={param}', None, theme)
     for theme in ('night', 'day')
     for kind, param, words, lock in (
-        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.', ''),
-        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac sleeps and open again with Touch ID or your password.'),
-        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC sleeps and open again with Windows Hello.'),
+        ('linux', 'linux', 'Key in your login keyring, readable while you are logged in.', ''),
+        ('macos', 'macos', 'Key in the Secure Enclave, behind Touch ID or your password.', 'Locks when the Mac sleeps; opens with Touch ID or your password.'),
+        ('windows', 'windows', 'Key held by Windows Hello.', 'Locks when the PC sleeps; opens with Windows Hello.'),
         ('no keyring', 'none', 'No keyring was found on this system.', ''),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
         # the device key (the user, 2026-10-25: "android - keychain").
-        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.', 'Your messages close when the phone locks and reopen when you unlock it.'),
-        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.', 'Your messages close when the phone locks and reopen when you unlock it.'),
+        ('android', 'android', 'Key in StrongBox, behind your screen lock or fingerprint.', 'Locks with the phone and opens again with your screen lock.'),
+        ('android keystore', 'android-keystore', 'Key in the Android Keystore, behind your screen lock or fingerprint.', 'Locks with the phone and opens again with your screen lock.'),
         # A phone with no secure screen lock: no line that would not be true, the honest note instead.
         ('android no lock', 'android-nolock', 'Key in the Android Keystore.', ''),
     )
@@ -3247,7 +3247,7 @@ SCREENS += [
         # (The mock is a browser tab, whose one line about notifying comes first.)
         ('Sound, Combine notifications, Filter muted chats on the server, Show icon in the tray and Stay connected when closed, in that order, and nothing else', f"(() => {{ const rows = [...{NOTICES}.querySelectorAll('.card.notices .rows > .row')].map((r) => r.querySelector('.title')?.textContent.trim()).filter(Boolean); return rows.join('|') === 'Sound|Combine notifications|Filter muted chats on the server|Show icon in the tray|Stay connected when closed'; }})()"),
         ('Sound says the rising pair', f"{NOTICES}.querySelector('.notify-sound').textContent.includes('Rising pair')"),
-        ('Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('Messages within this time of a notification come as one.'); }})()"),
+        ('Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('Messages this close together notify once.'); }})()"),
         ('no This device, no While the window is closed, no Delivery, no distributor card', f"!{PREFS}.querySelector('.card.desktop, .card.closed, .card.alerts, .delivery-card, .row.delivery') && !{NOTICES}.textContent.includes('New messages are announced')"),
         ('off, with no distributor, Stay connected says the UnifiedPush hint in one line', f"{STAY}.closest('.row').textContent.includes('UnifiedPush distributor such as ntfy')"),
         f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); s.value = '30'; s.dispatchEvent(new Event('change')); }})()",
@@ -5664,9 +5664,9 @@ LD_SHOWS = ("(() => {{ const d = " + LD_DLG + "; if (!d) return false; const r =
             "&& [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()")
 LD_CANCEL = f"{OVERLAYS}.querySelector('.dialog .cancel').click()"
 LD_OK = f"{OVERLAYS}.querySelector('.dialog button[type=submit]').click()"
-LD_KEEP_ONE = "The message leaves this chat and stays in this device's archive. Nothing is deleted on the server or for the other side."
-LD_KEEP_MANY = "The messages leave this chat and stay in this device's archive. Nothing is deleted on the server or for the other side."
-LD_GONE_MANY = 'The messages are deleted from this device with their files. Nothing is deleted on the server or for the other side.'
+LD_KEEP_ONE = "The message leaves this chat but stays in this device's archive. Nothing is deleted elsewhere."
+LD_KEEP_MANY = "The messages leave this chat but stay in this device's archive. Nothing is deleted elsewhere."
+LD_GONE_MANY = 'The messages and their files are deleted from this device only.'
 
 
 def local_delete_screens(theme, w=1100):

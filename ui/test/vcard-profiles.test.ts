@@ -270,7 +270,7 @@ describe('our own page', () => {
         await el.updateComplete;
         expect(picked()).toBe('basic');
         expect(q<HTMLButtonElement>('[data-group=profile-visibility] button')!.disabled).toBe(false);
-        expect(q('.profile-access')!.textContent).toContain('sees your picture and nickname; only your contacts see the rest');
+        expect(q('.profile-access')!.textContent).toContain('sees your picture and nickname; only contacts see the rest');
         // A refusal: the choice goes back, the reason under it.
         r.answer('vcard', 'set_visibility', () => {
             throw new Error('forbidden');

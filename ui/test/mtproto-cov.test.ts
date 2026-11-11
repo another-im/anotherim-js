@@ -216,7 +216,7 @@ describe('the actions', () => {
         const { store, m } = await world();
         const text = () => (store.ui.state.dialog as { text: string }).text;
         const kept = m.clearHistory(ACC, CHAT);
-        expect(text()).toContain('kept on this device');
+        expect(text()).toContain('stay on this device');
         answer(store, false);
         await kept;
         store.settings.set('preserve_history', '0');

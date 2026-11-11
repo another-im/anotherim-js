@@ -57,7 +57,7 @@ describe('the Certificates card in the app', () => {
         await flush();
         let dialog = store.ui.state.dialog!;
         expect(dialog.title).toBe('Stop trusting this certificate?');
-        expect(dialog.type === 'confirm' && dialog.text).toBe('The next time example.org is connected to, its certificate is checked as any other.');
+        expect(dialog.type === 'confirm' && dialog.text).toBe("example.org's certificate is checked again at the next connection.");
         if (dialog.type === 'confirm') dialog.resolve(false);
         await flush();
         expect(transport.calls('account', 'untrust_certificate')).toEqual([]);

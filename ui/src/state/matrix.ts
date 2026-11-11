@@ -262,7 +262,7 @@ export function sasCancelText(code: string): string {
             return t('The emoji did not match. The verification was cancelled.');
         case 'm.key_mismatch':
         case 'm.mismatched_commitment':
-            return t("The keys did not match what the other side announced. Don't trust this device until you have checked it again.");
+            return t("The keys did not match. Don't trust this device until you have checked it again.");
         case 'm.accepted':
             return t('The request was answered on another of your devices.');
         case 'm.unknown_method':
@@ -572,7 +572,7 @@ export class MatrixChats {
         const ok = await this.#store.ui.confirm({
             title: t('Reset Matrix cross-signing?'),
             text: t(
-                'New cross-signing keys replace the ones on the server. Your devices are cross-signed again, and everyone who verified you on Matrix sees you unverified until they verify you again.',
+                'New cross-signing keys replace the ones on the server; everyone who verified you sees you unverified again.',
             ),
             confirm: t('Reset'),
             danger: true,

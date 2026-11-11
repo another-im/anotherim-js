@@ -225,7 +225,7 @@ describe('viewing the log', () => {
         const { backend, overlays, prefs } = await opened();
         const el = await viewLog(overlays, prefs);
         const root = el.shadowRoot!;
-        expect(root.querySelector('.none')!.textContent).toContain('There is no log file yet.');
+        expect(root.querySelector('.none')!.textContent).toContain('No log file yet.');
         expect(button(el, 'copy')).toBeNull();
 
         reply = () => ({ text: '', truncated: false, path: '/cache/tacky.log' });

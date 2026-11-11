@@ -109,7 +109,7 @@ export class AimOwnReview extends LitElement {
                     <p class="why">
                         ${icon('triangleAlert', 16)}
                         <span
-                            >${t('Your device {name} is not verified, so it no longer receives encrypted messages. Verify it or trust it.', {
+                            >${t('Your device {name} is not verified and gets no encrypted messages. Verify or trust it.', {
                                 name: d.label || String(d.device),
                             })}</span
                         >
@@ -136,7 +136,7 @@ registerDialog('own-review', { surfaces: ['modal'] }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-sheet data-sheet="own-review" heading=${t('Your other devices')}>
         <p class="caption">
-            ${t('Your devices verified each other through the QR code. From now on only verified or trusted devices of yours receive encrypted messages.')}
+            ${t('Your devices verified each other. Only verified or trusted devices now get encrypted messages.')}
         </p>
         <aim-own-review .store=${store} .acc=${acc}></aim-own-review>
     </aim-sheet>`;

@@ -99,7 +99,7 @@ describe('the storage gate in call', () => {
     it('says when no hardware holds the key', async () => {
         const { backend, store } = await callStore({ presence_key_probe: KEYRING, presence_key_read: new Error('cancelled') });
         const g = await gate(store, 'call');
-        expect(g.shadowRoot!.querySelector('.not-hardware')!.textContent).toContain('is not protected by hardware');
+        expect(g.shadowRoot!.querySelector('.not-hardware')!.textContent).toContain('not in hardware');
         expect(g.shadowRoot!.querySelector('.presence')!.textContent!.trim()).toBe('Unlock');
         await backend.stop();
     });
@@ -527,7 +527,7 @@ describe('the storage gate after the review', () => {
         androidCallbacks().__anotherDeviceUnlock!('cancelled');
         await wait(10);
         await g.updateComplete;
-        expect(g.shadowRoot!.querySelector('.no-relock')!.textContent).toContain('this time they need your fingerprint');
+        expect(g.shadowRoot!.querySelector('.no-relock')!.textContent).toContain('This time your messages need your screen lock');
         await backend.stop();
         // a gate without the flag says nothing of it
         const again = await androidStore('call', phone());

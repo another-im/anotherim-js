@@ -337,11 +337,11 @@ export function gatewayExplanation(g: GatewayChat): string {
     const network = knownNetwork(g);
     return network
         ? t(
-              'This chat goes through the {network} gateway at {gateway}. Messages are protected between your device and your server, and between the gateway and {network}, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
+              'Not end-to-end encrypted: the {network} gateway at {gateway} reads your messages to pass them on.',
               { network, gateway: g.jid },
           )
         : t(
-              'This chat goes through the gateway at {gateway}. Messages are protected between your device and your server, and between the gateway and the other network, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
+              'Not end-to-end encrypted: the gateway at {gateway} reads your messages to pass them on.',
               { gateway: g.jid },
           );
 }
@@ -367,18 +367,18 @@ export function matrixExplanation(g: GatewayChat | null, encrypted: boolean, roo
     if (encrypted) {
         return room
             ? t(
-                  "Messages in this room are end-to-end encrypted with Matrix's own encryption. The keys are on your devices and the members' devices; the gateway passes on what it cannot read.",
+                  "End-to-end encrypted with Matrix's own encryption; the gateway cannot read them.",
               )
             : gateway
               ? t(
-                    "This chat goes through the Matrix gateway at {gateway}. Its messages are end-to-end encrypted with Matrix's own encryption: the keys are on your devices and theirs, and the gateway passes on what it cannot read.",
+                    "Through the Matrix gateway at {gateway}, end-to-end encrypted with Matrix's own encryption.",
                     { gateway },
                 )
-              : t("Its messages are end-to-end encrypted with Matrix's own encryption: the keys are on your devices and theirs, and the gateway passes on what it cannot read.");
+              : t("End-to-end encrypted with Matrix's own encryption; the gateway cannot read them.");
     }
     return room
-        ? t("This room's messages are not end-to-end encrypted: the servers it goes through can read them. Encrypt it to protect them with Matrix's own encryption; once on, it cannot be turned off.")
+        ? t('Not end-to-end encrypted: the servers can read it. Encryption, once on, cannot be turned off.')
         : t(
-              "This chat's messages are not end-to-end encrypted: the gateway and the Matrix servers can read them. Encrypt it to protect them with Matrix's own encryption; once on, it cannot be turned off.",
+              'Not end-to-end encrypted: the gateway can read it. Encryption, once on, cannot be turned off.',
           );
 }

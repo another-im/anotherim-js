@@ -112,7 +112,7 @@ export function visibilityNote(level: Visibility | ''): string {
         case 'contacts':
             return t('Only your contacts see your picture, nickname and profile.');
         case 'basic':
-            return t('Anyone who knows your address sees your picture and nickname; only your contacts see the rest of your profile.');
+            return t('Anyone sees your picture and nickname; only contacts see the rest.');
         case 'public':
             return t('Anyone who knows your address sees your picture, nickname and profile.');
         default:

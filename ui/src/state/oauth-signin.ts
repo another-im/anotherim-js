@@ -112,7 +112,7 @@ export function popupHost(win: PopupWindow, pollMs = 500): OAuthHost {
             close();
             state = '';
             popup = win.open('about:blank', '_blank', 'popup,width=520,height=720');
-            if (!popup) throw new Error(t('The browser blocked the sign-in window. Allow pop-ups for this site and try again, or sign in with your password.'));
+            if (!popup) throw new Error(t('The browser blocked the sign-in window. Allow pop-ups for this site, or sign in with your password.'));
             return `${origin()}${POPUP_CALLBACK_PATH}`;
         },
         async expect(s) {

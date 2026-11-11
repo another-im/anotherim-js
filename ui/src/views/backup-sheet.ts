@@ -135,12 +135,12 @@ export class AimBackupSheet extends LitElement {
                           </label>
                           <p class="caption">
                               ${t(
-                                  'Your accounts and messages as a portable XMPP document (XEP-0227) that other XMPP software can import. It is not encrypted: anyone who gets the file can read everything in it, including your passwords unless they are left out.',
+                                  'For other XMPP software. Not encrypted: anyone with the file can read everything, passwords included.',
                               )}
                           </p>`
                     : html`<p class="caption">
                           ${t(
-                              'Your accounts and messages on this device, in one encrypted file. It opens only with the passphrase set here, on this device or another; there is no way to recover it if the passphrase is lost.',
+                              'One encrypted file; it opens only with this passphrase. A lost passphrase cannot be recovered.',
                           )}
                       </p>`}
                 ${b.available ? nothing : html`<p class="error" role="alert">${t('Backups are not available in this build.')}</p>`}

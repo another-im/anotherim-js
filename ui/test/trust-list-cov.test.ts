@@ -102,7 +102,7 @@ describe("the account's own list", () => {
 
     // Interop inspection 2026-11-09 item 8: our devices' sealed lists are
     // read only from one verified here, whatever blind trust says.
-    const HINT = 'Mark your other devices Verified to sync encryption settings and key trust with them; Accepted is not enough.';
+    const HINT = 'Verify your other devices to sync encryption settings with them; Accepted is not enough.';
 
     it('says the sync needs a Verified device while none of the other active ones is', async () => {
         const accepted = [ROWS[0], { device: 11, active: true, trust: 'trusted', verified: false, fingerprint: FP }, ROWS[2]];

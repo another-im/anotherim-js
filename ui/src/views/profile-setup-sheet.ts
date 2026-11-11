@@ -150,7 +150,7 @@ export class AimProfileSetup extends LitElement {
                 <span>${t('List me in the directory')}</span>
             </label>
             <p class="caption">
-                ${t('Listed, anyone on this service can find you by name and see your picture. Unlisted, only people you accept can, and others need an invitation from you.')}
+                ${t('Listed, anyone on this service can find you by name. Unlisted, only people you accept can.')}
             </p>
             ${p.error ? html`<p class="error" role="alert">${p.error}</p>` : nothing}
 

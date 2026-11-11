@@ -55,18 +55,18 @@ describe('gatewayFor', () => {
         expect(gatewayLine()).toBe('Not encrypted');
         expect(gatewayCardText(tg)).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
         expect(gatewayExplanation(tg)).toBe(
-            'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
+            'Not end-to-end encrypted: the Telegram gateway at telegram.another.im reads your messages to pass them on.',
         );
         const mx = gatewayFor(store, ACC, MX)!;
         expect(gatewayName(mx)).toBe('Matrix');
         expect(gatewayExplanation(mx)).toContain('the Matrix gateway at matrix.another.im');
-        expect(gatewayExplanation(mx)).toContain('between the gateway and Matrix');
+        expect(gatewayExplanation(mx)).toContain('the Matrix gateway at');
         expect(gatewayCardText(mx)).toBe('Messages go through the Matrix gateway and are not end-to-end encrypted');
         const irc = gatewayFor(store, ACC, 'nick@irc.another.im')!;
         expect(gatewayName(irc)).toBe('IRC');
         expect(gatewayCardText(irc)).toBe('Messages go through the gateway at irc.another.im and are not end-to-end encrypted');
         expect(gatewayExplanation(irc)).toBe(
-            'This chat goes through the gateway at irc.another.im. Messages are protected between your device and your server, and between the gateway and the other network, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
+            'Not end-to-end encrypted: the gateway at irc.another.im reads your messages to pass them on.',
         );
         expect(gatewayName(gatewayFor(store, ACC, 'someone@xyz.another.im')!)).toBe('xyz.another.im');
     });

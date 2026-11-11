@@ -752,7 +752,7 @@ describe('the selection bar', () => {
         view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Delete"]')!.click();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete for everyone? It will read “Message retracted”; the text stays in its history here.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: own.timestamp }]);

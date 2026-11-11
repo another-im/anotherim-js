@@ -59,7 +59,7 @@ export class AimSignInRestore extends LitElement {
         const error = this.problem || this.error;
         return html`<p class="caption">
                 ${t(
-                    "A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's storage with.",
+                    'A backup (.aimbak) and its passphrase, or an XMPP document (.xml) and a passphrase for this device.',
                 )}
             </p>
             <form @submit=${this.#onRestore}>
@@ -107,7 +107,7 @@ export class AimSignInRestore extends LitElement {
             // The button is disabled for this, but Enter in the field is not.
             this.problem = !this.backupFile
                 ? t('Choose the backup file first.')
-                : t('A passphrase is needed: the one the backup was sealed with, or one to lock this device with.');
+                : t("Enter the backup's passphrase, or a new one for this device.");
             return;
         }
         this.dispatchEvent(

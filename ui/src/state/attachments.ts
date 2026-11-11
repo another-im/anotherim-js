@@ -1011,7 +1011,7 @@ export class Attachments {
                 want: String(size + TAG_BYTES),
             });
         }
-        return t('The file could not be decrypted: what the server sent does not match the key in the message.');
+        return t('The file could not be decrypted: it does not match the key in the message.');
     }
 
     /** Stop one in flight. It ends `idle`: nothing happened, and a tap restarts it. */

@@ -297,7 +297,7 @@ describe('gateways', () => {
         transport.answer('gateway', 'resolve', { kind: 'sip', jid: '', gateway: '', label: '', ok: 0, error: 'no-gateway' });
         expect(resolutionText(await p)).toBe('No Telephone gateway on this server.');
         expect(resolutionText({ kind: 'telegram', jid: '', gateway: '', label: '', ok: false, error: 'lookup-unsupported' })).toContain(
-            'phone number',
+            'no lookup by number',
         );
         expect(localResolution('+37255500001')).toBeNull();
         expect(localResolution('#room:server')).toBeNull();

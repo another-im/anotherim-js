@@ -653,7 +653,7 @@ describe('status sharing switches', () => {
         q('.share')!.click();
         transport.fail('roster', 'preapprove', 'the server does not support subscription pre-approval');
         await flush();
-        expect(toasts).toEqual(['Your server cannot share your status before they ask. Ask to see theirs, and they can ask back.']);
+        expect(toasts).toEqual(['Your server shares your status only once they ask. Ask to see theirs first.']);
         el.remove();
     });
 
@@ -968,7 +968,7 @@ describe('<aim-contact-info> modern-only switch', () => {
         expect(sw).not.toBeNull();
         expect(q('.modern-only-card .title')!.textContent).toBe('Only devices with modern encryption');
         expect(q('.modern-only-card .sub')!.textContent).toBe(
-            "Messages go only to devices with OMEMO 2. Their apps that have only the old OMEMO can't read them.",
+            "Older apps of theirs won't be able to read your messages.",
         );
         expect(checked(sw)).toBe('false');
         expect(sw.disabled).toBe(false);
