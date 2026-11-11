@@ -230,13 +230,13 @@ export class AimNotificationSettings extends LitElement {
                 noteRow(
                     window.isSecureContext
                         ? t('This browser cannot show notifications for another.im.')
-                        : t('This browser cannot show notifications for another.im on a page that is not served over https.'),
+                        : t('This browser cannot show notifications: the page is not https.'),
                     { cls: 'browser-unsupported' },
                 ),
             ];
         }
         if (p.permission === 'denied') {
-            return [noteRow(t("Notifications are blocked for this site. Allow them in the browser's site settings, then come back here."), { cls: 'browser-denied' })];
+            return [noteRow(t("Blocked for this site. Allow them in the browser's site settings."), { cls: 'browser-denied' })];
         }
         const on = p.enabled && p.permission === 'granted';
         return [
@@ -332,7 +332,7 @@ export class AimNotificationSettings extends LitElement {
             s === 0 ? t('Off') : s < 60 ? tn('{n} second', '{n} seconds', s) : tn('{n} minute', '{n} minutes', s / 60);
         return choiceRow({
             title: t('Combine notifications'),
-            subtitle: t('Messages within this time of a notification come as one.'),
+            subtitle: t('Messages this close together notify once.'),
             name: 'notify-throttle',
             control: 'select',
             options: NOTIFY_THROTTLE_CHOICES.map((s) => ({ label: label(s), value: s })),
@@ -353,7 +353,7 @@ export class AimNotificationSettings extends LitElement {
         return toggleRow({
             title: t('Filter muted chats on the server'),
             subtitle: t(
-                'On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.',
+                'The server keeps your mute list and sends no push for them.',
             ),
             checked: serverMuteLists(this.store),
             cls: 'server-mute-lists',
@@ -375,7 +375,6 @@ export class AimNotificationSettings extends LitElement {
         if (!tray?.supported) return nothing;
         return toggleRow({
             title: t('Show icon in the tray'),
-            subtitle: t('The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.'),
             checked: tray.showIcon,
             cls: 'tray-icon',
             onChange: (on) => void tray.setShowIcon(on).catch(() => this.rev++),
@@ -428,7 +427,7 @@ export class AimNotificationSettings extends LitElement {
         return [
             actionRow({
                 title: t('Allow calls over the lock screen'),
-                subtitle: t('A ringing call can show over the lock screen once another.im may use full-screen notifications. Until then it rings as a notification.'),
+                subtitle: t('Otherwise a call rings as a plain notification.'),
                 cls: 'full-screen-calls',
                 trailing: 'none',
                 onClick: () => void native.requestFullScreen(),

@@ -545,7 +545,7 @@ describe('the delivery step', () => {
         await sheet.updateComplete;
         expect(calls).toEqual(['service:true', 'exemption']);
         expect(root.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
-        expect(textOf(root.querySelector('.verdict')!)).toContain('the system may still stop it');
+        expect(textOf(root.querySelector('.verdict')!)).toContain('the system may stop it to save battery');
         expect(root.querySelector('.request-exemption')).not.toBeNull();
         // Later closes the sheet and changes nothing else.
         root.querySelector<HTMLButtonElement>('.done')!.click();
@@ -571,7 +571,7 @@ describe('the delivery step', () => {
         );
         store.ui.open('delivery');
         const root = (await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet')).shadowRoot!;
-        expect(textOf(root.querySelector('.no-service')!)).toBe(`The server of ${ACCOUNT} offers no push service, so nothing wakes another.im for its messages.`);
+        expect(textOf(root.querySelector('.no-service')!)).toBe(`The server of ${ACCOUNT} offers no push service.`);
         expect(root.querySelector('.retry')).not.toBeNull();
         expect(root.querySelector('.allow-background')).not.toBeNull();
     });
@@ -586,7 +586,7 @@ describe('the delivery step', () => {
         expect(push.enabled).toEqual([[ACCOUNT]]);
         push.set(pushState({ permission: 'denied', enabled: false }, {}));
         await sheet.updateComplete;
-        expect(textOf(sheet.shadowRoot!.querySelector('.denied')!)).toContain('blocked for this site');
+        expect(textOf(sheet.shadowRoot!.querySelector('.denied')!)).toContain('Blocked for this site');
     });
 
     it('the desktop without a distributor: the switch hides the window on close, and autostart where the shell can', async () => {
@@ -604,7 +604,7 @@ describe('the delivery step', () => {
         await flush();
         await sheet.updateComplete;
         expect(settings.hideOnClose).toBe(true);
-        expect(textOf(root.querySelector('.verdict')!)).toBe('another.im keeps running when its window is closed, so messages arrive and are announced.');
+        expect(textOf(root.querySelector('.verdict')!)).toBe('another.im keeps running when its window is closed.');
         root.querySelector<HTMLButtonElement>('.autostart')!.click();
         await flush();
         expect(settings.autostart).toBe(true);
@@ -623,7 +623,7 @@ describe('the delivery step', () => {
         const sw = sheet.shadowRoot!.querySelector<HTMLButtonElement>('.stay-connected')!;
         expect(sw.disabled || sw.getAttribute('aria-disabled') === 'true').toBe(true);
         expect(sw.getAttribute('aria-checked')).toBe('false');
-        expect(textOf(sheet.shadowRoot!.querySelector('.background')!)).toContain('Closing the window quits.');
+        expect(textOf(sheet.shadowRoot!.querySelector('.background')!)).toContain('This desktop has no tray, so closing the window quits.');
         expect(textOf(sheet.shadowRoot!.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
     });
 
@@ -670,7 +670,7 @@ describe('the delivery step', () => {
 
     it('words each answer', () => {
         const base = assess(input({}));
-        expect(deliveryLine(base)).toBe('Messages reach this device through push while another.im is closed.');
+        expect(deliveryLine(base)).toBe('Messages arrive by push while another.im is closed.');
         expect(deliveryLine({ ...base, path: 'pending' })).toBe('Checking…');
         expect(deliveryLine({ ...base, path: 'push', notifications: false })).toContain('notifications are not allowed');
         expect(deliveryLine({ ...base, platform: 'android', path: 'background', android: { exempt: true, service: true } })).toContain('stays connected');

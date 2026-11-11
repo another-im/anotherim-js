@@ -905,7 +905,7 @@ export class AimPreferences extends LitElement {
                 ? card({ title: t('Install app'), cls: 'install', bare: true }, [
                       actionRow({
                           title: t('Install app'),
-                          subtitle: t('Open another.im in its own window, with its icon among your apps.'),
+                          subtitle: t('Its own window and an icon among your apps.'),
                           cls: 'install-app',
                           trailing: { button: t('Install') },
                           onClick: () => void install.install(),
@@ -1105,7 +1105,6 @@ export class AimPreferences extends LitElement {
                 blockRow(html`<aim-theme-picker></aim-theme-picker>`, 'theme'),
                 choiceRow({
                     title: t('Interface scale'),
-                    subtitle: t('Everything drawn larger or smaller; 100% is the size the page was made at.'),
                     name: 'scale',
                     options: SCALE_OPTIONS,
                     value: currentScale(),
@@ -1148,7 +1147,6 @@ export class AimPreferences extends LitElement {
      */
     #wallpaper() {
         const picture = wallpaperImage();
-        const browser = browserTab();
         // Choose and Forget only while Picture is the wallpaper, or a
         // picture just refused says why (Picture with none chosen opens the
         // chooser by itself).
@@ -1156,9 +1154,7 @@ export class AimPreferences extends LitElement {
         return [
             choiceRow({
                 title: t('Chat wallpaper'),
-                subtitle: browser
-                    ? t('Behind every conversation in this browser: a pattern in the accent colour, the theme on its own, or a picture of yours.')
-                    : t('Behind every conversation on this device: a pattern in the accent colour, the theme on its own, or a picture of yours.'),
+                subtitle: t('A pattern in the accent colour, a plain one or a picture of yours.'),
                 name: 'wallpaper',
                 options: WALLPAPER_OPTIONS,
                 value: wallpaperKind(),
@@ -1167,9 +1163,7 @@ export class AimPreferences extends LitElement {
             pictureRows
                 ? actionRow({
                       title: picture ? t('Change the picture…') : t('Choose a picture…'),
-                      subtitle:
-                          this.wallpaperError ||
-                          (browser ? t('Scaled down and kept in this browser. Cropped to the window.') : t('Scaled down and kept on this device. Cropped to the window.')),
+                      subtitle: this.wallpaperError || undefined,
                       cls: `wallpaper-picture ${this.wallpaperError ? 'refused' : ''}`,
                       trailing: { button: t('Choose') },
                       onClick: () => this.#chooseWallpaper(),
@@ -1238,7 +1232,6 @@ export class AimPreferences extends LitElement {
         return card({ title: t('Chats'), cls: 'chats', bare: true }, [
             toggleRow({
                 title: t('Show avatars in chats'),
-                subtitle: t('One picture per run of messages from the same person.'),
                 checked: p.get(CHAT_AVATARS) !== '0',
                 cls: 'chat-avatars',
                 onChange: (on) => p.set(CHAT_AVATARS, on ? '1' : '0'),
@@ -1249,21 +1242,20 @@ export class AimPreferences extends LitElement {
             // dot keeps its corner (2026-11-07).
             toggleRow({
                 title: t('Show status dots and network badges'),
-                subtitle: t("A dot on a contact's picture in the chat list, the pickers and a room's members, and after their name in the chat header and on their page, says whether they are online. A contact on Telegram, Matrix or another network, through a gateway, also wears that network's badge at the top left of their picture."),
+                subtitle: t('Who is online, and which network a contact is on.'),
                 checked: p.get(STATUS_DOTS) !== '0',
                 cls: 'status-dots',
                 onChange: (on) => p.set(STATUS_DOTS, on ? '1' : '0'),
             }),
             toggleRow({
                 title: t('Format text (bold, italic, code)'),
-                subtitle: t('Bold, italic, code and quotes as the sender marked them; the marks stay, dimmed. Off shows the text as written.'),
                 checked: p.get(MESSAGE_STYLING) !== '0',
                 cls: 'message-styling',
                 onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
             }),
             toggleRow({
                 title: t('Show stickers'),
-                subtitle: t('A sticker is drawn as its picture, without a bubble. Off shows it as the file it was sent as.'),
+                subtitle: t('Off, stickers arrive as files.'),
                 checked: p.get(SHOW_STICKERS) !== '0',
                 cls: 'show-stickers',
                 onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
@@ -1278,7 +1270,6 @@ export class AimPreferences extends LitElement {
             // user's own network, and checks their hash.
             toggleRow({
                 title: t('Auto-download stickers from mutual contacts'),
-                subtitle: t('Stickers your mutual contacts send show by themselves. Off: every sticker waits for a tap.'),
                 checked: p.get(AUTOFETCH_STICKERS) !== 'never',
                 cls: 'autofetch-stickers',
                 onChange: (on) => p.set(AUTOFETCH_STICKERS, on ? 'contacts' : 'never'),
@@ -1290,7 +1281,7 @@ export class AimPreferences extends LitElement {
                 ? toggleRow({
                       title: t('Use threads'),
                       subtitle: t(
-                          'Replies in a thread opened under a message stay in that thread, behind a line under the message. Off shows every message in the chat.',
+                          'Replies stay under the message they answer.',
                       ),
                       checked: p.get(USE_THREADS) === '1',
                       cls: 'use-threads',
@@ -1312,7 +1303,7 @@ export class AimPreferences extends LitElement {
                 : choiceRow({
                       title: t('Where dialogs open'),
                       subtitle: t(
-                          "Contact info, a room's members, Contacts, Calls and the like. Auto puts them beside the chat on a wide window. A narrow window always shows them over the chat.",
+                          'Auto: beside the chat when the window is wide.',
                       ),
                       name: 'dialog-mode',
                       options: [
@@ -1330,8 +1321,8 @@ export class AimPreferences extends LitElement {
             toggleRow({
                 title: t('Send with a double Enter'),
                 subtitle: mobileEnter()
-                    ? t('Enter adds a line, and Enter again sends. Off, Enter adds a line and Shift+Enter or the Send button sends.')
-                    : t('Enter adds a line, and Enter again sends. Off, Enter sends and Shift+Enter adds a line.'),
+                    ? t('Off, Enter adds a line and the Send button sends.')
+                    : t('Off, Enter sends and Shift+Enter adds a line.'),
                 checked: p.get(ENTER_MODE) === '1',
                 cls: 'double-enter',
                 onChange: (on) => p.set(ENTER_MODE, on ? '1' : '0'),
@@ -1440,7 +1431,7 @@ export class AimPreferences extends LitElement {
             // `contacts`, attachments.ts).
             toggleRow({
                 title: t('Auto-download from mutual contacts'),
-                subtitle: t("Pictures your mutual contacts send (each of you sees the other's status) come by themselves, from any server, up to the size below. Off: nothing downloads without a tap."),
+                subtitle: t('Pictures from them download by themselves, up to the size below.'),
                 checked: p.get(AUTOFETCH) !== 'never',
                 cls: 'autofetch',
                 onChange: (on) => {
@@ -1450,7 +1441,7 @@ export class AimPreferences extends LitElement {
             }),
             choiceRow({
                 title: t('Largest image fetched'),
-                subtitle: t('A picture over the limit waits for a tap instead.'),
+                subtitle: t('Larger pictures wait for a tap.'),
                 name: 'autofetch-max',
                 options: MAX_OPTIONS,
                 value: p.get(AUTOFETCH_MAX),
@@ -1462,7 +1453,7 @@ export class AimPreferences extends LitElement {
             androidShell()
                 ? toggleRow({
                       title: t('Auto-download on mobile data'),
-                      subtitle: t('Off: on mobile data or a metered Wi-Fi nothing downloads without a tap.'),
+                      subtitle: t('Also on a metered Wi-Fi.'),
                       checked: p.get(AUTOFETCH_METERED) === '1',
                       cls: 'autofetch-metered',
                       onChange: (on) => p.set(AUTOFETCH_METERED, on ? '1' : '0'),
@@ -1472,7 +1463,7 @@ export class AimPreferences extends LitElement {
             toggleRow({
                 title: t('Send files directly'),
                 subtitle: t(
-                    'In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server, and directly only when it takes no upload.',
+                    'Device to device when both can; otherwise through your server.',
                 ),
                 checked: p.get(FILE_TRANSFER_P2P) === '1',
                 cls: 'file-transfer-p2p',
@@ -1493,7 +1484,7 @@ export class AimPreferences extends LitElement {
         return card({ title: t('Backup'), cls: 'backups' }, [
             actionRow({
                 title: t('Back up…'),
-                subtitle: t('Every account and message on this device in one encrypted file, for this device or another.'),
+                subtitle: t('Accounts and messages in one encrypted file.'),
                 cls: 'backup',
                 onClick: () => this.store.ui.open('backup'),
             }),
@@ -1525,7 +1516,7 @@ export class AimPreferences extends LitElement {
             native
                 ? toggleRow({
                       title: t('Telegram secret chats'),
-                      subtitle: t('Secret chats with Telegram contacts through the gateway, on this device only.'),
+                      subtitle: t('Through the gateway, on this device only.'),
                       checked: p.get(MTPROTO_ENABLED) !== '0',
                       cls: 'mtproto-enabled',
                       onChange: (on) => p.set(MTPROTO_ENABLED, on ? '1' : '0'),
@@ -1534,7 +1525,7 @@ export class AimPreferences extends LitElement {
             native
                 ? toggleRow({
                       title: t('Matrix E2E encryption'),
-                      subtitle: t('Experimental: arrives with libtacky 1.3. Needs a Matrix gateway on your server.'),
+                      subtitle: t('Needs a Matrix gateway on your server.'),
                       checked: matrixE2eEnabled(this.store.settings),
                       cls: 'matrix-e2e-enabled',
                       onChange: (on) => p.set(MATRIX_E2E_ENABLED, on ? '1' : '0'),
@@ -1543,7 +1534,7 @@ export class AimPreferences extends LitElement {
             native && mtprotoEnabled(this.store.settings)
                 ? toggleRow({
                       title: t('Allow foreign E2EE in XMPP'),
-                      subtitle: t('Experimental: Telegram-style secret chats between two another.im users.'),
+                      subtitle: t('Telegram-style secret chats between two another.im users.'),
                       checked: p.get(SECRET_FOREIGN_MTPROTO) === '1',
                       cls: 'secret-foreign-mtproto',
                       onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
@@ -1651,7 +1642,7 @@ export class AimPreferences extends LitElement {
         return toggleRow({
             title: t('Messages from strangers'),
             subtitle: t(
-                'Off: messages from people who are not your contacts are not delivered. They can still send you a contact request.',
+                'Off, strangers can only send you a contact request.',
             ),
             checked: p.get(MESSAGES_FROM_STRANGERS) === '1',
             cls: 'messages-from-strangers',
@@ -1667,7 +1658,6 @@ export class AimPreferences extends LitElement {
     #typingRow() {
         return toggleRow({
             title: t('Send typing notifications'),
-            subtitle: t('Contacts see when you are typing. You see theirs either way.'),
             checked: this.store.settings.get(SEND_CHAT_STATES, '1') !== '0',
             cls: 'send-chat-states',
             onChange: (on) => this.store.settings.set(SEND_CHAT_STATES, on ? '1' : '0'),
@@ -1683,7 +1673,7 @@ export class AimPreferences extends LitElement {
     #readReceiptsRow() {
         return toggleRow({
             title: t('Read receipts'),
-            subtitle: t('Contacts see when you have read their messages, and the eye on your messages shows when they read yours. Off, neither.'),
+            subtitle: t('Off, neither side sees who has read what.'),
             checked: this.store.settings.get(SEND_CHAT_MARKERS, '1') !== '0',
             cls: 'send-chat-markers',
             onChange: (on) => this.store.settings.set(SEND_CHAT_MARKERS, on ? '1' : '0'),
@@ -1704,7 +1694,7 @@ export class AimPreferences extends LitElement {
     #linkPreviewsRow() {
         return toggleRow({
             title: t('Link previews'),
-            subtitle: t('On, previews are shown and a link you send gets one: this device opens its page, so the site sees your address; never in secret chats.'),
+            subtitle: t("Opens each link's page, so the site sees your address."),
             checked: linkPreviewsOn(this.store.settings),
             cls: 'link-previews',
             onChange: (on) => this.store.settings.set(LINK_PREVIEWS, on ? 'always' : 'never'),
@@ -1718,7 +1708,7 @@ export class AimPreferences extends LitElement {
     #legacyFileMetadataRow() {
         return toggleRow({
             title: t('Keep metadata for legacy clients'),
-            subtitle: t('For devices with only the old OMEMO, file names, sizes and types are sent unencrypted, and servers may read them. Off: files arrive unnamed on those devices.'),
+            subtitle: t('File names and sizes go unencrypted to apps with the old OMEMO.'),
             checked: legacyFileMetadata(this.store.settings),
             cls: 'legacy-file-metadata',
             onChange: (on) => this.store.settings.set(LEGACY_FILE_METADATA, on ? '1' : '0'),
@@ -1729,7 +1719,6 @@ export class AimPreferences extends LitElement {
     #idleRow() {
         return toggleRow({
             title: t('Share when I was last active'),
-            subtitle: t('Contacts see how long ago you last used another.im. You see theirs either way.'),
             checked: this.store.settings.get(SEND_IDLE, '1') !== '0',
             cls: 'send-idle',
             onChange: (on) => this.store.settings.set(SEND_IDLE, on ? '1' : '0'),
@@ -1756,8 +1745,8 @@ export class AimPreferences extends LitElement {
             toggleRow({
                 title: t('Attachments encryption'),
                 subtitle: plain
-                    ? t('Off while the database is not encrypted: the keys to the files would be stored beside them.')
-                    : t('Received encrypted media stays encrypted on disk. Off: it is decrypted once when downloaded.'),
+                    ? t('Needs database encryption.')
+                    : t('Received media stays encrypted on disk.'),
                 checked: !plain && p.get(KEEP_DECRYPTED) !== '1',
                 cls: 'attachments-encryption',
                 disabled: plain,
@@ -1781,7 +1770,7 @@ export class AimPreferences extends LitElement {
         return toggleRow({
             title: t('Ask to be a contact before messaging'),
             subtitle: t(
-                'A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway.',
+                'Shows a contact request instead of a message box for strangers.',
             ),
             checked: contactsFirst(this.store),
             cls: 'contacts-first',
@@ -1831,7 +1820,6 @@ export class AimPreferences extends LitElement {
         if (!canLockNow(this.store.state.storageStatus, lockLine(c, desktop ? dk : null))) return nothing;
         return actionRow({
             title: t('Lock now'),
-            subtitle: t('Your messages close until you unlock them again.'),
             cls: 'lock-now',
             trailing: { button: t('Lock') },
             onClick: () =>
@@ -1853,7 +1841,7 @@ export class AimPreferences extends LitElement {
         return toggleRow({
             title: t('Preserve complete history'),
             subtitle: t(
-                'Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.',
+                'Keeps earlier versions of edited and retracted messages.',
             ),
             checked: preservesHistory(this.store.settings),
             cls: 'preserve-history',
@@ -1871,7 +1859,7 @@ export class AimPreferences extends LitElement {
         rh.ensure();
         const accounts = this.store.state.accounts;
         if (!accounts.length) return nothing;
-        const hint = t('The server learns which message you retracted and deletes it from its archive. Off: nothing about a retraction is sent unencrypted, but the server keeps the encrypted original.');
+        const hint = t('The server learns what you retracted and deletes it from its archive.');
         const row = (acc: string, subtitle: string) =>
             toggleRow({
                 title: t('Let the server delete retracted messages'),
@@ -1898,8 +1886,8 @@ export class AimPreferences extends LitElement {
             title: t('Keep history on the server'),
             subtitle:
                 covered.length > 1
-                    ? t('Your servers keep your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed. For every account.')
-                    : t('Your server keeps your messages so your other devices and a new sign-in can catch up. Off: they cannot catch up on messages they missed.'),
+                    ? t('Your other devices catch up on messages they missed. For every account.')
+                    : t('Your other devices catch up on messages they missed.'),
             checked: sh.keeps(),
             cls: 'server-history',
             onChange: (on) => void sh.setKeep(on),
@@ -1921,7 +1909,7 @@ export class AimPreferences extends LitElement {
                     t('the cleared (archived) history of chats.'),
                 ],
                 note: t(
-                    'From then on an edit overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone.',
+                    'Later edits and retractions overwrite for good. This cannot be undone.',
                 ),
                 typePhrase: t('Yes, I understand'),
                 confirm: t('Delete'),
@@ -1960,7 +1948,7 @@ export class AimPreferences extends LitElement {
             title: t('Screenshot protection'),
             subtitle:
                 kind === 'android'
-                    ? t('Screenshots are refused and the recent-apps preview is blank. Off, that preview shows the open chat, since the app stays unlocked while it is in recent apps.')
+                    ? t('No screenshots, and a blank preview in recent apps.')
                     : t('Screenshots and screen sharing show the windows empty.'),
             checked: screenProtected(this.store),
             cls: 'screen-protect',
@@ -1982,7 +1970,7 @@ export class AimPreferences extends LitElement {
             {
                 title: t('Certificates'),
                 cls: 'app-certificates',
-                desc: t('Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings.'),
+                desc: t('Certificates you accepted although they could not be verified.'),
             },
             list.map((c) =>
                 actionRow({
@@ -1999,7 +1987,7 @@ export class AimPreferences extends LitElement {
     async #untrust(host: string) {
         const ok = await this.store.ui.confirm({
             title: t('Stop trusting this certificate?'),
-            text: t('The next time {host} is connected to, its certificate is checked as any other.', { host }),
+            text: t("{host}'s certificate is checked again at the next connection.", { host }),
             confirm: t('Remove'),
             danger: true,
         });
@@ -2122,7 +2110,7 @@ export class AimPreferences extends LitElement {
             status === 'unlocked' && c.deviceAvailable && !phoneKeyed
                 ? toggleRow({
                       title: t('Unlock with this device'),
-                      subtitle: t('No passphrase at start. Anyone who can unlock this phone can read your chats.'),
+                      subtitle: t('Anyone who can unlock this phone can read your chats.'),
                       checked: c.deviceOn,
                       cls: 'device-unlock',
                       // Not off while this device's key is the only way into
@@ -2148,7 +2136,7 @@ export class AimPreferences extends LitElement {
      */
     #presenceRows(c: StorageControl, phoneKeyed = false): unknown[] {
         if (!c.split || !c.deviceTiers) return [];
-        const note = c.deviceHardware === false ? t('No secure screen lock on this phone: the key is not protected by hardware.') : '';
+        const note = c.deviceHardware === false ? t('No secure screen lock, so the key is not protected by hardware.') : '';
         return [
             phoneKeyed
                 ? nothing
@@ -2176,7 +2164,7 @@ export class AimPreferences extends LitElement {
         return [
             choiceRow({
                 title: t('Cache limit'),
-                subtitle: t('Copies of the files you send, so a failed upload can be retried. The oldest go first.'),
+                subtitle: t('Copies of sent files, so a failed upload can be retried.'),
                 name: 'cache-limit',
                 options: CACHE_LIMIT_OPTIONS,
                 value: String(o.cap),
@@ -2198,7 +2186,7 @@ export class AimPreferences extends LitElement {
         const ok = await this.store.ui.confirm({
             title: t('Clear the cache?'),
             text: t(
-                'Every local copy of a file you sent is removed, except those still being sent or waiting for Retry. The files themselves stay on the server and in your chats.',
+                'The local copies of sent files are removed; the files stay in your chats.',
             ),
             confirm: t('Clear'),
             danger: true,
@@ -2229,8 +2217,8 @@ export class AimPreferences extends LitElement {
             title: t('Turn off database encryption?'),
             text: t('Your messages, contacts and keys are then kept in plain files on this device:'),
             list: [
-                t('anyone who can read those files can read your messages and the keys of your accounts and encrypted chats;'),
-                t('attachment encryption turns off too, and the attachments kept encrypted are decrypted.'),
+                t('anyone who can read those files can read your messages and keys;'),
+                t('stored attachments are decrypted too.'),
             ],
             note: t('You can turn encryption on again at any time.'),
             confirm: t('Turn off'),
@@ -2263,7 +2251,7 @@ export class AimPreferences extends LitElement {
             fileLog
                 ? toggleRow({
                       title: t('Write a log file'),
-                      subtitle: t('Turn this on, do the thing that goes wrong, then send the log with your report.'),
+                      subtitle: t('Turn on, reproduce the problem, then send the log with your report.'),
                       checked: p.get(LOG_TO_FILE) !== '0',
                       cls: 'log-to-file',
                       onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
@@ -2273,9 +2261,9 @@ export class AimPreferences extends LitElement {
                 ? choiceRow({
                       title: t('Log level'),
                       subtitle: fileLog
-                          ? t('Debug and Verbose add every stanza the connection carries, message text included.')
+                          ? t('Debug and Verbose include message text.')
                           : t(
-                                "Debug and Verbose add every stanza the connection carries, message text included, written to the browser's console.",
+                                'Debug and Verbose include message text, in the browser console.',
                             ),
                       name: 'log-level',
                       options: LEVEL_OPTIONS,
@@ -2287,7 +2275,7 @@ export class AimPreferences extends LitElement {
             writing && p.nativeLogs
                 ? toggleRow({
                       title: t('Log WebRTC internals'),
-                      subtitle: t('For calls that will not connect. Very noisy, and it ignores the level above.'),
+                      subtitle: t('For calls that will not connect. Very noisy.'),
                       checked: p.get(LOG_NATIVE) !== '0',
                       cls: 'log-native',
                       onChange: (on) => p.set(LOG_NATIVE, on ? '1' : '0'),
@@ -2298,7 +2286,6 @@ export class AimPreferences extends LitElement {
             fileLog && writing
                 ? actionRow({
                       title: t('View log…'),
-                      subtitle: t('The newest lines of the log file, to read, copy or save.'),
                       cls: 'view-log',
                       onClick: () => this.store.ui.open('log-view'),
                   })
@@ -2315,7 +2302,7 @@ export class AimPreferences extends LitElement {
                   })
                 : nothing,
             fileLog && writing
-                ? noteRow(t('The log holds who you talk to, and can hold what you said. Only send it to someone you trust.'), { cls: 'log-warning' })
+                ? noteRow(t('The log holds who you talk to and may hold what you said.'), { cls: 'log-warning' })
                 : nothing,
         ];
     }
@@ -2487,13 +2474,13 @@ declare global {
  */
 export function deviceKeyStatus(os: DesktopOs, presence: PresenceProbe | null, split: boolean): string {
     if (os === 'linux') {
-        return t('Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.');
+        return t('Key in your login keyring, readable while you are logged in.');
     }
     if (os === 'macos') {
         if (split && presence?.kind === 'secure-enclave' && presence.hardware) {
-            return t('Key in the Secure Enclave, released with Touch ID or your password.');
+            return t('Key in the Secure Enclave, behind Touch ID or your password.');
         }
-        return split ? t('Key in the keychain, released with Touch ID or your password.') : t('Key in the keychain.');
+        return split ? t('Key in the keychain, behind Touch ID or your password.') : t('Key in the keychain.');
     }
     return split && presence?.kind === 'windows-hello' ? t('Key held by Windows Hello.') : t('Key in the Credential Manager.');
 }
@@ -2508,9 +2495,9 @@ export function deviceKeyStatus(os: DesktopOs, presence: PresenceProbe | null, s
  */
 export function androidKeyStatus(strongBox: boolean, presence: boolean): string {
     if (strongBox) {
-        return presence ? t('Key in StrongBox, released with your screen lock or fingerprint.') : t('Key in StrongBox.');
+        return presence ? t('Key in StrongBox, behind your screen lock or fingerprint.') : t('Key in StrongBox.');
     }
-    return presence ? t('Key in the Android Keystore, released with your screen lock or fingerprint.') : t('Key in the Android Keystore.');
+    return presence ? t('Key in the Android Keystore, behind your screen lock or fingerprint.') : t('Key in the Android Keystore.');
 }
 
 /**
@@ -2526,11 +2513,11 @@ export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'devi
     if (!c.split) return '';
     if (dk) {
         const p = dk.presence;
-        if (dk.os === 'macos' && p?.available) return t('Your messages lock when the Mac sleeps and open again with Touch ID or your password.');
-        if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Your messages lock when the PC sleeps and open again with Windows Hello.');
+        if (dk.os === 'macos' && p?.available) return t('Locks when the Mac sleeps; opens with Touch ID or your password.');
+        if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Locks when the PC sleeps; opens with Windows Hello.');
         return '';
     }
     return c.deviceTiers && c.deviceHardware === true
-        ? t('Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.')
+        ? t('Locks with the phone and opens again with your screen lock.')
         : '';
 }

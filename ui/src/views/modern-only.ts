@@ -24,8 +24,8 @@ export function modernOnlyRow(store: Store, acc: string, jid: string, room: bool
     return toggleRow({
         title: t('Only devices with modern encryption'),
         subtitle: room
-            ? t("Messages go only to devices with OMEMO 2. Members whose apps have only the old OMEMO can't read them.")
-            : t("Messages go only to devices with OMEMO 2. Their apps that have only the old OMEMO can't read them."),
+            ? t("Members on older apps won't be able to read your messages.")
+            : t("Older apps of theirs won't be able to read your messages."),
         checked: mode === 'modern',
         disabled: !online || mode === null,
         cls: 'modern-only',

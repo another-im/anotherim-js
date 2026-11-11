@@ -360,10 +360,10 @@ describe('the privacy page’s line', () => {
 
     it('says the messages stay open on the phone while the app is in Recents, lock with the Mac or the PC, and with what they open', () => {
         expect(lockLine(split, null)).toBe(
-            'Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.',
+            'Locks with the phone and opens again with your screen lock.',
         );
         expect(lockLine(split, { os: 'macos', presence: { available: true, hardware: true, kind: 'secure-enclave' } })).toContain('when the Mac sleeps');
-        expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toBe('Your messages lock when the PC sleeps and open again with Windows Hello.');
+        expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toBe('Locks when the PC sleeps; opens with Windows Hello.');
     });
 
     it('says nothing on Linux, without Hello, on a phone with no secure lock, or on a store not split', () => {
