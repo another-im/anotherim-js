@@ -5,6 +5,7 @@ import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
 import { authorOf, authors } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
+import { neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
 
 /**
@@ -66,7 +67,23 @@ export async function plainTargets(store: Store, acc: string, targets: ForwardTa
  */
 export function confirmPlainForward(store: Store, plain: ForwardTarget[], files: number): Promise<boolean> {
     const one = plain.length === 1 ? plain[0]! : null;
-    const text = one
+    // "Never send files unencrypted" (libtacky 1.2.9, on by default): the
+    // file goes up again encrypted, its key in the message.
+    const sealed = neverPlainFiles(store.settings);
+    const text = sealed
+        ? one
+            ? tn(
+                  "{chat} is not end-to-end encrypted: the server can read the file's key.",
+                  "{chat} is not end-to-end encrypted: the server can read the files' keys.",
+                  files,
+                  { chat: one.name || one.jid },
+              )
+            : tn(
+                  "Some chats you picked are not end-to-end encrypted: the server can read the file's key.",
+                  "Some chats you picked are not end-to-end encrypted: the server can read the files' keys.",
+                  files,
+              )
+        : one
         ? tn(
               'It was sent to you encrypted. {chat} is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.',
               'They were sent to you encrypted. {chat} is not end-to-end encrypted, so the files will be uploaded again without encryption and the server can read them.',

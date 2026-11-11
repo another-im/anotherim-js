@@ -4,7 +4,7 @@ import { appMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { LEGACY_FILE_METADATA, Preferences, legacyFileMetadata, preferences } from '../src/state/preferences.js';
+import { FILE_DIRECT_FALLBACK, FILE_NEVER_PLAIN, LEGACY_FILE_METADATA, Preferences, directFallback, legacyFileMetadata, neverPlainFiles, preferences } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { RETRACT_HINT } from '../src/state/retract-hint.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
@@ -476,6 +476,54 @@ describe('the preferences sheet', () => {
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         await vi.waitFor(async () => expect(await store.api.settingGet(LEGACY_FILE_METADATA)).toBe('0'), WAIT);
+    });
+
+    it('offers "Never send files unencrypted" on the Privacy page: on while unset (libtacky 1.2.9), one short line, and the switch writes 0 and 1', async () => {
+        const { store, overlays } = await opened();
+        expect(neverPlainFiles({ get: (_k, d) => d ?? '' })).toBe(true);
+        expect(neverPlainFiles({ get: () => '0' })).toBe(false);
+        expect(neverPlainFiles({ get: () => '1' })).toBe(true);
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await el.updateComplete;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy button.switch.file-never-plain')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        const words = sw().closest('.row')!.textContent!;
+        expect(words).toContain('Never send files unencrypted');
+        expect(words).toContain('Files are encrypted before they reach a server.');
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => expect(await store.api.settingGet(FILE_NEVER_PLAIN)).toBe('0'), WAIT);
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => expect(await store.api.settingGet(FILE_NEVER_PLAIN)).toBe('1'), WAIT);
+    });
+
+    it('offers "If the upload fails, send directly" under Send files directly: on while unset (libtacky 1.2.9), no subtitle, and the switch writes 0 and 1', async () => {
+        const { store, overlays } = await opened();
+        expect(directFallback({ get: (_k, d) => d ?? '' })).toBe(true);
+        expect(directFallback({ get: () => '0' })).toBe(false);
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await go(el, 'storage');
+        const root = el.shadowRoot!;
+        const sw = () => root.querySelector<HTMLButtonElement>('.attachments button.switch.file-direct-fallback')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect(sw().closest('.row')!.textContent!.trim()).toBe('If the upload fails, send directly');
+        // Right under "Send files directly".
+        const rows = [...root.querySelectorAll('.attachments .row')];
+        const at = (cls: string) => rows.findIndex((r) => r.querySelector(`.${cls}`));
+        expect(at('file-direct-fallback')).toBe(at('file-transfer-p2p') + 1);
+        sw().click();
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => expect(await store.api.settingGet(FILE_DIRECT_FALLBACK)).toBe('0'), WAIT);
+        sw().click();
+        await vi.waitFor(async () => expect(await store.api.settingGet(FILE_DIRECT_FALLBACK)).toBe('1'), WAIT);
     });
 
     it('offers "Let the server delete retracted messages" on the Privacy page: on while unset, written to the account, not the installation', async () => {
@@ -1340,7 +1388,7 @@ describe('Data and storage', () => {
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Data and storage');
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Network', 'Storage', 'Encryption', 'Backup']);
         // No mobile data on a desktop, and no compression row.
-        expect(rows('network')).toEqual(['Auto-download from mutual contacts', 'Largest image fetched', 'Send files directly']);
+        expect(rows('network')).toEqual(['Auto-download from mutual contacts', 'Largest image fetched', 'Send files directly', 'If the upload fails, send directly']);
         expect(rows('cache')).toEqual(['Cache limit', 'Clear cache…']);
         expect(rows('backups')).toEqual(['Back up…']);
         // The store's encryption and the attachments' here again (2026-11-09); not the log.

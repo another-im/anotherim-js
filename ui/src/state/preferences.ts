@@ -121,6 +121,28 @@ export function preservesHistory(settings: { get(key: string, dflt?: string): st
  * from listening for a direct SOCKS5 connection.
  */
 export const FILE_TRANSFER_P2P = 'file_transfer_p2p';
+/**
+ * libtacky 1.2.9's `file_direct_fallback`: on (unset or `1`, the default) a
+ * file whose upload failed goes straight to the contact's device where it
+ * can; `0` fails the row and the page asks (`state/upload-fallback.ts`).
+ */
+export const FILE_DIRECT_FALLBACK = 'file_direct_fallback';
+/**
+ * libtacky 1.2.9's `file_never_plain`: on (unset or `1`, the default) every
+ * file uploaded is encrypted (XEP-0454), in chats without OMEMO too, so the
+ * server keeps no file in the clear; `0` uploads in the clear there.
+ */
+export const FILE_NEVER_PLAIN = 'file_never_plain';
+
+/** Whether a failed upload goes direct by itself (unset is on). */
+export function directFallback(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(FILE_DIRECT_FALLBACK, '1') !== '0';
+}
+
+/** Whether every upload is encrypted (unset is on). */
+export function neverPlainFiles(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(FILE_NEVER_PLAIN, '1') !== '0';
+}
 export const CHAT_AVATARS = 'chat_avatars';
 /**
  * XEP-0449 stickers drawn as stickers: `1` (the default) draws a sticker's
@@ -319,6 +341,8 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [PRESERVE_HISTORY]: '1',
     [LINK_PREVIEWS]: 'sender',
     [FILE_TRANSFER_P2P]: '0',
+    [FILE_DIRECT_FALLBACK]: '1',
+    [FILE_NEVER_PLAIN]: '1',
     [CHAT_AVATARS]: '1',
     [SHOW_STICKERS]: '1',
     [MESSAGE_STYLING]: '1',

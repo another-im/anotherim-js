@@ -3077,6 +3077,61 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
+    # Privacy's "Never send files unencrypted" (libtacky 1.2.9's
+    # file_never_plain, unset is on): one short line under it.
+    ('settings never plain', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy .file-never-plain').scrollIntoView()",
+        ('on while unset, with its one line', f"{PREFS}.querySelector('.privacy .file-never-plain').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.privacy .file-never-plain').closest('.row').textContent.includes('Never send files unencrypted') && {PREFS}.querySelector('.privacy .file-never-plain').closest('.row').textContent.includes('Files are encrypted before they reach a server.')"),
+        f"{PREFS}.querySelector('.privacy .file-never-plain').click()",
+        "",
+        ('off writes 0', f"{PREFS}.querySelector('.privacy .file-never-plain').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('file_never_plain') === '0'"),
+        f"{PREFS}.querySelector('.privacy .file-never-plain').click()",
+        "",
+        ('on again writes 1', f"{PREFS}.querySelector('.privacy .file-never-plain').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('file_never_plain') === '1'"),
+    ]),
+    ('settings never plain phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy .file-never-plain').scrollIntoView()",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .file-never-plain').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
+    # "If the upload fails, send directly" under "Send files directly"
+    # (libtacky 1.2.9's file_direct_fallback, unset is on): no subtitle.
+    ('settings direct fallback', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        f"{PREFS}.querySelector('.file-direct-fallback').scrollIntoView()",
+        ('on while unset, its title alone', f"{PREFS}.querySelector('.file-direct-fallback').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.file-direct-fallback').closest('.row').textContent.trim() === 'If the upload fails, send directly'"),
+        f"{PREFS}.querySelector('.file-direct-fallback').click()",
+        "",
+        ('off writes 0', f"{PREFS}.querySelector('.file-direct-fallback').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('file_direct_fallback') === '0'"),
+        f"{PREFS}.querySelector('.file-direct-fallback').click()",
+        "",
+        ('on again writes 1', f"anotherim.store.settings.get('file_direct_fallback') === '1'"),
+    ]),
+    ('settings direct fallback phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'storage' })",
+        f"{PREFS}.querySelector('.file-direct-fallback').scrollIntoView()",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.file-direct-fallback').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
+    # A failed upload the contact's device could take (libtacky 1.2.9
+    # <Status> direct 1, the fallback off): asked, Send directly or Cancel.
+    ('upload failed send directly', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'Status', args: { acc: 'ann@another.im', jid: 'pavel@another.im', id: 'ft-smoke-1', timestamp: 1700000000000001, server_status: 'failed', fail_reason: 'upload', error: 'HTTP 413', direct: '1' } })",
+        ('the question names the reason and the contact, with Send directly', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.textContent.includes('HTTP 413') && d.textContent.includes('Send directly') && !!d.querySelector('.cancel'); }})()"),
+        ('everything in the dialog is inside its box', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const r = d.getBoundingClientRect(); return [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
+        f"{OVERLAYS}.querySelector('.dialog .cancel').click()",
+        ('Cancel closes it', f"!{OVERLAYS}.querySelector('.dialog')"),
+        "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'Status', args: { acc: 'ann@another.im', jid: 'pavel@another.im', id: 'ft-smoke-1', timestamp: 1700000000000001, server_status: 'failed', fail_reason: 'upload', error: 'HTTP 413', direct: '0' } })",
+        ('no device online: said, nothing asked', f"!{OVERLAYS}.querySelector('.dialog') && anotherim.store.ui.state.toast.includes('HTTP 413')"),
+    ]),
+    ('upload failed send directly phone', 360, 720, [
+        OPEN_PAVEL,
+        "anotherim.backend.notify('mock', 'emit', { module: 'message', name: 'Status', args: { acc: 'ann@another.im', jid: 'pavel@another.im', id: 'ft-smoke-1', timestamp: 1700000000000001, server_status: 'failed', fail_reason: 'upload', error: 'HTTP 413', direct: '1' } })",
+        ('the dialog fits a phone', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); if (!d) return false; const r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
+    ], '', None, 'day'),
     # Privacy's History card, "Let the server delete retracted messages" (libtacky
     # 1.2.4's account setting retract_hint, unset is on; interop #9 S14).
     ('settings retract hint', 1100, 720, [

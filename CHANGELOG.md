@@ -8,6 +8,24 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+Needs libtacky 1.2.9 (not released yet; the submodule is not pinned to it).
+
+- Settings, Privacy: "Never send files unencrypted", on by default. Every
+  file you send is stored encrypted on the server, in chats without OMEMO
+  and in groups too. Without OMEMO the key travels in the message, so this
+  keeps files encrypted at rest on the server, not hidden from whoever runs
+  it. Older and web clients may show a link they cannot open, and Telegram
+  contacts need tackygram 0.4.2 or later (an older gateway refuses the file
+  and the message shows its words).
+- Settings, Data and storage: "If the upload fails, send directly", on by
+  default, under "Send files directly". A file your server will not take
+  (too big, out of space, no connection) goes straight to the contact's
+  device when one is online. Off, a dialog asks first ("Send directly?",
+  buttons Send directly and Cancel). Never in groups or to Telegram or
+  Matrix contacts. "Send files directly"'s subtitle loses its last clause.
+- Forwarding an encrypted file into a chat without OMEMO now says the
+  server can read the file's key (the file itself is stored encrypted).
+
 ## 0.8.1 — 2026-11-11
 
 Built on libtacky 1.2.8. A patch of the 0.8 line.
