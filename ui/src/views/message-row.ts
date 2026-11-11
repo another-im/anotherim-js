@@ -847,7 +847,8 @@ export class AimMessageRow extends LitElement {
                 height: 18px;
                 padding: 0 6px;
                 border: 0;
-                border-radius: 999px;
+                /* The bubble's own corners (the user, 2026-11-11), not a pill. */
+                border-radius: var(--radius-bubble);
                 background: color-mix(in srgb, var(--accent) 14%, transparent);
                 color: var(--accent-strong);
                 font: inherit;
