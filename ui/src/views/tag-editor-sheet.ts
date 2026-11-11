@@ -304,7 +304,12 @@ export class AimTagEditorSheet extends LitElement {
             }),
             listShown
                 ? [
-                      ...this.include.map((jid) => this.#chatRow(jid, () => (this.include = this.include.filter((x) => x !== jid)))),
+                      // The chosen in a list of their own, so the picker after
+                      // them keeps its place in this one: lit matches a list's
+                      // items by position, and a tick that adds a row above a
+                      // picker spread in beside it drew a new picker, scrolled
+                      // back to the top.
+                      this.include.map((jid) => this.#chatRow(jid, () => (this.include = this.include.filter((x) => x !== jid)))),
                       this.picking === 'include'
                           ? this.#picker()
                           : actionRow({
@@ -323,7 +328,8 @@ export class AimTagEditorSheet extends LitElement {
             toggleRow({ title: t('Muted chats'), checked: this.skipMuted, cls: 'skip-muted', onChange: (on) => (this.skipMuted = on) }),
             toggleRow({ title: t('Read chats'), subtitle: t('Only chats with unread messages are shown.'), checked: this.skipRead, cls: 'skip-read', onChange: (on) => (this.skipRead = on) }),
             toggleRow({ title: t('Offline contacts'), subtitle: t('Contacts who are not online are left out; rooms stay.'), checked: this.skipOffline, cls: 'skip-offline', onChange: (on) => (this.skipOffline = on) }),
-            ...this.exclude.map((jid) => this.#chatRow(jid, () => (this.exclude = this.exclude.filter((x) => x !== jid)))),
+            // A list of their own, as in #included, so the picker keeps its scroll.
+            this.exclude.map((jid) => this.#chatRow(jid, () => (this.exclude = this.exclude.filter((x) => x !== jid)))),
             this.picking === 'exclude'
                 ? this.#picker()
                 : actionRow({ title: t('Leave out chats…'), cls: 'add-exclude', trailing: 'none', onClick: () => this.#pick('exclude') }),

@@ -273,6 +273,45 @@ describe('the tag editor', () => {
         await vi.waitFor(() => expect(tags(store).active).toBe(made.id));
     });
 
+    it('keeps the chat picker where it was scrolled while chats are ticked in or out, in Chosen and in Left out', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', {});
+        const ed = await editor(overlays);
+        const r = root(ed);
+        await show(ed, 'chosen');
+        for (const [add, which] of [
+            ['.add-include', 'include'],
+            ['.add-exclude', 'exclude'],
+        ] as const) {
+            r.querySelector<HTMLButtonElement>(add)!.click();
+            await ed.updateComplete;
+            const list = r.querySelector<HTMLElement>('.picker .list')!;
+            const search = r.querySelector<HTMLInputElement>('.pick-search')!;
+            list.scrollTop = 120;
+            const keys = [...list.querySelectorAll('label.chat')].map((l) => l.getAttribute('data-chat')!);
+            expect(keys.length).toBeGreaterThan(2);
+            // Each tick puts a row of the chosen above the picker; the picker
+            // is the same element after it, so its scroll and search stay.
+            for (const key of keys.slice(-2)) {
+                const box = list.querySelector<HTMLInputElement>(`label.chat[data-chat="${key}"] input`)!;
+                box.checked = true;
+                box.dispatchEvent(new Event('change'));
+                await ed.updateComplete;
+                expect(r.querySelector('.picker .list')).toBe(list);
+                expect(r.querySelector('.pick-search')).toBe(search);
+                expect(list.scrollTop).toBe(120);
+            }
+            const box = list.querySelector<HTMLInputElement>(`label.chat[data-chat="${keys.at(-1)}"] input`)!;
+            box.checked = false;
+            box.dispatchEvent(new Event('change'));
+            await ed.updateComplete;
+            expect(r.querySelector('.picker .list')).toBe(list);
+            expect(ed.filter()[which === 'include' ? 'chats' : 'exclude']).toEqual(keys.slice(-2, -1));
+            r.querySelector<HTMLButtonElement>('.pick-done')!.click();
+            await ed.updateComplete;
+        }
+    });
+
     it('maps the kinds, drops chosen chats that every chat already covers, and keeps a chat in one list only', async () => {
         const { store, overlays } = await opened();
         store.ui.open('tag-editor', { id: 't0c0ffee0' });
