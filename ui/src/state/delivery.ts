@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { Push, type PushState, type PushStatus } from './push.js';
+import { accountsState, type AccountsState } from './accounts.js';
 import { androidCallbacks, androidNotificationPermission, androidShell, type AndroidShell } from './android-shell.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 
@@ -198,6 +199,7 @@ export class Delivery extends Observable {
     #store: Store;
     #push: PushLike;
     #env: DeliveryEnv;
+    #accounts: AccountsState;
     #desktop: DesktopBackground | null = null;
     #dismissed = false;
     #assessment: Assessment;
@@ -207,9 +209,11 @@ export class Delivery extends Observable {
         this.#store = store;
         this.#push = push;
         this.#env = env;
+        this.#accounts = accountsState(store);
         this.#assessment = this.#assess();
         push.subscribe(() => this.#update());
         store.subscribe(() => this.#update());
+        this.#accounts.subscribe(() => this.#update());
         env.onChange?.(() => this.#update());
         if (env.desktop) void this.refresh();
     }
@@ -290,13 +294,13 @@ export class Delivery extends Observable {
 
     /** Push on, from a click (the permission prompt needs the gesture), for every account. */
     async enablePush(): Promise<void> {
-        await this.#push.enable(this.#store.state.accounts);
+        await this.#push.enable(this.#active());
         this.#update();
     }
 
     /** Register the failing accounts again. */
     async retryPush(): Promise<void> {
-        const failing = this.#assessment.failing.length ? this.#assessment.failing : this.#store.state.accounts;
+        const failing = this.#assessment.failing.length ? this.#assessment.failing : this.#active();
         await Promise.all(failing.map((acc) => this.#push.register(acc)));
         this.#update();
     }
@@ -340,10 +344,22 @@ export class Delivery extends Observable {
         this.#update();
     }
 
+    /**
+     * The accounts that may register: the store's list less those known to
+     * be disabled (the account menu's Disconnect). A disabled account never
+     * connects, so it never registers; counted, its missing answer read as
+     * "being found out" and held the path at `pending` for good, the banner
+     * with it. Until the enabled set is read every account counts, as before.
+     */
+    #active(): string[] {
+        const a = this.#accounts;
+        return this.#store.state.accounts.filter((acc) => !a.known(acc) || a.enabled(acc));
+    }
+
     #assess(): Assessment {
         return assess({
             platform: this.#env.platform,
-            accounts: this.#store.state.accounts,
+            accounts: this.#active(),
             push: this.#push.state,
             pushSupported: this.#env.pushSupported(),
             android: this.#env.android?.status() ?? null,

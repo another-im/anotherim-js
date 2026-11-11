@@ -268,6 +268,26 @@ describe('Delivery', () => {
         expect(d.dismissed).toBe(true);
     });
 
+    it('leaves a disabled account out: it never registers, so it no longer holds the answer at pending and hides the banner', async () => {
+        const { transport, store } = await storeWith([ACC, ACC2]);
+        // ACC2 was disconnected: disabled, so it never connects and push never answers for it.
+        const push = fakePush(pushState({}, { [ACC]: 'error' }));
+        const d = new Delivery(store, push, { platform: 'browser', pushSupported: () => true, seen: memorySeen() });
+        // Until the enabled set is read every account counts, as before.
+        expect(brief(d.assessment)).toEqual(['pending', '', false]);
+        const ask = transport.sent.find((f) => f[0] === 'account' && f[1] === 'list' && (f[2] as { enabled?: number }).enabled === 1);
+        transport.deliver(['result', ask![3] as number, [ACC] as never]);
+        await flush();
+        expect(brief(d.assessment)).toEqual(['none', 'error', true]);
+        expect(d.assessment.failing).toEqual([ACC]);
+        await d.enablePush();
+        expect(push.enabled).toEqual([[ACC]]);
+        // Reconnected: it counts again, and is being found out until push answers for it.
+        transport.event('account', 'Enabled', { acc: ACC2 });
+        await flush();
+        expect(brief(d.assessment)).toEqual(['pending', '', false]);
+    });
+
     it('Android: allowing the background asks for notifications first, starts the service, then opens the system dialog; the answer is a status change', async () => {
         const { store } = await storeWith();
         const calls: string[] = [];
