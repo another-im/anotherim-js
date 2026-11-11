@@ -61,7 +61,7 @@ export function trustText(trust: string): string {
 
 /** libtacky's own words for an OTR message it could not read (otr.tcl), as `otr <Error>` sends them. */
 const OTR_UNREADABLE = 'an unreadable encrypted message arrived; the peer was told';
-/** libtacky's words when `otr start` or `accept` got no answer in time (otr.tcl AWAIT_TEXT, libtacky 1.2.8). */
+/** libtacky's words when `otr start` or `accept` got no answer in time (otr.tcl AWAIT_TEXT, libtacky 1.2.9). */
 const OTR_NO_ANSWER = 'no answer from the device';
 /** libtacky's words when the server bounced the query: the device is gone (otr.tcl BOUNCE_TEXT). */
 const OTR_BOUNCED = 'the device could not be reached';
