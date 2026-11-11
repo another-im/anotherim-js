@@ -2809,5 +2809,9 @@
     "Smileys & emotion": "Naerunäod ja emotsioonid",
     "Symbols": "Sümbolid",
     "The emoji did not load.": "Emojid ei laadinud.",
-    "Travel & places": "Reisimine ja kohad"
+    "Travel & places": "Reisimine ja kohad",
+    "{name} did not answer. Secret chats may be turned off on their device, or they have not seen the request yet. Start again to ask once more.": "{name} ei vastanud. Võib-olla on salavestlused tema seadmes välja lülitatud või pole ta päringut veel näinud. Uuesti küsimiseks alusta uuesti.",
+    "No answer. Secret chats may be turned off on their device, or they have not seen the request yet. Start again to ask once more.": "Vastust pole. Võib-olla on salavestlused teise poole seadmes välja lülitatud või pole päringut veel nähtud. Uuesti küsimiseks alusta uuesti.",
+    "{name}’s device could not be reached. It may have gone offline.": "Kasutaja {name} seadmega ei saadud ühendust. See võib olla võrgust väljas.",
+    "Their device could not be reached. It may have gone offline.": "Teise poole seadmega ei saadud ühendust. See võib olla võrgust väljas."
 }

@@ -61,20 +61,41 @@ export function trustText(trust: string): string {
 
 /** libtacky's own words for an OTR message it could not read (otr.tcl), as `otr <Error>` sends them. */
 const OTR_UNREADABLE = 'an unreadable encrypted message arrived; the peer was told';
+/** libtacky's words when `otr start` or `accept` got no answer in time (otr.tcl AWAIT_TEXT, libtacky 1.2.8). */
+const OTR_NO_ANSWER = 'no answer from the device';
+/** libtacky's words when the server bounced the query: the device is gone (otr.tcl BOUNCE_TEXT). */
+const OTR_BOUNCED = 'the device could not be reached';
 /** libtacky's words for a peer's error that came with no text. */
 const OTR_PEER_ERROR = 'the peer reported an OTR error';
 /** How much of the peer's own error text is shown, in characters. */
 const OTR_THEIRS_MAX = 200;
 
 /**
- * An `otr <Error>` in the app's words: `line` is ours, `theirs` the peer's
+ * An `otr <Error>` in the app's words (`name`, the contact's, for the lines
+ * that name them): `line` is ours, `theirs` the peer's
  * own text ('' for none), cut short, which the app shows only quoted and
  * marked as theirs. The peer chooses an OTR error's text (`?OTR Error:`), so
  * it never speaks with the app's voice (audit 2026-11-02 U4-2).
  */
-export function otrErrorWords(text: string): { line: string; theirs: string } {
+export function otrErrorWords(text: string, name = ''): { line: string; theirs: string } {
     const raw = text.trim();
     if (raw === OTR_UNREADABLE) return { line: t('A message arrived that could not be read; the other side was told.'), theirs: '' };
+    // The wait for the other device is over (the user, 2026-11-11: it said
+    // "waiting for their device" for good): why, and what is left to do.
+    if (raw === OTR_NO_ANSWER) {
+        return {
+            line: name
+                ? t('{name} did not answer. Secret chats may be turned off on their device, or they have not seen the request yet. Start again to ask once more.', { name })
+                : t('No answer. Secret chats may be turned off on their device, or they have not seen the request yet. Start again to ask once more.'),
+            theirs: '',
+        };
+    }
+    if (raw === OTR_BOUNCED) {
+        return {
+            line: name ? t('{name}’s device could not be reached. It may have gone offline.', { name }) : t('Their device could not be reached. It may have gone offline.'),
+            theirs: '',
+        };
+    }
     const line = t('The other side reported an error');
     if (!raw || raw === OTR_PEER_ERROR) return { line, theirs: '' };
     const chars = [...raw];

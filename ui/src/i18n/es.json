@@ -2892,5 +2892,9 @@
     "Smileys & emotion": "Caras y emociones",
     "Symbols": "Símbolos",
     "The emoji did not load.": "Los emoji no se cargaron.",
-    "Travel & places": "Viajes y lugares"
+    "Travel & places": "Viajes y lugares",
+    "{name} did not answer. Secret chats may be turned off on their device, or they have not seen the request yet. Start again to ask once more.": "{name} no respondió. Puede que los chats secretos estén desactivados en su dispositivo o que aún no haya visto la solicitud. Empieza de nuevo para volver a pedirlo.",
+    "No answer. Secret chats may be turned off on their device, or they have not seen the request yet. Start again to ask once more.": "Sin respuesta. Puede que los chats secretos estén desactivados en su dispositivo o que aún no haya visto la solicitud. Empieza de nuevo para volver a pedirlo.",
+    "{name}’s device could not be reached. It may have gone offline.": "No se pudo contactar con el dispositivo de {name}. Puede que esté desconectado.",
+    "Their device could not be reached. It may have gone offline.": "No se pudo contactar con su dispositivo. Puede que esté desconectado."
 }
