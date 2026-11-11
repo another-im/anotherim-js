@@ -443,6 +443,30 @@ describe('a start nobody answers (the user, 2026-11-11)', () => {
     });
 });
 
+describe('only OTR in a secret chat (the user, 2026-11-11)', () => {
+    function row(ts: number, encryption: string, body: string): Message {
+        return { timestamp: ts, chat_jid: CHAT, from_jid: CHAT, is_outgoing: false, encryption, body, content: { type: 'text', body } } as unknown as Message;
+    }
+
+    it("leaves a non-OTR row a store filed under the device's full JID out of the window; the contact's ordinary chat keeps every row", async () => {
+        const { transport, store } = await world();
+        const opened = store.history.open(ACC, CHAT, false);
+        transport.answer('message', 'history', [row(1, 'omemo', 'old omemo'), row(2, 'otr', 'secret one'), row(3, '', 'clear')] as unknown as JsonValue);
+        await opened;
+        await flush();
+        expect(store.history.state.messages.map((m) => m.timestamp)).toEqual([2]);
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, message: row(4, 'omemo', 'late omemo') as unknown as JsonValue });
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, message: row(5, 'otr', 'secret two') as unknown as JsonValue });
+        await flush();
+        expect(store.history.state.messages.map((m) => m.timestamp)).toEqual([2, 5]);
+        const plain = store.history.open(ACC, PEER, false);
+        transport.answer('message', 'history', [{ ...row(1, 'omemo', 'hi'), chat_jid: PEER }, { ...row(2, '', 'yo'), chat_jid: PEER }] as unknown as JsonValue);
+        await plain;
+        await flush();
+        expect(store.history.state.messages.map((m) => m.timestamp)).toEqual([1, 2]);
+    });
+});
+
 describe('the verification sheet', () => {
     async function sheet(way: 'smp' | 'manual' = 'smp', state: Record<string, JsonValue> = {}) {
         const w = await world();

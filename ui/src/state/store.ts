@@ -361,6 +361,7 @@ export class Store {
                 for (const m of rows) this.#fetchInline(m);
             },
             preserving: () => preservesHistory(this.settings),
+            offRecord: (acc, jid) => this.#state.chats.some((c) => c.kind === 'secret' && sameChat(c, acc, jid)),
         });
     }
 

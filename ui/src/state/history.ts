@@ -80,6 +80,15 @@ export interface HistoryHooks {
      * history, which the event does not carry.
      */
     preserving?: () => boolean;
+    /**
+     * Whether the chat is an OTR secret chat, whose window shows OTR's rows
+     * alone (the user, 2026-11-11: "an OTR secret chat must contain ONLY
+     * OTR content"): a row of any other encryption a store filed under its
+     * full JID -- the contact's archived OMEMO, on 0.8.1 -- is left out.
+     * libtacky 1.2.9 neither stores nor serves one; this keeps the window
+     * right whatever the backend hands it.
+     */
+    offRecord?: (acc: string, chat: string) => boolean;
 }
 
 type Listener = (s: HistoryState) => void;
@@ -912,6 +921,10 @@ export class ChatHistory {
 
     #patch(part: Partial<HistoryState>, rows = false): void {
         this.#state = { ...this.#state, ...part };
+        if (rows && this.#state.chat && this.#hooks.offRecord?.(this.#state.acc, this.#state.chat)) {
+            const only = this.#state.messages.filter((m) => m.encryption === 'otr');
+            if (only.length !== this.#state.messages.length) this.#state = { ...this.#state, messages: only };
+        }
         if (rows) this.#hooks.onMessages?.(this.#state.messages);
         for (const fn of [...this.#listeners]) fn(this.#state);
     }
