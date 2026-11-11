@@ -1123,6 +1123,7 @@
   "Node": "",
   "Nodes": "",
   "None": "",
+  "None yet: tick the chats below.": "",
   "None.": "",
   "Not a sticker picture.": "",
   "Not a time zone: write a name like Europe/Tallinn or an offset like +02:00.": "",
@@ -2588,6 +2589,10 @@
   "{n} attachment": {
     "one": "{n} attachment",
     "other": "{n} attachments"
+  },
+  "{n} chosen": {
+    "one": "{n} chosen",
+    "other": "{n} chosen"
   },
   "{n} contact selected": {
     "one": "{n} contact selected",

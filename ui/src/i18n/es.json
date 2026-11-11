@@ -2545,6 +2545,12 @@
     "Chosen chats": "Chats elegidos",
     "Chats left out": "Chats excluidos",
     "Also shown": "También se muestran",
+    "None yet: tick the chats below.": "Ninguno aún: marca los chats de abajo.",
+    "{n} chosen": {
+        "one": "{n} elegido",
+        "many": "{n} elegidos",
+        "other": "{n} elegidos"
+    },
     "Delete tag": "Eliminar etiqueta",
     "Delete tag…": "Eliminar etiqueta…",
     "Delete the tag \"{name}\"? The chats under it are not touched.": "¿Eliminar la etiqueta «{name}»? Sus chats no se tocan.",

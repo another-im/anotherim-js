@@ -5840,7 +5840,7 @@ def tag_screens(theme):
         (f'tag editor{sfx}', 1100, 720, [
             "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",
             ('the form opens on the tag', f"{TAGED}.querySelector('#tag-name').value === 'Work'"),
-            ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('select[data-group=tag-show]').value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chat').length === 2"),
+            ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('select[data-group=tag-show]').value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chip').length === 2"),
             ('Show lists All, the four kinds and Chosen (#84)', f"[...{TAGED}.querySelectorAll('select[data-group=tag-show] option')].map((o) => o.textContent.trim()).join('|') === 'All|People|Groups|Channels|Bots|Chosen'"),
             ('Left out has Muted chats, Read chats and Offline contacts, off', f"[...{TAGED}.querySelectorAll('.tag-exclude button.switch')].map((b) => b.classList.contains('skip-muted') ? 'm' : b.classList.contains('skip-read') ? 'r' : b.classList.contains('skip-offline') ? 'o' : '?').join('') === 'mro' && [...{TAGED}.querySelectorAll('.tag-exclude button.switch')].every((b) => b.getAttribute('aria-checked') === 'false')"),
             f"{TAGED}.querySelector('.add-exclude').click()",

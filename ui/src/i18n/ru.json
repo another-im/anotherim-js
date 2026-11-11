@@ -2626,6 +2626,13 @@
     "Chosen chats": "Выбранные чаты",
     "Chats left out": "Исключённые чаты",
     "Also shown": "Показываются также",
+    "None yet: tick the chats below.": "Пока ни одного: отметьте чаты ниже.",
+    "{n} chosen": {
+        "one": "Выбрано: {n}",
+        "few": "Выбрано: {n}",
+        "many": "Выбрано: {n}",
+        "other": "Выбрано: {n}"
+    },
     "Delete tag": "Удалить тег",
     "Delete tag…": "Удалить тег…",
     "Delete the tag \"{name}\"? The chats under it are not touched.": "Удалить тег «{name}»? Чаты в нём не затрагиваются.",
