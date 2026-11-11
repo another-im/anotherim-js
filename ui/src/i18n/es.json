@@ -1165,6 +1165,7 @@
     "Push through {service}": "Push a través de {service}",
     "QR code": "Código QR",
     "Quit": "Salir",
+    "Message not deleted: {reason}": "Mensaje no eliminado: {reason}",
     "Reaction not sent: {reason}": "Reacción no enviada: {reason}",
     "Read": "Leído",
     "Read a picture instead": "Leer una imagen en su lugar",

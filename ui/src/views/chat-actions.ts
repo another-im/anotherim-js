@@ -189,7 +189,11 @@ export async function confirmDelete(store: Store, acc: string, chat: string, m: 
         confirm: t('Delete'),
         danger: true,
     });
-    if (ok) store.api.messageRetract(acc, chat, keyOf(m));
+    if (!ok) return;
+    // A delete that did not go says so, never nothing (anotherim-js#99).
+    await store.api.messageRetract(acc, chat, keyOf(m)).catch((err: unknown) => {
+        store.ui.toast(t('Message not deleted: {reason}', { reason: reason(err) }));
+    });
 }
 
 /** Words picked out with the pointer, inside whichever bubble they are. */

@@ -813,8 +813,14 @@ export class TackyApi {
         this.wire.tell.message.edit({ acc, chat: jid, ...keyArgs(key), body });
     }
 
-    messageRetract(acc: string, jid: string, key: MsgKey): void {
-        this.wire.tell.message.retract({ acc, chat: jid, ...keyArgs(key) });
+    /**
+     * Retract our message for everyone (XEP-0424). A call, not a tell: since
+     * libtacky 1.2.9 a retraction that cannot go (no such message, not
+     * ours, no id to name it by) is an error rather than nothing at all,
+     * and the caller says so (anotherim-js#99).
+     */
+    messageRetract(acc: string, jid: string, key: MsgKey): Promise<void> {
+        return this.wire.message.retract<string>({ acc, chat: jid, ...keyArgs(key) }).then(() => undefined);
     }
 
     /**

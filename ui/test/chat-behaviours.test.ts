@@ -737,7 +737,7 @@ describe('the selection bar', () => {
         [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header button')].map((b) => b.title);
 
     it('offers Edit and Delete for one own message, and Edit starts the edit', async () => {
-        const { store, view, frames, composer, done } = await page();
+        const { store, view, composer, done } = await page();
         selection(store).toggle(own);
         await view.updateComplete;
         expect(buttons(view)).toEqual(expect.arrayContaining(['Edit', 'Delete']));
@@ -746,7 +746,8 @@ describe('the selection bar', () => {
         expect(selection(store).count).toBe(0);
         expect(drafts(store).get(ACC, PAVEL).editing).toBe(keyOf(own));
         expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Editing message');
-        // Delete asks first, then retracts.
+        // Delete asks first, then retracts (a call since #99: its refusal is told).
+        const retract = vi.spyOn(store.api, 'messageRetract');
         selection(store).toggle(own);
         await view.updateComplete;
         view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Delete"]')!.click();
@@ -755,7 +756,7 @@ describe('the selection bar', () => {
         expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
-        expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: own.timestamp }]);
+        expect(retract).toHaveBeenCalledWith(ACC, PAVEL, keyOf(own));
         await done();
     });
 

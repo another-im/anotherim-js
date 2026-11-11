@@ -1153,6 +1153,7 @@
     "Push through {service}": "Tõuketeavitused teenuse {service} kaudu",
     "QR code": "QR-kood",
     "Quit": "Välju",
+    "Message not deleted: {reason}": "Sõnumit ei kustutatud: {reason}",
     "Reaction not sent: {reason}": "Reaktsioon jäi saatmata: {reason}",
     "Read": "Loetud",
     "Read a picture instead": "Loe hoopis pildilt",

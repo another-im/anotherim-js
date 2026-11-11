@@ -11,7 +11,7 @@ import { menuItems } from '../src/views/menus.js';
 import '../src/views/common-actions.js';
 import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
-import '../src/views/chat-actions.js';
+import { confirmDelete } from '../src/views/chat-actions.js';
 import '../src/views/chat-keys.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { chatKeys } from '../src/state/keys.js';
@@ -1341,3 +1341,26 @@ describe('the search finds a Telegram contact by its @username (#61)', () => {
     });
 });
 
+
+// anotherim-js#99: a delete for everyone that tacky could not send (the row
+// not ours, gone, or with no id to name it by) says so instead of nothing.
+describe('Delete for everyone', () => {
+    it('says why when tacky refuses the retraction, and nothing when it goes', async () => {
+        const { transport, store } = await seeded();
+        const own = { ...HISTORY['pavel@another.im']!.find((m) => m.is_outgoing)!, id: 'r1' };
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const toast = vi.spyOn(store.ui, 'toast');
+        const refused = confirmDelete(store, ACC, 'chan@telegram.example', own);
+        await vi.waitFor(() => expect(transport.calls('message', 'retract')).toHaveLength(1));
+        expect(transport.calls('message', 'retract')[0]![0]).toEqual({ acc: ACC, chat: 'chan@telegram.example', id: 'r1' });
+        transport.fail('message', 'retract', 'No such message to retract');
+        await refused;
+        expect(toast).toHaveBeenCalledWith('Message not deleted: No such message to retract');
+        toast.mockClear();
+        const sent = confirmDelete(store, ACC, 'chan@telegram.example', own);
+        await vi.waitFor(() => expect(transport.calls('message', 'retract')).toHaveLength(2));
+        transport.answer('message', 'retract', '');
+        await sent;
+        expect(toast).not.toHaveBeenCalled();
+    });
+});

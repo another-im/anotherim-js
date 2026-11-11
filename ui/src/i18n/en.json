@@ -954,6 +954,7 @@
   "Message (optional)": "",
   "Message XML": "",
   "Message disappeared": "",
+  "Message not deleted: {reason}": "",
   "Message retracted": "",
   "Message {name}": "",
   "Messages": "",
