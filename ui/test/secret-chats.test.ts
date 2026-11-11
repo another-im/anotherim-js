@@ -19,7 +19,8 @@ import type { AimSecretBar, AimSecretGate } from '../src/views/secret-bar.js';
 import type { AimSecretStart, AimSecretVerify } from '../src/views/secret-chats.js';
 import { padlockStarters, showsSecretStart } from '../src/views/secret-chats.js';
 import { MTPROTO_ENABLED, SECRET_FOREIGN_MTPROTO } from '../src/state/preferences.js';
-import { secretListLine, secretStatusLine } from '../src/views/secret-words.js';
+import { otrErrorWords, secretListLine, secretStatusLine } from '../src/views/secret-words.js';
+import { chatActions } from '../src/state/chat-actions.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-actions.js';
 import '../src/views/common-actions.js';
@@ -407,6 +408,65 @@ describe('the bar under the header', () => {
     });
 });
 
+describe('a start nobody answers (the user, 2026-11-11)', () => {
+    it("says libtacky's give-up and bounce in our words, naming the contact, never as the peer's text", async () => {
+        const w = await world([contact(), secret(CHAT, 'awaiting')]);
+        const el = document.createElement('aim-secret-bar') as AimSecretBar;
+        el.store = w.store;
+        el.acc = ACC;
+        el.chat = w.store.state.chats.find((c) => c.jid === CHAT)!;
+        el.name = 'Romeo';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.textContent).toContain('waiting for Romeo’s device');
+        w.transport.event('otr', 'Error', { acc: ACC, jid: CHAT, text: 'no answer from the device' });
+        w.transport.event('otr', 'State', stateEvent(CHAT, { state: 'plaintext', fingerprint: '' }));
+        await el.updateComplete;
+        const err = el.shadowRoot!.querySelector('.bar--error')!;
+        expect(err.querySelector('.text')!.textContent).toContain('Romeo did not answer');
+        expect(err.querySelector('.theirs')).toBeNull();
+        expect(el.shadowRoot!.textContent).not.toContain('waiting for');
+        expect(otrErrorWords('the device could not be reached', 'Romeo')).toEqual({ line: 'Romeo’s device could not be reached. It may have gone offline.', theirs: '' });
+        expect(otrErrorWords('no answer from the device').line).toMatch(/^No answer\./);
+    });
+
+    it('Cancel while it waits ends it (otr end)', async () => {
+        const w = await world([contact(), secret(CHAT, 'awaiting')]);
+        const gate = document.createElement('aim-secret-gate') as AimSecretGate;
+        gate.store = w.store;
+        gate.acc = ACC;
+        gate.chat = w.store.state.chats.find((c) => c.jid === CHAT)!;
+        document.body.appendChild(gate);
+        await gate.updateComplete;
+        gate.shadowRoot!.querySelector<HTMLButtonElement>('.cancel')!.click();
+        expect(w.transport.calls('otr', 'end').map(([a]) => a)).toEqual([{ acc: ACC, jid: CHAT }]);
+    });
+});
+
+describe('only OTR in a secret chat (the user, 2026-11-11)', () => {
+    function row(ts: number, encryption: string, body: string): Message {
+        return { timestamp: ts, chat_jid: CHAT, from_jid: CHAT, is_outgoing: false, encryption, body, content: { type: 'text', body } } as unknown as Message;
+    }
+
+    it("leaves a non-OTR row a store filed under the device's full JID out of the window; the contact's ordinary chat keeps every row", async () => {
+        const { transport, store } = await world();
+        const opened = store.history.open(ACC, CHAT, false);
+        transport.answer('message', 'history', [row(1, 'omemo', 'old omemo'), row(2, 'otr', 'secret one'), row(3, '', 'clear')] as unknown as JsonValue);
+        await opened;
+        await flush();
+        expect(store.history.state.messages.map((m) => m.timestamp)).toEqual([2]);
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, message: row(4, 'omemo', 'late omemo') as unknown as JsonValue });
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, message: row(5, 'otr', 'secret two') as unknown as JsonValue });
+        await flush();
+        expect(store.history.state.messages.map((m) => m.timestamp)).toEqual([2, 5]);
+        const plain = store.history.open(ACC, PEER, false);
+        transport.answer('message', 'history', [{ ...row(1, 'omemo', 'hi'), chat_jid: PEER }, { ...row(2, '', 'yo'), chat_jid: PEER }] as unknown as JsonValue);
+        await plain;
+        await flush();
+        expect(store.history.state.messages.map((m) => m.timestamp)).toEqual([1, 2]);
+    });
+});
+
 describe('the verification sheet', () => {
     async function sheet(way: 'smp' | 'manual' = 'smp', state: Record<string, JsonValue> = {}) {
         const w = await world();
@@ -611,6 +671,22 @@ describe('the mock', () => {
         expect(await backend.request('otr', 'verify', { acc: ACC, jid: MIRA_SECRET, fingerprint: String(s.fingerprint).toLowerCase(), value: 1 })).toBe('manual');
         const after = await backend.request<Record<string, JsonValue>>('otr', 'state', { acc: ACC, jid: MIRA_SECRET });
         expect(after.fingerprint_changed).toBe(false);
+        await backend.stop();
+    });
+
+    it("a secret chat beside Pavel's OMEMO history: listed above it, its page empty, the plain chat's untouched (the user, 2026-11-11)", async () => {
+        const { backend, store } = await mocked();
+        const PAVEL = 'pavel@another.im';
+        const LAPTOP = `${PAVEL}/laptop`;
+        const plain = await backend.request<Message[]>('message', 'history', { acc: ACC, chat: PAVEL, limit: 200 });
+        expect(plain.some((m) => m.encryption === 'omemo')).toBe(true);
+        expect(await backend.request('otr', 'start', { acc: ACC, jid: LAPTOP })).toBe(LAPTOP);
+        await vi.waitFor(() => expect(store.state.chats.find((c) => c.jid === LAPTOP)?.kind).toBe('secret'));
+        const order = chatActions(store).chats(store.state.chats, ACC).map((c) => c.jid);
+        expect(order).toContain(LAPTOP);
+        expect(order.indexOf(LAPTOP)).toBeLessThan(order.indexOf(PAVEL));
+        expect(await backend.request<Message[]>('message', 'history', { acc: ACC, chat: LAPTOP, limit: 200 })).toEqual([]);
+        expect(await backend.request<Message[]>('message', 'history', { acc: ACC, chat: PAVEL, limit: 200 })).toEqual(plain);
         await backend.stop();
     });
 

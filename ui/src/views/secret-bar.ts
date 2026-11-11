@@ -122,7 +122,7 @@ export class AimSecretBar extends LitElement {
         const device = secretDevice(chat);
         const error = otr.error(this.acc, jid);
         // The peer's own text, quoted and marked as theirs, under our words.
-        const words = error ? otrErrorWords(error) : null;
+        const words = error ? otrErrorWords(error, name) : null;
         const errorBar = error
             ? html`<div class="bar bar--error" role="alert">
                   <span class="glyph">${icon('triangleAlert', 16)}</span>
