@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: switching accounts puts away a search typed above the chat
+  list, as its cross does, rather than narrowing the next account's
+  chats by the same words and missing its Telegram chats.
+
 ## 0.8.2 — 2026-11-11
 
 Built on libtacky 1.2.9. A patch of the 0.8 line.
