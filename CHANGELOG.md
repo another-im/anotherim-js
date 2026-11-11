@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Tags: ticking chats in a tag's "Add chats…" or "Leave out chats…"
+  list no longer scrolls the list back to the top after each tick.
+
 ## 0.8.1 — 2026-11-11
 
 Built on libtacky 1.2.8. A patch of the 0.8 line.
