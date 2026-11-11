@@ -78,7 +78,6 @@ const COMMANDS: &[&str] = &[
     "link_open",
     "deep_link_take",
     "build_kind",
-    "update_status",
     "window_frame",
     "window_frame_set",
     "window_frame_desktop",

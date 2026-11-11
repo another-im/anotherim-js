@@ -1,21 +1,8 @@
-# Windows: signing, updates and the installer
+# Windows: signing and the installer
 
-How the Windows build is signed, how it learns of a newer version, and
-what its installer asks. The build itself is `make docker-windows`
-(docs/building.md); everything here happens inside that image.
-
-## The update check (windows-9)
-
-The Windows app has no updater. A minute after start and then once a day,
-the shell asks the forge for the app's releases (`src-tauri/src/update.rs`,
-through libtacky's `http request`), takes the newest final release of the
-0.x line and keeps the answer in `update-check.txt` beside the app's other
-settings. When it is newer than the running version, Settings, About shows
-"another.im X is available — Download it from the release page." with a
-button that opens the release page. Nothing is downloaded or installed, and
-the request carries nothing of the person's. The Mac (docs/macos.md) and
-Linux run the same check; a Linux build from a distribution or the AUR
-says "Update it with your system's package manager." instead.
+How the Windows build is signed and what its installer asks. The build
+itself is `make docker-windows` (docs/building.md); everything here
+happens inside that image.
 
 ## The installer's finish page
 
@@ -165,5 +152,4 @@ now behaves like an OV one there.
 
 The build host has no Windows: the finish page, the `Run` value it
 writes, the signatures in Windows' own view (file properties, SmartScreen,
-Smart App Control) and the update check's About line on Windows are for the
-Windows tester's checklist.
+Smart App Control) are for the Windows tester's checklist.
