@@ -10,6 +10,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 - Tags: ticking chats in a tag's "Add chats…" or "Leave out chats…"
   list no longer scrolls the list back to the top after each tick.
+- Tags: the chats a tag lists by hand say what they are: "Chosen
+  chats" (or "Also shown") under "Chats in this tag", and "Chats left
+  out" under "Left out", where they used to follow the three switches
+  with nothing over them.
 
 ## 0.8.1 — 2026-11-11
 

@@ -312,6 +312,35 @@ describe('the tag editor', () => {
         }
     });
 
+    it('says what each list of chats is over its rows: Chosen chats, Also shown, Chats left out, and nothing over an empty one', async () => {
+        const { store, overlays } = await opened();
+        store.ui.open('tag-editor', { id: 't0c0ffee0' });
+        const ed = await editor(overlays);
+        const r = root(ed);
+        const caption = (card: string) => r.querySelector(`.tag-${card} .caption`)?.textContent!.trim();
+        expect(caption('include')).toBe('Chosen chats');
+        expect(caption('exclude')).toBeUndefined();
+        await show(ed, 'people');
+        expect(caption('include')).toBe('Also shown');
+        r.querySelector<HTMLButtonElement>('.add-exclude')!.click();
+        await ed.updateComplete;
+        const out = r.querySelector<HTMLInputElement>('.picker label.chat[data-chat="pavel@another.im"] input')!;
+        out.checked = true;
+        out.dispatchEvent(new Event('change'));
+        await ed.updateComplete;
+        r.querySelector<HTMLButtonElement>('.pick-done')!.click();
+        await ed.updateComplete;
+        expect(caption('exclude')).toBe('Chats left out');
+        // The caption comes before the list's rows, and a row's cross still takes its chat out.
+        const rows = [...r.querySelectorAll('.tag-exclude .rows > *')];
+        const at = rows.findIndex((x) => x.classList.contains('caption'));
+        expect(rows[at + 1]!.querySelector('div.chat[data-chat="pavel@another.im"]')).not.toBeNull();
+        r.querySelector<HTMLButtonElement>('.tag-exclude div.chat[data-chat="pavel@another.im"] .drop')!.click();
+        await ed.updateComplete;
+        expect(caption('exclude')).toBeUndefined();
+        expect(ed.filter()).toEqual({ kind: 'chat', bot: false, chats: ['tacky@conference.another.im', 'nadia@example.org'] });
+    });
+
     it('maps the kinds, drops chosen chats that every chat already covers, and keeps a chat in one list only', async () => {
         const { store, overlays } = await opened();
         store.ui.open('tag-editor', { id: 't0c0ffee0' });

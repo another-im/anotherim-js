@@ -121,6 +121,19 @@ const sheetCss = css`
         color: var(--text-dim);
     }
 
+    /* What a list is, over its rows. */
+    .caption {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+
+    .row.caption {
+        padding-bottom: 0;
+    }
+
     .picker input[type='search'] {
         width: 100%;
         box-sizing: border-box;
@@ -309,7 +322,7 @@ export class AimTagEditorSheet extends LitElement {
                       // items by position, and a tick that adds a row above a
                       // picker spread in beside it drew a new picker, scrolled
                       // back to the top.
-                      this.include.map((jid) => this.#chatRow(jid, () => (this.include = this.include.filter((x) => x !== jid)))),
+                      this.#chosenRows('include'),
                       this.picking === 'include'
                           ? this.#picker()
                           : actionRow({
@@ -329,11 +342,27 @@ export class AimTagEditorSheet extends LitElement {
             toggleRow({ title: t('Read chats'), subtitle: t('Only chats with unread messages are shown.'), checked: this.skipRead, cls: 'skip-read', onChange: (on) => (this.skipRead = on) }),
             toggleRow({ title: t('Offline contacts'), subtitle: t('Contacts who are not online are left out; rooms stay.'), checked: this.skipOffline, cls: 'skip-offline', onChange: (on) => (this.skipOffline = on) }),
             // A list of their own, as in #included, so the picker keeps its scroll.
-            this.exclude.map((jid) => this.#chatRow(jid, () => (this.exclude = this.exclude.filter((x) => x !== jid)))),
+            this.#chosenRows('exclude'),
             this.picking === 'exclude'
                 ? this.#picker()
                 : actionRow({ title: t('Leave out chats…'), cls: 'add-exclude', trailing: 'none', onClick: () => this.#pick('exclude') }),
         ]);
+    }
+
+    /** A list's chats under what the list is, each with the cross that takes it out. */
+    #chosenRows(which: Exclude<Picking, ''>) {
+        if (!this[which].length) return nothing;
+        return [noteRow(this.#caption(which), { cls: 'caption' }), this[which].map((jid) => this.#chatRow(jid, () => this.#drop(which, jid)))];
+    }
+
+    /** What a list is: under Left out its rows came after the three switches with nothing to say they are chats left out. */
+    #caption(which: Exclude<Picking, ''>): string {
+        if (which === 'exclude') return t('Chats left out');
+        return this.show === 'chosen' ? t('Chosen chats') : t('Also shown');
+    }
+
+    #drop(which: Exclude<Picking, ''>, key: string) {
+        this[which] = this[which].filter((x) => x !== key);
     }
 
     #moreCard() {
