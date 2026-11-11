@@ -1049,6 +1049,16 @@ export class TackyApi {
         this.wire.tell.message.uploaded({ acc, chat: jid, ...keyArgs(key), url });
     }
 
+    /**
+     * Send a file whose upload failed straight to the contact's device
+     * instead (libtacky 1.2.9 `message send_direct`): the answer to a failed
+     * `message <Status>` that said `direct` 1. The same row goes on as a
+     * direct transfer; rejects when no device can take it now.
+     */
+    messageSendDirect(acc: string, jid: string, key: MsgKey): Promise<string> {
+        return this.wire.message.send_direct<string>({ acc, chat: jid, ...keyArgs(key) });
+    }
+
     /** Where this chat is read up to here (`message own_read`): the watermark's timestamp (0 for none) and what is unread past it. */
     messageOwnRead(acc: string, chat: string): Promise<MessageOwnReadReply> {
         return this.wire.message.own_read<MessageOwnReadReply>({ acc, chat });

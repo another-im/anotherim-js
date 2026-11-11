@@ -34,6 +34,7 @@ import { copyImage } from './clipboard.js';
 import { Calls, type Call } from './calls.js';
 import { callDevices } from './call-devices.js';
 import { ChatHistory } from './history.js';
+import { onUploadStatus } from './upload-fallback.js';
 import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import { thumbnail } from '../protocol/thumbs.js';
 import { noteExtension } from './voice-recorder.js';
@@ -2115,6 +2116,10 @@ export class Store {
             const why = str(args.error) || str(args.condition);
             this.ui.toast(t('Edit not sent: {reason}', { reason: why }), 4000);
         });
+
+        // A failed upload the contact's device could take instead (libtacky
+        // 1.2.9): asked, or said, once (state/upload-fallback.ts).
+        this.#backend.on('message', 'Status', (args) => onUploadStatus(this, args));
 
         // A backend error with no token behind it is the only way a module
         // reports a failure it was not asked about; surface it rather than

@@ -26,6 +26,10 @@ import {
     MTPROTO_ENABLED,
     LEGACY_FILE_METADATA,
     legacyFileMetadata,
+    directFallback,
+    neverPlainFiles,
+    FILE_DIRECT_FALLBACK,
+    FILE_NEVER_PLAIN,
     MATRIX_E2E_ENABLED,
     matrixE2eEnabled,
     mtprotoEnabled,
@@ -1472,11 +1476,20 @@ export class AimPreferences extends LitElement {
             toggleRow({
                 title: t('Send files directly'),
                 subtitle: t(
-                    'In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server, and directly only when it takes no upload.',
+                    'In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server.',
                 ),
                 checked: p.get(FILE_TRANSFER_P2P) === '1',
                 cls: 'file-transfer-p2p',
                 onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
+            }),
+            // libtacky 1.2.9's file_direct_fallback, on by default (the
+            // round's ruling, 2026-11-11): a failed upload goes direct by
+            // itself; off, the page asks (state/upload-fallback.ts).
+            toggleRow({
+                title: t('If the upload fails, send directly'),
+                checked: directFallback(this.store.settings),
+                cls: 'file-direct-fallback',
+                onChange: (on) => p.set(FILE_DIRECT_FALLBACK, on ? '1' : '0'),
             }),
         ]);
     }
@@ -1725,6 +1738,22 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /**
+     * libtacky 1.2.9's file_never_plain, on by default: every file uploaded
+     * is encrypted (XEP-0454), in chats without OMEMO and in groups too, so
+     * the server keeps none in the clear. Honest about what it is: without
+     * OMEMO the key travels in the message itself.
+     */
+    #neverPlainRow() {
+        return toggleRow({
+            title: t('Never send files unencrypted'),
+            subtitle: t('Files are encrypted before they reach a server.'),
+            checked: neverPlainFiles(this.store.settings),
+            cls: 'file-never-plain',
+            onChange: (on) => this.store.settings.set(FILE_NEVER_PLAIN, on ? '1' : '0'),
+        });
+    }
+
     /** XEP-0319: whether contacts see how long ago we last used the app (`state/idle.ts`). */
     #idleRow() {
         return toggleRow({
@@ -1802,6 +1831,7 @@ export class AimPreferences extends LitElement {
             this.#readReceiptsRow(),
             this.#idleRow(),
             this.#linkPreviewsRow(),
+            this.#neverPlainRow(),
             this.#legacyFileMetadataRow(),
             this.#screenRow(),
             this.#lockNowRow(),
