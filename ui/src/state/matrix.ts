@@ -572,7 +572,7 @@ export class MatrixChats {
         const ok = await this.#store.ui.confirm({
             title: t('Reset Matrix cross-signing?'),
             text: t(
-                'New cross-signing keys replace the ones on the server; everyone who verified you sees you unverified again.',
+                "New cross-signing keys replace the server's; everyone who verified you sees you unverified again.",
             ),
             confirm: t('Reset'),
             danger: true,

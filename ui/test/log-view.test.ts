@@ -11,7 +11,7 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
- * Preferences → Diagnostics → "View log…": the end of the backend's log file
+ * Preferences → Diagnostics → "View log": the end of the backend's log file
  * (`log read`) in a sheet, with Refresh, Copy all and, on the desktop, Save.
  * The backend is the mock, its `log read` replaced per test.
  */

@@ -117,7 +117,7 @@ export class AimRelinkSheet extends LitElement {
         return html`<aim-sheet data-sheet="relink-device" heading=${t('Link this device again')}>
             <p class="caption">
                 ${t(
-                    "This device's sign-in expired. On another device, choose Link a device, then scan or paste its code here.",
+                    'This sign-in expired. On another device choose Link a device, then scan or paste its code here.',
                     { account: this.acc },
                 )}
             </p>

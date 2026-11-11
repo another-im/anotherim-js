@@ -594,7 +594,7 @@ export class AimContactsSheet extends LitElement {
             { id: 'add-contact', label: t('Add contact…'), icon: 'personAdd', run: open('add-contact') },
             {
                 id: 'find-people',
-                label: t('Find people…'),
+                label: t('Find people'),
                 icon: 'search',
                 run: open('find-people'),
                 // Greyed while it is not known yet either (#45).
@@ -906,8 +906,8 @@ export class AimContactsSheet extends LitElement {
         const items: Array<MenuItem | false> = [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openContact(r.jid) },
             row.callable === true && { label: t('Start call'), icon: 'call', run: () => (this.#done(), store.startCall(r.jid)) },
-            { label: t('Details…'), icon: 'info', run: () => (this.#close(), details(store).open(acc, r.jid, false)) },
-            { label: t('Groups…'), icon: 'group', more: true, separator: true, run: () => this.groupsMenu(r, at) },
+            { label: t('Details'), icon: 'info', run: () => (this.#close(), details(store).open(acc, r.jid, false)) },
+            { label: t('Groups'), icon: 'group', more: true, separator: true, run: () => this.groupsMenu(r, at) },
             { label: t('Rename…'), icon: 'edit', run: () => void rename(store, acc, row, r.name || '') },
             ...presence,
             { label: t('Remove…'), icon: 'trash', danger: true, separator: true, run: () => void remove(store, acc, row) },

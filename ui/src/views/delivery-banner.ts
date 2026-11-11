@@ -116,7 +116,7 @@ export class AimDeliveryBanner extends LitElement {
         if (!this.showing) return nothing;
         return html`<div class="banner" role="status">
             <span class="text">${t('Messages may not arrive while another.im is closed.')}</span>
-            <button type="button" class="fix" @click=${() => this.store?.ui.open('delivery')}>${t('Fix…')}</button>
+            <button type="button" class="fix" @click=${() => this.store?.ui.open('delivery')}>${t('Fix')}</button>
             <button type="button" class="dismiss" title=${t('Dismiss')} aria-label=${t('Dismiss')} @click=${() => this.#delivery?.dismiss()}>
                 ${icon('close', 16)}
             </button>

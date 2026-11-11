@@ -194,8 +194,8 @@ describe('pinned chats', () => {
         const header = menuItems('chat-header', { acc: ACC, chat: pavel }, store);
         expect(header.map((i) => i.label)).toEqual([
             'Search this chat',
-            // "Threads…" only with "Use threads" on.
-            'Details…',
+            // "Threads" only with "Use threads" on.
+            'Details',
             'Pin chat',
             // A secret chat, with one of Pavel's devices: OTR or, as his
             // devices speak it, a Telegram-style one, from its own menu.

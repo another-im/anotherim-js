@@ -98,7 +98,7 @@ describe('threads on the timeline', () => {
         expect(root).toContain('Open thread');
         expect(root).not.toContain('Reply in thread');
         const header = menuItems('chat-header', { acc: ACC, chat }, store).map((i) => i.label);
-        expect(header).toContain('Threads…');
+        expect(header).toContain('Threads');
         await backend.stop();
     });
 
@@ -292,7 +292,7 @@ describe('"Use threads", off by default', () => {
         const labels = menuItems('message', { acc: ACC, chat, message: ROOT }, store).map((i) => i.label);
         expect(labels).not.toContain('Reply in thread');
         expect(labels).not.toContain('Open thread');
-        expect(menuItems('chat-header', { acc: ACC, chat }, store).map((i) => i.label)).not.toContain('Threads…');
+        expect(menuItems('chat-header', { acc: ACC, chat }, store).map((i) => i.label)).not.toContain('Threads');
         await backend.stop();
     });
 

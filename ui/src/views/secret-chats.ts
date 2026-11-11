@@ -687,7 +687,7 @@ export class AimSecretVerify extends LitElement {
                     <button slot="actions" class="btn done" @click=${this.#done}>${t('Close')}</button>`;
         }
         return html`<p class="caption">
-                ${t("A question only {name} can answer, or a secret you agreed on elsewhere. Neither sees the other's answer.", { name })}
+                ${t("A question only {name} can answer, or a secret agreed elsewhere. Neither sees the other's answer.", { name })}
             </p>
             <form id="smp" @submit=${this.#ask}>
                 <label class="field">

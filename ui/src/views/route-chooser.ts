@@ -128,7 +128,7 @@ export class AimRouteChooser extends LitElement {
                 );
             case 'i2p':
                 return t(
-                    "All traffic through I2P; calls are off. Port empty for i2pd's proxy at 4447; server by its .i2p address.",
+                    "All traffic through I2P; calls are off. Port empty for i2pd's proxy (4447); server by .i2p address.",
                 );
             default:
                 return t(

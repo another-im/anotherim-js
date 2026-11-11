@@ -367,7 +367,7 @@ export class AimTagEditorSheet extends LitElement {
                       this.picking === 'include'
                           ? this.#picker()
                           : actionRow({
-                                title: this.show === 'chosen' ? t('Add chats…') : t('Also show other chats…'),
+                                title: this.show === 'chosen' ? t('Add chats…') : t('Also show other chats'),
                                 cls: 'add-include',
                                 trailing: 'none',
                                 onClick: () => this.#pick('include'),

@@ -596,12 +596,12 @@ export class AimTrustList extends LitElement {
             text: this.own
                 ? tn(
                       'The keys of {n} device your account no longer lists are deleted. One still in use adds itself back.',
-                      'The keys of {n} devices your account no longer lists are deleted. Those still in use add themselves back.',
+                      'The keys of {n} devices your account no longer lists are deleted. Those in use add themselves back.',
                       n,
                   )
                 : tn(
                       'The keys of {n} device no device list names any more are deleted. One still in use adds itself back.',
-                      'The keys of {n} devices no device list names any more are deleted. Those still in use add themselves back.',
+                      'The keys of {n} devices no device list names any more are deleted. Those in use add themselves back.',
                       n,
                   ),
             confirm: t('Remove'),
@@ -781,7 +781,7 @@ export class AimTrustList extends LitElement {
         const ok = await this.store.ui.confirm({
             title: t('Remove this device?'),
             text: t(
-                '{device} is removed with its keys and gets no new encrypted messages. If still in use, it adds itself back.',
+                '{device} is removed with its keys and gets no new encrypted messages. In use, it adds itself back.',
                 { device: label || `#${device}` },
             ),
             confirm: t('Remove device'),
@@ -810,7 +810,7 @@ export class AimTrustList extends LitElement {
         const picked = await this.store.ui.confirmChecks({
             title: t('Remove unused devices?'),
             text: t(
-                'Silent for a week or more. Ticked ones are removed with their keys; one still in use adds itself back.',
+                'Silent for a week or more. Ticked ones are removed with their keys; one in use adds itself back.',
             ),
             items: rows.map((r) => ({ label: `${r.label || t('Unnamed device')} #${r.device}`, sub: deviceActivity(r.lastActive) })),
             confirm: t('Remove'),

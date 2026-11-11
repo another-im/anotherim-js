@@ -409,7 +409,7 @@ export class AimNotificationSettings extends LitElement {
             title: t('Delivery'),
             subtitle: deliveryLine(a),
             cls: 'delivery delivery--warn',
-            trailing: { button: t('Fix…') },
+            trailing: { button: t('Fix') },
             onClick: () => this.store.ui.open('delivery'),
         });
     }

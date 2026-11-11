@@ -68,8 +68,8 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
     const one = plain.length === 1 ? plain[0]! : null;
     const text = one
         ? tn(
-              '{chat} is not end-to-end encrypted: the file is uploaded again unencrypted, and the server can read it.',
-              '{chat} is not end-to-end encrypted: the files are uploaded again unencrypted, and the server can read them.',
+              '{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.',
+              '{chat} is not end-to-end encrypted: the files are re-uploaded unencrypted, readable by the server.',
               files,
               { chat: one.name || one.jid },
           )

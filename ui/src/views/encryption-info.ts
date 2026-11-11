@@ -129,7 +129,7 @@ export function roomEncryptionReason(s: OmemoRoomState): string {
     }
     if (anonymous) {
         return t(
-            "Members' addresses are hidden, so it cannot be end-to-end encrypted. OMEMO needs a non-anonymous room.",
+            "Members' addresses are hidden, so it cannot be end-to-end encrypted. OMEMO needs them shown.",
         );
     }
     return t('Whether this room can be encrypted is known once you join it.');

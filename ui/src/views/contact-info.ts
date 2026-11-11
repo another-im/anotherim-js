@@ -1694,7 +1694,7 @@ export class AimContactInfo extends LitElement {
         const rows = [];
         if (offersCommands(this.store, this.acc, this.jid)) {
             rows.push(
-                this.#glyphRow('terminal', t('Commands\u2026'), 'commands', () => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: entry?.name || this.jid }), false),
+                this.#glyphRow('terminal', t('Commands'), 'commands', () => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: entry?.name || this.jid }), false),
             );
         }
         if (kind === 'contact') {

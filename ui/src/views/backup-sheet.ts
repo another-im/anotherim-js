@@ -135,7 +135,7 @@ export class AimBackupSheet extends LitElement {
                           </label>
                           <p class="caption">
                               ${t(
-                                  'For other XMPP software. Not encrypted: anyone with the file can read everything, passwords included.',
+                                  'For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.',
                               )}
                           </p>`
                     : html`<p class="caption">

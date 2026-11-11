@@ -150,7 +150,7 @@ describe('the room state line', () => {
         expect(roomEncryptionTitle(s({}))).toBe('Encrypted with OMEMO');
         expect(roomEncryptionTitle(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe('Not encrypted');
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toMatch(/^Anyone may join, so/);
-        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatch(/needs a non-anonymous room/);
+        expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatch(/OMEMO needs them shown/);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'] }))).toMatch(
             /cannot be end-to-end encrypted\.$/,
         );
@@ -240,7 +240,7 @@ describe('the padlock in a room', () => {
         const { items, title, subtitle } = store.ui.state.menu!;
         expect(title).toBe('Not end-to-end encrypted');
         expect(subtitle).toBeUndefined();
-        expect(items.map((i) => i.label)).toEqual(['Encryption information…']);
+        expect(items.map((i) => i.label)).toEqual(['Encryption information']);
         items[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
         await done();

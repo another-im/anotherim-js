@@ -728,7 +728,7 @@ describe('<aim-contact-info> about ourselves', () => {
         expect(open).toHaveBeenCalledWith(ACC, ACC);
         // More: our presence, an invitation, the connection (no Account settings); the address copies from its fact.
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact…', 'Connection info']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact', 'Connection info']);
         // Our own name is the pencil's, not the head's.
         expect(q('.head .rename')).toBeNull();
         el.remove();
@@ -903,10 +903,10 @@ describe('the chat header', () => {
         const { store, el } = await mounted(entry({}));
         el.remove();
         const one = menuItems('chat-header', { acc: ACC, chat: entry({}) }, store);
-        one.find((i) => i.label === 'Details…')!.run();
+        one.find((i) => i.label === 'Details')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, jid: 'reed@example.net' } });
         const room = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'r@x?join', groupchat: true }) }, store);
-        room.find((i) => i.label === 'Room details…')!.run();
+        room.find((i) => i.label === 'Room details')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-details', props: { acc: ACC, jid: 'r@x?join' } });
         expect(one.map((i) => i.label)).not.toContain('Invite…');
     });
@@ -916,7 +916,7 @@ describe('the chat header', () => {
         el.remove();
         const room = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'r@x?join', name: 'Rx', groupchat: true }) }, store);
         const labels = room.map((i) => i.label);
-        expect(labels.indexOf('Invite…')).toBe(labels.indexOf('Room details…') + 1);
+        expect(labels.indexOf('Invite…')).toBe(labels.indexOf('Room details') + 1);
         room.find((i) => i.label === 'Invite…')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: 'r@x', name: 'Rx' } });
     });
@@ -925,7 +925,7 @@ describe('the chat header', () => {
         const { transport, store, el } = await mounted(entry({}));
         el.remove();
         const labels = () => menuItems('chat-header', { acc: ACC, chat: entry({}) }, store).map((i) => i.label);
-        expect(labels()).not.toContain('Commands…');
+        expect(labels()).not.toContain('Commands');
         transport.sent = [];
         peerPresence(store).track(ACC, 'reed@example.net');
         transport.answer('presence', 'get', { show: 'available', status: '' });
@@ -934,14 +934,14 @@ describe('the chat header', () => {
         });
         await flush();
         const items = menuItems('chat-header', { acc: ACC, chat: entry({}) }, store);
-        const cmd = items.find((i) => i.label === 'Commands…')!;
-        expect(items.indexOf(cmd)).toBe(items.findIndex((i) => i.label === 'Details…') + 1);
+        const cmd = items.find((i) => i.label === 'Commands')!;
+        expect(items.indexOf(cmd)).toBe(items.findIndex((i) => i.label === 'Details') + 1);
         cmd.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
         // Contact info has it as a row of its own, not in a menu.
         expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Share contact…']);
         const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
-        service.find((i) => i.label === 'Commands…')!.run();
+        service.find((i) => i.label === 'Commands')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });
     });
 });

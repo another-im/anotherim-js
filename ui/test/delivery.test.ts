@@ -650,7 +650,7 @@ describe('the delivery step', () => {
         store.ui.open('preferences', { section: 'notifications' });
         const row = (await rowIn(overlays))!;
         expect(row.classList.contains('delivery--warn')).toBe(true);
-        expect(textOf(row)).toContain('Fix…');
+        expect(textOf(row)).toContain('Fix');
         row.click();
         await overlays.updateComplete;
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);

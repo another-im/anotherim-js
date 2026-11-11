@@ -1363,7 +1363,7 @@ describe('Data and storage', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(store.settings.get('log_to_file')).toBe('1');
-            expect(rows('logs').slice(0, 3)).toEqual(['Write a log file', 'Log level', 'View log…']);
+            expect(rows('logs').slice(0, 3)).toEqual(['Write a log file', 'Log level', 'View log']);
             expect(root.querySelector('.logs .log-warning')).toBeTruthy();
         }, WAIT);
         await backend.stop();

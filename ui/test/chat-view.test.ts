@@ -1211,17 +1211,17 @@ describe('<aim-chat-view> with the store', () => {
         expect(menu.items.map((i) => [i.label, i.icon])).toEqual([
             ['Trust this key', 'shieldCheck'],
             ['Refuse this key', 'shieldCross'],
-            ['Encryption information…', 'info'],
+            ['Encryption information', 'info'],
         ]);
         menu.items[0]!.run();
         await settle();
         expect(frames('omemo', 'trust')).toEqual([expect.objectContaining({ acc: ACC, jid: PAVEL, device: 993311, state: 'trusted' })]);
         ask(verified, false);
         menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Encryption information…']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Encryption information']);
         // The row's word is not enough: a verified key in the list is offered nothing, whatever the row said.
         ask(verified, true);
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information…']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information']);
         store.ui.state.menu!.items[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
         await done();
@@ -2095,13 +2095,13 @@ describe('the header\'s encryption button', () => {
         expect(menu.title).toBe('another.im (Qt) (you) · Undecided (OMEMO 2)');
         const trust = menu.items.find((i) => i.label === 'Trust another.im (Qt) (you)')!;
         expect(trust).toBeTruthy();
-        expect(menu.items.at(-1)!.label).toBe('Encryption information…');
+        expect(menu.items.at(-1)!.label).toBe('Encryption information');
         trust.run();
         expect(frames('omemo', 'trust').at(-1)).toMatchObject({ acc: ACC, jid: ACC, device: 771001 });
         // Every device it went to is verified now: Pavel's phone and our Qt.
         expect(await look()).toEqual(['verified', 'Their devices · Verified (OMEMO 2)']);
         button().click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information…']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information']);
         // Trusted without verifying (the new-device prompt's Trust blind): the plain check, no warning.
         store.api.omemoTrust(ACC, ACC, 771001, 'trusted', true);
         expect(await look()).toEqual(['trusted', 'Their devices · Trusted, not verified (OMEMO 2)']);
@@ -2125,7 +2125,7 @@ describe('the header\'s encryption button', () => {
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('19 devices · Undecided (OMEMO 2)');
         expect(menu.subtitle).toBe('Sent to 4 devices of Pavel and 15 of yours that nobody has decided about');
-        expect(menu.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Trust my new devices', 'Encryption information…']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Trust my new devices', 'Encryption information']);
         expect(menu.items.some((i) => i.label.startsWith('Trust Device'))).toBe(false);
         menu.items[2]!.run();
         const ours = frames('omemo', 'trust').filter((f) => f.jid === ACC);
@@ -2136,7 +2136,7 @@ describe('the header\'s encryption button', () => {
         button.click();
         // Ours settled: Pavel's four are left, still counted, with no Trust my new devices.
         expect(store.ui.state.menu!.subtitle).toBe('Sent to 4 devices of Pavel that nobody has decided about');
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Encryption information…']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Review devices…', "Trust Pavel's new devices", 'Encryption information']);
         store.ui.state.menu!.items[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { jid: PAVEL, review: true } });
         await done();

@@ -162,7 +162,7 @@ describe('the settings search', () => {
             for (const [words, row, card] of [
                 ['password', 'Account', 'account'],
                 ['push', 'Push', 'push'],
-                ['blocked', 'Blocked contacts…', 'blocked'],
+                ['blocked', 'Blocked contacts', 'blocked'],
                 ['link a device', 'Link a device', 'link-device'],
                 ['disable account', 'Disable account', 'danger'],
                 ['log out', 'Log out…', 'danger'],

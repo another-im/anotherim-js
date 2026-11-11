@@ -321,7 +321,7 @@ describe('the forward picker with a file that came encrypted', () => {
         const ask = confirm.mock.calls[0]![0];
         expect(ask.title).toBe('Send this file unencrypted?');
         expect(ask.text).toBe(
-            'Mira is not end-to-end encrypted: the file is uploaded again unencrypted, and the server can read it.',
+            'Mira is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.',
         );
         expect(ask.confirm).toBe('Send unencrypted');
         expect(forward).not.toHaveBeenCalled();

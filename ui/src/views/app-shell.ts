@@ -837,5 +837,5 @@ declare global {
 
 /** What an xmpp: link that adds a contact is warned with. */
 function contactLinkText(): string {
-    return t('They get your address and, once accepted, see when you are online. Continue only if you know who this is.');
+    return t('They get your address and, once accepted, see when you are online. Continue only if you know them.');
 }

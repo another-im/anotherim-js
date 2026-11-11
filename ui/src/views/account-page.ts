@@ -52,7 +52,7 @@ export function accountCards(): AccountCard[] {
     return [
         { card: 'account', title: t('Account'), subtitle: t('Password, server and connection route.') },
         { card: 'push', title: t('Push'), subtitle: t('New messages, also while another.im is closed.') },
-        { card: 'blocked', title: t('Blocked contacts…'), subtitle: t('They cannot message or call you.') },
+        { card: 'blocked', title: t('Blocked contacts'), subtitle: t('They cannot message or call you.') },
         { card: 'certificates', title: t('Certificates'), subtitle: t('Certificates you accepted although they could not be verified.') },
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign this account in on another device without typing the password there.') },
         { card: 'danger', title: t('Disable account'), subtitle: t('Stays on this device with its messages, but does not connect.') },

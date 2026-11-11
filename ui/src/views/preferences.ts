@@ -2285,7 +2285,7 @@ export class AimPreferences extends LitElement {
             // reading it here is the only way to it there.
             fileLog && writing
                 ? actionRow({
-                      title: t('View log…'),
+                      title: t('View log'),
                       cls: 'view-log',
                       onClick: () => this.store.ui.open('log-view'),
                   })

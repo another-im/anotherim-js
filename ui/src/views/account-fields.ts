@@ -696,7 +696,7 @@ export class AimAccountFields extends LitElement {
     #blockedCard() {
         return card({ title: t('Blocked contacts'), cls: 'blocked', bare: true }, [
             actionRow({
-                title: t('Blocked contacts…'),
+                title: t('Blocked contacts'),
                 subtitle: t('They cannot message or call you.'),
                 cls: 'blocked-contacts',
                 onClick: () => this.store.ui.open('blocked-contacts', { acc: this.acc }),

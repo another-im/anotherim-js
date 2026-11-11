@@ -169,7 +169,7 @@ describe('the pencil\'s and the settings menus', () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void transport;
-        expect(menuItems('compose', {}, store).map((i) => i.label)).toEqual(['Join room…', 'Find people…', 'Invite a contact…']);
+        expect(menuItems('compose', {}, store).map((i) => i.label)).toEqual(['Join room…', 'Find people', 'Invite a contact']);
         // Notifications and Preferences are Settings in the account menu now (account-menu.ts).
         expect(menuItems('settings', {}, store).map((i) => i.label)).toEqual([]);
     });

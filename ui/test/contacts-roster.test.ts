@@ -134,9 +134,9 @@ describe('the roster in the Contacts window', () => {
     it("Groups… ticks a contact into a group with the whole list, the menu staying up; New group… there is the one way to a new group", async () => {
         const { el, store, root, heads, contactMenu, pick, calls, menu, pushed } = await mounted();
         // No New group… of its own in the bar: the ways in, then Select.
-        expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Add contact…', 'Find people…', 'Select']);
+        expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Add contact…', 'Find people', 'Select']);
         await contactMenu('bob@tg.another.im');
-        pick('Groups…');
+        pick('Groups');
         expect(menu().title).toBe('Groups');
         expect(menu().items.map((i) => [i.label, i.checked])).toEqual([
             ['Friends', false],
@@ -151,7 +151,7 @@ describe('the roster in the Contacts window', () => {
         expect(menu().items.find((i) => i.label === 'Friends')!.stay).toBe(true);
         vi.spyOn(store.ui, 'prompt').mockResolvedValue(' Family ');
         await contactMenu('dave@example.org');
-        pick('Groups…');
+        pick('Groups');
         pick('New group…');
         await flush();
         await el.updateComplete;
@@ -166,7 +166,7 @@ describe('the roster in the Contacts window', () => {
     it('puts a contact in a second group and takes them out of one, each time with the whole list', async () => {
         const { contactMenu, pick, calls, menu } = await mounted();
         await contactMenu('carol@example.org');
-        pick('Groups…');
+        pick('Groups');
         expect(menu().items.filter((i) => i.checked).map((i) => i.label)).toEqual(['Friends', 'Work']);
         pick('Telegram');
         pick('Work');
@@ -181,7 +181,7 @@ describe('the roster in the Contacts window', () => {
         const { store, contactMenu, pick, calls } = await mounted();
         vi.spyOn(store.ui, 'prompt').mockResolvedValue('Bridged');
         await contactMenu('alice@tg.another.im');
-        pick('Groups…');
+        pick('Groups');
         pick('New group…');
         await flush();
         expect(calls()).toEqual([['item', { acc: ACC, jid: 'alice@tg.another.im', groups: ['Bridged', 'Telegram'] }]]);
@@ -222,7 +222,7 @@ describe('the roster in the Contacts window', () => {
         const { el, root, contactMenu, pick, menu, heads } = await mounted();
         vi.useFakeTimers();
         await contactMenu('dave@example.org');
-        pick('Groups…');
+        pick('Groups');
         pick('Friends');
         expect(menu().items.find((i) => i.label === 'Friends')!.checked).toBe(true);
         expect(root.querySelector('.roster-error')).toBeNull();
@@ -233,7 +233,7 @@ describe('the roster in the Contacts window', () => {
         // Nothing moved, and Groups… shows them as the roster has them again.
         expect(heads()).toEqual(['Friends:1', 'Telegram:1', 'Work:2', 'No group:1']);
         await contactMenu('dave@example.org');
-        pick('Groups…');
+        pick('Groups');
         expect(menu().items.filter((i) => i.checked).map((i) => i.label)).toEqual(['Work']);
     });
 
@@ -252,7 +252,7 @@ describe('the roster in the Contacts window', () => {
     it('a change the roster push shows is done: no message', async () => {
         const { el, root, contactMenu, pick, pushed } = await mounted();
         await contactMenu('dave@example.org');
-        pick('Groups…');
+        pick('Groups');
         pick('Friends');
         await pushed(ROSTER.map((r) => (r.jid === 'dave@example.org' ? { ...r, groups: ['Friends', 'Work'] } : r)));
         vi.useFakeTimers();
@@ -265,13 +265,13 @@ describe('the roster in the Contacts window', () => {
         const { store, contactMenu, pick, calls, menu } = await mounted();
         const labels = async (jid: string) => (await contactMenu(jid)).items.map((i) => i.label);
         // Both ways: stop either side.
-        expect(await labels('alice@tg.another.im')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('alice@tg.another.im')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
         // We see them, they do not see us: approve them.
-        expect(await labels('bob@tg.another.im')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('bob@tg.another.im')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // Asked, unanswered: approve, or withdraw the request.
-        expect(await labels('carol@example.org')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('carol@example.org')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // They see us, we do not see them: ask.
-        expect(await labels('dave@example.org')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Ask for presence', 'Stop sharing presence', 'Remove…']);
+        expect(await labels('dave@example.org')).toEqual(['Open chat', 'Details', 'Groups', 'Rename…', 'Ask for presence', 'Stop sharing presence', 'Remove…']);
         expect(menu().items.at(-1)!.danger).toBe(true);
         pick('Ask for presence');
         await contactMenu('bob@tg.another.im');
