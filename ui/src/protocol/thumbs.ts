@@ -60,7 +60,7 @@ export interface Thumb {
 }
 
 export interface WireThumb {
-    /** `data:image/webp;base64,...`, ready for `message send_file -thumb`. */
+    /** `data:image/jpeg;base64,...` (PNG when the picture has transparency), ready for `message send_file -thumb`. */
     dataUrl: string;
     /** The **thumbnail's** own size, which is what XEP-0264's attributes mean. */
     width: number;
@@ -198,7 +198,7 @@ interface Scaled {
  * The full decode is transient by design: it exists to produce the small one
  * and is closed before this returns, which is the whole point of doing it.
  */
-async function scaleImage(blob: Blob, max: number, keepOriginal: boolean): Promise<Scaled | null> {
+async function scaleImage(blob: Blob, max: number, keepOriginal: boolean, wire = false): Promise<Scaled | null> {
     if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return null;
     // Never decoded past the pixel budget (U10).
     if (await tooManyPixels(blob)) return null;
@@ -220,14 +220,39 @@ async function scaleImage(blob: Blob, max: number, keepOriginal: boolean): Promi
         if (!ctx) return untouched;
         ctx.drawImage(bitmap, 0, 0, width, height);
         // WebP at this size is a fraction of the PNG taco writes, and every
-        // browser with OffscreenCanvas can encode it.
-        const small = await canvas.convertToBlob({ type: 'image/webp', quality: 0.82 });
+        // browser with OffscreenCanvas can encode it: the one a row draws.
+        // The one on the wire is what every receiver decodes (wireType).
+        const small = await canvas.convertToBlob(wire ? wireType(ctx, width, height) : { type: 'image/webp', quality: 0.82 });
         return { blob: small, width, height, original: false, ...base };
     } catch {
         return untouched;
     } finally {
         bitmap.close();
     }
+}
+
+/**
+ * The format of a thumbnail that goes in a stanza: JPEG, or PNG when the
+ * picture has any transparency (JPEG would paint it black). Not WebP: Dino
+ * 0.5 refuses a WebP `data:` thumbnail as an unsupported type and draws a
+ * bare download button (interop #25 b6, M32); JPEG and PNG are what
+ * gdk-pixbuf, Android's BitmapFactory, Pillow and every browser read.
+ * Receivers here still take WebP. A context that cannot read its pixels
+ * back is taken as opaque.
+ */
+export function wireType(ctx: unknown, width: number, height: number): { type: string; quality?: number } {
+    const read = (ctx as { getImageData?: (x: number, y: number, w: number, h: number) => { data: ArrayLike<number> } }).getImageData;
+    if (typeof read === 'function') {
+        try {
+            const px = read.call(ctx, 0, 0, width, height).data;
+            for (let i = 3; i < px.length; i += 4) {
+                if (px[i]! < 255) return { type: 'image/png' };
+            }
+        } catch {
+            /* a tainted or lost canvas: opaque */
+        }
+    }
+    return { type: 'image/jpeg', quality: 0.8 };
 }
 
 /**
@@ -259,7 +284,7 @@ export async function thumbnail(blob: Blob, max = THUMB_MAX): Promise<Thumb | nu
  * promised, not whatever the sender happened to pick.
  */
 export async function wireThumbnail(blob: Blob, max = WIRE_MAX): Promise<WireThumb | null> {
-    const scaled = await scaleImage(blob, max, false);
+    const scaled = await scaleImage(blob, max, false, true);
     if (!scaled) return null;
     const bytes = new Uint8Array(await scaled.blob.arrayBuffer());
     // Refused rather than sent and dropped at the far end: `file.tcl` caps
@@ -300,7 +325,7 @@ const FRAME_TIMEOUT_MS = 8000;
  * The frame is taken a little way in rather than at zero: the first frame
  * of a recording is often black, or a fade.
  */
-async function videoFrame(blob: Blob, max: number): Promise<Frame | null> {
+async function videoFrame(blob: Blob, max: number, type = 'image/webp'): Promise<Frame | null> {
     if (typeof document === 'undefined' || typeof HTMLVideoElement === 'undefined') return null;
     const url = URL.createObjectURL(blob);
     const video = document.createElement('video');
@@ -342,7 +367,8 @@ async function videoFrame(blob: Blob, max: number): Promise<Frame | null> {
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
         ctx.drawImage(video, 0, 0, width, height);
-        const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+        // A frame on the wire is JPEG (wireType: a video has no alpha).
+        const small = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, type === 'image/jpeg' ? 0.8 : 0.82));
         if (!small) return null;
         return { blob: small, width, height, naturalWidth, naturalHeight, durationMs };
     })();
@@ -400,7 +426,7 @@ export interface WireVideoThumb extends WireThumb {
  * `null` for no thumbnail, in which case the recipient draws a play glyph.
  */
 export async function wireVideoThumbnail(blob: Blob, max = WIRE_MAX): Promise<WireVideoThumb | null> {
-    const frame = await videoFrame(blob, max);
+    const frame = await videoFrame(blob, max, 'image/jpeg');
     if (!frame) return null;
     const bytes = new Uint8Array(await frame.blob.arrayBuffer());
     if (bytes.byteLength > WIRE_MAX_BYTES) return null;

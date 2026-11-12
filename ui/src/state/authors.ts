@@ -127,6 +127,19 @@ export function authorOf(names: Record<string, string>, from: string, nick = '')
     return at > 0 ? bare.slice(0, at) : bare;
 }
 
+/**
+ * The name a message row is drawn with (its `/me` lead, its picture's
+ * initial): ours (`own`, `selfName`) for our own row in a 1:1, else
+ * `authorOf`. tacky's map names our bare JID by the JID itself when we
+ * have no PEP nick and no roster row of our own, which drew our own action
+ * as "* me@example.com waves" (interop #25 b6, M33). A room's own row keeps
+ * its nick.
+ */
+export function rowAuthor(names: Record<string, string>, m: { is_outgoing: boolean; from_jid?: string; nick?: string }, groupchat: boolean, own: string): string {
+    if (m.is_outgoing && !groupchat && own) return own;
+    return authorOf(names, m.from_jid ?? '', m.nick);
+}
+
 /** The store's one `AuthorNames`. */
 export function authors(store: Store): AuthorNames {
     return store.feature('authors', (s) => new AuthorNames(s));

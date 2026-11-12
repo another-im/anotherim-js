@@ -94,12 +94,13 @@ export type { PreviewKind };
  * without its prefix. A forward is Telegram's arrow ahead of the words
  * rather than "Forwarded:" (the user, 2026-10-22).
  */
-export function previewParts(m: Message, groupchat: boolean): { lead: string; forwarded: boolean; kind: PreviewKind; words: string } {
+export function previewParts(m: Message, groupchat: boolean, own = ''): { lead: string; forwarded: boolean; kind: PreviewKind; words: string } {
     const call = messageCall(m);
     let lead = '';
     // An action (XEP-0245) names its sender in its own words: no lead.
     const action = !call && !m.retracted && !m.sticker && !cardPreview(m);
-    const me = action ? meLine(m, groupchat ? m.nick || (m.from_jid ?? '').split('/')[1] || '' : '') : null;
+    // Our own action in a 1:1 by our name (`own`, M33), a room's by the nick.
+    const me = action ? meLine(m, groupchat ? m.nick || (m.from_jid ?? '').split('/')[1] || '' : '', groupchat ? '' : own) : null;
     if (!call && me === null) {
         if (m.is_outgoing) lead = t('Me:');
         else if (groupchat) {
@@ -1297,7 +1298,7 @@ export class AimChatList extends LitElement {
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
         // keeps it out of last_message; an older backend did not).
-        const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat) : { lead: '', forwarded: false, kind: '' as PreviewKind, words: '' };
+        const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat, selfName(this.store, acc)) : { lead: '', forwarded: false, kind: '' as PreviewKind, words: '' };
         const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.

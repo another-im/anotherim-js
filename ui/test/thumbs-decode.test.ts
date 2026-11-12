@@ -17,7 +17,7 @@ interface Drawn {
 }
 
 /** A decoder for images `w`×`h`, and canvases that encode `encoded` bytes. */
-function decoder(w: number, h: number, encoded = 2048, opts: { decodeFails?: boolean; noContext?: boolean; encodeFails?: boolean } = {}) {
+function decoder(w: number, h: number, encoded = 2048, opts: { decodeFails?: boolean; noContext?: boolean; encodeFails?: boolean; alpha?: number } = {}) {
     const bitmaps: Array<{ closed: boolean }> = [];
     const canvases: Drawn[] = [];
     vi.stubGlobal(
@@ -37,17 +37,29 @@ function decoder(w: number, h: number, encoded = 2048, opts: { decodeFails?: boo
         }
         getContext() {
             if (opts.noContext) return null;
-            return { drawImage: (_b: unknown, _x: number, _y: number, dw: number, dh: number) => void this.drawn.drew.push([dw, dh]) };
+            const { width, height } = this.drawn;
+            return {
+                drawImage: (_b: unknown, _x: number, _y: number, dw: number, dh: number) => void this.drawn.drew.push([dw, dh]),
+                // Every pixel opaque, but the last one's alpha `opts.alpha`.
+                getImageData: () => {
+                    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+                    if (opts.alpha !== undefined) data[data.length - 1] = opts.alpha;
+                    return { data };
+                },
+            };
         }
-        async convertToBlob(o: { type: string; quality: number }) {
+        async convertToBlob(o: { type: string; quality?: number }) {
             if (opts.encodeFails) throw new Error('encoder busy');
-            expect(o).toEqual({ type: 'image/webp', quality: 0.82 });
-            return new Blob([new Uint8Array(encoded)], { type: 'image/webp' });
+            encodes.push(o);
+            return new Blob([new Uint8Array(encoded)], { type: o.type });
         }
     }
     vi.stubGlobal('OffscreenCanvas', FakeOffscreenCanvas);
     return { bitmaps, canvases };
 }
+
+/** What each canvas was asked to encode as. */
+let encodes: Array<{ type: string; quality?: number }> = [];
 
 const png = () => new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' });
 
@@ -57,6 +69,7 @@ const animatedWebp = () => new Blob(['RIFF\u0000\u0000\u0000\u0000WEBPVP8X\u0000
 let urls = 0;
 beforeEach(() => {
     urls = 0;
+    encodes = [];
     vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:thumb-${++urls}`);
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 });
@@ -123,7 +136,18 @@ describe('wireThumbnail (what goes in the stanza)', () => {
         const { canvases } = decoder(100, 50, 3);
         const w = await wireThumbnail(png());
         expect(canvases).toHaveLength(1);
-        expect(w).toEqual({ dataUrl: 'data:image/webp;base64,AAAA', width: 100, height: 50 });
+        expect(w).toEqual({ dataUrl: 'data:image/jpeg;base64,AAAA', width: 100, height: 50 });
+    });
+
+    it('is JPEG, not WebP, so Dino draws it (M32); PNG when the picture has transparency', async () => {
+        decoder(640, 480);
+        expect((await wireThumbnail(png()))!.dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
+        expect(encodes).toEqual([{ type: 'image/jpeg', quality: 0.8 }]);
+        vi.unstubAllGlobals();
+        encodes = [];
+        decoder(640, 480, 2048, { alpha: 0 });
+        expect((await wireThumbnail(png()))!.dataUrl.startsWith('data:image/png;base64,')).toBe(true);
+        expect(encodes).toEqual([{ type: 'image/png' }]);
     });
 
     it('scales to 160px, and is a still even of an animation', async () => {
@@ -131,7 +155,7 @@ describe('wireThumbnail (what goes in the stanza)', () => {
         const w = await wireThumbnail(animatedWebp());
         expect(canvases[0]).toMatchObject({ width: WIRE_MAX, height: 120 });
         expect(w).toMatchObject({ width: WIRE_MAX, height: 120 });
-        expect(w!.dataUrl.startsWith('data:image/webp;base64,')).toBe(true);
+        expect(w!.dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
     });
 
     it('is refused past the 64 KiB the backend accepts, and taken right at it', async () => {
@@ -245,7 +269,7 @@ describe('a video poster from a decoded frame', () => {
         await play(1280, 720, 7.25);
         const w = await thumb;
         expect(w).toMatchObject({ width: WIRE_MAX, height: 90, durationMs: 7250 });
-        expect(w!.dataUrl.startsWith('data:image/webp;base64,')).toBe(true);
+        expect(w!.dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
     });
 
     it('sends no frame past the 64 KiB cap', async () => {
