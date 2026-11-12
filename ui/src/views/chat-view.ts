@@ -3554,6 +3554,11 @@ export class AimChatView extends LitElement {
         const secret = isSecret(chat) || isMtprotoDirect(chat);
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
+        // A room followed without joining (MUC/Sub): its gate stands in for
+        // the composer, one action ("Join to write"), no field under it.
+        if (out?.followed) {
+            return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
+        }
         return html`${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
