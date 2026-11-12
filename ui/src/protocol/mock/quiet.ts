@@ -173,3 +173,10 @@ mockHandler('mam.set_prefs', (args, ctx) => {
     if (args.never !== undefined) p.never = jidsOf(args.never);
     return { ...p } as unknown as JsonValue;
 });
+
+/*
+ * XEP-0215 (libtacky's `extdisco fetch`): the mock server's STUN and TURN
+ * services as the ICE URLs libtacky renders, so Settings' "Hide my IP
+ * address from contacts" finds a relay.
+ */
+mockHandler('extdisco.fetch', () => 'stun:turn.another.im:3478 turn:u:p@turn.another.im:3478?transport=udp');

@@ -64,6 +64,7 @@ import {
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
+import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-only.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
 import { accountCards } from './account-page.js';
@@ -588,13 +589,15 @@ export class AimPreferences extends LitElement {
                 bump();
             }),
             this.store.settings.subscribe(
-                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT) && bump(),
+                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT || key === ICE_RELAY_ONLY) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             // "Keep history on the server": each online account's archive answers late.
             serverHistory(this.store).subscribe(bump),
+            // "Hide my IP address": whether each online server has a relay answers late.
+            relayAvailability(this.store).subscribe(bump),
             retractHint(this.store).subscribe(bump),
             onThemeChange(bump),
             onWallpaperChange(bump),
@@ -632,6 +635,7 @@ export class AimPreferences extends LitElement {
         }
         void this.store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
         void this.store.settings.read(SCREEN_PROTECT).catch(() => '');
+        void this.store.settings.read(ICE_RELAY_ONLY).catch(() => '');
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
@@ -775,7 +779,7 @@ export class AimPreferences extends LitElement {
                 // (SECTION_ALIASES).
                 id: 'privacy',
                 title: t('Privacy'),
-                subtitle: t('Strangers, contact requests, typing, read receipts, last active, link previews, history'),
+                subtitle: t('Strangers, contact requests, typing, read receipts, last active, link previews, IP address, history'),
                 icon: 'shield',
                 cards: () => [this.#privacy(p), this.#history()],
             },
@@ -1698,6 +1702,34 @@ export class AimPreferences extends LitElement {
      * this device, at Send or at the chip's "Show preview", never while typing
      * (state/link-previews.ts). Showing one fetches nothing (views/rows/link-card.ts).
      */
+    /**
+     * "Hide my IP address from contacts" (libtacky's `ice_relay_only`, off
+     * by default; the network audit of 2026-11-12): calls and direct files
+     * only through the server's TURN relay (state/relay-only.ts). Where no
+     * online account's server lists one the switch would leave every call
+     * dead, so it cannot be turned on, only off; where some lack one, the
+     * subtitle says calls there fail.
+     */
+    #relayOnlyRow() {
+        const relay = relayAvailability(this.store);
+        relay.ensure();
+        const on = relayOnly(this.store.settings);
+        const cover = relay.cover();
+        return toggleRow({
+            title: t('Hide my IP address from contacts'),
+            subtitle:
+                cover === 'none'
+                    ? t('Your server has no relay for calls.')
+                    : cover === 'some'
+                      ? t('Calls fail on accounts whose server has no relay.')
+                      : t('Calls and direct files go through your server.'),
+            checked: on,
+            disabled: cover === 'none' && !on,
+            cls: 'ice-relay-only',
+            onChange: (v) => this.store.settings.set(ICE_RELAY_ONLY, v ? '1' : '0'),
+        });
+    }
+
     #linkPreviewsRow() {
         return toggleRow({
             title: t('Link previews'),
@@ -1814,6 +1846,7 @@ export class AimPreferences extends LitElement {
             this.#readReceiptsRow(),
             this.#idleRow(),
             this.#linkPreviewsRow(),
+            this.#relayOnlyRow(),
             this.#neverPlainRow(),
             this.#legacyFileMetadataRow(),
             this.#screenRow(),

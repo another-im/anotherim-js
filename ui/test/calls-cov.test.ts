@@ -254,6 +254,30 @@ describe("a call's peer connection", () => {
         expect(warn).not.toHaveBeenCalled();
     });
 
+    it('under relay_only (Hide my IP address) opens with the relay policy and never retries without it', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const { transport, eng } = await engine();
+        const TURN = [{ urls: 'turn:turn.example.test:3478?transport=udp', username: 'u', credential: 'p' }];
+        eng.handle('Incoming', { acc: ACC, sid: 'c1', from: 'p@x' });
+        eng.handle('MediaOpen', { acc: ACC, sid: 'c1', role: 'answer', ice_servers: TURN as never, relay_only: true });
+        expect(FakePc.made[0]!.config).toEqual({ iceServers: TURN, iceTransportPolicy: 'relay' });
+        // A file's pc too.
+        eng.handle('MediaOpen', { acc: ACC, sid: 'f1', data: true, role: 'offer', ice_servers: TURN as never, relay_only: true });
+        expect(FakePc.made[1]!.config.iceTransportPolicy).toBe('relay');
+        // The constructor refusing the servers: the call fails rather than
+        // gather every address without them.
+        eng.handle('Incoming', { acc: ACC, sid: 'c2', from: 'p@x' });
+        refuse = 1;
+        eng.handle('MediaOpen', { acc: ACC, sid: 'c2', role: 'answer', ice_servers: TURN as never, relay_only: true });
+        expect(FakePc.made).toHaveLength(2);
+        expect(notifies(transport, 'media_failed')).toEqual([{ acc: ACC, sid: 'c2', reason: 'peer connection unavailable: WebRTC is off' }]);
+        expect(warn).not.toHaveBeenCalled();
+        // Without relay_only the policy is the browser's own.
+        eng.handle('Incoming', { acc: ACC, sid: 'c3', from: 'p@x' });
+        eng.handle('MediaOpen', { acc: ACC, sid: 'c3', role: 'answer', ice_servers: TURN as never });
+        expect(FakePc.made[2]!.config).toEqual({ iceServers: TURN });
+    });
+
     it('goes on past a candidate the browser rejects', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const { transport, eng } = await engine();

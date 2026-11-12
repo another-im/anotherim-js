@@ -3092,6 +3092,26 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .legacy-file-metadata').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
+    # Privacy's "Hide my IP address from contacts" (libtacky 1.2.13's
+    # ice_relay_only, unset is off): the mock's server lists a TURN relay,
+    # so the switch is offered with its one line.
+    ('settings hide my ip', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy .ice-relay-only').scrollIntoView()",
+        ('off while unset, with its words', f"{PREFS}.querySelector('.privacy .ice-relay-only').getAttribute('aria-checked') === 'false' && !{PREFS}.querySelector('.privacy .ice-relay-only').disabled && {PREFS}.querySelector('.privacy .ice-relay-only').closest('.row').textContent.includes('Hide my IP address from contacts') && {PREFS}.querySelector('.privacy .ice-relay-only').closest('.row').textContent.includes('Calls and direct files go through your server.')"),
+        f"{PREFS}.querySelector('.privacy .ice-relay-only').click()",
+        "",
+        ('on writes 1', f"{PREFS}.querySelector('.privacy .ice-relay-only').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('ice_relay_only') === '1'"),
+        f"{PREFS}.querySelector('.privacy .ice-relay-only').click()",
+        "",
+        ('off again writes 0', f"{PREFS}.querySelector('.privacy .ice-relay-only').getAttribute('aria-checked') === 'false' && anotherim.store.settings.get('ice_relay_only') === '0'"),
+    ]),
+    ('settings hide my ip phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy .ice-relay-only').scrollIntoView()",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .ice-relay-only').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
     # Privacy's "Never send files unencrypted" (libtacky 1.2.9's
     # file_never_plain, unset is on): one short line under it.
     ('settings never plain', 1100, 720, [

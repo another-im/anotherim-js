@@ -1194,11 +1194,11 @@ export class Calls {
                 // A pc opened for a file (JINGLE-FT.md §2.3): no card, no
                 // devices, one data channel.
                 if (bool(args.data)) {
-                    this.#openData(key, sid, acc, str(args.role) === 'offer', servers(args.ice_servers));
+                    this.#openData(key, sid, acc, str(args.role) === 'offer', servers(args.ice_servers), bool(args.relay_only));
                     return;
                 }
                 this.#update(key, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
-                this.#open(key, sid, acc, str(args.role) === 'offer', bool(args.video), servers(args.ice_servers));
+                this.#open(key, sid, acc, str(args.role) === 'offer', bool(args.video), servers(args.ice_servers), bool(args.relay_only));
                 return;
             case 'MediaRemote':
                 this.#remote(key, sid, acc, str(args.type) as RTCSdpType, str(args.sdp));
@@ -1231,24 +1231,10 @@ export class Calls {
      * the answerer takes the one the offer brings, whatever its label, as
      * Conversations does.
      */
-    #openData(key: string, sid: string, acc: string, offer: boolean, iceServers: RTCIceServer[]): void {
+    #openData(key: string, sid: string, acc: string, offer: boolean, iceServers: RTCIceServer[], relay = false): void {
         this.#close(key);
-        let pc: RTCPeerConnection;
-        try {
-            pc = this.#deps.peerConnection({ iceServers });
-        } catch (first) {
-            if (iceServers.length === 0) {
-                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(first)}`);
-                return;
-            }
-            try {
-                pc = this.#deps.peerConnection({ iceServers: [] });
-                console.warn('anotherim: ICE servers refused, transferring without them', message(first), iceServers);
-            } catch (second) {
-                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(second)}`);
-                return;
-            }
-        }
+        const pc = this.#peerConnection(acc, sid, iceServers, relay, 'transferring');
+        if (!pc) return;
         const peer: Peer = { pc, remote: null, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false, screen: null, pending: null, negotiated: false };
         this.#peers.set(key, peer);
         this.#dataAcc.set(key, { acc, sid });
@@ -1356,34 +1342,46 @@ export class Calls {
 
     // -- the peer connection -------------------------------------------
 
-    #open(key: string, sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[]): void {
+    /**
+     * The pc a call or a file opens, or null with the backend told. The
+     * constructor itself can refuse. Firefox throws NS_ERROR_UNEXPECTED
+     * when WebRTC is switched off (media.peerconnection.enabled, or an
+     * extension that does the same), and either browser can object to an
+     * ICE server entry. The second is worth one more try without the
+     * servers -- a call on host candidates alone still connects on a LAN
+     * -- and the first has to reach the backend as mediaFailed, so the
+     * Jingle session is terminated and the peer is told, rather than
+     * leaving a card at "connecting" and an exception in the console.
+     * Relay-only (libtacky's `ice_relay_only`, <MediaOpen> relay_only:
+     * "Hide my IP address from contacts") takes iceTransportPolicy
+     * 'relay' and never the retry, which would gather every address.
+     */
+    #peerConnection(acc: string, sid: string, iceServers: RTCIceServer[], relay: boolean, what: string): RTCPeerConnection | null {
+        const config: RTCConfiguration = relay ? { iceServers, iceTransportPolicy: 'relay' } : { iceServers };
+        try {
+            return this.#deps.peerConnection(config);
+        } catch (first) {
+            if (relay || iceServers.length === 0) {
+                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(first)}`);
+                return null;
+            }
+            try {
+                const pc = this.#deps.peerConnection({ iceServers: [] });
+                console.warn(`anotherim: ICE servers refused, ${what} without them`, message(first), iceServers);
+                return pc;
+            } catch (second) {
+                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(second)}`);
+                return null;
+            }
+        }
+    }
+
+    #open(key: string, sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[], relay = false): void {
         // The backend never opens twice, but a page that missed a close
         // would otherwise leak a live microphone.
         this.#close(key);
-        // The constructor itself can refuse. Firefox throws NS_ERROR_UNEXPECTED
-        // when WebRTC is switched off (media.peerconnection.enabled, or an
-        // extension that does the same), and either browser can object to an
-        // ICE server entry. The second is worth one more try without the
-        // servers -- a call on host candidates alone still connects on a LAN
-        // -- and the first has to reach the backend as mediaFailed, so the
-        // Jingle session is terminated and the peer is told, rather than
-        // leaving a card at "connecting" and an exception in the console.
-        let pc: RTCPeerConnection;
-        try {
-            pc = this.#deps.peerConnection({ iceServers });
-        } catch (first) {
-            if (iceServers.length === 0) {
-                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(first)}`);
-                return;
-            }
-            try {
-                pc = this.#deps.peerConnection({ iceServers: [] });
-                console.warn('anotherim: ICE servers refused, calling without them', message(first), iceServers);
-            } catch (second) {
-                this.api.callsMediaFailed(acc, sid, `peer connection unavailable: ${message(second)}`);
-                return;
-            }
-        }
+        const pc = this.#peerConnection(acc, sid, iceServers, relay, 'calling');
+        if (!pc) return;
         const remote = new MediaStream();
         const peer: Peer = { pc, remote, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false, screen: null, pending: null, negotiated: false };
         this.#peers.set(key, peer);
