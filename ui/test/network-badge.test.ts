@@ -4,7 +4,7 @@ import { Store } from '../src/state/store.js';
 import { gatewayFor } from '../src/state/gateway-chat.js';
 import { gateways } from '../src/state/gateways.js';
 import { networkBadge, networkBadges, networkOfKind } from '../src/state/network-badge.js';
-import { STATUS_DOTS, showNetworkBadges } from '../src/state/preferences.js';
+import { NETWORK_BADGES, STATUS_DOTS, migrateNetworkBadges, showNetworkBadges, showStatusDots } from '../src/state/preferences.js';
 import { AimAvatar, useNetworkBadges } from '../src/views/avatar.js';
 import '../src/views/chat-list.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -116,20 +116,29 @@ describe('the badge on <aim-avatar>', () => {
         for (const el of document.querySelectorAll('aim-avatar')) el.remove();
     });
 
-    it("sits at the top left, opposite the presence dot, at its size: 12px, in the dot's ring", () => {
+    it("sits at the top left, the presence dot's box mirrored: one size, one distance from the picture's circle, one ring", async () => {
         // The user, 2026-11-07: "the network badge in the top-left corner";
-        // the size and the ring stay 2026-11-04/05's ("it should be same
-        // size", "unificate the status and network circles ... and then add
-        // same to the badge").
+        // 2026-11-12: the badge and the dot one size, at one inset, mirrored
+        // (views/corner-mark.ts, which both rules take).
+        const { cornerMark } = await import('../src/views/corner-mark.js');
+        const { presenceDotStyles } = await import('../src/views/chat-row-styles.js');
+        const box = cornerMark.cssText;
+        expect(box).toMatch(/--corner-mark-size: clamp\(var\(--corner-mark-min, 12px\), calc\(var\(--size, var\(--avatar, 40px\)\) \* var\(--corner-mark-ratio, 0\.3\)\), var\(--corner-mark-max, 24px\)\)/);
+        // Centred on the round picture's edge at 45 degrees: (1 - 1/sqrt 2) / 2 of it in from the corner.
+        expect(box).toMatch(/--corner-mark-offset: calc\(var\(--size, var\(--avatar, 40px\)\) \* 0\.1464 - var\(--corner-mark-size\) \/ 2\)/);
+        expect(box).toMatch(/position: absolute/);
+        expect(box).toMatch(/border: var\(--ring-width\) solid var\(--ring\)/);
         const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
-        const rule = /\.net \{([^}]*)\}/.exec(css)![1]!;
-        expect(rule).toMatch(/position: absolute/);
-        expect(rule).toMatch(/left: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2 - var\(--ring-width\)\)\)/);
-        expect(rule).toMatch(/top: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2 - var\(--ring-width\)\)\)/);
-        expect(rule).not.toMatch(/\bright:|\bbottom:/);
-        expect(rule).toMatch(/--nb: var\(--badge-size, clamp\(12px, calc\(var\(--size, var\(--avatar\)\) \* 0\.3\), 24px\)\)/);
-        expect(rule).toMatch(/border: var\(--ring-width\) solid var\(--ring\)/);
-        expect(rule).not.toMatch(/box-shadow/);
+        const net = /\.net \{([^}]*)\}/.exec(css)![1]!;
+        expect(net).toContain(box.trim());
+        expect(net).toMatch(/left: var\(--corner-mark-offset\);\s*top: var\(--corner-mark-offset\)/);
+        expect(net).not.toMatch(/\bright:|\bbottom:|box-shadow/);
+        const dot = /\.face \.dot \{([^}]*)\}/.exec(presenceDotStyles.cssText)![1]!;
+        expect(dot).toContain(box.trim());
+        expect(dot).toMatch(/right: var\(--corner-mark-offset\);\s*bottom: var\(--corner-mark-offset\)/);
+        expect(dot).not.toMatch(/\bleft:|\btop:|width: 12px/);
+        // The mark fills the disc inside the ring.
+        expect(/\.net svg \{([^}]*)\}/.exec(css)![1]).toMatch(/width: 100%;\s*height: 100%/);
     });
 
     it('marks a bridged room as a room, and an occupant by the real JID the room gives', async () => {
@@ -215,20 +224,50 @@ describe('the badge on <aim-avatar>', () => {
     });
 });
 
-describe('Show status dots and network badges', () => {
-    it('is on by default and takes the badges away at once when turned off (one switch with the dots)', async () => {
+describe('Show network badges', () => {
+    it('is on by default and takes the badges away at once when turned off, the dots kept', async () => {
         const { store } = await withGateways();
         expect(showNetworkBadges(store)).toBe(true);
         const el = await avatar({ jid: TG });
         expect(badgeOf(el)).not.toBeNull();
-        store.settings.set(STATUS_DOTS, '0');
+        store.settings.set(NETWORK_BADGES, '0');
         await el.updateComplete;
         expect(showNetworkBadges(store)).toBe(false);
+        expect(showStatusDots(store)).toBe(true);
         expect(badgeOf(el)).toBeNull();
-        store.settings.set(STATUS_DOTS, '1');
+        store.settings.set(NETWORK_BADGES, '1');
         await el.updateComplete;
         expect(badgeOf(el)).not.toBeNull();
         el.remove();
+    });
+
+    it('on the upgrade, the dots switched off before the split switch the badges off too (the user, 2026-11-12)', async () => {
+        const { store } = await withGateways();
+        const el = await avatar({ jid: TG });
+        // Before the split one switch, status_dots, went for both.
+        store.settings.set(STATUS_DOTS, '0');
+        migrateNetworkBadges(store);
+        await el.updateComplete;
+        expect(store.settings.get(NETWORK_BADGES)).toBe('0');
+        expect(showNetworkBadges(store)).toBe(false);
+        expect(badgeOf(el)).toBeNull();
+        // From then on a switch each: the dots back on leave the badges off.
+        store.settings.set(STATUS_DOTS, '1');
+        await el.updateComplete;
+        expect(badgeOf(el)).toBeNull();
+        // A value already written is kept.
+        store.settings.set(NETWORK_BADGES, '1');
+        store.settings.set(STATUS_DOTS, '0');
+        migrateNetworkBadges(store);
+        expect(store.settings.get(NETWORK_BADGES)).toBe('1');
+        el.remove();
+    });
+
+    it('with the dots on, the upgrade writes nothing and the badges stay on', async () => {
+        const { store } = await withGateways();
+        migrateNetworkBadges(store);
+        expect(store.settings.has(NETWORK_BADGES)).toBe(false);
+        expect(showNetworkBadges(store)).toBe(true);
     });
 
     it("badges a Telegram contact's row in the chat list and keeps its presence dot", async () => {
@@ -260,14 +299,22 @@ describe('Show status dots and network badges', () => {
         expect(faces[0]!.querySelector('.dot.dot--good')).not.toBeNull();
         expect(faces[1]!.querySelector('.dot')).not.toBeNull();
         expect(badgeOf(bob!)).toBeNull();
-        // One switch for both (the user, 2026-11-04): off, no dot and no badge.
+        // A switch each (the user, 2026-11-12): the dots off keep the badge,
+        // the badges off keep the dots.
+        store.settings.set(NETWORK_BADGES, '1');
         store.settings.set(STATUS_DOTS, '0');
         await list.updateComplete;
         await tom!.updateComplete;
         expect(faces[0]!.querySelector('.dot')).toBeNull();
         expect(faces[1]!.querySelector('.dot')).toBeNull();
-        expect(badgeOf(tom!)).toBeNull();
+        expect(badgeOf(tom!)).not.toBeNull();
         store.settings.set(STATUS_DOTS, '1');
+        store.settings.set(NETWORK_BADGES, '0');
+        await list.updateComplete;
+        await tom!.updateComplete;
+        expect(badgeOf(tom!)).toBeNull();
+        expect(faces[0]!.querySelector('.dot.dot--good')).not.toBeNull();
+        store.settings.set(NETWORK_BADGES, '1');
         await list.updateComplete;
         await tom!.updateComplete;
         expect(badgeOf(tom!)).not.toBeNull();
@@ -276,7 +323,7 @@ describe('Show status dots and network badges', () => {
         list.remove();
     });
 
-    it('is one switch with the status dots, on by default, and no switch of its own', async () => {
+    it('is a switch of its own beside the status dots, both on by default, no subtitles', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         await import('../src/views/preferences.js');
         const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
@@ -284,14 +331,26 @@ describe('Show status dots and network badges', () => {
         el.section = 'chats';
         document.body.appendChild(el);
         await el.updateComplete;
-        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.status-dots')!;
-        expect(sw).not.toBeNull();
-        expect(el.shadowRoot!.querySelector('.network-badges')).toBeNull();
-        expect(sw.closest('.row')!.textContent).toContain('Show status dots and network badges');
+        const dots = el.shadowRoot!.querySelector<HTMLButtonElement>('.status-dots')!;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.network-badges')!;
+        expect(dots.closest('.row')!.querySelector('.title')!.textContent).toBe('Show status dots');
+        expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe('Show network badges');
+        expect(dots.closest('.row')!.querySelector('.sub')).toBeNull();
+        expect(sw.closest('.row')!.querySelector('.sub')).toBeNull();
+        expect(dots.getAttribute('aria-checked')).toBe('true');
         expect(sw.getAttribute('aria-checked')).toBe('true');
         sw.click();
-        expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');
+        await el.updateComplete;
+        expect(store.settings.get(NETWORK_BADGES)).toBe('0');
         expect(showNetworkBadges(store)).toBe(false);
+        expect(showStatusDots(store)).toBe(true);
+        // The dots off leave the badges as they are, here on: the dots'
+        // switch writes the badges' value first while it is unwritten.
+        store.settings.set(NETWORK_BADGES, '');
+        dots.click();
+        expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');
+        expect(store.settings.get(NETWORK_BADGES)).toBe('1');
+        expect(showNetworkBadges(store)).toBe(true);
         el.remove();
     });
 });

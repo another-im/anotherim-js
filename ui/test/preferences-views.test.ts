@@ -1555,6 +1555,7 @@ describe('the settings categories', () => {
             'autofetch-stickers': 'chats',
             'chat-avatars': 'chats',
             'status-dots': 'chats',
+            'network-badges': 'chats',
             'use-threads': 'chats',
             '[data-group="dialog-mode"]': 'chats',
             'double-enter': 'chats',

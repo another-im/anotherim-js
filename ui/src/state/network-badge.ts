@@ -1,7 +1,7 @@
 import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
-import { STATUS_DOTS, showNetworkBadges } from './preferences.js';
+import { NETWORK_BADGES, showNetworkBadges } from './preferences.js';
 
 /**
  * The network a contact lives on when it is not XMPP: the small mark at
@@ -129,8 +129,7 @@ export function networkBadge(g: GatewayChat, room = false): NetworkBadge {
 /**
  * What a picture asks for its badge (views/avatar.ts `useNetworkBadges`):
  * the badge for the JID, or null for one on XMPP itself, while it or its
- * network is not known yet, or with the badges switched off (STATUS_DOTS: one switch for
- * the dots and the badges).
+ * network is not known yet, or with the badges switched off (NETWORK_BADGES).
  */
 export function networkBadges(store: Store): {
     badge(acc: string, jid: string, room: boolean): NetworkBadge | null;
@@ -145,7 +144,7 @@ export function networkBadges(store: Store): {
         },
         subscribe(fn) {
             const offChats = chats.subscribe(fn);
-            const offSettings = store.settings.subscribe((key) => key === STATUS_DOTS && fn());
+            const offSettings = store.settings.subscribe((key) => key === NETWORK_BADGES && fn());
             return () => {
                 offChats();
                 offSettings();

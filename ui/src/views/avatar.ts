@@ -4,6 +4,7 @@ import { initial } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import type { NetworkBadge } from '../state/network-badge.js';
+import { cornerMark } from './corner-mark.js';
 import { networkColors, networkMark } from './network-marks.js';
 import { nickOf, tintOfJid, tintOfNick, unwatchTints, watchTints } from './tint.js';
 
@@ -128,31 +129,24 @@ export class AimAvatar extends LitElement {
                in its usual corner for every contact, Telegram ones included,
                and the network badge in the top-left corner"; this supersedes
                2026-11-04's "move the network badge to the same place where
-               the online indicator is", which hid the dot). It keeps the
-               dot's size and its thin light ring ("unificate the status and
-               network circles"): 12px on the chat list's 40px faces, bigger
-               faces scaling it up to 24px; centred on the round picture's
-               edge at 45 degrees (0.1464 of the picture in from the corner)
-               less the ring's pixel, which puts it at the dot's -1px, mirrored,
-               on a small face. */
+               the online indicator is", which hid the dot). The dot's box
+               mirrored (corner-mark.ts; the user, 2026-11-12: one size, one
+               distance from the picture's edge): 12px on the chat list's
+               40px faces, bigger faces scaling it up to 24px, centred on the
+               round picture's edge at 45 degrees. */
             .net {
-                --nb: var(--badge-size, clamp(12px, calc(var(--size, var(--avatar)) * 0.3), 24px));
-                position: absolute;
-                left: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2 - var(--ring-width)));
-                top: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2 - var(--ring-width)));
-                width: var(--nb);
-                height: var(--nb);
-                border-radius: 50%;
-                border: var(--ring-width) solid var(--ring);
+                ${cornerMark}
+                left: var(--corner-mark-offset);
+                top: var(--corner-mark-offset);
                 background: var(--net);
                 display: grid;
                 place-items: center;
             }
-            /* The mark at its size before the ring, which it clears (the
-               drawings keep 2px of their 16 clear at each side). */
+            /* The mark fills the disc inside the ring; the drawings keep 2
+               of their 16 units clear at each side, the paper plane less. */
             .net svg {
-                width: calc(var(--nb) * 0.8);
-                height: calc(var(--nb) * 0.8);
+                width: 100%;
+                height: 100%;
                 fill: none;
                 stroke: #fff;
                 stroke-width: 2.2;

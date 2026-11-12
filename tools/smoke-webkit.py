@@ -463,6 +463,21 @@ DISCO = sheet('aim-disco-browser')
 GREG = sheet('aim-gateway-register')
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
+
+# A picture's network badge (avatar.ts .net).
+NET = "(a) => a.shadowRoot.querySelector('.net')"
+# The badge and the dot are one box on the picture's circle (views/corner-mark.ts;
+# the user, 2026-11-12): 0.3 of the picture between 12px and 24px, centred on
+# its edge at 45 degrees, the badge at the top left and the dot at the bottom
+# right. (mark, avatar, 'tl' | 'br') => bool.
+ON_CIRCLE = """((m, a, corner) => { const S = a.getBoundingClientRect(); const b = m.getBoundingClientRect(); const want = Math.min(24, Math.max(12, S.width * 0.3)); const dx = b.left + b.width / 2 - (S.left + S.width / 2); const dy = b.top + b.height / 2 - (S.top + S.height / 2); const side = corner === 'tl' ? dx < 0 && dy < 0 : dx > 0 && dy > 0; return side && Math.abs(Math.abs(dx) - Math.abs(dy)) <= 0.5 && Math.abs(Math.hypot(dx, dy) - S.width / 2) <= 0.75 && Math.abs(b.width - want) <= 0.5 && Math.abs(b.height - want) <= 0.5; })"""
+def faces_on_circle(root, need_dot=True, need_badge=False):
+    """Every .face's badge and dot under `root` on its picture's circle, at least one dot (and badge) seen."""
+    return (f"(() => {{ const fs = [...{root}.querySelectorAll('.face')].filter((f) => f.querySelector('aim-avatar')); let dots = 0, nets = 0; "
+            f"const ok = fs.every((f) => {{ const a = f.querySelector('aim-avatar'); const n = ({NET})(a); const d = f.querySelector(':scope > .dot'); if (n) nets++; if (d) dots++; return (!n || {ON_CIRCLE}(n, a, 'tl')) && (!d || {ON_CIRCLE}(d, a, 'br')); }}); "
+            f"return ok && {'dots > 0' if need_dot else 'true'} && {'nets > 0' if need_badge else 'true'}; }})()")
+
+
 CR = sheet('aim-create-room-sheet')
 
 
@@ -1542,6 +1557,7 @@ SCREENS = [
     ('invite picker phone', 380, 720, [
         "anotherim.store.ui.open('muc-invite', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', name: 'tacky' })",
         "",
+        ("the picker's dots and badges sit on their 44px pictures' circles", faces_on_circle(sheet('aim-chat-picker'), need_dot=False)),
         f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid]').click()",
         ('the picker takes the whole window, nothing sideways', f"(() => {{ const s = {sheet('aim-chat-picker')}; const c = s.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const l = s.querySelector('.picker-list'); return c.width === innerWidth && c.height === innerHeight && l.scrollWidth <= l.clientWidth + 1; }})()"),
         ('the line and the button along the bottom, inside the screen', f"(() => {{ const s = {sheet('aim-chat-picker')}; const w = s.querySelector('#invite-why').getBoundingClientRect(); const b = s.querySelector('.picker-action').getBoundingClientRect(); return w.left >= 0 && w.right <= innerWidth && b.width > innerWidth - 60 && b.bottom <= innerHeight && w.bottom <= b.top; }})()"),
@@ -4661,7 +4677,6 @@ SCREENS += room_settings_screens('night') + room_settings_screens('day') + room_
 # the chat list, the chat's header, the contact's card, the Contacts window,
 # and the switch under Show status dots.
 TG_FACE = f"[...{LIST}.querySelectorAll('.face')].find((f) => f.querySelector('aim-avatar').jid === '{TG_PEER}')"
-NET = "(a) => a.shadowRoot.querySelector('.net')"
 BADGE_AT_TOP_LEFT = f"""(a) => {{ const n = ({NET})(a); if (!n) return false; const r = a.getBoundingClientRect(); const b = n.getBoundingClientRect(); return b.width >= 11.5 && b.width <= 25 && Math.abs(b.width - b.height) < 0.5 && b.left - r.left >= -1.5 && b.top - r.top >= -1.5 && b.left + b.width / 2 < r.left + r.width * 0.25 && b.top + b.height / 2 < r.top + r.height * 0.25; }}"""
 def network_badge_screens(theme, width=1100):
     phone = ' phone' if width < 600 else ''
@@ -4670,10 +4685,10 @@ def network_badge_screens(theme, width=1100):
             f"anotherim.store.settings.set('status_dots', '1')",
             # The mock's rows carry no presence: Mari online, her row wears the badge and the online dot.
             f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
-            ('her row keeps its status dot, green, at the bottom right', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); if (!d) return false; const b = d.getBoundingClientRect(); const a = f.querySelector('aim-avatar').getBoundingClientRect(); return Math.abs(a.right - b.right + 1) <= 0.5 && Math.abs(a.bottom - b.bottom + 1) <= 0.5; }})()"),
+            ('her row keeps its status dot, green, at the bottom right, on the picture\'s circle', f"(() => {{ const f = {TG_FACE}; const d = f.querySelector('.dot.dot--good'); return !!d && {ON_CIRCLE}(d, f.querySelector('aim-avatar'), 'br'); }})()"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ("the Telegram contact's row wears Telegram's mark at the picture's top left, opposite the dot", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const n = ({NET})(a); return ({BADGE_AT_TOP_LEFT})(a) && n.classList.contains('net--telegram') && n.getAttribute('aria-label') === 'Telegram contact' && n.title === 'Telegram contact'; }})()"),
-            ("it is the dot's size (12px) and sits -1px off the face's top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const b = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const fb = f.querySelector('aim-avatar').getBoundingClientRect(); return Math.abs(b.width - 12) <= 0.5 && Math.abs(b.height - 12) <= 0.5 && Math.abs(b.left - fb.left + 1) <= 0.5 && Math.abs(b.top - fb.top + 1) <= 0.5; }})()"),
+            ("it is the dot's size (12px on the 40px face), centred on the picture's circle at the top left, the dot's place mirrored", f"(() => {{ const f = {TG_FACE}; const a = f.querySelector('aim-avatar'); const b = ({NET})(a).getBoundingClientRect(); return Math.abs(b.width - 12) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
             ('the badge and the dot do not overlap', f"(() => {{ const f = {TG_FACE}; const n = ({NET})(f.querySelector('aim-avatar')).getBoundingClientRect(); const d = f.querySelector('.dot').getBoundingClientRect(); return n.right <= d.left || n.bottom <= d.top; }})()"),
             ('no XMPP contact wears one', f"[...{LIST}.querySelectorAll('.face aim-avatar')].filter((a) => !!({NET})(a)).every((a) => a.jid.endsWith('@telegram.another.im'))"),
             # One ring for the dot, the badge and our own dot (the user,
@@ -4708,22 +4723,28 @@ def network_badge_screens(theme, width=1100):
         (f'network badge contact info {theme}', width, 720, [
             f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{TG_PEER}' }})",
             "",
-            ("the card's big picture wears it, scaled up", f"(() => {{ const a = {CI}.querySelector('.head aim-avatar'); return ({BADGE_AT_TOP_LEFT})(a) && ({NET})(a).getBoundingClientRect().width >= 20; }})()"),
+            ("the card's big picture wears it, scaled up to 24px, on the picture's circle", f"(() => {{ const a = {CI}.querySelector('.head aim-avatar'); return ({BADGE_AT_TOP_LEFT})(a) && Math.abs(({NET})(a).getBoundingClientRect().width - 24) <= 0.5 && {ON_CIRCLE}(({NET})(a), a, 'tl'); }})()"),
         ], '', None, theme),
         (f'network badge contacts {theme}', width, 720, [
             "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
             "",
             ("the Contacts window's row wears it", f"(() => {{ const a = [...{CB}.querySelectorAll('aim-avatar')].find((x) => x.jid === '{TG_PEER}'); return !!a && ({BADGE_AT_TOP_LEFT})(a); }})()"),
+            ("every badge and dot in the Contacts window sits on its picture's circle, mirrored", faces_on_circle(CB, need_dot=False, need_badge=True)),
         ], '', None, theme),
         (f'network badge setting {theme}', width, 720, [
             "anotherim.store.ui.open('preferences', { section: 'chats' })",
             "",
-            # One switch for the dots and the badges (the user, 2026-11-04: "merge the net badge and status icon").
-            ('one switch, "Show status dots and network badges", on, and no badges switch of its own', f"(() => {{ const d = {PREFS}.querySelector('.status-dots'); if (!d || {PREFS}.querySelector('.network-badges')) return false; return d.getAttribute('aria-checked') === 'true' && d.closest('.row').textContent.includes('Show status dots and network badges'); }})()"),
-            f"{PREFS}.querySelector('.status-dots').scrollIntoView({{ block: 'center' }})",
+            # A switch each for the dots and the badges (the user, 2026-11-12; one switch from 2026-11-04 until then).
+            ('two switches, "Show status dots" and "Show network badges", both on, no subtitles', f"(() => {{ const d = {PREFS}.querySelector('.status-dots'); const n = {PREFS}.querySelector('.network-badges'); if (!d || !n) return false; return d.getAttribute('aria-checked') === 'true' && n.getAttribute('aria-checked') === 'true' && d.closest('.row').querySelector('.title').textContent === 'Show status dots' && n.closest('.row').querySelector('.title').textContent === 'Show network badges' && !d.closest('.row').querySelector('.sub') && !n.closest('.row').querySelector('.sub'); }})()"),
+            f"{PREFS}.querySelector('.network-badges').scrollIntoView({{ block: 'center' }})",
             "",
+            f"{PREFS}.querySelector('.network-badges').click()",
+            ('badges off: the list wears no badge', f"anotherim.store.settings.get('network_badges') === '0' && [...{LIST}.querySelectorAll('.face aim-avatar')].every((a) => !({NET})(a))"),
+            f"(() => {{ const l = {SHELL}.querySelector('aim-chat-list'); l.chats = l.chats.map((c) => c.jid === '{TG_PEER}' ? {{ ...c, presence: 'available' }} : c); }})()",
+            ('the dots kept', f"!!{LIST}.querySelector('.face .dot')"),
+            f"{PREFS}.querySelector('.network-badges').click()",
             f"{PREFS}.querySelector('.status-dots').click()",
-            ('off, the list wears no badge and no dot', f"anotherim.store.settings.get('status_dots', '1') === '0' && [...{LIST}.querySelectorAll('.face aim-avatar')].every((a) => !({NET})(a)) && !{LIST}.querySelector('.face .dot')"),
+            ('dots off: no dot, the badges kept', f"anotherim.store.settings.get('status_dots', '1') === '0' && [...{LIST}.querySelectorAll('.face aim-avatar')].some((a) => !!({NET})(a)) && !{LIST}.querySelector('.face .dot')"),
             f"{PREFS}.querySelector('.status-dots').click()",
         ], '', None, theme),
     ]
@@ -5245,6 +5266,7 @@ SCREENS += [
     ('status dots off', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ("the room's members wear their dots by default", f"{sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length > 0"),
+        ("each on its 32px picture's circle at the bottom right, 12px", faces_on_circle(sheet('aim-muc-details'))),
         "anotherim.store.ui.closeAll(); anotherim.store.settings.set('status_dots', '0'); anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('none once turned off, our own connection dot kept', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length > 0 && {sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length === 0 && !!{LIST}.querySelector('.me .state')"),
         # The chat header's name-line dot and the contact page's follow the same switch (the user, 2026-10-31).

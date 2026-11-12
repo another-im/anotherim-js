@@ -5,7 +5,7 @@ import { chatAcc, type ChatEntry, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions } from '../state/chat-actions.js';
-import { presenceDot } from '../state/presence-dot.js';
+import { onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
@@ -386,8 +386,9 @@ export class AimContactsSheet extends LitElement {
             this.store.subscribe(bump),
             marks.subscribe(bump),
             dirs.subscribe(bump),
-            // The dots and badges switched: the rows' dots come and go with it.
+            // The badges or the dots switched: what the rows' pictures wear.
             networkBadges(this.store).subscribe(bump),
+            onStatusDots(this.store, bump),
             this.store.backend.on('roster', 'Changed', (a) => String(a.acc ?? '') === this.acc && void this.#read()),
         ];
         if (this.sheetId) this.#off.push(this.store.ui.onBack(this.sheetId, () => this.back()));
@@ -810,8 +811,8 @@ export class AimContactsSheet extends LitElement {
                 @click=${this.selecting ? tick : () => this.#openContact(r.jid)}
                 @contextmenu=${menu}
             >
-                <span class="face">
-                    <aim-avatar style="--size:40px" .acc=${this.acc} .jid=${r.jid} .name=${name}></aim-avatar>
+                <span class="face" style="--size:40px">
+                    <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${name}></aim-avatar>
                     ${presenceDotMark(dot)}
                 </span>
                 <span class="who">

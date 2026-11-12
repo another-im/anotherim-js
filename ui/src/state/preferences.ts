@@ -208,6 +208,15 @@ export const USE_THREADS = 'use_threads';
  */
 export const STATUS_DOTS = 'status_dots';
 /**
+ * The mark of a gateway contact's network on their picture's top left
+ * (state/network-badge.ts): `1` (the default) draws it, `0` leaves it out.
+ * Its own switch beside the dots' since 2026-11-12 (the user: two switches,
+ * "Show status dots" and "Show network badges"); before that STATUS_DOTS
+ * went for both, and a store with the dots off then gets the badges off too
+ * on the upgrade (`migrateNetworkBadges`).
+ */
+export const NETWORK_BADGES = 'network_badges';
+/**
  * The tags as tabs over the chat list (the user, 2026-11-03: "Remove "tag"
  * button - add "Use tags" to Appearance in Settings"): `1` (the default)
  * draws the tabs, `0` leaves them out and the list shows every chat.
@@ -351,6 +360,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [ROOM_MEMBERS]: '1',
     [USE_THREADS]: '0',
     [STATUS_DOTS]: '1',
+    [NETWORK_BADGES]: '1',
     [USE_TAGS]: '1',
     [CHATLIST_SORT]: 'activity',
     [NOTIFY_SOUND]: '1',
@@ -423,6 +433,7 @@ export class Preferences extends Observable {
         const { api, settings } = this.#store;
         await settings.load([...KEYS, DETAILS_PANE]);
         await migrateDetailsPane(this.#store);
+        migrateNetworkBadges(this.#store);
         this.#loaded = true;
         this.#applyLogToFile();
         this.#applyLogLevel();
@@ -488,6 +499,20 @@ export async function migrateDetailsPane(store: Store): Promise<string> {
     return old;
 }
 
+/**
+ * The badges' own switch, split off the dots' on 2026-11-12: until then
+ * STATUS_DOTS went for both, so a store with the dots off and no
+ * NETWORK_BADGES written gets the badges off as well ("if it was off, both
+ * start off"). Runs once the settings are loaded. The dots' switch in
+ * Settings writes NETWORK_BADGES first while it is unwritten, so turning
+ * the dots off after the split never reads as a store from before it.
+ */
+export function migrateNetworkBadges(store: Store): void {
+    const { settings } = store;
+    if (settings.get(NETWORK_BADGES) || showStatusDots(store)) return;
+    settings.set(NETWORK_BADGES, '0');
+}
+
 /** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`, "Send with a double Enter"). */
 export function doubleEnter(store: Store | undefined | null): boolean {
     const v = store ? store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) : DEFAULTS[ENTER_MODE]!;
@@ -528,15 +553,9 @@ export function useTags(store: Store | undefined | null): boolean {
     return !store || store.settings.get(USE_TAGS, DEFAULTS[USE_TAGS]!) !== '0';
 }
 
-/**
- * Whether the pictures of contacts on another network wear its mark: the
- * network badge, at the picture's top left beside the presence dot, goes
- * with the dot's switch, Show status dots and network badges (STATUS_DOTS;
- * the user, 2026-11-04: "in settings you should merge the net badge and
- * status icon").
- */
+/** Whether the pictures of contacts on another network wear its mark, the network badge at the top left (NETWORK_BADGES). */
 export function showNetworkBadges(store: Store | undefined | null): boolean {
-    return showStatusDots(store);
+    return !store || store.settings.get(NETWORK_BADGES, DEFAULTS[NETWORK_BADGES]!) !== '0';
 }
 
 export function preferences(store: Store): Preferences {

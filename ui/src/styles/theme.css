@@ -351,6 +351,12 @@ html[data-theme="day"] {
        heavy dark edge a surface-coloured ring drew on Night. */
     --ring-width: 1px;
     --ring: var(--hairline);
+    /* The network badge and the presence dot on a picture's corners: one
+       diameter, 0.3 of the picture between 12px and 24px, placed by
+       views/corner-mark.ts. */
+    --corner-mark-ratio: 0.3;
+    --corner-mark-min: 12px;
+    --corner-mark-max: 24px;
     /* One glyph size and one round button for every icon button in the
        window: a header's call and search, the composer's clip, the list
        header's pencil. `icon()` draws at --icon-size; `.icon-btn` (shared-styles.ts)

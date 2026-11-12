@@ -1,4 +1,5 @@
 import { css } from 'lit';
+import { cornerMark } from './corner-mark.js';
 
 /**
  * One row of the conversation pane, as the chat list draws a chat and the
@@ -86,18 +87,16 @@ export const presenceWords = css`
 
 /**
  * The presence dot on a picture's corner (views/presence-dot.ts), the
- * bottom right, whose opposite corner a network badge takes (avatar.ts).
+ * bottom right, whose opposite corner a network badge takes (avatar.ts):
+ * the badge's box mirrored (corner-mark.ts), sized by the picture's
+ * `--size`, which the row sets on the `.face` for both to see.
  */
 export const presenceDotStyles = css`
     /* A contact's presence, on the corner of their avatar. */
     .face .dot {
-        position: absolute;
-        right: -1px;
-        bottom: -1px;
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        border: var(--ring-width) solid var(--ring);
+        ${cornerMark}
+        right: var(--corner-mark-offset);
+        bottom: var(--corner-mark-offset);
         background: var(--text-dim);
         --dot-hole: var(--surface);
     }
@@ -138,6 +137,8 @@ export const chatRowStyles = css`
         background: var(--menu-hover);
     }
 
+    /* On the face, so its presence dot sizes itself by the picture too. */
+    button.row .face,
     button.row aim-avatar {
         --size: 40px;
     }

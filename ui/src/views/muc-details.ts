@@ -28,7 +28,7 @@ import { blocking } from '../state/blocking.js';
 import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
 import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
-import { presenceDot } from '../state/presence-dot.js';
+import { onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { networkBadges } from '../state/network-badge.js';
@@ -731,8 +731,9 @@ export class AimMucDetails extends LitElement {
         const offMatrix = matrixChats(this.store).subscribe(update);
         // Who is ignored follows the account's block list.
         const offBlocking = blocking(this.store).subscribe(update);
-        // The dots and badges switched: the members' dots come and go with it.
+        // The badges or the dots switched: what the members' pictures wear.
         const offBadges = networkBadges(this.store).subscribe(update);
+        const offDots = onStatusDots(this.store, update);
         // The owner's picture: busy while the room stores it, then its status.
         const offPicture = roomPicture(this.store, this.acc, roomOf(this.jid)).subscribe(update);
         // The room's own picture came or went: Remove follows it.
@@ -749,6 +750,7 @@ export class AimMucDetails extends LitElement {
             offMatrix();
             offBlocking();
             offBadges();
+            offDots();
             offPicture();
             offAvatar();
             unwatchTints(this);

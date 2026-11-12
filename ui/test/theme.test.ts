@@ -202,8 +202,10 @@ describe('theme', () => {
         expect(String(chatSide())).toContain('--ring: var(--chat-hairline);');
         const ring = 'border: var(--ring-width) solid var(--ring);';
         const views = join(root, 'views');
-        expect(readFileSync(join(views, 'chat-row-styles.ts'), 'utf8')).toContain(ring);
-        expect(readFileSync(join(views, 'avatar.ts'), 'utf8')).toContain(ring);
+        // The dot and the badge take theirs from the one corner-mark box.
+        expect(readFileSync(join(views, 'corner-mark.ts'), 'utf8')).toContain(ring);
+        expect(readFileSync(join(views, 'chat-row-styles.ts'), 'utf8')).toContain('${cornerMark}');
+        expect(readFileSync(join(views, 'avatar.ts'), 'utf8')).toContain('${cornerMark}');
         expect(readFileSync(join(views, 'chat-list.ts'), 'utf8').split(ring).length - 1).toBe(2);
     });
 

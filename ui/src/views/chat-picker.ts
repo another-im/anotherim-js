@@ -11,7 +11,7 @@ import { isPm } from '../state/muc-pm.js';
 import { isSelfChat, selfEntry, selfName } from '../state/self-chat.js';
 import { registerDialog } from './sheets/registry.js';
 import type { DialogMeta } from '../state/dialogs.js';
-import { presenceDot, type DotSource } from '../state/presence-dot.js';
+import { onStatusDots, presenceDot, type DotSource } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { shareIn } from '../state/share-in.js';
@@ -434,8 +434,10 @@ export class AimChatPicker extends LitElement {
         super.connectedCallback();
         this.account = this.acc || this.store.state.activeAccount;
         this.#unsubscribe = this.store.subscribe(() => this.requestUpdate());
-        // The dots and badges switched: whose row wears a dot.
-        this.#offBadges = networkBadges(this.store).subscribe(() => this.requestUpdate());
+        // The badges or the dots switched: what the rows wear.
+        const offBadges = networkBadges(this.store).subscribe(() => this.requestUpdate());
+        const offDots = onStatusDots(this.store, () => this.requestUpdate());
+        this.#offBadges = () => (offBadges(), offDots());
         if (this.mode === 'invite' && this.onPicked) {
             this.picked = [...this.preset];
             this.addresses = [...this.preset];
@@ -946,9 +948,8 @@ export class AimChatPicker extends LitElement {
                 ?disabled=${r.disabled}
                 @click=${() => this.#tap(r)}
             >
-                <span class="face">
+                <span class="face" style="--size:44px">
                     <aim-avatar
-                        style="--size:44px"
                         .acc=${r.acc}
                         .jid=${r.jid}
                         .name=${r.name}
