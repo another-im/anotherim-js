@@ -161,6 +161,55 @@ describe('<aim-join-room-sheet>', () => {
     });
 });
 
+describe('<aim-join-room-sheet> Follow (MUC/Sub)', () => {
+    async function typed(room: string, mucsub: boolean) {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const opened: string[] = [];
+        store.openChat = async (jid: string) => void opened.push(jid);
+        const el = document.createElement('aim-join-room-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        transport.answer('bookmarks', 'default_nick', 'ann');
+        const input = root.querySelector<HTMLInputElement>('#join-room-jid')!;
+        input.value = room;
+        input.dispatchEvent(new Event('input'));
+        // The service is asked once the typing pauses, beside the room's disco#info.
+        await vi.waitFor(() => expect(transport.calls('mucsub', 'supported').at(-1)?.[0]).toEqual({ acc: ACC, jid: room.split('@')[1] }), WAIT);
+        transport.answer('mucsub', 'supported', mucsub);
+        await flush();
+        await el.updateComplete;
+        return { transport, el, root, opened };
+    }
+
+    it('offers Follow beside Join where the service speaks MUC/Sub: subscribed with the nick, the chat opened', async () => {
+        const { transport, el, root, opened } = await typed('pond@conference.another.im', true);
+        const follow = root.querySelector<HTMLButtonElement>('.follow')!;
+        expect(follow.textContent!.trim()).toBe('Follow');
+        expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Cancel', 'Follow', 'Join']);
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        follow.click();
+        expect(closed).toBe(1);
+        await vi.waitFor(() => expect(transport.calls('mucsub', 'subscribe').at(-1)?.[0]).toEqual({ acc: ACC, jid: 'pond@conference.another.im', nick: 'ann' }), WAIT);
+        // Nothing joined.
+        expect(transport.calls('bookmarks', 'item')).toEqual([]);
+        transport.answer('mucsub', 'subscribe', '');
+        await vi.waitFor(() => expect(opened).toEqual(['pond@conference.another.im?join']), WAIT);
+        el.remove();
+    });
+
+    it('offers no Follow where the service does not', async () => {
+        const { el, root } = await typed('room@muc.prosody.example', false);
+        expect(root.querySelector('.follow')).toBeNull();
+        expect(root.querySelector('.join')).toBeTruthy();
+        el.remove();
+    });
+});
+
 describe('the pencil\'s and the settings menus', () => {
     // The user, 2026-10-10: "saved messages, join room, etc goes to write
     // message ... and preferneces and notifications go from burger to

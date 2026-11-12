@@ -31,6 +31,7 @@ import {
     FILE_DIRECT_FALLBACK,
     FILE_NEVER_PLAIN,
     MATRIX_E2E_ENABLED,
+    FOLLOW_ROOMS,
     matrixE2eEnabled,
     mtprotoEnabled,
     MESSAGE_STYLING,
@@ -1504,11 +1505,13 @@ export class AimPreferences extends LitElement {
      * MTProto secret chats are on. The first two are installation settings
      * libtacky applies as they are written. Not in the browser, which has no
      * MTProto and no Matrix crypto. Then the log's rows (`#logRows`).
+     * Last, "Follow rooms for push" (lane FS, 2026-11-12), on by default
+     * and in the browser too: a joined room on a MUC/Sub service is
+     * followed as well, so its messages reach the push with the app closed
+     * (state/room-follow.ts).
      */
     #experimental(p: Preferences) {
         const native = !this.store.backend.browser;
-        // Nothing experimental in a browser: no card (the log is its own card now).
-        if (!native) return nothing;
         return card({ title: t('Experimental'), cls: 'experimental' }, [
             native
                 ? toggleRow({
@@ -1537,6 +1540,13 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
                   })
                 : nothing,
+            toggleRow({
+                title: t('Follow rooms for push'),
+                subtitle: t('Room notifications with the app closed, where the server can.'),
+                checked: p.get(FOLLOW_ROOMS) !== '0',
+                cls: 'follow-rooms',
+                onChange: (on) => p.set(FOLLOW_ROOMS, on ? '1' : '0'),
+            }),
         ]);
     }
 

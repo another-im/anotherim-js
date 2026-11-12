@@ -50,6 +50,7 @@ import { openRoomEncryptionInfo } from './encryption-info.js';
 import { modernOnlyRow } from './modern-only.js';
 import { roomPicture } from '../state/room-picture.js';
 import { switchStyles } from './settings-rows.js';
+import { followEntries } from './room-follow-actions.js';
 
 /*
  * The words for tacky's vocabulary, kept with the page as the Qt one keeps
@@ -1212,6 +1213,11 @@ export class AimMucDetails extends LitElement {
                 this.room.joined
                     ? { label: t('Leave room'), icon: 'logout', separator: true, run: () => chatActions(this.store).leaveRoom(this.acc, this.jid) }
                     : { label: t('Join room'), icon: 'login', separator: true, run: () => chatActions(this.store).joinRoom(this.acc, this.jid) },
+                // Follow without joining, Unfollow, Leave keep following (MUC/Sub, room-follow-actions.ts).
+                ...(() => {
+                    const row = this.#row();
+                    return row ? followEntries(this.acc, row, this.store).map((i) => ({ ...i, separator: false })) : [];
+                })(),
                 {
                     label: t('Remove bookmark…'),
                     icon: 'trash',

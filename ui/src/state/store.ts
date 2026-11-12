@@ -14,7 +14,7 @@ import type {
     StorageStatus,
     Transfer,
 } from '../protocol/model.js';
-import { isAnimation, isAudio, isVideo, messageAttachments, sameChat, storageGating } from '../protocol/model.js';
+import { isAnimation, isAudio, isVideo, messageAttachments, roomOf, sameChat, storageGating } from '../protocol/model.js';
 import { TackyApi, type AlbumShare, type SendOptions } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
@@ -265,6 +265,13 @@ export class Store {
      * (`#opened`), not while the gate is up over the call tier.
      */
     #keptAvatars: KeptAvatars | null = takeKeptAvatars();
+    /**
+     * The rooms each account follows by MUC/Sub, by lower-case bare JID
+     * (state/room-follow.ts `setFollowed`): stamped on their rows as
+     * `followed` as the rows land, so the list keeps a followed room it
+     * would not keep for a room we are out of.
+     */
+    #followed = new Map<string, ReadonlySet<string>>();
     #connected = new Set<(acc: string) => void>();
     /** Ears for a message sent from this device (`onSent`). */
     #sent = new Set<(acc: string, jid: string) => void>();
@@ -1500,7 +1507,7 @@ export class Store {
         const others = this.#state.chats.filter((c) => c.acc !== acc);
         const listed = this.#state.chatsListed;
         this.#patch({
-            chats: byActivity([...others, ...rows.map((r) => this.#presence.take(acc, { ...r, acc }))]),
+            chats: byActivity([...others, ...rows.map((r) => this.#stampFollowed(this.#presence.take(acc, { ...r, acc })))]),
             chatsListed: listed.includes(acc) ? listed : [...listed, acc],
         });
     }
@@ -2279,12 +2286,39 @@ export class Store {
         for (const r of batch.values()) {
             if ('gone' in r) continue;
             if (accountsKnown && !accounts.includes(r.acc)) continue;
-            chats.push(this.#presence.take(r.acc, r));
+            chats.push(this.#stampFollowed(this.#presence.take(r.acc, r)));
             landed++;
         }
         // A burst that came to nothing (a row that came and went) tells nobody.
         if (!landed && chats.length === held.length) return;
         this.#patch({ chats: byActivity(chats) });
+    }
+
+    /**
+     * The rooms `acc` follows now (state/room-follow.ts), lower-case bare
+     * JIDs: every row of the account re-stamped, one patch when any changed.
+     */
+    setFollowed(acc: string, rooms: ReadonlySet<string>): void {
+        if (!acc) return;
+        if (rooms.size) this.#followed.set(acc, new Set(rooms));
+        else this.#followed.delete(acc);
+        this.#rowsIn.flush();
+        let changed = false;
+        const chats = this.#state.chats.map((c) => {
+            if (c.acc !== acc || !c.groupchat) return c;
+            const next = this.#stampFollowed(c);
+            if (next !== c) changed = true;
+            return next;
+        });
+        if (changed) this.#patch({ chats });
+    }
+
+    /** `c` with its `followed` as the account's list has it; `c` itself when that is what it says already. */
+    #stampFollowed<T extends ChatEntry>(c: T): T {
+        const on = !!c.groupchat && !!c.acc && !!this.#followed.get(c.acc)?.has(roomOf(c.jid).toLowerCase());
+        if (on === (c.followed === true)) return c;
+        const { followed: _drop, ...rest } = c;
+        return (on ? { ...rest, followed: true } : rest) as T;
     }
 
     /** `acc`'s session is sure of its presence now: a row still kept stale is offline. */

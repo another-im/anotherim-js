@@ -8,6 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms: follow a room without joining it, where the server has MUC/Sub
+  (ejabberd and servers built on it). Join room offers "Follow" beside
+  "Join"; a room's menus offer "Follow without joining" (or "Follow
+  room" when you are in it), "Unfollow" and "Leave, keep following". A
+  followed room is listed with its messages and a "Following" mark;
+  writing in it takes one tap on "Join to write". Room pushes now work
+  while the app is closed on ejabberd-based servers: a room you join
+  there is followed too, rooms you were already in are followed after
+  the next connect, and leaving a room ends it. Settings, Expert
+  settings, Experimental, "Follow rooms for push" (on) turns that off.
 - Internal: `edition.ts` is `build-config.ts`; the unused `AUTH_PASSWORD`, `AUTH_MODERN` and `AUTH_SSO` build overrides are gone (`AUTH_SOURCES` remains).
 - Privacy: nothing asks Google, Microsoft or Apple about the app's own
   pages any more. Android's WebView runs no Safe Browsing lookups and

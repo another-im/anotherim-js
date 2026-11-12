@@ -1314,7 +1314,10 @@ export class AimChatList extends LitElement {
         const muted = isMuted(c);
         // A destroyed room's name is struck through (state/destroyed-rooms.ts).
         const gone = c.groupchat && c.room_state !== 'joined' && !!this.store && !!destroyedRooms(this.store).get(acc, c.jid);
-        const tone = gone ? 'name--destroyed' : c.groupchat && c.room_state ? `name--${c.room_state}` : '';
+        // A room followed by MUC/Sub and not joined (state/room-follow.ts): its
+        // messages come all the same, so it is not dimmed; a mark says so.
+        const following = c.groupchat && c.followed === true && !inRoom(c) && !gone;
+        const tone = gone ? 'name--destroyed' : following ? '' : c.groupchat && c.room_state ? `name--${c.room_state}` : '';
         const tick = tickStatus(c.last_message);
         // Asking to be a contact: answered from the bar in their chat, never here.
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
@@ -1437,6 +1440,7 @@ export class AimChatList extends LitElement {
                                 : nothing}
                             ${many && acc ? html`<span class="acct" title=${acc}>${acc.split('@')[0]}</span>` : nothing}
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
+                            ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
                         </span>
                         <span class="when">${rowStamp(c.last_activity)}</span>
                     </span>
@@ -1458,7 +1462,9 @@ export class AimChatList extends LitElement {
                                           >`
                                         : otr
                                           ? html`<span class="secret-state ${c.otr_state === 'pending' ? 'asking' : ''}">${secretListLine(c)}</span>`
-                                          : c.jid}
+                                          : following
+                                            ? roomOf(c.jid)
+                                            : c.jid}
                         </span>
                         <span class="marks">
                             ${asking && (hasPreview || draft || typed)

@@ -336,6 +336,15 @@ export function legacyFileMetadata(settings: { get(key: string, dflt?: string): 
     return settings.get(LEGACY_FILE_METADATA, '0') === '1';
 }
 
+/**
+ * Expert settings' Experimental card, "Follow rooms for push" (lane FS,
+ * 2026-11-12): `1` or `0`, unset is on. On, a room joined on a service
+ * that speaks MUC/Sub is followed too (subscribed), so its messages reach
+ * the push while the app is closed, and leaving it ends that; off, only the
+ * user's own Follow and Unfollow do (state/room-follow.ts).
+ */
+export const FOLLOW_ROOMS = 'mucsub_auto';
+
 /** tacky's own defaults, in force until a stored value replaces them. */
 export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
@@ -374,6 +383,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [MATRIX_E2E_ENABLED]: '0',
     [MTPROTO_ENABLED]: '1',
     [LEGACY_FILE_METADATA]: '0',
+    [FOLLOW_ROOMS]: '1',
 };
 
 const KEYS = Object.keys(DEFAULTS);

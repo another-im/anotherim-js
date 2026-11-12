@@ -10,6 +10,7 @@ import { tagMatches, tags } from './tags.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
+import { roomFollow } from './room-follow.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
@@ -188,8 +189,16 @@ export class ChatActions {
         });
     }
 
-    leaveRoom(acc: string, jid: string): void {
+    /**
+     * Out of the room, its bookmark kept with autojoin off. Its MUC/Sub
+     * subscription ends too while rooms are followed by themselves
+     * (state/room-follow.ts), unless `keepFollowing` ("Leave, keep
+     * following").
+     */
+    leaveRoom(acc: string, jid: string, keepFollowing = false): void {
+        if (!acc || !jid) return;
         this.#edit('bookmarks', 'leave', acc, { jid });
+        roomFollow(this.#store).left(acc, jid, keepFollowing);
     }
 
     /** Re-attempt a room we are a member of but were dropped from, membership untouched. */
@@ -201,8 +210,11 @@ export class ChatActions {
         this.#edit('bookmarks', 'item', acc, { jid, name });
     }
 
+    /** The bookmark gone, which leaves the room: its subscription goes as a leave's does. */
     removeBookmark(acc: string, jid: string): void {
+        if (!acc || !jid) return;
         this.#edit('bookmarks', 'remove', acc, { jid });
+        roomFollow(this.#store).left(acc, jid);
     }
 
     /**
@@ -434,6 +446,8 @@ export function isActive(c: ChatEntry): boolean {
     if (c.groupchat) {
         if (c.room_state === 'joined' || c.room_state === 'joining') return true;
         if (c.autojoin === true || (c.autojoin as unknown) === 1) return true;
+        // Followed by MUC/Sub (state/room-follow.ts): its messages come without a join.
+        if (c.followed === true) return true;
     }
     if (c.draft) return true;
     return c.self === 1 || c.self === true;
@@ -619,6 +633,11 @@ export interface RoomGate {
     /** The room asks a CAPTCHA before it lets us in: "Verify…" brings its dialog back. */
     verify?: boolean;
     /**
+     * A room we follow without being in it (MUC/Sub, state/room-follow.ts):
+     * its messages come, a message of ours needs a join -- "Join to write".
+     */
+    followed?: boolean;
+    /**
      * The room was destroyed (state/destroyed-rooms.ts): Remove, and "Go to
      * the new room" when its owner named one, in place of Join -- a join
      * would make the room again, empty.
@@ -650,10 +669,14 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
             return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: NICK_REFUSALS.has(chat.room_error ?? '') };
         case 'disconnected':
             return { why: t('You are not in this room.'), failed: false, nick: false };
-        case 'idle':
-            if (chat.autojoin === true || (chat.autojoin as unknown) === 1) return null;
-            return { why: t('You are not in this room.'), failed: false, nick: false };
+        case 'joined':
+        case 'joining':
+            return null;
         default:
+            if (chat.autojoin === true || (chat.autojoin as unknown) === 1) return null;
+            // A followed room's row comes from its subscription, with no room state of its own.
+            if (chat.followed === true) return { why: t('You follow this room without joining it.'), failed: false, nick: false, followed: true };
+            if (chat.room_state === 'idle') return { why: t('You are not in this room.'), failed: false, nick: false };
             return null;
     }
 }

@@ -1443,6 +1443,14 @@ export interface ChatEntry {
      */
     presence_stale?: boolean;
     /**
+     * The page's own, never the backend's: a room the account follows by
+     * MUC/Sub (subscribed: its messages come without a join,
+     * state/room-follow.ts), whether or not it is joined too. A followed
+     * room is listed like a joined one; one not joined takes no message
+     * until it is (`roomGate`'s "Join to write").
+     */
+    followed?: boolean;
+    /**
      * A Matrix chat -- a 1:1 or a room through a gateway that carries
      * Matrix end-to-end encryption (urn:tacky:matrix-e2e:0) --: whether its
      * room is encrypted and how far its members' devices are verified, in a
