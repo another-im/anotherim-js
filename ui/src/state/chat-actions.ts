@@ -675,7 +675,7 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
         default:
             if (chat.autojoin === true || (chat.autojoin as unknown) === 1) return null;
             // A followed room's row comes from its subscription, with no room state of its own.
-            if (chat.followed === true) return { why: t('You follow this room without joining it.'), failed: false, nick: false, followed: true };
+            if (chat.followed === true) return { why: t('Following, not joined.'), failed: false, nick: false, followed: true };
             if (chat.room_state === 'idle') return { why: t('You are not in this room.'), failed: false, nick: false };
             return null;
     }

@@ -4342,8 +4342,9 @@ def follow_screens(theme):
             ('Follow is offered', f"!!{JR}.querySelector('.follow')"),
             f"{JR}.querySelector('.follow').click()",
             ('the room is followed and its chat opens', f"anotherim.store.state.openChat === '{FOLLOW_ROOM_JID}?join' && anotherim.store.state.chats.some((c) => c.jid === '{FOLLOW_ROOM_JID}?join' && c.followed === true)"),
-            ('over the composer: why, and Join to write', f"(() => {{ const g = {FOLLOW_GATE}; return !!g && g.querySelector('.why').textContent === 'You follow this room without joining it.' && g.querySelector('.join')?.textContent.trim() === 'Join to write'; }})()"),
-            ('the composer under it is disabled', f"{CHAT}.querySelector('aim-composer')?.disabled === true"),
+            ('over the composer: why, and Join to write', f"(() => {{ const g = {FOLLOW_GATE}; return !!g && g.querySelector('.why').textContent === 'Following, not joined.' && g.querySelector('.join')?.textContent.trim() === 'Join to write'; }})()"),
+            ('the gate stands in for the composer: no field under it', f"!{CHAT}.querySelector('aim-composer')"),
+            ('the why is one line', f"(() => {{ const w = {FOLLOW_GATE}.querySelector('.why'); return w.getClientRects().length === 1 && w.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(w).lineHeight || '20'); }})()"),
             ('the gate\'s button fits it', f"(() => {{ const g = {CHAT}.querySelector('aim-room-gate'); const r = g.getBoundingClientRect(); return [...g.shadowRoot.querySelectorAll('button')].every((b) => {{ const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5; }}); }})()"),
             *([] if w < 500 else [
                 ('the row says Following, its name not dimmed', f"(() => {{ const r = {POND_ROW}; return !!r && r.querySelector('.kind--following')?.textContent.trim() === 'Following' && !r.querySelector('.name').classList.contains('name--idle'); }})()"),

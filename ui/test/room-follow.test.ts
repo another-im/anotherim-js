@@ -261,7 +261,7 @@ describe('a followed room in the list and the chat', () => {
         const r = w.row(TCL)!;
         expect(r.followed).toBe(true);
         expect(isListed(r)).toBe(true);
-        expect(roomGate(r, true)).toMatchObject({ followed: true, failed: false, why: 'You follow this room without joining it.' });
+        expect(roomGate(r, true)).toMatchObject({ followed: true, failed: false, why: 'Following, not joined.' });
         expect(w.follow.nickOf(ACC, TCL)).toBe('annika');
         // Joined, the gate is gone; unfollowed, it is a room we are out of.
         expect(roomGate({ ...r, room_state: 'joined', autojoin: true }, true)).toBeNull();
@@ -322,7 +322,7 @@ describe('the views', () => {
         document.body.appendChild(gate);
         await gate.updateComplete;
         const root = gate.shadowRoot!;
-        expect(root.querySelector('.why')!.textContent).toBe('You follow this room without joining it.');
+        expect(root.querySelector('.why')!.textContent).toBe('Following, not joined.');
         const join = root.querySelector<HTMLButtonElement>('.join')!;
         expect(join.textContent!.trim()).toBe('Join to write');
         join.click();
