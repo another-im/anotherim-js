@@ -8,7 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.4 — 2026-11-12
+
+Built on libtacky 1.2.12. A patch of the 0.8 line.
+
 - Removed: the desktop update check (it contacted the forge daily).
+  Settings no longer shows "another.im {version} is available" at its
+  foot; a leftover update-check.txt is deleted at the first start.
+- Matrix (experimental, off unless turned on in the experimental
+  settings): the device's security audit fixes from libtacky 1.2.12.
+  Only your own gateway's events are read; a contact's changed master
+  key ends their verified state; room keys reach every member's device
+  in large rooms and stop reaching members who left; a late-decrypted
+  edit can no longer rewrite someone else's message; a scheduled message
+  into an encrypted Matrix chat is refused instead of sent at once.
 
 ## 0.8.3 — 2026-11-11
 
