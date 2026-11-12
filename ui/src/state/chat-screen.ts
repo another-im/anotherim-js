@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import { keyOf } from '../protocol/message-key.js';
 import { Observable } from './observable.js';
 import type { Ui } from './ui.js';
+import { windowAttention, type WindowAttention } from './window-attention.js';
 
 /**
  * Which chat the user is looking at, told to libtacky (`chats show`,
@@ -13,8 +14,11 @@ import type { Ui } from './ui.js';
  * The open chat (`openChat` on the account in front) is shown while a chat
  * view is on the page and the page is in front -- visible, and the window
  * focused or pressed in since it last lost the focus (`#touched`: WebKitGTK
- * can answer `document.hasFocus()` false in the window being clicked in) --
- * and no media viewer or media browser covers it
+ * can answer `document.hasFocus()` false in the window being clicked in),
+ * and on the desktop the shell not saying the window is minimised or
+ * without the focus (window-attention.ts: WebKitGTK keeps a minimised
+ * window "visible", interop #34 B8-2) -- and no media viewer or media
+ * browser covers it
  * (`mediaOver`). Anything else hides it at once: another chat opened, the
  * chat closed, the page hidden (a background tab, a minimised or
  * tray-hidden window, Android's activity paused), the window left for
@@ -55,14 +59,22 @@ export class ChatScreen extends Observable {
     #touched = false;
     #win: Window;
     #doc: Document;
+    #attention: WindowAttention;
 
-    constructor(store: Store, win: Window = window, doc: Document = document) {
+    constructor(store: Store, win: Window = window, doc: Document = document, attention: WindowAttention = windowAttention) {
         super();
         this.#store = store;
         this.#win = win;
         this.#doc = doc;
+        this.#attention = attention;
         store.subscribe(() => this.#sync());
         store.ui.subscribe(() => this.#sync());
+        // The shell's word that the window went away (minimised, the focus
+        // elsewhere) clears a press: the next one in the page counts again.
+        attention.subscribe(() => {
+            if (attention.away()) this.#touched = false;
+            this.#sync();
+        });
         store.onConnected((acc) => {
             const s = this.#shown;
             if (s && s.acc === acc) {
@@ -151,10 +163,11 @@ export class ChatScreen extends Observable {
         this.#tell(() => this.#store.api.chatView(acc, jid, k));
     }
 
-    /** The page is in front: visible, and the window focused or pressed in. */
+    /** The page is in front: visible, the window focused or pressed in, and not minimised or left as the shell says. */
     inFront(): boolean {
         const doc = this.#doc;
         if (doc.visibilityState === 'hidden') return false;
+        if (this.#attention.away()) return false;
         return doc.hasFocus() || this.#touched;
     }
 

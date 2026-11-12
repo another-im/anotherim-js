@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chatScreen } from '../src/state/chat-screen.js';
+import { ChatScreen, chatScreen } from '../src/state/chat-screen.js';
+import { WindowAttention, type WindowAttentionShell } from '../src/state/window-attention.js';
 import { threads } from '../src/state/threads.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
@@ -112,6 +113,49 @@ describe('the chat on screen', () => {
         ]);
         // WebKitGTK can say no focus in the window being clicked in.
         window.dispatchEvent(new PointerEvent('pointerdown'));
+        expect(told().at(-1)).toEqual(['show', PAVEL]);
+        detach();
+    });
+
+    it('hides the chat while the shell says the window is minimised or left, the page still saying visible and focused (interop #34 B8-2)', async () => {
+        // WebKitGTK keeps a minimised window "visible" and its hasFocus()
+        // may stay true: libtacky took the chat as looked at and put up no
+        // notice for a message into it.
+        const { store, told } = await seeded();
+        let focusFn: (f: boolean) => void = () => undefined;
+        let minimized = false;
+        const shell: WindowAttentionShell = {
+            isMinimized: async () => minimized,
+            isFocused: async () => true,
+            onFocusChanged: (fn) => {
+                focusFn = fn;
+            },
+            onResized: () => undefined,
+        };
+        const attention = new WindowAttention();
+        attention.install(shell);
+        await flush();
+        const screen = new ChatScreen(store, window, document, attention);
+        void store.openChat(PAVEL);
+        await flush();
+        const detach = screen.attach();
+        expect(told()).toEqual([['show', PAVEL]]);
+        // Minimised: the focus goes with it.
+        minimized = true;
+        focusFn(false);
+        await flush();
+        expect(told()).toEqual([
+            ['show', PAVEL],
+            ['hide', PAVEL],
+        ]);
+        expect(screen.inFront()).toBe(false);
+        // A press the page heard before does not keep it shown.
+        window.dispatchEvent(new PointerEvent('pointerdown'));
+        expect(told().at(-1)).toEqual(['hide', PAVEL]);
+        // Brought back and focused: shown again.
+        minimized = false;
+        focusFn(true);
+        await flush();
         expect(told().at(-1)).toEqual(['show', PAVEL]);
         detach();
     });
