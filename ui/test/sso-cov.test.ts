@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { edition } from '../src/edition.js';
+import { buildConfig } from '../src/build-config.js';
 import { PENDING_KEY, redirectHost, SsoLogin, type PendingSignIn, type SsoAccount, type SsoHost } from '../src/state/sso.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -12,15 +12,15 @@ import { fakeBackend, flush } from './fake-transport.js';
  */
 
 const BROKER = 'https://sso.example.ee';
-const saved = { ...edition };
+const saved = { ...buildConfig };
 
 beforeEach(() => {
-    edition.brokerUrl = BROKER;
-    edition.clientId = 'another-im-js';
+    buildConfig.brokerUrl = BROKER;
+    buildConfig.clientId = 'another-im-js';
 });
 
 afterEach(() => {
-    Object.assign(edition, saved);
+    Object.assign(buildConfig, saved);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
 });
@@ -73,7 +73,7 @@ describe('a sign-in that cannot begin', () => {
     });
 
     it('refuses a broker in clear that the build named, before any page', async () => {
-        edition.brokerUrl = 'http://sso.example.ee';
+        buildConfig.brokerUrl = 'http://sso.example.ee';
         const f = host();
         const s = await sso(f.h);
         await s.start();

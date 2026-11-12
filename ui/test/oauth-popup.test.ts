@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { edition } from '../src/edition.js';
+import { buildConfig } from '../src/build-config.js';
 import { OAuthSignIn, POPUP_CALLBACK_PATH, oauthSignIn, popupHost, type PopupWindow } from '../src/state/oauth-signin.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
@@ -21,10 +21,10 @@ import { WAIT } from './timing.js';
 
 const ORIGIN = 'https://web.example';
 const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
-const saved = { ...edition };
+const saved = { ...buildConfig };
 
 afterEach(() => {
-    Object.assign(edition, saved);
+    Object.assign(buildConfig, saved);
     document.body.replaceChildren();
 });
 
@@ -159,7 +159,7 @@ describe('the browser tab’s popup sign-in', () => {
 
 describe('the sign-in card in a browser tab', () => {
     async function card(store: Store) {
-        edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
+        buildConfig.auth = { ...buildConfig.auth, password: true, modern: true, sso: true };
         const el = document.createElement('aim-signin-card') as AimSignInCard;
         el.store = store;
         el.sources = ['xmpp', 'sso'];

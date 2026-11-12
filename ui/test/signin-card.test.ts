@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
-import { edition, type AuthSource } from '../src/edition.js';
+import { buildConfig, type AuthSource } from '../src/build-config.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { REPEAT_VAR, brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
@@ -17,9 +17,9 @@ vi.mock('../src/state/route.js', async (importOriginal) => ({
     webSocketOnly: () => false,
 }));
 
-const saved = { ...edition };
+const saved = { ...buildConfig };
 afterEach(() => {
-    Object.assign(edition, saved);
+    Object.assign(buildConfig, saved);
     document.body.replaceChildren();
 });
 
@@ -105,8 +105,8 @@ describe('the helpers', () => {
 
 describe('<aim-signin-card>: the menu', () => {
     it('leads with the provider and the address, then the other ways in, and the sign-up link', async () => {
-        edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
-        edition.brokerNamed = true;
+        buildConfig.auth = { ...buildConfig.auth, password: true, modern: true, sso: true };
+        buildConfig.brokerNamed = true;
         const el = await mount(null, { sources: ['xmpp', 'sso'] });
         expect(title(el)).toBe('Sign in');
         expect(root(el).querySelector('.provider-name')!.textContent).toBe('another.im');
@@ -118,23 +118,23 @@ describe('<aim-signin-card>: the menu', () => {
     });
 
     it('hides the organisation button when no broker is configured', async () => {
-        edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
-        edition.brokerNamed = false;
+        buildConfig.auth = { ...buildConfig.auth, password: true, modern: true, sso: true };
+        buildConfig.brokerNamed = false;
         const el = await mount(null, { sources: ['xmpp', 'sso'] });
         expect(root(el).querySelector('.sso')).toBeNull();
         expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup']);
     });
 
     it('in the add-account sheet, no QR code and no restore: those are for a fresh install', async () => {
-        edition.brokerNamed = false;
+        buildConfig.brokerNamed = false;
         const el = await mount(null, { sources: ['xmpp'], closable: true });
         expect(labels(el)).toEqual([]);
         expect(root(el).querySelector('#address')).not.toBeNull();
     });
 
     it('narrows to what the build names: a locked-down build has the organisation button alone', async () => {
-        edition.auth = { ...edition.auth, password: false, sso: true };
-        edition.brokerNamed = true;
+        buildConfig.auth = { ...buildConfig.auth, password: false, sso: true };
+        buildConfig.brokerNamed = true;
         const el = await mount(null, { sources: ['sso'] });
         expect(labels(el)).toEqual(['Restore a backup', 'Sign in through your organisation']);
         expect(root(el).querySelector('#address')).toBeNull();
@@ -142,7 +142,7 @@ describe('<aim-signin-card>: the menu', () => {
     });
 
     it('says so when there is no way in at all', async () => {
-        edition.auth = { ...edition.auth, password: false, sso: false };
+        buildConfig.auth = { ...buildConfig.auth, password: false, sso: false };
         const el = await mount(null, { sources: [] });
         expect(labels(el)).toEqual(['Restore a backup']);
         expect(root(el).textContent).toContain('no way to add an account');
@@ -641,7 +641,7 @@ describe('<aim-signin-card>: Repeat password inside the form', () => {
 describe('<aim-signin-card>: the caret on the password step (#36)', () => {
     /** The card with OAuth first, as the add-account sheet opens it; the host's browser never comes back. */
     async function card(store: Store) {
-        edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
+        buildConfig.auth = { ...buildConfig.auth, password: true, modern: true, sso: true };
         const host: OAuthHost = {
             prepare: async () => 'http://127.0.0.1:4711/callback',
             expect: async () => undefined,

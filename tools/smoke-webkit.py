@@ -23,9 +23,6 @@ to 96 before the window exists.
 
     python3 tools/smoke-webkit.py [--shots DIR] [build/ui-mock]
 
-The screens below run on the one product; the Estonian edition's own screens
-went with the edition in 0.14 (docs/one-client.md).
-
 Needs python-gobject, webkit2gtk-4.1 and broadwayd (gtk3).
 """
 import atexit

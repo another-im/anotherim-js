@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { edition } from '../src/edition.js';
+import { buildConfig } from '../src/build-config.js';
 import { DEFAULT_METHOD, addressTarget, oauthUnsupported, signInMethods, type MethodsInput } from '../src/state/signin-methods.js';
 import { Registration } from '../src/state/registration.js';
 import { OAuthSignIn, oauthSignIn, type OAuthHost } from '../src/state/oauth-signin.js';
@@ -24,9 +24,9 @@ import '../src/views/app-shell.js';
  * test/encryption-default.test.ts.)
  */
 
-const saved = { ...edition };
+const saved = { ...buildConfig };
 afterEach(() => {
-    Object.assign(edition, saved);
+    Object.assign(buildConfig, saved);
     document.body.replaceChildren();
     try {
         localStorage.clear();
@@ -220,7 +220,7 @@ describe('the OAuth sign-in', () => {
 
 describe('the sign-in card: OAuth by default', () => {
     async function card(store: Store) {
-        edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
+        buildConfig.auth = { ...buildConfig.auth, password: true, modern: true, sso: true };
         const el = document.createElement('aim-signin-card') as AimSignInCard;
         el.store = store;
         el.sources = ['xmpp', 'sso'];

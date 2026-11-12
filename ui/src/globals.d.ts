@@ -10,7 +10,7 @@ declare const __BUILD_DATE__: string;
 /*
  * The feature modules of this build (`MODULES=`, `VITE_MODULES`), one literal
  * boolean each, put in by vite.config.ts's `define` -- so a module that is
- * off is dead code to the bundler, not a runtime check. `edition.ts`'s
+ * off is dead code to the bundler, not a runtime check. `build-config.ts`'s
  * `modules` is the same set as an object.
  */
 declare const __MODULE_CALLS__: boolean;

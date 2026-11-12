@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 import { t } from '../i18n/index.js';
-import { edition, modules } from '../edition.js';
+import { buildConfig, modules } from '../build-config.js';
 import logo from './anotherim-logo.svg';
 import type { AimSignInCard, SignInStage } from './signin-card.js';
 import './signin-card.js';
@@ -258,7 +258,7 @@ export class AimWelcome extends LitElement {
             <p class="slogan">${t('Nobody runs this network.')}<br />${t('Everybody does.')}</p>
             <div class="ways">
                 <button type="button" class="btn have" @click=${() => (this.way = 'menu')}>${t('I have an account')}</button>
-                ${edition.sources.includes('xmpp') && edition.auth.password
+                ${buildConfig.sources.includes('xmpp') && buildConfig.auth.password
                     ? html`<button type="button" class="btn create" @click=${() => (this.way = 'register')}>${t('Create an account')}</button>`
                     : nothing}
                 ${modules.backup

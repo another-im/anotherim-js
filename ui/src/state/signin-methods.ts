@@ -15,11 +15,11 @@ export type SignInMethod = 'oauth' | 'qr' | 'restore' | 'sso' | 'options' | 'reg
 export const DEFAULT_METHOD: SignInMethod = 'oauth';
 
 export interface MethodsInput {
-    /** The build's password way (`edition.auth.password`): the options screen, the sign-up and OAuth with it. */
+    /** The build's password way (`buildConfig.auth.password`): the options screen, the sign-up and OAuth with it. */
     password: boolean;
-    /** The build's device-link way (`edition.auth.modern`): the QR code. */
+    /** The build's device-link way (`buildConfig.auth.modern`): the QR code. */
     modern: boolean;
-    /** The build's broker way (`edition.auth.sso` and the `sso` source). */
+    /** The build's broker way (`buildConfig.auth.sso` and the `sso` source). */
     sso: boolean;
     /** Whether a broker is configured (`SsoLogin.configured`): build or setting. */
     brokerConfigured: boolean;

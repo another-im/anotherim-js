@@ -6,7 +6,7 @@
  * One line per feature. Two branches that each add one conflict on the
  * neighbouring lines; the resolution is always to keep both.
  *
- * The optional modules (`MODULES=`, `edition.ts`) come in through
+ * The optional modules (`MODULES=`, `build-config.ts`) come in through
  * `virtual:optional-modules` (vite.config.ts): one static side-effect
  * import per module that is on, none of a module that is off, so the bundle
  * carries neither its registration nor the views it pulls in. Static, so

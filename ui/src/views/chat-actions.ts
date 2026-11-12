@@ -9,7 +9,7 @@ import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
 import { selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
-import { modules } from '../edition.js';
+import { modules } from '../build-config.js';
 import type { Store } from '../state/store.js';
 import type { MenuSpec } from '../state/ui.js';
 import { failure, saveAttachment, shareAttachment } from './file-actions.js';

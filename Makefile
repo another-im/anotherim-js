@@ -96,14 +96,8 @@ WEBDIST  := dist/web
 SERVE_PORT  ?= 8000
 SERVE_HOST  ?=
 
-# One product out of one tree since 0.14 (docs/one-client.md, the
-# superproject's ONE-CLIENT.md): the Estonian edition -- `make build-eesti`
-# and friends, EDITION=eesti, VITE_EDITION, tauri.eesti.conf.json -- is gone.
-# What it was is a build of this one client: AUTH_SOURCES=sso with the
-# state's SSO_BROKER_URL. SSO_BROKER_URL, SSO_CLIENT_ID and SSO_WEBSOCKET_URL,
-# when set, reach vite as VITE_SSO_*; AUTH_PASSWORD, AUTH_MODERN and AUTH_SSO
-# choose the ways in, AUTH_SOURCES and MODULES the buttons and the features
-# (below).
+# Build knobs (ui/src/build-config.ts): SSO_BROKER_URL, SSO_CLIENT_ID and
+# SSO_WEBSOCKET_URL reach vite as VITE_SSO_*; AUTH_SOURCES and MODULES below.
 UIENV :=
 ifneq ($(SSO_BROKER_URL),)
 UIENV += VITE_SSO_BROKER_URL=$(SSO_BROKER_URL)
@@ -114,28 +108,10 @@ endif
 ifneq ($(SSO_WEBSOCKET_URL),)
 UIENV += VITE_SSO_WEBSOCKET_URL=$(SSO_WEBSOCKET_URL)
 endif
-# Which ways in the build offers, each 1 or 0 and otherwise what AUTH_SOURCES
-# says -- ui/src/edition.ts, anotherim-desktop's ANOTHER_QT_AUTH_*:
-#     make build AUTH_PASSWORD=0               # the organisation sign-in alone, for a locked-down deployment
-ifneq ($(AUTH_PASSWORD),)
-UIENV += VITE_AUTH_PASSWORD=$(AUTH_PASSWORD)
-endif
-ifneq ($(AUTH_MODERN),)
-UIENV += VITE_AUTH_MODERN=$(AUTH_MODERN)
-endif
-ifneq ($(AUTH_SSO),)
-UIENV += VITE_AUTH_SSO=$(AUTH_SSO)
-endif
-# AUTH_SOURCES: the sign-in buttons of the welcome screen, a comma list of
-# `xmpp` (Log in with Jabber, Create an account) and `sso` (Sign in through
-# your organisation: the build's SSO_BROKER_URL by default and changeable on
-# the screen); both when unset. MODULES: the optional feature areas, a comma
-# list out of calls, transports, threads, backup.
-# Unset, or `all`, it is every module. A module that is off is not in the
-# bundle (ui/src/views/features.ts). Both reach vite as VITE_*
-# (ui/src/edition.ts, ui/vite.config.ts), the same knobs
-# anotherim-desktop's CMake takes as ANOTHER_QT_AUTH_SOURCES and
-# ANOTHER_QT_MODULES:
+# AUTH_SOURCES: the welcome screen's ways in, a comma list of `xmpp` and
+# `sso`; both when unset. MODULES: the optional feature areas, a comma list
+# out of calls, transports, threads, backup; unset or `all` is every module,
+# and one that is off is not in the bundle. Both reach vite as VITE_*:
 #     make build AUTH_SOURCES=xmpp,sso MODULES=calls,backup
 ifneq ($(AUTH_SOURCES),)
 UIENV += VITE_AUTH_SOURCES=$(AUTH_SOURCES)

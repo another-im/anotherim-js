@@ -1,7 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { TackyApi } from '../protocol/api.js';
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
-import { APP_NAME } from '../edition.js';
+import { APP_NAME } from '../build-config.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
 import { Coalesced, steadySchedule } from './batch.js';

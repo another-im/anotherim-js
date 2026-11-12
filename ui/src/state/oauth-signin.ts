@@ -4,7 +4,7 @@ import { Observable, errorText } from './observable.js';
 import { androidCallbacks, androidShell, type AndroidShell } from './android-shell.js';
 import { loopbackHost, type SsoHost } from './sso.js';
 import { oauthUnsupported } from './signin-methods.js';
-import { APP_NAME } from '../edition.js';
+import { APP_NAME } from '../build-config.js';
 import { t } from '../i18n/index.js';
 
 /**

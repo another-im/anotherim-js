@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MockBroker } from '../src/protocol/mock/sso-broker.js';
-import { edition } from '../src/edition.js';
+import { buildConfig } from '../src/build-config.js';
 import { Store } from '../src/state/store.js';
 import { ssoLogin, type SsoHost } from '../src/state/sso.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
@@ -25,9 +25,9 @@ import { overlaysFor, rig, sheetEl, until } from './views2-cov-helpers.js';
  * keeps nothing, and a gateway's Link sheet for a network linked already.
  */
 
-const saved = { ...edition };
+const saved = { ...buildConfig };
 afterEach(() => {
-    Object.assign(edition, saved);
+    Object.assign(buildConfig, saved);
     document.body.replaceChildren();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -36,8 +36,8 @@ afterEach(() => {
 
 describe('a broker sign-in', () => {
     it('refuses a credential that is not a password, and signs nothing in', async () => {
-        edition.auth = { ...edition.auth, sso: true };
-        edition.brokerUrl = 'http://localhost/mock-sso';
+        buildConfig.auth = { ...buildConfig.auth, sso: true };
+        buildConfig.brokerUrl = 'http://localhost/mock-sso';
         const broker = new MockBroker();
         const host: SsoHost = {
             prepare: async () => 'http://127.0.0.1:43123/callback',

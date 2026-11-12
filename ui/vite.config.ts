@@ -149,7 +149,7 @@ function mockUploadHost(): Plugin {
 
 /**
  * A broker for `make dev`, and nothing else: the two endpoints of the SSO
- * contract at `/mock-sso/`, which the dev default of `src/edition.ts` points
+ * contract at `/mock-sso/`, which the dev default of `src/build-config.ts` points
  * at. The organisation sign-in is a page round trip -- the tab
  * leaves for the broker and comes back to itself -- so the stand-in has to be
  * an HTTP server the tab can leave for, not a handler in the mock backend;
@@ -237,7 +237,7 @@ function mapsBeside(): Plugin {
 // decorators straight from tsconfig.
 /*
  * MODULES= (VITE_MODULES): the optional feature areas this build carries, a
- * comma list out of OPTIONAL_MODULES, the one list of them (src/edition.ts's
+ * comma list out of OPTIONAL_MODULES, the one list of them (src/build-config.ts's
  * `modules` mirrors the defines for the views). Unset, empty or `all` is
  * every module. Each becomes a literal `__MODULE_<NAME>__` boolean, so `if
  * (__MODULE_CALLS__) ...` is either the code or nothing, and the bundle has

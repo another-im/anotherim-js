@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Internal: `edition.ts` is `build-config.ts`; the unused `AUTH_PASSWORD`, `AUTH_MODERN` and `AUTH_SSO` build overrides are gone (`AUTH_SOURCES` remains).
+
 ## 0.8.4 — 2026-11-12
 
 Built on libtacky 1.2.12. A patch of the 0.8 line.

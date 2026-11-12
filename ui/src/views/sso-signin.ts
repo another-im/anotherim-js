@@ -1,4 +1,4 @@
-import { edition } from '../edition.js';
+import { buildConfig } from '../build-config.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from '../state/store.js';
 import { ssoLogin, type SsoAccount } from '../state/sso.js';
@@ -7,14 +7,14 @@ import { TauriTransport } from '../protocol/tauri-transport.js';
 
 /*
  * What a broker sign-in ends in, for every build that has one (`sso` in
- * AUTH_SOURCES, `edition.auth.sso`): the account the broker handed back is
+ * AUTH_SOURCES, `buildConfig.auth.sso`): the account the broker handed back is
  * added and signed in as any other, as `AppController` does with
  * `m_accounts.add`, and the profile screen follows (once per account).
  * Until 2026-09-25 this lived in the Estonian module; since 0.14 there is
  * one client and the screen is every broker sign-in's (docs/one-client.md).
  */
 onStoreOpen((store) => {
-    if (!edition.auth.sso) return;
+    if (!buildConfig.auth.sso) return;
     wire(store);
     const sso = ssoLogin(store);
     void sso.refresh();

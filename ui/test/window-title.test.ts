@@ -8,7 +8,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 
 import { TackyApi } from '../src/protocol/api.js';
 import type { ChatEntry } from '../src/protocol/model.js';
-import { APP_NAME } from '../src/edition.js';
+import { APP_NAME } from '../src/build-config.js';
 import {
     defaultTitleSink,
     installWindowTitle,

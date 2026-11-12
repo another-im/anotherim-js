@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MOCK_PERSON, MockBroker } from '../src/protocol/mock/sso-broker.js';
-import { defaultAuth, edition, type AuthSource } from '../src/edition.js';
+import { defaultAuth, buildConfig, type AuthSource } from '../src/build-config.js';
 import { Store } from '../src/state/store.js';
 import { contactsFirst } from '../src/state/presence-gate.js';
 import { openSelfChat, withSelfRow } from '../src/state/self-chat.js';
@@ -26,16 +26,16 @@ import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 const STRANGER = 'kadri.kask@another.im';
-const saved = { ...edition };
+const saved = { ...buildConfig };
 
 /** One build with its sign-in buttons (`AUTH_SOURCES`), both by default. */
 function build(sources: AuthSource[] = ['xmpp', 'sso']): void {
-    edition.sources = sources;
-    edition.auth = defaultAuth(sources);
+    buildConfig.sources = sources;
+    buildConfig.auth = defaultAuth(sources);
 }
 
 afterEach(() => {
-    Object.assign(edition, saved);
+    Object.assign(buildConfig, saved);
     document.body.replaceChildren();
 });
 
@@ -120,7 +120,7 @@ function recordingHost(opened: string[]): SsoHost {
 describe('the organisation way in', () => {
     it('is one of the welcome card\'s buttons wherever a broker is configured, on the plain screen', async () => {
         build();
-        edition.brokerNamed = true;
+        buildConfig.brokerNamed = true;
         const { backend, shell } = await freshShell();
         const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
         expect(welcome.hasAttribute('eesti')).toBe(false);
@@ -136,8 +136,8 @@ describe('the organisation way in', () => {
         await card.updateComplete;
         expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Sign in through your organisation');
         const choice = card.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
-        expect(choice.value).toBe(edition.brokerUrl);
-        expect(choice.options[0]!.textContent).toBe(brokerLabel(edition.brokerUrl));
+        expect(choice.value).toBe(buildConfig.brokerUrl);
+        expect(choice.options[0]!.textContent).toBe(brokerLabel(buildConfig.brokerUrl));
         expect(card.shadowRoot!.querySelector('#broker')).toBeNull();
         expect(card.shadowRoot!.querySelector('.sso-go')!.textContent!.trim()).toBe('Continue');
         await backend.stop();
@@ -145,7 +145,7 @@ describe('the organisation way in', () => {
 
     it('is hidden while no broker is configured (the compiled-in one answers nobody), and shown once the setting names one', async () => {
         build();
-        edition.brokerNamed = false;
+        buildConfig.brokerNamed = false;
         const { backend, store, shell } = await freshShell();
         const card = await cardOf(shell);
         expect(card.shadowRoot!.querySelector('.sso')).toBeNull();
@@ -162,7 +162,7 @@ describe('the organisation way in', () => {
 
     it('a locked-down build has it alone: no Jabber, no sign-up, in the sheet too', async () => {
         build(['sso']);
-        edition.brokerNamed = true;
+        buildConfig.brokerNamed = true;
         const { backend, shell } = await freshShell();
         const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
         await welcome.updateComplete;
@@ -181,7 +181,7 @@ describe('the organisation way in', () => {
 
     it('signs in through the build\'s broker, and through another typed into the fold, which is kept', async () => {
         build(['sso']);
-        edition.brokerNamed = true;
+        buildConfig.brokerNamed = true;
         const opened: string[] = [];
         const { backend, store, shell } = await freshShell((s) => ssoLogin(s, recordingHost(opened)));
         const card = await cardOf(shell);
@@ -189,7 +189,7 @@ describe('the organisation way in', () => {
         await card.updateComplete;
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
         await vi.waitFor(() => expect(opened).toHaveLength(1), WAIT);
-        expect(opened[0]!.startsWith(`${edition.brokerUrl}/v1/authorize?`)).toBe(true);
+        expect(opened[0]!.startsWith(`${buildConfig.brokerUrl}/v1/authorize?`)).toBe(true);
         expect(store.settings.get('sso_broker_url')).toBe('');
         await card.updateComplete;
         expect(card.shadowRoot!.querySelector('.sso-cancel')).not.toBeNull();
@@ -197,7 +197,7 @@ describe('the organisation way in', () => {
         await card.updateComplete;
         // Another broker: plain http to somewhere else would carry the password in clear, so the button waits.
         await chooseOtherBroker(card);
-        expect(card.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.placeholder).toBe(edition.brokerUrl);
+        expect(card.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.placeholder).toBe(buildConfig.brokerUrl);
         await typeInto(card, '#broker', 'http://rig.example');
         expect(card.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.getAttribute('aria-invalid')).toBe('true');
         expect(card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.disabled).toBe(true);
@@ -216,11 +216,11 @@ describe('the organisation way in', () => {
         expect(again.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!.value).toBe('*');
         expect(again.shadowRoot!.querySelector<HTMLInputElement>('#broker')!.value).toBe('https://sso.ptr.another.im');
         const choice = again.shadowRoot!.querySelector<HTMLSelectElement>('#broker-choice')!;
-        choice.value = edition.brokerUrl;
+        choice.value = buildConfig.brokerUrl;
         choice.dispatchEvent(new Event('change'));
         await again.updateComplete;
         expect(store.settings.get('sso_broker_url')).toBe('');
-        expect(ssoLogin(store).brokerUrl).toBe(edition.brokerUrl);
+        expect(ssoLogin(store).brokerUrl).toBe(buildConfig.brokerUrl);
         again.remove();
         await backend.stop();
     });
@@ -395,7 +395,7 @@ describe('a broker sign-in, end to end on the mock', () => {
 
     it('adds the account, signs it in and offers the profile screen, in every build', async () => {
         build();
-        edition.brokerUrl = 'http://localhost/mock-sso';
+        buildConfig.brokerUrl = 'http://localhost/mock-sso';
         const { backend, store, shell } = await freshShell((s) => ssoLogin(s, brokerHost(new MockBroker())));
         const frames: Array<[string, string, Args]> = [];
         const notify = backend.notify.bind(backend);
@@ -424,7 +424,7 @@ describe('a broker sign-in, end to end on the mock', () => {
 
     it('puts an account added from the sheet in front once it connected (#22)', async () => {
         build();
-        edition.brokerUrl = 'http://localhost/mock-sso';
+        buildConfig.brokerUrl = 'http://localhost/mock-sso';
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         const store = new Store(backend);
         ssoLogin(store, brokerHost(new MockBroker()));

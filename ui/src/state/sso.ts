@@ -2,7 +2,7 @@ import type { Store } from './store.js';
 import type { TackyApi } from '../protocol/api.js';
 import { Observable } from './observable.js';
 import { androidShell } from './android-shell.js';
-import { edition } from '../edition.js';
+import { buildConfig } from '../build-config.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -361,7 +361,7 @@ export class SsoLogin extends Observable {
     #host: SsoHost;
     #stage: SsoStage = 'idle';
     #error = '';
-    #broker = edition.brokerUrl;
+    #broker = buildConfig.brokerUrl;
     /** Whether the `sso_broker_url` setting names a broker of its own. */
     #brokerSet = false;
     #wsUrl = '';
@@ -400,21 +400,21 @@ export class SsoLogin extends Observable {
     }
 
     /**
-     * The address the build compiled in (`edition.brokerUrl`), so the "custom
+     * The address the build compiled in (`buildConfig.brokerUrl`), so the "custom
      * broker" fold can say what it is replacing and offer it back.
      */
     get defaultBrokerUrl(): string {
-        return edition.brokerUrl;
+        return buildConfig.brokerUrl;
     }
 
     /**
      * Whether there is a broker to offer at all: one the build named
-     * (`edition.brokerNamed`) or one the `sso_broker_url` setting holds.
+     * (`buildConfig.brokerNamed`) or one the `sso_broker_url` setting holds.
      * Neither, and the organisation button is not drawn: the compiled-in
      * fallback is the example rig's, which signs nobody in.
      */
     get configured(): boolean {
-        return edition.brokerNamed || this.#brokerSet;
+        return buildConfig.brokerNamed || this.#brokerSet;
     }
 
     /** Whether an address typed into the fold may be signed in through; "" (the default) may. */
@@ -438,7 +438,7 @@ export class SsoLogin extends Observable {
      * build's, else none (a desktop account dials the domain over TCP).
      */
     get websocketUrl(): string {
-        return this.#wsUrl || edition.websocketUrl;
+        return this.#wsUrl || buildConfig.websocketUrl;
     }
 
     /** Read the two settings; `SsoLogin::refresh`, on every store open. */
@@ -501,7 +501,7 @@ export class SsoLogin extends Observable {
             return;
         }
         if (run !== this.#run) return;
-        const pending: PendingSignIn = { state, verifier, redirectUri, broker: this.#broker, clientId: edition.clientId };
+        const pending: PendingSignIn = { state, verifier, redirectUri, broker: this.#broker, clientId: buildConfig.clientId };
         this.#pending = pending;
         const url = authorizeUrl(this.#broker, {
             clientId: pending.clientId,
@@ -641,7 +641,7 @@ export class SsoLogin extends Observable {
     #applyBroker(url: string): void {
         // "" is not a value here: it means the build's default stands.
         const set = normaliseBroker(url) !== '';
-        const next = normaliseBroker(url) || edition.brokerUrl;
+        const next = normaliseBroker(url) || buildConfig.brokerUrl;
         if (next === this.#broker && set === this.#brokerSet) return;
         this.#broker = next;
         this.#brokerSet = set;

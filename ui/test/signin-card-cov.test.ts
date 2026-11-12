@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { edition } from '../src/edition.js';
+import { buildConfig } from '../src/build-config.js';
 import { oauthSignIn } from '../src/state/oauth-signin.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
@@ -25,9 +25,9 @@ vi.mock('../src/state/route.js', async (importOriginal) => ({
  * with answers left out.
  */
 
-const saved = { ...edition };
+const saved = { ...buildConfig };
 afterEach(() => {
-    Object.assign(edition, saved);
+    Object.assign(buildConfig, saved);
     document.body.replaceChildren();
 });
 
@@ -63,7 +63,7 @@ const submit = (el: AimSignInCard) => root(el).querySelector<HTMLFormElement>('f
 describe('an address that is no account', () => {
     it("on the server's page: asks for the name to a server alone, and says what an address looks like", async () => {
         const { backend, store } = await freshStore();
-        edition.auth = { ...edition.auth, password: true };
+        buildConfig.auth = { ...buildConfig.auth, password: true };
         oauthSignIn(store, { prepare: async () => 'http://127.0.0.1:1/cb', expect: async () => undefined, open: async () => null, show: async () => undefined, cancel: () => undefined });
         const el = await mount(store);
         await type(el, '#address', 'pond.example');
@@ -101,7 +101,7 @@ describe('an address that is no account', () => {
 describe('a server with no way back from its page', () => {
     it('offers the password field straight away', async () => {
         const { backend, store } = await freshStore();
-        edition.auth = { ...edition.auth, password: true };
+        buildConfig.auth = { ...buildConfig.auth, password: true };
         oauthSignIn(store, null);
         const el = await mount(store);
         expect(oauthSignIn(store).available).toBe(false);

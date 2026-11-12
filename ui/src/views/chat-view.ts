@@ -109,7 +109,7 @@ import './message-row.js';
 import { newestRead, openMessageHistory, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
-import { modules } from '../edition.js';
+import { modules } from '../build-config.js';
 import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
@@ -4724,7 +4724,7 @@ export class AimChatView extends LitElement {
      * `callable` last said, since that cannot be known offline.
      */
     #callButtons() {
-        // A build without the calls module has no call to start (MODULES=, edition.ts).
+        // A build without the calls module has no call to start (MODULES=, build-config.ts).
         if (!modules.calls) return nothing;
         if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || isSecret(this.chat)) return nothing;
         const offline = callOfflineTitle(this.store?.state.connState[this.acc]);

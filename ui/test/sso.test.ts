@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { edition } from '../src/edition.js';
+import { buildConfig } from '../src/build-config.js';
 import {
     authorizeUrl,
     isAllowedBroker,
@@ -22,15 +22,15 @@ import {
 import { fakeBackend, flush } from './fake-transport.js';
 
 const BROKER = 'https://sso.example.ee';
-const saved = { ...edition };
+const saved = { ...buildConfig };
 
 beforeEach(() => {
-    edition.brokerUrl = BROKER;
-    edition.clientId = 'another-im-qt';
+    buildConfig.brokerUrl = BROKER;
+    buildConfig.clientId = 'another-im-qt';
 });
 
 afterEach(() => {
-    Object.assign(edition, saved);
+    Object.assign(buildConfig, saved);
 });
 
 describe('the pieces the contract fixes', () => {
@@ -268,7 +268,7 @@ describe('SsoLogin', () => {
     });
 
     it('names the configured client', async () => {
-        edition.clientId = 'another-im-js';
+        buildConfig.clientId = 'another-im-js';
         const { store } = await newStore();
         const f = fakeHost();
         const sso = new SsoLogin(store, f.host);

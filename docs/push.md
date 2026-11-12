@@ -488,7 +488,7 @@ the chat list's rows in the store and the tray's count: a presence flood is
 one `<Item>` per contact that changed, each delivered in its own task.
 
 - **The title**, everywhere: `(N) another.im`, or `another.im` at 0
-  (`APP_NAME` in `ui/src/edition.ts`; a brand, never translated), set at
+  (`APP_NAME` in `ui/src/build-config.ts`; a brand, never translated), set at
   most every 250 ms. The desktop shell does not carry `document.title` to
   its window on Linux or Windows, so the page also calls the window's
   `setTitle` (`core:window:allow-set-title` in

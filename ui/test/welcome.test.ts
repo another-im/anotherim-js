@@ -95,7 +95,7 @@ describe('<aim-welcome>', () => {
         expect(words(sr.querySelector('.provider-name')!)).toBe('another.im');
         expect(sr.querySelector('#address')).not.toBeNull();
         const ways = [...sr.querySelectorAll<HTMLButtonElement>('button.way')].map(words);
-        // The SSO broker is the dev server's in a test build (edition.brokerNamed); without one it is hidden.
+        // The SSO broker is the dev server's in a test build (buildConfig.brokerNamed); without one it is hidden.
         expect(ways.filter((w) => w !== 'Sign in through your organisation')).toEqual(['Sign in with a QR code']);
         // The restore and the sign-up are the welcome's buttons.
         expect(sr.querySelector('.register')).toBeNull();

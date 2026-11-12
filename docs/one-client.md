@@ -11,7 +11,7 @@ overlay, `dist-eesti`) is gone. The contract is the superproject's
 | the Eesti gradient behind the welcome screen | gone; the page's background (`ui/src/views/welcome.ts`) |
 | the profile screen after the state sign-in (D6) | every broker sign-in's, once per account (`ui/src/views/sso-signin.ts`, sheet `profile-setup`, `ui/src/views/profile-setup-sheet.ts`) |
 | the contacts-first gate, on by default (C18) | the same gate on the same preference, off until set: Preferences → Chats → "Ask to be a contact before messaging" (`ui/src/state/presence-gate.ts`, drawn by `ui/src/views/contacts-first.ts`) |
-| `edition.eesti`, the `eesti` module, `__MODULE_EESTI__`, `views/eesti/`, `mock/eesti.ts` | `edition.ts` keeps `sources`, `auth`, `modules` and the broker; the two views live beside their peers; the mock's profile frames are `mock/profile.ts` |
+| `edition.eesti`, the `eesti` module, `__MODULE_EESTI__`, `views/eesti/`, `mock/eesti.ts` | `build-config.ts` (was `edition.ts`) keeps `sources`, `auth`, `modules` and the broker; the two views live beside their peers; the mock's profile frames are `mock/profile.ts` |
 | `src-tauri/tauri.eesti.conf.json`, the `-eesti` make targets, `tools/smoke-webkit.py --edition`, `docs/eesti-edition.md` | gone |
 
 Whoever installed an Estonian-edition alpha installs the one client; a

@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { GatewayResolution } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
-import { modules } from '../edition.js';
+import { modules } from '../build-config.js';
 import type { Store } from './store.js';
 import {
     gateways,

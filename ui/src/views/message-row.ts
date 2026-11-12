@@ -37,7 +37,7 @@ import { ephemeralLabel } from '../state/ephemeral.js';
 import { ttlLabel, ttlLeft } from '../state/mtproto.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import './avatar.js';
-import { modules } from '../edition.js';
+import { modules } from '../build-config.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import type { PlayFrom } from './media-viewer.js';
 

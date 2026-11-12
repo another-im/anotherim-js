@@ -9,7 +9,7 @@ import { listCommands, type AdhocItem } from '../../state/adhoc.js';
 import type { JsonValue } from '../../protocol/frames.js';
 import { errorText } from '../../state/observable.js';
 import { reason } from '../../state/reason.js';
-import { modules } from '../../edition.js';
+import { modules } from '../../build-config.js';
 import { sharedStyles } from '../shared-styles.js';
 import { actionRow, card, chevron, noteRow, settingsStyles } from '../settings-rows.js';
 import { icon } from '../icon.js';

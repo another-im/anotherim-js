@@ -28,7 +28,7 @@ import { Avatars, takeKeptAvatars, type KeptAvatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
 import { preservesHistory, USE_THREADS } from './preferences.js';
-import { modules } from '../edition.js';
+import { modules } from '../build-config.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
 import { Calls, type Call } from './calls.js';
@@ -676,7 +676,7 @@ export class Store {
      * The XEP-0201 scope the chat's timeline pages: with "Use threads" on,
      * the timeline without its threads' rows (`""`), those having a pane of
      * their own (`state/threads.ts`); off -- the default, and always in an
-     * edition without the threads module -- every row (null), a reply made in
+     * build without the threads module -- every row (null), a reply made in
      * a thread among the rest in time order. The user, 2026-10-12: "there
      * should be a setting in the Appearance - Use threads yes/no, by default
      * its no".

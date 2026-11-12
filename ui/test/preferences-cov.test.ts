@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { modules } from '../src/edition.js';
+import { modules } from '../src/build-config.js';
 import { clearWallpaperImage, setWallpaperKind } from '../src/state/wallpaper.js';
 import { calls, rig, sheetEl, overlaysFor, reply, tick, until, type Rig } from './views2-cov-helpers.js';
 import '../src/views/preferences.js';

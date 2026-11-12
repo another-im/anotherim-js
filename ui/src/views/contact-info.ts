@@ -31,7 +31,7 @@ import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
-import { modules } from '../edition.js';
+import { modules } from '../build-config.js';
 import { below, contribute, menuItems } from './menus.js';
 import { registerDialog } from './sheets/registry.js';
 import { CONTACT_INFO_META } from '../state/details.js';

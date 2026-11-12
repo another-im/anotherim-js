@@ -75,7 +75,7 @@ import { closeThisWindow } from '../state/windows.js';
 import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
 import { registerDialog } from './sheets/registry.js';
-import { modules } from '../edition.js';
+import { modules } from '../build-config.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_CHAT_MARKERS } from '../state/readers.js';

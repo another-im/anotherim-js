@@ -14,7 +14,7 @@ import { openSelfChat } from '../state/self-chat.js';
 import { confirmRemove } from './account-fields.js';
 import { contribute, menuItems } from './menus.js';
 import { shortcut } from './shortcuts.js';
-import { modules } from '../edition.js';
+import { modules } from '../build-config.js';
 import './contacts-sheet.js';
 import './account-page.js';
 import './sheets/server-info.js';

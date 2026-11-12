@@ -15,7 +15,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
-import { DEFAULT_SERVER, edition, modules, type AuthSource } from '../edition.js';
+import { DEFAULT_SERVER, buildConfig, modules, type AuthSource } from '../build-config.js';
 import logo from './anotherim-logo.svg';
 import './data-form.js';
 import './signin-qr.js';
@@ -510,7 +510,7 @@ export class AimSignInCard extends LitElement {
     /** The store, for the sign-in, the broker and the sign-up; a card without one only draws. */
     @property({ attribute: false }) store: Store | null = null;
     /** The buttons of the menu, in order; the build's unless the host narrows them. */
-    @property({ attribute: false }) sources: readonly AuthSource[] = edition.sources;
+    @property({ attribute: false }) sources: readonly AuthSource[] = buildConfig.sources;
     /** The screen up; the host may open the card on a process screen (`add-account` on Create an account). */
     @property({ type: String }) stage: SignInStage = 'menu';
     /** In a sheet: the menu gets a Back arrow of its own that fires `back`, and the title says "Add an account". */
@@ -617,8 +617,8 @@ export class AimSignInCard extends LitElement {
             else this.server = host;
         }
         if (this.store && !this.#offAccounts) this.#offAccounts = accountsState(this.store).subscribe(() => this.#watch());
-        if (this.store && !this.#offSso && edition.auth.sso) this.#offSso = ssoLogin(this.store).subscribe(() => this.rev++);
-        if (this.store && !this.#offOAuth && edition.auth.password) {
+        if (this.store && !this.#offSso && buildConfig.auth.sso) this.#offSso = ssoLogin(this.store).subscribe(() => this.rev++);
+        if (this.store && !this.#offOAuth && buildConfig.auth.password) {
             const o = oauthSignIn(this.store);
             this.#offOAuth = o.subscribe(() => this.rev++);
             // The account is libtacky's now (added and enabled by oauth_finish):
@@ -706,10 +706,10 @@ export class AimSignInCard extends LitElement {
         const has = (src: AuthSource) => this.sources.includes(src);
         const sso = this.#sso;
         return signInMethods({
-            password: has('xmpp') && edition.auth.password,
-            modern: has('xmpp') && edition.auth.modern,
-            sso: has('sso') && edition.auth.sso,
-            brokerConfigured: sso?.configured ?? edition.brokerNamed,
+            password: has('xmpp') && buildConfig.auth.password,
+            modern: has('xmpp') && buildConfig.auth.modern,
+            sso: has('sso') && buildConfig.auth.sso,
+            brokerConfigured: sso?.configured ?? buildConfig.brokerNamed,
             backup: modules.backup,
             closable: this.closable,
         });
@@ -850,7 +850,7 @@ export class AimSignInCard extends LitElement {
     // ---- Sign in (OAuth) ----------------------------------------------------
 
     get #oauth(): OAuthSignIn | null {
-        return this.store && edition.auth.password ? oauthSignIn(this.store) : null;
+        return this.store && buildConfig.auth.password ? oauthSignIn(this.store) : null;
     }
 
     #onOAuth = (e: Event) => {
@@ -1188,7 +1188,7 @@ export class AimSignInCard extends LitElement {
     // ---- Sign in via SSO: the broker ---------------------
 
     get #sso(): SsoLogin | null {
-        return this.store && edition.auth.sso ? ssoLogin(this.store) : null;
+        return this.store && buildConfig.auth.sso ? ssoLogin(this.store) : null;
     }
 
     /** The broker the screen would start with: the build's, or the one chosen. */
