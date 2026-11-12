@@ -8,17 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Rooms: follow a room without joining it, where the server has MUC/Sub
-  (ejabberd and servers built on it). Join room offers "Follow" beside
-  "Join"; a room's menus offer "Follow without joining" (or "Follow
-  room" when you are in it), "Unfollow" and "Leave, keep following". A
-  followed room is listed with its messages and a "Following" mark;
-  writing in it takes one tap on "Join to write". Room pushes now work
-  while the app is closed on ejabberd-based servers: a room you join
-  there is followed too, rooms you were already in are followed after
-  the next connect, and leaving a room ends it. Settings, Expert
-  settings, Experimental, "Follow rooms for push" (on) turns that off.
-- Internal: `edition.ts` is `build-config.ts`; the unused `AUTH_PASSWORD`, `AUTH_MODERN` and `AUTH_SSO` build overrides are gone (`AUTH_SOURCES` remains).
+## 0.8.5 — 2026-11-12
+
+Built on libtacky 1.2.13. A patch of the 0.8 line: nothing reaches a
+third party or tells a contact your address unless you choose it, and
+rooms can be followed without joining.
+
+- Privacy: "Hide my IP address from contacts" in Settings, Privacy
+  (off by default). Calls and direct files then go through your
+  server's relay only, so no contact learns your address. It needs a
+  server with a TURN relay; without one the switch cannot be turned on,
+  and a call says "Can't call: your server has no relay".
+- Privacy: a file a contact sends straight to your device (not through
+  the server) waits for your tap on Accept, from anyone. Accepting it
+  tells the sender your address, so it is never done by itself.
 - Privacy: nothing asks Google, Microsoft or Apple about the app's own
   pages any more. Android's WebView runs no Safe Browsing lookups and
   sends no usage metrics; Windows' WebView2 makes no SmartScreen
@@ -35,6 +38,30 @@ new words: the end-to-end tests find controls by their English labels.
   browser's push service), off until you turn it on; the old
   "Notifications" switch now only asks for the permission. A browser
   already registered for push keeps it, with the switch on.
+- Settings: "Show status dots and network badges" is two switches,
+  "Show status dots" and "Show network badges". Turned off before, both
+  stay off. The dot and the badge are now the same size, set the same
+  way on the picture's circle. These two, "Show avatars in chats" and
+  "Where dialogs open" moved from Settings, Chats to Settings,
+  Appearance, in a card headed Chats.
+- Rooms: follow a room without joining it, where the server offers it
+  (MUC/Sub: ejabberd and servers built on it). Join room offers
+  "Follow" beside "Join"; a room's menus offer "Follow without
+  joining", "Unfollow" and "Leave, keep following". A followed room is
+  listed with a "Following" mark, and "Join to write" joins it. Joined
+  rooms on such a server are followed by themselves too, so their
+  pushes reach a phone whose app is closed ("Follow rooms for push" in
+  Expert settings, Experimental turns that off).
+- Chats: your own /me line is shown with your name, not your address.
+- Pictures you send carry a JPEG preview (PNG when the picture has
+  transparency) instead of WebP, so clients like Dino 0.5 show it.
+- Internal: `edition.ts` is `build-config.ts`; the unused
+  `AUTH_PASSWORD`, `AUTH_MODERN` and `AUTH_SSO` build overrides are gone
+  (`AUTH_SOURCES` remains).
+- libtacky 1.2.13: no direct (Jingle) file offer is accepted by itself;
+  the relay-only setting for calls and files (`ice_relay_only`); a call's
+  security code covers every stream's key; a bookmark the server refuses
+  is put back and never sent again.
 
 ## 0.8.4 — 2026-11-12
 
