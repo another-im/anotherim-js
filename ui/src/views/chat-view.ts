@@ -8,7 +8,7 @@ import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally, deleteLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
-import { authorOf, authors } from '../state/authors.js';
+import { authorOf, authors, rowAuthor } from '../state/authors.js';
 import { rowTransfers } from '../state/attachments.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -2772,6 +2772,8 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat!;
         const names = store ? authors(store).names(this.acc, chat.jid) : {};
+        // Our own rows' name in a 1:1 (rowAuthor, M33): never the JID.
+        const ownName = selfName(store, this.acc);
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
@@ -2994,7 +2996,7 @@ export class AimChatView extends LitElement {
                     ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
                     .local=${localShotsOf(this.localShots, m)}
                     ?showNick=${chat.groupchat}
-                    .author=${authorOf(names, from, m.nick)}
+                    .author=${rowAuthor(names, m, chat.groupchat, ownName)}
                     .replyAuthor=${this.#replyAuthor(m, names)}
                     .forwardAuthor=${this.#forwardAuthor(m, names)}
                     .avatarAcc=${this.acc}
@@ -3031,7 +3033,7 @@ export class AimChatView extends LitElement {
                 `up:${u.id}`,
                 html`<aim-message-row
                     .upload=${u}
-                    .author=${authorOf(names, ownFrom)}
+                    .author=${chat.groupchat ? authorOf(names, ownFrom) : ownName}
                     .avatarAcc=${this.acc}
                     .avatarJid=${avatars ? (chat.groupchat ? this.acc : ownFrom) : ''}
                     .avatarNick=${chat.groupchat ? nickOf(ownFrom) : ''}

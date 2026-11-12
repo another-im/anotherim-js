@@ -686,11 +686,16 @@ export function meRest(m: Pick<Message, 'me'>, shown: string): string | null {
  * An action as one line, as libtacky's `me_text` and notify body read it:
  * "* <name> <rest>", the name standing where `/me` was. A chat entry's
  * `last_message` brings its own `me_text`, named by the author module; any
- * other row is named here, or "* <rest>" with no name to give.
+ * other row is named here, or "* <rest>" with no name to give. `own`, our
+ * own name (`selfName`), names an outgoing row ahead of `me_text`: the
+ * author module names our bare JID by the JID itself when we have no PEP
+ * nick and no roster row of our own (interop #25 b6, M33). A room's own row
+ * is left to its nick: the caller passes no `own` there.
  */
-export function meLine(m: Message, name = ''): string | null {
+export function meLine(m: Message, name = '', own = ''): string | null {
     const rest = meRest(m, messageBody(m));
     if (rest === null) return null;
+    if (m.is_outgoing && own) return `* ${own} ${rest}`;
     if (m.me_text) return m.me_text;
     return name ? `* ${name} ${rest}` : `* ${rest}`;
 }

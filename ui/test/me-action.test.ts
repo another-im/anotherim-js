@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { meLine, meRest, messagePreview, noticeWords, quoteParts, type Message, type StyledBlock } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
+import { rowAuthor } from '../src/state/authors.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -103,6 +104,22 @@ describe('the chat list and the quotes', () => {
         expect(messagePreview(msg({ is_outgoing: true, me_text: '* Pavel waves' }), false)).toBe('* Pavel waves');
         // A plain message keeps its lead.
         expect(previewParts(msg({ me: false, is_outgoing: true, content: { type: 'text', body: 'hi' } }), false)).toMatchObject({ lead: 'Me:', words: 'hi' });
+    });
+
+    it('names our own action in a 1:1 by our name, never by the JID libtacky falls back to (M33)', () => {
+        // libtacky's author table names our own bare JID by the JID itself
+        // when we have no PEP nick and no roster row, and its me_text with it.
+        const own = msg({ is_outgoing: true, from_jid: 'me@example.com', me_text: '* me@example.com waves' });
+        expect(previewParts(own, false, 'Pavel')).toMatchObject({ lead: '', words: '* Pavel waves' });
+        expect(meLine(own, '', 'Pavel')).toBe('* Pavel waves');
+        // A room's own row keeps the nick libtacky named it by.
+        const roomOwn = msg({ is_outgoing: true, from_jid: 'lobby@rooms.example.com/pd', nick: 'pd', me_text: '* pd waves' });
+        expect(previewParts(roomOwn, true, 'Pavel')).toMatchObject({ words: '* pd waves' });
+        // The bubble's name: ours in a 1:1, the table's for anyone else.
+        const names = { 'me@example.com': 'me@example.com', 'alice@example.com': 'Alice' };
+        expect(rowAuthor(names, own, false, 'Pavel')).toBe('Pavel');
+        expect(rowAuthor(names, msg(), false, 'Pavel')).toBe('Alice');
+        expect(rowAuthor(names, roomOwn, true, 'Pavel')).toBe('pd');
     });
 
     it('quotes an action as it is drawn', () => {
