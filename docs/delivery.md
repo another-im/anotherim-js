@@ -27,8 +27,11 @@ paths.
 Per platform:
 
 - **Android** (`androidDeliveryEnv`): `push` when a UnifiedPush distributor
-  is installed, or in the gms build FCM can be used (`pushStatus().available`,
-  PushServiceImpl.kt, PushRoute.kt), and every account is `on`. Else `background` when the foreground "connected"
+  is installed, or in the gms build the reader picked Google's push
+  (`pushStatus().available`, PushServiceImpl.kt, PushRoute.kt), and every
+  account is `on`. Google's push is offered, never taken: with no
+  distributor the step lists "Use Google push", "Stay connected (no push)"
+  and "Install a push app" (`Assessment.google`). Else `background` when the foreground "connected"
   service is wanted (`backgroundStatus().service`); the answer is *shaky*
   -- it warns -- while the app is not exempt from battery optimisation
   (`exempt`), since Doze then still cuts the socket. Else `none`.

@@ -9,6 +9,22 @@ new words: the end-to-end tests find controls by their English labels.
 ## Unreleased
 
 - Internal: `edition.ts` is `build-config.ts`; the unused `AUTH_PASSWORD`, `AUTH_MODERN` and `AUTH_SSO` build overrides are gone (`AUTH_SOURCES` remains).
+- Privacy: nothing asks Google, Microsoft or Apple about the app's own
+  pages any more. Android's WebView runs no Safe Browsing lookups and
+  sends no usage metrics; Windows' WebView2 makes no SmartScreen
+  reputation checks; macOS's web view shows no fraudulent-website
+  warning (its lists came from Google).
+- Android (Google Play build): Google's push is never chosen for you.
+  With no UnifiedPush app installed, the delivery step offers "Use
+  Google push", "Stay connected (no push)" and "Install a push app";
+  "Push through Google" in Settings, Notifications changes it later. A
+  phone that already pushes through Google keeps doing so, with the
+  switch on.
+- Browser: allowing notifications no longer turns push on. Push has its
+  own switch, "Push through Google" (or Mozilla, Apple, Microsoft: the
+  browser's push service), off until you turn it on; the old
+  "Notifications" switch now only asks for the permission. A browser
+  already registered for push keeps it, with the switch on.
 
 ## 0.8.4 — 2026-11-12
 

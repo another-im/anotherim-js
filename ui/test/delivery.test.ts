@@ -7,6 +7,7 @@ import { Store } from '../src/state/store.js';
 import {
     Delivery,
     androidDeliveryEnv,
+    androidGoogle,
     assess,
     seenFlag,
     type Assessment,
@@ -484,6 +485,30 @@ describe('the Android environment', () => {
         expect(d.assessment.pushProblem).toBe('off');
     });
 
+    it('reads Google push from the shell once and again from its answer to a pick', async () => {
+        let status = { available: false, google_offered: true, google: false };
+        let reads = 0;
+        const sh = shell({
+            pushStatus: () => (reads++, JSON.stringify(status)),
+            pushUseGoogle: (on: boolean) => {
+                status = { available: on, google_offered: true, google: on };
+                return JSON.stringify(status);
+            },
+        } as Partial<AndroidShell>);
+        const env = androidDeliveryEnv(sh, memorySeen(true));
+        expect(reads).toBe(1);
+        expect(env.android!.google!()).toEqual({ offered: true, chosen: false });
+        expect(env.pushSupported()).toBe(false);
+        env.android!.useGoogle!(true);
+        expect(env.android!.google!()).toEqual({ offered: true, chosen: true });
+        expect(env.pushSupported()).toBe(true);
+        expect(reads).toBe(1);
+        // Not offered (a distributor, the free build): no Google at all.
+        expect(androidGoogle(() => JSON.stringify({ available: true }))).toBeNull();
+        expect(androidGoogle(() => 'not json')).toBeNull();
+        expect(assess(input({ platform: 'browser', google: { offered: true, chosen: true } })).google).toBeNull();
+    });
+
     it('keeps the seen flag in storage, and in memory where storage refuses', () => {
         const kept = new Map<string, string>();
         const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
@@ -631,6 +656,72 @@ describe('the delivery step', () => {
         expect(store.ui.state.sheets).toEqual([]);
     });
 
+    it("Android's gms build with no distributor offers Google, staying connected and a push app, and picks none of them", async () => {
+        const calls: string[] = [];
+        let google = { offered: true, chosen: false };
+        let service = false;
+        const push = fakePush(pushState({ permission: 'unsupported', enabled: false }, {}));
+        const withdrawn: string[] = [];
+        Object.assign(push, { withdraw: async () => void withdrawn.push('withdraw') });
+        const { store, overlays } = await opened(
+            {
+                platform: 'android',
+                pushSupported: () => google.chosen,
+                android: {
+                    status: () => ({ exempt: false, service }),
+                    requestExemption: () => void calls.push('exemption'),
+                    setService: (on) => {
+                        calls.push(`service:${on}`);
+                        service = on;
+                    },
+                    notificationsAllowed: () => true,
+                    requestNotifications: async () => true,
+                    google: () => google,
+                    useGoogle: (on) => {
+                        calls.push(`google:${on}`);
+                        google = { offered: true, chosen: on };
+                    },
+                },
+                seen: memorySeen(),
+            },
+            push,
+        );
+        store.ui.open('delivery', { firstRun: true });
+        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
+        const root = sheet.shadowRoot!;
+        expect(textOf(root.querySelector('.use-google')!)).toBe('Use Google push Google sees when messages arrive, not what they say.');
+        expect(textOf(root.querySelector('.stay-connected-choice')!)).toBe('Stay connected (no push) Uses more battery.');
+        expect(textOf(root.querySelector('a.get-distributor')!)).toBe('Install a push app');
+        // Staying connected is one of the three, not a card of its own.
+        expect(root.querySelector('.background')).toBeNull();
+        expect(calls).toEqual([]);
+        expect(push.enabled).toEqual([]);
+
+        root.querySelector<HTMLButtonElement>('.use-google')!.click();
+        await flush();
+        await sheet.updateComplete;
+        expect(calls).toEqual(['google:true']);
+        expect(push.enabled).toEqual([[ACCOUNT]]);
+        // Picked: its switch, to turn it off here again.
+        const sw = root.querySelector<HTMLButtonElement>('.vendor-push')!;
+        expect(sw.getAttribute('aria-checked')).toBe('true');
+        expect(textOf(sw.closest('.row')!)).toContain('Push through Google');
+        sw.click();
+        await flush();
+        await sheet.updateComplete;
+        expect(withdrawn).toEqual(['withdraw']);
+        expect(calls).toEqual(['google:true', 'google:false']);
+        expect(root.querySelector('.use-google')).not.toBeNull();
+
+        // Staying connected instead: the background card with its switch.
+        root.querySelector<HTMLButtonElement>('.stay-connected-choice')!.click();
+        await flush();
+        await sheet.updateComplete;
+        expect(calls.slice(2)).toEqual(['service:true', 'exemption']);
+        expect(root.querySelector('.stay-connected-choice')).toBeNull();
+        expect(root.querySelector('.background-switch')!.getAttribute('aria-checked')).toBe('true');
+    });
+
     it('Android with a distributor whose server has no push service says which', async () => {
         const { store, overlays } = await opened(
             {
@@ -654,12 +745,15 @@ describe('the delivery step', () => {
         expect(root.querySelector('.allow-background')).not.toBeNull();
     });
 
-    it('a browser without the permission offers to turn notifications on, and a blocked one explains', async () => {
+    it("a browser's push is a switch naming the vendor's service, off until turned on, and a blocked one explains", async () => {
         const push = fakePush(pushState({ permission: 'default', enabled: false }, {}));
         const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => true, seen: memorySeen() }, push);
         store.ui.open('delivery');
         const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
-        sheet.shadowRoot!.querySelector<HTMLButtonElement>('.turn-on')!.click();
+        const row = sheet.shadowRoot!.querySelector<HTMLButtonElement>('.vendor-push')!;
+        expect(textOf(row.closest('.row')!)).toContain("Push through the browser's service");
+        expect(row.getAttribute('aria-checked')).toBe('false');
+        row.click();
         await flush();
         expect(push.enabled).toEqual([[ACCOUNT]]);
         push.set(pushState({ permission: 'denied', enabled: false }, {}));

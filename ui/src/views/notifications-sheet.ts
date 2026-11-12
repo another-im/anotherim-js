@@ -13,7 +13,7 @@ import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 import { trayOf } from '../state/tray.js';
 import { deliveryOf } from '../state/delivery.js';
-import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
+import { deliveryLine, stayConnectedRow, vendorPushRow } from './delivery-sheet.js';
 
 /**
  * Notifications, per device: whether this browser (or the desktop, or the
@@ -212,6 +212,7 @@ export class AimNotificationSettings extends LitElement {
         const sound = noticeSoundOffered();
         return card({ title: t('Notifications'), cls: 'notices', bare: true }, [
             ...(shell ? this.#shellPushRow() : this.#browserRows()),
+            ...this.#googleRow(),
             ...this.#lockScreenCalls(),
             ...(sound ? this.#soundRows() : []),
             this.#combineRow(),
@@ -238,16 +239,33 @@ export class AimNotificationSettings extends LitElement {
         if (p.permission === 'denied') {
             return [noteRow(t("Blocked for this site. Allow them in the browser's site settings."), { cls: 'browser-denied' })];
         }
-        const on = p.enabled && p.permission === 'granted';
+        // The permission and the push apart (the egress audit of
+        // 2026-11-12, L5): allowing notices subscribes nothing; push is the
+        // browser vendor's service, named, and on only from its own switch.
+        const granted = p.permission === 'granted';
         return [
             toggleRow({
                 title: t('Notifications'),
-                subtitle: t('New messages, also while this page is closed.'),
-                checked: on,
-                cls: 'notify-push',
-                onChange: (yes) => void (yes ? pushOf(this.store).enable(this.store.state.accounts) : pushOf(this.store).disable()),
+                subtitle: granted ? t("To turn them off, use the browser's site settings.") : '',
+                checked: granted,
+                disabled: granted,
+                cls: 'notify-permission',
+                onChange: (yes) => void (yes ? pushOf(this.store).allowNotifications() : undefined),
             }),
+            vendorPushRow(p.vendor ?? '', p.enabled && granted, (yes) =>
+                void (yes ? pushOf(this.store).enable(this.store.state.accounts) : pushOf(this.store).disable()),
+            ),
         ];
+    }
+
+    /**
+     * Android's gms build with no distributor: whether pushes come
+     * through Google, as picked in the delivery step, changed here later.
+     */
+    #googleRow() {
+        const google = deliveryOf(this.store).assessment.google;
+        if (!google) return [];
+        return [vendorPushRow('Google', google.chosen, (on) => void deliveryOf(this.store).useGoogle(on))];
     }
 
     /**

@@ -94,6 +94,11 @@ export interface PushState {
     enabled: boolean;
     permission: NotificationPermission | 'unsupported';
     accounts: Record<string, AccountPush>;
+    /**
+     * Whose push service carries the pushes, where it is a third party's:
+     * the browser vendor's (`pushVendor`), '' where unknown or none.
+     */
+    vendor?: string;
 }
 
 /** The browser, as far as this needs it; tests replace it. */
@@ -105,8 +110,21 @@ export interface PushEnv {
     /** X25519 in WebCrypto; without it pushes still arrive, unsealed and generic. */
     x25519(): Promise<boolean>;
     keystore: Pick<typeof idbKeystore, 'get' | 'put' | 'remove' | 'all'>;
-    /** `null` when the reader never decided: then push is on once permission is granted. */
+    /**
+     * `null` when the reader never decided: then push is on once permission
+     * is granted, unless `optIn`.
+     */
     enabled: { get(): boolean | null; set(on: boolean): void };
+    /**
+     * Push goes through a third party's service (a browser's: Google's,
+     * Mozilla's, Apple's), so it is never on until the reader turns it on:
+     * the permission alone subscribes nothing (the egress audit of
+     * 2026-11-12, L5). A subscription made before, while the default was
+     * on, is kept and reads as on.
+     */
+    optIn?: boolean;
+    /** Whose service that is, as far as the browser tells before a subscription names it (`pushVendor`). */
+    vendor?(): string;
     /** In the desktop shell: UnifiedPush instead of the browser's PushManager. */
     shell?: ShellPush;
     /** The worker's word that the subscription changed (`anotherim:push-changed`). */
@@ -181,18 +199,24 @@ export class Push {
     constructor(store: Store, env: PushEnv = browserEnv(), passive = false) {
         this.#store = store;
         this.#env = env;
-        // The default is on: a browser that granted notifications gets push
-        // unless the reader turned it off (push.md; the permission itself is
-        // only ever asked from the Notifications preference).
+        // The default is on where the shell's own carrier pushes (a
+        // UnifiedPush distributor, Google's push once picked): notices
+        // allowed, push follows, unless the reader turned it off (push.md;
+        // the permission itself is only ever asked from a click). A
+        // browser's push is its vendor's service, so there it waits for the
+        // switch (`optIn`).
+        const decided = env.enabled.get();
         this.#state = {
-            enabled: env.supported() && (env.enabled.get() ?? env.permission() === 'granted'),
+            enabled: env.supported() && (decided ?? (!env.optIn && env.permission() === 'granted')),
             permission: env.supported() ? env.permission() : 'unsupported',
             accounts: {},
+            vendor: env.vendor?.() ?? '',
         };
         if (passive) return;
         store.onConnected((acc) => {
-            if (this.#state.enabled && this.#env.permission() === 'granted') void this.register(acc);
+            if (this.#state.enabled && this.#env.permission() === 'granted' && this.#env.supported()) void this.register(acc);
         });
+        if (decided === null && env.optIn && env.supported()) void this.#keepStanding();
         env.onSubscriptionChange?.(() => void this.reregister());
         // Read once, early, where push is on: the first registration waits
         // for a connect, by which time the answer is in; unread, it reads as
@@ -202,6 +226,17 @@ export class Push {
     }
 
     #mirror: PushMirror | null = null;
+
+    /**
+     * A browser subscribed before push waited for its switch: an account
+     * registered then still is, so the switch reads on, as it was.
+     */
+    async #keepStanding(): Promise<void> {
+        const recs = await this.#env.keystore.all().catch(() => [] as PushRecord[]);
+        if (!recs.some((r) => r.node) || this.#env.enabled.get() !== null) return;
+        this.#env.enabled.set(true);
+        this.#patch({ enabled: true });
+    }
 
     /** The mirror, for tests. */
     get mirror(): PushMirror | null {
@@ -252,10 +287,31 @@ export class Push {
         await Promise.all(accounts.map((acc) => this.register(acc)));
     }
 
+    /**
+     * Notices allowed, from a click, and nothing subscribed: a browser's
+     * live notices need only the permission, and its push waits for its
+     * own switch (`optIn`).
+     */
+    async allowNotifications(): Promise<NotificationPermission | 'unsupported'> {
+        if (!this.#env.supported()) return 'unsupported';
+        const permission = await this.#env.requestPermission();
+        this.#patch({ permission });
+        return permission;
+    }
+
     /** Withdraw every registration and the subscription behind them. */
     async disable(): Promise<void> {
         this.#env.enabled.set(false);
         this.#patch({ enabled: false });
+        await this.withdraw();
+    }
+
+    /**
+     * Every registration and the subscription withdrawn, the switch left
+     * as it is: the carrier itself goes (Google's push turned off on
+     * Android), and a distributor installed later pushes without asking.
+     */
+    async withdraw(): Promise<void> {
         for (const rec of await this.#env.keystore.all().catch(() => [] as PushRecord[])) {
             if (rec.node && rec.service) {
                 this.#store.backend.notify('push', 'remove_target', { acc: rec.acc, serviceJid: rec.service, node: rec.node });
@@ -357,6 +413,8 @@ export class Push {
                 endpoint = json.endpoint ?? '';
                 p256dh = json.keys?.p256dh ?? '';
                 auth = json.keys?.auth ?? '';
+                const vendor = pushVendor(endpoint);
+                if (vendor && vendor !== this.#state.vendor) this.#patch({ vendor });
             }
             if (fcm ? !token : !(endpoint && p256dh && auth)) throw new Error('the push subscription is incomplete');
             // The account was removed meanwhile: nothing to declare, nothing to keep.
@@ -582,6 +640,36 @@ export class Push {
 }
 
 /**
+ * Whose push service a browser's subscription goes through: by the
+ * endpoint's host once there is one, else by the browser (Chromium's is
+ * Google's FCM, Firefox's Mozilla's autopush, Safari's Apple's, Edge's
+ * Microsoft's WNS). '' where neither tells.
+ */
+export function pushVendor(endpoint: string, userAgent = ''): string {
+    let host = '';
+    try {
+        host = endpoint ? new URL(endpoint).hostname.toLowerCase() : '';
+    } catch {
+        host = '';
+    }
+    const under = (...domains: string[]) => domains.some((d) => host === d || host.endsWith('.' + d));
+    if (host) {
+        if (under('googleapis.com', 'google.com')) return 'Google';
+        if (under('mozilla.com', 'mozaws.net')) return 'Mozilla';
+        if (under('push.apple.com')) return 'Apple';
+        if (under('notify.windows.com')) return 'Microsoft';
+        return '';
+    }
+    // Every browser on an iPhone or iPad is WebKit, with Apple's push.
+    if (/iPhone|iPad|iPod/.test(userAgent)) return 'Apple';
+    if (/Firefox\//.test(userAgent)) return 'Mozilla';
+    if (/Edg\//.test(userAgent)) return 'Microsoft';
+    if (/Chrom(e|ium)\//.test(userAgent)) return 'Google';
+    if (/Version\/[\d.]+.*Safari\//.test(userAgent)) return 'Apple';
+    return '';
+}
+
+/**
  * The node apushd reads back as the subscription (its `push/webpush`):
  * base64url, unpadded, of `{"e","k","a","t"}`.
  */
@@ -697,7 +785,6 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             return {};
         }
     };
-    const available = !!status().available;
     const web = browserEnv();
     let enabled: boolean | null = web.enabled.get();
     const { permission, request } = androidNotificationPermission(shell);
@@ -705,7 +792,9 @@ export function androidEnv(shell: AndroidShell): PushEnv {
     const inflight = new Map<string, Promise<Sub>>();
     const waiters = new Set<(s: Status) => void>();
     return {
-        supported: () => available,
+        // Asked each time: Google's push is picked or dropped while the
+        // page is up (Delivery.useGoogle), and a distributor may come.
+        supported: () => !!status().available,
         permission,
         requestPermission: request,
         registration: async () => null,
@@ -792,6 +881,8 @@ export function browserEnv(): PushEnv {
         !('__TAURI_INTERNALS__' in window);
     return {
         supported,
+        optIn: true,
+        vendor: () => pushVendor('', typeof navigator !== 'undefined' ? navigator.userAgent : ''),
         permission: () => Notification.permission,
         requestPermission: () => Notification.requestPermission(),
         registration: async () => (supported() ? ((await navigator.serviceWorker.getRegistration()) ?? null) : null),

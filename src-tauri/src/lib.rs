@@ -194,6 +194,10 @@ pub mod dropped;
 // Which addresses a page window may load (the app's own page; `app.rs`
 // refuses the rest): plain `std`, tested alone under `make test-shell`.
 pub mod navigation;
+// No webview's reputation lookups (SmartScreen, Safe Browsing lists): the
+// plugin app.rs installs, on every webview.
+#[cfg(feature = "desktop")]
+mod no_lookups;
 // The bound on the outbox (`src/files.rs`'s `file_keep`): plain `std`,
 // tested alone under `make test-shell` like the two above.
 pub mod outbox;

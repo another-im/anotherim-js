@@ -15,17 +15,22 @@ import org.junit.Test
  */
 class PushRouteTest {
   @Test fun aDistributorWinsOverFcm() {
-    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(listOf("io.heckel.ntfy"), playServices = true))
-    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(listOf("io.heckel.ntfy"), playServices = false))
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(listOf("io.heckel.ntfy"), playServices = true, google = true))
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(listOf("io.heckel.ntfy"), playServices = false, google = false))
+    assertFalse(PushRoute.googleOffered(listOf("io.heckel.ntfy"), playServices = true))
   }
 
-  @Test fun fcmWhereThereIsNoDistributorButPlayServices() {
-    assertEquals(PushRoute.Way.FCM, PushRoute.choose(emptyList(), playServices = true))
+  @Test fun fcmOnlyOncePickedWhereThereIsNoDistributorButPlayServices() {
+    assertEquals(PushRoute.Way.FCM, PushRoute.choose(emptyList(), playServices = true, google = true))
     assertEquals("fcm", PushRoute.Way.FCM.word)
+    // Offered, never taken for the reader (the egress audit of 2026-11-12, L4).
+    assertTrue(PushRoute.googleOffered(emptyList(), playServices = true))
+    assertEquals(PushRoute.Way.NONE, PushRoute.choose(emptyList(), playServices = true, google = false))
   }
 
   @Test fun neitherLeavesTheConnectedService() {
-    assertEquals(PushRoute.Way.NONE, PushRoute.choose(emptyList(), playServices = false))
+    assertEquals(PushRoute.Way.NONE, PushRoute.choose(emptyList(), playServices = false, google = true))
+    assertFalse(PushRoute.googleOffered(emptyList(), playServices = false))
     assertEquals("", PushRoute.Way.NONE.word)
   }
 

@@ -78,6 +78,16 @@
         android:theme="@style/Theme.anotherim_tauri"
         android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:enableOnBackInvokedCallback="true">
+        <!-- The WebView asks Google nothing (the egress audit of 2026-11-12,
+             L1): no Safe Browsing lookups, as it loads only the app's own
+             page and links open in the browser; no WebView usage metrics,
+             whatever the system's "usage & diagnostics" says. Both builds. -->
+        <meta-data
+            android:name="android.webkit.WebView.EnableSafeBrowsing"
+            android:value="false" />
+        <meta-data
+            android:name="android.webkit.WebView.MetricsOptOut"
+            android:value="true" />
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"

@@ -57,6 +57,24 @@ export function stayConnectedRow(
     });
 }
 
+/**
+ * "Push through Google" (Android's gms build) or through the browser's
+ * vendor: the third party named in the title, what it sees under it.
+ * Shared by the delivery sheet and Settings, Notifications.
+ */
+export function vendorPushRow(vendor: string, checked: boolean, onChange: (on: boolean) => void, disabled = false) {
+    return toggleRow({
+        title: vendor ? t('Push through {service}', { service: vendor }) : t("Push through the browser's service"),
+        subtitle: vendor
+            ? t('{vendor} sees when messages arrive, not what they say.', { vendor })
+            : t('It sees when messages arrive, not what they say.'),
+        checked,
+        disabled,
+        cls: 'vendor-push',
+        onChange,
+    });
+}
+
 /** The one line each answer comes down to, for the card, the banner's row in Preferences. */
 export function deliveryLine(a: Assessment): string {
     switch (a.path) {
@@ -241,30 +259,54 @@ export class AimDeliverySheet extends LitElement {
         // Unknown only where the shell's answer did not parse: as nothing on.
         const bg = a.android ?? { exempt: false, service: false };
         const rows: unknown[] = [];
-        // Push: the distributor, the permission, the server.
-        if (a.pushProblem === 'no-distributor') {
+        // Google's push is there to pick but not picked (the gms build, no
+        // distributor): the three ways, the third parties named, never one
+        // picked for the reader. Staying connected is this card's then.
+        const choose = a.pushProblem === 'no-distributor' && !!a.google && !a.google.chosen;
+        if (choose) {
             rows.push(
-                noteRow(
-                    t(
-                        'Push needs a UnifiedPush app such as ntfy or Sunup.',
-                    ),
-                    { cls: 'no-distributor' },
-                ),
-                this.#distributorLink(t('Get a UnifiedPush app')),
-            );
-        } else if (a.pushProblem === 'off') {
-            rows.push(
-                noteRow(t('Allow notifications to get push through your UnifiedPush app.'), { cls: 'push-off' }),
                 actionRow({
-                    title: t('Turn on notifications'),
-                    cls: 'turn-on',
+                    title: t('Use Google push'),
+                    subtitle: t('{vendor} sees when messages arrive, not what they say.', { vendor: 'Google' }),
+                    cls: 'use-google',
                     trailing: 'none',
                     disabled: this.busy,
-                    onClick: () => this.#run(() => d.enablePush()),
+                    onClick: () => this.#run(() => d.useGoogle(true)),
                 }),
+                bg.service
+                    ? nothing
+                    : actionRow({
+                          title: t('Stay connected (no push)'),
+                          subtitle: t('Uses more battery.'),
+                          cls: 'stay-connected-choice',
+                          trailing: 'none',
+                          disabled: this.busy,
+                          onClick: () => this.#run(() => d.allowBackground()),
+                      }),
+                this.#distributorLink(t('Install a push app')),
             );
         } else {
-            rows.push(...this.#pushRows(a));
+            // Google's push, picked: turned off here as it was turned on.
+            if (a.google?.chosen) rows.push(vendorPushRow('Google', true, (on) => void this.#run(() => d.useGoogle(on)), this.busy));
+            if (a.pushProblem === 'no-distributor') {
+                rows.push(
+                    noteRow(t('Push needs a UnifiedPush app such as ntfy or Sunup.'), { cls: 'no-distributor' }),
+                    this.#distributorLink(t('Get a UnifiedPush app')),
+                );
+            } else if (a.pushProblem === 'off') {
+                rows.push(
+                    a.google ? nothing : noteRow(t('Allow notifications to get push through your UnifiedPush app.'), { cls: 'push-off' }),
+                    actionRow({
+                        title: t('Turn on notifications'),
+                        cls: 'turn-on',
+                        trailing: 'none',
+                        disabled: this.busy,
+                        onClick: () => this.#run(() => d.enablePush()),
+                    }),
+                );
+            } else {
+                rows.push(...this.#pushRows(a));
+            }
         }
         const push = card({ title: t('Push'), cls: 'push' }, rows);
 
@@ -288,6 +330,9 @@ export class AimDeliverySheet extends LitElement {
                   ]);
 
         if (a.path === 'push') return html`${push}${permission}`;
+        // Staying connected was offered as one of the three; its switch
+        // and the exemption once it is on.
+        if (choose && !bg.service) return html`${push}${permission}`;
 
         // The background path: the service and the exemption.
         const background = card({ title: t('In the background'), cls: 'background' }, [
@@ -409,20 +454,17 @@ export class AimDeliverySheet extends LitElement {
                 rows.push(noteRow(t("Blocked for this site. Allow them in the browser's site settings."), { cls: 'denied' }));
                 break;
             case 'off':
+                // Off until switched on (the browser's vendor carries it):
+                // the permission is asked from the switch, if it is not given yet.
                 rows.push(
-                    noteRow(t('Allow notifications to get messages while this tab is closed.'), { cls: 'push-off' }),
-                    actionRow({
-                        title: t('Turn on notifications'),
-                        cls: 'turn-on',
-                        trailing: 'none',
-                        disabled: this.busy,
-                        onClick: () => this.#run(() => d.enablePush()),
-                    }),
+                    noteRow(t('Messages arrive only while this tab is open.'), { cls: 'tab-only' }),
+                    vendorPushRow(a.vendor, false, (on) => void (on ? this.#run(() => d.enablePush()) : undefined), this.busy),
                 );
                 break;
             default: {
                 const note = this.#pushNote(a);
                 if (note !== nothing) rows.push(note, this.#retryRow(a));
+                rows.push(vendorPushRow(a.vendor, true, (on) => void (on ? undefined : this.#run(() => d.disablePush())), this.busy));
                 if (a.path === 'push') rows.push(noteRow(t('Push is on for every account.'), { cls: 'push-on' }));
                 else rows.push(noteRow(t('Messages arrive only while this tab is open.'), { cls: 'tab-only' }));
             }

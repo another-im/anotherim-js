@@ -52,6 +52,18 @@ export interface AndroidBackground {
     service: boolean;
 }
 
+/**
+ * Google's push in the Android gms build (PushRoute.kt): `offered` where
+ * Play services are there and no distributor is installed, `chosen` once
+ * the reader picked it. Never picked silently (the egress audit of
+ * 2026-11-12, L4): until then the delivery step offers it beside staying
+ * connected and a UnifiedPush app.
+ */
+export interface GooglePush {
+    offered: boolean;
+    chosen: boolean;
+}
+
 /** The desktop shell's word on the background path (`background_status`). */
 export interface DesktopBackground {
     /** Closing the window hides it; the app keeps running and announcing: the tray's "Stay connected when closed", as stored. */
@@ -78,6 +90,8 @@ export interface DeliveryInput {
     android?: AndroidBackground | null;
     /** Desktop only; null until the shell has answered. */
     desktop?: DesktopBackground | null;
+    /** Android's gms build only. */
+    google?: GooglePush | null;
     /**
      * Whether notices may be shown, where the push state cannot say: on
      * Android the push permission reads `unsupported` with no distributor
@@ -102,6 +116,10 @@ export interface Assessment {
     warn: boolean;
     android: AndroidBackground | null;
     desktop: DesktopBackground | null;
+    /** Google's push where the gms build offers it, else null. */
+    google: GooglePush | null;
+    /** A browser's push service's vendor (`PushState.vendor`), '' elsewhere or unknown. */
+    vendor: string;
     /** The browser's `isSecureContext`, for the sentence that explains `unsupported`. */
     secure: boolean;
 }
@@ -113,6 +131,7 @@ export function assess(input: DeliveryInput): Assessment {
     const { platform, accounts, push } = input;
     const android = platform === 'android' ? (input.android ?? null) : null;
     const desktop = platform === 'desktop' ? (input.desktop ?? null) : null;
+    const google = platform === 'android' && input.google?.offered ? input.google : null;
     // A desktop shell shows its own notices and asks nothing; the other two
     // need the permission for anything -- a push or a live notice -- to show.
     const notifications = platform === 'desktop' || (input.notifications ?? push.permission === 'granted');
@@ -159,7 +178,7 @@ export function assess(input: DeliveryInput): Assessment {
 
     const shaky = path === 'background' && platform === 'android' && !android!.exempt;
     const warn = path === 'none' || shaky || (path !== 'pending' && !notifications);
-    return { platform, path, pushProblem, failing, detail, notifications, warn, android, desktop, secure: input.secure ?? true };
+    return { platform, path, pushProblem, failing, detail, notifications, warn, android, desktop, google, vendor: platform === 'browser' ? (push.vendor ?? '') : '', secure: input.secure ?? true };
 }
 
 /** What a platform offers the controller; tests replace it. */
@@ -174,6 +193,10 @@ export interface DeliveryEnv {
         setService(on: boolean): void;
         notificationsAllowed(): boolean;
         requestNotifications(): Promise<boolean>;
+        /** Google's push in the gms build; absent or never offered elsewhere. */
+        google?(): GooglePush | null;
+        /** Google's push picked or dropped (the shell's pushUseGoogle). */
+        useGoogle?(on: boolean): void;
     };
     desktop?: {
         status(): Promise<DesktopBackground | null>;
@@ -192,8 +215,8 @@ export const DISTRIBUTORS_URL = 'https://unifiedpush.org/users/distributors/';
 /** How long the first-run step waits for a registration to settle before showing what it has. */
 const SETTLE_MS = 10_000;
 
-/** What the controller needs of the push controller; a test's stand-in has the same four. */
-export type PushLike = Pick<Push, 'state' | 'subscribe' | 'enable' | 'register'>;
+/** What the controller needs of the push controller; a test's stand-in has the same four, the rest where it uses them. */
+export type PushLike = Pick<Push, 'state' | 'subscribe' | 'enable' | 'register'> & Partial<Pick<Push, 'disable' | 'withdraw'>>;
 
 export class Delivery extends Observable {
     #store: Store;
@@ -310,6 +333,31 @@ export class Delivery extends Observable {
         this.#update();
     }
 
+    /** Push off again, from its switch (a browser's "Push through …"). */
+    async disablePush(): Promise<void> {
+        await this.#push.disable?.();
+        this.#update();
+    }
+
+    /**
+     * Android's gms build: Google's push picked, then turned on as any
+     * push is (the permission asked, every account registered); or
+     * dropped, every registration withdrawn first, the switch left on so a
+     * distributor installed later pushes without asking.
+     */
+    async useGoogle(on: boolean): Promise<void> {
+        const a = this.#env.android;
+        if (!a?.useGoogle) return;
+        if (on) {
+            a.useGoogle(true);
+            await this.#push.enable(this.#active());
+        } else {
+            await this.#push.withdraw?.();
+            a.useGoogle(false);
+        }
+        this.#update();
+    }
+
     /** Register the failing accounts again. */
     async retryPush(): Promise<void> {
         const failing = this.#assessment.failing.length ? this.#assessment.failing : this.#active();
@@ -376,6 +424,7 @@ export class Delivery extends Observable {
             pushSupported: this.#env.pushSupported(),
             android: this.#env.android?.status() ?? null,
             desktop: this.#desktop,
+            google: this.#env.android?.google?.() ?? null,
             notifications: this.#env.android?.notificationsAllowed(),
             secure: this.#env.secure,
         });
@@ -424,6 +473,9 @@ function sameAssessment(a: Assessment, b: Assessment): boolean {
         a.desktop?.hideOnCloseWhere === b.desktop?.hideOnCloseWhere &&
         a.desktop?.autostart === b.desktop?.autostart &&
         a.desktop?.autostartAvailable === b.desktop?.autostartAvailable &&
+        a.vendor === b.vendor &&
+        a.google?.offered === b.google?.offered &&
+        a.google?.chosen === b.google?.chosen &&
         !!a.desktop?.autostartStale === !!b.desktop?.autostartStale
     );
 }
@@ -503,7 +555,21 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
         }
     };
     let background = readStatus();
-    let pushAvailable = androidPushAvailable(shell);
+    // One pushStatus read for both answers.
+    let pushAvailable = false;
+    let google: GooglePush | null = null;
+    const readPush = (answer: () => string) => {
+        const said = (() => {
+            try {
+                return answer();
+            } catch {
+                return '';
+            }
+        })();
+        pushAvailable = androidPushAvailable({ pushStatus: () => said });
+        google = androidGoogle(() => said);
+    };
+    readPush(() => shell.pushStatus());
     const permission = androidNotificationPermission(shell);
     return {
         platform: 'android',
@@ -517,12 +583,17 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
             },
             notificationsAllowed: () => permission.permission() === 'granted',
             requestNotifications: async () => (await permission.request()) === 'granted',
+            google: () => google,
+            useGoogle: (on) => {
+                const answer = shell.pushUseGoogle?.(on);
+                if (answer !== undefined) readPush(() => answer);
+            },
         },
         seen,
         onChange: (cb) => {
             androidCallbacks().__anotherBackgroundChanged = (s) => {
                 background = s && typeof s === 'object' && background ? { exempt: !!s.exempt, service: !!s.service } : readStatus();
-                pushAvailable = androidPushAvailable(shell);
+                readPush(() => shell.pushStatus());
                 cb();
             };
         },
@@ -531,11 +602,21 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
 }
 
 /** Whether a UnifiedPush distributor is installed, as the shell's `pushStatus` says. */
-export function androidPushAvailable(shell: AndroidShell): boolean {
+export function androidPushAvailable(shell: Pick<AndroidShell, 'pushStatus'>): boolean {
     try {
         return !!(JSON.parse(shell.pushStatus()) as { available?: boolean }).available;
     } catch {
         return false;
+    }
+}
+
+/** Google's push as a pushStatus answer says (`google_offered`, `google`); null where it is not offered. */
+export function androidGoogle(status: () => string): GooglePush | null {
+    try {
+        const s = JSON.parse(status()) as { google_offered?: boolean; google?: boolean };
+        return s.google_offered ? { offered: true, chosen: !!s.google } : null;
+    } catch {
+        return null;
     }
 }
 
@@ -565,6 +646,32 @@ export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()
             status: async () => read(await invoke<Wire>('background_status')),
             set: async (part) =>
                 read(await invoke<Wire>('background_set', { hideOnClose: part.hideOnClose ?? null, autostart: part.autostart ?? null })),
+        },
+        seen,
+        secure: true,
+    };
+}
+
+/**
+ * The mock as the Android app's gms build with no distributor (`?gms`, or
+ * `?gms=chosen` once Google's push is picked), for the delivery step's
+ * choice outside a phone; the WebKit smoke's screens use it. Nothing is
+ * asked of any shell: the picks change only this stand-in's answers.
+ */
+export function mockGmsDeliveryEnv(chosen: boolean, seen = seenFlag()): DeliveryEnv {
+    let google: GooglePush = { offered: true, chosen };
+    let background: AndroidBackground = { exempt: false, service: false };
+    return {
+        platform: 'android',
+        pushSupported: () => google.chosen,
+        android: {
+            status: () => background,
+            requestExemption: () => (background = { ...background, exempt: true }),
+            setService: (on) => (background = { ...background, service: on }),
+            notificationsAllowed: () => true,
+            requestNotifications: async () => true,
+            google: () => google,
+            useGoogle: (on) => (google = { offered: true, chosen: on }),
         },
         seen,
         secure: true,

@@ -100,23 +100,37 @@ describe('the Notifications sheet in a browser', () => {
     it('says this browser cannot, on a secure page or not, and offers nothing to press', async () => {
         const { root, text } = await sheet({ supported: () => false });
         expect(text('.notices .browser-unsupported')).toMatch(/^This browser cannot show notifications/);
-        expect(root.querySelector('.notify-push')).toBeNull();
+        expect(root.querySelector('.notify-push, .notify-permission, .vendor-push')).toBeNull();
     });
 
     it("says how to unblock a site the reader blocked, with no switch and no account rows", async () => {
         const { root, text } = await sheet({ permission: () => 'denied' });
         expect(text('.notices .browser-denied')).toBe("Blocked for this site. Allow them in the browser's site settings.");
-        expect(root.querySelector('.notify-push')).toBeNull();
+        expect(root.querySelector('.notify-push, .notify-permission, .vendor-push')).toBeNull();
         expect(root.querySelector('.row.account')).toBeNull();
     });
 
-    it('is a switch, off while not allowed; turning it on asks and registers every account', async () => {
+    it('asks for the permission alone from its switch, and pushes only from the push switch, which names the service', async () => {
         const { root, push } = await sheet({ permission: () => 'default' });
-        const sw = root.querySelector<HTMLButtonElement>('.notify-push')!;
-        expect(sw.getAttribute('aria-checked')).toBe('false');
+        const allow = root.querySelector<HTMLButtonElement>('.notify-permission')!;
+        expect(allow.getAttribute('aria-checked')).toBe('false');
+        const ask = vi.spyOn(push, 'allowNotifications').mockResolvedValue('granted');
         const enable = vi.spyOn(push, 'enable').mockResolvedValue();
+        allow.click();
+        expect(ask).toHaveBeenCalledOnce();
+        expect(enable).not.toHaveBeenCalled();
+        const sw = root.querySelector<HTMLButtonElement>('.vendor-push')!;
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        expect(sw.closest('.row')?.textContent).toContain('Push through');
         sw.click();
         expect(enable).toHaveBeenCalledWith([ANN, WORK]);
+    });
+
+    it('shows a given permission on, greyed, with where to take it back', async () => {
+        const { root } = await sheet({});
+        const allow = root.querySelector<HTMLButtonElement>('.notify-permission')!;
+        expect(allow.getAttribute('aria-checked')).toBe('true');
+        expect(allow.closest('.row')?.textContent).toContain("To turn them off, use the browser's site settings.");
     });
 
     it("lists no account here: each one's push is on its own page", async () => {
@@ -126,7 +140,7 @@ describe('the Notifications sheet in a browser', () => {
 
     it('redraws as the controller moves, and turning the switch off withdraws push', async () => {
         const { root, el, push } = await sheet({}, { [ANN]: { status: 'working', detail: '', service: '' } });
-        const sw = () => root.querySelector<HTMLButtonElement>('.notify-push')!;
+        const sw = () => root.querySelector<HTMLButtonElement>('.vendor-push')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         const disable = vi.spyOn(push, 'disable');
         sw().click();

@@ -46,6 +46,7 @@ class PushServiceRoboTest {
     Robo.grantNotifications()
     PushServiceImpl.prefs(app).edit().clear().commit()
     PushServiceImpl.fcmPrefs(app).edit().clear().commit()
+    PushServiceImpl.choicePrefs(app).edit().clear().commit()
     app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_targets", Context.MODE_PRIVATE).edit().clear().commit()
     app.getSharedPreferences("push_mutes", Context.MODE_PRIVATE).edit().clear().commit()
@@ -290,6 +291,37 @@ class PushServiceRoboTest {
     assertEquals("", status.getString("via"))
     assertEquals("ENVELOPE", status.getString("envelope_key"))
     assertEquals("", status.getString("token"))
+  }
+
+  @Test fun googlesPushIsPickedNeverTakenAndAnEarlierTokenCountsAsPicked() {
+    // A fresh install: not picked, and the status says so.
+    assertFalse(PushServiceImpl.googleChosen(app))
+    assertFalse(PushServiceImpl.status(app).getBoolean("google"))
+    assertTrue(PushServiceImpl.status(app).has("google_offered"))
+    // Picked and dropped through the bridge's pushUseGoogle.
+    PushServiceImpl.chooseGoogle(app, true)
+    assertTrue(PushServiceImpl.googleChosen(app))
+    assertTrue(PushServiceImpl.status(app).getBoolean("google"))
+    PushServiceImpl.chooseGoogle(app, false)
+    assertFalse(PushServiceImpl.googleChosen(app))
+    // An install from before the pick that had an FCM token already: picked, once, and kept.
+    PushServiceImpl.choicePrefs(app).edit().clear().commit()
+    PushServiceImpl.fcmPrefs(app).edit().putString("token", "old").commit()
+    assertTrue(PushServiceImpl.googleChosen(app))
+    PushServiceImpl.fcmPrefs(app).edit().clear().commit()
+    assertTrue(PushServiceImpl.googleChosen(app))
+    // A token with the reader's "no" on file stays no.
+    PushServiceImpl.chooseGoogle(app, false)
+    PushServiceImpl.fcmPrefs(app).edit().putString("token", "old").commit()
+    assertFalse(PushServiceImpl.googleChosen(app))
+  }
+
+  @Test fun theManifestTurnsOffTheWebViewsSafeBrowsingAndMetrics() {
+    // The egress audit of 2026-11-12, L1: both builds.
+    val meta = app.packageManager.getApplicationInfo(app.packageName, android.content.pm.PackageManager.GET_META_DATA).metaData
+    assertNotNull(meta)
+    assertFalse(meta!!.getBoolean("android.webkit.WebView.EnableSafeBrowsing", true))
+    assertTrue(meta.getBoolean("android.webkit.WebView.MetricsOptOut", false))
   }
 
   /** A VAPID public key as a server sends it: an uncompressed P-256 point, base64url. */

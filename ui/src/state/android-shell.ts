@@ -83,9 +83,17 @@ export interface AndroidShell {
     /**
      * JSON: `available` (a distributor is installed, or FCM can be used),
      * `via` (`unifiedpush`, `fcm` or ''), `distributor`, `endpoint`,
-     * `p256dh`, `auth`, `token` (FCM's), `envelope_key`.
+     * `p256dh`, `auth`, `token` (FCM's), `envelope_key`; in the gms build
+     * `google_offered` (Play services, no distributor installed) and
+     * `google` (the reader picked Google's push there).
      */
     pushStatus(): string;
+    /**
+     * Google's push picked (`true`) or dropped, in the gms build: FCM is
+     * asked for a token only once picked (PushRoute). Answers the new
+     * pushStatus.
+     */
+    pushUseGoogle?(on: boolean): string;
     /** Answered through `__anotherPushEndpoint(status)`, an error as `{endpoint: '', error}`. */
     pushRegister(vapid: string): void;
     pushMap(tag: string, acc: string): void;

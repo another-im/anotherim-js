@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
-import { Push, type PushEnv } from '../src/state/push.js';
+import { Push, pushVendor, type PushEnv } from '../src/state/push.js';
 import { PushMirror, type MirrorStore } from '../src/state/push-mirror.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import { mentioned, mentionGetsThrough, mutedNow, notice } from '../src/push/notice.js';
@@ -46,6 +46,73 @@ describe('push is the default (push.md, NOTIFY.md §5)', () => {
         const off = env();
         off.e.enabled.set(false);
         expect(new Push(s, off.e).state.enabled).toBe(false);
+    });
+
+    it("waits for its switch in a browser, whose push is the vendor's service: the permission alone subscribes nothing", async () => {
+        const { store: s } = await store();
+        const { e } = env({ optIn: true, vendor: () => 'Google' });
+        const push = new Push(s, e);
+        expect(push.state.enabled).toBe(false);
+        expect(push.state.vendor).toBe('Google');
+        const register = vi.spyOn(push, 'register').mockResolvedValue(undefined);
+        // Allowing notices asks and patches, and registers nothing.
+        expect(await push.allowNotifications()).toBe('granted');
+        expect(register).not.toHaveBeenCalled();
+        expect(e.enabled.get()).toBeNull();
+        // Turned on from its switch: kept, and every account registers.
+        await push.enable([ACC]);
+        expect(e.enabled.get()).toBe(true);
+        expect(register).toHaveBeenCalledWith(ACC);
+    });
+
+    it('keeps a browser subscription made while the default was on, and reads its switch on', async () => {
+        const { store: s } = await store();
+        const { e, records } = env({ optIn: true });
+        records.set(ACC, { acc: ACC, tag: 'T', privateKey: null, publicKey: '', node: 'NODE', service: 'push.another.im' });
+        const push = new Push(s, e);
+        expect(push.state.enabled).toBe(false);
+        await flush();
+        expect(push.state.enabled).toBe(true);
+        expect(e.enabled.get()).toBe(true);
+        // Nothing registered before: stays off; turned off before: stays off.
+        const fresh = env({ optIn: true });
+        const none = new Push(s, fresh.e);
+        await flush();
+        expect(none.state.enabled).toBe(false);
+        expect(fresh.e.enabled.get()).toBeNull();
+        const off = env({ optIn: true });
+        off.records.set(ACC, { acc: ACC, tag: 'T', privateKey: null, publicKey: '', node: 'NODE', service: 'push.another.im' });
+        off.e.enabled.set(false);
+        const kept = new Push(s, off.e);
+        await flush();
+        expect(kept.state.enabled).toBe(false);
+    });
+
+    it('withdraws the registrations and leaves the switch as it is', async () => {
+        const { store: s } = await store();
+        const { e, records } = env();
+        records.set(ACC, { acc: ACC, tag: 'T', privateKey: null, publicKey: '', node: 'NODE', service: 'push.another.im' });
+        e.enabled.set(true);
+        const push = new Push(s, e);
+        await push.withdraw();
+        expect(records.get(ACC)?.node).toBe('');
+        expect(push.state.enabled).toBe(true);
+        expect(e.enabled.get()).toBe(true);
+    });
+
+    it("names the push service's vendor by the endpoint, else by the browser", () => {
+        expect(pushVendor('https://fcm.googleapis.com/fcm/send/abc')).toBe('Google');
+        expect(pushVendor('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe('Mozilla');
+        expect(pushVendor('https://web.push.apple.com/QK')).toBe('Apple');
+        expect(pushVendor('https://wns2-par02p.notify.windows.com/w/?token=x')).toBe('Microsoft');
+        expect(pushVendor('https://push.example.org/e')).toBe('');
+        expect(pushVendor('not a url', 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0')).toBe('Mozilla');
+        const chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+        expect(pushVendor('', chrome)).toBe('Google');
+        expect(pushVendor('', chrome + ' Edg/140.0.0.0')).toBe('Microsoft');
+        expect(pushVendor('', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15')).toBe('Apple');
+        expect(pushVendor('', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1')).toBe('Apple');
+        expect(pushVendor('', '')).toBe('');
     });
 
     it("registers every account again when the worker says the subscription changed, and clears the record's stale mark", async () => {

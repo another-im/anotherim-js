@@ -203,11 +203,16 @@ class PushServiceImpl : PushService() {
     fun status(context: Context): JSONObject {
       val p = prefs(context)
       val d = distributors(context)
-      val way = PushRoute.choose(d.installed, Fcm.available(context))
+      val play = Fcm.available(context)
+      val google = googleChosen(context)
+      val way = PushRoute.choose(d.installed, play, google)
       return JSONObject()
         .put("available", way != PushRoute.Way.NONE)
         // `unifiedpush` or `fcm` (PushRoute): which of the two the page registers.
         .put("via", way.word)
+        // Google's push to pick, and whether it is (state/delivery.ts GooglePush).
+        .put("google_offered", PushRoute.googleOffered(d.installed, play))
+        .put("google", google)
         .put("distributor", d.saved ?: "")
         .put("endpoint", p.getString("endpoint", "") ?: "")
         .put("p256dh", p.getString("p256dh", "") ?: "")
@@ -228,7 +233,7 @@ class PushServiceImpl : PushService() {
      */
     fun register(context: Context, vapid: String): String? {
       val d = distributors(context)
-      when (PushRoute.choose(d.installed, Fcm.available(context))) {
+      when (PushRoute.choose(d.installed, Fcm.available(context), googleChosen(context))) {
         PushRoute.Way.NONE -> return "no UnifiedPush distributor is installed"
         PushRoute.Way.FCM -> {
           Fcm.fetch(context)
@@ -261,6 +266,30 @@ class PushServiceImpl : PushService() {
       forgetDistributors()
       Fcm.stop(context)
       fcmPrefs(context).edit().clear().apply()
+    }
+
+    /** The reader's pick of Google's push, apart from the token, which unregister clears. */
+    fun choicePrefs(context: Context) = context.getSharedPreferences("push_route", Context.MODE_PRIVATE)
+
+    /**
+     * Whether the reader picked Google's push (the bridge's pushUseGoogle).
+     * An install from before the pick was asked for that holds an FCM
+     * token already pushes through Google: it is taken as picked, once, so
+     * its pushes go on as they were; the switch is in the delivery step
+     * and in Notifications to turn it off.
+     */
+    fun googleChosen(context: Context): Boolean {
+      val p = choicePrefs(context)
+      if (p.contains("google")) return p.getBoolean("google", false)
+      val had = !fcmPrefs(context).getString("token", "").isNullOrEmpty()
+      if (had) p.edit().putBoolean("google", true).apply()
+      return had
+    }
+
+    /** Google's push picked or dropped; the page withdraws the registrations of a dropped one first. */
+    fun chooseGoogle(context: Context, on: Boolean) {
+      choicePrefs(context).edit().putBoolean("google", on).commit()
+      forgetDistributors()
     }
 
     /** The FCM token, apart from the connector's `push` preferences, which its unregister clears. */

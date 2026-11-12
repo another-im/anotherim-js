@@ -8,7 +8,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 /**
  * FCM in the gms build: Firebase's token for apushd's FCM module (the one
  * its disco names, state/push.ts FCM_NS), taken only when PushRoute picks FCM (no distributor installed,
- * Play services there). The manifest turns Firebase's automatic token off,
+ * Play services there, and the reader picked Google's push). The manifest turns Firebase's automatic token off,
  * so a phone that pushes through a distributor never registers with Google
  * at all; [fetch] turns it on, which also keeps the token renewed
  * (FcmService.onNewToken), and [stop] off again.

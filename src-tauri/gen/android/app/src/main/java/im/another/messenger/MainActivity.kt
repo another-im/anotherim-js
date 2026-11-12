@@ -727,6 +727,13 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun pushStatus(): String = PushServiceImpl.status(this@MainActivity).toString()
 
+    /** Google's push picked or dropped (state/delivery.ts useGoogle); the new pushStatus. */
+    @JavascriptInterface
+    fun pushUseGoogle(on: Boolean): String {
+      PushServiceImpl.chooseGoogle(this@MainActivity, on)
+      return PushServiceImpl.status(this@MainActivity).toString()
+    }
+
     /**
      * Register with the distributor, or with FCM (PushRoute); the endpoint
      * or the token comes as `__anotherPushEndpoint(status)`, an error the

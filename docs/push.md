@@ -67,8 +67,15 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
 - **tacky keeps the registration.** `push set_target` persists the target and
   re-sends it on every fresh session; the page re-declares it on each connect
   so a rotated subscription replaces the old one (`remove_target`).
-- Turning it on is a button in *Notifications…* (the app menu): browsers
-  refuse a permission prompt no click caused.
+- Turning it on is its own switch in Settings, Notifications ("Push
+  through Google", Mozilla, Apple or Microsoft: `pushVendor`, from the
+  subscription's endpoint, else the browser), and in the delivery step.
+  It is off until switched on (`PushEnv.optIn`): the browser vendor's
+  service sees when pushes come, so allowing notifications alone
+  subscribes nothing ("Notifications" asks for the permission only). A
+  subscription made before the switch, when the permission turned push on, is
+  kept and its switch reads on. Browsers refuse a permission prompt no
+  click caused.
 
 Code: `ui/src/state/push.ts` (controller), `ui/src/push/` (service worker,
 envelope, IndexedDB store, notice text), `ui/src/state/notifications.ts`
@@ -429,10 +436,16 @@ Firebase starts from, without the google-services plugin.
 
 - **Which way** (`PushRoute.kt`, tested in `PushRouteTest`): a UnifiedPush
   distributor whenever one is installed, in either build; else FCM, in the
-  gms build where Google Play services are there; else nothing wakes the
-  app and the delivery check offers the "connected" service
-  (docs/delivery.md). The shell tells the page as `via` (`unifiedpush`,
-  `fcm` or nothing) in `pushStatus`, and `available` is true for either.
+  gms build where Google Play services are there and the reader picked
+  Google's push; else nothing wakes the app. FCM is never picked for the
+  reader: with no distributor the delivery step offers "Use Google push",
+  "Stay connected (no push)" and "Install a push app", and "Push through
+  Google" in Settings, Notifications changes it later (`pushUseGoogle`,
+  kept in the `push_route` preferences; dropping it withdraws every
+  registration first). An install from before the pick that holds an FCM
+  token counts as picked, so its pushes go on. The shell tells the page
+  as `via` (`unifiedpush`, `fcm` or nothing), `google_offered` and
+  `google` in `pushStatus`, and `available` is true for either way.
   Firebase's automatic token is off in the manifest, so a phone pushing
   through a distributor never registers with Google; `Fcm.fetch` turns it
   on when FCM is picked, `pushUnregister` off again and deletes the token.

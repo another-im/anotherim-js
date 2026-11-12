@@ -2321,7 +2321,7 @@ SCREENS = [
     ('notifications', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
         ('the page draws the notification settings', f"!!{PREFS}.querySelector('aim-notification-settings')"),
-        ('in a browser, one switch to let it notify, or why it cannot', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings'); return !!r.querySelector('.notify-push') || /cannot|blocked/.test(r.textContent); }})()"),
+        ('in a browser, the permission\'s switch and the push\'s apart, or why it cannot', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings'); return (!!r.querySelector('.notify-permission') && !!r.querySelector('.vendor-push')) || /cannot|blocked/.test(r.textContent); }})()"),
         # One card, no heading, no text-only cards, no Delivery card in a
         # browser, no account's push (the user, 2026-10-27).
         ('one card, no heading, no account rows, no Delivery card', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings'); const c = r.querySelectorAll('.card'); return c.length === 1 && !c[0].querySelector('header') && !r.querySelector('.row.account') && !{PREFS}.querySelector('.delivery-card, .row.delivery, .card.desktop, .card.closed, .card.alerts'); }})()"),
@@ -3334,6 +3334,40 @@ SCREENS += [
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
 ]
+
+# No third party picked for the reader (the egress audit of 2026-11-12, L4,
+# L5): the gms build's delivery step offers Google, staying connected and a
+# push app, over the mock's stand-in (`?gms`, `?gms=chosen`); a browser's push
+# is a switch of its own naming the vendor, off until turned on. WebKitGTK has
+# no PushManager, so the browser's scene stands the push state in.
+DLV = sheet('aim-delivery-sheet')
+PUSH_STANDIN = ("(() => { const p = anotherim.store.feature('push', () => null); "
+                "Object.defineProperty(p, 'state', { value: { ...p.state, permission: 'granted', enabled: false, vendor: 'Google' }, configurable: true }); "
+                "return anotherim.store.feature('delivery', () => null).refresh(); })()")
+for _theme in ('night', 'day'):
+    for _w, _phone in ((1100, ''), (380, ' phone')):
+        SCREENS.append((f'delivery gms choice{_phone} {_theme}', _w, 760, [
+            "anotherim.store.ui.open('delivery', {})",
+            ('three ways, Google named with what it sees, none picked', f"(() => {{ const r = {DLV}; return r.querySelector('.use-google')?.textContent.replace(/\\s+/g, ' ').includes('Google sees when messages arrive, not what they say.') && r.querySelector('.stay-connected-choice')?.textContent.includes('Uses more battery.') && r.querySelector('a.get-distributor')?.textContent.trim() === 'Install a push app' && !r.querySelector('.card.background') && !r.querySelector('.vendor-push'); }})()"),
+            ('nothing wider than the window', f"[...{DLV}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
+        ], '&gms', None, _theme))
+    SCREENS.append((f'delivery gms chosen {_theme}', 1100, 760, [
+        "anotherim.store.ui.open('delivery', {})",
+        ('Google picked: its switch, on, to turn it off again', f"(() => {{ const b = {DLV}.querySelector('.vendor-push'); return b?.getAttribute('aria-checked') === 'true' && b.closest('.row').textContent.includes('Push through Google'); }})()"),
+        f"{DLV}.querySelector('.vendor-push').click()",
+        ('turned off: the three ways again', f"!!{DLV}.querySelector('.use-google') && !{DLV}.querySelector('.vendor-push')"),
+    ], '&gms=chosen', None, _theme))
+    SCREENS.append((f'settings notifications gms {_theme}', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('Push through Google, on, changed here later', f"(() => {{ const b = {PREFS}.querySelector('.notices .vendor-push'); return b?.getAttribute('aria-checked') === 'true' && b.closest('.row').textContent.includes('Google sees when messages arrive'); }})()"),
+    ], '&gms=chosen', None, _theme))
+    SCREENS.append((f'delivery browser push switch {_theme}', 1100, 760, [
+        PUSH_STANDIN,
+        "anotherim.store.ui.open('delivery', {})",
+        ('the vendor named, the switch off with notifications allowed', f"(() => {{ const b = {DLV}.querySelector('.vendor-push'); return b?.getAttribute('aria-checked') === 'false' && b.closest('.row').textContent.includes('Push through Google') && b.closest('.row').textContent.includes('Google sees when messages arrive'); }})()"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('Settings: notifications allowed and greyed, push its own switch, off', f"(() => {{ const r = {PREFS}; const a = r.querySelector('.notices .notify-permission'); const v = r.querySelector('.notices .vendor-push'); return a?.getAttribute('aria-checked') === 'true' && v?.getAttribute('aria-checked') === 'false'; }})()"),
+    ], '', None, _theme))
 
 # Every select is drawn in the page's colours, not the GTK theme's (which put
 # light words on a white box in Night): the Calls page holds several, some in

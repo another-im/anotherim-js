@@ -1623,6 +1623,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 })
                 .build(),
         )
+        // No webview asks Microsoft's SmartScreen or Apple's Safe Browsing
+        // lists about what it loads (no_lookups.rs): each one, as it is made.
+        .plugin(tauri::plugin::Builder::<tauri::Wry>::new("no-lookups").on_webview_ready(|webview| crate::no_lookups::apply(&webview)).build())
         // The profile's name for every page (profile.rs), which the unread
         // count's window title keeps after the app's name
         // (ui/src/state/unread.ts); nothing under the default one.

@@ -8,8 +8,10 @@ import org.json.JSONObject
  *
  * 1. **UnifiedPush**, whenever a distributor is installed: the user's own
  *    choice of carrier, in either build (PushServiceImpl);
- * 2. **FCM**, in the gms build where Google Play services are there
- *    (Fcm.kt, FcmService.kt): the module apushd's disco names under
+ * 2. **FCM**, in the gms build where Google Play services are there and
+ *    the reader picked Google's push (`google`, the delivery step's "Use
+ *    Google push"; never picked for them, the egress audit of 2026-11-12,
+ *    L4) (Fcm.kt, FcmService.kt): the module apushd's disco names under
  *    `urn:tacky:push:fcm:0`, which the page finds (state/push.ts FCM_NS);
  *    a server whose apushd names none is no service, and the page offers
  *    the "connected" service as for 3;
@@ -21,11 +23,14 @@ import org.json.JSONObject
 object PushRoute {
   enum class Way(val word: String) { UNIFIEDPUSH("unifiedpush"), FCM("fcm"), NONE("") }
 
-  fun choose(distributors: List<String>, playServices: Boolean): Way = when {
+  fun choose(distributors: List<String>, playServices: Boolean, google: Boolean): Way = when {
     distributors.isNotEmpty() -> Way.UNIFIEDPUSH
-    playServices -> Way.FCM
+    playServices && google -> Way.FCM
     else -> Way.NONE
   }
+
+  /** Whether Google's push is there to pick: Play services, and no distributor, which would win. */
+  fun googleOffered(distributors: List<String>, playServices: Boolean): Boolean = distributors.isEmpty() && playServices
 
   /**
    * An FCM data message (apushd's push/fcm: `apushEncrypted`, and
