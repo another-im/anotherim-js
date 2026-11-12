@@ -239,6 +239,7 @@
   "Camera": "Камера",
   "Camera or microphone access is off for another.im.": "Доступ до камери або мікрофона для another.im вимкнено.",
   "Camera {n}": "Камера {n}",
+  "Can't call: your server has no relay": "Неможливо зателефонувати: на вашому сервері немає ретранслятора",
   "Cancel": "Скасувати",
   "Cancel download": "Скасувати завантаження",
   "Cancel download ({what})": "Скасувати завантаження ({what})",

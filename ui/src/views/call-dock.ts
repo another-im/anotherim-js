@@ -376,6 +376,9 @@ export class AimCallDock extends LitElement {
  */
 export function failureText(reason: string): string {
     if (!reason) return '';
+    // libtacky 1.2.13: "Hide my IP address" is on and the server lists no
+    // TURN relay, so the call was not made rather than go direct.
+    if (reason === 'relay-unavailable') return t("Can't call: your server has no relay");
     if (/\bICE\b|DTLS|media path/i.test(reason)) return t('The connection could not be made. Check the network and try again.');
     if (/^(media setup failed|remote offer rejected|malformed|session-initiate|the peer reported)/i.test(reason)) return t('The call could not be set up.');
     return reason;

@@ -511,6 +511,8 @@ describe('the strip', () => {
         expect(at('ended')).toBe('Call ended');
         expect(at('failed')).toBe('Call failed');
         expect(at('failed', { endedReason: 'busy' })).toBe('busy');
+        // ice_relay_only with no TURN relay on the server (libtacky 1.2.13).
+        expect(at('failed', { endedReason: 'relay-unavailable' })).toBe("Can't call: your server has no relay");
     });
 
     it('keeps the same media elements through minimize and restore, parked in the dock meanwhile', async () => {

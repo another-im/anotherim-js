@@ -237,6 +237,7 @@
   "Camera": "Kaamera",
   "Camera or microphone access is off for another.im.": "another.im-il pole ligipääsu kaamerale või mikrofonile.",
   "Camera {n}": "Kaamera {n}",
+  "Can't call: your server has no relay": "Ei saa helistada: sinu serveril pole releed",
   "Cancel": "Tühista",
   "Cancel download": "Tühista allalaadimine",
   "Cancel download ({what})": "Tühista allalaadimine ({what})",

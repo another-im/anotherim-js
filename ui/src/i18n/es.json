@@ -238,6 +238,7 @@
   "Camera": "Cámara",
   "Camera or microphone access is off for another.im.": "El acceso a la cámara o al micrófono está desactivado para another.im.",
   "Camera {n}": "Cámara {n}",
+  "Can't call: your server has no relay": "No se puede llamar: tu servidor no tiene relé",
   "Cancel": "Cancelar",
   "Cancel download": "Cancelar descarga",
   "Cancel download ({what})": "Cancelar descarga ({what})",
