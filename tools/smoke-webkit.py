@@ -454,7 +454,7 @@ def sheet(tag):
     the companion beside the chat where the dialogs' policy put it (0.8,
     design §3b: Auto attaches a companion at 1100 px and up).
     """
-    return f"({OVERLAYS}.querySelector('{tag}') ?? {SHELL}.querySelector('.panes > aside.companion > {tag}')).shadowRoot"
+    return f"({OVERLAYS}.querySelector('{tag}') ?? {SHELL}.querySelector('aim-chat-view > aside.companion > {tag}')).shadowRoot"
 
 
 FP = sheet('aim-find-people-sheet')
@@ -1508,6 +1508,8 @@ SCREENS = [
         ('People sits right after the padlock, before search', f"(() => {{ const t = [...{CHAT}.querySelectorAll('header .tools .tool')]; const i = t.findIndex((b) => b.classList.contains('people')); return i > 0 && t[i - 1].classList.contains('lock') && t.findIndex((b) => b.title === 'Search this chat') > i; }})()"),
         ('the people are a column beside the chat as the room opens, no sheet', f"!!{SHELL}.querySelector('aside.details.members aim-muc-details[people]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
         ('the column is the narrow one', f"{SHELL}.querySelector('aside.details.members').getBoundingClientRect().width === 264"),
+        # The user, 2026-11-12: the column takes the chat's room, not the header's.
+        ('the header keeps the whole width over the column, down to the window\'s bottom under it', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details.members').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); return Math.abs(h.right - c.right) <= 1 && Math.abs(a.top - h.bottom) <= 1 && Math.abs(a.right - h.right) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && Math.abs(m.right - a.left) <= 1; }})()"),
         ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant').length === 6"),
         ('Invite… in the column\'s bar too', f"(() => {{ const b = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('.action.invite').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); return b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
         ('the button is pressed, with no count beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && !{CHAT}.querySelector('header .tool.people .people-count') && {CHAT}.querySelector('header .tool.people').getBoundingClientRect().width <= 40"),
@@ -5508,7 +5510,7 @@ def contact_info_screens(theme):
         (f'contact info side panel {theme}', 1280, 800, [
             OPEN_PAVEL,
             f"{CHAT}.querySelector('header .who-button').click()",
-            ('the page is the column beside the chat, no scrim', f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return a.width > 200 && a.left >= c.right - 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
+            ('the page is the column beside the chat, under its header, no scrim', f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return a.width > 200 && Math.abs(a.right - c.right) <= 1 && Math.abs(a.top - h.bottom) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
             ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 4 && !!{CI_PANE}.querySelector('.card.sharing')"),
             ('it scrolls inside the column, nothing sideways', f"(() => {{ const sc = {CI_PANE}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
         ], '', None, theme),

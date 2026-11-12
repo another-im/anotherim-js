@@ -463,8 +463,10 @@ export class AimAppShell extends LitElement {
                         this.#openAttachment(e.detail.url, e.detail.mime, e.detail.kind, e.detail.from)}
                     @open-sticker=${(e: CustomEvent<Record<string, string>>) =>
                         this.store.ui.open('sticker-pack', { acc: s.activeAccount, ...e.detail })}
-                ></aim-chat-view>
-                ${this.#columns.columns(chat)}
+                    ?raised=${this.#columns.companionOver()}
+                    >${this.#columns.beside(chat)}</aim-chat-view
+                >
+                ${this.#columns.edge()}
             </div>
             ${this.#columns.over()}
             <aim-xml-console-chip .store=${this.store}></aim-xml-console-chip>
