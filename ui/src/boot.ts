@@ -28,6 +28,7 @@ import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
 import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
+import { roomFollow } from './state/room-follow.js';
 import { destroyedRooms } from './state/destroyed-rooms.js';
 import { watchInviteRefusals } from './state/muc-room.js';
 import { watchCreatedRooms } from './state/create-room.js';
@@ -195,6 +196,10 @@ export async function main(): Promise<void> {
     // A room destroyed (or found gone at sign-in) is told once, whatever is
     // on screen then (state/destroyed-rooms.ts).
     destroyedRooms(store);
+    // The rooms followed by MUC/Sub (state/room-follow.ts): read in every
+    // window, followed by themselves from the main one alone.
+    if (beside) roomFollow(store);
+    else roomFollow(store).watch();
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
     if (!beside) idleReport(store);
     useAvatars(store.avatars);

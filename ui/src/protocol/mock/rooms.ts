@@ -564,11 +564,62 @@ mockHandler('muc.leave', (_args, ctx) => {
 /** XEP-0045 §10.1.2: the room takes the service's defaults and opens. */
 mockHandler('muc.create_instant', () => '');
 
-/** ejabberd's MucSub: every room on the mock's service speaks it. */
+/*
+ * ejabberd's MucSub: every room on the mock's service speaks it, the
+ * service too. A subscription is kept by room with its nick; a room
+ * subscribed to that has no row gets one, as chatlist.tcl lists a
+ * subscribed room (`free`, no room state of its own), and an unsubscribe
+ * takes such a row away again unless it has history. `<Subscribed>`,
+ * `<Unsubscribed>` and `<Changed>` as mucsub.tcl sends them.
+ */
+function mucsubs(ctx: MockContext): Map<string, string> {
+    let subs = ctx.state.get('mucsub') as Map<string, string> | undefined;
+    if (!subs) ctx.state.set('mucsub', (subs = new Map()));
+    return subs;
+}
+
+const SUB_EVENTS = ['messages', 'subject', 'affiliations', 'config', 'system', 'subscribers'];
+
 mockHandler('mucsub.supported', (args) => String(args.jid ?? '').endsWith(CREATED_ON));
-mockHandler('mucsub.subscribe', (_args, ctx) => {
-    const subs = (ctx.state.get('mucsub') as Set<string> | undefined) ?? new Set<string>();
-    subs.add(bareRoom(ctx.jid));
-    ctx.state.set('mucsub', subs);
+mockHandler('mucsub.subscribe', (args, ctx) => {
+    const jid = bareRoom(ctx.jid).toLowerCase();
+    if (!jid.endsWith(`@${CREATED_ON}`)) throw new Error('service-unavailable');
+    const nick = String(args.nick ?? ME);
+    mucsubs(ctx).set(jid, nick);
+    if (!ctx.chats.some((c) => c.groupchat && bareRoom(c.jid).toLowerCase() === jid)) {
+        const listed = Object.values(LISTED).flat().find((r) => r.jid === jid);
+        const chat: ChatEntry = {
+            jid: `${jid}?join`,
+            name: listed?.name ?? '',
+            source: 'free',
+            groupchat: true,
+            autojoin: false,
+            last_activity: 0,
+            unread: 0,
+            unread_mentions: 0,
+            approved: true,
+            groups: [],
+        };
+        ctx.chats.push(chat);
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    }
+    ctx.emit('mucsub', 'Subscribed', { acc: ctx.acc, jid, nick, events: SUB_EVENTS });
+    ctx.emit('mucsub', 'Changed', { acc: ctx.acc, jid });
     return '';
 });
+mockHandler('mucsub.unsubscribe', (_args, ctx) => {
+    const jid = bareRoom(ctx.jid).toLowerCase();
+    if (!mucsubs(ctx).delete(jid)) return '';
+    const chat = ctx.chats.find((c) => c.groupchat && bareRoom(c.jid).toLowerCase() === jid);
+    if (chat && chat.source === 'free' && !ctx.history[chat.jid]?.length && !chat.last_message) {
+        ctx.chats.splice(ctx.chats.indexOf(chat), 1);
+        ctx.emit('chatlist', 'Remove', { acc: ctx.acc, jid: chat.jid });
+    }
+    ctx.emit('mucsub', 'Unsubscribed', { acc: ctx.acc, jid, reason: 'requested' });
+    ctx.emit('mucsub', 'Changed', { acc: ctx.acc, jid });
+    return '';
+});
+mockHandler('mucsub.subscriptions', (_args, ctx) =>
+    [...mucsubs(ctx)].map(([jid, nick]) => ({ jid, nick, events: SUB_EVENTS })) as unknown as JsonValue,
+);
+mockHandler('mucsub.subscribed', (_args, ctx) => mucsubs(ctx).has(bareRoom(ctx.jid).toLowerCase()));

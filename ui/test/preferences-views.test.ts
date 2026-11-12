@@ -1406,7 +1406,7 @@ describe('Data and storage', () => {
         expect(root.querySelector('.version-info .build-date .value')?.textContent?.trim()).toMatch(new RegExp(`^${__BUILD_DATE__} · The desktop app`));
         // The log after the version, off: its switch alone; then the experimental switches.
         expect(rows('logs')).toEqual(['Write a log file']);
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP']);
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Follow rooms for push']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -1442,6 +1442,20 @@ describe('Data and storage', () => {
         }, WAIT);
         sw('mtproto-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('mtproto_enabled')).toBe('1'), WAIT);
+        await backend.stop();
+    });
+
+    it('Experimental: "Follow rooms for push" on while mucsub_auto is unset, and writes it', async () => {
+        const { backend, store, el, root } = await page({}, 'expert');
+        const sw = () => root.querySelector<HTMLButtonElement>('.experimental .switch.follow-rooms')!;
+        expect(await store.api.settingGet('mucsub_auto')).toBe('');
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        sw().click();
+        await vi.waitFor(async () => expect(await store.api.settingGet('mucsub_auto')).toBe('0'), WAIT);
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        sw().click();
+        await vi.waitFor(async () => expect(await store.api.settingGet('mucsub_auto')).toBe('1'), WAIT);
         await backend.stop();
     });
 

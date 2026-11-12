@@ -397,6 +397,11 @@ const TYPED_FOR_MS = 120_000;
  * (a room gone from the server, made again by our rejoin) is left as the
  * service has it.
  */
+/** Whether a creator is making the room now (state/room-follow.ts leaves its subscribe to it). */
+export function isMaking(acc: string, room: string): boolean {
+    return making.has(key(acc, room));
+}
+
 export function expectTypedJoin(acc: string, room: string): void {
     typed.set(key(acc, room), Date.now());
 }

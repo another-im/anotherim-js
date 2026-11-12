@@ -5,6 +5,8 @@ import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { expectTypedJoin } from '../state/create-room.js';
 import { RoomDiscovery, probeRoom, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
+import { roomFollow } from '../state/room-follow.js';
+import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -26,6 +28,12 @@ export function defaultService(acc: string): string {
  * the sheet does not wait for it: the room's row appears in the list at once
  * and carries the outcome (joining, then joined or an error with its reason),
  * so there is nothing here left to report.
+ *
+ * Where the room's service speaks MUC/Sub (urn:xmpp:mucsub:0, ejabberd),
+ * "Follow" stands beside Join: the room's messages come without a join
+ * (state/room-follow.ts), its chat opens once the room has taken the
+ * subscription, and writing there takes a join. Elsewhere there is no
+ * Follow at all.
  */
 @customElement('aim-join-room-sheet')
 export class AimJoinRoomSheet extends LitElement {
@@ -90,6 +98,7 @@ export class AimJoinRoomSheet extends LitElement {
     @state() private probed: { jid: string; room: boolean } | null = null;
 
     #discovery: RoomDiscovery | undefined;
+    #offFollow: (() => void) | undefined;
     #probeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Typed into the nick box, so the default arriving late must not overwrite it. */
     #nickTouched = false;
@@ -106,11 +115,15 @@ export class AimJoinRoomSheet extends LitElement {
             this.found = s;
         });
         this.#discovery.requestDefaultNick();
+        // Whether a service speaks MUC/Sub comes in its own time: Follow shows then.
+        this.#offFollow = roomFollow(this.store).subscribe(() => this.requestUpdate());
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         clearTimeout(this.#probeTimer);
+        this.#offFollow?.();
+        this.#offFollow = undefined;
     }
 
     /**
@@ -129,6 +142,8 @@ export class AimJoinRoomSheet extends LitElement {
             void probeRoom(this.store.backend, this.acc, target).then((room) => {
                 if (bareJid(this.room) === target) this.probed = { jid: target, room };
             });
+            // Whether its service speaks MUC/Sub, for Follow (the answer redraws the sheet).
+            if (target.includes('@')) void roomFollow(this.store).supports(this.acc, target);
         }, 300);
     }
 
@@ -138,6 +153,8 @@ export class AimJoinRoomSheet extends LitElement {
         const target = bareJid(this.room);
         const probed = this.probed?.jid === target ? this.probed : null;
         const ok = plausibleJid(target) && this.nick.trim() !== '';
+        // Asked once per service; nothing is offered until it says yes.
+        const followable = plausibleJid(target) && target.includes('@') && roomFollow(this.store).supported(this.acc, target) === true;
         const f = this.found;
         return html`<aim-sheet data-sheet="join-room" heading=${t('Join room')}>
             <form id="join-room" @submit=${this.#join}>
@@ -205,6 +222,11 @@ export class AimJoinRoomSheet extends LitElement {
                     : html`<p class="hint">${this.#hint(f)}</p>`}
             </div>
             <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
+            ${followable
+                ? html`<button slot="actions" class="btn btn--quiet follow" title=${t('Get its messages without joining')} ?disabled=${!ok} @click=${this.#follow}>
+                      ${t('Follow')}
+                  </button>`
+                : nothing}
             <button slot="actions" class="btn join" form="join-room" type="submit" ?disabled=${!ok}>${t('Join')}</button>
         </aim-sheet>`;
     }
@@ -220,7 +242,13 @@ export class AimJoinRoomSheet extends LitElement {
     /** Picking a room fills the box rather than joining: the nick and password above still apply. */
     #listed(r: ListedRoom) {
         return html`<li>
-            <button class="pick listed" @click=${() => (this.room = r.jid)}>
+            <button
+                class="pick listed"
+                @click=${() => {
+                    this.room = r.jid;
+                    this.#probe(r.jid);
+                }}
+            >
                 <span class="two">
                     <span class="l1">${r.name || r.jid}</span>
                     ${r.name ? html`<span class="l2">${r.jid}</span>` : nothing}
@@ -233,6 +261,7 @@ export class AimJoinRoomSheet extends LitElement {
     #discover = (e: Event) => {
         e.preventDefault();
         this.#discovery?.discover(this.service.trim());
+        if (this.service.trim()) void roomFollow(this.store).supports(this.acc, this.service.trim());
     };
 
     #join = (e: Event) => {
@@ -243,6 +272,21 @@ export class AimJoinRoomSheet extends LitElement {
         // A fresh address makes the room: the C35 watcher unlocks it then.
         expectTypedJoin(this.acc, jid);
         chatActions(this.store).joinRoom(this.acc, jid, nick, this.password);
+        this.#close();
+    };
+
+    /** Follow without joining: the chat opens once the room took it, or the refusal is told. */
+    #follow = () => {
+        const jid = bareJid(this.room);
+        const nick = this.nick.trim();
+        if (!plausibleJid(jid) || !nick) return;
+        const { store, acc, password } = this;
+        roomFollow(store)
+            .follow(acc, jid, nick, password)
+            .then(
+                () => void store.openChat(`${jid}?join`, acc),
+                (err: unknown) => store.ui.toast(t("Couldn't follow {room}: {reason}", { room: jid, reason: errorText(err) }), 5000),
+            );
         this.#close();
     };
 

@@ -16,6 +16,7 @@ import './invite-sheet.js';
 import './contact-info.js';
 import './find-people-sheet.js';
 import './command-sheet.js';
+import './room-follow-actions.js';
 import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
 import { isSecret, personOf } from '../state/secret-chat.js';
 

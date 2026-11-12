@@ -4335,6 +4335,63 @@ def destroyed_screens(theme):
 
 SCREENS += destroyed_screens('night') + destroyed_screens('day')
 
+# Following a room without joining it (MUC/Sub, lane FS, interop d-sub-1):
+# the mock's conference.another.im speaks it. Join room, a room's address
+# typed: "Follow" beside Join once the service has said so. Follow: the
+# room's row in the list with "Following" and its name not dimmed, its chat
+# open with "Join to write" over a disabled composer; one tap joins. Then
+# Expert settings' "Follow rooms for push", on. Desktop and phone, Night and
+# Day.
+JR = sheet('aim-join-room-sheet')
+FOLLOW_ROOM_JID = 'pond@conference.another.im'
+TYPE_FOLLOW_ROOM = (f"(() => {{ const i = {JR}.querySelector('#join-room-jid'); i.value = '{FOLLOW_ROOM_JID}'; i.dispatchEvent(new Event('input')); }})()")
+POND_ROW = f"{LIST}.querySelector('li[data-jid=\"{FOLLOW_ROOM_JID}?join\"]')"
+FOLLOW_GATE = f"{CHAT}.querySelector('aim-room-gate')?.shadowRoot"
+
+
+def follow_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'join room follow{kind} {theme}', w, 720, [
+            "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })",
+            TYPE_FOLLOW_ROOM,
+            ('Follow stands beside Join once the service speaks MUC/Sub', f"[...{JR}.querySelectorAll('[slot=actions]')].map((b) => b.textContent.trim()).join('|') === 'Cancel|Follow|Join'"),
+            ('the three buttons fit the sheet', f"(() => {{ const s = {JR}.querySelector('aim-sheet'); const r = s.getBoundingClientRect(); return [...{JR}.querySelectorAll('[slot=actions]')].every((b) => {{ const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5; }}); }})()"),
+        ], '', None, theme))
+        out.append((f'followed room{kind} {theme}', w, 720, [
+            "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })",
+            TYPE_FOLLOW_ROOM,
+            ('Follow is offered', f"!!{JR}.querySelector('.follow')"),
+            f"{JR}.querySelector('.follow').click()",
+            ('the room is followed and its chat opens', f"anotherim.store.state.openChat === '{FOLLOW_ROOM_JID}?join' && anotherim.store.state.chats.some((c) => c.jid === '{FOLLOW_ROOM_JID}?join' && c.followed === true)"),
+            ('over the composer: why, and Join to write', f"(() => {{ const g = {FOLLOW_GATE}; return !!g && g.querySelector('.why').textContent === 'You follow this room without joining it.' && g.querySelector('.join')?.textContent.trim() === 'Join to write'; }})()"),
+            ('the composer under it is disabled', f"{CHAT}.querySelector('aim-composer')?.disabled === true"),
+            ('the gate\'s button fits it', f"(() => {{ const g = {CHAT}.querySelector('aim-room-gate'); const r = g.getBoundingClientRect(); return [...g.shadowRoot.querySelectorAll('button')].every((b) => {{ const q = b.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5; }}); }})()"),
+            *([] if w < 500 else [
+                ('the row says Following, its name not dimmed', f"(() => {{ const r = {POND_ROW}; return !!r && r.querySelector('.kind--following')?.textContent.trim() === 'Following' && !r.querySelector('.name').classList.contains('name--idle'); }})()"),
+                ('the mark stays inside the row', f"(() => {{ const r = {POND_ROW}; const m = r.querySelector('.kind--following').getBoundingClientRect(); const b = r.getBoundingClientRect(); return m.width > 0 && m.right <= b.right + 0.5; }})()"),
+            ]),
+        ], '', None, theme))
+        out.append((f'followed room join{kind} {theme}', w, 720, [
+            "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })",
+            TYPE_FOLLOW_ROOM,
+            ('Follow is offered', f"!!{JR}.querySelector('.follow')"),
+            f"{JR}.querySelector('.follow').click()",
+            ('Join to write', f"{FOLLOW_GATE}?.querySelector('.join')?.textContent.trim() === 'Join to write'"),
+            f"{FOLLOW_GATE}.querySelector('.join').click()",
+            ('one tap joins: the gate goes, the composer takes words, the room still followed', f"!{CHAT}.querySelector('aim-room-gate') && {CHAT}.querySelector('aim-composer')?.disabled === false && anotherim.store.state.chats.some((c) => c.jid === '{FOLLOW_ROOM_JID}?join' && c.followed === true && c.room_state === 'joined')"),
+        ], '', None, theme))
+    out.append((f'settings expert follow rooms {theme}', 1100, 760, [
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        ('the switch is drawn', f"!!{PREFS}.querySelector('button.follow-rooms')"),
+        f"{PREFS}.querySelector('button.follow-rooms').scrollIntoView({{ block: 'center' }})",
+        ('the Experimental card ends with Follow rooms for push, on', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()); return t.at(-1) === 'Follow rooms for push' && c.querySelector('button.follow-rooms')?.getAttribute('aria-checked') === 'true'; }})()"),
+    ], '', None, theme))
+    return out
+
+
+SCREENS += follow_screens('night') + follow_screens('day')
+
 # A room's private message from a refused key (the user, 2026-10-25, of the
 # bubble left undecided where the 1:1 chat draws it red: "fix it?"):
 # libtacky reads Kalev's private message from the tacky room with his real

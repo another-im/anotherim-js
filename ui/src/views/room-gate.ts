@@ -6,6 +6,7 @@ import type { Store } from '../state/store.js';
 import { captchas } from '../state/captcha.js';
 import { roomOf } from '../protocol/model.js';
 import { openRoom } from '../state/bookmarks.js';
+import { roomFollow } from '../state/room-follow.js';
 import { sharedStyles } from './shared-styles.js';
 
 /*
@@ -19,7 +20,9 @@ import { sharedStyles } from './shared-styles.js';
  * empty: Remove takes its bookmark away (`bookmarks remove`) and closes its
  * chat, the history kept, and "Go to the new room" joins and opens the room
  * its owner named in the destroy, when there is one. The composer under
- * it is disabled, the draft in it kept.
+ * it is disabled, the draft in it kept. A room followed without joining
+ * (MUC/Sub, state/room-follow.ts) offers "Join to write": one tap joins it,
+ * under the subscription's nick, and the subscription stays.
  */
 @customElement('aim-room-gate')
 export class AimRoomGate extends LitElement {
@@ -66,11 +69,13 @@ export class AimRoomGate extends LitElement {
             ${g.nick ? html`<button class="btn btn--quiet nick" @click=${this.#pickNick}>${t('Change my nickname…')}</button>` : nothing}
             ${g.verify
                 ? html`<button class="btn btn--quiet verify" @click=${this.#verify}>${t('Verify…')}</button>`
-                : html`<button class="btn btn--quiet join" @click=${() => this.#join()}>${g.failed ? t('Try again') : t('Join')}</button>`}`;
+                : html`<button class="btn btn--quiet join" @click=${() => this.#join(g.followed && this.store ? roomFollow(this.store).nickOf(this.acc, this.jid) : '')}>
+                      ${g.failed ? t('Try again') : g.followed ? t('Join to write') : t('Join')}
+                  </button>`}`;
     }
 
     #join(nick = '') {
-        if (this.store) chatActions(this.store).joinRoom(this.acc, this.jid, nick);
+        if (this.store) chatActions(this.store).joinRoom(this.acc, this.jid, nick || this.nick);
     }
 
     /** A destroyed room's bookmark away, and its chat out of the list. */
