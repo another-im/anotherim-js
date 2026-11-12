@@ -10,7 +10,7 @@ only the design of this internally."
 So 0.7 got the machinery and no switch: one registry knows every dialog,
 one state says which are over the window and which beside the chat, and
 one function decides. 0.8 is the switch (the user, 2026-11-02: unified
-dialogs go into 0.8.0-beta1): Settings › Chats › "Where dialogs open",
+dialogs go into 0.8.0-beta1): Settings › Appearance › "Where dialogs open",
 Auto, Popups or Beside the chat.
 
 ## What a dialog is

@@ -2877,6 +2877,8 @@ SCREENS = [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode') && !{PICKER}.querySelector('.theme')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
+        # How the chats look, on Appearance since 2026-11-12 (the user: "status dots and network badges (as well as show avatars) should go to appearance. as well as where dialogs open").
+        ('Appearance ends with a Chats card: avatars, status dots, network badges, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chat-avatars,status-dots,network-badges' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
         ('ten accent swatches, Auto first, Custom… last, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && a[9].dataset.accent === 'custom' && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
         ('no theme preview (the user, 2026-10-27)', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
@@ -4732,7 +4734,7 @@ def network_badge_screens(theme, width=1100):
             ("every badge and dot in the Contacts window sits on its picture's circle, mirrored", faces_on_circle(CB, need_dot=False, need_badge=True)),
         ], '', None, theme),
         (f'network badge setting {theme}', width, 720, [
-            "anotherim.store.ui.open('preferences', { section: 'chats' })",
+            "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             "",
             # A switch each for the dots and the badges (the user, 2026-11-12; one switch from 2026-11-04 until then).
             ('two switches, "Show status dots" and "Show network badges", both on, no subtitles', f"(() => {{ const d = {PREFS}.querySelector('.status-dots'); const n = {PREFS}.querySelector('.network-badges'); if (!d || !n) return false; return d.getAttribute('aria-checked') === 'true' && n.getAttribute('aria-checked') === 'true' && d.closest('.row').querySelector('.title').textContent === 'Show status dots' && n.closest('.row').querySelector('.title').textContent === 'Show network badges' && !d.closest('.row').querySelector('.sub') && !n.closest('.row').querySelector('.sub'); }})()"),
@@ -7913,12 +7915,12 @@ PEOPLE_SHEET = f"{OVERLAYS}.querySelector('aim-muc-details[people]')"
 CARD_OF = "((el) => el.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'))"
 # A card over the window rather than the whole window: a desktop popup.
 CARD_POPUP = "((card) => { const r = card.getBoundingClientRect(); return r.width > 200 && r.width < innerWidth - 40 && r.left > 0; })"
-DIALOG_MODE_ROW = f"{PREFS}.querySelector('.card.chats [data-group=\"dialog-mode\"]')"
+DIALOG_MODE_ROW = f"{PREFS}.querySelector('.card.chat-look [data-group=\"dialog-mode\"]')"
 SCREENS += [
     ('dialog mode setting', 1100, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         f"{DIALOG_MODE_ROW}.scrollIntoView()",
-        ('"Where dialogs open" in Chats: Auto, Popups, Beside the chat, Auto picked', f"(() => {{ const g = {DIALOG_MODE_ROW}; return !!g && [...g.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Auto|Popups|Beside the chat' && g.querySelector('[data-value=\"auto\"]').getAttribute('aria-checked') === 'true'; }})()"),
+        ('"Where dialogs open" on Appearance: Auto, Popups, Beside the chat, Auto picked', f"(() => {{ const g = {DIALOG_MODE_ROW}; return !!g && [...g.querySelectorAll('button')].map((b) => b.textContent.trim()).join('|') === 'Auto|Popups|Beside the chat' && g.querySelector('[data-value=\"auto\"]').getAttribute('aria-checked') === 'true'; }})()"),
         ('the old details switch is gone', f"!{PREFS}.querySelector('.switch.details-pane') && !{PREFS}.querySelector('.switch.room-members')"),
         f"{DIALOG_MODE_ROW}.querySelector('[data-value=\"modal\"]').click()",
         '',

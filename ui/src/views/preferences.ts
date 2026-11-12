@@ -709,14 +709,18 @@ export class AimPreferences extends LitElement {
             {
                 id: 'appearance',
                 title: t('Appearance'),
-                subtitle: t('Theme, accent colour, scale, wallpaper, language'),
+                subtitle: t('Theme, accent colour, scale, wallpaper, avatars, language'),
                 icon: 'palette',
-                cards: () => [this.#appearance()],
+                // How the chats look, and where their dialogs open, in a card
+                // of their own (the user, 2026-11-12: "status dots and network
+                // badges (as well as show avatars) should go to appearance. as
+                // well as where dialogs open"; on Chats until then).
+                cards: () => [this.#appearance(), this.#chatLook(p)],
             },
             {
                 id: 'chats',
                 title: t('Chats'),
-                subtitle: t('Double Enter, avatars, stickers, text formatting'),
+                subtitle: t('Double Enter, stickers, text formatting'),
                 icon: 'chatBubble',
                 cards: () => [this.#chats(p)],
             },
@@ -1207,9 +1211,9 @@ export class AimPreferences extends LitElement {
         location.reload();
     }
 
-    /** How a conversation looks and behaves: the pictures in it, its marks, its details. */
-    #chats(p: Preferences) {
-        return card({ title: t('Chats'), cls: 'chats', bare: true }, [
+    /** How the chats look on Appearance: the pictures, their marks, and where the dialogs open. */
+    #chatLook(p: Preferences) {
+        return card({ title: t('Chats'), cls: 'chat-look' }, [
             toggleRow({
                 title: t('Show avatars in chats'),
                 checked: p.get(CHAT_AVATARS) !== '0',
@@ -1235,6 +1239,38 @@ export class AimPreferences extends LitElement {
                 cls: 'network-badges',
                 onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
             }),
+            // Where the dialogs that can sit beside the chat open
+            // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on
+            // platform, resolution and settings we have"): 0.8's one switch,
+            // in the place of 0.7's details row, which it replaces
+            // (`details_pane`, migrated). A phone's window has one pane and
+            // takes the popups whatever it says; the Android app has no such
+            // row and is always Auto (the user, 2026-11-02), its tablets
+            // keeping 0.7's columns. A room's members follow it
+            // too, but keep no row of their own (ROOM_MEMBERS, the pane's
+            // close and the People button, since 2026-10-27).
+            androidShell()
+                ? nothing
+                : choiceRow({
+                      title: t('Where dialogs open'),
+                      subtitle: t(
+                          'Auto: beside the chat when the window is wide.',
+                      ),
+                      name: 'dialog-mode',
+                      options: [
+                          { label: t('Auto'), value: 'auto' },
+                          { label: t('Popups'), value: 'modal' },
+                          { label: t('Beside the chat'), value: 'attached' },
+                      ],
+                      value: dialogModeSetting(p.get(DIALOG_MODE)),
+                      onPick: (v) => p.set(DIALOG_MODE, v),
+                  }),
+        ]);
+    }
+
+    /** How a conversation behaves: its text, its stickers, its threads, its Enter. */
+    #chats(p: Preferences) {
+        return card({ title: t('Chats'), cls: 'chats', bare: true }, [
             toggleRow({
                 title: t('Format text (bold, italic, code)'),
                 checked: p.get(MESSAGE_STYLING) !== '0',
@@ -1276,32 +1312,6 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // Where the dialogs that can sit beside the chat open
-            // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on
-            // platform, resolution and settings we have"): 0.8's one switch,
-            // in the place of 0.7's details row, which it replaces
-            // (`details_pane`, migrated). A phone's window has one pane and
-            // takes the popups whatever it says; the Android app has no such
-            // row and is always Auto (the user, 2026-11-02), its tablets
-            // keeping 0.7's columns. A room's members follow it
-            // too, but keep no row of their own (ROOM_MEMBERS, the pane's
-            // close and the People button, since 2026-10-27).
-            androidShell()
-                ? nothing
-                : choiceRow({
-                      title: t('Where dialogs open'),
-                      subtitle: t(
-                          'Auto: beside the chat when the window is wide.',
-                      ),
-                      name: 'dialog-mode',
-                      options: [
-                          { label: t('Auto'), value: 'auto' },
-                          { label: t('Popups'), value: 'modal' },
-                          { label: t('Beside the chat'), value: 'attached' },
-                      ],
-                      value: dialogModeSetting(p.get(DIALOG_MODE)),
-                      onPick: (v) => p.set(DIALOG_MODE, v),
-                  }),
             // What Enter does in the composer: the platform's own way, and
             // over it one switch, the double Enter (ENTER_MODE `1`; the user,
             // 2026-11-01: "the 'double enter is send' is just option which

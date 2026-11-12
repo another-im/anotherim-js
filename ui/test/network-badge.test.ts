@@ -328,7 +328,7 @@ describe('Show network badges', () => {
         await import('../src/views/preferences.js');
         const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
         el.store = store;
-        el.section = 'chats';
+        el.section = 'appearance';
         document.body.appendChild(el);
         await el.updateComplete;
         const dots = el.shadowRoot!.querySelector<HTMLButtonElement>('.status-dots')!;

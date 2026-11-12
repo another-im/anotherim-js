@@ -159,7 +159,7 @@ describe('the preferences sheet', () => {
             expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
         }, WAIT);
 
-        await go(el, 'chats');
+        await go(el, 'appearance');
         const avatars = () => root.querySelector<HTMLButtonElement>('.chat-avatars')!;
         expect(avatars().getAttribute('role')).toBe('switch');
         expect(avatars().getAttribute('aria-checked')).toBe('true');
@@ -254,8 +254,8 @@ describe('the preferences sheet', () => {
         appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'chats');
-        const group = () => root.querySelector<HTMLElement>('.chats [data-group="dialog-mode"]')!;
+        await go(el, 'appearance');
+        const group = () => root.querySelector<HTMLElement>('.chat-look [data-group="dialog-mode"]')!;
         const pick = (v: string) => group().querySelector<HTMLButtonElement>(`[data-value="${v}"]`)!;
         expect(group().getAttribute('aria-label')).toBe('Where dialogs open');
         expect([...group().querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Auto', 'Popups', 'Beside the chat']);
@@ -341,7 +341,7 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.row.delivery')).toBeNull();
         expect(root.querySelector('.row.notifications')).toBeNull();
         await go(el, 'appearance');
-        expect(labels()).toEqual(['Appearance']);
+        expect(labels()).toEqual(['Appearance', 'Chats']);
         await go(el, 'chats');
         expect(labels()).toEqual(['Chats']);
         await go(el, 'calls');
@@ -1553,11 +1553,11 @@ describe('the settings categories', () => {
             'message-styling': 'chats',
             'show-stickers': 'chats',
             'autofetch-stickers': 'chats',
-            'chat-avatars': 'chats',
-            'status-dots': 'chats',
-            'network-badges': 'chats',
+            'chat-avatars': 'appearance',
+            'status-dots': 'appearance',
+            'network-badges': 'appearance',
             'use-threads': 'chats',
-            '[data-group="dialog-mode"]': 'chats',
+            '[data-group="dialog-mode"]': 'appearance',
             'double-enter': 'chats',
             'contacts-first': 'privacy',
             'server-mute-lists': 'notifications',
@@ -1605,8 +1605,8 @@ describe('the settings categories', () => {
         await el.updateComplete;
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
-        expect(sub('appearance')).toBe('Theme, accent colour, scale, wallpaper, language');
-        expect(sub('chats')).toBe('Double Enter, avatars, stickers, text formatting');
+        expect(sub('appearance')).toBe('Theme, accent colour, scale, wallpaper, avatars, language');
+        expect(sub('chats')).toBe('Double Enter, stickers, text formatting');
         expect(sub('notifications')).toBe('Sound, combining, muted chats');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
@@ -1628,7 +1628,7 @@ describe('the settings categories', () => {
         const cases: Array<[string, string, string]> = [
             ['security', 'Privacy', '.contacts-first'],
             ['calls', 'Calls', '.call-devices'],
-            ['chats', 'Chats', '.chat-avatars'],
+            ['chats', 'Chats', '.message-styling'],
             ['appearance', 'Appearance', '[data-group="theme"]'],
             ['storage', 'Data and storage', '.backup'],
             ['advanced', 'Expert settings', '[data-group="log-level"]'],
