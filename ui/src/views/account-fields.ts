@@ -4,6 +4,7 @@ import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
+import { historyTransfer } from '../state/history-transfer.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { t } from '../i18n/index.js';
@@ -302,7 +303,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#historyCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -685,6 +686,22 @@ export class AimAccountFields extends LitElement {
                 error ? noteRow(error, { cls: 'link-error', error: true }) : nothing,
             ],
         );
+    }
+
+    /**
+     * "Import encrypted history": what was encrypted before this device
+     * signed in, copied from another device of the account that read it
+     * (`state/history-transfer.ts`; the sheet is the shell's).
+     */
+    #historyCard() {
+        return card({ title: t('Encrypted history'), cls: 'history-transfer', bare: true }, [
+            actionRow({
+                title: t('Import encrypted history'),
+                subtitle: t('Copies older encrypted messages from another device of yours.'),
+                cls: 'import-history',
+                onClick: () => historyTransfer(this.store).open(this.acc),
+            }),
+        ]);
     }
 
     /**
