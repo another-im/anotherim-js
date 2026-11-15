@@ -8,6 +8,10 @@ export interface TransferDevice {
     resource: string;
     name: string;
     form: string;
+    /** Its OMEMO device id, 0 when it did not say. */
+    device: number;
+    /** The name that device gave itself, '' when it has none. */
+    label: string;
 }
 
 /**
@@ -29,6 +33,10 @@ export interface TransferView {
     /** The other device. */
     jid: string;
     device: number;
+    /** The name the other device gave itself, '' when it has none. */
+    label: string;
+    /** `pick`: shown unasked, right after this device signed in. */
+    offered: boolean;
     /** Whether the user verified that device before. */
     verified: boolean;
     sas: { emoji: string; name: string }[];
@@ -47,6 +55,8 @@ const EMPTY: Omit<TransferView, 'acc' | 'role' | 'stage'> = {
     id: '',
     jid: '',
     device: 0,
+    label: '',
+    offered: false,
     verified: false,
     sas: [],
     devices: null,
@@ -149,11 +159,34 @@ export class HistoryTransfer {
         );
     }
 
+    /**
+     * Right after this device signed in: the picker, unasked, once another
+     * device of the account that can hand its history over is online. The
+     * account's other devices and their caps arrive some seconds after the
+     * session, so the list is asked for a few times; with none, nothing is
+     * shown. Never over a transfer or a picker already on screen.
+     */
+    offer(acc: string, tries = 6, gapMs = 4000): void {
+        const attempt = (left: number) => {
+            if (this.#view) return;
+            const again = () => {
+                if (left > 0) setTimeout(() => attempt(left - 1), gapMs);
+            };
+            this.#store.backend.request<TransferDevice[]>('historytransfer', 'devices', { acc }).then((devices) => {
+                if (this.#view) return;
+                if (!Array.isArray(devices) || !devices.length) return again();
+                this.#view = { ...EMPTY, acc, role: 'receiver', stage: 'pick', devices, offered: true };
+                this.#tell();
+            }, again);
+        };
+        attempt(tries);
+    }
+
     /** Ask the device the user picked. */
     ask(jid: string): void {
         const v = this.#view;
         if (!v || v.stage !== 'pick') return;
-        this.#patch({ stage: 'asking', jid });
+        this.#patch({ stage: 'asking', jid, label: v.devices?.find((d) => d.jid === jid)?.label ?? '' });
         this.#store.backend.request<string>('historytransfer', 'request', { acc: v.acc, jid }).then(
             (id) => {
                 // <Accepted> or <Failed> may have come first: they carried the id.
@@ -224,6 +257,7 @@ export class HistoryTransfer {
             stage: 'compare',
             jid: String(a.jid ?? ''),
             device: Number(a.device ?? 0),
+            label: String(a.label ?? ''),
             verified: a.verified === true || a.verified === 1 || a.verified === '1',
             sas: emoji.map((e, i) => ({ emoji: e, name: names[i] ?? '' })),
         };

@@ -166,7 +166,7 @@ export class AimHistoryTransfer extends LitElement {
 
     /** The other device as a person knows it: its resource, the session's name. */
     #deviceName(v: TransferView): string {
-        return resourceOf(v.jid) || v.jid;
+        return v.label || resourceOf(v.jid) || v.jid;
     }
 
     #body(v: TransferView) {
@@ -227,14 +227,17 @@ export class AimHistoryTransfer extends LitElement {
 
     #pick(v: TransferView) {
         const tr = this.#transfer!;
-        const close = html`<button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => tr.dismiss()}>${t('Close')}</button>`;
+        const close = html`<button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => tr.dismiss()}>
+            ${v.offered ? t('Not now') : t('Close')}
+        </button>`;
         if (!v.devices) return html`<p class="dim waiting">${t('Looking for your other devices…')}</p>${close}`;
         if (!v.devices.length) {
             return html`<p class="none">${t('None of your other devices is online with an app that can do this.')}</p>
                 <p class="dim">${t('Open another.im on the device that has the messages, then try again.')}</p>
                 ${close}`;
         }
-        return html`<p>${t('Messages encrypted before this device signed in can be read only on a device that already had them.')}</p>
+        return html`${v.offered ? html`<p class="offer">${t('This device is new to your account.')}</p>` : nothing}
+            <p>${t('Messages encrypted before this device signed in can be read only on a device that already had them.')}</p>
             <p class="dim">${t('Pick the device to copy them from. You will confirm on both screens.')}</p>
             <ul class="devices">
                 ${v.devices.map(
@@ -242,7 +245,7 @@ export class AimHistoryTransfer extends LitElement {
                         html`<li>
                             <button type="button" class="btn btn--quiet device" @click=${() => tr.ask(d.jid)}>
                                 ${icon(d.form === 'phone' ? 'smartphone' : 'desktop', 18)}
-                                <span class="name">${d.name ? `${d.name} · ${d.resource}` : d.resource}</span>
+                                <span class="name">${d.label || (d.name ? `${d.name} · ${d.resource}` : d.resource)}</span>
                             </button>
                         </li>`,
                 )}

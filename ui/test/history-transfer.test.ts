@@ -50,7 +50,7 @@ describe('HistoryTransfer, on the device that asks', () => {
         const { transport, transfer } = await world();
         transfer.open(ACCOUNT);
         expect(transfer.view).toMatchObject({ stage: 'pick', role: 'receiver', devices: null });
-        transport.answer('historytransfer', 'devices', [{ jid: PEER, resource: 'laptop', name: 'another.im', form: 'pc' }]);
+        transport.answer('historytransfer', 'devices', [{ jid: PEER, resource: 'laptop', name: 'another.im', form: 'pc', device: 0, label: '' }]);
         await flush();
         expect(transfer.view!.devices).toHaveLength(1);
 
@@ -116,6 +116,40 @@ describe('HistoryTransfer, on the device that asks', () => {
     });
 });
 
+describe('HistoryTransfer, offered after a sign-in', () => {
+    it('shows the picker once a device is there, asking again while there is none', async () => {
+        const { transport, transfer } = await world();
+        transfer.offer(ACCOUNT, 2, 1);
+        transport.answer('historytransfer', 'devices', []);
+        await flush();
+        expect(transfer.view).toBeNull();
+        await new Promise((r) => setTimeout(r, 10));
+        expect(transport.calls('historytransfer', 'devices')).toHaveLength(2);
+        transport.answer('historytransfer', 'devices', [{ jid: PEER, resource: 'laptop', name: '', form: 'pc', device: 777, label: 'Old phone' }]);
+        await flush();
+        expect(transfer.view).toMatchObject({ stage: 'pick', offered: true, devices: [{ label: 'Old phone' }] });
+        transfer.ask(PEER);
+        expect(transfer.view).toMatchObject({ stage: 'asking', label: 'Old phone' });
+    });
+
+    it('gives up quietly with no device, and never covers what is on screen', async () => {
+        const { transport, transfer } = await world();
+        transfer.offer(ACCOUNT, 1, 1);
+        transport.answer('historytransfer', 'devices', []);
+        await new Promise((r) => setTimeout(r, 10));
+        transport.fail('historytransfer', 'devices', 'offline');
+        await new Promise((r) => setTimeout(r, 10));
+        expect(transport.calls('historytransfer', 'devices')).toHaveLength(2);
+        expect(transfer.view).toBeNull();
+
+        transfer.offer(ACCOUNT, 0, 1);
+        transport.event('historytransfer', 'Requested', code('R9', { label: 'Tablet' }));
+        transport.answer('historytransfer', 'devices', [{ jid: PEER, resource: 'laptop', name: '', form: 'pc', device: 0, label: '' }]);
+        await flush();
+        expect(transfer.view).toMatchObject({ stage: 'compare', role: 'sender', label: 'Tablet' });
+    });
+});
+
 describe('HistoryTransfer, on the device that is asked', () => {
     it('shows the request with its code and confirms it', async () => {
         const { transport, transfer } = await world();
@@ -177,16 +211,18 @@ describe('the history transfer sheet', () => {
 
         transfer.open(ACCOUNT);
         transport.answer('historytransfer', 'devices', [
-            { jid: PEER, resource: 'laptop', name: 'another.im', form: 'pc' },
-            { jid: `${ACCOUNT}/phone`, resource: 'phone', name: '', form: 'phone' },
+            { jid: PEER, resource: 'laptop', name: 'another.im', form: 'pc', device: 0, label: '' },
+            { jid: `${ACCOUNT}/phone`, resource: 'phone', name: '', form: 'phone', device: 0, label: '' },
+            { jid: `${ACCOUNT}/x7`, resource: 'x7', name: 'another.im', form: 'pc', device: 777, label: 'Work laptop' },
         ]);
         await redraw();
         const rows = [...q('.devices')!.querySelectorAll<HTMLElement>('.device')];
-        expect(rows.map((r) => r.textContent!.trim())).toEqual(['another.im · laptop', 'phone']);
-        rows[0]!.click();
+        expect(rows.map((r) => r.textContent!.trim())).toEqual(['another.im · laptop', 'phone', 'Work laptop']);
+        expect(q('.offer')).toBeNull();
+        rows[2]!.click();
         await redraw();
         expect(q('aim-sheet')!.dataset.stage).toBe('asking');
-        expect(q('.waiting')!.textContent).toContain('laptop');
+        expect(q('.waiting')!.textContent).toContain('Work laptop');
     });
 
     it('shows the seven emoji on both devices, and each answer does its part', async () => {
