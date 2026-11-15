@@ -24,21 +24,33 @@ const code = (id: string, extra: Record<string, JsonValue> = {}) => ({
     jid: PEER,
     device: 777,
     fingerprint: 'ab'.repeat(32),
+    own_fingerprint: 'cd'.repeat(32),
     verified: false,
     sas: SAS,
     sas_names: NAMES,
     ...extra,
 });
 
-async function world() {
+async function world(presence: (title: string, subtitle: string) => Promise<boolean> = async () => true) {
     const { transport, backend } = await fakeBackend();
     let made: HistoryTransfer | undefined;
     const store = {
         backend,
         feature: (_key: string, make: (s: Store) => HistoryTransfer) => (made ??= make(store as unknown as Store)),
     };
-    const transfer = store.feature('history-transfer', (s) => new HistoryTransfer(s));
-    return { transport, store: store as unknown as Store, transfer };
+    const puts: Array<{ url: string; body: Uint8Array; headers: Record<string, string> }> = [];
+    const http = {
+        put: async (url: string, body: XMLHttpRequestBodyInit, o: { headers?: Record<string, string> } = {}) => {
+            if (url.includes('refused')) throw new Error('403');
+            puts.push({ url, body: body as Uint8Array, headers: o.headers ?? {} });
+        },
+        get: async (url: string) => {
+            if (url.includes('missing')) throw new Error('404');
+            return new Uint8Array([1, 2, 3]).buffer;
+        },
+    };
+    const transfer = store.feature('history-transfer', (s) => new HistoryTransfer(s, http, presence));
+    return { transport, store: store as unknown as Store, transfer, puts };
 }
 
 afterEach(() => {
@@ -154,11 +166,54 @@ describe('HistoryTransfer, on the device that is asked', () => {
     it('shows the request with its code and confirms it', async () => {
         const { transport, transfer } = await world();
         transport.event('historytransfer', 'Requested', code('R1', { verified: true }));
-        expect(transfer.view).toMatchObject({ stage: 'compare', role: 'sender', id: 'R1', jid: PEER, verified: true });
+        expect(transfer.view).toMatchObject({
+            stage: 'compare',
+            role: 'sender',
+            id: 'R1',
+            jid: PEER,
+            verified: true,
+            fingerprint: 'ab'.repeat(32),
+            ownFingerprint: 'cd'.repeat(32),
+        });
         transfer.confirm();
+        await flush();
         expect(transport.calls('historytransfer', 'confirm')[0]![0]).toEqual({ acc: ACCOUNT, id: 'R1' });
         transport.event('historytransfer', 'Done', { acc: ACCOUNT, id: 'R1', role: 'sender', count: 4, skipped: 0, chats: [] });
         expect(transfer.view).toMatchObject({ stage: 'done', count: 4 });
+    });
+
+    it('asks who holds the device before it sends, and stays put when they back out', async () => {
+        const asked: string[][] = [];
+        let answer = false;
+        const { transport, transfer } = await world(async (title, subtitle) => {
+            asked.push([title, subtitle]);
+            return answer;
+        });
+        transport.event('historytransfer', 'Requested', code('R5', { label: 'Work laptop' }));
+        transfer.confirm();
+        await flush();
+        expect(asked).toEqual([['Send encrypted history?', 'To your device Work laptop']]);
+        expect(transport.calls('historytransfer', 'confirm')).toHaveLength(0);
+        expect(transfer.view!.stage).toBe('compare');
+        answer = true;
+        transfer.confirm();
+        await flush();
+        expect(transport.calls('historytransfer', 'confirm')).toHaveLength(1);
+        expect(transfer.view!.stage).toBe('working');
+    });
+
+    it('does not ask on the device that receives', async () => {
+        const asked: string[] = [];
+        const { transport, transfer } = await world(async (title) => {
+            asked.push(title);
+            return false;
+        });
+        transfer.open(ACCOUNT);
+        transfer.ask(PEER);
+        transport.event('historytransfer', 'Accepted', code('S9'));
+        transfer.confirm();
+        expect(transport.calls('historytransfer', 'confirm')).toHaveLength(1);
+        expect(asked).toEqual([]);
     });
 
     it('refuses a request while a transfer of its own is on screen', async () => {
@@ -168,6 +223,33 @@ describe('HistoryTransfer, on the device that is asked', () => {
         transport.event('historytransfer', 'Requested', code('R2'));
         expect(transport.calls('historytransfer', 'cancel')[0]![0]).toEqual({ acc: ACCOUNT, id: 'R2' });
         expect(transfer.view).toMatchObject({ stage: 'asking', role: 'receiver' });
+    });
+});
+
+describe('HistoryTransfer, where the page moves the parts', () => {
+    it('PUTs a part it is handed to its slot and says so, or says why not', async () => {
+        const { transport, puts } = await world();
+        transport.event('historytransfer', 'Upload', { acc: ACCOUNT, id: 'S1', index: 2, url: 'https://up/put/a.bin', headers: { Authorization: 'tok' }, data: 'AQID' });
+        await flush();
+        expect(puts).toHaveLength(1);
+        expect(puts[0]!.url).toBe('https://up/put/a.bin');
+        expect([...puts[0]!.body]).toEqual([1, 2, 3]);
+        expect(puts[0]!.headers).toEqual({ Authorization: 'tok', 'Content-Type': 'application/octet-stream' });
+        expect(transport.calls('historytransfer', 'part_uploaded')[0]![0]).toEqual({ acc: ACCOUNT, id: 'S1', index: 2 });
+
+        transport.event('historytransfer', 'Upload', { acc: ACCOUNT, id: 'S1', index: 3, url: 'https://up/refused', headers: {}, data: 'AQID' });
+        await flush();
+        expect(transport.calls('historytransfer', 'part_failed')[0]![0]).toEqual({ acc: ACCOUNT, id: 'S1', index: 3, reason: '403' });
+    });
+
+    it('fetches a part it is asked for and hands its bytes back, or says why not', async () => {
+        const { transport } = await world();
+        transport.event('historytransfer', 'Download', { acc: ACCOUNT, id: 'S1', index: 0, url: 'https://up/a.bin', max_bytes: 100 });
+        await flush();
+        expect(transport.calls('historytransfer', 'part_fetched')[0]![0]).toEqual({ acc: ACCOUNT, id: 'S1', index: 0, data: 'AQID' });
+        transport.event('historytransfer', 'Download', { acc: ACCOUNT, id: 'S1', index: 1, url: 'https://up/missing', max_bytes: 100 });
+        await flush();
+        expect(transport.calls('historytransfer', 'part_failed')[0]![0]).toEqual({ acc: ACCOUNT, id: 'S1', index: 1, reason: '404' });
     });
 });
 
@@ -233,6 +315,9 @@ describe('the history transfer sheet', () => {
         expect(q('aim-sheet')!.getAttribute('heading')).toBe('Send encrypted history?');
         expect([...q('.emoji')!.querySelectorAll('.glyph')].map((g) => g.textContent)).toEqual(SAS);
         expect([...q('.emoji')!.querySelectorAll('.name')].map((g) => g.textContent)).toEqual(NAMES);
+        // Both keys in hex under the emoji: this device's and the other's.
+        expect((q('.own-key') as unknown as { value: string }).value).toBe('cd'.repeat(32));
+        expect((q('.other-key') as unknown as { value: string }).value).toBe('ab'.repeat(32));
         q('.mismatch')!.click();
         expect(transport.calls('historytransfer', 'cancel')).toHaveLength(1);
         transport.event('historytransfer', 'Failed', { acc: ACCOUNT, id: 'R1', role: 'sender', reason: 'cancelled' });

@@ -1043,6 +1043,22 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * "Is it you?" before the page does something the holder of the
+     * unlocked phone should not do alone (PresenceCheck: a fingerprint or
+     * the screen lock, no key released), with the page's words. Answered
+     * as `__anotherPresence(error)`: "" yes, `cancelled`, `no-lock` on a
+     * phone with no secure lock screen, or `error:<why>`.
+     */
+    @JavascriptInterface
+    fun confirmPresence(title: String, subtitle: String) {
+      deviceWork.execute {
+        val secure = getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+        val err = PresenceCheck.confirm(secure, PresenceCheck.SystemAsker(this@MainActivity), title, subtitle)
+        page("window.__anotherPresence && window.__anotherPresence(" + JSONObject.quote(err) + ")")
+      }
+    }
+
     /** Whether the store's device key (K1) is sealed by StrongBox; false where it is not, or where Android cannot tell (11). */
     @JavascriptInterface
     fun deviceUnlockStrongBox(): Boolean = DeviceUnlock.strongBox()

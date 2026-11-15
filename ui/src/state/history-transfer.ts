@@ -1,6 +1,9 @@
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
 import { reason } from './reason.js';
+import { fromBase64, toBase64 } from '../protocol/bytes.js';
+import { httpGet, httpPut } from '../protocol/http.js';
+import { confirmPresence } from './android-shell.js';
 
 /** Another device of the account that can hand its history over (`historytransfer devices`). */
 export interface TransferDevice {
@@ -35,6 +38,9 @@ export interface TransferView {
     device: number;
     /** The name the other device gave itself, '' when it has none. */
     label: string;
+    /** `compare`: the other device's OMEMO key as this one holds it, and this device's own. */
+    fingerprint: string;
+    ownFingerprint: string;
     /** `pick`: shown unasked, right after this device signed in. */
     offered: boolean;
     /** Whether the user verified that device before. */
@@ -56,6 +62,8 @@ const EMPTY: Omit<TransferView, 'acc' | 'role' | 'stage'> = {
     jid: '',
     device: 0,
     label: '',
+    fingerprint: '',
+    ownFingerprint: '',
     offered: false,
     verified: false,
     sas: [],
@@ -119,9 +127,42 @@ export class HistoryTransfer {
     #store: Store;
     #view: TransferView | null = null;
     #listeners = new Set<() => void>();
+    #presence: (title: string, subtitle: string) => Promise<boolean>;
 
-    constructor(store: Store) {
+    /**
+     * `http`: the page's own PUT and GET, for the parts libtacky hands it
+     * where its backend moves no files (the browser worker; `<Upload>` and
+     * `<Download>`). The shells' backends move them themselves and never ask.
+     */
+    constructor(
+        store: Store,
+        http: { put: typeof httpPut; get: typeof httpGet } = { put: httpPut, get: httpGet },
+        presence: (title: string, subtitle: string) => Promise<boolean> = confirmPresence,
+    ) {
         this.#store = store;
+        this.#presence = presence;
+        const part = (a: Record<string, unknown>) => ({ acc: String(a.acc ?? ''), id: String(a.id ?? ''), index: Number(a.index ?? 0) });
+        const failed = (a: Record<string, unknown>) => (err: unknown) =>
+            void store.backend.request('historytransfer', 'part_failed', { ...part(a), reason: reason(err) }).catch(() => undefined);
+        store.backend.on('historytransfer', 'Upload', (a) => {
+            const headers: Record<string, string> = {};
+            if (a.headers && typeof a.headers === 'object' && !Array.isArray(a.headers)) {
+                for (const [k, v] of Object.entries(a.headers)) headers[k] = String(v);
+            }
+            http.put(String(a.url ?? ''), fromBase64(String(a.data ?? '')), {
+                headers: { ...headers, 'Content-Type': 'application/octet-stream' },
+                acc: String(a.acc ?? ''),
+            }).then(() => store.backend.request('historytransfer', 'part_uploaded', part(a)).catch(() => undefined), failed(a));
+        });
+        store.backend.on('historytransfer', 'Download', (a) => {
+            http.get(String(a.url ?? ''), { maxBytes: Number(a.max_bytes ?? 0), acc: String(a.acc ?? '') }).then(
+                (body) =>
+                    store.backend
+                        .request('historytransfer', 'part_fetched', { ...part(a), data: toBase64(new Uint8Array(body)) })
+                        .catch(() => undefined),
+                failed(a),
+            );
+        });
         const on = (name: string, fn: (args: Record<string, unknown>) => void) => store.backend.on('historytransfer', name, fn);
         on('Requested', (a) => this.#code('sender', a));
         on('Accepted', (a) => this.#code('receiver', a));
@@ -200,10 +241,23 @@ export class HistoryTransfer {
     confirm(): void {
         const v = this.#view;
         if (!v || v.stage !== 'compare') return;
-        this.#patch({ stage: 'working', phase: '', done: 0, total: 0 });
-        this.#store.backend
-            .request('historytransfer', 'confirm', { acc: v.acc, id: v.id })
-            .catch((err: unknown) => this.#view?.id === v.id && this.#patch({ stage: 'failed', reason: reason(err) }));
+        const go = () => {
+            this.#patch({ stage: 'working', phase: '', done: 0, total: 0 });
+            this.#store.backend
+                .request('historytransfer', 'confirm', { acc: v.acc, id: v.id })
+                .catch((err: unknown) => this.#view?.id === v.id && this.#patch({ stage: 'failed', reason: reason(err) }));
+        };
+        // The device that hands its history over asks who is holding it
+        // first, where the system has a prompt for that (Android): whoever
+        // picked the phone up unlocked could otherwise send it to a device
+        // of their own. Backed out of, the question stays on screen.
+        if (v.role !== 'sender') return go();
+        void this.#presence(
+            t('Send encrypted history?'),
+            t('To your device {device}', { device: v.label || v.jid.slice(v.jid.indexOf('/') + 1) }),
+        ).then((ok) => {
+            if (ok && this.#view?.id === v.id && this.#view.stage === 'compare') go();
+        });
     }
 
     /** "They don't match", Cancel, or the sheet closed while a transfer is under way. */
@@ -258,6 +312,8 @@ export class HistoryTransfer {
             jid: String(a.jid ?? ''),
             device: Number(a.device ?? 0),
             label: String(a.label ?? ''),
+            fingerprint: String(a.fingerprint ?? ''),
+            ownFingerprint: String(a.own_fingerprint ?? ''),
             verified: a.verified === true || a.verified === 1 || a.verified === '1',
             sas: emoji.map((e, i) => ({ emoji: e, name: names[i] ?? '' })),
         };

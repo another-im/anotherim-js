@@ -230,6 +230,14 @@ export interface AndroidShell {
      * apart. Absent on an older shell.
      */
     deviceUnlockStrongBox?(): boolean;
+    /**
+     * "Is it you?": the system's prompt, a fingerprint or the screen lock,
+     * with these words (PresenceCheck.kt; no key is released by it).
+     * Answered through `__anotherPresence(error)`: '' yes, `cancelled`,
+     * `no-lock` on a phone with no secure lock screen, or `error:<why>`.
+     * Absent on an older shell.
+     */
+    confirmPresence?(title: string, subtitle: string): void;
     /** The title and subtitle the next prompt shows: the page's words, in its language. Absent on an older shell. */
     deviceUnlockPrompt?(title: string, subtitle: string): void;
     /** Whether the presence key is bound to the screen lock in hardware; false on a phone with no secure lock screen. Absent on an older shell. */
@@ -326,6 +334,8 @@ export interface AndroidCallbacks {
     __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;
     /** A `deviceUnlock` action done: "" when it was, else why not. */
     __anotherDeviceUnlock?: (error: string) => void;
+    /** `confirmPresence`'s answer. */
+    __anotherPresence?: (error: string) => void;
     /** A call was just answered over the phone's lock screen: the storage gate prompts for nothing until the phone is unlocked. */
     __anotherOverLockScreen?: () => void;
     /**
@@ -387,6 +397,29 @@ export function androidNotificationPermission(shell: AndroidShell): {
                 shell.requestNotifications();
             }),
     };
+}
+
+/**
+ * Whether the person at the phone is its owner, asked through the
+ * system's prompt (`confirmPresence`): true for yes, and where there is
+ * nothing to ask -- no Android shell (a desktop, a browser), a shell from
+ * before the prompt, a phone with no secure lock screen. False when they
+ * backed out or the prompt failed.
+ */
+export function confirmPresence(title: string, subtitle: string, shell: AndroidShell | null = androidShell()): Promise<boolean> {
+    if (!shell || typeof shell.confirmPresence !== 'function') return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+        androidCallbacks().__anotherPresence = (error) => {
+            delete androidCallbacks().__anotherPresence;
+            resolve(error === '' || error === 'no-lock');
+        };
+        try {
+            shell.confirmPresence!(title, subtitle);
+        } catch {
+            delete androidCallbacks().__anotherPresence;
+            resolve(false);
+        }
+    });
 }
 
 /**

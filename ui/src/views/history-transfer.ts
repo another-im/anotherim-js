@@ -8,6 +8,7 @@ import { registerDialogMeta } from '../state/dialogs.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './sheet.js';
+import './fingerprint.js';
 
 /* Drawn by the shell, as the emoji verification is; a popup always. */
 registerDialogMeta('history-transfer', { surfaces: ['modal'] });
@@ -109,6 +110,18 @@ export class AimHistoryTransfer extends LitElement {
                 overflow-wrap: anywhere;
             }
 
+            .keys {
+                margin: 0 0 12px;
+            }
+
+            .keys .keys-lead {
+                margin: 0;
+            }
+
+            .keys .key-name {
+                margin: 8px 0 2px;
+            }
+
             progress {
                 width: 100%;
                 margin: 0 0 12px;
@@ -194,6 +207,7 @@ export class AimHistoryTransfer extends LitElement {
                     <ul class="emoji" aria-label=${t('Emoji to compare')}>
                         ${v.sas.map((e) => html`<li><span class="glyph" aria-hidden="true">${e.emoji}</span><span class="name">${e.name}</span></li>`)}
                     </ul>
+                    ${this.#keys(v)}
                     <p class="dim">
                         ${v.role === 'sender'
                             ? t('If you did not just ask for this on a device of yours, or the emoji differ, say they do not match.')
@@ -223,6 +237,25 @@ export class AimHistoryTransfer extends LitElement {
                     </p>
                     <button slot="actions" type="button" class="btn finish" @click=${() => tr.dismiss()}>${t('Close')}</button>`;
         }
+    }
+
+    /**
+     * Both OMEMO keys in hex under the emoji, for a reader who would rather
+     * compare those: each screen shows its own key and the other's, so the
+     * two screens show the same pair, crossed.
+     */
+    #keys(v: TransferView) {
+        if (!v.fingerprint) return nothing;
+        const ui = this.store.ui ?? null;
+        return html`<div class="keys">
+            <p class="dim keys-lead">${t('Or compare the keys:')}</p>
+            ${v.ownFingerprint
+                ? html`<p class="dim key-name">${t('This device')}</p>
+                      <aim-fingerprint class="own-key" compact .value=${v.ownFingerprint} .ui=${ui}></aim-fingerprint>`
+                : nothing}
+            <p class="dim key-name">${t('The other device')}</p>
+            <aim-fingerprint class="other-key" compact .value=${v.fingerprint} .ui=${ui}></aim-fingerprint>
+        </div>`;
     }
 
     #pick(v: TransferView) {
