@@ -42,6 +42,15 @@
   </developer>
 
   <releases>
+    <release version="0.8.7" date="2026-11-16" type="stable">
+      <description>
+        <p>
+          another.im 0.8.7, built on libtacky 1.2.14: on Windows and
+          Linux the app stays connected in the tray when its window is
+          closed and starts with the system, where a tray icon is shown.
+        </p>
+      </description>
+    </release>
     <release version="0.8.6" date="2026-11-16" type="stable">
       <description>
         <p>
