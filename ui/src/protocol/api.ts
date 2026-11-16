@@ -902,13 +902,23 @@ export class TackyApi {
      * bytes itself when it is going to say `encrypt`, because the slot has to
      * be asked for the number of bytes that will actually arrive.
      */
-    messageUploadSlot(acc: string, jid: string, file: { name: string; size: number; mime?: string }): Promise<UploadSlot> {
+    messageUploadSlot(
+        acc: string,
+        jid: string,
+        file: { name: string; size: number; mime?: string },
+        opts: { at?: number; own?: boolean } = {},
+    ): Promise<UploadSlot> {
         return this.wire.message.upload_slot<UploadSlot>({
             acc,
             chat: jid,
             name: file.name,
             size: file.size,
             mime: file.mime ?? '',
+            // A scheduled file's slot is never the gateway's (libtacky 1.2.11),
+            // which would hold it in memory until it goes.
+            ...(opts.at ? { at: opts.at } : {}),
+            // The account's own service, for the second try after a PUT into a gateway's slot failed (1.2.14).
+            ...(opts.own ? { own: true } : {}),
         });
     }
 

@@ -3,7 +3,7 @@ import type { MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
 import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
-import { slotHeaders } from '../protocol/model.js';
+import { slotHeaders, type UploadSlot } from '../protocol/model.js';
 import { wireThumbnail, wireVideoThumbnail, type WireThumb } from '../protocol/thumbs.js';
 
 /**
@@ -91,6 +91,12 @@ export interface UploadHooks {
     silent?: boolean;
     /** Scheduled for then, microseconds (urn:tacky:schedule:0). */
     at?: number;
+    /**
+     * The chat is behind a gateway (`gatewayFor`): its slot may be the
+     * gateway's, and a PUT there that failed is tried once more in the
+     * account's own service (`upload_slot -own`, libtacky 1.2.14).
+     */
+    gateway?: boolean;
     /** Words under the file (`send_file -caption`, libtacky 1.1.5), and the message it answers. */
     caption?: string;
     replyTo?: MsgKey;
@@ -204,7 +210,9 @@ export async function uploadOnly(
     hooks: UploadHooks,
 ): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number; sent: Blob | ArrayBuffer; hash: string }> {
     const mime = file.type || 'application/octet-stream';
-    const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
+    // A scheduled file's slot is the account's own service, never a gateway's,
+    // which would hold it in memory until it goes (libtacky 1.2.11).
+    const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { at: hooks.at });
 
     /*
      * The XEP-0264 thumbnail, and only when the share is going out in the
@@ -226,40 +234,31 @@ export async function uploadOnly(
         if (!slot.encrypt && frame) thumb = { dataUrl: frame.dataUrl, width: frame.width, height: frame.height };
     }
 
-    let body: Blob | ArrayBuffer = file;
-    let secret: MediaSecret | null = null;
     // The file's SHA-256 (XEP-0300), which libtacky 1.1.5 puts in the
     // share's metadata: anotherim-desktop takes a share, and shows an album,
     // only with a hash, and a file given by its url is not one libtacky can
     // read to hash itself. Of the plaintext, as the hash describes the file.
     const plain = await file.arrayBuffer();
     const hash = await sha256Base64(plain);
-    if (slot.encrypt) {
-        const encrypted = await encryptMedia(plain);
-        body = encrypted.bytes;
-        secret = encrypted;
-    }
 
-    await httpPut(slot.put_url, body, {
-        // The slot's own headers first: a server that asked for an
-        // Authorization must get the one it named, and the content type is
-        // ours to state either way.
-        headers: {
-            ...slotHeaders(slot),
-            // The file's own type, encrypted or not, as libtacky asks the
-            // slot for it (beta6, `message upload_slot`) -- a server may
-            // refuse a PUT whose type is not the slot's -- and as Gajim and
-            // Conversations upload theirs: a server serves back the type it
-            // was told, and Gajim previews an aesgcm:// picture only when
-            // that is an image type (it offered ours, octet-stream, as a
-            // download). The name in the url says the kind anyway.
-            'Content-Type': mime,
-        },
-        onProgress: hooks.onProgress,
-        signal: hooks.signal,
-        // The account's certificate answers, where the backend makes the PUT.
-        acc,
-    });
+    let used = slot;
+    let up = await putInto(slot, file, plain, mime, hooks, acc);
+    if (!up.ok) {
+        /*
+         * A PUT into a gateway's slot that failed (a front that refused the
+         * body, the gateway down), not the user's cancel: once more in the
+         * account's own service, encrypted as the chat's rules say, as
+         * libtacky's own `file upload` falls back. A scheduled file's slot
+         * was the account's already.
+         */
+        if (!hooks.gateway || hooks.at || hooks.signal?.aborted) throw up.error;
+        used = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { own: true });
+        up = await putInto(used, file, plain, mime, hooks, acc);
+        if (!up.ok) throw up.error;
+        // A thumbnail is a preview in the clear: none for a share now encrypted.
+        if (used.encrypt) thumb = null;
+    }
+    const { body, secret } = up;
 
     /*
      * The fragment carrying the key never leaves this page except inside the
@@ -270,8 +269,46 @@ export async function uploadOnly(
      * `size` stays the plaintext size: it is what the reader is told the file
      * is, and the 16 bytes of GCM tag are not part of the file.
      */
-    const url = secret ? aesgcmUrl(slot.get_url, secret) : slot.get_url;
+    const url = secret ? aesgcmUrl(used.get_url, secret) : used.get_url;
     return { url, mime, thumb, durationMs, sent: body, hash };
+}
+
+type Put = { ok: true; body: Blob | ArrayBuffer; secret: MediaSecret | null } | { ok: false; error: unknown };
+
+/** Encrypt into `slot` if it says so, and PUT there: the file itself in pieces, or its ciphertext. */
+async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: string, hooks: UploadHooks, acc: string): Promise<Put> {
+    let body: Blob | ArrayBuffer = file;
+    let secret: MediaSecret | null = null;
+    if (slot.encrypt) {
+        const encrypted = await encryptMedia(plain);
+        body = encrypted.bytes;
+        secret = encrypted;
+    }
+    try {
+        await httpPut(slot.put_url, body, {
+            // The slot's own headers first: a server that asked for an
+            // Authorization must get the one it named, and the content type is
+            // ours to state either way.
+            headers: {
+                ...slotHeaders(slot),
+                // The file's own type, encrypted or not, as libtacky asks the
+                // slot for it (beta6, `message upload_slot`) -- a server may
+                // refuse a PUT whose type is not the slot's -- and as Gajim and
+                // Conversations upload theirs: a server serves back the type it
+                // was told, and Gajim previews an aesgcm:// picture only when
+                // that is an image type (it offered ours, octet-stream, as a
+                // download). The name in the url says the kind anyway.
+                'Content-Type': mime,
+            },
+            onProgress: hooks.onProgress,
+            signal: hooks.signal,
+            // The account's certificate answers, where the backend makes the PUT.
+            acc,
+        });
+    } catch (error) {
+        return { ok: false, error };
+    }
+    return { ok: true, body, secret };
 }
 
 /** SHA-256 of `bytes`, base64, as XEP-0300 writes a hash; '' where WebCrypto is not to be had (a page not served securely). */

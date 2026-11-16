@@ -36,6 +36,7 @@ import { callDevices } from './call-devices.js';
 import { ChatHistory } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
 import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
+import type { GatewayChats } from './gateway-chat.js';
 import { thumbnail } from '../protocol/thumbs.js';
 import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { noteExtension } from './voice-recorder.js';
@@ -946,7 +947,7 @@ export class Store {
         const fit = fitMentions(caption, mentions);
         detach(
             (async () => {
-                const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
+                const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f, opts.at ?? 0)));
                 const shares = got.filter((s): s is AlbumShare => !!s);
                 // A scheduled album the backend refuses comes back whole into
                 // the composer: every file, the caption and the reply.
@@ -971,7 +972,7 @@ export class Store {
      * from, or uploaded by the page. Null when it could not be, the error
      * on its row.
      */
-    async #albumShare(id: string, acc: string, chat: string, file: File): Promise<AlbumShare | null> {
+    async #albumShare(id: string, acc: string, chat: string, file: File, at = 0): Promise<AlbumShare | null> {
         const still = () => this.#state.uploads.some((u) => u.id === id);
         let held = '';
         const shell = heldOf(file);
@@ -1015,6 +1016,9 @@ export class Store {
             this.#uploadAborts.set(id, abort);
             try {
                 const up = await uploadOnly(this.api, acc, chat, file, {
+                    // A scheduled album's slots are the account's own, as a file's.
+                    ...(at ? { at } : {}),
+                    gateway: this.#behindGateway(acc, chat),
                     signal: abort.signal,
                     onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
                 });
@@ -1312,6 +1316,7 @@ export class Store {
         detach(
             uploadForRow(this.api, acc, chat, file, {
                 ...this.#notes.get(file),
+                gateway: this.#behindGateway(acc, chat),
                 onUploaded: (url, sent) => detach(this.#attachments.adopt(url, file, sent), 'attachment.adopt'),
             }).then((url) =>
                 this.api.messageUploaded(acc, chat, key, url),
@@ -1797,6 +1802,16 @@ export class Store {
         return false;
     }
 
+    /**
+     * Whether the chat goes through a gateway, for an upload's second try in
+     * the account's own service (`UploadHooks.gateway`). Read off the
+     * gateway-chat feature the chat's header made (never imported here: its
+     * modules import this one), so a chat nothing has judged yet is a plain one.
+     */
+    #behindGateway(acc: string, chat: string): boolean {
+        return !!this.peekFeature<GatewayChats>('gateway-chat')?.gatewayFor(acc, chat);
+    }
+
     /** The upload itself, onto a pending row of `#pendingRow`. */
     #upload(id: string, acc: string, chat: string, file: File): void {
         const abort = new AbortController();
@@ -1806,6 +1821,8 @@ export class Store {
             ...this.#notes.get(file),
             ...this.#sends.get(file),
             ...this.#sendOpts.get(file),
+            // A PUT into a gateway's slot that failed goes once more to the account's own service.
+            gateway: this.#behindGateway(acc, chat),
             signal: abort.signal,
             // Our own row is drawn from the file we already hold. The url
             // goes on the page's row before `send_file` is called, so the

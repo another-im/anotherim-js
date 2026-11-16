@@ -5389,6 +5389,8 @@ export type MessageUploadSlotArgs = {
     mime?: string;
     /** The file name. */
     name: string;
+    /** Since 1.2.14. The account's own service whatever the chat's gateway serves, encrypted as the chat's rules say (`encrypt`): a host's second try after its PUT into the gateway's slot failed (a front that refused the body, the gateway down), as `file upload` falls back by itself. Absent or false: the gateway's slot first. */
+    own?: boolean | 0 | 1;
     /** The file size in bytes. */
     size: number;
 };
