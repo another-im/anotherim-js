@@ -168,7 +168,8 @@ export class ChatScreen extends Observable {
         const doc = this.#doc;
         if (doc.visibilityState === 'hidden') return false;
         if (this.#attention.away()) return false;
-        return doc.hasFocus() || this.#touched;
+        // The focus in our own Save dialog or call window is still ours (review r12 L5).
+        return doc.hasFocus() || this.#touched || this.#attention.withOwn();
     }
 
     #sync(): void {

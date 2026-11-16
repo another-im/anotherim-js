@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { WindowAttention, type WindowAttentionShell } from '../src/state/window-attention.js';
 import { flush } from './fake-transport.js';
@@ -8,8 +9,9 @@ import { flush } from './fake-transport.js';
  * since WebKitGTK keeps a minimised window "visible" (interop #34 B8-2).
  */
 
-function fakeShell(start: { minimized: boolean; focused: boolean }) {
-    const st = { ...start };
+function fakeShell(start: { minimized: boolean; focused: boolean; others?: boolean }) {
+    const st = { others: false, ...start };
+    let othersChanged: () => void = () => undefined;
     let focus: (f: boolean) => void = () => undefined;
     let resized: () => void = () => undefined;
     const shell: WindowAttentionShell = {
@@ -21,8 +23,12 @@ function fakeShell(start: { minimized: boolean; focused: boolean }) {
         onResized: (fn) => {
             resized = fn;
         },
+        othersFocused: async (fn) => {
+            othersChanged = fn;
+            return st.others;
+        },
     };
-    return { shell, st, focus: (f: boolean) => focus(f), resized: () => resized() };
+    return { shell, st, focus: (f: boolean) => focus(f), resized: () => resized(), othersChanged: () => othersChanged() };
 }
 
 describe('the window as the shell sees it', () => {
@@ -65,3 +71,81 @@ describe('the window as the shell sees it', () => {
         expect(b.away()).toBe(true);
     });
 });
+
+describe("the focus in the app's own dialog or window (review r12 L5)", () => {
+    it('is not away while our Save dialog is up, and away once it is gone and the focus still elsewhere', async () => {
+        const a = new WindowAttention();
+        const f = fakeShell({ minimized: false, focused: true });
+        a.install(f.shell, document);
+        await flush();
+        let close: (v: string) => void = () => undefined;
+        const saved = a.ownDialog(new Promise<string>((r) => (close = r)));
+        f.focus(false);
+        await flush();
+        expect(a.away()).toBe(false);
+        expect(a.withOwn()).toBe(true);
+        close('/home/ann/a.pdf');
+        await expect(saved).resolves.toBe('/home/ann/a.pdf');
+        expect(a.away()).toBe(true);
+        expect(a.withOwn()).toBe(false);
+    });
+
+    it('is not away while a file chooser opened from the page is up, until the window has the focus again', async () => {
+        const a = new WindowAttention();
+        const f = fakeShell({ minimized: false, focused: true });
+        a.install(f.shell, document);
+        await flush();
+        const input = document.createElement('input');
+        input.type = 'file';
+        document.body.appendChild(input);
+        input.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+        f.focus(false);
+        await flush();
+        expect(a.away()).toBe(false);
+        f.focus(true);
+        await flush();
+        f.focus(false);
+        await flush();
+        expect(a.away()).toBe(true);
+        // Picked or cancelled: over at once, even before the focus comes back.
+        input.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+        expect(a.withOwn()).toBe(true);
+        input.dispatchEvent(new Event('cancel'));
+        expect(a.withOwn()).toBe(false);
+        expect(a.away()).toBe(true);
+        input.remove();
+    });
+
+    it('is not away while another of our windows has the focus, as the shell says, and away when it goes to another app', async () => {
+        const a = new WindowAttention();
+        const f = fakeShell({ minimized: false, focused: true });
+        a.install(f.shell, document);
+        await flush();
+        // The call window takes the focus.
+        f.st.others = true;
+        f.focus(false);
+        await flush();
+        expect(a.away()).toBe(false);
+        expect(a.withOwn()).toBe(true);
+        // From the call window to another app: the shell tells of the call window's focus change.
+        f.st.others = false;
+        f.othersChanged();
+        await flush();
+        expect(a.away()).toBe(true);
+    });
+
+    it('is away while minimised, whatever has the focus', async () => {
+        const a = new WindowAttention();
+        const f = fakeShell({ minimized: false, focused: true });
+        a.install(f.shell, document);
+        await flush();
+        f.st.minimized = true;
+        f.st.others = true;
+        void a.ownDialog(new Promise(() => undefined));
+        f.focus(false);
+        await flush();
+        expect(a.away()).toBe(true);
+        expect(a.withOwn()).toBe(false);
+    });
+});
+

@@ -206,6 +206,15 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(windowFocused(doc, { away: () => true })).toBe(false);
         expect(windowFocused(doc, { away: () => false })).toBe(true);
     });
+
+    it("reads the focus in the app's own Save dialog or window as this window's (review r12 L5)", async () => {
+        const { windowFocused } = await import('../src/state/notifications.js');
+        // The page loses the focus to the dialog; the shell says it is ours.
+        const doc = { visibilityState: 'visible', hasFocus: () => false } as unknown as Document;
+        expect(windowFocused(doc, { away: () => false, withOwn: () => true })).toBe(true);
+        expect(windowFocused(doc, { away: () => false, withOwn: () => false })).toBe(false);
+        expect(windowFocused(doc, { away: () => true, withOwn: () => false })).toBe(false);
+    });
 });
 
 describe('Notifications: which notice, for which account', () => {

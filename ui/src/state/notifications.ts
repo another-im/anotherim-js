@@ -263,12 +263,17 @@ function idsOf(args: Record<string, unknown>): string[] {
 
 /**
  * Whether the page's window is in front and has the keyboard: visible and
- * focused as the page sees it, and on the desktop not minimised or left as
- * its shell says (window-attention.ts: WebKitGTK keeps a minimised window
+ * focused as the page sees it (or the focus in the app's own dialog or
+ * window), and on the desktop not minimised or left as its shell says (window-attention.ts: WebKitGTK keeps a minimised window
  * "visible", interop #34 B8-2).
  */
-export function windowFocused(doc: Document | undefined = globalThis.document, attention: Pick<WindowAttention, 'away'> = windowAttention): boolean {
-    return !!doc && doc.visibilityState === 'visible' && doc.hasFocus() && !attention.away();
+export function windowFocused(
+    doc: Document | undefined = globalThis.document,
+    attention: Pick<WindowAttention, 'away'> & Partial<Pick<WindowAttention, 'withOwn'>> = windowAttention,
+): boolean {
+    if (!doc || doc.visibilityState !== 'visible' || attention.away()) return false;
+    // The focus in our own Save dialog or another of our windows counts as this one's (review r12 L5).
+    return doc.hasFocus() || !!attention.withOwn?.();
 }
 
 export interface Notifier {

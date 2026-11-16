@@ -2,6 +2,7 @@ import type { InboundFrame, OutboundFrame } from './frames.js';
 import { checkInbound, parseInbound } from './frames.js';
 import type { Transport, TransportFiles } from './transport.js';
 import { t } from '../i18n/index.js';
+import { windowAttention } from '../state/window-attention.js';
 
 /** Tauri's `invoke`, kept once `start` has loaded it. */
 type Invoke = typeof import('@tauri-apps/api/core').invoke;
@@ -176,15 +177,16 @@ export class TauriTransport implements Transport {
             }
             return path;
         },
+        // The Save dialog is the app's own: the focus it takes is not away (window-attention.ts).
         saveFrom: (path, name, options) =>
-            this.#call<string>('file_save_from', { path, name, title: t('Save'), quiet: options?.quiet === true }),
+            ownDialog(this.#call<string>('file_save_from', { path, name, title: t('Save'), quiet: options?.quiet === true }), options?.quiet),
         scratch: (name) => this.#call<string>('file_scratch', { name }),
         take: async (path) => new Uint8Array(await this.#call<ArrayBuffer>('file_take', { path })),
         drop: async (path) => {
             await this.#call<null>('file_drop', { path });
         },
         save: (name, bytes, options) =>
-            this.#call<string>('file_save', bytes, { ...saveHeaders(name, bytes), ...(options?.quiet ? { 'x-quiet': '1' } : {}) }),
+            ownDialog(this.#call<string>('file_save', bytes, { ...saveHeaders(name, bytes), ...(options?.quiet ? { 'x-quiet': '1' } : {}) }), options?.quiet),
         clipboardImage: async () => {
             const png = await this.#call<ArrayBuffer>('clipboard_image', {});
             return png.byteLength ? new Uint8Array(png) : null;
@@ -246,4 +248,9 @@ export function ownLabel(): string {
     const internals = (globalThis as { __TAURI_INTERNALS__?: { metadata?: { currentWebview?: { label?: unknown } } } }).__TAURI_INTERNALS__;
     const label = internals?.metadata?.currentWebview?.label;
     return typeof label === 'string' ? label : '';
+}
+
+/** A save that may put up the shell's Save dialog, held as the app's own dialog unless `quiet` (no dialog). */
+function ownDialog<T>(work: Promise<T>, quiet?: boolean): Promise<T> {
+    return quiet ? work : windowAttention.ownDialog(work);
 }
