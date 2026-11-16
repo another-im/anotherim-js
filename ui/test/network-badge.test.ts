@@ -154,6 +154,33 @@ describe('the badge on <aim-avatar>', () => {
         for (const el of document.querySelectorAll('aim-avatar')) el.remove();
     });
 
+    it("marks a bridged room by its chat JID, tacky's room@service?join, in the chat list too", async () => {
+        // libtacky lists a room as room@service?join; the badge took that for
+        // no person's address and left Telegram groups bare (reported by tlasol).
+        const TG_ROOM = '-1001706433169@telegram.another.im?join';
+        const { store } = await withGateways([chatRow({ jid: TG_ROOM, name: 'Tartu cyclists', groupchat: true, last_activity: 1 })]);
+        expect(badgeOf(await avatar({ jid: TG_ROOM, room: true }))!.getAttribute('aria-label')).toBe('Telegram room');
+        expect(badgeOf(await avatar({ jid: '#rust%matrix.org@matrix.another.im?join', room: true }))!.getAttribute('aria-label')).toBe('Matrix room');
+        expect(badgeOf(await avatar({ jid: 'team@conference.another.im?join', room: true }))).toBeNull();
+        const list = document.createElement('aim-chat-list') as HTMLElement & {
+            store: Store;
+            acc: string;
+            chats: unknown;
+            updateComplete: Promise<unknown>;
+        };
+        list.store = store;
+        list.acc = ACC;
+        list.chats = store.state.chats;
+        document.body.appendChild(list);
+        await list.updateComplete;
+        const row = [...list.shadowRoot!.querySelectorAll<AimAvatar>('.face aim-avatar')].find((a) => a.jid === TG_ROOM)!;
+        await row.updateComplete;
+        expect(row.room).toBe(true);
+        expect(badgeOf(row)!.getAttribute('aria-label')).toBe('Telegram room');
+        list.remove();
+        for (const el of document.querySelectorAll('aim-avatar')) el.remove();
+    });
+
     it('draws none on a picture that asks for none, nor without the app pointing it at the gateways', async () => {
         await withGateways();
         expect(badgeOf(await avatar({ jid: TG, nobadge: true }))).toBeNull();

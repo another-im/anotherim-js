@@ -40,7 +40,11 @@ host's choice, never the content's.
 - **Attached**: a column beside the chat, in a slot: `details`, the right
   column (a conversation's page, a room's people, or another companion
   such as Contacts or service discovery) or `console` (the XML console, at
-  the window's edge). At most one column per slot, kept in
+  the window's edge). The right column sits under the chat's header, in
+  the chat view's slot `column`: it takes the chat's room down to the
+  window's bottom, and the header with the window's buttons keeps the
+  whole width (the user, 2026-11-12); the console takes the window's whole
+  height. At most one column per slot, kept in
   `ui.state.attached`. A column takes no focus and is put away by Esc and
   the back gesture after every sheet (its own page back first). Without
   room, or once the setting or the window no longer allow columns, the

@@ -247,7 +247,8 @@ describe('the request bar in the chat', () => {
         expect(bar()).toBeNull();
         transport.event('roster', 'Subscribe', knock({ nick: 'Lena', status: 'from the meetup' }));
         await draw();
-        expect(v.shadowRoot!.querySelector('header')!.nextElementSibling!.tagName).toBe('AIM-REQUEST-BAR');
+        // First under the header, in the chat's own column beside the right column's slot.
+        expect(v.shadowRoot!.querySelector('header + .below > .main > :first-child')!.tagName).toBe('AIM-REQUEST-BAR');
         expect(bar()!.querySelector('.line')!.textContent).toBe('Lena · lena@example.org wants to be your contact');
         expect(bar()!.querySelector('.status')!.textContent).toBe('from the meetup');
         transport.sent = [];

@@ -17,6 +17,10 @@ new words: the end-to-end tests find controls by their English labels.
   account, and their picked chats on every account, until edited. The
   More filters row "Roster groups, address, accounts" is now "Roster
   groups, address".
+- Chats: Telegram groups and channels and Matrix rooms wear their
+  network's badge on the picture, as their people do.
+- Chats: the right column (a chat's details, a room's people, Contacts)
+  sits under the chat's header, which keeps the window's whole width.
 
 ## 0.8.5 — 2026-11-12
 

@@ -256,8 +256,8 @@ describe('the review bar in the chat', () => {
         await v.updateComplete;
         const review = v.shadowRoot!.querySelector<AimKeyReviewBar>('aim-key-review-bar')!;
         await review.updateComplete;
-        const header = v.shadowRoot!.querySelector('header')!;
-        expect(header.nextElementSibling!.tagName).toBe('AIM-REQUEST-BAR');
+        // First under the header, in the chat's own column beside the right column's slot.
+        expect(v.shadowRoot!.querySelector('header + .below > .main > :first-child')!.tagName).toBe('AIM-REQUEST-BAR');
         // Over the top of the feed, taking no height: nothing under it moves.
         expect(review.parentElement).toBe(v.shadowRoot!.querySelector('.feed'));
         expect(review.shadowRoot!.querySelector('.bar')).not.toBeNull();
