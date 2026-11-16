@@ -5,7 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { USE_TAGS } from '../src/state/preferences.js';
-import { TAG_ONLINE, TAG_PICKED_ON, TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
+import { TAG_ONLINE, TAG_PICKED_ON, TAGS_BAR, tags, tagShows, tagUnread } from '../src/state/tags.js';
+import type { ChatEntry } from '../src/protocol/model.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { fakeBackend } from './fake-transport.js';
 import '../src/views/chat-list.js';
@@ -81,7 +82,9 @@ describe('the tag bar', () => {
         const b = (await bar(list))!;
         expect(b).not.toBeNull();
         expect([...root(b).querySelectorAll('.tab')].map((x) => x.textContent!.trim().replace(/\s+\d+$/, ''))).toEqual([
-            'All chats',
+            'All',
+            'Unread',
+            'Groups',
             'Duck pond',
             'Work',
         ]);
@@ -184,6 +187,9 @@ describe('the tag bar', () => {
         const b = (await bar(list))!;
         const tablist = root(b).querySelector('[role="tablist"]')!;
         const key = (k: string) => tablist.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+        key('ArrowRight');
+        expect(tags(store).active).toBe('unread');
+        key('ArrowRight');
         key('ArrowRight');
         expect(tags(store).active).toBe('t0badcafe');
         key('End');
@@ -632,16 +638,16 @@ describe('a tag belongs to the accounts it shows in (#108)', () => {
         await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toContain('Job'));
         const job = tags(store).custom.find((x) => x.name === 'Job')!;
         await vi.waitFor(() => expect(tags(store).active).toBe(job.id));
-        expect(await tabNames(list)).toEqual(['All chats', 'Duck pond', 'Work', 'Job']);
+        expect(await tabNames(list)).toEqual(['All', 'Unread', 'Groups', 'Duck pond', 'Work', 'Job']);
         store.selectAccount(WORK);
         list.acc = WORK;
-        expect(await tabNames(list)).toEqual(['All chats', 'Duck pond', 'Work']);
+        expect(await tabNames(list)).toEqual(['All', 'Unread', 'Groups', 'Duck pond', 'Work']);
         // Not drawn there, so not in front there; back on its account it is again.
         expect(tags(store).active).toBe('all');
         expect(tags(store).filter).toEqual({});
         store.selectAccount(ACCOUNT);
         list.acc = ACCOUNT;
-        expect(await tabNames(list)).toEqual(['All chats', 'Duck pond', 'Work', 'Job']);
+        expect(await tabNames(list)).toEqual(['All', 'Unread', 'Groups', 'Duck pond', 'Work', 'Job']);
         expect(tags(store).active).toBe(job.id);
     });
 
@@ -740,10 +746,79 @@ describe('a tag belongs to the accounts it shows in (#108)', () => {
         const { store } = o;
         await tags(store).save({ name: 'Theirs', filter: { accounts: [WORK] } });
         await tags(store).save({ name: 'Mine', filter: { accounts: [ACCOUNT] } });
-        expect(tags(store).tabs.map((x) => x.name)).toEqual(['All chats', 'Duck pond', 'Work', 'Mine']);
+        expect(tags(store).tabs.map((x) => x.name)).toEqual(['All chats', 'Unread', 'Group chats', 'Duck pond', 'Work', 'Mine']);
         const mine = tags(store).custom.find((x) => x.name === 'Mine')!;
         await tags(store).move(mine.id, -1);
         expect(tags(store).custom.map((x) => x.name)).toEqual(['Duck pond', 'Mine', 'Work', 'Theirs']);
+    });
+});
+
+describe('the three built-in tabs, as in every app (the user, 2026-11-16)', () => {
+    const row = (over: Partial<ChatEntry>): ChatEntry => ({
+        jid: 'x@example.org',
+        acc: ACCOUNT,
+        groupchat: false,
+        kind: 'chat',
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        ...over,
+    });
+    const unreadTag = { id: 'unread', name: 'Unread', filter: { unread: true }, builtin: true };
+    const groupsTag = { id: 'groupchats', name: 'Group chats', filter: { kind: 'muc' }, builtin: true };
+
+    it('All chats, Unread and Groups lead the bar in every account, with no Edit, move or Delete', async () => {
+        const { store, list, overlays } = await opened();
+        const b = (await bar(list))!;
+        expect([...root(b).querySelectorAll('.tab')].slice(0, 3).map((x) => x.getAttribute('data-tag'))).toEqual(['all', 'unread', 'groupchats']);
+        expect([...root(b).querySelectorAll('.tab .name')].slice(0, 3).map((x) => x.textContent!.trim())).toEqual(['All', 'Unread', 'Groups']);
+        root(b).querySelector<HTMLElement>('.tab[data-tag="unread"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true }));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['New tag…']);
+        store.ui.closeMenu();
+        void overlays;
+        store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' });
+        await vi.waitFor(() => expect(store.state.accounts).toHaveLength(2));
+        store.selectAccount('bob@work.example');
+        expect(tags(store).tabs.slice(0, 3).map((x) => x.id)).toEqual(['all', 'unread', 'groupchats']);
+    });
+
+    it('Unread is a chat with unread messages or marked unread; Groups is a room, a channel too', () => {
+        const plain = row({});
+        const waiting = row({ unread: 2 });
+        const marked = row({ marked_unread: true });
+        const room = row({ jid: 'r@muc.example.org?join', kind: 'muc', groupchat: true });
+        const channel = row({ jid: 'c@muc.example.org', kind: 'muc', groupchat: true, channel: true });
+        expect([plain, waiting, marked, room].map((r) => tagShows(unreadTag, r, ACCOUNT))).toEqual([false, true, true, false]);
+        expect([plain, waiting, room, channel].map((r) => tagShows(groupsTag, r, ACCOUNT))).toEqual([false, false, true, true]);
+        expect(tagShows({ id: 'groupchats', name: '', filter: {}, builtin: true }, row({ groupchat: true, kind: undefined }), ACCOUNT)).toBe(true);
+    });
+
+    it('a chat marked unread counts on the tabs, a muted one dim', () => {
+        const rows = [row({ marked_unread: true }), row({ jid: 'm@example.org', marked_unread: true, muted: 1, muted_until: 'never' }), row({ jid: 'r@muc.example.org', kind: 'muc', groupchat: true, unread: 1 })];
+        expect(tagUnread(unreadTag, rows, ACCOUNT)).toEqual({ count: 2, muted: 1 });
+        expect(tagUnread(groupsTag, rows, ACCOUNT)).toEqual({ count: 1, muted: 0 });
+    });
+
+    it('narrows the list to Unread and to Groups, is kept in front, and "Use tags" off puts the bar away', async () => {
+        const { store, list } = await opened();
+        tags(store).select('groupchats');
+        await vi.waitFor(() => expect(tags(store).active).toBe('groupchats'));
+        await list.updateComplete;
+        const shown = rowJids(list);
+        expect(shown.length).toBeGreaterThan(0);
+        const by = new Map(store.state.chats.map((c) => [c.jid, c]));
+        expect(shown.every((j) => by.get(j)?.groupchat)).toBe(true);
+        tags(store).select('unread');
+        await vi.waitFor(() => expect(tags(store).active).toBe('unread'));
+        await list.updateComplete;
+        expect(rowJids(list).every((j) => Number(by.get(j)?.unread) > 0 || by.get(j)?.marked_unread === true)).toBe(true);
+        expect(await tags(store).refresh().then(() => tags(store).active)).toBe('unread');
+        store.settings.set(USE_TAGS, '0');
+        expect(await bar(list)).toBeNull();
+        expect(tags(store).narrowing).toBeNull();
     });
 });
 

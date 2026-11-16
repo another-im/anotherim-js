@@ -6,7 +6,7 @@ import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat, selfName } from './self-chat.js';
-import { tagMatches, tags } from './tags.js';
+import { tagShows, tags } from './tags.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
@@ -373,8 +373,8 @@ export class ChatActions {
         const q = this.#filter.trim().toLowerCase();
         const mine = this.untagged(rows, acc);
         if (q) return mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
-        const filter = tags(this.#store).filter;
-        return Object.keys(filter).length ? mine.filter((c) => tagMatches(filter, c, chatAcc(c, acc))) : mine;
+        const tag = tags(this.#store).narrowing;
+        return tag ? mine.filter((c) => tagShows(tag, c, chatAcc(c, acc))) : mine;
     }
 
     /** The account in front's conversations, before any tag or search: what the tag bar counts. */
