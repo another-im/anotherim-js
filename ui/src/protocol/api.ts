@@ -906,7 +906,7 @@ export class TackyApi {
         acc: string,
         jid: string,
         file: { name: string; size: number; mime?: string },
-        opts: { at?: number } = {},
+        opts: { at?: number; own?: boolean } = {},
     ): Promise<UploadSlot> {
         return this.wire.message.upload_slot<UploadSlot>({
             acc,
@@ -917,6 +917,8 @@ export class TackyApi {
             // A scheduled file's slot is never the gateway's (libtacky 1.2.11),
             // which would hold it in memory until it goes.
             ...(opts.at ? { at: opts.at } : {}),
+            // The account's own service, for the second try after a PUT into a gateway's slot failed (1.2.14).
+            ...(opts.own ? { own: true } : {}),
         });
     }
 
