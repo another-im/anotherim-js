@@ -355,6 +355,16 @@ pub fn migrated_stay_connected(stored: Option<bool>, close_to_tray: Option<bool>
     stored.or((close_to_tray == Some(true) || hide_on_close).then_some(true))
 }
 
+/// Whether the autostart's default may be applied now (background.rs
+/// `with_tray`): only while the tray icon is on the panel, so the app never
+/// starts at login to stay in the background with no icon to show for it
+/// (the user, 2026-11-16) -- not on a Linux desktop without a tray host,
+/// not with "Show icon in the tray" off, not on the strength of the
+/// desktop's background apps alone.
+pub fn autostart_default_now(state: TrayState) -> bool {
+    state.icon_shown()
+}
+
 /// Whether a hidden main window has to be shown: never left hidden with no
 /// icon to bring it back (the tray host went, the icon was turned off, it
 /// could not be made), nor kept hidden from a `--background` start
@@ -722,6 +732,15 @@ mod tests {
     }
 
     #[test]
+    fn the_autostart_default_waits_for_a_tray_icon_on_the_panel() {
+        let shown = TrayState { supported: true, show_icon: true, ..TrayState::default() };
+        assert!(autostart_default_now(shown));
+        assert!(!autostart_default_now(TrayState { supported: false, ..shown }), "no tray host (GNOME without the extension)");
+        assert!(!autostart_default_now(TrayState { show_icon: false, ..shown }), "the icon turned off");
+        assert!(!autostart_default_now(TrayState { supported: false, background: Background::Granted, ..shown }), "the background apps alone");
+    }
+
+    #[test]
     fn a_hidden_window_comes_back_whenever_nothing_else_could_bring_it_back() {
         let on = TrayState { supported: true, show_icon: true, stay_connected: true, background: Background::None };
         let no_host = TrayState { supported: false, ..on };
@@ -736,6 +755,11 @@ mod tests {
         assert!(show_hidden_window(false, not_staying, true, false), "autostarted without staying connected");
         assert!(show_hidden_window(false, no_host, true, false), "autostarted with no tray at all");
         assert!(!show_hidden_window(false, no_host, true, true), "a push start keeps its own rule");
+        // Staying connected by choice, the icon turned off since: a close
+        // quits and a start at login shows the window, never left unseen.
+        let chosen_no_icon = TrayState { show_icon: false, ..on };
+        assert_eq!(chosen_no_icon.close_action(), CloseAction::Quit);
+        assert!(show_hidden_window(false, chosen_no_icon, true, false));
     }
 
     #[test]

@@ -189,6 +189,12 @@ impl Tray {
         self.background.store(n, Ordering::SeqCst);
     }
 
+    /// Whether the Background portal is still being asked at start.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    pub fn background_pending(&self) -> bool {
+        self.background_pending.load(Ordering::SeqCst)
+    }
+
     /// The Background portal is (or is no longer) being asked at start.
     #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
     pub fn set_background_pending(&self, on: bool) {
@@ -304,8 +310,14 @@ pub(crate) fn settle(app: &AppHandle) {
         }
         let pending = tray.start_pending.swap(false, Ordering::SeqCst);
         let visible = handle.get_webview_window(MAIN_WINDOW).and_then(|w| w.is_visible().ok()).unwrap_or(true);
-        if tray_logic::show_hidden_window(visible, tray.state(), pending, crate::app::started_for_a_push()) {
+        let state = tray.state();
+        if tray_logic::show_hidden_window(visible, state, pending, crate::app::started_for_a_push()) {
             show_main(&handle);
+        }
+        // Starting with the session by default, only with the icon there to
+        // keep the app in (background.rs `with_tray`).
+        if tray_logic::autostart_default_now(state) {
+            crate::background::with_tray(&handle);
         }
     });
 }
@@ -859,11 +871,14 @@ fn watch_host(app: AppHandle) {
 /// followed through `NameOwnerChanged`.
 #[cfg(all(desktop, unix, not(target_os = "macos")))]
 fn watch_host(app: AppHandle) {
+    let app_on_error = app.clone();
     const WATCHER: &str = "org.kde.StatusNotifierWatcher";
     const DBUS: &str = "org.freedesktop.DBus";
     let spawned = std::thread::Builder::new().name("tray-host".into()).spawn(move || {
         let Ok(conn) = crate::bus::session() else {
             eprintln!("anotherim: no session bus, so no tray host");
+            // Known to be none: a hidden start is shown, not left unseen.
+            host_changed(&app, false);
             return;
         };
         // The match first, so no change between the question and it is lost.
@@ -886,6 +901,7 @@ fn watch_host(app: AppHandle) {
     });
     if let Err(err) = spawned {
         eprintln!("anotherim: the tray host is not watched: {err}");
+        host_changed(&app_on_error, false);
     }
 }
 

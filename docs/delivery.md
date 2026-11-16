@@ -217,14 +217,18 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   `login_item.rs`); macOS 11 and 12 report `autostart_available: false`
   and the sheet says to add it by hand.
 - `autostart` is kept in `background.json` beside `unifiedpush.json` in
-  the app's config directory, once set. On Windows and Linux a start turns
-  it on while it was never set (no `autostart` in the file; on Windows no
+  the app's config directory, once set. On Windows and Linux it is turned
+  on while it was never set (no `autostart` in the file; on Windows no
   `Run` value, no Task Manager word, and no installer box left unticked,
-  the `AutostartOff` mark under `HKCU\Software\im.another.messenger`), so
-  the app starts hidden in the tray at login; in the Flatpak by asking the
-  Background portal for it. A start also points an entry whose program is
-  gone at this copy (an AppImage moved, a portable copy moved whose old
-  exe is gone; `background::at_start`).
+  the `AutostartOff` mark under `HKCU\Software\im.another.messenger`) once
+  the tray icon is on the panel (`background::with_tray`, from tray.rs
+  `settle`), so the app starts hidden in the tray at login; in the Flatpak
+  by asking the Background portal for it. Never without a tray icon: not on
+  a Linux desktop without a tray host, not with "Show icon in the tray"
+  off (the user, 2026-11-16). A start at login with no icon to show shows
+  the window, and closing it then quits. A start also points an entry
+  whose program is gone at this copy (an AppImage moved, a portable copy
+  moved whose old exe is gone; `background::at_start`).
 - `--background`: the window hidden at start, and shown again once the
   tray's state is known unless closing would hide it too (the icon shown,
   "Stay connected when closed" on); unlike `--unifiedpush`, which makes no

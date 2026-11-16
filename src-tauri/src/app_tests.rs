@@ -1165,17 +1165,18 @@ fn background(cx: &Ctx) {
     let config = cx.app.path().app_config_dir().unwrap().join("background.json");
     let s = ok(&main, "background_status", json!({}));
     assert_eq!(s["hide_on_close"], json!(true), "the old setting carried over into the tray's: {s}");
-    // Never set (background.json has no "autostart"): on by default on
-    // Linux, the entry written at start for this binary, and kept as set.
-    assert_eq!((s["autostart"].clone(), s["autostart_stale"].clone()), (json!(true), json!(false)), "{s}");
+    // Never set, but no tray host yet: not on by default, nothing written,
+    // nothing kept (the default waits for a tray icon; `tray` below).
+    assert_eq!((s["autostart"].clone(), s["autostart_stale"].clone()), (json!(false), json!(false)), "{s}");
     assert_eq!(s["autostart_available"], json!(true));
     assert_eq!(s["notifications_off"], json!(false));
+    assert!(!entry.exists());
     let kept: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
-    assert_eq!(kept["autostart"], json!(true), "{kept}");
-    let text = std::fs::read_to_string(&entry).unwrap();
+    assert_eq!(kept.get("autostart"), None, "{kept}");
     let exe = std::env::current_exe().unwrap();
-    assert!(text.contains(&format!("Exec={} --background", exe.display())), "{text}");
     let s = ok(&main, "background_set", json!({ "autostart": true }));
+    let text = std::fs::read_to_string(&entry).unwrap();
+    assert!(text.contains(&format!("Exec={} --background", exe.display())), "{text}");
     assert_eq!(s["autostart"], json!(true));
     assert_eq!(s["autostart_stale"], json!(false));
     // An entry left by an AppImage's mount, gone since: on, and stale.
@@ -1429,11 +1430,21 @@ fn tray(cx: &Ctx) {
     let app = &cx.app;
     let main = cx.main();
     assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": true, "stay_connected": true, "background": "" }));
+    // The autostart never set: on by default once the icon is on the panel,
+    // and not before (the user, 2026-11-16: no background without an icon).
+    let entry = config_home().join("autostart").join("im.another.messenger.desktop");
+    crate::background::forget_autostart(app);
+    crate::tray::settle(app);
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!entry.exists(), "no tray host: not started at login");
     let hosts = hear(app, "tray://host");
     let watcher = Watcher::default();
     let watching = serve("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", watcher.clone());
     assert_eq!(next(&hosts), json!({ "supported": true }));
     assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": true, "available": true, "show_icon": true, "stay_connected": true, "background": "" }));
+    until("the autostart on by default with the icon shown", || entry.exists());
+    assert_eq!(ok(&main, "background_status", json!({}))["autostart"], json!(true));
+    ok(&main, "background_set", json!({ "autostart": false }));
 
     // The item, its menu, as the panel finds them.
     until("the tray item", || !watcher.items.lock().unwrap().is_empty());
@@ -2468,12 +2479,13 @@ fn background_start(cx: &Ctx) {
     let k2 = ok(&main, "presence_key_create", json!({ "reason": "r" }));
     assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "r" })), k2);
     // The autostart entry under ~/.config when $XDG_CONFIG_HOME is empty:
-    // written at start by default, starting the AppImage, not its mount.
+    // not on by default with the tray icon off, and set by hand it starts
+    // the AppImage, not its mount.
     let entry = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".config/autostart/im.another.messenger.desktop");
-    let text = std::fs::read_to_string(&entry).expect("on by default");
-    assert!(text.contains(&format!("Exec={} --background", std::env::var("APPIMAGE").unwrap())), "{text}");
+    assert!(!entry.exists(), "no tray icon: not started at login by default");
     ok(&main, "background_set", json!({ "autostart": true }));
-    assert!(entry.exists());
+    let text = std::fs::read_to_string(&entry).unwrap();
+    assert!(text.contains(&format!("Exec={} --background", std::env::var("APPIMAGE").unwrap())), "{text}");
     ok(&main, "background_set", json!({ "autostart": false }));
     assert!(!entry.exists());
     // A finger down in the middle, and the page's title bar asks to move

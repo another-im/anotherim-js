@@ -30,8 +30,9 @@
 //!
 //! On Windows and Linux the autostart is on by default (the user,
 //! 2026-11-16: the tray agent keeps the app connected there, starting
-//! hidden in the tray): a start turns it on while it was never set, and
-//! points an entry whose program is gone at this copy (`at_start`).
+//! hidden in the tray): turned on while never set, once a tray icon is
+//! shown (`with_tray`), never without one; and a start points an entry
+//! whose program is gone at this copy (`at_start`).
 //!
 //! `--background` (`started_in_background`) hides the window at start and
 //! otherwise changes nothing -- unlike `--unifiedpush`, which makes no
@@ -208,13 +209,11 @@ pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autosta
     status(&app, &bg)
 }
 
-/// At start (app.rs, before the tray and the Background portal): the
-/// autostart turned on where it is on by default -- Windows and Linux, the
-/// tray keeping the app connected there (the user, 2026-11-16) -- unless it
-/// was ever set; an entry whose program is gone pointed at this copy (an
-/// AppImage or a portable copy moved). In the Flatpak the portal writes it,
-/// asked at start once wanted (background_portal.rs). On Windows the
-/// installer's "Start with Windows" left unticked counts as set off.
+/// At start (app.rs, before the tray and the Background portal): on
+/// Windows the installer's "Start with Windows" left unticked taken as the
+/// setting turned off; and an entry whose program is gone (an AppImage or a
+/// portable copy moved) pointed at this copy, the person having wanted the
+/// app started. The default itself waits for a tray icon (`with_tray`).
 pub fn at_start(app: &AppHandle) {
     let bg = app.state::<Background>();
     if autostart::installer_said_off() {
@@ -223,17 +222,51 @@ pub fn at_start(app: &AppHandle) {
         }
         bg.save();
     }
-    let recorded = bg.recorded();
-    let by_default = crate::autostart_entry::on_by_default(std::env::consts::OS);
+    if portal_autostart() || !autostart::available() || !autostart::stale(&bg.id) {
+        return;
+    }
+    write_on(&bg);
+}
+
+/// The tray icon is on the panel (tray.rs `settle`): the autostart turned on
+/// where it is on by default -- Windows and Linux, the tray keeping the app
+/// connected there (the user, 2026-11-16) -- unless it was ever set, so the
+/// app starts hidden in the tray at login. Only with an icon shown: never on
+/// a Linux desktop without a tray host, nor with the icon turned off (the
+/// user: no staying in the background without a tray icon). In the Flatpak
+/// the Background portal writes it, asked once the start's own question is
+/// done (background_portal.rs).
+pub fn with_tray(app: &AppHandle) {
+    let bg = app.state::<Background>();
+    if bg.recorded().is_some() || !crate::autostart_entry::on_by_default(std::env::consts::OS) {
+        return;
+    }
     if portal_autostart() {
-        if by_default && recorded.is_none() {
-            bg.set_autostart_stored(true);
+        bg.set_autostart_stored(true);
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        if !app.try_state::<crate::tray::Tray>().is_some_and(|t| t.background_pending()) {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { crate::background_portal::ask_if_wanted(&app).await });
         }
         return;
     }
-    if !autostart::available() || !autostart::write_at_start(&bg.id, by_default, recorded) {
+    if !autostart::available() {
         return;
     }
+    if autostart::write_at_start(&bg.id, true, None) {
+        write_on(&bg);
+    } else {
+        // An entry there already (the installer's, by hand): kept as it is.
+        let on = autostart::state(&bg.id) != crate::autostart_entry::State::Off;
+        if let Ok(mut s) = bg.settings.lock() {
+            s.autostart = Some(on);
+        }
+        bg.save();
+    }
+}
+
+/// The autostart written for this copy, and kept as set.
+fn write_on(bg: &Background) {
     match autostart::set(&bg.id, true) {
         Ok(()) => {
             if let Ok(mut s) = bg.settings.lock() {
@@ -243,6 +276,16 @@ pub fn at_start(app: &AppHandle) {
         }
         Err(e) => eprintln!("anotherim: the autostart was not set: {e}"),
     }
+}
+
+/// The autostart as never set, for the app tests of the default.
+#[cfg(test)]
+pub fn forget_autostart(app: &AppHandle) {
+    let bg = app.state::<Background>();
+    if let Ok(mut s) = bg.settings.lock() {
+        s.autostart = None;
+    }
+    bg.save();
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -275,6 +318,11 @@ mod autostart {
     /// No installer here.
     pub fn installer_said_off() -> bool {
         false
+    }
+
+    /// An entry whose program is gone, to point at this copy.
+    pub fn stale(id: &str) -> bool {
+        write_at_start(id, false, Some(true))
     }
 
     /// Whether this start writes the entry (autostart_entry::write_at_start).
@@ -354,6 +402,11 @@ mod autostart {
         false
     }
 
+    /// An entry whose program is gone, to point at this copy.
+    pub fn stale(id: &str) -> bool {
+        write_at_start(id, false, Some(true))
+    }
+
     /// A login item is never on by default, nor stale.
     pub fn write_at_start(_: &str, _: bool, _: Option<bool>) -> bool {
         false
@@ -429,6 +482,11 @@ mod autostart {
         true
     }
 
+    /// An entry whose program is gone, to point at this copy.
+    pub fn stale(id: &str) -> bool {
+        write_at_start(id, false, Some(true))
+    }
+
     /// Whether this start writes the `Run` value (autostart_run::write_at_start).
     pub fn write_at_start(id: &str, by_default: bool, recorded: Option<bool>) -> bool {
         let Ok(exe) = std::env::current_exe() else { return false };
@@ -484,6 +542,9 @@ mod autostart {
         false
     }
     pub fn write_at_start(_: &str, _: bool, _: Option<bool>) -> bool {
+        false
+    }
+    pub fn stale(_: &str) -> bool {
         false
     }
     pub fn state(_: &str) -> State {

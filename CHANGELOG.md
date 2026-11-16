@@ -11,7 +11,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Windows and Linux: closing the window keeps another.im running in the
   tray, connected, with its notifications ("Stay connected when closed"
   is on by default where a tray icon is shown), and it starts hidden in
-  the tray at login ("Start with the system" on by default). A choice
+  the tray at login ("Start with the system" on by default once the tray
+  icon is shown; never without a tray icon, where a start at login shows
+  the window and closing it quits). A choice
   already made is kept; the installer's "Start with Windows" box left
   unticked counts as one. A login entry left by a moved AppImage or
   portable copy now starts this copy.

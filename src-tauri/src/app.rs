@@ -1687,8 +1687,8 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 linger(app.handle().clone());
                 return Ok(());
             }
-            // The autostart on by default, or pointed at this copy, before
-            // the tray asks the Background portal for it (background.rs).
+            // An autostart entry whose program is gone pointed at this copy
+            // (background.rs); its default waits for a tray icon (tray.rs).
             background::at_start(app.handle());
             let hidden_start = background::started_in_background();
             if hidden_start {
