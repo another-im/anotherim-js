@@ -162,9 +162,22 @@ export class AimAppShell extends LitElement {
 
                 :host([data-pane='chat']) .list-column,
                 :host([data-pane='chat']) aim-chat-list,
-                :host(:not([data-pane='chat'])) aim-chat-view,
+                :host(:not([data-pane='chat'])) aim-chat-view:not([raised]),
                 aim-pane-divider {
                     display: none;
+                }
+
+                /* A companion over the window from the right column's place
+                   is the chat view's child (attached-columns.ts): with the
+                   list in front, the view shows that alone. */
+                :host(:not([data-pane='chat'])) aim-chat-view[raised] {
+                    position: fixed;
+                    inset: 0;
+                    visibility: hidden;
+                }
+
+                :host(:not([data-pane='chat'])) aim-chat-view[raised] > .attached-over {
+                    visibility: visible;
                 }
             }
         `,

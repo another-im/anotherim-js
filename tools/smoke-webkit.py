@@ -8205,6 +8205,18 @@ SCREENS += [
     # A companion moving between its column and the popup keeps its element,
     # so its state (audit 2026-11-02 UI3-4): the bookmark editor's page and
     # its fields as typed, service discovery's path.
+    # Drawn over the window from the right column's place, which is in the
+    # chat view (PR #105): at phone width with the list in front, the
+    # view gives way to the list and the companion stays on screen.
+    ('companion over the list at phone width', 600, 720, [
+        "anotherim.store.ui.attach('contacts', { acc: 'ann@another.im' })",
+        '',
+        ('its card is on screen over the list', f"(() => {{ const c = {SHELL}.querySelector('.attached-over aim-contacts-sheet')?.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'); const r = c?.getBoundingClientRect(); return !!r && r.width > 100 && r.height > 100 && !!{SHELL}.elementFromPoint(r.left + r.width / 2, r.top + 20)?.closest('.attached-over'); }})()"),
+        ('the list keeps the window under it', f"{SHELL}.querySelector('aim-chat-list').getBoundingClientRect().width === innerWidth"),
+        "anotherim.store.ui.detach('details')",
+        '',
+        ('and goes with it, the chat view out of sight again', f"getComputedStyle({SHELL}.querySelector('aim-chat-view')).display === 'none'"),
+    ]),
     ('companion keeps its state over the window', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.ui.show('contacts', { acc: 'ann@another.im' })",
