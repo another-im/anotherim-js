@@ -219,6 +219,12 @@ export class AimAppShell extends LitElement {
      * (`#askDeepLink`) and nothing leaves before the answer.
      */
     #deepLink: DeepLink | null = null;
+    /**
+     * The account an `xmpp:` link was clicked on inside the app (`followUri`
+     * with `on`): the link acts there, not on whichever account has a chat
+     * with its address (#109). '' for a link from outside the app.
+     */
+    #deepLinkOn = '';
 
     #onKey = (e: KeyboardEvent) => {
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
@@ -597,15 +603,20 @@ export class AimAppShell extends LitElement {
     }
 
     /**
-     * An `xmpp:` link clicked in the app (a message's, `state/links.ts`):
-     * the deep link's path, on the account in front -- a chat opens, a room
-     * or an invitation is asked about first, and one that needs a session
-     * waits for that account to connect.
+     * An `xmpp:` link, the deep link's path: a chat opens, a room or an
+     * invitation is asked about first, and one that needs a session waits
+     * for an account to connect. `on` is the account whose chat holds a
+     * link clicked in the app (a message's, `state/links.ts`): the link acts
+     * on it alone (#109). Without it -- a link the system opened the app
+     * with -- a chat opens where `Store.openChat` finds one, else on the
+     * account in front.
      */
-    followUri(uri: string) {
+    followUri(uri: string, on = '') {
         this.#deepLink = classify(uri);
+        this.#deepLinkOn = on;
         const s = this.store.state;
-        this.#followDeepLink(s.connState[s.activeAccount] === 'connected' ? s.activeAccount : null);
+        const acc = on || s.activeAccount;
+        this.#followDeepLink(s.connState[acc] === 'connected' ? acc : null);
     }
 
     /**
@@ -620,6 +631,7 @@ export class AimAppShell extends LitElement {
         if (!link) return;
         const s = this.store.state;
         if (!s.accountsKnown) return;
+        const here = this.#deepLinkOn;
         if (link.kind === 'unknown') {
             this.#deepLink = null;
             this.store.ui.toast(t('The link is not one this app can open: {uri}', { uri: link.uri }), 5000);
@@ -652,7 +664,7 @@ export class AimAppShell extends LitElement {
         // invitation needs a connected account, which `onConnected` names.
         if (link.kind === 'chat') {
             this.#deepLink = null;
-            void this.store.openChat(link.jid).then(() => {
+            void this.store.openChat(link.jid, here || undefined).then(() => {
                 // The words the link suggests go in the field, never out:
                 // sending them is the user's. A draft already there stays.
                 const on = this.store.state.activeAccount;
@@ -682,7 +694,8 @@ export class AimAppShell extends LitElement {
             this.store.ui.toast(t('This device is already signed in; sign-in codes are for a fresh install.'), 5000);
             return;
         }
-        if (!acc) return;
+        // A link clicked in a chat waits for that chat's account.
+        if (!acc || (here && acc !== here)) return;
         this.#deepLink = null;
         void this.#askDeepLink(link).then((yes) => {
             if (!yes) return;

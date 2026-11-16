@@ -188,6 +188,37 @@ describe('an xmpp: link clicked in the app', () => {
     });
 });
 
+describe('an xmpp: link to a chat, with two accounts (#109)', () => {
+    const BOB = 'bob@another.im';
+    const CAROL = 'carol@example.org';
+
+    async function two() {
+        const seeded = await seededStore({ [ACC]: [chatRow({ jid: REED })], [BOB]: [chatRow({ jid: CAROL })] });
+        const shell = new AimAppShell();
+        shell.store = seeded.store;
+        document.body.replaceChildren(shell);
+        await shell.updateComplete;
+        return { ...seeded, shell };
+    }
+
+    it('opens the chat on the account whose chat held the link, though another has a chat with the address', async () => {
+        const { store, shell } = await two();
+        expect(store.state.activeAccount).toBe(ACC);
+        shell.followUri(`xmpp:${CAROL}?message`, ACC);
+        await settle(shell);
+        expect(store.state.activeAccount).toBe(ACC);
+        expect(store.state.openChat).toBe(CAROL);
+    });
+
+    it('opens a link from outside the app where a chat with the address is', async () => {
+        const { store, shell } = await two();
+        shell.followUri(`xmpp:${CAROL}?message`);
+        await settle(shell);
+        expect(store.state.activeAccount).toBe(BOB);
+        expect(store.state.openChat).toBe(CAROL);
+    });
+});
+
 describe('a QR link between two devices', () => {
     const own = (device: number, trust: string, verified: boolean) => ({
         device,
