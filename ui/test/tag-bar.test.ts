@@ -5,7 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { USE_TAGS } from '../src/state/preferences.js';
-import { TAG_ONLINE, TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
+import { TAG_ONLINE, TAG_PICKED_ON, TAGS_BAR, tags, tagUnread } from '../src/state/tags.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { fakeBackend } from './fake-transport.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
@@ -264,12 +265,14 @@ describe('the tag editor', () => {
         await ed.updateComplete;
         r.querySelector<HTMLButtonElement>('.skip-muted')!.click();
         await ed.updateComplete;
-        expect(ed.filter()).toEqual({ chats: ['mira@example.org'], muted: false });
+        // A new tag is the account in front's (#108), and so is a chat ticked in it.
+        const own = { accounts: [ACCOUNT], picked_on: { chats: { 'mira@example.org': [ACCOUNT] } } };
+        expect(ed.filter()).toEqual({ chats: ['mira@example.org'], muted: false, ...own });
         expect(save.disabled).toBe(false);
         r.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toEqual(['Duck pond', 'Work', 'Pond']));
         const made = tags(store).custom[2]!;
-        expect(made.filter).toEqual({ chats: ['mira@example.org'], muted: false });
+        expect(made.filter).toEqual({ chats: ['mira@example.org'], muted: false, ...own });
         await vi.waitFor(() => expect(tags(store).active).toBe(made.id));
     });
 
@@ -345,7 +348,7 @@ describe('the tag editor', () => {
         await ed.updateComplete;
         expect(chips('include')).toEqual(['tacky@conference.another.im', 'mira@example.org']);
         expect(r.querySelector<HTMLInputElement>('.picker label.chat[data-chat="nadia@example.org"] input')!.checked).toBe(false);
-        expect(ed.filter()).toEqual({ chats: ['tacky@conference.another.im', 'mira@example.org'] });
+        expect(ed.filter()).toEqual({ chats: ['tacky@conference.another.im', 'mira@example.org'], picked_on: { chats: { 'mira@example.org': [ACCOUNT] } } });
         r.querySelector<HTMLButtonElement>('.pick-done')!.click();
         await ed.updateComplete;
         // Left out: nothing while none is chosen; with its picker open, a line that says so.
@@ -364,7 +367,11 @@ describe('the tag editor', () => {
         r.querySelector<HTMLButtonElement>('.pick-done')!.click();
         await ed.updateComplete;
         expect(chips('exclude')).toEqual(['pavel@another.im']);
-        expect(ed.filter()).toEqual({ chats: ['tacky@conference.another.im', 'mira@example.org'], exclude: ['pavel@another.im'] });
+        expect(ed.filter()).toEqual({
+            chats: ['tacky@conference.another.im', 'mira@example.org'],
+            exclude: ['pavel@another.im'],
+            picked_on: { chats: { 'mira@example.org': [ACCOUNT] }, exclude: { 'pavel@another.im': [ACCOUNT] } },
+        });
         r.querySelector<HTMLButtonElement>('.tag-exclude .chip[data-chat="pavel@another.im"] .drop')!.click();
         await ed.updateComplete;
         expect(caption('exclude')).toBeUndefined();
@@ -412,7 +419,14 @@ describe('the tag editor', () => {
         out.dispatchEvent(new Event('change'));
         await ed.updateComplete;
         await show(ed, 'groups');
-        expect(ed.filter()).toEqual({ kind: 'muc', channel: false, chats: ['tacky@conference.another.im'], exclude: ['nadia@example.org'] });
+        // Nadia was chosen before 0.8.6 (on every account): left out, she goes from the chosen ones whole.
+        expect(ed.filter()).toEqual({
+            kind: 'muc',
+            channel: false,
+            chats: ['tacky@conference.another.im'],
+            exclude: ['nadia@example.org'],
+            picked_on: { exclude: { 'nadia@example.org': [ACCOUNT] } },
+        });
     });
 
     it('offers All, People, Groups, Channels, Bots and Chosen, in the order of Telegram’s chat types (#84)', async () => {
@@ -437,7 +451,7 @@ describe('the tag editor', () => {
         };
         for (const [value, filter] of Object.entries(want)) {
             await show(ed, value);
-            expect(ed.filter()).toEqual(filter);
+            expect(ed.filter()).toEqual({ ...filter, accounts: [ACCOUNT] });
         }
     });
 
@@ -482,19 +496,19 @@ describe('the tag editor', () => {
         name.dispatchEvent(new Event('input'));
         root(ed).querySelector<HTMLButtonElement>('.skip-offline')!.click();
         await ed.updateComplete;
-        expect(ed.filter()).toEqual({ online: true });
+        expect(ed.filter()).toEqual({ online: true, accounts: [ACCOUNT] });
         root(ed).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toContain('Here'));
         const made = tags(store).custom.find((x) => x.name === 'Here')!;
-        expect(made.filter).toEqual({ online: true });
+        expect(made.filter).toEqual({ online: true, accounts: [ACCOUNT] });
         store.ui.close();
         await vi.waitFor(() => expect(root(overlays).querySelector('aim-tag-editor-sheet')).toBeNull());
         store.ui.open('tag-editor', { id: made.id });
         ed = await editor(overlays);
-        expect(ed.filter()).toEqual({ online: true });
+        expect(ed.filter()).toEqual({ online: true, accounts: [ACCOUNT] });
         root(ed).querySelector<HTMLButtonElement>('.skip-offline')!.click();
         await ed.updateComplete;
-        expect(ed.filter()).toEqual({});
+        expect(ed.filter()).toEqual({ accounts: [ACCOUNT] });
     });
 
     it('opens the rarer filters for a tag that has them', async () => {
@@ -527,13 +541,13 @@ describe('Offline contacts on libtacky 1.2.0-rc2, whose tags set refuses a key i
         root(ed).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toContain('Around'));
         const made = tags(store).custom.find((x) => x.name === 'Around')!;
-        expect(made.filter).toEqual({ online: true });
+        expect(made.filter).toEqual({ online: true, accounts: [ACCOUNT] });
         const set = sent.mock.calls.find(([m, method]) => m === 'tags' && method === 'set')!;
-        expect(set[2]).toMatchObject({ name: 'Around', filter: {} });
+        expect(set[2]).toMatchObject({ name: 'Around', filter: { accounts: [ACCOUNT] } });
         expect(JSON.parse(store.settings.get(TAG_ONLINE))).toEqual([made.id]);
         // A fresh read of the list (the next start, another device's change) keeps it.
         await tags(store).refresh();
-        expect(tags(store).custom.find((x) => x.id === made.id)!.filter).toEqual({ online: true });
+        expect(tags(store).custom.find((x) => x.id === made.id)!.filter).toEqual({ online: true, accounts: [ACCOUNT] });
         // The switch off drops the id; removing the tag drops it too.
         await tags(store).save({ id: made.id, name: 'Around', filter: {} });
         expect(tags(store).custom.find((x) => x.id === made.id)!.filter).toEqual({});
@@ -567,6 +581,169 @@ describe('Offline contacts on libtacky 1.2.0-rc2, whose tags set refuses a key i
         expect(t.custom[0]!.filter).toEqual({ chats: ['nadia@example.org'], muted: false });
         store.settings.set(TAG_ONLINE, JSON.stringify(['t0c0ffee0']));
         expect(t.custom[0]!.filter).toEqual({ chats: ['nadia@example.org'], muted: false, online: true });
+    });
+});
+
+describe('a tag belongs to the accounts it shows in (#108)', () => {
+    const WORK = 'bob@work.example';
+
+    async function twoAccounts() {
+        const o = await opened();
+        o.store.api.accountAdd({ acc: WORK, password: 'pw' });
+        await vi.waitFor(() => expect(o.store.state.accounts).toHaveLength(2));
+        return o;
+    }
+
+    async function newTag(o: Awaited<ReturnType<typeof opened>>, name: string) {
+        o.store.ui.open('tag-editor', {});
+        const ed = await editor(o.overlays);
+        const field = root(ed).querySelector<HTMLInputElement>('#tag-name')!;
+        field.value = name;
+        field.dispatchEvent(new Event('input'));
+        await ed.updateComplete;
+        return ed;
+    }
+
+    function ticks(ed: AimTagEditorSheet): Record<string, boolean> {
+        return Object.fromEntries([...root(ed).querySelectorAll<HTMLInputElement>('.tag-accounts input[data-acc]')].map((i) => [i.dataset.acc!, i.checked]));
+    }
+
+    async function tick(ed: AimTagEditorSheet, acc: string, on: boolean) {
+        const box = root(ed).querySelector<HTMLInputElement>(`.tag-accounts input[data-acc="${acc}"]`)!;
+        box.checked = on;
+        box.dispatchEvent(new Event('change'));
+        await ed.updateComplete;
+    }
+
+    async function tabNames(list: AimChatList): Promise<string[]> {
+        const b = (await bar(list))!;
+        return [...root(b).querySelectorAll('.tab .name')].map((n) => n.textContent!.trim());
+    }
+
+    it('a new tag is the account in front’s: ticked there alone, and its tab is not in the other account’s bar', async () => {
+        const o = await twoAccounts();
+        const { store, list } = o;
+        const ed = await newTag(o, 'Job');
+        // The accounts are out in their own card, not folded under More filters.
+        expect(ticks(ed)).toEqual({ [ACCOUNT]: true, [WORK]: false });
+        expect(root(ed).querySelector('.tag-more .ticks.accounts')).toBeNull();
+        expect(ed.filter()).toEqual({ accounts: [ACCOUNT] });
+        root(ed).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toContain('Job'));
+        const job = tags(store).custom.find((x) => x.name === 'Job')!;
+        await vi.waitFor(() => expect(tags(store).active).toBe(job.id));
+        expect(await tabNames(list)).toEqual(['All chats', 'Duck pond', 'Work', 'Job']);
+        store.selectAccount(WORK);
+        list.acc = WORK;
+        expect(await tabNames(list)).toEqual(['All chats', 'Duck pond', 'Work']);
+        // Not drawn there, so not in front there; back on its account it is again.
+        expect(tags(store).active).toBe('all');
+        expect(tags(store).filter).toEqual({});
+        store.selectAccount(ACCOUNT);
+        list.acc = ACCOUNT;
+        expect(await tabNames(list)).toEqual(['All chats', 'Duck pond', 'Work', 'Job']);
+        expect(tags(store).active).toBe(job.id);
+    });
+
+    it('ticks one, some or every account; every one is no accounts at all, none cannot be saved', async () => {
+        const o = await twoAccounts();
+        const ed = await newTag(o, 'Both');
+        await tick(ed, WORK, true);
+        expect(ed.filter()).toEqual({});
+        await tick(ed, ACCOUNT, false);
+        expect(ed.filter()).toEqual({ accounts: [WORK] });
+        await tick(ed, WORK, false);
+        const save = root(ed).querySelector<HTMLButtonElement>('button.save')!;
+        expect(save.disabled).toBe(true);
+        expect(save.title).toBe('Tick an account.');
+    });
+
+    it('a tag made before 0.8.6 shows in every account, all ticked, and saves as it was', async () => {
+        const o = await twoAccounts();
+        o.store.ui.open('tag-editor', { id: 't0badcafe' });
+        const ed = await editor(o.overlays);
+        expect(ticks(ed)).toEqual({ [ACCOUNT]: true, [WORK]: true });
+        expect(ed.filter()).toEqual({ groups: ['Duck pond'] });
+        o.store.selectAccount(WORK);
+        expect(tags(o.store).tabs.map((x) => x.name)).toContain('Duck pond');
+    });
+
+    it('keeps an account of another device the tag names, and keeps no tick for it', async () => {
+        const o = await twoAccounts();
+        const made = await tags(o.store).save({ name: 'Far', filter: { accounts: [ACCOUNT, 'me@far.example'] } });
+        o.store.ui.open('tag-editor', { id: made.id });
+        const ed = await editor(o.overlays);
+        expect(ticks(ed)).toEqual({ [ACCOUNT]: true, [WORK]: false });
+        await tick(ed, WORK, true);
+        expect(ed.filter()).toEqual({ accounts: [ACCOUNT, 'me@far.example', WORK] });
+    });
+
+    it('with one account nothing is drawn, a new tag is still that account’s, and an older tag stays every account’s', async () => {
+        const o = await opened();
+        let ed = await newTag(o, 'Solo');
+        expect(root(ed).querySelector('.tag-accounts')).toBeNull();
+        expect(ed.filter()).toEqual({ accounts: [ACCOUNT] });
+        o.store.ui.close();
+        await vi.waitFor(() => expect(root(o.overlays).querySelector('aim-tag-editor-sheet')).toBeNull());
+        o.store.ui.open('tag-editor', { id: 't0badcafe' });
+        ed = await editor(o.overlays);
+        expect(ed.filter()).toEqual({ groups: ['Duck pond'] });
+    });
+
+    it('a chat ticked by hand is ticked on the account in front, kept here by the tag’s id, never sent to tags set', async () => {
+        const o = await twoAccounts();
+        const { backend, store } = o;
+        const sent = vi.spyOn(backend, 'request');
+        const ed = await newTag(o, 'Picked');
+        await tick(ed, WORK, true);
+        await show(ed, 'chosen');
+        root(ed).querySelector<HTMLButtonElement>('.add-include')!.click();
+        await ed.updateComplete;
+        const pick = root(ed).querySelector<HTMLInputElement>('.picker label.chat[data-chat="mira@example.org"] input')!;
+        pick.checked = true;
+        pick.dispatchEvent(new Event('change'));
+        await ed.updateComplete;
+        const picked = { chats: { 'mira@example.org': [ACCOUNT] } };
+        expect(ed.filter()).toEqual({ chats: ['mira@example.org'], picked_on: picked });
+        root(ed).querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.waitFor(() => expect(tags(store).custom.map((x) => x.name)).toContain('Picked'));
+        const made = tags(store).custom.find((x) => x.name === 'Picked')!;
+        expect(made.filter).toEqual({ chats: ['mira@example.org'], picked_on: picked });
+        const set = sent.mock.calls.find(([m, method]) => m === 'tags' && method === 'set')!;
+        expect(set[2]).toEqual({ name: 'Picked', filter: { chats: ['mira@example.org'] } });
+        expect(JSON.parse(store.settings.get(TAG_PICKED_ON))).toEqual({ [made.id]: picked });
+        // Mira's chat on the work account is not under the tag; on Ann's it is.
+        const mira = store.state.chats.find((c) => c.jid === 'mira@example.org')!;
+        expect(tagUnread(made.filter, [{ ...mira, acc: ACCOUNT, unread: 1 }], ACCOUNT).count + tagUnread(made.filter, [{ ...mira, acc: ACCOUNT, unread: 1 }], ACCOUNT).muted).toBe(1);
+        expect(tagUnread(made.filter, [{ ...mira, acc: WORK, unread: 1 }], WORK)).toEqual({ count: 0, muted: 0 });
+        // Taken out on another device: what was kept for it goes.
+        await tags(store).save({ id: made.id, name: 'Picked', filter: { chats: ['nadia@example.org'] } });
+        expect(store.settings.get(TAG_PICKED_ON)).toBe('');
+        await tags(store).remove(made.id);
+    });
+
+    it('drops what is kept for a chat another device took out of the tag', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const t = tags(store);
+        store.settings.set(TAG_PICKED_ON, JSON.stringify({ tw: { chats: { 'bob@example.org': [ACCOUNT] } } }));
+        transport.event('tags', 'Changed', { tags: [{ id: 'tw', name: 'Work', filter: { chats: ['bob@example.org'] }, builtin: false }], active: 'all' });
+        expect(t.custom[0]!.filter).toEqual({ chats: ['bob@example.org'], picked_on: { chats: { 'bob@example.org': [ACCOUNT] } } });
+        transport.event('tags', 'Changed', { tags: [{ id: 'tw', name: 'Work', filter: { chats: ['carol@example.org'] }, builtin: false }], active: 'all' });
+        expect(store.settings.get(TAG_PICKED_ON)).toBe('');
+        transport.event('tags', 'Changed', { tags: [{ id: 'tw', name: 'Work', filter: { chats: ['bob@example.org'] }, builtin: false }], active: 'all' });
+        expect(t.custom[0]!.filter).toEqual({ chats: ['bob@example.org'] });
+    });
+
+    it('moves a tab past the tabs drawn, a tag of another account keeping its place', async () => {
+        const o = await twoAccounts();
+        const { store } = o;
+        await tags(store).save({ name: 'Theirs', filter: { accounts: [WORK] } });
+        await tags(store).save({ name: 'Mine', filter: { accounts: [ACCOUNT] } });
+        expect(tags(store).tabs.map((x) => x.name)).toEqual(['All chats', 'Duck pond', 'Work', 'Mine']);
+        const mine = tags(store).custom.find((x) => x.name === 'Mine')!;
+        await tags(store).move(mine.id, -1);
+        expect(tags(store).custom.map((x) => x.name)).toEqual(['Duck pond', 'Mine', 'Work', 'Theirs']);
     });
 });
 

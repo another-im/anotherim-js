@@ -6039,6 +6039,31 @@ def tag_screens(theme):
             ('the sheet does not scroll sideways', f"(() => {{ const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !b || b.scrollWidth <= b.clientWidth + 1; }})()"),
             ('the six choices fit the line, a select inside the sheet', f"(() => {{ const g = {TAGED}.querySelector('select[data-group=tag-show]'), b = {TAGED}.querySelector('.tag-include').getBoundingClientRect(), r = g.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; }})()"),
         ], '', None, theme),
+        # A tag belongs to the accounts it shows in (#108): with a second
+        # account the editor has an Accounts card, the account in front
+        # alone ticked for a new tag; saved, its tab is in that account's bar
+        # and not in the other's, and comes back in front on its own.
+        *[(f'tag accounts{sfx}{w_sfx}', w, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.store.settings.set('use_tags', '1')",
+            "anotherim.store.settings.set('ui_tags_bar', '1')",
+            *TWO_ACCOUNTS,
+            "anotherim.store.ui.open('tag-editor', {})",
+            "",
+            ('an Accounts card after the name, the account in front alone ticked', f"(() => {{ const k = [...{TAGED}.querySelectorAll('.settings > .card')].map((c) => c.classList[1]); const t = [...{TAGED}.querySelectorAll('.tag-accounts input[data-acc]')].map((i) => i.dataset.acc + '=' + i.checked); return k[0] === 'tag-name' && k[1] === 'tag-accounts' && t.join('|') === 'ann@another.im=true|bob@work.example=false' && !{TAGED}.querySelector('.tag-more .ticks.accounts'); }})()"),
+            ('the ticks fit the card, nothing sideways', f"(() => {{ const c = {TAGED}.querySelector('.tag-accounts').getBoundingClientRect(); const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return [...{TAGED}.querySelectorAll('.tag-accounts label')].every((l) => {{ const r = l.getBoundingClientRect(); return r.width > 0 && r.left >= c.left - 0.5 && r.right <= c.right + 0.5; }}) && (!b || b.scrollWidth <= b.clientWidth + 1); }})()"),
+            f"(() => {{ const n = {TAGED}.querySelector('#tag-name'); n.value = 'Job'; n.dispatchEvent(new Event('input')); }})()",
+            "",
+            f"{TAGED}.querySelector('form').dispatchEvent(new Event('submit', {{ cancelable: true }}))",
+            "",
+            ('saved for ann alone and in front in her bar', f"!{OVERLAYS}.querySelector('aim-tag-editor-sheet') && !{SHELL}.querySelector('aim-tag-editor-sheet') && {TAGTABS}.some((t) => t.getAttribute('aria-selected') === 'true' && t.textContent.includes('Job'))"),
+            "anotherim.store.selectAccount('bob@work.example')",
+            "",
+            ('bob\'s bar has no Job tab, All chats in front', f"anotherim.store.state.activeAccount === 'bob@work.example' && !{TAGTABS}.some((t) => t.textContent.includes('Job')) && {TAGTABS}[0].getAttribute('aria-selected') === 'true'"),
+            "anotherim.store.selectAccount('ann@another.im')",
+            "",
+            ('back on ann, Job is in front again', f"{TAGTABS}.some((t) => t.getAttribute('aria-selected') === 'true' && t.textContent.includes('Job'))"),
+        ], '', None, theme) for w, w_sfx in ((1100, ''), (360, ' phone'))],
         # A list's chats as chips under its caption, open or not, at a phone's
         # 360 px, where they wrap soonest: three rows of 28 px at most, the
         # picker's search under them, each chip whole inside the card with its

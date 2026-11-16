@@ -10,7 +10,7 @@ import { isSecret } from '../state/secret-chat.js';
 import { errorText } from '../state/observable.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
-import type { KindTagFilter, OnlineTagFilter } from '../state/tag-filter.js';
+import { normJid, type KindTagFilter, type OnlineTagFilter, type PickedOn } from '../state/tag-filter.js';
 import { chatKeyOf, tags } from '../state/tags.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
@@ -27,8 +27,15 @@ import './sheet.js';
  * them, one kind (people, groups, channels or bots, in the order of
  * Telegram's chat types; anotherim-js #84), or only the ones chosen -- with
  * chats added by hand beside a kind; which it leaves out -- the muted ones,
- * the read ones, contacts who are offline, chats chosen by hand; and, folded away, the rarer filters:
- * roster groups, an address pattern and, with several accounts, accounts.
+ * the read ones, contacts who are offline, chats chosen by hand; with
+ * several accounts, which of them it shows in; and, folded away, the rarer
+ * filters: roster groups and an address pattern.
+ *
+ * A tag belongs to the accounts it shows in (anotherim-js #108): a new one
+ * to the account in front, ticked under Accounts, and saved as `accounts`;
+ * every account of this device ticked (and none of another's) is no
+ * `accounts`, every account. A chat ticked by hand is ticked on the account
+ * in front, the host's `picked_on` (state/tag-filter.ts).
  *
  * The form is libtacky's TagFilter (docs/protocol/tags-0.md): `kind` with
  * `bot` or `channel` for a kind (see {@link KIND_FILTERS}; libtacky
@@ -75,6 +82,11 @@ function isKind(show: Show): show is Kind {
 
 /** Which list a chat is being added to, while the chooser is open. */
 type Picking = '' | 'include' | 'exclude';
+
+/** The picked_on list of `which`. */
+function pickedList(which: Exclude<Picking, ''>): 'chats' | 'exclude' {
+    return which === 'include' ? 'chats' : 'exclude';
+}
 
 const sheetCss = css`
     :host {
@@ -244,17 +256,26 @@ export class AimTagEditorSheet extends LitElement {
     @state() private skipOffline = false;
     @state() private groups: string[] = [];
     @state() private pattern = '';
+    /** The accounts ticked, bare and lowercased, with any of another device's the tag already named. */
     @state() private accounts: string[] = [];
+    /** Per list, the accounts each chat was ticked on; a chat without an entry counts on every account. */
+    @state() private pickedOn: Required<PickedOn> = { chats: {}, exclude: {} };
     @state() private more = false;
     @state() private picking: Picking = '';
     @state() private query = '';
     @state() private busy = false;
     @state() private error = '';
+    /** The tag being changed had no `accounts`: it showed in every account. */
+    #everyBefore = false;
 
     override connectedCallback() {
         super.connectedCallback();
         const tag = this.tagId ? tags(this.store).list.find((x) => x.id === this.tagId) : undefined;
-        if (!tag) return;
+        if (!tag) {
+            // A new tag belongs to the account it is made in.
+            this.accounts = this.#acc ? [normJid(this.#acc)] : [];
+            return;
+        }
         const f = tag.filter;
         this.name = tag.name;
         this.include = [...(f.chats ?? [])];
@@ -264,11 +285,14 @@ export class AimTagEditorSheet extends LitElement {
         this.skipOffline = (f as OnlineTagFilter).online === true;
         this.groups = [...(f.groups ?? [])];
         this.pattern = f.jid ?? '';
-        this.accounts = [...(f.accounts ?? [])];
+        this.#everyBefore = !f.accounts?.length;
+        this.accounts = this.#everyBefore ? this.#local : [...(f.accounts ?? [])].map(normJid);
+        const picked = (f as OnlineTagFilter).picked_on;
+        this.pickedOn = { chats: { ...picked?.chats }, exclude: { ...picked?.exclude } };
         const selectors = !!(this.groups.length || this.pattern);
         this.show = kindOf(f) || (this.include.length && !selectors ? 'chosen' : 'all');
         // The rarer filters open when the tag has any, so nothing it holds is hidden.
-        this.more = selectors || this.accounts.length > 0;
+        this.more = selectors;
     }
 
     /** The filter the form describes, with only the keys that narrow anything. */
@@ -286,7 +310,14 @@ export class AimTagEditorSheet extends LitElement {
         if (this.skipMuted) f.muted = false;
         if (this.skipRead) f.unread = true;
         if (this.skipOffline) f.online = true;
-        if (this.accounts.length) f.accounts = [...this.accounts];
+        if (this.accounts.length && !this.#everyAccount) f.accounts = [...this.accounts];
+        const picked: PickedOn = {};
+        for (const list of ['chats', 'exclude'] as const) {
+            const keys = f[list] ?? [];
+            const kept = Object.fromEntries(Object.entries(this.pickedOn[list]).filter(([key]) => keys.includes(key)));
+            if (Object.keys(kept).length) picked[list] = kept;
+        }
+        if (picked.chats || picked.exclude) f.picked_on = picked;
         // A filter the form does not draw: kept as it was when the tag was opened.
         const tag = this.tagId ? tags(this.store).list.find((x) => x.id === this.tagId) : undefined;
         if (tag) {
@@ -300,6 +331,7 @@ export class AimTagEditorSheet extends LitElement {
     #missing(): string {
         if (!this.name.trim()) return t('Give the tag a name.');
         if (this.show === 'chosen' && !this.include.length) return t('Add the chats this tag shows.');
+        if (!this.accounts.length && this.#local.length) return t('Tick an account.');
         return '';
     }
 
@@ -323,7 +355,7 @@ export class AimTagEditorSheet extends LitElement {
                         />`,
                     }),
                 ])}
-                ${this.#included()} ${this.#excluded()} ${this.#moreCard()}
+                ${this.#accountsCard()} ${this.#included()} ${this.#excluded()} ${this.#moreCard()}
                 ${this.error ? noteRow(this.error, { error: true }) : nothing}
             </form>
             <button slot="actions" class="btn btn--quiet" @click=${this.#close}>${t('Cancel')}</button>
@@ -429,16 +461,57 @@ export class AimTagEditorSheet extends LitElement {
 
     #drop(which: Exclude<Picking, ''>, key: string) {
         this[which] = this[which].filter((x) => x !== key);
+        const list = pickedList(which);
+        const { [key]: _gone, ...rest } = this.pickedOn[list];
+        this.pickedOn = { ...this.pickedOn, [list]: rest };
+    }
+
+    /** Which accounts the tag shows in, with more than one account here. */
+    #accountsCard() {
+        const local = this.#local;
+        if (local.length < 2) return nothing;
+        return card({ title: t('Accounts'), cls: 'tag-accounts' }, [
+            blockRow(
+                html`<div class="ticks accounts" role="group" aria-label=${t('Accounts')}>
+                    ${local.map(
+                        (acc) => html`<label>
+                            <input
+                                type="checkbox"
+                                data-acc=${acc}
+                                .checked=${this.accounts.includes(acc)}
+                                @change=${(e: Event) => this.#tickAccount(acc, (e.target as HTMLInputElement).checked)}
+                            />${acc}
+                        </label>`,
+                    )}
+                </div>`,
+            ),
+        ]);
+    }
+
+    /** This device's accounts, bare and lowercased. */
+    get #local(): string[] {
+        return [...new Set(this.store.state.accounts.map(normJid).filter(Boolean))];
+    }
+
+    /**
+     * Whether the ticks say every account: each of this device's, none of
+     * another device's, and -- with one account here, where nothing is
+     * drawn -- only for a tag that already showed in every account.
+     */
+    get #everyAccount(): boolean {
+        const local = this.#local;
+        if (!local.length || !local.every((a) => this.accounts.includes(a))) return false;
+        if (this.accounts.some((a) => !local.includes(a))) return false;
+        return local.length > 1 || this.#everyBefore;
     }
 
     #moreCard() {
-        const accounts = this.store.state.accounts;
         const known = [...new Set(this.store.state.roster.flatMap((r) => r.groups ?? []))].sort((a, b) => a.localeCompare(b));
         const groups = [...new Set([...known, ...this.groups])];
         const chosen = this.show === 'chosen';
         return card({ title: t('More filters'), cls: 'tag-more' }, [
             actionRow({
-                title: this.more ? t('Hide') : t('Roster groups, address, accounts'),
+                title: this.more ? t('Hide') : t('Roster groups, address'),
                 cls: 'more-toggle',
                 expanded: this.more,
                 controls: 'tag-more-rows',
@@ -480,22 +553,6 @@ export class AimTagEditorSheet extends LitElement {
                                     />`,
                                 }),
                             ]}
-                      ${accounts.length > 1
-                          ? blockRow(
-                                html`<div class="ticks accounts" role="group" aria-label=${t('Accounts')}>
-                                    ${accounts.map(
-                                        (acc) => html`<label>
-                                            <input
-                                                type="checkbox"
-                                                data-acc=${acc}
-                                                .checked=${this.accounts.includes(acc)}
-                                                @change=${(e: Event) => this.#tickAccount(acc, (e.target as HTMLInputElement).checked)}
-                                            />${acc}
-                                        </label>`,
-                                    )}
-                                </div>`,
-                            )
-                          : nothing}
                   </div>`
                 : nothing,
         ]);
@@ -503,7 +560,7 @@ export class AimTagEditorSheet extends LitElement {
 
     /** The chats to add from: the account in front's conversations and rooms, by name; the search narrows them. */
     #picker() {
-        const list = this.picking === 'include' ? this.include : this.exclude;
+        const which = this.picking === 'exclude' ? 'exclude' : 'include';
         const q = this.query.trim().toLowerCase();
         const rows = this.#candidates().filter((c) => !q || this.#name(c).toLowerCase().includes(q) || c.jid.toLowerCase().includes(q));
         return blockRow(
@@ -533,7 +590,7 @@ export class AimTagEditorSheet extends LitElement {
                               return html`<label class="chat" data-chat=${key}>
                                   <aim-avatar .acc=${chatAcc(c, this.#acc)} .jid=${c.jid} .name=${name} ?room=${c.groupchat}></aim-avatar>
                                   <span class="who"><span class="name">${name}</span><span class="jid">${key}</span></span>
-                                  <input type="checkbox" .checked=${list.includes(key)} @change=${(e: Event) => this.#tickChat(key, (e.target as HTMLInputElement).checked)} />
+                                  <input type="checkbox" .checked=${this.#picked(which, key)} @change=${(e: Event) => this.#tickChat(key, (e.target as HTMLInputElement).checked)} />
                               </label>`;
                           })
                         : html`<p class="row note">${t('Nothing matches.')}</p>`}
@@ -572,13 +629,45 @@ export class AimTagEditorSheet extends LitElement {
         this.query = '';
     }
 
+    /** Whether `key` is in `which` for the account in front: listed, on every account or on this one. */
+    #picked(which: Exclude<Picking, ''>, key: string): boolean {
+        if (!this[which].includes(key)) return false;
+        const accs = this.pickedOn[pickedList(which)][key];
+        return !accs || accs.includes(normJid(this.#acc));
+    }
+
+    /**
+     * Tick `key` in or out of `which` on the account in front: a chat new to
+     * the list is that account's alone; one already there on other accounts
+     * gains or loses this one, and goes when none is left. A chat on every
+     * account (picked before 0.8.6, or on another device) goes whole.
+     */
+    #setPick(which: Exclude<Picking, ''>, key: string, on: boolean) {
+        const list = pickedList(which);
+        const map = { ...this.pickedOn[list] };
+        const acc = normJid(this.#acc);
+        const accs = map[key];
+        if (on) {
+            if (!this[which].includes(key)) {
+                this[which] = [...this[which], key];
+                if (acc) map[key] = [acc];
+                else delete map[key];
+            } else if (accs && acc && !accs.includes(acc)) map[key] = [...accs, acc];
+        } else if (accs && acc && accs.length > 1) {
+            map[key] = accs.filter((a) => a !== acc);
+        } else if (!accs || accs.includes(acc)) {
+            this[which] = this[which].filter((x) => x !== key);
+            delete map[key];
+        }
+        this.pickedOn = { ...this.pickedOn, [list]: map };
+    }
+
     #tickChat(key: string, on: boolean) {
         const other = this.picking === 'include' ? 'exclude' : 'include';
         const mine = this.picking === 'include' ? 'include' : 'exclude';
-        const next = on ? [...new Set([...this[mine], key])] : this[mine].filter((x) => x !== key);
-        this[mine] = next;
+        this.#setPick(mine, key, on);
         // A chat is in or out, never both.
-        if (on) this[other] = this[other].filter((x) => x !== key);
+        if (on && this.#picked(other, key)) this.#setPick(other, key, false);
         // The new chip is the last; past three rows the chips scroll, so show it.
         if (on)
             void this.updateComplete.then(() => {
@@ -592,6 +681,7 @@ export class AimTagEditorSheet extends LitElement {
     }
 
     #tickAccount(acc: string, on: boolean) {
+        acc = normJid(acc);
         this.accounts = on ? [...new Set([...this.accounts, acc])] : this.accounts.filter((a) => a !== acc);
     }
 
