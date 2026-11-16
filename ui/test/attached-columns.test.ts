@@ -140,6 +140,36 @@ describe('the attached columns', () => {
         expect(root.querySelector('.panes > aside.console')).not.toBeNull();
     });
 
+    it("gives an open thread its share of the chat's own room: the right column's width is left out (the user, 2026-11-16)", async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        // The column 340 wide, as the shell lays it out; nothing else measured.
+        const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            const w = this.matches('aside.details') ? 340 : 0;
+            return { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: w, width: w, height: 0, toJSON() {} } as DOMRect;
+        });
+        try {
+            const { store, shell, root } = await mounted();
+            void store.openChat(REED);
+            details(store).open(ACC, REED, false);
+            await settle(shell);
+            const view = root.querySelector('aim-chat-view')!;
+            await view.updateComplete;
+            expect(root.querySelector('aside.details')!.parentElement).toBe(view);
+            expect(view.style.getPropertyValue('--column-width')).toBe('340px');
+            // The thread's width is 55 % of the view less that column, at most 440 px.
+            const styles = [(view.constructor as unknown as { styles: unknown }).styles].flat(Infinity).map((c) => (c as { cssText?: string }).cssText ?? '').join('\n');
+            expect(styles).toContain('--thread-width: min(440px, calc((100% - var(--column-width, 0px)) * 0.55))');
+            // The column put away: the whole view is the chat's again.
+            details(store).close();
+            await settle(shell);
+            expect(root.querySelector('aside.details')).toBeNull();
+            expect(view.style.getPropertyValue('--column-width')).toBe('');
+        } finally {
+            rect.mockRestore();
+        }
+    });
+
     it('keeps the column under the header with no chat open: a companion beside the blank page', async () => {
         vi.stubGlobal('ResizeObserver', undefined);
         width(false);

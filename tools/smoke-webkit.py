@@ -1286,6 +1286,24 @@ SCREENS = [
         "anotherim.store.ui.open('threads', { acc: 'ann@another.im', chat: 'mira@example.org' })",
         ('the thread of the mallard is listed with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-threads-sheet'); return !!s && s.shadowRoot.querySelectorAll('li').length === 1 && s.shadowRoot.querySelector('.count').textContent.includes('2 replies in thread'); }})()"),
     ]),
+] + [
+    # A thread and the right column both open (the user, 2026-11-16, after
+    # PR #105 put the column in the chat view): the thread takes 55 % of the
+    # chat's own room, the view less the column, at most 440, and stands at
+    # the window's edge, the column left of it, the chat left of that.
+    (f'thread pane beside the column {w}', w, 800, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.openChat('mira@example.org')",
+        "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
+        '',
+        f"{CHAT}.querySelector('header .who-button').click()",
+        '',
+        ('the column is up beside the thread', f"!!{SHELL}.querySelector('aim-chat-view > aside.details') && !!{CHAT}.querySelector('aim-thread-pane')"),
+        ("the thread is 55 % of the chat's own room, the column left out", f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const a = {SHELL}.querySelector('aim-chat-view > aside.details').getBoundingClientRect(); const t = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return Math.abs(t.width - Math.min(440, 0.55 * (v.width - a.width))) <= 1 && Math.abs(t.right - v.right) <= 1; }})()"),
+        ('the chat, the column, the thread side by side, the header over the first two', f"(() => {{ const m = {CHAT}.querySelector('.main').getBoundingClientRect(); const a = {SHELL}.querySelector('aim-chat-view > aside.details').getBoundingClientRect(); const t = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return Math.abs(m.right - a.left) <= 1 && Math.abs(a.right - t.left) <= 1 && Math.abs(h.right - t.left) <= 1 && m.width >= 0.45 * (m.width + t.width) - 1; }})()"),
+    ])
+    for w in (1280, 1100)
+] + [
     ('thread pane', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
         "anotherim.store.settings.set('use_threads', '1')",
