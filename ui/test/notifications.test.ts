@@ -198,6 +198,14 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(windowFocused(doc('visible', false))).toBe(false);
         expect(windowFocused(doc('hidden', true))).toBe(false);
     });
+
+    it('reads a window its shell says is minimised or left as not focused, whatever the page says (interop #34 B8-2)', async () => {
+        const { windowFocused } = await import('../src/state/notifications.js');
+        const doc = { visibilityState: 'visible', hasFocus: () => true } as unknown as Document;
+        // WebKitGTK keeps a minimised window visible, and may keep its focus too.
+        expect(windowFocused(doc, { away: () => true })).toBe(false);
+        expect(windowFocused(doc, { away: () => false })).toBe(true);
+    });
 });
 
 describe('Notifications: which notice, for which account', () => {

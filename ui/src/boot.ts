@@ -19,6 +19,7 @@ import { installNoZoom } from './views/no-zoom.js';
 import { idleReport } from './state/idle.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
 import { macDesktop, noticeShellSync, tauriNoticeShell } from './state/notice-shell.js';
+import { tauriAttentionShell, windowAttention } from './state/window-attention.js';
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
@@ -180,6 +181,10 @@ export async function main(): Promise<void> {
     // Android's shell says it itself, and a window beside the main one
     // leaves it to that one.
     if (!androidShell() && !beside) installCsiWatch(store, { desktop: TauriTransport.available() });
+    // The desktop window's own word on being minimised or left
+    // (state/window-attention.ts), each window's for itself: the chat on
+    // screen and the notices read it beside the page's.
+    if (TauriTransport.available() && !androidShell()) windowAttention.install(tauriAttentionShell());
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);

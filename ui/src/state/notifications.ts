@@ -13,6 +13,7 @@ import { gatewayFor } from './gateway-chat.js';
 import { bareJid as bareOf } from './secret-chat.js';
 import { drafts } from './drafts.js';
 import { errorText } from './observable.js';
+import { windowAttention, type WindowAttention } from './window-attention.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -260,9 +261,14 @@ function idsOf(args: Record<string, unknown>): string[] {
     return [str(args.id), str(args.server_id)].filter((x) => x !== '');
 }
 
-/** Whether the page's window is in front and has the keyboard. */
-export function windowFocused(doc: Document | undefined = globalThis.document): boolean {
-    return !!doc && doc.visibilityState === 'visible' && doc.hasFocus();
+/**
+ * Whether the page's window is in front and has the keyboard: visible and
+ * focused as the page sees it, and on the desktop not minimised or left as
+ * its shell says (window-attention.ts: WebKitGTK keeps a minimised window
+ * "visible", interop #34 B8-2).
+ */
+export function windowFocused(doc: Document | undefined = globalThis.document, attention: Pick<WindowAttention, 'away'> = windowAttention): boolean {
+    return !!doc && doc.visibilityState === 'visible' && doc.hasFocus() && !attention.away();
 }
 
 export interface Notifier {
