@@ -2432,6 +2432,9 @@ export function versionValue(version: string, describe: string): string {
 }
 
 export function describeLabel(describe: string): string {
+    // libtacky's own version and commit (tools/tacky-version.sh): "1.2.14 (5b201e0b)" reads "1.2.14 · 5b201e0b".
+    const own = TACKY_OWN.exec(describe.trim());
+    if (own) return own[1] ? `${own[1]} · ${own[2]}` : own[2]!;
     const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(describe.trim());
     if (!m) return describe;
     const [, tag, since, hash, dirty] = m;
@@ -2458,23 +2461,31 @@ export function appVersionLine(version: string, host: VersionHost, kind: string,
     return `anotherim-js ${version} (${known ? `${system}, ${kind}` : system})`;
 }
 
+/** libtacky's own version and commit as the build gives them (tools/tacky-version.sh): "1.2.14 (5b201e0b)", "(5b201e0b-dirty)". */
+const TACKY_OWN = /^(?:(\S+) )?\(([0-9a-f]{7,}(?:-dirty)?)\)$/;
+
 /**
- * libtacky's line under it ("'libtacky 1.2.11 (commit id)'"), from the
- * build's `git describe --tags --long --always --dirty`: the tag without
- * its `v`, `+N` for the commits since it, and the commit alone in the
- * brackets, `-dirty` with it -- `libtacky 1.1.18 (3d7e9f3a)`,
- * `libtacky 1.1.18+3 (1a2b3c4-dirty)`. A bare hash (no tag to describe
- * by) is the brackets alone; anything else is shown as it came.
+ * libtacky's line under it, exactly "libtacky version: 1.2.14 (5b201e0b)"
+ * (the user, 2026-11-16): libtacky's own LibraryVersion, which stays at
+ * the last release until the next release commit, and the commit, which
+ * tells builds apart, `-dirty` with it; never the commits since a tag.
+ * The build's value (tools/tacky-version.sh) is already that pair. A build
+ * that still hands over a `git describe --tags --long --always --dirty`
+ * gives its tag without the `v` and the commit; a bare hash is the brackets
+ * alone; anything else is shown as it came. Not translated: a line to
+ * paste into a report, like the app's.
  */
 export function tackyVersionLine(describe: string): string {
     const d = describe.trim();
+    const own = TACKY_OWN.exec(d);
+    if (own) return own[1] ? `libtacky version: ${own[1]} (${own[2]})` : `libtacky version: (${own[2]})`;
     const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(d);
     if (m) {
-        const [, tag, since, hash, dirty] = m;
-        return `libtacky ${tag!.replace(/^v(?=\d)/, '')}${since === '0' ? '' : `+${since}`} (${hash}${dirty ?? ''})`;
+        const [, tag, , hash, dirty] = m;
+        return `libtacky version: ${tag!.replace(/^v(?=\d)/, '')} (${hash}${dirty ?? ''})`;
     }
-    if (/^[0-9a-f]{7,}(-dirty)?$/.test(d)) return `libtacky (${d})`;
-    return `libtacky ${d}`;
+    if (/^[0-9a-f]{7,}(-dirty)?$/.test(d)) return `libtacky version: (${d})`;
+    return `libtacky version: ${d}`;
 }
 
 /**

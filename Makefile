@@ -173,9 +173,8 @@ endif
 # them out here.
 ifneq ($(ANOTHERIM_IN_CONTAINER)$(HOST),)
 ANOTHER_IM_COMMIT ?= $(shell git describe --long --always --dirty 2>/dev/null || echo unknown)
-# (Only a tree with its own .git: git -C in one not checked out would
-# describe the superproject.)
-ANOTHER_IM_TACKY_VERSION ?= $(if $(wildcard $(TACKY)/.git),$(shell git -C $(TACKY) describe --tags --long --always --dirty 2>/dev/null || echo unknown),unknown)
+# libtacky's own LibraryVersion and the commit, "1.2.14 (5b201e0b)".
+ANOTHER_IM_TACKY_VERSION ?= $(shell tools/tacky-version.sh $(TACKY))
 export ANOTHER_IM_COMMIT ANOTHER_IM_TACKY_VERSION
 endif
 
