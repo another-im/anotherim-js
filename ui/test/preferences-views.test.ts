@@ -170,16 +170,21 @@ describe('the preferences sheet', () => {
             expect(avatars().getAttribute('aria-checked')).toBe('false');
         }, WAIT);
 
-        // MEDIA.md §0.2 and §5.4: files sent directly on Data and storage,
-        // Attachments encryption (on) on its Encryption card (the user,
-        // 2026-11-09), strangers on Privacy.
+        // MEDIA.md §0.2 and §5.4: files sent directly on Expert settings'
+        // Experimental card (the user, 2026-11-16; Data and storage until
+        // then), Attachments encryption (on) on Data and storage's
+        // Encryption card (the user, 2026-11-09), strangers on Privacy.
         await go(el, 'storage');
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.${cls}`)!;
         expect(root.querySelector('.decrypt-on-the-fly')).toBeNull();
+        expect(root.querySelector('.file-transfer-p2p')).toBeNull();
 
         // Files go through the server unless direct transfer is chosen (the user, 2026-10-23).
-        const p2p = () => root.querySelector<HTMLButtonElement>('.attachments .file-transfer-p2p')!;
+        await go(el, 'expert');
+        const p2p = () => root.querySelector<HTMLButtonElement>('.experimental .file-transfer-p2p')!;
         expect(p2p().getAttribute('role')).toBe('switch');
+        expect(p2p().closest('.row')!.textContent).toContain('Always send files directly');
+        expect(p2p().closest('.row')!.textContent).toContain('May break normal file sending.');
         expect(p2p().getAttribute('aria-checked')).toBe('false');
         p2p().click();
         await vi.waitFor(async () => {
@@ -502,7 +507,7 @@ describe('the preferences sheet', () => {
         await vi.waitFor(async () => expect(await store.api.settingGet(FILE_NEVER_PLAIN)).toBe('1'), WAIT);
     });
 
-    it('offers "If the upload fails, send directly" under Send files directly: on while unset (libtacky 1.2.9), no subtitle, and the switch writes 0 and 1', async () => {
+    it('offers "If the upload fails, send directly" last on the Network card: on while unset (libtacky 1.2.9), no subtitle, and the switch writes 0 and 1', async () => {
         const { store, overlays } = await opened();
         expect(directFallback({ get: (_k, d) => d ?? '' })).toBe(true);
         expect(directFallback({ get: () => '0' })).toBe(false);
@@ -514,10 +519,10 @@ describe('the preferences sheet', () => {
         const sw = () => root.querySelector<HTMLButtonElement>('.attachments button.switch.file-direct-fallback')!;
         expect(sw().getAttribute('aria-checked')).toBe('true');
         expect(sw().closest('.row')!.textContent!.trim()).toBe('If the upload fails, send directly');
-        // Right under "Send files directly".
+        // Last on the card; "Always send files directly" is on Expert settings since 2026-11-16.
         const rows = [...root.querySelectorAll('.attachments .row')];
-        const at = (cls: string) => rows.findIndex((r) => r.querySelector(`.${cls}`));
-        expect(at('file-direct-fallback')).toBe(at('file-transfer-p2p') + 1);
+        expect(rows.findIndex((r) => r.querySelector('.file-direct-fallback'))).toBe(rows.length - 1);
+        expect(root.querySelector('.file-transfer-p2p')).toBeNull();
         sw().click();
         await el.updateComplete;
         expect(sw().getAttribute('aria-checked')).toBe('false');
@@ -1074,6 +1079,21 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
+    // In the browser too, as on Data and storage before (the user, 2026-11-16).
+    it('in a browser, Experimental holds "Always send files directly", off, with its warning, and Follow rooms for push', async () => {
+        const { backend, store, overlays } = await opened({ browser: true });
+        store.ui.open('preferences');
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        await go(el, 'expert');
+        const titles = [...root.querySelectorAll('.experimental .row .title')].map((t) => t.textContent?.trim());
+        expect(titles).toEqual(['Always send files directly', 'Follow rooms for push']);
+        const sw = root.querySelector<HTMLButtonElement>('.experimental .switch.file-transfer-p2p')!;
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        expect(sw.closest('.row')!.textContent).toContain('May break normal file sending.');
+        await backend.stop();
+    });
+
     it('a migration an older version left pending keeps its Cancel and holds the switch', async () => {
         const { backend, store, overlays } = await opened();
         await backend.request('storage', 'request_encrypt', {});
@@ -1386,7 +1406,7 @@ describe('Data and storage', () => {
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Data and storage');
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Network', 'Storage', 'Encryption', 'Backup']);
         // No mobile data on a desktop, and no compression row.
-        expect(rows('network')).toEqual(['Auto-download from mutual contacts', 'Largest image fetched', 'Send files directly', 'If the upload fails, send directly']);
+        expect(rows('network')).toEqual(['Auto-download from mutual contacts', 'Largest image fetched', 'If the upload fails, send directly']);
         expect(rows('cache')).toEqual(['Cache limit', 'Clear cache…']);
         expect(rows('backups')).toEqual(['Back up…']);
         // The store's encryption and the attachments' here again (2026-11-09); not the log.
@@ -1406,7 +1426,7 @@ describe('Data and storage', () => {
         expect(root.querySelector('.version-info .build-date .value')?.textContent?.trim()).toMatch(new RegExp(`^${__BUILD_DATE__} · The desktop app`));
         // The log after the version, off: its switch alone; then the experimental switches.
         expect(rows('logs')).toEqual(['Write a log file']);
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Follow rooms for push']);
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Always send files directly', 'Follow rooms for push']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -1469,7 +1489,7 @@ describe('Data and storage', () => {
     it('on Android: Auto-download on mobile data, off, after the largest image, and what it writes', async () => {
         g.AndroidShell = fakeAndroidShell({ metered: () => true });
         const { backend, store, el, root, rows } = await page();
-        expect(rows('network').slice(0, 4)).toEqual(['Auto-download from mutual contacts', 'Largest image fetched', 'Auto-download on mobile data', 'Send files directly']);
+        expect(rows('network').slice(0, 4)).toEqual(['Auto-download from mutual contacts', 'Largest image fetched', 'Auto-download on mobile data', 'If the upload fails, send directly']);
         const sw = () => root.querySelector<HTMLButtonElement>('.attachments .switch.autofetch-metered')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         sw().click();
@@ -1583,7 +1603,7 @@ describe('the settings categories', () => {
             autofetch: 'storage',
             '[data-group="autofetch-max"]': 'storage',
             'attachments-encryption': 'storage',
-            'file-transfer-p2p': 'storage',
+            'file-transfer-p2p': 'expert',
             backup: 'storage',
             'messages-from-strangers': 'privacy',
             'send-chat-states': 'privacy',

@@ -26,6 +26,10 @@ new words: the end-to-end tests find controls by their English labels.
   network's badge on the picture, as their people do.
 - Chats: the right column (a chat's details, a room's people, Contacts)
   sits under the chat's header, which keeps the window's whole width.
+- Settings: "Send files directly" moved from Data and storage to Expert
+  settings, Experimental, and is now "Always send files directly", with
+  the warning "May break normal file sending." It stays off unless you
+  turned it on. "If the upload fails, send directly" stays where it was.
 
 ## 0.8.5 — 2026-11-12
 
