@@ -1,8 +1,9 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { formValues, type WireForm } from './forms.js';
-import { REGISTER_NS } from './gateways.js';
+import { gateways, REGISTER_NS } from './gateways.js';
 import { reason } from './reason.js';
+import { onStoreOpen, type Store } from './store.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -116,6 +117,17 @@ export class GatewayRegistration {
         );
     }
 
+    /**
+     * Go on from a stage a page before this one had up (`linkSession`'s
+     * restore after a reload): drawn as it was answered, nothing asked of
+     * the gateway, whose login is still at that stage.
+     */
+    resume(form: WireForm, instructions: string): void {
+        this.#stopTimer();
+        ++this.#gen;
+        this.#take({ form: form as unknown as JsonValue, instructions }, '');
+    }
+
     /** Send the form with the answers. */
     submit(answers: Record<string, string[]> = {}): void {
         const form = this.#state.form;
@@ -221,6 +233,153 @@ export class GatewayRegistration {
 function blank(phase: RegistrationPhase): RegistrationState {
     return { phase, form: null, media: {}, instructions: '', error: '', url: '' };
 }
+
+// -- the Link sheet's session ----------------------------------------------
+
+/**
+ * A registration lives as long as its Link sheet is open, not as long as
+ * the sheet's element: an element drawn again (the overlays rebuilt as the
+ * shell's gate comes and goes) takes the registration under way, and only
+ * the sheet closed ends it. A new one would ask the gateway afresh, which
+ * is how tackygram starts a login over: the phone's code asked again, and
+ * the one the user went to read in Telegram void (PHONE_CODE_INVALID, r12).
+ */
+interface LinkSession {
+    ctl: GatewayRegistration;
+    /** The gateway's row reads no registration meanwhile (`Gateways.linking`). */
+    unhold: () => void;
+}
+
+function linkKey(acc: string, jid: string): string {
+    return `${acc.toLowerCase()}\n${jid.toLowerCase()}`;
+}
+
+function sessions(store: Store): Map<string, LinkSession> {
+    return store.feature('gateway-link-sessions', () => new Map<string, LinkSession>());
+}
+
+/**
+ * The registration of the Link sheet open on (`acc`, `jid`): the one under
+ * way, else a new one, which asks the gateway for its form -- or, with
+ * `kept`, goes on from the stage a reloaded page had up.
+ */
+export function linkSession(store: Store, acc: string, jid: string, name = '', kept?: KeptLink): GatewayRegistration {
+    const all = sessions(store);
+    const key = linkKey(acc, jid);
+    const live = all.get(key);
+    if (live) return live.ctl;
+    const unhold = gateways(store).linking(acc, jid);
+    const ctl = new GatewayRegistration(store.backend, acc, jid, () => gateways(store).setRegistered(acc, jid, true));
+    all.set(key, { ctl, unhold });
+    // Kept for a page reloaded mid-login (the messages closed as an Android
+    // phone with no secure lock leaves the app for Telegram, a Mac's sleep):
+    // what the gateway sent, never what was typed.
+    ctl.subscribe((s) => {
+        if (ctl.loginUnderWay && s.form) keepLink({ v: 1, acc, jid, name, form: withoutSecrets(s.form), instructions: s.instructions, at: Date.now() });
+        else if (s.phase !== 'sending') dropKeptLink();
+    });
+    if (kept) ctl.resume(kept.form, kept.instructions);
+    else ctl.start();
+    return ctl;
+}
+
+/** The Link sheet on (`acc`, `jid`) closed: its registration ends (a login half way is dropped, `dispose`). */
+export function endLinkSession(store: Store, acc: string, jid: string): void {
+    const all = sessions(store);
+    const key = linkKey(acc, jid);
+    const live = all.get(key);
+    if (!live) return;
+    all.delete(key);
+    live.ctl.dispose();
+    live.unhold();
+    dropKeptLink();
+}
+
+/** Whether a Link sheet on (`acc`, `jid`) is open in `store.ui`. */
+export function linkSheetOpen(store: Store, acc: string, jid: string): boolean {
+    return store.ui.state.sheets.some(
+        (s) =>
+            s.kind === 'gateway-register' &&
+            String(s.props.jid ?? '').toLowerCase() === jid.toLowerCase() &&
+            String(s.props.acc ?? store.state.activeAccount).toLowerCase() === acc.toLowerCase(),
+    );
+}
+
+// -- over a reload ----------------------------------------------------------
+
+/** A login under way, kept in this window's sessionStorage for the page a reload brings. */
+export interface KeptLink {
+    v: 1;
+    acc: string;
+    jid: string;
+    name: string;
+    form: WireForm;
+    instructions: string;
+    at: number;
+}
+
+export const KEPT_LINK_KEY = 'anotherim.gatewayLink';
+
+/** How long a kept login is gone on from; tackygram drops a login left longer itself. */
+export const KEPT_LINK_MS = 10 * 60_000;
+
+/** The form with nothing secret in it: a value the gateway put in a code, password or private field is not kept. */
+function withoutSecrets(form: WireForm): WireForm {
+    const secret = (f: WireForm['fields'][number]) => f.type === 'text-private' || /^(code|password|pin)$/i.test(f.var ?? '');
+    return { ...form, fields: form.fields.map((f) => (secret(f) ? { ...f, value: [] } : f)) };
+}
+
+function session(): Storage | null {
+    try {
+        return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    } catch {
+        return null;
+    }
+}
+
+function keepLink(kept: KeptLink): void {
+    try {
+        session()?.setItem(KEPT_LINK_KEY, JSON.stringify(kept));
+    } catch {
+        // A storage that refuses: a reload starts the link over, as before.
+    }
+}
+
+function dropKeptLink(): void {
+    try {
+        session()?.removeItem(KEPT_LINK_KEY);
+    } catch {
+        // Nothing kept, then.
+    }
+}
+
+/** What the last page kept, taken once (read and removed); null when none, or too old. */
+export function takeKeptLink(now = Date.now()): KeptLink | null {
+    try {
+        const s = session();
+        const raw = s?.getItem(KEPT_LINK_KEY);
+        s?.removeItem(KEPT_LINK_KEY);
+        const k = raw ? (JSON.parse(raw) as Partial<KeptLink>) : null;
+        if (k?.v !== 1 || typeof k.acc !== 'string' || typeof k.jid !== 'string' || !Array.isArray(k.form?.fields)) return null;
+        if (typeof k.at !== 'number' || now - k.at > KEPT_LINK_MS || k.at > now) return null;
+        return { v: 1, acc: k.acc, jid: k.jid, name: String(k.name ?? ''), form: k.form, instructions: String(k.instructions ?? ''), at: k.at };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * A page reloaded with a login under way: the Link sheet opens again at
+ * the stage it had up (the code the user went to Telegram for), and the
+ * gateway is asked nothing that would start the login over.
+ */
+export function restoreLink(store: Store, kept: KeptLink | null = takeKeptLink()): void {
+    if (!kept) return;
+    linkSession(store, kept.acc, kept.jid, kept.name, kept);
+    store.ui.open('gateway-register', { acc: kept.acc, jid: kept.jid, name: kept.name });
+}
+
+onStoreOpen((store) => restoreLink(store));
 
 /**
  * Unlink: XEP-0077's <remove/> (`gateway unregister`), after which libtacky

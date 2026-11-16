@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { WireForm } from '../src/state/forms.js';
-import { AUTO_ROUND_MS, GatewayRegistration, waitingStage } from '../src/state/gateway-register.js';
+import { AUTO_ROUND_MS, GatewayRegistration, KEPT_LINK_KEY, KEPT_LINK_MS, linkSession, restoreLink, takeKeptLink, waitingStage } from '../src/state/gateway-register.js';
 import { gateways } from '../src/state/gateways.js';
 import { needsLink } from '../src/state/people.js';
 import { Store } from '../src/state/store.js';
@@ -46,6 +46,7 @@ const QR = stageForm('qr', [{ var: 'qr', type: 'fixed', label: 'QR code', value:
 afterEach(() => {
     vi.useRealTimers();
     document.body.innerHTML = '';
+    sessionStorage.clear();
 });
 
 describe('a gateway that registers (XEP-0077)', () => {
@@ -239,7 +240,7 @@ describe('no Back; Cancel drops the login and the next Link starts at the choice
 
     it('shows no Back at any stage; Cancel on the QR code closes the sheet and asks afresh, which drops the login at the gateway', async () => {
         vi.useFakeTimers();
-        const { transport, el, root } = await linkSheet();
+        const { transport, store, el, id, root } = await linkSheet();
         transport.answer('gateway', 'registration', { registered: false, instructions: 'Link your Telegram account.', form: PHONE as unknown as JsonValue });
         await vi.advanceTimersByTimeAsync(0);
         await el.updateComplete;
@@ -260,6 +261,8 @@ describe('no Back; Cancel drops the login and the next Link starts at the choice
         expect(cancel.textContent!.trim()).toBe('Cancel');
         cancel.click();
         expect(closed).toHaveBeenCalledTimes(1);
+        // What <aim-overlays> does with the close: the sheet goes, then its element.
+        store.ui.close(id);
         el.remove();
         // The sheet gone: a fresh get, which tackygram answers by cancelling the login.
         expect(transport.calls('gateway', 'registration')).toHaveLength(asked + 1);
@@ -284,6 +287,7 @@ describe('no Back; Cancel drops the login and the next Link starts at the choice
         first.transport.answer('gateway', 'registration', { registered: false, form: QR as unknown as JsonValue });
         await flush();
         const asked = first.transport.calls('gateway', 'registration').length;
+        first.store.ui.close(first.id);
         first.el.remove();
         expect(first.transport.calls('gateway', 'registration')).toHaveLength(asked + 1);
         const again = await linkSheet();
@@ -461,5 +465,136 @@ describe('the Link sheet and Unlink in Service discovery', () => {
         expect(root.querySelector('.linked')!.textContent).toBe('Telegram is linked.');
         expect(root.querySelector('.next')).toBeNull();
         expect(gateways(store).find(ACC, 'tg.x')!.registered).toBe(true);
+    });
+});
+
+describe('the Link sheet keeps its login across the app leaving and coming back (r12)', () => {
+    async function atCode() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store).apply(ACC, [TG]);
+        // The row's own read on listing, answered before the sheet opens.
+        for (const [, id] of transport.calls('gateway', 'registration')) transport.deliver(['result', id!, { registered: false }]);
+        await flush();
+        const listed = transport.calls('gateway', 'registration').length;
+        store.ui.open('gateway-register', { acc: ACC, jid: 'tg.x', name: 'Telegram' });
+        const id = store.ui.state.sheets.at(-1)!.id;
+        const el = mount(store);
+        await el.updateComplete;
+        transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        el.registration!.submit({ phone: ['+3725551234'] });
+        transport.answer('gateway', 'register', { registered: false, form: CODE as unknown as JsonValue, instructions: 'the code stage', error: 'Telegram sent you a login code.' });
+        await flush();
+        await el.updateComplete;
+        expect(el.registration!.state).toMatchObject({ phase: 'form', form: CODE });
+        return { transport, backend, store, el, id, gets: listed + 1 };
+    }
+
+    function mount(store: Store): AimGatewayRegister {
+        const el = document.createElement('aim-gateway-register') as AimGatewayRegister;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'tg.x';
+        el.name = 'Telegram';
+        document.body.appendChild(el);
+        return el;
+    }
+
+    it('backgrounded and resumed (visibilitychange, Android pause/resume), asks the gateway nothing and sends the code on the same form', async () => {
+        const { transport, el, gets } = await atCode();
+        const hidden = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('pagehide'));
+        (window as unknown as { __anotherPaused?: () => void }).__anotherPaused?.();
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('pageshow'));
+        window.dispatchEvent(new Event('focus'));
+        (window as unknown as { __anotherResumed?: (on?: boolean) => void }).__anotherResumed?.(true);
+        if (hidden) Object.defineProperty(document, 'visibilityState', hidden);
+        else delete (document as unknown as Record<string, unknown>).visibilityState;
+        await flush();
+        expect(transport.calls('gateway', 'registration')).toHaveLength(gets);
+        el.registration!.submit({ code: ['12345'] });
+        const sent = transport.calls('gateway', 'register');
+        expect(sent).toHaveLength(2);
+        expect(sent[1]![0]).toEqual({ acc: ACC, jid: 'tg.x', form: CODE, values: { code: '12345' } });
+    });
+
+    it('its element rebuilt while the sheet stays open goes on at the code stage: no second get, the code on the same form', async () => {
+        const { transport, store, el, gets } = await atCode();
+        const ctl = el.registration;
+        el.remove();
+        // Taken out and drawn again (the overlays rebuilt): only redrawn.
+        expect(transport.calls('gateway', 'registration')).toHaveLength(gets);
+        const again = mount(store);
+        await again.updateComplete;
+        expect(again.registration).toBe(ctl);
+        expect(again.shadowRoot!.querySelector('aim-data-form')).not.toBeNull();
+        // The gateway's row reads nothing meanwhile either (a reconnect, a disco refresh).
+        gateways(store).readRegistration(ACC, 'tg.x');
+        expect(transport.calls('gateway', 'registration')).toHaveLength(gets);
+        again.registration!.submit({ code: ['12345'] });
+        expect(transport.calls('gateway', 'register').at(-1)![0]).toEqual({ acc: ACC, jid: 'tg.x', form: CODE, values: { code: '12345' } });
+        transport.answer('gateway', 'register', { registered: true });
+        await flush();
+        expect(again.registration!.state.phase).toBe('done');
+        expect(transport.calls('gateway', 'registration')).toHaveLength(gets);
+    });
+
+    it('a page reloaded mid-login (the messages closed in the background) opens the sheet again at the code stage, asking nothing', async () => {
+        await atCode();
+        const kept = JSON.parse(sessionStorage.getItem(KEPT_LINK_KEY)!);
+        expect(kept).toMatchObject({ acc: ACC, jid: 'tg.x', name: 'Telegram', form: CODE });
+        // The new page: a new store, its gateways listed again as the account connects.
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        restoreLink(store);
+        expect(sessionStorage.getItem(KEPT_LINK_KEY)).not.toBeNull();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'gateway-register', props: { acc: ACC, jid: 'tg.x', name: 'Telegram' } });
+        gateways(store).apply(ACC, [TG]);
+        const el = mount(store);
+        await el.updateComplete;
+        expect(transport.calls('gateway', 'registration')).toHaveLength(0);
+        expect(el.registration!.state).toMatchObject({ phase: 'form', form: CODE });
+        el.registration!.submit({ code: ['12345'] });
+        expect(transport.calls('gateway', 'register')[0]![0]).toEqual({ acc: ACC, jid: 'tg.x', form: CODE, values: { code: '12345' } });
+        // What was typed is never kept.
+        expect(sessionStorage.getItem(KEPT_LINK_KEY) ?? '').not.toContain('12345');
+        transport.answer('gateway', 'register', { registered: true });
+        await flush();
+        expect(sessionStorage.getItem(KEPT_LINK_KEY)).toBeNull();
+        void backend;
+    });
+
+    it('Cancel ends it: nothing kept for a reload, and the next Link asks afresh', async () => {
+        const { transport, store, el, id, gets } = await atCode();
+        store.ui.close(id);
+        el.remove();
+        expect(sessionStorage.getItem(KEPT_LINK_KEY)).toBeNull();
+        expect(transport.calls('gateway', 'registration')).toHaveLength(gets + 1);
+        linkSession(store, ACC, 'tg.x');
+        expect(transport.calls('gateway', 'registration')).toHaveLength(gets + 2);
+    });
+
+    it('keeps no secret value, and drops a kept login that is too old', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const reg = linkSession(store, ACC, 'tg.x');
+        transport.answer('gateway', 'registration', { registered: false, form: PHONE as unknown as JsonValue });
+        await flush();
+        reg.submit({ phone: ['+3725551234'] });
+        const echoed = stageForm('code', [{ var: 'code', type: 'text-single', value: ['999'] }, { var: 'pw', type: 'text-private', value: ['x'] }]);
+        transport.answer('gateway', 'register', { registered: false, form: echoed as unknown as JsonValue });
+        await flush();
+        const kept = takeKeptLink()!;
+        expect(kept.form.fields.find((f) => f.var === 'code')!.value).toEqual([]);
+        expect(kept.form.fields.find((f) => f.var === 'pw')!.value).toEqual([]);
+        expect(kept.form.fields.find((f) => f.var === 'step')!.value).toEqual(['code']);
+        sessionStorage.setItem(KEPT_LINK_KEY, JSON.stringify({ ...kept, at: 1000 }));
+        expect(takeKeptLink(1000 + KEPT_LINK_MS + 1)).toBeNull();
+        expect(sessionStorage.getItem(KEPT_LINK_KEY)).toBeNull();
     });
 });
