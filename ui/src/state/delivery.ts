@@ -4,6 +4,7 @@ import { Push, type PushState, type PushStatus } from './push.js';
 import { accountsState, type AccountsState } from './accounts.js';
 import { androidCallbacks, androidNotificationPermission, androidShell, type AndroidShell } from './android-shell.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
+import { desktopOs, type DesktopOs } from './desktop-key.js';
 
 /**
  * Will a message reach this device while another.im is closed, or in the
@@ -207,6 +208,16 @@ export interface DeliveryEnv {
     /** The shell's word that the background status changed (Android: after the exemption dialog). */
     onChange?(cb: () => void): void;
     secure?: boolean;
+}
+
+/**
+ * Whether a UnifiedPush distributor can wake this desktop app: the shell's
+ * connector is UnifiedPush's D-Bus one (src-tauri/src/unifiedpush.rs),
+ * built for Linux alone, so on macOS and Windows no distributor installed
+ * there would ever be heard, and none is suggested (#111).
+ */
+export function desktopUnifiedPush(os: DesktopOs = desktopOs()): boolean {
+    return os === 'linux';
 }
 
 /** Where the distributors are listed, for the "get one" link. */

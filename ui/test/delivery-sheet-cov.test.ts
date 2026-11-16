@@ -227,6 +227,33 @@ describe('the delivery step, desktop', () => {
         await backend.stop();
     });
 
+    // #111: UnifiedPush's connector is D-Bus's, Linux only (src-tauri/src/unifiedpush.rs).
+    const WEBVIEWS = {
+        linux: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+        windows: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+        macos: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+    };
+
+    it('suggests a UnifiedPush distributor on Linux alone: no Push card on Windows or macOS (#111)', async () => {
+        const settings = { hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true };
+        const seenOn: Record<string, [boolean, boolean, boolean]> = {};
+        for (const [os, ua] of Object.entries(WEBVIEWS)) {
+            const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+            try {
+                const { backend, root } = await sheet(
+                    { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => settings, set: async () => settings } },
+                    fakePush(pushState()),
+                );
+                await vi.waitFor(() => expect(root.querySelector('.stay-connected')).not.toBeNull(), WAIT);
+                seenOn[os] = [!!root.querySelector('.push'), !!root.querySelector('.no-distributor'), (root.textContent ?? '').includes('KUnifiedPush')];
+                await backend.stop();
+            } finally {
+                agent.mockRestore();
+            }
+        }
+        expect(seenOn).toEqual({ linux: [true, true, true], windows: [false, false, false], macos: [false, false, false] });
+    });
+
     it('with no desktop settings at all, "Stay connected" is off and greyed', async () => {
         const { backend, root } = await sheet(
             { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => null, set: async () => null } },

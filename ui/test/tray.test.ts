@@ -392,6 +392,29 @@ describe('The tray in Preferences', () => {
         expect(sw.closest('.row')!.textContent).toContain('Turn on “Show icon in the tray” first.');
     });
 
+    it('says push would wake the closed app only where a UnifiedPush distributor can: Linux, not Windows or macOS (#111)', async () => {
+        const UA = {
+            linux: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+            windows: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+            macos: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+        };
+        const said: Record<string, string> = {};
+        for (const [os, ua] of Object.entries(UA)) {
+            const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+            try {
+                const { root } = await prefs({});
+                said[os] = root.querySelector('.notices .stay-connected')!.closest('.row')!.textContent!.replace(/\s+/g, ' ').trim();
+            } finally {
+                agent.mockRestore();
+                document.body.replaceChildren();
+            }
+        }
+        expect(said.linux).toContain('unless push is set up');
+        expect(said.windows).not.toContain('push');
+        expect(said.macos).not.toContain('push');
+        expect(said.windows).toContain('Closing the window hides it in the tray.');
+    });
+
     it('greys it with no tray at all, the reason given', async () => {
         const { root } = await prefs({ supported: false, stayConnected: true });
         const sw = root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
