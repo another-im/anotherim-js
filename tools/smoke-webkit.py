@@ -1411,7 +1411,7 @@ SCREENS = [
         ('a contact request is a row of the list, and no card over it', f"[...{LIST}.querySelectorAll('li')].filter((l) => l.querySelector('.preview .asking')).length === 1 && !{LIST}.querySelector('aim-requests-card')"),
         "anotherim.store.openChat('lena@example.org')",
         "void 0",
-        ('its chat has the bar under the header, Accept and Decline beside the words or under them', f"(() => {{ const b = {REQUEST_BAR}.querySelector('.bar'); const w = b.querySelector('.what').getBoundingClientRect(); const a = b.querySelector('.accept').getBoundingClientRect(); return {CHAT}.querySelector('aim-request-bar').previousElementSibling?.tagName === 'HEADER' && !!b.querySelector('.decline') && (a.left >= w.right || a.top >= w.bottom - 1) && a.width > 0; }})()"),
+        ('its chat has the bar under the header, Accept and Decline beside the words or under them', f"(() => {{ const b = {REQUEST_BAR}.querySelector('.bar'); const w = b.querySelector('.what').getBoundingClientRect(); const a = b.querySelector('.accept').getBoundingClientRect(); return !!{CHAT}.querySelector('header + .below > .main > aim-request-bar:first-child') && !!b.querySelector('.decline') && (a.left >= w.right || a.top >= w.bottom - 1) && a.width > 0; }})()"),
     ]),
     ('message search', 1100, 720, [
         f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = 'the'; i.dispatchEvent(new Event('input')); }})()",
@@ -7911,13 +7911,13 @@ for _theme in ('night', 'day'):
 # and the console over the window, and nothing in the panes.
 ESC = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))"
 FULL_WINDOW = "((card) => { const r = card.getBoundingClientRect(); return r.left <= 0.5 && r.top <= 0.5 && Math.abs(r.right - innerWidth) <= 1 && Math.abs(r.bottom - innerHeight) <= 1; })"
-NO_COLUMNS = f"!{SHELL}.querySelector('.panes > aside') && !{SHELL}.querySelector('.panes > aim-column-divider')"
+NO_COLUMNS = f"!{SHELL}.querySelector('.panes aside') && !{SHELL}.querySelector('.panes > aim-column-divider')"
 SCREENS += [
     ('attached details column', 1100, 720, [
         OPEN_PAVEL,
         f"{CHAT}.querySelector('header .who-button').click()",
         '',
-        ('the contact page is the column at the right edge, 340 wide, no sheet', f"(() => {{ const a = {SHELL}.querySelector('.panes > aside.details'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-contact-info[inline]') && r.width === 340 && Math.abs(r.right - innerWidth) <= 1 && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0; }})()"),
+        ('the contact page is the column at the right edge, 340 wide, no sheet', f"(() => {{ const a = {SHELL}.querySelector('aim-chat-view > aside.details'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-contact-info[inline]') && r.width === 340 && Math.abs(r.right - innerWidth) <= 1 && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0; }})()"),
         ('the chat keeps its 380 beside it', f"{SHELL}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
         ('a column, not a dialog: no aria-modal', f"(() => {{ const c = {SHELL}.querySelector('aside.details aim-contact-info').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'); return c.getAttribute('role') === 'complementary' && !c.hasAttribute('aria-modal'); }})()"),
         ESC,
@@ -7927,7 +7927,7 @@ SCREENS += [
     ('attached members column', 1100, 720, [
         OPEN_ROOM,
         '',
-        ('the members column, 264 wide, at the right edge', f"(() => {{ const a = {SHELL}.querySelector('.panes > aside.details.members'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-muc-details[people][inline]') && r.width === 264 && Math.abs(r.right - innerWidth) <= 1; }})()"),
+        ('the members column, 264 wide, at the right edge', f"(() => {{ const a = {SHELL}.querySelector('aim-chat-view > aside.details.members'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-muc-details[people][inline]') && r.width === 264 && Math.abs(r.right - innerWidth) <= 1; }})()"),
         ('the count beside its heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '6'; }})()"),
         ('no sheet over it', f"{OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
     ]),
@@ -7990,7 +7990,7 @@ SCREENS += [
 # setting; an Android tablet (the shell's object faked once the page is
 # up) has the members column with Popups stored and docks the console; an
 # Android phone has the console over the window.
-MEMBERS_COL = f"{SHELL}.querySelector('.panes > aside.details.members')"
+MEMBERS_COL = f"{SHELL}.querySelector('aim-chat-view > aside.details.members')"
 PEOPLE_SHEET = f"{OVERLAYS}.querySelector('aim-muc-details[people]')"
 CARD_OF = "((el) => el.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'))"
 # A card over the window rather than the whole window: a desktop popup.
@@ -8013,7 +8013,7 @@ SCREENS += [
         OPEN_PAVEL,
         f"{CHAT}.querySelector('header .who-button').click()",
         '',
-        ('the contact page is the column, no sheet', f"!!{SHELL}.querySelector('.panes > aside.details aim-contact-info[inline]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        ('the contact page is the column, no sheet', f"!!{SHELL}.querySelector('aim-chat-view > aside.details aim-contact-info[inline]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
         *OPEN_XMLC,
         '',
         ('the console docks at the edge', f"!!{XMLC_DOCKED} && !{XMLC_OVER}"),
@@ -8069,7 +8069,7 @@ SCREENS += [
         OPEN_PAVEL,
         f"{CHAT}.querySelector('header .who-button').click()",
         '',
-        ('the contact page is the column', f"!!{SHELL}.querySelector('.panes > aside.details aim-contact-info[inline]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        ('the contact page is the column', f"!!{SHELL}.querySelector('aim-chat-view > aside.details aim-contact-info[inline]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
         "anotherim.store.settings.set('dialog_mode', 'modal')",
         '',
         ('switched to Popups, the column goes at once', NO_COLUMNS),
@@ -8118,7 +8118,7 @@ SCREENS += [
 # 1100) the same opener gives its sheet over the window; Popups gives the
 # sheet at 1100; a phone the full window.
 def COMPANION(kind):
-    return f"{SHELL}.querySelector('.panes > aside.details.companion[data-kind=\"{kind}\"]')"
+    return f"{SHELL}.querySelector('aim-chat-view > aside.details.companion[data-kind=\"{kind}\"]')"
 
 
 def COMPANION_SHEET(kind, tag):
@@ -8160,7 +8160,7 @@ def companion_screens(kind, tag, props, width):
             '',
             ('under 1100, Auto gives the sheet', f"anotherim.store.ui.show('{kind}', {props}) === 'modal'"),
             '',
-            ('over the window, nothing in the panes', f"!!{OVERLAYS}.querySelector('{tag}') && !{OVERLAYS}.querySelector('{tag}').hasAttribute('inline') && !{SHELL}.querySelector('.panes > aside.companion')"),
+            ('over the window, nothing in the panes', f"!!{OVERLAYS}.querySelector('{tag}') && !{OVERLAYS}.querySelector('{tag}').hasAttribute('inline') && !{SHELL}.querySelector('aim-chat-view > aside.companion')"),
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         ]),
     ]
@@ -8176,7 +8176,7 @@ SCREENS += [
         '',
         ('Popups: the Contacts window over the window, even at 1100', "anotherim.store.ui.show('contacts', { acc: 'ann@another.im' }) === 'modal'"),
         '',
-        ('as its 560 card, nothing in the panes', f"Math.abs({OVERLAYS}.querySelector('aim-contacts-sheet').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width - 560) <= 1 && !{SHELL}.querySelector('.panes > aside.companion')"),
+        ('as its 560 card, nothing in the panes', f"Math.abs({OVERLAYS}.querySelector('aim-contacts-sheet').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width - 560) <= 1 && !{SHELL}.querySelector('aim-chat-view > aside.companion')"),
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         "anotherim.store.settings.set('dialog_mode', 'auto')",
     ]),
