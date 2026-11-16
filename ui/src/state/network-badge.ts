@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js';
+import { roomOf } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
 import { NETWORK_BADGES, showNetworkBadges } from './preferences.js';
@@ -139,7 +140,10 @@ export function networkBadges(store: Store): {
     return {
         badge(acc, jid, room) {
             if (!showNetworkBadges(store)) return null;
-            const g = chats.want(acc, jid);
+            // A room's chat JID carries the chat list's `?join` mark, which
+            // the gateway lookup takes for no person's address: a Telegram
+            // group or a Matrix room wore no badge (reported by tlasol).
+            const g = chats.want(acc, roomOf(jid));
             return g && networkKnown(g) ? networkBadge(g, room) : null;
         },
         subscribe(fn) {

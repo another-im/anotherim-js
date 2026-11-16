@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chats: Telegram groups and channels and Matrix rooms wear their
+  network's badge on the picture, as their people do.
+
 ## 0.8.5 — 2026-11-12
 
 Built on libtacky 1.2.13. A patch of the 0.8 line: nothing reaches a
