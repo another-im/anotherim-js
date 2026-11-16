@@ -10,7 +10,7 @@ import { decide, isGeo } from '../src/state/links.js';
 import { birthday, clock, sinceDate } from '../src/views/format.js';
 import '../src/views/message-row.js';
 import { mediaLayout, type AimMessageRow } from '../src/views/message-row.js';
-import { serviceText } from '../src/views/rows/service-row.js';
+import { membershipText, serviceText } from '../src/views/rows/service-row.js';
 import '../src/views/rows/service-row.js';
 import { liveLine } from '../src/views/rows/location-card.js';
 import { deadlineTime, nextChoices, pollKind } from '../src/views/rows/poll-card.js';
@@ -426,6 +426,18 @@ describe('a service line', () => {
         expect(serviceText(msg({ content: { type: 'service', kind: 'brand-new', body: 'The gateway says so' } }), '', false)).toBe('The gateway says so');
         expect(serviceText(msg({ content: { type: 'mtproto_ttl', by: 'me', seconds: '3600' } }), '', false)).toBe('You set the self-destruct timer to 1 hour');
         expect(serviceText(msg({ content: { type: 'mtproto_screenshot', by: 'peer' } }), 'Mari', false)).toBe('Mari took a screenshot');
+    });
+
+    it('words a room\'s membership change for one person or several', () => {
+        expect(membershipText('joined', ['Anna'])).toBe('Anna joined');
+        expect(membershipText('left', ['Anna'])).toBe('Anna left');
+        expect(membershipText('removed', ['Anna'])).toBe('Anna was removed');
+        expect(membershipText('banned', ['Anna'])).toBe('Anna was banned');
+        expect(membershipText('renamed', ['Anna'], 'Annie')).toBe('Anna is now Annie');
+        expect(membershipText('joined', ['Anna', 'Bob'])).toBe('Anna and Bob joined');
+        expect(membershipText('removed', ['Anna', 'Bob', 'Cy'])).toBe('Anna, Bob, and Cy were removed');
+        expect(membershipText('banned', ['Anna', 'Bob', 'Cy', 'Di', 'Ed'])).toBe('Anna, Bob, and 3 others were banned');
+        expect(membershipText('left', ['Anna', 'Bob', 'Cy', 'Di'])).toBe('Anna, Bob, and 2 others left');
     });
 
     it('a pin goes to the pinned message', async () => {

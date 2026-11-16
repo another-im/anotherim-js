@@ -57,7 +57,7 @@ import { peerPresence, showText, type PeerPresenceState } from '../state/peer-pr
 import { roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
-import { serviceActor } from './rows/service-row.js';
+import { membershipName, serviceActor } from './rows/service-row.js';
 import { personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, onSavedMessages, selfMark, selfName, selfTitle } from '../state/self-chat.js';
@@ -178,6 +178,8 @@ import { provideViewport, takeViewport, type Viewport } from '../state/chat-view
 // `acc jid`, are kept here only, under PLAIN_CLOSED_KEY (local-keys.ts).
 /** Our own row's shield names the undecided devices it went to while there are this many or fewer; past that it counts them. */
 const NAMED_WEAK = 3;
+/** How close together the same membership change of several people is one line, microseconds. */
+const MEMBERSHIP_GROUP_US = 10 * 60 * 1_000_000;
 
 function plainClosed(): string[] {
     try {
@@ -3281,6 +3283,37 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
+            // A members-only room's change in who belongs (libtacky 1.3.0):
+            // a centred line, the same change of several people close
+            // together on one ("Anna, Bob and 3 others joined").
+            if (m.content?.type === 'muc_membership') {
+                const kind = m.content.kind ?? '';
+                const names = [this.#membershipName(m)];
+                while (kind !== 'renamed') {
+                    const n = list[i + 1];
+                    if (
+                        !n ||
+                        n.content?.type !== 'muc_membership' ||
+                        n.content.kind !== kind ||
+                        n.timestamp - m.timestamp > MEMBERSHIP_GROUP_US ||
+                        asDate(n.timestamp).toDateString() !== day
+                    )
+                        break;
+                    names.push(this.#membershipName(n));
+                    i++;
+                }
+                put(
+                    `m:${keyOf(m)}`,
+                    html`<aim-service-row
+                        data-key=${keyOf(m)}
+                        data-ts=${m.timestamp}
+                        .message=${m}
+                        .actor=${names[0] ?? ''}
+                        .names=${names}
+                    ></aim-service-row>`,
+                );
+                continue;
+            }
             // A network's word about the chat (a gateway's pin, timer,
             // screenshot ...; a Telegram secret chat's own): a centred line.
             if (isService(m)) {
@@ -4855,6 +4888,15 @@ export class AimChatView extends LitElement {
     #memberName(jid: string): string {
         const item = this.store?.state.roster.find((r) => r.jid === jid);
         return item?.name || jid;
+    }
+
+    /** A membership row's person: the nick the room named, else the contact's name, else the JID's local part. */
+    #membershipName(m: Message): string {
+        const c = m.content;
+        if (c?.nick) return c.nick;
+        const jid = c?.jid ?? '';
+        const named = jid ? this.#memberName(jid) : '';
+        return named && named !== jid ? named : membershipName(m);
     }
 
     /**

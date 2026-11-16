@@ -2798,6 +2798,10 @@
   "{kind} · several answers": "",
   "{label} via {gateway}": "",
   "{label} volume": "",
+  "{names} joined": "",
+  "{names} left": "",
+  "{names} were banned": "",
+  "{names} were removed": "",
   "{name} (you)": "",
   "{name} ({network})": "",
   "{name} appears to be offline": "",
@@ -2819,10 +2823,12 @@
   "{name} invites you to a Telegram-style secret chat": "",
   "{name} invites you to a Telegram-style secret chat from {device}": "",
   "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "",
+  "{name} is now {nick}": "",
   "{name} is sharing their screen": "",
   "{name} is typing": "",
   "{name} joined": "",
   "{name} joined {network}": "",
+  "{name} left": "",
   "{name} muted their microphone": "",
   "{name} on {network}": "",
   "{name} pinned a message": "",
@@ -2842,6 +2848,8 @@
   "{name} wants to be your contact": "",
   "{name} wants to compare a secret you both know. Type it exactly as you agreed.": "",
   "{name} wants to verify with you": "",
+  "{name} was banned": "",
+  "{name} was removed": "",
   "{name} will no longer see when you are online. They can ask again later.": "",
   "{name} wrote to you": "",
   "{name}'s device changed its key": "",
@@ -3006,6 +3014,10 @@
     "other": "{n} online"
   },
   "{n} options at most.": "",
+  "{n} other": {
+    "one": "{n} other",
+    "other": "{n} others"
+  },
   "{n} person": {
     "one": "{n} person",
     "other": "{n} people"

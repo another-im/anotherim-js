@@ -33,6 +33,9 @@ new words: the end-to-end tests find controls by their English labels.
   in Encryption information (verified, key known or no key yet), never
   "not end-to-end encrypted" for the gateway. Experimental, not yet
   tried against a real gateway (#124).
+- Private rooms show who joined, left, was removed or banned, and nick
+  changes, as short centred lines; several at once share one line
+  ("Anna, Bob and 3 others joined"). Not unread, not in the chat list.
 
 ## 0.9.0-beta6 — 2026-11-23
 
