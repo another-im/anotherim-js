@@ -48,6 +48,8 @@ export interface DropShell {
      * size. Absent: every file is read.
      */
     hold?(path: string): Promise<{ path: string; size: number }>;
+    /** Let go of a copy `hold` made, its file not sent (`file_dropped_release`). */
+    release?(path: string): Promise<void>;
 }
 
 /**
@@ -212,6 +214,10 @@ export const tauriDrops: DropShell = {
     async hold(path) {
         const { invoke } = await import('@tauri-apps/api/core');
         return invoke<{ path: string; size: number }>('file_dropped_hold', { path });
+    },
+    async release(path) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('file_dropped_release', { path });
     },
 };
 

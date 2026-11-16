@@ -18,6 +18,7 @@ import { drafts, type Draft, type LongWay } from '../state/drafts.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
 import { droppedFiles, onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
+import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
@@ -4760,6 +4761,9 @@ export class AimChatView extends LitElement {
         const jid = chat.jid;
         void readDropped(shell, d.paths, d.sizes).then(({ files, failed }) => {
             if (files.length) drafts(store).attach(acc, jid, files);
+            // A large one the shell holds is let go once it leaves the page unsent.
+            const release = shell.release?.bind(shell);
+            if (files.length && release) dropHolds(store, release).add(files);
             if (failed.length) store.ui.toast(t('Could not read {name}', { name: failed.join(', ') }), 5000);
         });
     };
