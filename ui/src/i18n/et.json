@@ -93,7 +93,6 @@
   "Affiliation change": "Kuuluvuse muutus",
   "Album": "Album",
   "All": "Kõik",
-  "All chats": "Kõik vestlused",
   "All stickers": "Kõik kleepsud",
   "All traffic through I2P; calls are off. Port empty for i2pd's proxy (4447); server by .i2p address.": "Kogu liiklus I2P kaudu; kõned väljas. Port tühi: i2pd proksi (4447); server .i2p aadressi järgi.",
   "All traffic through Tor; calls are off. Port empty for system Tor or Orbot; Tor Browser uses 9150.": "Kogu liiklus Tori kaudu; kõned väljas. Port tühi: süsteemi Tor või Orbot; Tor Browser kasutab 9150.",

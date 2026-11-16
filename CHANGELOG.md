@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The tag bar starts with the same three tabs as every another.im app:
+  All, Unread (chats with unread messages or marked unread) and Groups
+  (rooms), in every account, before your own tags. They cannot be
+  edited, moved or deleted. The tab "All chats" is now "All".
+
 - Tags belong to accounts (#108): a new tag shows only in the account
   it is made in; the tag editor's new Accounts card ticks which accounts
   it shows in (one, some or all). A tag has no tab in the bar of an

@@ -1342,6 +1342,8 @@ export interface ChatEntry {
     last_activity: number;
     unread: number;
     unread_mentions: number;
+    /** libtacky 1.2.4: the user marked the chat unread (`chatlist mark_unread`); `unread` stays the real count. */
+    marked_unread?: boolean;
     approved: boolean;
     groups: string[];
     /**

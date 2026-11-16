@@ -15,14 +15,15 @@ import { sharedStyles } from './shared-styles.js';
 /**
  * The chat list's tag bar, Telegram's folder tabs (the user, 2026-10-26:
  * "tags/folders ... should be something like" Telegram's "All chats |
- * Contacts | Work | Games"): a row of tabs under the list's header, All
- * chats first and then the user's own tags, the one in front underlined,
+ * Contacts | Work | Games"): a row of tabs under the list's header, the
+ * three built-ins first -- All chats, Unread, Groups, in every account
+ * (the user, 2026-11-16) -- and then the user's own tags, the one in front underlined,
  * each with the count of its chats that wait unread (the muted ones dim when
  * nothing else waits). Too many for the width scroll sideways.
  *
  * A tab's menu -- a long press, the right button, the menu key or
- * Shift+F10 -- edits, moves or deletes the tag and makes a new one; All
- * chats cannot be edited, moved or deleted. The arrows, Home and End walk
+ * Shift+F10 -- edits, moves or deletes the tag and makes a new one; a
+ * built-in cannot be edited, moved or deleted. The arrows, Home and End walk
  * the tabs and put the one reached in front, as a tab list does.
  *
  * Drawn by the chat list while Settings' "Use tags" is on (state/tags.ts,
@@ -165,7 +166,7 @@ export class AimTagBar extends LitElement {
                 (tag) => tag.id,
                 (tag) => {
                     const on = tag.id === active;
-                    const { count, muted } = tagUnread(tag.filter, this.rows, this.acc);
+                    const { count, muted } = tagUnread(tag, this.rows, this.acc);
                     const n = count || muted;
                     return html`<button
                         class="tab"

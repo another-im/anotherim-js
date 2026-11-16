@@ -35,10 +35,12 @@ export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
  * of display filters the list is narrowed by, one list for the installation
  * and every account at once, the custom ones synced to the user's other
  * devices by the backend. The tab bar over the list (views/tag-bar.ts) is
- * Telegram's folder tabs (the user, 2026-10-26): "All chats", then the
- * user's own tags; the backend's two other built-ins (`unread`,
- * `groupchats`) are not drawn -- a tag of one's own does either, and can
- * be removed, where a built-in cannot.
+ * Telegram's folder tabs: the backend's three built-ins -- All, Unread,
+ * Groups, anotherim-swift's words -- in every account and every app alike (the user,
+ * 2026-11-16, superseding 2026-10-26's All chats alone; anotherim-swift's
+ * ChatListFolders), then the user's own tags. A built-in is judged by
+ * {@link tagShows}: Unread is a chat with unread messages or marked unread,
+ * Groups a room.
  *
  * The bar is optional: Settings' "Use tags" in Appearance (`use_tags`, on
  * by default; the user, 2026-11-03: "Remove "tag" button - add "Use tags"
@@ -167,9 +169,9 @@ export class Tags extends Observable {
      * those accounts and has no tab on another (anotherim-js #108).
      */
     get tabs(): readonly Tag[] {
-        const all = this.#list.find((tag) => tag.id === 'all') ?? ALL;
+        const builtins = BUILTINS.map((fixed) => this.#list.find((tag) => tag.builtin && tag.id === fixed.id) ?? fixed);
         const acc = this.#store.state.activeAccount;
-        return [all, ...this.#list.filter((tag) => !tag.builtin && tagShownIn(tag, acc))];
+        return [...builtins, ...this.#list.filter((tag) => !tag.builtin && tagShownIn(tag, acc))];
     }
 
     /** The custom tags, in their order. */
@@ -211,6 +213,16 @@ export class Tags extends Observable {
     /** The filter the list is narrowed by: the tag in front's while the bar is out, none while it is away. */
     get filter(): TagFilter {
         return this.barShown ? this.activeTag.filter : {};
+    }
+
+    /**
+     * The tag the list is narrowed by ({@link tagShows}): the one in front
+     * while the bar is out; null for none (All chats, or the bar away).
+     */
+    get narrowing(): Tag | null {
+        if (!this.barShown) return null;
+        const tag = this.activeTag;
+        return tag.builtin && tag.id === 'all' ? null : tag;
     }
 
     /** Read the list, the active id, "Use tags" and the bar's place: what the store-open hook runs. */
@@ -312,6 +324,28 @@ export function tags(store: Store): Tags {
 
 const ALL: Tag = { id: 'all', name: 'All chats', filter: {}, builtin: true };
 
+/** The built-ins the bar draws, in its order; one the backend did not list is drawn as this. */
+const BUILTINS: readonly Tag[] = [
+    ALL,
+    { id: 'unread', name: 'Unread', filter: { unread: true }, builtin: true },
+    { id: 'groupchats', name: 'Group chats', filter: { kind: 'muc' }, builtin: true },
+];
+
+/**
+ * Whether `row` (of account `acc`) is under `tag`: a built-in as
+ * anotherim-swift judges it (ChatListFolders) -- All chats every chat,
+ * Unread a chat with unread messages or marked unread, Groups a room --
+ * and a custom tag by its filter ({@link tagMatches}).
+ */
+export function tagShows(tag: Tag, row: ChatEntry, acc: string): boolean {
+    if (tag.builtin) {
+        if (tag.id === 'all') return true;
+        if (tag.id === 'unread') return Number(row.unread) > 0 || flag(row.marked_unread);
+        if (tag.id === 'groupchats') return (row.kind ?? (row.groupchat ? 'muc' : 'chat')) === 'muc';
+    }
+    return tagMatches(tag.filter, row, acc);
+}
+
 /**
  * Whether a tag has a tab on account `acc`: a built-in and a tag without
  * `accounts` on every account, else on the ones it names (anotherim-js
@@ -326,27 +360,34 @@ export function tagShownIn(tag: Tag, acc: string): boolean {
 /** What a tab says: a built-in's words in the reader's language, a custom tag's own name. */
 export function tagLabel(tag: Tag): string {
     if (tag.builtin) {
-        if (tag.id === 'all') return t('All chats');
+        if (tag.id === 'all') return t('All');
         if (tag.id === 'unread') return t('Unread');
-        if (tag.id === 'groupchats') return t('Group chats');
+        if (tag.id === 'groupchats') return t('Groups');
     }
     return tag.name;
 }
 
 /**
- * A tab's count, Telegram's: the chats under the tag with unread messages,
- * the muted ones left out of `count` (`muted` counts them, for a dim pill
- * when nothing loud waits).
+ * A tab's count, Telegram's: the chats under the tag with unread messages
+ * or marked unread, the muted ones left out of `count` (`muted` counts
+ * them, for a dim pill when nothing loud waits). `tag` is a Tag (a
+ * built-in judged as {@link tagShows} does) or a custom tag's filter.
  */
-export function tagUnread(filter: TagFilter, rows: readonly ChatEntry[], acc: string): { count: number; muted: number } {
+export function tagUnread(tag: Tag | TagFilter, rows: readonly ChatEntry[], acc: string): { count: number; muted: number } {
+    const whole: Tag = isTag(tag) ? tag : { id: '', name: '', filter: tag, builtin: false };
     let count = 0;
     let muted = 0;
     for (const row of rows) {
-        if (!(Number(row.unread) > 0) || !tagMatches(filter, row, row.acc || acc)) continue;
+        if (!(Number(row.unread) > 0 || flag(row.marked_unread)) || !tagShows(whole, row, row.acc || acc)) continue;
         if (isMuted(row)) muted++;
         else count++;
     }
     return { count, muted };
+}
+
+function isTag(x: Tag | TagFilter): x is Tag {
+    const r = x as Record<string, unknown>;
+    return typeof r.id === 'string' && typeof r.builtin === 'boolean' && !!r.filter && typeof r.filter === 'object';
 }
 
 /** A tag as it came, its flags read as booleans whatever word they arrived as. */
