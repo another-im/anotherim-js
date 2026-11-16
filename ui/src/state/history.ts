@@ -1003,3 +1003,25 @@ function str(v: JsonValue | undefined): string {
 function num(v: JsonValue | undefined): number {
     return typeof v === 'number' ? v : Number(v ?? 0);
 }
+
+/**
+ * The words on the history pill (`loadError`, drawn by chat-view.ts) in
+ * the interface's language at the time it is drawn (#110): libtacky answers a failed archive read in English, one
+ * of the few texts of its `ArchiveErrorText` (message.tcl), and each is
+ * said here through the catalogues. Any other refusal keeps the
+ * backend's words (error-words.test.ts); none at all is "Could not load".
+ */
+export function historyErrorText(why: string): string {
+    switch (why.trim()) {
+        case 'The message archive did not respond':
+            return t('The message archive did not respond');
+        case 'This server keeps no message archive':
+            return t('This server keeps no message archive');
+        case 'You do not have access to that archive':
+            return t('You do not have access to that archive');
+        case "Couldn't reach the message archive":
+            return t("Couldn't reach the message archive");
+        default:
+            return why || t('Could not load');
+    }
+}
