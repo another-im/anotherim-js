@@ -59,7 +59,8 @@ export class Backend {
      * bounded as `message send_file`'s upload is): a pack of many pictures
      * took longer than 30 s and was given up on mid-upload (#39). A
      * Telegram secret chat's file is `file download`ed through its gateway
-     * (state/attachments.ts). libtacky's storage migrations answer when
+     * (state/attachments.ts), and a file it holds written out for Save
+     * (`file export`) is as large as it is. libtacky's storage migrations answer when
      * the migration ends, every store file written out again, which for a
      * few hundred MB of history is well past 30 s; the migration is
      * crash-safe meanwhile, and a decrypt given up on still finished,
@@ -74,6 +75,7 @@ export class Backend {
         'http.upload',
         'http.download',
         'file.download',
+        'file.export',
         'stickers.create_pack',
         'stickers.add',
         'stickers.add_files',

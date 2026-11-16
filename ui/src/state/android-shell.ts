@@ -124,6 +124,8 @@ export interface AndroidShell {
     fileBegin(name: string, mime: string): string;
     fileAppend(id: string, base64: string): string;
     fileAbort(id: string): void;
+    /** A file the backend left in the transfer folder, handed out by its path (absent before 0.8.6). */
+    fileAdopt?(path: string, name: string, mime: string): string;
     saveFile(id: string, notice: string): string;
     shareFile(id: string, title: string): string;
     openFile(id: string, title: string): string;

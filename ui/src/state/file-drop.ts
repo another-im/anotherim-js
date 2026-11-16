@@ -12,7 +12,8 @@
  * `NATIVE_DROPS`): a drag coming over the window, going without a drop, and
  * the paths dropped, each of which the page then reads back through the
  * shell, which reads only what it saw dropped on this window
- * (`src-tauri/src/dropped.rs`). The chat view makes `File`s of them and
+ * (`src-tauri/src/dropped.rs`) -- or, for a large one, has the shell hold
+ * a copy by its path (`hold`). The chat view makes `File`s of them and
  * attaches them as it does a browser's drop (`views/chat-view.ts`).
  *
  * The guard (`installDropGuard`): a link or a file let fall on a part of
@@ -27,8 +28,10 @@
  * navigation as well (`src-tauri/src/navigation.rs`).
  */
 
+import { heldFile } from './held-file.js';
+
 /** What the shell says about a drag of files over the window. */
-export type ShellDrop = { stage: 'enter' } | { stage: 'leave' } | { stage: 'drop'; paths: string[] };
+export type ShellDrop = { stage: 'enter' } | { stage: 'leave' } | { stage: 'drop'; paths: string[]; sizes?: number[] };
 
 /** The shell's side of a drop: its events, and a dropped file's bytes. */
 export interface DropShell {
@@ -36,7 +39,20 @@ export interface DropShell {
     onDrop(fn: (d: ShellDrop) => void): void;
     /** The bytes of a file just dropped, by the path the drop named. */
     read(path: string): Promise<Uint8Array>;
+    /**
+     * A file just dropped copied where the shell holds it for the page
+     * (`file_dropped_hold`), never read into the page: its path there and
+     * size. Absent: every file is read.
+     */
+    hold?(path: string): Promise<{ path: string; size: number }>;
 }
+
+/**
+ * A dropped file past this many bytes is held by the shell, not read into
+ * the page (`DropShell.hold`): a 720 MB video read whole turned the window
+ * black (forge #113). Below it a file is read, so a picture gets its preview.
+ */
+export const HOLD_OVER = 32 * 1024 * 1024;
 
 let shell: DropShell | null = null;
 const listeners = new Set<(d: ShellDrop) => void>();
@@ -118,12 +134,21 @@ export function typeOf(name: string): string {
  * names of those that could not be read (a file the sandbox does not let
  * the app see, one gone since) beside them.
  */
-export async function readDropped(s: Pick<DropShell, 'read'>, paths: readonly string[]): Promise<{ files: File[]; failed: string[] }> {
+export async function readDropped(
+    s: Pick<DropShell, 'read' | 'hold'>,
+    paths: readonly string[],
+    sizes: readonly number[] = [],
+): Promise<{ files: File[]; failed: string[] }> {
     const files: File[] = [];
     const failed: string[] = [];
-    for (const path of paths) {
+    for (const [i, path] of paths.entries()) {
         const name = nameOf(path);
         try {
+            if (s.hold && (sizes[i] ?? 0) > HOLD_OVER) {
+                const held = await s.hold(path);
+                files.push(heldFile(name, typeOf(name), { path: held.path, share: '', size: held.size, durationMs: 0 }));
+                continue;
+            }
             const bytes = await s.read(path);
             files.push(new File([bytes as BlobPart], name, { type: typeOf(name) }));
         } catch (err) {
@@ -158,6 +183,10 @@ export const tauriDrops: DropShell = {
     async read(path) {
         const { invoke } = await import('@tauri-apps/api/core');
         return new Uint8Array(await invoke<ArrayBuffer>('file_dropped', { path }));
+    },
+    async hold(path) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        return invoke<{ path: string; size: number }>('file_dropped_hold', { path });
     },
 };
 

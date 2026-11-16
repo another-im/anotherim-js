@@ -1176,6 +1176,19 @@ class MainActivity : TauriActivity() {
     fun fileAbort(id: String) = handout.abort(id)
 
     /**
+     * A file the backend left in the transfer folder (`file export`), as a
+     * hand-out by its path, never its bytes (FileHandout.adopt): its id, or
+     * `error:<why>`.
+     */
+    @JavascriptInterface
+    fun fileAdopt(path: String, name: String, mime: String): String =
+      try {
+        handout.adopt(path, name, mime)
+      } catch (e: Exception) {
+        "error:" + (e.message ?: e.javaClass.simpleName)
+      }
+
+    /**
      * Into the public Downloads folder (SavedFiles), announced by a notice
      * titled `notice` that opens it: `saved:<the name Downloads gave it>`.
      */

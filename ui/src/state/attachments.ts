@@ -15,6 +15,7 @@ import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, AUTOFETCH_METERED, AUTOFET
 import { type Thumb, thumbnail, tooManyPixels, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
 import { errorText } from './observable.js';
+import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { batchSchedule, Coalesced, frameTimer, type Schedule, steadyTimer } from './batch.js';
 
 /**
@@ -360,6 +361,22 @@ export class Attachments {
      */
     #gen = 0;
     #followed = new Map<string, number>();
+    /**
+     * The host's files where the backend keeps a card's file on its own
+     * disk and hands it out by path (`useBackendFiles`: the desktop and
+     * Android shells); null where the page holds every file (a browser).
+     */
+    #files: Pick<TransportFiles, 'put' | 'keep' | 'write' | 'scratch'> | null = null;
+    /** The urls drawn as a card (`held`): a file, never drawn or played in the page. */
+    #cards = new Set<string>();
+    /**
+     * Card files the backend holds on its disk, which the page never read
+     * (`#fetchToDisk`): a fact about where the bytes are, so it outlives
+     * `release` as `#paths` does.
+     */
+    #onDisk = new Set<string>();
+    /** The backend downloads of cards in flight, for `cancel`. */
+    #toDisk = new Set<string>();
 
     constructor(api: TackyApi, onChange: (url: string, t: Transfer) => void) {
         this.#api = api;
@@ -485,6 +502,18 @@ export class Attachments {
         this.#account = fn;
     }
 
+    /**
+     * Keep a card's file on the backend's disk, never in the page: a card's
+     * Download is the backend's `file download`, and Save and Open write the
+     * file out by path (`toFile`). A 720 MB file from a Telegram contact
+     * fetched into the page and handed back to the shell turned the window
+     * black and was never saved (forge #112). `files` is the host's (the
+     * shells'); null keeps every file in the page, as a browser must.
+     */
+    useBackendFiles(files: Pick<TransportFiles, 'put' | 'keep' | 'write' | 'scratch'> | null): void {
+        this.#files = files;
+    }
+
     get(url: string): Transfer | undefined {
         return this.#state.get(url);
     }
@@ -521,7 +550,23 @@ export class Attachments {
      */
     held(url: string, size?: number): void {
         this.noteSize(url, size);
-        if (!fetchable(url) || this.#state.has(url) || this.#holding.has(url)) return;
+        if (url) this.#cards.add(url);
+        if (this.#state.has(url) || this.#holding.has(url)) return;
+        // Where the backend keeps a card's file, it is here when the backend
+        // says so (`file describe`), whatever kind of url names it.
+        if (this.#files && (fetchable(url) || isDirectUrl(url) || isGatewayFileUrl(url))) {
+            this.#holding.add(url);
+            void (async () => this.#onDisk.has(url) || (await this.#isCached(url)) || (await this.#backendHolds(url)))()
+                .then((yes) => {
+                    if (!yes || this.#state.has(url)) return;
+                    trace('media', 'held: the file is here', { url: loggable(url) });
+                    const n = this.#sizes.get(url) ?? 0;
+                    this.#set(url, { state: 'done', loaded: n, total: n, src: '', width: 0, height: 0, error: '' });
+                })
+                .finally(() => this.#holding.delete(url));
+            return;
+        }
+        if (!fetchable(url)) return;
         this.#holding.add(url);
         void this.#isCached(url)
             .then((yes) => {
@@ -584,6 +629,12 @@ export class Attachments {
         // `auto`): a tap is the reader asking for the picture. (One kept in
         // the store from an earlier run is asked for where the fetch or the
         // refusal would otherwise begin, `#fetch` and `#refuse`.)
+        // A card's file the reader asked for, where the backend keeps it:
+        // fetched to the backend's disk, never into the page.
+        if (!opts.auto && !opts.draw && !opts.sticker && this.#keptByBackend(url, opts.mime ?? '')) {
+            this.#fetchToDisk(url);
+            return;
+        }
         const draw = opts.auto === true || opts.draw === true;
         if (draw && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
         // A Telegram secret chat's file, or a Matrix one, is never fetched by
@@ -1018,6 +1069,7 @@ export class Attachments {
     cancel(url: string): void {
         this.#aborts.get(url)?.abort();
         this.#aborts.delete(url);
+        if (this.#toDisk.has(url) && this.#account()) this.#api.fileCancelUrl(this.#account(), url);
     }
 
     /**
@@ -1032,6 +1084,7 @@ export class Attachments {
         if (t?.poster) URL.revokeObjectURL(t.poster);
         this.#state.delete(url);
         this.#local.delete(url);
+        this.#onDisk.delete(url);
         const k = this.#kept.get(url);
         if (k) {
             this.#kept.delete(url);
@@ -1072,6 +1125,115 @@ export class Attachments {
         this.#local.clear();
         // Asked again on the next visit: a thumbnail may have been kept since.
         this.#notKept.clear();
+    }
+
+    // -- files the backend keeps -----------------------------------------
+
+    /**
+     * Whether `url` is a card's file the backend keeps (`useBackendFiles`):
+     * one `held` registered as a card, or by its type one no row draws or
+     * plays (not a picture, a sound or a video).
+     */
+    #keptByBackend(url: string, mime: string): boolean {
+        if (!this.#files) return false;
+        if (!fetchable(url) && !isDirectUrl(url) && !isGatewayFileUrl(url)) return false;
+        return this.#cards.has(url) || (mime !== '' && !/^(image|audio|video)\//i.test(mime));
+    }
+
+    /** Whether the backend holds `url`'s file (`file describe`); false when it cannot say. */
+    async #backendHolds(url: string): Promise<boolean> {
+        const acc = this.#account();
+        if (!acc) return false;
+        try {
+            return await this.#api.fileHeld(acc, url);
+        } catch {
+            return false;
+        }
+    }
+
+    /**
+     * A card's file fetched to the backend's own disk (`file download`, its
+     * progress as `file <Update>`, `progress`), for Save and Open to write
+     * out by path (`toFile`); `done` with nothing in the page. A direct
+     * file is on the disk already or nowhere.
+     */
+    #fetchToDisk(url: string): void {
+        const acc = this.#account();
+        trace('media', 'want: a card file, to the backend\'s disk', { url: loggable(url) });
+        this.#set(url, { state: 'active', loaded: 0, total: this.#sizes.get(url) ?? 0, src: '', width: 0, height: 0, error: '' });
+        this.#toDisk.add(url);
+        void (async () => {
+            try {
+                if (!isDirectUrl(url)) await this.#api.fileDownload(acc, url);
+                if (!(await this.#api.fileHeld(acc, url))) {
+                    // Cancelled (`file cancel` ends it with nothing kept), or
+                    // a direct file this device does not hold.
+                    if (this.#state.get(url)?.state === 'active') {
+                        this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+                    }
+                    return;
+                }
+                this.#onDisk.add(url);
+                const n = this.#sizes.get(url) ?? 0;
+                this.#set(url, { state: 'done', loaded: n, total: n, src: '', width: 0, height: 0, error: '' });
+            } catch (err) {
+                trace('media', 'to disk: failed', { url: loggable(url), error: err });
+                const cancelled = /cancel/i.test(message(err));
+                this.#set(url, {
+                    state: cancelled ? 'idle' : 'failed',
+                    loaded: 0,
+                    total: 0,
+                    src: '',
+                    width: 0,
+                    height: 0,
+                    error: cancelled ? '' : message(err),
+                });
+            } finally {
+                this.#toDisk.delete(url);
+            }
+        })();
+    }
+
+    /**
+     * The plain file behind an attachment as a file in the host's transfer
+     * folder, for the host to hand out by path (Save, Open, Share): never
+     * the whole file in the page (forge #112). The page's own copy where it
+     * holds one -- a file it just sent, a plain download in its cache, the
+     * plaintext kept by the reader's choice -- written a piece at a time;
+     * else the backend's, which it fetches first when it has none (`file
+     * download`) and writes out itself (`file export`), decrypted where it
+     * keeps it sealed. Null where the host keeps no files for the backend.
+     */
+    async toFile(url: string, name: string): Promise<string | null> {
+        const files = this.#files;
+        if (!files) return null;
+        const acc = this.#account();
+        const local = this.#local.get(url);
+        if (local) return writeFile(files, 'xfer', name, local);
+        const own = this.#paths.get(url);
+        if (own) {
+            try {
+                return await this.#export(acc, url, name, own);
+            } catch (err) {
+                trace('media', 'to file: our own file is not at its path', { url: loggable(url), error: err });
+                this.#paths.delete(url);
+            }
+        }
+        if (!this.#onDisk.has(url) && fetchable(url)) {
+            const secret = parseAesgcmUrl(url);
+            const httpUrl = secret?.url ?? url;
+            const hit = secret ? (this.#keepDecrypted ? await this.#cachedResponse(httpUrl, PLAIN_CACHE) : null) : await this.#cachedResponse(httpUrl);
+            if (hit?.body) return writeFile(files, 'xfer', name, hit.body);
+        }
+        if (!isDirectUrl(url) && !this.#onDisk.has(url)) await this.#api.fileDownload(acc, url);
+        return this.#export(acc, url, name);
+    }
+
+    /** `url`'s file (our own at `path`) written out by the backend to a scratch path of the host's; that path. */
+    async #export(acc: string, url: string, name: string, path = ''): Promise<string> {
+        const to = await this.#files!.scratch(name);
+        await this.#api.fileExport(acc, url, to, path);
+        return to;
     }
 
     // -- the fetch -----------------------------------------------------
@@ -1312,6 +1474,16 @@ export class Attachments {
             return hit ? await hit.arrayBuffer() : null;
         } catch {
             // A private window, or site data blocked. Fetching still works.
+            return null;
+        }
+    }
+
+    /** The browser's cached answer for `url`, unread; null when there is none. */
+    async #cachedResponse(url: string, cache = CACHE): Promise<Response | null> {
+        if (typeof caches === 'undefined') return null;
+        try {
+            return (await (await caches.open(cache)).match(url)) ?? null;
+        } catch {
             return null;
         }
     }

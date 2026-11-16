@@ -24,6 +24,12 @@ export interface AndroidFileShell {
     /** One piece of base64: '' or `error:…` (`error:too-large` past the shell's cap). */
     fileAppend(id: string, base64: string): string;
     fileAbort(id: string): void;
+    /**
+     * A file the backend left in the app's transfer folder (`file export`),
+     * staged by its path and never read by the page or the bridge: its id,
+     * or `error:…`. Absent in a shell from before 0.8.6.
+     */
+    fileAdopt?(path: string, name: string, mime: string): string;
     /** Into Downloads, a notice titled `notice` opening it: `saved:<name it got>` or `error:…`. */
     saveFile(id: string, notice: string): string;
     /** The share sheet titled `title`: `share` or `error:…`. */
@@ -110,4 +116,32 @@ export async function shareBytes(shell: AndroidFileShell, name: string, mime: st
 /** Open: to whatever views its type, else the share sheet titled `title`. */
 export async function openBytes(shell: AndroidFileShell, name: string, mime: string, bytes: Uint8Array, title: string): Promise<void> {
     await handOver(shell, name, mime, bytes, (id) => shell.openFile(id, title), (a) => a === 'view' || a === 'share');
+}
+
+/**
+ * The same hand-outs for a file on the backend's disk (`path`, in the
+ * transfer folder): staged by its path (`fileAdopt`), so a file of any size
+ * goes out without a byte of it in the page (forge #112). Null in a shell
+ * that cannot take a path, which the caller then hands the bytes.
+ */
+export function byPath(shell: AndroidFileShell): {
+    save(path: string, name: string, mime: string, notice: string): string;
+    share(path: string, name: string, mime: string, title: string): void;
+    open(path: string, name: string, mime: string, title: string): void;
+} | null {
+    const adopt = shell.fileAdopt?.bind(shell);
+    if (!adopt) return null;
+    const over = (path: string, name: string, mime: string, finish: (id: string) => string, ok: (a: string) => boolean): string => {
+        const id = adopt(path, name, mime);
+        if (id.startsWith('error:')) throw failed(id);
+        const answer = finish(id);
+        if (!ok(answer)) throw failed(answer);
+        return answer;
+    };
+    return {
+        save: (path, name, mime, notice) =>
+            over(path, name, mime, (id) => shell.saveFile(id, notice), (a) => a.startsWith('saved:')).slice('saved:'.length),
+        share: (path, name, mime, title) => void over(path, name, mime, (id) => shell.shareFile(id, title), (a) => a === 'share'),
+        open: (path, name, mime, title) => void over(path, name, mime, (id) => shell.openFile(id, title), (a) => a === 'view' || a === 'share'),
+    };
 }

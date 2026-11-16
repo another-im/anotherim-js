@@ -129,6 +129,60 @@ pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> 
     write_fresh(&xfer_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// The folder a file the page writes in pieces goes to (`file_begin`):
+/// `xfer`, where `file_put` leaves one, or `outbox`, where `file_keep` does.
+fn place_dir(app: &AppHandle, place: &str) -> Result<PathBuf, String> {
+    match place {
+        "xfer" => xfer_dir(app),
+        "outbox" => outbox_dir(app),
+        _ => Err(format!("no such place: {place}")),
+    }
+}
+
+/// Start a file the page hands over in pieces (`file_append`), as
+/// `file_put` (`place` "xfer") or `file_keep` ("outbox") would have
+/// written it whole: an empty new file under `name`, its path. A file of
+/// hundreds of megabytes -- a video picked to send -- is never one IPC body
+/// and never one buffer in the page: the page reads it a slice at a time
+/// (the shell audit of r12, forge #113: a 720 MB file sent whole turned
+/// the window black and nothing was sent).
+#[tauri::command]
+pub fn file_begin(app: AppHandle, place: String, name: String) -> Result<String, String> {
+    write_fresh(&place_dir(&app, &place)?, &name, &[]).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// One piece of a file `file_begin` started: `x-path` (percent-encoded) names
+/// it, `x-offset` says where the piece goes, which must be the file's length
+/// so far -- a piece lost or sent twice is an error, never a file with a
+/// hole or a repeat in it. Only a file directly in the transfer folder or
+/// the outbox.
+#[tauri::command]
+pub async fn file_append(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let path = PathBuf::from(ipc_body::name(header(&request, "x-path")?)?);
+    let offset: u64 = header(&request, "x-offset")?.parse().map_err(|_| "x-offset is not a number".to_string())?;
+    let parent = path.parent().map(Path::to_path_buf);
+    if parent != Some(xfer_dir(&app)?) && parent != Some(outbox_dir(&app)?) {
+        return Err("not a transfer path".into());
+    }
+    let bytes = body(&request)?;
+    tauri::async_runtime::spawn_blocking(move || append_at(&path, offset, &bytes)).await.map_err(|e| e.to_string())?
+}
+
+/// `bytes` onto the end of the regular file at `path`, which must be
+/// `offset` long now.
+fn append_at(path: &Path, offset: u64, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let meta = path.symlink_metadata().map_err(|e| format!("{}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{}: not a file", path.display()));
+    }
+    if meta.len() != offset {
+        return Err(format!("{}: {} bytes so far, not {offset}", path.display(), meta.len()));
+    }
+    let mut f = std::fs::OpenOptions::new().append(true).open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    f.write_all(bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Where a file sent from this device is kept for the backend: the app's
 /// own data, not its cache. `message send_file -path` stores the path on
 /// the row, and a failed upload is retried from it (`message retry_upload`)
@@ -286,6 +340,93 @@ pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: Stat
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Hand the reader a file already on disk, as `file_save` hands one it is
+/// given the bytes of: `path` is a file in the transfer folder (one the
+/// page wrote in pieces, or the backend wrote there: `file export`, `http
+/// download`), moved -- never read into memory, never through the page --
+/// to where the save dialog says, or quietly (`quiet`, and always on
+/// Android) into the downloads folder under a name nothing has. The
+/// path it went to. A 720 MB file from a Telegram contact once crossed the
+/// page twice on its way to the disk, and the window turned black (forge #112).
+#[tauri::command]
+pub async fn file_save_from(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    saved: State<'_, Saved>,
+    path: String,
+    name: String,
+    title: Option<String>,
+    quiet: Option<bool>,
+) -> Result<String, String> {
+    let src = xfer_path(&app, path)?;
+    if !src.symlink_metadata().map(|m| m.is_file()).unwrap_or(false) {
+        return Err(format!("{}: not a file", src.display()));
+    }
+    // As file_save: only a page window saves without the dialog.
+    let quiet = quiet.unwrap_or(false) && crate::page_windows::is_page(window.label());
+    let dir = downloads_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = if quiet || cfg!(target_os = "android") {
+        tauri::async_runtime::spawn_blocking(move || move_fresh(&src, &dir, &name)).await.map_err(|e| e.to_string())??
+    } else {
+        let chosen = match ask(&app, &window, title.as_deref().unwrap_or(""), &dir, &name).await {
+            Ok(p) => p,
+            Err(e) => {
+                let _ = std::fs::remove_file(&src);
+                return Err(e);
+            }
+        };
+        tauri::async_runtime::spawn_blocking(move || move_over(&src, &chosen)).await.map_err(|e| e.to_string())??
+    };
+    crate::open::mark_downloaded(&path);
+    saved.remember(&path);
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// `src` moved to `dest`, over what is there (the reader chose it in the
+/// dialog, which asked): renamed where the two share a disk, else copied a
+/// piece at a time and `src` removed; `dest`.
+fn move_over(src: &Path, dest: &Path) -> Result<PathBuf, String> {
+    if std::fs::rename(src, dest).is_err() {
+        let copied = std::fs::copy(src, dest).map_err(|e| format!("{}: {e}", dest.display()));
+        let _ = std::fs::remove_file(src);
+        copied?;
+    }
+    Ok(dest.to_path_buf())
+}
+
+/// `src` moved under `dir` as `name`, or a name beside it nothing has, as
+/// `write_fresh` writes: never over or through whatever is there. A hard
+/// link where the two share a disk (which fails, rather than replaces, when
+/// the name is taken), else a copy into a file made new; `src` removed.
+fn move_fresh(src: &Path, dir: &Path, name: &str) -> Result<PathBuf, String> {
+    loop {
+        let dest = fresh(dir, name);
+        match std::fs::hard_link(src, &dest) {
+            Ok(()) => {
+                let _ = std::fs::remove_file(src);
+                return Ok(dest);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => {}
+        }
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+            Ok(mut out) => {
+                let copied = std::fs::File::open(src).and_then(|mut f| std::io::copy(&mut f, &mut out));
+                drop(out);
+                if let Err(e) = copied {
+                    let _ = std::fs::remove_file(&dest);
+                    return Err(format!("{}: {e}", dest.display()));
+                }
+                let _ = std::fs::remove_file(src);
+                return Ok(dest);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", dest.display())),
+        }
+    }
+}
+
 /// The platform's save dialog (tauri-plugin-dialog: GTK's file chooser on
 /// Linux, NSSavePanel on macOS, IFileSaveDialog on Windows), in `dir` with
 /// `name` suggested, over the window that asked; the path chosen, or
@@ -363,6 +504,10 @@ struct DropStage<'a> {
     stage: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     paths: Option<Vec<String>>,
+    /// Each path's size, in the same order: the page reads a small file's
+    /// bytes (`file_dropped`) and has a large one held (`file_dropped_hold`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sizes: Option<Vec<u64>>,
 }
 
 /// A page window's drag-and-drop event (`app.rs`'s window events): the
@@ -373,8 +518,8 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
     use tauri::Emitter;
     let label = window.label();
     let stage = match event {
-        tauri::DragDropEvent::Enter { .. } => DropStage { stage: "enter", paths: None },
-        tauri::DragDropEvent::Leave => DropStage { stage: "leave", paths: None },
+        tauri::DragDropEvent::Enter { .. } => DropStage { stage: "enter", paths: None, sizes: None },
+        tauri::DragDropEvent::Leave => DropStage { stage: "leave", paths: None, sizes: None },
         tauri::DragDropEvent::Drop { paths, .. } => {
             // Inside the Flatpak, the document portal's files for this drag
             // in place of the host's paths (dropped.rs, app.rs's `portal_drops`).
@@ -390,7 +535,8 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             } else if noted.len() < paths.len() {
                 eprintln!("anotherim: {} of the {} paths dropped on {label} are not files the page may read", paths.len() - noted.len(), paths.len());
             }
-            DropStage { stage: "drop", paths: Some(noted) }
+            let sizes = noted.iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).collect();
+            DropStage { stage: "drop", paths: Some(noted), sizes: Some(sizes) }
         }
         _ => return,
     };
@@ -409,4 +555,41 @@ pub async fn file_dropped(window: tauri::WebviewWindow, dropped: State<'_, Dropp
     let read = tauri::async_runtime::spawn_blocking(move || std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())));
     let bytes = read.await.map_err(|e| e.to_string())??;
     Ok(Response::new(bytes))
+}
+
+/// A file just dropped on this window, by the path `DROP_EVENT` named (as
+/// `file_dropped` takes one), copied a piece at a time beside the files
+/// another app shared (`<cache>/incoming`), where `file_adopt` moves it into
+/// the outbox at the send: `{path, size}`. The page holds it by that path
+/// and never reads it (`state/held-file.ts`): a dropped video of hundreds of
+/// megabytes read into the page and handed back turned the window black
+/// (forge #113). A copy, not the user's own file, which stays theirs.
+#[tauri::command]
+pub async fn file_dropped_hold(app: AppHandle, window: tauri::WebviewWindow, dropped: State<'_, Dropped>, path: String) -> Result<serde_json::Value, String> {
+    let src = dropped.take(window.label(), &path, std::time::Instant::now())?;
+    let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
+    let copy = tauri::async_runtime::spawn_blocking(move || hold_copy(&src, &incoming)).await.map_err(|e| e.to_string())??;
+    let size = std::fs::metadata(&copy).map_err(|e| format!("{}: {e}", copy.display()))?.len();
+    Ok(serde_json::json!({ "path": copy.to_string_lossy(), "size": size }))
+}
+
+/// `src` copied into a folder of its own under `incoming` (`drop-N/0`, the
+/// shape `outbox::adoptable` takes); the copy.
+fn hold_copy(src: &Path, incoming: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(incoming).map_err(|e| format!("{}: {e}", incoming.display()))?;
+    let dir = (1..100_000)
+        .map(|n| incoming.join(format!("drop-{}-{n}", std::process::id())))
+        .find(|d| std::fs::create_dir(d).is_ok())
+        .ok_or_else(|| format!("{}: no free folder", incoming.display()))?;
+    let dest = dir.join("0");
+    let copied = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&dest)
+        .and_then(|mut out| std::fs::File::open(src).and_then(|mut f| std::io::copy(&mut f, &mut out)));
+    if let Err(e) = copied {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(format!("{}: {e}", src.display()));
+    }
+    Ok(dest)
 }

@@ -4664,7 +4664,7 @@ export class AimChatView extends LitElement {
         if (isSecret(chat) || isMtprotoDirect(chat)) return this.#noFilesHere();
         const acc = this.acc;
         const jid = chat.jid;
-        void readDropped(shell, d.paths).then(({ files, failed }) => {
+        void readDropped(shell, d.paths, d.sizes).then(({ files, failed }) => {
             if (files.length) drafts(store).attach(acc, jid, files);
             if (failed.length) store.ui.toast(t('Could not read {name}', { name: failed.join(', ') }), 5000);
         });

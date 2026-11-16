@@ -87,6 +87,24 @@ export interface TransportFiles {
      */
     keep?(name: string, bytes: Uint8Array): Promise<string>;
     /**
+     * Write `blob` where `put` (`xfer`) or `keep` (`outbox`) would have
+     * written its bytes, a slice at a time (a stream: as it comes): the path. Neither the page nor
+     * one IPC message ever holds the whole file -- a 720 MB file picked to
+     * send, read whole and handed over as one body, turned the window black
+     * and never reached the backend (forge #113). Absent: `put` and `keep`
+     * are all there is (`writeFile` falls back to them).
+     */
+    write?(place: 'xfer' | 'outbox', name: string, blob: Blob | ReadableStream<Uint8Array>): Promise<string>;
+    /**
+     * Hand the reader a file already on the backend's disk, in the transfer
+     * folder (`write`'s, or one the backend wrote at a `scratch` path), the
+     * way `save` hands out bytes: moved where the save dialog says, or
+     * quietly into the downloads folder. Its bytes never come into the page
+     * (forge #112: a 720 MB file read back and handed over whole turned
+     * the window black). Absent where the host has no such door.
+     */
+    saveFrom?(path: string, name: string, options?: { quiet?: boolean }): Promise<string>;
+    /**
      * Move a file the Android shell holds for the page (a share from
      * another app, `state/held-file.ts`) to where `keep` would have written
      * it, under `name`; the path. The bytes never cross into the page (the
@@ -167,4 +185,20 @@ export const SAVE_CANCELLED = 'cancelled';
 /** Whether `err` is a save the reader cancelled (`SAVE_CANCELLED`). */
 export function saveCancelled(err: unknown): boolean {
     return (err instanceof Error ? err.message : String(err)) === SAVE_CANCELLED;
+}
+
+/**
+ * `blob` written where the backend can open it, by `files.write` a slice
+ * at a time where the host has it, else read whole and handed to `keep`
+ * (`outbox`, when there is one) or `put`; the backend's path.
+ */
+export async function writeFile(
+    files: Pick<TransportFiles, 'put' | 'keep' | 'write'>,
+    place: 'xfer' | 'outbox',
+    name: string,
+    blob: Blob | ReadableStream<Uint8Array>,
+): Promise<string> {
+    if (files.write) return files.write(place, name, blob);
+    const bytes = new Uint8Array(await (blob instanceof Blob ? blob : new Response(blob)).arrayBuffer());
+    return place === 'outbox' && files.keep ? files.keep(name, bytes) : files.put(name, bytes);
 }
