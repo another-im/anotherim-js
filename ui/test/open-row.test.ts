@@ -30,6 +30,10 @@ describe('a person’s chat opened before it has a row', () => {
         await shell.updateComplete;
         void startResolved(store, ACC, { kind: 'xmpp', jid: NEW, gateway: '', label: NEW, ok: true, error: '' }, { add: false });
         await flush();
+        // Asked whether the address is a room: a person's answers as an account.
+        expect(transport.calls('disco', 'info').at(-1)![0]).toMatchObject({ acc: ACC, jid: NEW });
+        transport.answer('disco', 'info', { identities: [{ category: 'account', type: 'registered' }], features: [] });
+        await flush();
         await shell.updateComplete;
         expect(transport.calls('roster', 'add')).toEqual([]);
         expect(store.state.openChat).toBe(NEW);
@@ -52,5 +56,28 @@ describe('a person’s chat opened before it has a row', () => {
             [ACC, REED],
             ['bob@another.im', REED],
         ]);
+    });
+
+    // Lane PW (2026-11-16): a room's address typed in New chat was added as
+    // a contact and opened one to one, where the room's CAPTCHA challenges
+    // piled up as a person's messages.
+    it('joins a room typed as an address as a room, never a contact', async () => {
+        const ROOM = 'discuss@conference.another.im';
+        const { store, transport } = await seededStore({ [ACC]: [chatRow({ jid: REED })] });
+        void startResolved(store, ACC, { kind: 'xmpp', jid: ROOM, gateway: '', label: ROOM, ok: true, error: '' }, { add: true });
+        await flush();
+        transport.answer('disco', 'info', { identities: [{ category: 'conference', type: 'text', name: 'Discuss' }], features: [] });
+        await flush();
+        expect(transport.calls('roster', 'add')).toEqual([]);
+        expect(transport.calls('bookmarks', 'item').at(-1)![0]).toMatchObject({ acc: ACC, jid: ROOM, autojoin: 1 });
+        expect(store.state.openChat).toBe(`${ROOM}?join`);
+    });
+
+    it('opens a listed room for its bare address, not a person’s chat', async () => {
+        const ROOM = 'discuss@conference.another.im';
+        const { store } = await seededStore({ [ACC]: [chatRow({ jid: REED }), chatRow({ jid: `${ROOM}?join`, groupchat: true, autojoin: true })] });
+        void store.openChat(ROOM, ACC);
+        await flush();
+        expect(store.state.openChat).toBe(`${ROOM}?join`);
     });
 });

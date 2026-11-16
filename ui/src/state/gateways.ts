@@ -1,10 +1,12 @@
 import type { JsonValue } from '../protocol/frames.js';
-import type { DiscoIdentity, GatewayResolution } from '../protocol/model.js';
+import { roomOf, type DiscoIdentity, type GatewayResolution } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { bareJid, plausibleJid } from '../views/jid.js';
 import { reason } from './reason.js';
 import { chatActions } from './chat-actions.js';
+import { openRoom } from './bookmarks.js';
+import { probeRoom } from './room-discovery.js';
 
 export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
 /** XEP-0100 jabber:iq:gateway: the gateway translates what its network goes by into a JID. */
@@ -607,9 +609,10 @@ export function resolutionOf(v: JsonValue | Record<string, JsonValue> | null | u
  * Start a chat with a resolved address: whatever network it is on, the peer
  * is a roster item (`roster add`, when asked to add; the chat opens either
  * way) -- an XMPP JID, or the JID a gateway (XEP-0100) gives the address.
- * A room (a Matrix room alias, `room` set) is joined instead -- a bookmark
- * with autojoin, as Join room does -- and its chat opened; `add` has no
- * meaning there. Resolves to the JID of the chat opened.
+ * A room (a Matrix room alias, `room` set, or a JID whose disco#info names
+ * a conference) is joined instead -- a bookmark with autojoin, as Join room
+ * does -- and its chat opened; `add` has no meaning there. Resolves to the
+ * JID of the chat opened.
  */
 export async function startResolved(
     store: Store,
@@ -622,6 +625,13 @@ export async function startResolved(
         chatActions(store).joinRoom(acc, r.jid);
         await store.openChat(r.jid, acc);
         return r.jid;
+    }
+    // A room's own address typed as a person's (its disco#info names a
+    // conference): joined as a room, never added as a contact and written
+    // to one to one, which the room refuses and its CAPTCHA answers.
+    if (r.kind === 'xmpp' && (await probeRoom(store.backend, acc, r.jid))) {
+        await openRoom(store, acc, r.jid);
+        return `${roomOf(r.jid)}?join`;
     }
     if (o.add !== false) {
         const name = (o.name ?? '').trim();

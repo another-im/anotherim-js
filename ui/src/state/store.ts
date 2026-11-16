@@ -715,10 +715,18 @@ export class Store {
      */
     #chatSpelling(jid: string, acc?: string): string {
         if (!jid) return jid;
-        const row = this.#state.chats.find((c) => c.jid === jid && (!acc || !c.acc || c.acc === acc));
+        const mine = (c: ChatEntry) => !acc || !c.acc || c.acc === acc;
+        const row = this.#state.chats.find((c) => c.jid === jid && mine(c));
         if (row) return jid;
-        const other = this.#state.chats.find((c) => sameJid(c.jid, jid) && (!acc || !c.acc || c.acc === acc));
-        return other ? other.jid : normJid(jid);
+        const other = this.#state.chats.find((c) => sameJid(c.jid, jid) && mine(c));
+        if (other) return other.jid;
+        // A room's bare JID (a notice that named it, a link without ?join)
+        // is the room's chat, never a person's: the room as listed.
+        if (!/[/?]/.test(jid)) {
+            const room = this.#state.chats.find((c) => c.groupchat && !c.pm && /\?join$/.test(c.jid) && sameJid(roomOf(c.jid), jid) && mine(c));
+            if (room) return room.jid;
+        }
+        return normJid(jid);
     }
 
     /** The account `openChat` opens `jid` on when not told: see there. */
