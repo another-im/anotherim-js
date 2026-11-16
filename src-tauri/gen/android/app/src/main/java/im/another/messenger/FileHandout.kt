@@ -144,30 +144,55 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     }
 
     /**
-     * A sender's name made safe to be a file name in Downloads: the last
-     * path segment, no control characters or the ones Android's FAT-style
-     * volumes refuse, no leading dots (a hidden file nobody would find),
-     * at most 120 characters with the extension kept; "file" when nothing
-     * is left.
+     * A sender's name made safe to be a file name in Downloads, by the
+     * shell's rule (src-tauri/src/open.rs `clean`), its letters kept in
+     * any script: the last path segment, no control or bidi characters
+     * (they hide the real extension in a label) and none of the ones
+     * Android's FAT-style volumes refuse, no leading dots (a hidden file
+     * nobody would find), no trailing dot or space, no Windows device name,
+     * at most 200 bytes of UTF-8 with the extension kept; "file" when
+     * nothing is left.
      */
     fun cleanName(name: String): String {
       var s = name.substringAfterLast('/').substringAfterLast('\\')
-      s = s.filter { it >= ' ' && it != '\u007f' && it !in "<>:\"|?*" }
-      s = s.trim().trimStart('.').trim()
+      s = s.filter { !it.isISOControl() && it !in "<>:\"|?*" && !isBidi(it) }
+      s = s.trim().trimStart('.').trimEnd('.', ' ').trim()
       if (s.isEmpty()) return "file"
-      if (s.length > MAX_NAME) {
+      if (s.substringBefore('.').trimEnd().lowercase() in RESERVED) s = "_$s"
+      if (utf8(s) > MAX_NAME) {
         val dot = s.lastIndexOf('.')
-        val ext = if (dot > 0 && s.length - dot <= 16) s.substring(dot) else ""
-        // Never between the halves of a surrogate pair: an emoji cut in two
-        // made the saved file's name differ from the one reported.
-        var cut = MAX_NAME - ext.length
-        if (cut > 0 && s[cut - 1].isHighSurrogate()) cut--
-        s = s.substring(0, cut).trimEnd() + ext
+        val ext = if (dot > 0 && utf8(s.substring(dot)) <= 16) s.substring(dot) else ""
+        val room = MAX_NAME - utf8(ext)
+        // By code point, never between the halves of a surrogate pair: an
+        // emoji cut in two made the saved file's name differ from the one
+        // reported.
+        val stem = StringBuilder()
+        var bytes = 0
+        var i = 0
+        val body = s.substring(0, s.length - ext.length)
+        while (i < body.length) {
+          val cp = body.codePointAt(i)
+          val n = utf8(String(Character.toChars(cp)))
+          if (bytes + n > room) break
+          stem.appendCodePoint(cp)
+          bytes += n
+          i += Character.charCount(cp)
+        }
+        s = stem.toString().trimEnd('.', ' ') + ext
       }
       return s
     }
 
-    private const val MAX_NAME = 120
+    private fun utf8(s: String): Int = s.toByteArray(Charsets.UTF_8).size
+
+    private fun isBidi(c: Char): Boolean =
+      c == '\u200e' || c == '\u200f' || c in '\u202a'..'\u202e' || c in '\u2066'..'\u2069'
+
+    /** Names Windows keeps for devices, whatever the extension: a file saved here may be copied there. */
+    private val RESERVED = setOf("con", "prn", "aux", "nul") +
+      (1..9).flatMap { listOf("com$it", "lpt$it") }
+
+    private const val MAX_NAME = 200
 
     /** A `type/subtype` as given, else application/octet-stream. */
     fun cleanMime(mime: String): String {

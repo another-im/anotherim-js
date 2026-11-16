@@ -793,10 +793,15 @@ fn files(cx: &Ctx) {
     let put = |name: &[u8], body: InvokeBody| invoke_raw(&main, "file_put", body, &[("x-name", hv(name))]);
     let first = put(b"note one.txt", raw(b"hello")).unwrap().json();
     let first = std::path::PathBuf::from(first.as_str().unwrap());
-    assert_eq!(first, xfer.join("note_one.txt"));
+    assert_eq!(first, xfer.join("note one.txt"));
     assert_eq!(std::fs::read(&first).unwrap(), b"hello");
     let second = std::path::PathBuf::from(put(b"note one.txt", raw(b"again")).unwrap().json().as_str().unwrap());
-    assert_eq!(second, xfer.join("note_one-2.txt"));
+    assert_eq!(second, xfer.join("note one-2.txt"));
+    // A name in any script keeps its letters (libtacky forge #39: a Cyrillic
+    // name was staged, and so sent, as one `_` a letter); x-name is
+    // percent-encoded UTF-8.
+    let cyr = put(b"%D0%A4%D0%BE%D1%82%D0%BE.png", raw(b"pic")).unwrap().json();
+    assert_eq!(std::path::PathBuf::from(cyr.as_str().unwrap()), xfer.join("Фото.png"));
     // Android's body: a JSON array of numbers.
     let android = put(b"a.bin", InvokeBody::Json(json!([104, 105]))).unwrap().json();
     assert_eq!(std::fs::read(android.as_str().unwrap()).unwrap(), b"hi");

@@ -186,7 +186,7 @@ console.log('\n  files:');
 {
     const bytes = new Uint8Array(70_000).map((_, i) => (i * 31) & 0xff);
     const put = await W.file({ id: 'p1', op: 'put', name: 'a b/../c.txt', data: bytes.buffer.slice(0) });
-    check('put answers with a path in the transfer area', /^\/xfer\/\d+-a_b_\.\._c\.txt$/.test(put?.msg.path ?? ''), JSON.stringify(put?.msg));
+    check('put answers with a path in the transfer area', /^\/xfer\/\d+-c\.txt$/.test(put?.msg.path ?? ''), JSON.stringify(put?.msg));
     check('a name cannot climb out of it', !put?.msg.path?.slice('/xfer/'.length).includes('/'));
     const took = await W.file({ id: 't1', op: 'take', path: put?.msg.path });
     const back = took?.msg.data ? new Uint8Array(took.msg.data) : null;
@@ -194,6 +194,18 @@ console.log('\n  files:');
     check('as a transferred buffer', took?.transfer?.[0] === took?.msg.data);
     const again = await W.file({ id: 't2', op: 'take', path: put?.msg.path });
     check('and the file is gone after it', typeof again?.msg.error === 'string' && !again.msg.data, JSON.stringify(again?.msg));
+
+    // libtacky forge #39: a name in any script keeps its letters.
+    const cyr = await W.file({ id: 'c1', op: 'put', name: 'Фото отпуска.png', data: new Uint8Array([7]).buffer });
+    check('a Cyrillic name keeps its letters', /^\/xfer\/\d+-Фото отпуска\.png$/.test(cyr?.msg.path ?? ''), JSON.stringify(cyr?.msg));
+    const cyrBack = await W.file({ id: 'c2', op: 'take', path: cyr?.msg.path });
+    check('and take finds it there', cyrBack?.msg.data?.byteLength === 1, JSON.stringify(cyrBack?.msg.error));
+    const unsafe = await W.file({ id: 'c3', op: 'scratch', name: 'a\u202e<b>|c?.txt. ' });
+    check('only what a name may not hold goes', /^\/xfer\/\d+-abc\.txt$/.test(unsafe?.msg.path ?? ''), JSON.stringify(unsafe?.msg));
+    const long = await W.file({ id: 'c4', op: 'scratch', name: `${'Ж'.repeat(300)}.jpeg` });
+    const longName = (long?.msg.path ?? '').replace(/^\/xfer\/\d+-/, '');
+    check('a long name is cut in bytes on a letter, keeping the extension',
+        new TextEncoder().encode(longName).length <= 200 && longName.endsWith('Ж.jpeg'), longName.length);
 
     const scratch = await W.file({ id: 's1', op: 'scratch', name: 'backup.tar' });
     check('scratch names a fresh path', /^\/xfer\/\d+-backup\.tar$/.test(scratch?.msg.path ?? '') && scratch.msg.path !== put?.msg.path, JSON.stringify(scratch?.msg));
