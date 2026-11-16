@@ -107,6 +107,8 @@ export class HttpError extends Error {
     constructor(
         readonly status: number,
         message: string,
+        /** A 429's or 503's Retry-After, in ms, where it named one the page may read. */
+        readonly retryAfterMs = 0,
     ) {
         super(message);
         this.name = 'HttpError';
@@ -122,8 +124,53 @@ export function httpPut(url: string, body: XMLHttpRequestBodyInit, options: Http
 }
 
 /** Download into memory. */
-export function httpGet(url: string, options: HttpOptions = {}): Promise<ArrayBuffer> {
-    return send('GET', url, null, options).then((b) => b ?? new ArrayBuffer(0));
+export async function httpGet(url: string, options: HttpOptions = {}): Promise<ArrayBuffer> {
+    // Through the backend, `http download` asks a 429 or 503 again itself (libtacky 1.2.14).
+    if (route) return (await send('GET', url, null, options)) ?? new ArrayBuffer(0);
+    for (let tries = 0; ; tries++) {
+        try {
+            return (await viaXhr('GET', url, null, options)) ?? new ArrayBuffer(0);
+        } catch (err) {
+            if (!(err instanceof HttpError) || (err.status !== 429 && err.status !== 503) || tries >= RETRIES) throw err;
+            const ms = err.retryAfterMs || RETRY_BASE_MS * 2 ** tries;
+            trace('http', 'GET: asked again later', { url, status: err.status, ms });
+            await later(ms, options.signal);
+        }
+    }
+}
+
+/**
+ * The page's own GET (a browser tab) asks a 429 or 503 again as libtacky's
+ * `http download` does: twice at most, after the answer's Retry-After (1 to
+ * 60 s) where CORS lets the page read it, else 3 s doubling; a cancel while
+ * it waits ends it.
+ */
+const RETRIES = 2;
+const RETRY_BASE_MS = 3_000;
+const RETRY_MAX_MS = 60_000;
+
+/** Retry-After in ms, 1 to 60 s; 0 when it is absent or says nothing usable. */
+export function retryAfterMs(value: string | null | undefined): number {
+    const v = (value ?? '').trim();
+    if (!v) return 0;
+    const secs = /^\d+$/.test(v) ? Number(v) : (Date.parse(v) - Date.now()) / 1000;
+    if (!Number.isFinite(secs)) return 0;
+    return Math.min(RETRY_MAX_MS, Math.max(1_000, Math.round(secs * 1000)));
+}
+
+function later(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(abortError());
+        const stop = () => {
+            clearTimeout(timer);
+            reject(abortError());
+        };
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', stop);
+            resolve();
+        }, ms);
+        signal?.addEventListener('abort', stop, { once: true });
+    });
 }
 
 function send(
@@ -310,7 +357,15 @@ function viaXhr(
                 resolve(method === 'GET' ? ((xhr.response as ArrayBuffer | null) ?? null) : null);
                 return;
             }
-            reject(new HttpError(xhr.status, `the server answered ${xhr.status} ${xhr.statusText}`.trim()));
+            let after = 0;
+            if (xhr.status === 429 || xhr.status === 503) {
+                try {
+                    after = retryAfterMs(xhr.getResponseHeader?.('retry-after'));
+                } catch {
+                    // A header CORS does not expose is no header.
+                }
+            }
+            reject(new HttpError(xhr.status, `the server answered ${xhr.status} ${xhr.statusText}`.trim(), after));
         });
         xhr.addEventListener('error', () => {
             done();
