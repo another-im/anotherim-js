@@ -928,6 +928,33 @@ export class AimChatView extends LitElement {
                 box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
             }
 
+            /* Below the header: the chat, and beside it the right column the
+               shell puts in (slot "column": the open chat's details, a room's
+               people, another companion), so the header and the window's
+               buttons keep the whole width and the column takes the chat's
+               room down to the window's bottom (the user, 2026-11-12). */
+            .below {
+                display: flex;
+                flex: 1;
+                min-width: 0;
+                min-height: 0;
+            }
+
+            .main {
+                display: flex;
+                flex-direction: column;
+                flex: 1;
+                min-width: 0;
+                min-height: 0;
+            }
+
+            /* A companion drawn over the window from the column's place
+               (attached-columns.ts): this view's stacking context holds its
+               sheet, so the view comes up with it. */
+            :host([raised]) {
+                z-index: var(--z-sheet);
+            }
+
             .blank {
                 display: grid;
                 place-items: center;
@@ -1111,6 +1138,13 @@ export class AimChatView extends LitElement {
      * ...)`); the store takes it down by itself.
      */
     @property({ type: String }) callNotice = '';
+
+    /**
+     * The right column's companion is drawn over the window from its place
+     * in slot "column" (attached-columns.ts `companionOver`): the view comes
+     * up to the sheets' level with it.
+     */
+    @property({ type: Boolean, reflect: true }) raised = false;
 
     /** The store, which makes this the full chat page; see the class comment. */
     @property({ attribute: false }) store: Store | null = null;
@@ -1692,6 +1726,8 @@ export class AimChatView extends LitElement {
      */
     #afterButton = (e: MouseEvent) => {
         if (e.detail === 0) return;
+        // A button in the column beside the chat (slot "column") is that page's; the caret stays there.
+        if (e.composedPath().some((n) => n instanceof HTMLElement && n.slot === 'column')) return;
         if (!e.composedPath().some((n) => n instanceof Element && n.matches('button, a, [role="button"]'))) return;
         setTimeout(() => this.#takeCaret(), 0);
     };
@@ -2217,7 +2253,10 @@ export class AimChatView extends LitElement {
         if (!this.chat) {
             return html`${this.#wallpaper()}
                 <header class="bare-bar" data-window-drag><aim-window-controls side="end"></aim-window-controls></header>
-                <div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
+                <div class="below">
+                    <div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>
+                    <slot name="column"></slot>
+                </div>`;
         }
         const self = isSelfChat(this.chat, this.acc);
         const secret = isSecret(this.chat);
@@ -2233,93 +2272,98 @@ export class AimChatView extends LitElement {
             <header data-window-drag>
                 <aim-window-controls side="start"></aim-window-controls>${this.#header(name, self)}<aim-window-controls side="end"></aim-window-controls>
             </header>
-            ${this.store && !self && !this.chat.groupchat && !isMtproto(this.chat) && !secret
-                ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
-                : nothing}
-            ${this.store && isMtproto(this.chat)
-                ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
-                : nothing}
-            ${this.store && secret
-                ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
-                : nothing}
-            ${this.#plainNotice()}
-            ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => !!pinKey(p))
-                ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
-                : nothing}
-            <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
-            <div
-                class="feed"
-                @pointerdown=${this.#sweep.down}
-                @mousedown=${this.#sweep.mousedown}
-                @message-press=${this.#sweep.press}
-                @click=${this.#sweep.click}
-                @selectstart=${this.#sweep.selectstart}
-            >
-                ${this.#plainCard()}
-                ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
-                    ? html`<aim-key-review-bar
-                          .store=${this.store}
-                          .acc=${this.acc}
-                          .jid=${this.chat.jid}
-                          .name=${name}
-                          ?room=${!!this.chat.groupchat}
-                          ?below=${!!this.#plainCardText()}
-                      ></aim-key-review-bar>`
-                    : nothing}
-                <div
-                    class="scroll"
-                    data-quiet-taps
-                    @click=${this.#refocus}
-                    @scroll=${this.#scrollListener}
-                    @contextmenu=${this.#onFeedContextMenu}
-                    @message-menu=${this.#onMessageMenu}
-                    @toggle-select=${this.#onToggleSelect}
-                    @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.history.gotoReply(e.detail.key)}
-                    @card-action=${this.#onCardAction}
-                    @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
-                    @open-thread=${(e: CustomEvent<{ key: MsgKey }>) => {
-                        const m = this.#find(e.detail.key);
-                        if (this.store && m) void threads(this.store).open(m);
-                    }}
-                    @open-occupant=${this.#onOpenOccupant}
-                    @open-encryption=${() => this.#openEncryption()}
-                    @show-history=${(e: CustomEvent<{ ts: number }>) => {
-                        if (this.store && this.chat) openMessageHistory(this.store, this.acc, this.chat.jid, e.detail.ts);
-                    }}
-                    @shield-menu=${this.#onShieldMenu}
-                    @swipe-reply=${this.#onSwipeReply}
-                    @react=${this.#onReact}
-                    @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) => {
-                        if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.key, e.detail.id);
-                    }}
-                    @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
-                    @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
-                        if (this.store && this.chat) this.#resendLong(this.store, e.detail.key, e.detail.way);
-                    }}
-                    @retry-message=${(e: CustomEvent<{ key: MsgKey }>) => {
-                        const m = this.#find(e.detail.key);
-                        if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
-                    }}
-                    @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
-                    @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
-                        if (this.store) void saveAttachment(this.store, e.detail);
-                    }}
-                    @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
-                        if (this.store) void openOrSave(this.store, e.detail);
-                    }}
-                    @accept-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.acceptTransfer(e.detail.key)}
-                    @decline-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.declineTransfer(e.detail.key)}
-                    @cancel-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.cancelTransfer(e.detail.key)}
-                    @wheel=${this.#unpinListener}
-                    @touchmove=${this.#unpinListener}
-                    @keydown=${this.#unpinListener}
-                >
-                    <div class="rows">${this.#body()}</div>
+            <div class="below">
+                <div class="main">
+                    ${this.store && !self && !this.chat.groupchat && !isMtproto(this.chat) && !secret
+                        ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
+                        : nothing}
+                    ${this.store && isMtproto(this.chat)
+                        ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
+                        : nothing}
+                    ${this.store && secret
+                        ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
+                        : nothing}
+                    ${this.#plainNotice()}
+                    ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => !!pinKey(p))
+                        ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
+                        : nothing}
+                    <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
+                    <div
+                        class="feed"
+                        @pointerdown=${this.#sweep.down}
+                        @mousedown=${this.#sweep.mousedown}
+                        @message-press=${this.#sweep.press}
+                        @click=${this.#sweep.click}
+                        @selectstart=${this.#sweep.selectstart}
+                    >
+                        ${this.#plainCard()}
+                        ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
+                            ? html`<aim-key-review-bar
+                                  .store=${this.store}
+                                  .acc=${this.acc}
+                                  .jid=${this.chat.jid}
+                                  .name=${name}
+                                  ?room=${!!this.chat.groupchat}
+                                  ?below=${!!this.#plainCardText()}
+                              ></aim-key-review-bar>`
+                            : nothing}
+                        <div
+                            class="scroll"
+                            data-quiet-taps
+                            @click=${this.#refocus}
+                            @scroll=${this.#scrollListener}
+                            @contextmenu=${this.#onFeedContextMenu}
+                            @message-menu=${this.#onMessageMenu}
+                            @toggle-select=${this.#onToggleSelect}
+                            @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.history.gotoReply(e.detail.key)}
+                            @card-action=${this.#onCardAction}
+                            @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
+                            @open-thread=${(e: CustomEvent<{ key: MsgKey }>) => {
+                                const m = this.#find(e.detail.key);
+                                if (this.store && m) void threads(this.store).open(m);
+                            }}
+                            @open-occupant=${this.#onOpenOccupant}
+                            @open-encryption=${() => this.#openEncryption()}
+                            @show-history=${(e: CustomEvent<{ ts: number }>) => {
+                                if (this.store && this.chat) openMessageHistory(this.store, this.acc, this.chat.jid, e.detail.ts);
+                            }}
+                            @shield-menu=${this.#onShieldMenu}
+                            @swipe-reply=${this.#onSwipeReply}
+                            @react=${this.#onReact}
+                            @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) => {
+                                if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.key, e.detail.id);
+                            }}
+                            @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
+                            @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
+                                if (this.store && this.chat) this.#resendLong(this.store, e.detail.key, e.detail.way);
+                            }}
+                            @retry-message=${(e: CustomEvent<{ key: MsgKey }>) => {
+                                const m = this.#find(e.detail.key);
+                                if (this.store && this.chat && m) retry(this.store, this.acc, this.chat.jid, m);
+                            }}
+                            @cancel-download=${(e: CustomEvent<{ url: string }>) => this.store?.cancelDownload(e.detail.url)}
+                            @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
+                                if (this.store) void saveAttachment(this.store, e.detail);
+                            }}
+                            @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
+                                if (this.store) void openOrSave(this.store, e.detail);
+                            }}
+                            @accept-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.acceptTransfer(e.detail.key)}
+                            @decline-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.declineTransfer(e.detail.key)}
+                            @cancel-transfer=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.cancelTransfer(e.detail.key)}
+                            @wheel=${this.#unpinListener}
+                            @touchmove=${this.#unpinListener}
+                            @keydown=${this.#unpinListener}
+                        >
+                            <div class="rows">${this.#body()}</div>
+                        </div>
+                        <div class="floatday" aria-hidden="true"></div>
+                        ${this.#olderPill()} <div class="latest-slot"></div>
+                    </div>
+                    ${this.#composer(name)}
                 </div>
-                <div class="floatday" aria-hidden="true"></div>
-                ${this.#olderPill()} <div class="latest-slot"></div>
+                <slot name="column"></slot>
             </div>
-            ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
                 ? html`<aim-thread-pane
                       .store=${this.store}
