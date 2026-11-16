@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../../i18n/index.js';
 import type { Store } from '../../state/store.js';
 import { gateways, networkName } from '../../state/gateways.js';
-import { GatewayRegistration, waitingStage, type RegistrationState } from '../../state/gateway-register.js';
+import { endLinkSession, linkSession, linkSheetOpen, waitingStage, type GatewayRegistration, type RegistrationState } from '../../state/gateway-register.js';
 import { displayFormCache, formComplete } from '../../state/forms.js';
 import type { AimDataForm } from '../data-form.js';
 import { registerDialog } from './registry.js';
@@ -74,25 +74,27 @@ export class AimGatewayRegister extends LitElement {
 
     #ctl: GatewayRegistration | undefined;
     #display = displayFormCache();
-    #unhold: (() => void) | undefined;
+    #unsubscribe: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
-        // The gateway's row asks no registration while this sheet links (#71).
-        this.#unhold = gateways(this.store).linking(this.acc, this.jid);
-        this.#ctl = new GatewayRegistration(this.store.backend, this.acc, this.jid, () =>
-            gateways(this.store).setRegistered(this.acc, this.jid, true),
-        );
+        // The sheet's registration, not the element's: drawn again (the
+        // overlays rebuilt), the element goes on with the one under way
+        // rather than asking the gateway afresh, which starts its login over
+        // and voids the code the user went to read (state/gateway-register.ts
+        // `linkSession`). The gateway's row reads no registration meanwhile (#71).
+        this.#ctl = linkSession(this.store, this.acc, this.jid, this.name);
         this.reg = this.#ctl.state;
-        this.#ctl.subscribe((s) => (this.reg = s));
-        this.#ctl.start();
+        this.#unsubscribe = this.#ctl.subscribe((s) => (this.reg = s));
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        this.#ctl?.dispose();
-        this.#unhold?.();
-        this.#unhold = undefined;
+        this.#unsubscribe?.();
+        this.#unsubscribe = undefined;
+        // Closed (Cancel, Esc, the back gesture, linked): the registration
+        // ends. Taken out while its sheet stays open: only redrawn.
+        if (!linkSheetOpen(this.store, this.acc, this.jid)) endLinkSession(this.store, this.acc, this.jid);
     }
 
     /** The controller, for tests. */
