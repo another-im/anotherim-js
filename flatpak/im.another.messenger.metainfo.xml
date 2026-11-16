@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.8.6" date="2026-11-16" type="stable">
+      <description>
+        <p>
+          another.im 0.8.6, built on libtacky 1.2.14: large files sent
+          and saved without stalling the window, non-Latin file names
+          kept, tags that belong to their accounts, and fixes from
+          testers.
+        </p>
+      </description>
+    </release>
     <release version="0.8.5" date="2026-11-12" type="stable">
       <description>
         <p>

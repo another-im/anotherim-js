@@ -8,28 +8,51 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- The tag bar starts with the same three tabs as every another.im app:
-  All, Unread (chats with unread messages or marked unread) and Groups
-  (rooms), in every account, before your own tags. They cannot be
-  edited, moved or deleted. The tab "All chats" is now "All".
+## 0.8.6 — 2026-11-16
 
-- Tags belong to accounts (#108): a new tag shows only in the account
-  it is made in; the tag editor's new Accounts card ticks which accounts
-  it shows in (one, some or all). A tag has no tab in the bar of an
-  account it does not show in. A chat picked by hand counts on the
-  account it was picked on, so Bob picked on the work account is not
-  under the tag on the home one. Tags made before keep showing in every
-  account, and their picked chats on every account, until edited. The
-  More filters row "Roster groups, address, accounts" is now "Roster
-  groups, address".
+Built on libtacky 1.2.14. A patch of the 0.8 line: large files no
+longer stall the window, tags belong to accounts, and a round of fixes
+from testers.
+
+- Files: a large file (hundreds of MB) is sent and saved without
+  passing through the window, so it no longer turns black (#112,
+  #113). Save moves the file to the place you pick.
+- Files: a file with a Cyrillic or other non-Latin name keeps its name
+  when sent, saved or opened, instead of underscores (#39). Retry on a
+  direct file the contact declined offers it to them again (#38).
+- Files: a folder dropped on a chat is refused at once ("Folders can't
+  be sent"); files dropped with it are still attached (#114).
+- Tags: the tag bar starts with All, Unread (unread or marked unread)
+  and Groups in every account; "All chats" is now "All". A new tag
+  shows only in the account it is made in; its Accounts card picks one,
+  some or all (#108). Older tags keep showing everywhere until edited.
+- Chats: New chat with "Add to my contacts" off opens the chat (#107).
+  An xmpp: link in a message opens on that chat's account (#109). The
+  history error pill is translated (#110).
 - Chats: Telegram groups and channels and Matrix rooms wear their
-  network's badge on the picture, as their people do.
-- Chats: the right column (a chat's details, a room's people, Contacts)
-  sits under the chat's header, which keeps the window's whole width.
-- Settings: "Send files directly" moved from Data and storage to Expert
-  settings, Experimental, and is now "Always send files directly", with
-  the warning "May break normal file sending." It stays off unless you
-  turned it on. "If the upload fails, send directly" stays where it was.
+  network's badge (#104). The right column (details, people, Contacts)
+  sits under the chat's header, which keeps the window's whole width
+  (#105).
+- Telegram: linking by phone no longer starts over when the app goes
+  to Telegram to read the code and comes back, so the code is taken.
+- Telegram: a file whose upload through the gateway fails is sent once
+  more through your own server; a scheduled file's upload slot is asked
+  for the time it goes; a picture or sticker the server answers "busy"
+  (429/503) is asked again.
+- Desktop: a message into the open chat of a minimised or left window
+  notifies again; the app's own Save dialog, file chooser or call
+  window does not count as away.
+- Desktop: the chat list's divider moves from where it is when grabbed
+  again (#106); a text selection let go over the dimmed background no
+  longer closes a sheet (#115); Windows and macOS no longer suggest a
+  UnifiedPush app (#111).
+- Settings: "Send files directly" is now "Always send files directly"
+  in Expert settings, Experimental ("May break normal file sending.").
+  "If the upload fails, send directly" stays where it was.
+- Settings: the version line reads "libtacky version: 1.2.14 (commit)".
+- libtacky 1.2.14: files encrypted and decrypted piece by piece; the
+  Unread tag counts chats marked unread; storage faults during catch-up
+  are kept, not lost; a quicker reconnect check after sleep.
 
 ## 0.8.5 — 2026-11-12
 
