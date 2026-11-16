@@ -25,7 +25,8 @@ import { Coalesced } from './batch.js';
  *   and "Stay connected when closed", which can be turned on only while
  *   the icon is shown (`available`): with it on, closing the window hides
  *   it in the tray; otherwise the close quits the app (the user,
- *   2026-10-12);
+ *   2026-10-12). On Windows and Linux it reads on until turned off while
+ *   the icon is shown, the shell's default (the user, 2026-11-16);
  * - Quit (Ctrl+Q, `views/tray-keys.ts`), which the shell does;
  * - on macOS, the menu bar's and the Dock menu's words (`menuWords`) and
  *   their Settings… and New Window, which the page carries out.

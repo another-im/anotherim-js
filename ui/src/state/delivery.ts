@@ -79,6 +79,8 @@ export interface DesktopBackground {
     autostartAvailable: boolean;
     /** The autostart entry starts a program that is gone (an AppImage moved or deleted): on, and starting nothing. */
     autostartStale?: boolean;
+    /** Windows has the app's notifications turned off (Settings, or a policy): nothing shows, tray or not. */
+    notificationsOff?: boolean;
 }
 
 export interface DeliveryInput {
@@ -133,9 +135,10 @@ export function assess(input: DeliveryInput): Assessment {
     const android = platform === 'android' ? (input.android ?? null) : null;
     const desktop = platform === 'desktop' ? (input.desktop ?? null) : null;
     const google = platform === 'android' && input.google?.offered ? input.google : null;
-    // A desktop shell shows its own notices and asks nothing; the other two
-    // need the permission for anything -- a push or a live notice -- to show.
-    const notifications = platform === 'desktop' || (input.notifications ?? push.permission === 'granted');
+    // A desktop shell shows its own notices and asks nothing, unless Windows
+    // says they are turned off for the app; the other two need the
+    // permission for anything -- a push or a live notice -- to show.
+    const notifications = platform === 'desktop' ? !desktop?.notificationsOff : (input.notifications ?? push.permission === 'granted');
 
     let pushProblem: PushProblem = '';
     let failing: string[] = [];
@@ -641,6 +644,7 @@ export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()
         autostart: boolean;
         autostart_available: boolean;
         autostart_stale?: boolean;
+        notifications_off?: boolean;
     };
     const read = (w: Wire): DesktopBackground => ({
         hideOnClose: !!w.hide_on_close,
@@ -649,6 +653,7 @@ export async function desktopDeliveryEnv(push: () => PushLike, seen = seenFlag()
         autostart: !!w.autostart,
         autostartAvailable: !!w.autostart_available,
         autostartStale: !!w.autostart_stale,
+        notificationsOff: !!w.notifications_off,
     });
     return {
         platform: 'desktop',

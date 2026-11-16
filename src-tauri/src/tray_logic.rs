@@ -324,17 +324,35 @@ pub fn tray_supported(built: bool, host: bool) -> bool {
     built && host
 }
 
-/// The settings' defaults: the icon on wherever the system shows one, and
-/// staying connected off.
+/// The settings' defaults: the icon on wherever the system shows one; and
+/// staying connected on by default on Windows and Linux while that icon is
+/// shown ([`stay_connected`]), off on macOS.
 pub const DEFAULT_SHOW_ICON: bool = true;
-pub const DEFAULT_STAY_CONNECTED: bool = false;
 
-/// "Stay connected when closed" on a first start after the update: on when
-/// either of the two settings it replaces was ("Close to tray", the tray's,
-/// and "Keep running in the background", `background.json`'s), so a user
-/// who kept the app running still does -- while the icon is shown.
-pub fn migrated_stay_connected(stored: Option<bool>, close_to_tray: Option<bool>, hide_on_close: bool) -> bool {
-    stored.unwrap_or(close_to_tray.unwrap_or(false) || hide_on_close)
+/// "Stay connected when closed" on by default here: Windows and Linux, the
+/// desktops with no push of their own for the app (no WNS; UnifiedPush only
+/// where a distributor is installed), so the tray is what keeps the
+/// messages coming (the user, 2026-11-16: the tray agent, as Linux's
+/// notify-send, rather than WNS). `os` is `std::env::consts::OS`.
+pub fn stays_by_default(os: &str) -> bool {
+    matches!(os, "windows" | "linux")
+}
+
+/// "Stay connected when closed" as it reads now: what the person chose, once
+/// they have; until then the platform's default ([`stays_by_default`]), and
+/// only while the tray icon is shown -- with no tray host, the Flatpak's
+/// Background portal is asked only when the person turns it on, as before.
+pub fn stay_connected(stored: Option<bool>, by_default: bool, icon_shown: bool) -> bool {
+    stored.unwrap_or(by_default && icon_shown)
+}
+
+/// The stored "Stay connected when closed" on a start after an update: the
+/// person's choice once made; else on when either of the two settings it
+/// replaced was ("Close to tray", the tray's, and "Keep running in the
+/// background", `background.json`'s), so a user who kept the app running
+/// still does; else unset, the default's.
+pub fn migrated_stay_connected(stored: Option<bool>, close_to_tray: Option<bool>, hide_on_close: bool) -> Option<bool> {
+    stored.or((close_to_tray == Some(true) || hide_on_close).then_some(true))
 }
 
 /// Whether a hidden main window has to be shown: never left hidden with no
@@ -683,15 +701,24 @@ mod tests {
     }
 
     #[test]
-    fn the_icon_is_on_and_staying_connected_off_by_default_and_the_old_settings_carry_over() {
+    fn the_icon_is_on_and_staying_connected_on_by_default_on_windows_and_linux_and_the_old_settings_carry_over() {
         assert!(DEFAULT_SHOW_ICON);
-        assert!(!DEFAULT_STAY_CONNECTED);
-        assert!(!migrated_stay_connected(None, None, false));
-        assert!(migrated_stay_connected(None, Some(true), false), "Close to tray was on");
-        assert!(migrated_stay_connected(None, None, true), "Keep running in the background was on");
-        assert!(migrated_stay_connected(None, Some(false), true));
-        assert!(!migrated_stay_connected(Some(false), Some(true), true), "once stored, the new setting is what counts");
-        assert!(migrated_stay_connected(Some(true), None, false));
+        assert!(stays_by_default("windows") && stays_by_default("linux"));
+        assert!(!stays_by_default("macos") && !stays_by_default("android"));
+        // Unset: the default, while the icon is shown.
+        assert!(stay_connected(None, true, true));
+        assert!(!stay_connected(None, true, false), "no icon: the Background portal only when asked for");
+        assert!(!stay_connected(None, false, true), "macOS");
+        // A choice is kept, either way.
+        assert!(!stay_connected(Some(false), true, true));
+        assert!(stay_connected(Some(true), false, false));
+        assert_eq!(migrated_stay_connected(None, None, false), None);
+        assert_eq!(migrated_stay_connected(None, Some(false), false), None);
+        assert_eq!(migrated_stay_connected(None, Some(true), false), Some(true), "Close to tray was on");
+        assert_eq!(migrated_stay_connected(None, None, true), Some(true), "Keep running in the background was on");
+        assert_eq!(migrated_stay_connected(None, Some(false), true), Some(true));
+        assert_eq!(migrated_stay_connected(Some(false), Some(true), true), Some(false), "once stored, the new setting is what counts");
+        assert_eq!(migrated_stay_connected(Some(true), None, false), Some(true));
     }
 
     #[test]

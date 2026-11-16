@@ -11,10 +11,15 @@ The NSIS installer is tauri's own template with one addition: under its
 box. Ticked, it writes the same `Run` value that Settings' "Start with the
 system" writes (`src-tauri/src/autostart_run.rs`: named
 `im.another.messenger`, the exe quoted, `--background`) and clears Task
-Manager's "disabled" mark; unticked, it removes both. It is ticked on a
-first install and, on an update, only when the app already starts with
-Windows, so a setting turned off in the app stays off. A silent (`/S`) or
-passive (`/P`) install has no finish page and leaves the setting alone.
+Manager's "disabled" mark; unticked, it removes both and leaves the
+`AutostartOff` mark, which the app takes as the setting turned off (it
+starts with Windows by default otherwise, hidden in the tray). It is ticked
+on a first install and, on an update, unless the app does not start with
+Windows and the setting was turned off -- in the app (`"autostart": false`
+in `%APPDATA%\im.another.messenger\background.json`) or on this page -- so
+a setting turned off stays off. A silent (`/S`) or passive (`/P`) install
+has no finish page and leaves the setting alone; the app's default then
+applies to one that never set it.
 The template is the image's copy from the tauri-bundler crate the CLI
 locks; `docker/tauri-windows.sh` adds the hooks from
 `src-tauri/windows/hooks.nsh` around its finish page and stops the build

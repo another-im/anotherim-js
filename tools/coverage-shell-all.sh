@@ -148,6 +148,10 @@ if [ $# -eq 0 ]; then
 #!/usr/bin/env bash
 set -eu
 app=$1 out=$2
+# Autostart set off, so the first instance writes no entry of its own by
+# default (background.rs at_start) where the old ID's is to be moved.
+mkdir -p "$HOME/.config/im.another.messenger"
+printf '{"autostart":false}' > "$HOME/.config/im.another.messenger/background.json"
 LLVM_PROFILE_FILE="$out/bin-first-%p.profraw" "$app" --transient 1 2>>"$out/stderr-bin.txt" &
 first=$!
 for _ in $(seq 100); do
@@ -182,6 +186,7 @@ TWO
     chmod +x "$out/second-launch.sh"
     dbus-run-session -- "$out/second-launch.sh" "$app" "$out" || { echo "coverage-shell-all: the second launch did not hand over" >&2; tail -20 "$out/stderr-bin.txt" >&2; exit 1; }
     grep -q '^Icon=im.another.messenger$' "$home/.config/autostart/im.another.messenger.desktop" 2>/dev/null \
+        && ! grep -q '^Exec=' "$home/.config/autostart/im.another.messenger.desktop" \
         || { echo "coverage-shell-all: the old ID's autostart entry was not moved" >&2; exit 1; }
     [ "$(cat "$home/.config/notes-im.another.messenger.txt" 2>/dev/null)" = kept ] \
         || { echo "coverage-shell-all: the old sandbox's file was not moved" >&2; exit 1; }

@@ -188,6 +188,11 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   or quit, which counts as shown; `hide_on_close_where` says `tray` or
   `background` and the sheet words it so. Outside the Flatpak there is no
   such list for the app (GNOME's is of sandboxed apps), so it still quits.
+  On Windows and Linux it is on until the person turns it off
+  (`tray_logic::stay_connected`; the user, 2026-11-16: the tray agent
+  rather than a push service there), while the icon is shown; `tray.json`
+  keeps it only once chosen. Where only the Background portal could keep
+  the app, it stays off until turned on, as before; macOS is unchanged.
 - `autostart`: an XDG autostart entry, `~/.config/autostart/
   im.another.messenger.desktop` (`im.another.messenger.profile-NAME.desktop`
   and `--profile NAME` in the command for a profile), `Exec=<launcher>
@@ -212,7 +217,14 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   `login_item.rs`); macOS 11 and 12 report `autostart_available: false`
   and the sheet says to add it by hand.
 - `autostart` is kept in `background.json` beside `unifiedpush.json` in
-  the app's config directory.
+  the app's config directory, once set. On Windows and Linux a start turns
+  it on while it was never set (no `autostart` in the file; on Windows no
+  `Run` value, no Task Manager word, and no installer box left unticked,
+  the `AutostartOff` mark under `HKCU\Software\im.another.messenger`), so
+  the app starts hidden in the tray at login; in the Flatpak by asking the
+  Background portal for it. A start also points an entry whose program is
+  gone at this copy (an AppImage moved, a portable copy moved whose old
+  exe is gone; `background::at_start`).
 - `--background`: the window hidden at start, and shown again once the
   tray's state is known unless closing would hide it too (the icon shown,
   "Stay connected when closed" on); unlike `--unifiedpush`, which makes no

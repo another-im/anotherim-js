@@ -1162,15 +1162,21 @@ fn keys(cx: &Ctx) {
 fn background(cx: &Ctx) {
     let main = cx.main();
     let entry = std::path::PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("autostart").join("im.another.messenger.desktop");
+    let config = cx.app.path().app_config_dir().unwrap().join("background.json");
     let s = ok(&main, "background_status", json!({}));
     assert_eq!(s["hide_on_close"], json!(true), "the old setting carried over into the tray's: {s}");
-    assert_eq!(s["autostart"], json!(false));
+    // Never set (background.json has no "autostart"): on by default on
+    // Linux, the entry written at start for this binary, and kept as set.
+    assert_eq!((s["autostart"].clone(), s["autostart_stale"].clone()), (json!(true), json!(false)), "{s}");
     assert_eq!(s["autostart_available"], json!(true));
-    let s = ok(&main, "background_set", json!({ "autostart": true }));
-    assert_eq!(s["autostart"], json!(true));
+    assert_eq!(s["notifications_off"], json!(false));
+    let kept: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+    assert_eq!(kept["autostart"], json!(true), "{kept}");
     let text = std::fs::read_to_string(&entry).unwrap();
     let exe = std::env::current_exe().unwrap();
     assert!(text.contains(&format!("Exec={} --background", exe.display())), "{text}");
+    let s = ok(&main, "background_set", json!({ "autostart": true }));
+    assert_eq!(s["autostart"], json!(true));
     assert_eq!(s["autostart_stale"], json!(false));
     // An entry left by an AppImage's mount, gone since: on, and stale.
     std::fs::write(&entry, "[Desktop Entry]\nType=Application\nExec=/tmp/.mount_gone/usr/bin/anotherim --background\n").unwrap();
@@ -1178,9 +1184,18 @@ fn background(cx: &Ctx) {
     assert_eq!((s["autostart"].clone(), s["autostart_stale"].clone()), (json!(true), json!(true)), "{s}");
     let s = ok(&main, "background_set", json!({ "autostart": true }));
     assert_eq!(s["autostart_stale"], json!(false), "written afresh: {s}");
+    // The next start points a stale one at this copy by itself.
+    std::fs::write(&entry, "[Desktop Entry]\nType=Application\nExec=/tmp/.mount_gone/usr/bin/anotherim --background\n").unwrap();
+    crate::background::at_start(&cx.app);
+    let s = ok(&main, "background_status", json!({}));
+    assert_eq!((s["autostart"].clone(), s["autostart_stale"].clone()), (json!(true), json!(false)), "{s}");
+    assert!(std::fs::read_to_string(&entry).unwrap().contains(&format!("Exec={} --background", exe.display())));
     let s = ok(&main, "background_set", json!({ "autostart": false }));
     assert_eq!(s["autostart"], json!(false));
     assert!(!entry.exists());
+    // Turned off, it stays off at the next start.
+    crate::background::at_start(&cx.app);
+    assert!(!entry.exists(), "the person's off is kept");
     // Removing what is not there is fine.
     ok(&main, "background_set", json!({ "autostart": false }));
     let s = ok(&main, "background_set", json!({ "hideOnClose": false }));
@@ -1188,7 +1203,7 @@ fn background(cx: &Ctx) {
     assert_eq!(ok(&main, "tray_status", json!({}))["stay_connected"], json!(false));
     let s = ok(&main, "background_set", json!({ "hideOnClose": true }));
     assert_eq!(s["hide_on_close"], json!(true));
-    let kept: Value = serde_json::from_slice(&std::fs::read(cx.app.path().app_config_dir().unwrap().join("background.json")).unwrap()).unwrap();
+    let kept: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
     assert_eq!(kept["autostart"], json!(false));
 }
 
@@ -2452,9 +2467,12 @@ fn background_start(cx: &Ctx) {
     // The presence key from the system's CSPRNG.
     let k2 = ok(&main, "presence_key_create", json!({ "reason": "r" }));
     assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "r" })), k2);
-    // The autostart entry under ~/.config when $XDG_CONFIG_HOME is empty.
-    ok(&main, "background_set", json!({ "autostart": true }));
+    // The autostart entry under ~/.config when $XDG_CONFIG_HOME is empty:
+    // written at start by default, starting the AppImage, not its mount.
     let entry = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".config/autostart/im.another.messenger.desktop");
+    let text = std::fs::read_to_string(&entry).expect("on by default");
+    assert!(text.contains(&format!("Exec={} --background", std::env::var("APPIMAGE").unwrap())), "{text}");
+    ok(&main, "background_set", json!({ "autostart": true }));
     assert!(entry.exists());
     ok(&main, "background_set", json!({ "autostart": false }));
     assert!(!entry.exists());

@@ -120,13 +120,22 @@ describe('the desktop shell', () => {
         const env = await desktopDeliveryEnv(() => fakePush({ enabled: true, permission: 'granted', accounts: {} }));
         expect(env.platform).toBe('desktop');
         expect(env.pushSupported()).toBe(true);
-        expect(await env.desktop!.status()).toEqual({ hideOnClose: false, hideOnCloseAvailable: true, hideOnCloseWhere: '', autostart: false, autostartAvailable: true, autostartStale: false });
+        expect(await env.desktop!.status()).toEqual({ hideOnClose: false, hideOnCloseAvailable: true, hideOnCloseWhere: '', autostart: false, autostartAvailable: true, autostartStale: false, notificationsOff: false });
         const d = new Delivery(store, fakePush({ enabled: true, permission: 'granted', accounts: { [ACC]: { status: 'on', detail: '', service: 'p' } } }), env);
         await d.refresh();
         await d.setDesktop({ hideOnClose: true });
         expect(invoke).toHaveBeenCalledWith('background_set', { hideOnClose: true, autostart: null });
         expect(await env.desktop!.set({ autostart: true })).toMatchObject({ autostart: true, hideOnClose: false });
         expect(invoke).toHaveBeenLastCalledWith('background_set', { hideOnClose: null, autostart: true });
+    });
+
+    it("reads Windows' word that the app's notifications are off", async () => {
+        invoke.mockImplementation(async (cmd: string) => {
+            if (cmd === 'background_status') return { ...wire(), notifications_off: true };
+            throw new Error(`no ${cmd}`);
+        });
+        const env = await desktopDeliveryEnv(() => fakePush());
+        expect(await env.desktop!.status()).toMatchObject({ notificationsOff: true });
     });
 
     it('has no push where the connector is not there', async () => {

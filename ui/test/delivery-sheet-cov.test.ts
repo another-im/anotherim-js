@@ -254,6 +254,41 @@ describe('the delivery step, desktop', () => {
         expect(seenOn).toEqual({ linux: [true, true, true], windows: [false, false, false], macos: [false, false, false] });
     });
 
+    it('on Windows, with no push there, says the tray keeps the app connected (2026-11-16)', async () => {
+        const settings = { hideOnClose: true, hideOnCloseAvailable: true, hideOnCloseWhere: 'tray' as const, autostart: true, autostartAvailable: true };
+        const notes: Record<string, string> = {};
+        for (const [os, ua] of Object.entries(WEBVIEWS)) {
+            const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+            try {
+                const { backend, root } = await sheet(
+                    { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => settings, set: async () => settings } },
+                    fakePush(pushState()),
+                );
+                await vi.waitFor(() => expect(root.querySelector('.background-note')).not.toBeNull(), WAIT);
+                notes[os] = textOf(root.querySelector('.background-note'));
+                expect(root.querySelector('.notifications-off')).toBeNull();
+                await backend.stop();
+            } finally {
+                agent.mockRestore();
+            }
+        }
+        expect(notes.windows).toBe('another.im stays connected in the tray when closed.');
+        expect(notes.linux).toContain('Or keep another.im running');
+        expect(notes.macos).toContain('Or keep another.im running');
+    });
+
+    it("says so when Windows has the app's notifications off", async () => {
+        const settings = { hideOnClose: true, hideOnCloseAvailable: true, hideOnCloseWhere: 'tray' as const, autostart: true, autostartAvailable: true, notificationsOff: true };
+        const { backend, root } = await sheet(
+            { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => settings, set: async () => settings } },
+            fakePush(pushState()),
+        );
+        await vi.waitFor(() => expect(root.querySelector('.notifications-off')).not.toBeNull(), WAIT);
+        expect(textOf(root.querySelector('.notifications-off'))).toBe('Notifications for another.im are off in Windows settings.');
+        expect(root.querySelector('.verdict')!.getAttribute('data-warn')).toBe('true');
+        await backend.stop();
+    });
+
     it('with no desktop settings at all, "Stay connected" is off and greyed', async () => {
         const { backend, root } = await sheet(
             { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => null, set: async () => null } },

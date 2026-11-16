@@ -1687,6 +1687,9 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 linger(app.handle().clone());
                 return Ok(());
             }
+            // The autostart on by default, or pointed at this copy, before
+            // the tray asks the Background portal for it (background.rs).
+            background::at_start(app.handle());
             let hidden_start = background::started_in_background();
             if hidden_start {
                 // Autostarted with the session (background.rs): connected,

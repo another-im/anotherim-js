@@ -26,7 +26,10 @@
 //!   (`background.rs`), either of which carries over. With no tray to show
 //!   the icon, the Flatpak asks the desktop's Background portal instead
 //!   (background_portal.rs, linux-8): once allowed, the desktop lists the
-//!   app among its background apps, which counts as shown.
+//!   app among its background apps, which counts as shown. On Windows and
+//!   Linux it is on until the person turns it off, while the icon is shown
+//!   (`tray_logic::stay_connected`; the user, 2026-11-16: the tray keeps
+//!   the app connected and announcing, as no push reaches it there).
 //! - Quit (the menu, or the page's Ctrl+Q through `app_quit`) closes the XML
 //!   console windows and exits; `RunEvent::Exit` stops the backend.
 //!
@@ -69,7 +72,9 @@ struct Settings {
 pub struct Tray {
     path: PathBuf,
     show_icon: AtomicBool,
-    stay_connected: AtomicBool,
+    /// "Stay connected when closed" as stored: 0 never chosen (the
+    /// platform's default, `tray_logic::stay_connected`), 1 off, 2 on.
+    stay_connected: AtomicU8,
     /// Something shows tray icons (always true off Linux once built).
     host: AtomicBool,
     /// The host has been asked at least once (Linux asks on a thread).
@@ -120,7 +125,7 @@ impl Tray {
         Self {
             path,
             show_icon: AtomicBool::new(settings.show_icon.unwrap_or(tray_logic::DEFAULT_SHOW_ICON)),
-            stay_connected: AtomicBool::new(stay),
+            stay_connected: AtomicU8::new(stored_word(stay)),
             host: AtomicBool::new(false),
             host_known: AtomicBool::new(false),
             start_pending: AtomicBool::new(false),
@@ -134,11 +139,22 @@ impl Tray {
     fn save(&self) {
         let s = Settings {
             show_icon: Some(self.show_icon.load(Ordering::SeqCst)),
-            stay_connected: Some(self.stay_connected.load(Ordering::SeqCst)),
+            // Unset stays unset, so a default changed later still reaches
+            // whoever never chose (the icon's switch saves this file too).
+            stay_connected: self.stay_stored(),
             close_to_tray: None,
         };
         if let Ok(text) = serde_json::to_vec_pretty(&s) {
             let _ = crate::config_file::save(&self.path, &text, false);
+        }
+    }
+
+    /// "Stay connected when closed" as stored; None while never chosen.
+    fn stay_stored(&self) -> Option<bool> {
+        match self.stay_connected.load(Ordering::SeqCst) {
+            1 => Some(false),
+            2 => Some(true),
+            _ => None,
         }
     }
 
@@ -148,10 +164,12 @@ impl Tray {
         let built = self.built.lock().map(|b| b.is_some()).unwrap_or(false);
         #[cfg(mobile)]
         let built = false;
+        let supported = tray_logic::tray_supported(built, self.host.load(Ordering::SeqCst));
+        let show_icon = self.show_icon.load(Ordering::SeqCst);
         tray_logic::TrayState {
-            supported: tray_logic::tray_supported(built, self.host.load(Ordering::SeqCst)),
-            show_icon: self.show_icon.load(Ordering::SeqCst),
-            stay_connected: self.stay_connected.load(Ordering::SeqCst),
+            supported,
+            show_icon,
+            stay_connected: tray_logic::stay_connected(self.stay_stored(), tray_logic::stays_by_default(std::env::consts::OS), supported && show_icon),
             background: match self.background.load(Ordering::SeqCst) {
                 1 => tray_logic::Background::Possible,
                 2 => tray_logic::Background::Granted,
@@ -180,7 +198,7 @@ impl Tray {
     /// The stored "Stay connected when closed", set from `background.rs`'s
     /// old command as well as the tray's.
     pub fn set_stay_connected(&self, on: bool) {
-        self.stay_connected.store(on, Ordering::SeqCst);
+        self.stay_connected.store(stored_word(Some(on)), Ordering::SeqCst);
         self.save();
     }
 
@@ -193,6 +211,15 @@ impl Tray {
             stay_connected: s.stay_connected,
             background: s.background.word(),
         }
+    }
+}
+
+/// `Tray::stay_connected`'s number for a stored choice.
+fn stored_word(stored: Option<bool>) -> u8 {
+    match stored {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
     }
 }
 
@@ -228,7 +255,7 @@ pub async fn tray_set(app: AppHandle, show_icon: Option<bool>, stay_connected: O
             tray.show_icon.store(on, Ordering::SeqCst);
         }
         if let Some(on) = stay_connected {
-            tray.stay_connected.store(on, Ordering::SeqCst);
+            tray.stay_connected.store(stored_word(Some(on)), Ordering::SeqCst);
         }
         tray.save();
     }

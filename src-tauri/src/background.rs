@@ -28,6 +28,11 @@
 //!   write on the host (background_portal.rs, linux-8), so there the stored
 //!   setting is what the portal last said.
 //!
+//! On Windows and Linux the autostart is on by default (the user,
+//! 2026-11-16: the tray agent keeps the app connected there, starting
+//! hidden in the tray): a start turns it on while it was never set, and
+//! points an entry whose program is gone at this copy (`at_start`).
+//!
 //! `--background` (`started_in_background`) hides the window at start and
 //! otherwise changes nothing -- unlike `--unifiedpush`, which makes no
 //! window nor backend until a notice is clicked and leaves once its
@@ -56,8 +61,10 @@ pub fn started_in_background() -> bool {
 pub struct Settings {
     #[serde(default)]
     pub hide_on_close: bool,
-    #[serde(default)]
-    pub autostart: bool,
+    /// None while never set, here or (Windows) in the installer: then a
+    /// start turns it on where that is the default (`at_start`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autostart: Option<bool>,
 }
 
 pub struct Background {
@@ -85,14 +92,19 @@ impl Background {
 
     /// The stored autostart (in the Flatpak, the portal's last word).
     pub fn autostart_stored(&self) -> bool {
-        self.settings.lock().map(|s| s.autostart).unwrap_or(false)
+        self.settings.lock().map(|s| s.autostart.unwrap_or(false)).unwrap_or(false)
+    }
+
+    /// The autostart as last set, None while never set.
+    fn recorded(&self) -> Option<bool> {
+        self.settings.lock().ok().and_then(|s| s.autostart)
     }
 
     /// The portal's word on autostart, kept (background_portal.rs).
     #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
     pub fn set_autostart_stored(&self, on: bool) {
         if let Ok(mut s) = self.settings.lock() {
-            s.autostart = on;
+            s.autostart = Some(on);
         }
         self.save();
     }
@@ -118,6 +130,9 @@ pub struct Status {
     autostart: bool,
     autostart_available: bool,
     autostart_stale: bool,
+    /// Windows says the app's notifications are turned off (Settings >
+    /// System > Notifications, for the app or for every app, or by policy).
+    notifications_off: bool,
 }
 
 /// Whether the app runs in the Flatpak, where autostart is the Background
@@ -145,6 +160,10 @@ fn status(app: &AppHandle, bg: &Background) -> Result<Status, String> {
         autostart: entry != State::Off,
         autostart_available: available,
         autostart_stale: entry == State::Stale,
+        #[cfg(target_os = "windows")]
+        notifications_off: crate::notify_windows::turned_off(),
+        #[cfg(not(target_os = "windows"))]
+        notifications_off: false,
     })
 }
 
@@ -173,7 +192,7 @@ pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autosta
                 return Err("autostart is not available on this platform".into());
             }
             autostart::set(&bg.id, on)?;
-            s.autostart = on;
+            s.autostart = Some(on);
         }
     }
     app.state::<Background>().save();
@@ -187,6 +206,43 @@ pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autosta
     }
     let bg = app.state::<Background>();
     status(&app, &bg)
+}
+
+/// At start (app.rs, before the tray and the Background portal): the
+/// autostart turned on where it is on by default -- Windows and Linux, the
+/// tray keeping the app connected there (the user, 2026-11-16) -- unless it
+/// was ever set; an entry whose program is gone pointed at this copy (an
+/// AppImage or a portable copy moved). In the Flatpak the portal writes it,
+/// asked at start once wanted (background_portal.rs). On Windows the
+/// installer's "Start with Windows" left unticked counts as set off.
+pub fn at_start(app: &AppHandle) {
+    let bg = app.state::<Background>();
+    if autostart::installer_said_off() {
+        if let Ok(mut s) = bg.settings.lock() {
+            s.autostart = Some(false);
+        }
+        bg.save();
+    }
+    let recorded = bg.recorded();
+    let by_default = crate::autostart_entry::on_by_default(std::env::consts::OS);
+    if portal_autostart() {
+        if by_default && recorded.is_none() {
+            bg.set_autostart_stored(true);
+        }
+        return;
+    }
+    if !autostart::available() || !autostart::write_at_start(&bg.id, by_default, recorded) {
+        return;
+    }
+    match autostart::set(&bg.id, true) {
+        Ok(()) => {
+            if let Ok(mut s) = bg.settings.lock() {
+                s.autostart = Some(true);
+            }
+            bg.save();
+        }
+        Err(e) => eprintln!("anotherim: the autostart was not set: {e}"),
+    }
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -214,6 +270,16 @@ mod autostart {
     /// The autostart entry says `--background` itself.
     pub fn launched_at_login() -> bool {
         false
+    }
+
+    /// No installer here.
+    pub fn installer_said_off() -> bool {
+        false
+    }
+
+    /// Whether this start writes the entry (autostart_entry::write_at_start).
+    pub fn write_at_start(id: &str, by_default: bool, recorded: Option<bool>) -> bool {
+        autostart_entry::write_at_start(by_default, recorded, state(id))
     }
 
     /// The setting read back from the file system, not from memory: off
@@ -283,6 +349,16 @@ mod autostart {
         main_app().is_some()
     }
 
+    /// No installer's word on a Mac.
+    pub fn installer_said_off() -> bool {
+        false
+    }
+
+    /// A login item is never on by default, nor stale.
+    pub fn write_at_start(_: &str, _: bool, _: Option<bool>) -> bool {
+        false
+    }
+
     /// Whether the login item is on: SMAppService's word, so a change made
     /// in System Settings is read back too.
     pub fn state(_: &str) -> State {
@@ -341,6 +417,27 @@ mod autostart {
         true
     }
 
+    /// The installer's "Start with Windows" left unticked (hooks.nsh): its
+    /// mark taken, for the default profile, whose value the installer sets.
+    pub fn installer_said_off() -> bool {
+        if crate::profile::current().is_some() || win_registry::read_dword(autostart_run::CHOICE_KEY, autostart_run::OFF_MARK) != Some(1) {
+            return false;
+        }
+        if let Err(e) = win_registry::delete_value(autostart_run::CHOICE_KEY, autostart_run::OFF_MARK) {
+            eprintln!("anotherim: the installer's autostart mark was not removed: {e}");
+        }
+        true
+    }
+
+    /// Whether this start writes the `Run` value (autostart_run::write_at_start).
+    pub fn write_at_start(id: &str, by_default: bool, recorded: Option<bool>) -> bool {
+        let Ok(exe) = std::env::current_exe() else { return false };
+        let name = name(id);
+        let line = win_registry::read_sz(RUN_KEY, &name);
+        let word = win_registry::read_binary(APPROVED_KEY, &name);
+        autostart_run::write_at_start(by_default, recorded, line.as_deref(), &exe.to_string_lossy(), word.as_deref(), |p| std::path::Path::new(p).is_file())
+    }
+
     /// On while the entry is there for this exe and not turned off in Task
     /// Manager: the setting read back from the registry, not from memory.
     /// (A value naming another exe reads as off, as autostart_run.rs says,
@@ -383,6 +480,12 @@ mod autostart {
     pub fn launched_at_login() -> bool {
         false
     }
+    pub fn installer_said_off() -> bool {
+        false
+    }
+    pub fn write_at_start(_: &str, _: bool, _: Option<bool>) -> bool {
+        false
+    }
     pub fn state(_: &str) -> State {
         State::Off
     }
@@ -400,8 +503,15 @@ mod tests {
         let s: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(s, Settings::default());
         let s: Settings = serde_json::from_str(r#"{"hide_on_close":true}"#).unwrap();
-        assert!(s.hide_on_close && !s.autostart);
-        let text = serde_json::to_string(&Settings { hide_on_close: true, autostart: true }).unwrap();
+        assert!(s.hide_on_close && s.autostart.is_none(), "never set");
+        let s: Settings = serde_json::from_str(r#"{"autostart":false}"#).unwrap();
+        assert_eq!(s.autostart, Some(false), "set off");
+        let text = serde_json::to_string(&Settings { hide_on_close: true, autostart: Some(true) }).unwrap();
         assert_eq!(text, r#"{"hide_on_close":true,"autostart":true}"#);
+        // Never set stays never set when the file is written for something else.
+        assert_eq!(serde_json::to_string(&Settings { hide_on_close: false, autostart: None }).unwrap(), r#"{"hide_on_close":false}"#);
+        // The line the Windows installer looks for (hooks.nsh, autostart_run.rs).
+        let pretty = String::from_utf8(serde_json::to_vec_pretty(&Settings { hide_on_close: false, autostart: Some(false) }).unwrap()).unwrap();
+        assert!(pretty.contains("\n  \"autostart\": false\n"), "{pretty}");
     }
 }

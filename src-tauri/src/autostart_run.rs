@@ -88,6 +88,33 @@ pub fn enabled(run_value: Option<&str>, exe: &str, word: Option<&[u8]>) -> bool 
     run_value.and_then(program).is_some_and(|p| same_exe(p, exe)) && approved(word)
 }
 
+/// Where the installer leaves the person's "Start with Windows" unticked on
+/// its finish page (src-tauri/windows/hooks.nsh): `OFF_MARK`, a DWORD 1,
+/// under the app's key below HKEY_CURRENT_USER, which the app takes as the
+/// setting turned off and removes.
+pub const CHOICE_KEY: &str = r"Software\im.another.messenger";
+pub const OFF_MARK: &str = "AutostartOff";
+
+/// Whether a start writes the `Run` value (background.rs): one naming
+/// another exe that is gone (a portable copy moved) is taken over by this
+/// one; none at all is written when that is the default (`by_default`) and
+/// the setting was never set (`recorded`) -- neither here, nor in Task
+/// Manager's Startup tab (its word without a value), nor by the
+/// installer's box. A value turned off in Task Manager, one naming this
+/// exe, or one naming another copy that is there is left alone.
+pub fn write_at_start(by_default: bool, recorded: Option<bool>, run_value: Option<&str>, exe: &str, word: Option<&[u8]>, exists: impl Fn(&str) -> bool) -> bool {
+    let Some(line) = run_value else {
+        return by_default && recorded.is_none() && word.is_none();
+    };
+    if !approved(word) {
+        return false;
+    }
+    match program(line) {
+        Some(p) => !same_exe(p, exe) && !exists(p),
+        None => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,10 +170,43 @@ mod tests {
     }
 
     #[test]
+    fn a_start_writes_the_value_by_default_once_and_takes_over_a_moved_copys() {
+        let none = |_: &str| false;
+        let line = command(EXE, None);
+        // Never set anywhere: written.
+        assert!(write_at_start(true, None, None, EXE, None, none));
+        assert!(!write_at_start(false, None, None, EXE, None, none), "not the default here");
+        assert!(!write_at_start(true, Some(false), None, EXE, None, none), "turned off in the app or the installer");
+        assert!(!write_at_start(true, None, None, EXE, Some(&[3, 0, 0, 0]), none), "Task Manager's word left behind");
+        // This exe's: left alone, on or turned off in Task Manager.
+        assert!(!write_at_start(true, None, Some(&line), EXE, None, none));
+        assert!(!write_at_start(true, Some(true), Some(&line), EXE, Some(&[3]), none));
+        // A portable copy moved: the old path gone, this one takes it over.
+        let moved = command(r"E:\old\anotherim.exe", None);
+        assert!(write_at_start(true, Some(true), Some(&moved), EXE, None, none));
+        assert!(write_at_start(false, Some(false), Some(&moved), EXE, None, none), "the value is the setting");
+        // ... unless it was turned off in Task Manager, or that copy is still there.
+        assert!(!write_at_start(true, Some(true), Some(&moved), EXE, Some(&[3]), none));
+        assert!(!write_at_start(true, Some(true), Some(&moved), EXE, None, |p| p == r"E:\old\anotherim.exe"));
+        // A value with no program: written afresh.
+        assert!(write_at_start(true, Some(true), Some(""), EXE, None, none));
+    }
+
+    #[test]
     fn the_flag_is_the_one_background_rs_reads() {
         // background.rs reads autostart_entry.rs's flag.
         assert!(include_str!("background.rs").contains("pub use crate::autostart_entry::BACKGROUND_FLAG;"));
         let src = include_str!("autostart_entry.rs");
         assert!(src.contains(&format!("pub const BACKGROUND_FLAG: &str = \"{BACKGROUND_FLAG}\";")));
+    }
+
+    #[test]
+    fn the_installer_leaves_the_mark_this_file_reads() {
+        let hooks = include_str!("../windows/hooks.nsh");
+        assert!(hooks.contains(&format!(r#"!define ANOTHERIM_KEY "{CHOICE_KEY}""#)), "hooks.nsh names another key");
+        assert!(hooks.contains(&format!(r#"WriteRegDWORD HKCU "${{ANOTHERIM_KEY}}" "{OFF_MARK}" 1"#)));
+        assert!(hooks.contains(&format!(r#"DeleteRegValue HKCU "${{ANOTHERIM_KEY}}" "{OFF_MARK}""#)));
+        // The app's settings file as background.rs pretty-prints it.
+        assert!(hooks.contains(r#"'  "autostart": false'"#));
     }
 }

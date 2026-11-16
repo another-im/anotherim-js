@@ -158,6 +158,27 @@ pub fn state(text: Option<&str>, path_var: Option<&OsStr>, present: impl Fn(&Pat
     if found { State::On } else { State::Stale }
 }
 
+/// Whether the app starts with the session by default here: Windows and
+/// Linux, where the tray is what keeps it connected (the user, 2026-11-16);
+/// not macOS. `os` is `std::env::consts::OS`.
+pub fn on_by_default(os: &str) -> bool {
+    matches!(os, "windows" | "linux")
+}
+
+/// Whether a start writes the entry: one whose program is gone (an
+/// AppImage moved or deleted, the 0.7 AppImage's mount) is pointed here
+/// again, the person having wanted the app started; none at all is written
+/// when that is the default (`by_default`) and the setting was never set
+/// (`recorded`, background.json's). One that starts a program that is
+/// there is left as it is, as is none the person turned off.
+pub fn write_at_start(by_default: bool, recorded: Option<bool>, entry: State) -> bool {
+    match entry {
+        State::Stale => true,
+        State::Off => by_default && recorded.is_none(),
+        State::On => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,6 +238,21 @@ mod tests {
             let text = entry(Path::new(p), Some("work"));
             assert_eq!(program(&text).as_deref(), Some(p), "{text}");
         }
+    }
+
+    #[test]
+    fn a_start_writes_the_entry_by_default_once_and_points_a_stale_one_here() {
+        assert!(on_by_default("linux") && on_by_default("windows") && !on_by_default("macos"));
+        // Never set: on by default, written.
+        assert!(write_at_start(true, None, State::Off));
+        assert!(!write_at_start(false, None, State::Off), "macOS: as before");
+        // Set: kept, off as on.
+        assert!(!write_at_start(true, Some(false), State::Off), "turned off by the person");
+        assert!(!write_at_start(true, Some(true), State::On));
+        assert!(!write_at_start(true, None, State::On), "an entry there already");
+        // The copy it started moved: pointed here, whatever the default.
+        assert!(write_at_start(true, Some(true), State::Stale));
+        assert!(write_at_start(false, None, State::Stale));
     }
 
     #[test]

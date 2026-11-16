@@ -215,9 +215,26 @@ pub fn quiet(state: State) -> Quiet {
     Quiet { sound: !(busy || held || off), popup: !busy }
 }
 
+/// Whether `ToastNotifier::Setting` (as its number) says the app's toasts
+/// are turned off by the person or by policy: DisabledForApplication (1),
+/// DisabledForUser (2), DisabledByGroupPolicy (3). DisabledByManifest (4),
+/// a packaged app's, is no word of the person's; an unread setting counts
+/// as on. The delivery sheet says so in one line.
+pub fn turned_off(setting: Option<i32>) -> bool {
+    matches!(setting, Some(1..=3))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notifications_read_as_turned_off_only_by_the_person_or_a_policy() {
+        assert!(!turned_off(None), "unread");
+        assert!(!turned_off(Some(0)), "Enabled");
+        assert!(turned_off(Some(1)) && turned_off(Some(2)) && turned_off(Some(3)));
+        assert!(!turned_off(Some(4)), "DisabledByManifest");
+    }
 
     #[test]
     fn tags_are_short_stable_and_per_chat() {

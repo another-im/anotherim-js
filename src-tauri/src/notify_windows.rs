@@ -205,3 +205,10 @@ pub fn quiet_now() -> toast::Quiet {
     let enabled = ToastNotificationManager::CreateToastNotifierWithId(&aumid()).and_then(|n| n.Setting()).ok().map(|s| s == NotificationSetting::Enabled);
     toast::quiet(toast::State { quns, mode, enabled })
 }
+
+/// Whether Windows has the app's toasts turned off (toast.rs `turned_off`),
+/// for the delivery sheet (background.rs).
+pub fn turned_off() -> bool {
+    let setting = ToastNotificationManager::CreateToastNotifierWithId(&aumid()).and_then(|n| n.Setting()).ok().map(|s| s.0);
+    toast::turned_off(setting)
+}

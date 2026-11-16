@@ -7,6 +7,7 @@ import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { t } from '../i18n/index.js';
 import { trayOf } from '../state/tray.js';
+import { desktopOs } from '../state/desktop-key.js';
 
 /**
  * "Will messages reach you?" -- the first-run step and the Fix behind the
@@ -408,8 +409,15 @@ export class AimDeliverySheet extends LitElement {
         if (a.path === 'push') return push;
         const where = bg?.hideOnCloseWhere ?? 'tray';
         const background = card({ title: t('In the background'), cls: 'background' }, [
+            // Windows says the app's notifications are off: nothing shows,
+            // in the tray or not.
+            a.notifications ? nothing : noteRow(t('Notifications for another.im are off in Windows settings.'), { cls: 'notifications-off', error: true }),
+            // Windows has no push for the app: the tray is what keeps it
+            // connected (the user, 2026-11-16), not an alternative to one.
             noteRow(
-                t('Or keep another.im running in the background when its window is closed.'),
+                none && desktopOs() === 'windows'
+                    ? t('another.im stays connected in the tray when closed.')
+                    : t('Or keep another.im running in the background when its window is closed.'),
                 { cls: 'background-note' },
             ),
             // The tray's "Stay connected when closed" (background.rs reads and

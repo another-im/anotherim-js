@@ -127,6 +127,12 @@ describe('assess: the desktop', () => {
         expect(desktop({ push: pushState({ permission: 'default' }) }).notifications).toBe(true);
     });
 
+    it("warns when Windows has the app's notifications off, the tray keeping it connected or not", () => {
+        const off = desktop({ pushSupported: false, desktop: { hideOnClose: true, hideOnCloseAvailable: true, autostart: true, autostartAvailable: true, notificationsOff: true } });
+        expect(off.notifications).toBe(false);
+        expect(brief(off)).toEqual(['background', 'no-distributor', true]);
+    });
+
     it('is none before the shell has answered, with a distributor the registration failed on', () => {
         expect(brief(desktop({ desktop: null, push: pushState({}, { [ACC]: 'error' }) }))).toEqual(['none', 'error', true]);
     });
