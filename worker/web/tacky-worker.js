@@ -87,17 +87,53 @@ self.addEventListener('message', (ev) => {
 const XFER = '/xfer';
 
 /*
- * A path `put` or `scratch` handed out, and nothing else: one name of the
- * characters they keep, directly under /xfer. A prefix test let
+ * A path `put` or `scratch` handed out, and nothing else: `N-name`, the
+ * name one `cleanName` leaves as it is, directly under /xfer. A prefix test let
  * `/xfer/../store/...` through, and Emscripten resolves the `..`, so `take`
  * would have read a store file and then unlinked it.
  */
 function xferPath(raw) {
     const path = String(raw ?? '');
     const name = path.slice(XFER.length + 1);
-    if (!path.startsWith(`${XFER}/`) || !/^[A-Za-z0-9._@-]+$/.test(name) || name === '.' || name === '..')
+    const kept = /^\d+-(.+)$/.exec(name);
+    if (!path.startsWith(`${XFER}/`) || !kept || kept[1] !== cleanName(kept[1]))
         throw new Error('not a transfer path');
     return path;
+}
+
+/** The longest name `cleanName` gives, in bytes of UTF-8 (the shell's NAME_MAX, src-tauri/src/open.rs). */
+const NAME_MAX = 200;
+
+/*
+ * A sender's or picker's file name as the shell's `clean` makes it
+ * (src-tauri/src/open.rs), its letters kept in any script (libtacky forge
+ * #39: a Cyrillic name became one `_` a letter): the last path segment,
+ * without control and bidi characters or `: * ? " < > |`, no leading dot,
+ * no trailing dot or space, no Windows device name, at most NAME_MAX bytes
+ * cut on a character from the stem so the extension stays; "file" when
+ * nothing is left.
+ */
+function cleanName(raw) {
+    const last = String(raw).split(/[/\\]/).pop() ?? '';
+    // eslint-disable-next-line no-control-regex
+    const kept = last.replace(/[\u0000-\u001f\u007f-\u009f:*?"<>|\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+    let out = kept.trim().replace(/^\.+/, '').replace(/[. ]+$/, '').trim() || 'file';
+    const device = out.split('.')[0].trimEnd().toLowerCase();
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(device)) out = `_${out}`;
+    const enc = new TextEncoder();
+    if (enc.encode(out).length > NAME_MAX) {
+        const dot = out.lastIndexOf('.');
+        const ext = dot > 0 && enc.encode(out.slice(dot)).length <= 16 ? out.slice(dot) : '';
+        const room = NAME_MAX - enc.encode(ext).length;
+        const chars = Array.from(out.slice(0, out.length - ext.length));
+        let stem = '';
+        for (const c of chars) {
+            if (enc.encode(stem + c).length > room) break;
+            stem += c;
+        }
+        out = stem.replace(/[. ]+$/, '') + ext;
+    }
+    return out;
 }
 
 /** An Emscripten ErrnoError has no message of its own: its code says what went wrong. */
@@ -114,7 +150,7 @@ function onFile(msg) {
     const reply = { type: 'file', id: msg.id };
     try {
         if (!fs) throw new Error('the backend is not up yet');
-        const name = String(msg.name ?? 'file').replace(/[^A-Za-z0-9._@-]/g, '_');
+        const name = cleanName(String(msg.name ?? 'file'));
         switch (msg.op) {
             case 'put': {
                 reply.path = `${XFER}/${++fileSeq}-${name}`;

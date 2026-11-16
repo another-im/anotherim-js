@@ -114,24 +114,33 @@ const RESERVED: &[&str] = &[
     "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
-/// The longest name `clean` returns, in bytes (every one ASCII): well under
-/// the 255 of every file system the shell writes to, with room for the
-/// `-2` `files.rs` adds on a clash.
-const NAME_MAX: usize = 120;
+/// The longest name `clean` returns, in bytes of UTF-8: under the 255 of
+/// every file system the shell writes to, with room for the `-2` `files.rs`
+/// adds on a clash.
+const NAME_MAX: usize = 200;
 
-/// A file name a sender chose, made safe to join and to show: no
-/// separators, no dot paths, nothing the shell would trip over, no Windows
-/// device name and no trailing dot, and not longer than `NAME_MAX`, cut
-/// from the stem so the extension -- what `openable` and the opener go by
-/// -- survives.
+/// Characters `clean` drops: what Windows refuses in a name (separators
+/// are cut off before), and bidi controls, which in a label hide the real
+/// extension ("photo\u{202e}gnp.exe").
+fn dropped(c: char) -> bool {
+    c.is_control()
+        || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// A file name a sender chose, made safe to join and to show, its letters
+/// kept in any script (forge #39 of libtacky: a Cyrillic name became one
+/// `_` a letter): the last path segment, without control and bidi
+/// characters or `: * ? " < > |`, no leading dot, no trailing dot or space,
+/// no Windows device name, and not longer than `NAME_MAX` bytes, cut on a
+/// character from the stem so the extension -- what `openable` and the
+/// opener go by -- survives. "file" when nothing is left.
 pub fn clean(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@') { c } else { '_' })
-        .collect();
-    let trimmed = cleaned.trim_matches('.');
+    let last = name.rsplit(['/', '\\']).next().unwrap_or("");
+    let kept: String = last.chars().filter(|&c| !dropped(c)).collect();
+    let trimmed = kept.trim().trim_start_matches('.').trim_end_matches(['.', ' ']).trim();
     let mut out = if trimmed.is_empty() { "file".to_owned() } else { trimmed.to_owned() };
-    let device = out.split('.').next().unwrap_or("").to_ascii_lowercase();
+    let device = out.split('.').next().unwrap_or("").trim_end().to_lowercase();
     if RESERVED.contains(&device.as_str()) {
         out.insert(0, '_');
     }
@@ -140,8 +149,12 @@ pub fn clean(name: &str) -> String {
             Some(i) if i > 0 && out.len() - i <= 16 => out[i..].to_owned(),
             _ => String::new(),
         };
-        out.truncate(NAME_MAX - ext.len());
-        out = format!("{}{ext}", out.trim_end_matches('.'));
+        let mut cut = NAME_MAX - ext.len();
+        while !out.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        out.truncate(cut);
+        out = format!("{}{ext}", out.trim_end_matches(['.', ' ']));
     }
     out
 }
@@ -583,7 +596,7 @@ mod tests {
         // The extension stays last, and the name is cleaned first.
         let png = scratch_path(&dir, "../pic.png");
         let png = png.file_name().unwrap().to_str().unwrap();
-        assert!(png.starts_with("_pic-") && png.ends_with(".png"), "{png}");
+        assert!(png.starts_with("pic-") && png.ends_with(".png"), "{png}");
         // A file already there (a crashed run's) is stepped past.
         let next = dir.join(format!("left-{}", SCRATCH_SEQ.load(std::sync::atomic::Ordering::Relaxed) + 1));
         std::fs::write(&next, b"x").unwrap();
@@ -604,17 +617,41 @@ mod tests {
 
     #[test]
     fn a_senders_file_name_is_cleaned_to_a_plain_short_name() {
-        assert_eq!(clean("../../etc/passwd"), "_.._etc_passwd");
+        assert_eq!(clean("../../etc/passwd"), "passwd");
         assert_eq!(clean("..."), "file");
-        assert_eq!(clean("a b\\c.pdf"), "a_b_c.pdf");
+        assert_eq!(clean("a b\\c.pdf"), "c.pdf");
+        assert_eq!(clean("C:\\x\\evil.exe"), "evil.exe");
         assert_eq!(clean("report.pdf."), "report.pdf");
+        assert_eq!(clean("report .pdf . . "), "report .pdf");
         assert_eq!(clean("NUL.txt"), "_NUL.txt");
         assert_eq!(clean("com1"), "_com1");
         assert_eq!(clean("console.txt"), "console.txt");
+        assert_eq!(clean("a\u{0}<b>|c?.txt"), "abc.txt");
+        assert_eq!(clean("photo\u{202e}gnp.exe"), "photognp.exe");
         let long = clean(&format!("{}.pdf", "x".repeat(500)));
         assert_eq!(long.len(), NAME_MAX);
         assert!(long.ends_with("x.pdf"), "{long}");
         assert!(clean(&"y".repeat(500)).len() <= NAME_MAX);
+    }
+
+    #[test]
+    fn a_name_in_any_script_keeps_its_letters() {
+        assert_eq!(clean("Фото отпуска.png"), "Фото отпуска.png");
+        assert_eq!(clean("報告書 2026.pdf"), "報告書 2026.pdf");
+        assert_eq!(clean("😀.jpg"), "😀.jpg");
+    }
+
+    #[test]
+    fn a_long_name_not_in_ascii_is_cut_on_a_character() {
+        // Cut at a byte count inside a letter, this panicked (truncate off
+        // a char boundary) when names were not all ASCII.
+        let long = clean(&format!("{}.jpeg", "Ж".repeat(300)));
+        assert!(long.len() <= NAME_MAX, "{}", long.len());
+        assert!(long.ends_with("Ж.jpeg"), "{long}");
+        let emoji = clean(&format!("a{}.png", "😀".repeat(100)));
+        assert!(emoji.len() <= NAME_MAX && emoji.ends_with(".png"), "{emoji}");
+        let odd = clean(&format!("{}x.pdf", "Ж".repeat(150)));
+        assert!(odd.len() <= NAME_MAX && odd.ends_with(".pdf"), "{odd}");
     }
 
     #[test]

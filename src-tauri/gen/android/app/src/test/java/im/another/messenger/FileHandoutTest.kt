@@ -45,9 +45,30 @@ class FileHandoutTest {
     assertEquals("Фото 1.jpg", FileHandout.cleanName("Фото 1.jpg"))
   }
 
+  // libtacky forge #39 and the shell's rule (src-tauri/src/open.rs clean).
+  @Test fun cleanNameKeepsAnyScriptAndDropsOnlyWhatIsUnsafe() {
+    assertEquals("報告書 2026.pdf", FileHandout.cleanName("報告書 2026.pdf"))
+    assertEquals("photognp.exe", FileHandout.cleanName("photo\u202egnp.exe"))
+    assertEquals("report.pdf", FileHandout.cleanName("report.pdf. . "))
+    assertEquals("_NUL.txt", FileHandout.cleanName("NUL.txt"))
+    assertEquals("_com1", FileHandout.cleanName("com1"))
+    assertEquals("console.txt", FileHandout.cleanName("console.txt"))
+  }
+
+  @Test fun cleanNameCapsBytesNotCharacters() {
+    // 120 Cyrillic letters were 240 bytes and 120 emoji 480: past the 255
+    // bytes a volume takes for a name.
+    val n = FileHandout.cleanName("Ж".repeat(300) + ".jpeg")
+    assertTrue(n.toByteArray(Charsets.UTF_8).size <= 200)
+    assertTrue(n.endsWith("Ж.jpeg"))
+    val e = FileHandout.cleanName("\uD83D\uDE00".repeat(100) + ".png")
+    assertTrue(e.toByteArray(Charsets.UTF_8).size <= 200)
+    assertTrue(e.endsWith("\uD83D\uDE00.png"))
+  }
+
   @Test fun cleanNameShortensALongNameKeepingTheExtension() {
     val n = FileHandout.cleanName("x".repeat(300) + ".mp4")
-    assertEquals(120, n.length)
+    assertEquals(200, n.length)
     assertTrue(n.endsWith("x.mp4"))
   }
 
@@ -208,13 +229,13 @@ class FileHandoutTest {
 
   @Test fun anExtensionTooLongToBeOneIsCutWithTheRest() {
     val n = FileHandout.cleanName("x".repeat(300) + "." + "e".repeat(20))
-    assertEquals(120, n.length)
-    assertEquals("x".repeat(120), n)
+    assertEquals(200, n.length)
+    assertEquals("x".repeat(200), n)
   }
 
   @Test fun aNameShortenedToEndInSpaceLosesTheSpace() {
-    val n = FileHandout.cleanName("a".repeat(115) + "     " + "b".repeat(50) + ".txt")
-    assertEquals("a".repeat(115) + ".txt", n)
+    val n = FileHandout.cleanName("a".repeat(195) + "     " + "b".repeat(50) + ".txt")
+    assertEquals("a".repeat(195) + ".txt", n)
   }
 
   @Test fun dedupeCountsOnPastTheFirstFreeNumberOnly() {
