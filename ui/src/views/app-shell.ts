@@ -19,6 +19,7 @@ import { subscriptionRequests, withRequestRows, type SubscriptionRequest } from 
 import { withPmRow } from '../state/muc-pm.js';
 import { withGatewayRow } from '../state/gateway-contacts.js';
 import { withCardRow } from '../state/content.js';
+import { withOpenRow } from '../state/open-row.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
@@ -371,6 +372,21 @@ export class AimAppShell extends LitElement {
         return out;
     }
 
+    /**
+     * `withOpenRow` (a person's chat opened before its first message, #107)
+     * with the same memo as `#withRequests`: the same array again while the
+     * list and the open chat stay, so the chat list is not redrawn for it.
+     */
+    #openRow: { args: unknown[]; out: ChatEntry[] } | null = null;
+    #withOpen(chats: ChatEntry[], acc: string, openChat: string): ChatEntry[] {
+        const args = [chats, acc, openChat];
+        const was = this.#openRow;
+        if (was && was.args.every((a, i) => a === args[i])) return was.out;
+        const out = withOpenRow(chats, acc, openChat);
+        this.#openRow = { args, out };
+        return out;
+    }
+
     override render() {
         const s = this.snapshot;
         if (s.fatal) return html`<div class="gate"><p>${s.fatal}</p></div>`;
@@ -403,17 +419,21 @@ export class AimAppShell extends LitElement {
         // state/muc-pm.ts).
         // A contact request is a row too, the asker's chat (state/requests.ts).
         const requests = subscriptionRequests(this.store);
-        const chats = this.#withRequests(
-            // A gateway's listed chat opened before its first message: drawn by the gateway's name (state/gateway-contacts.ts).
-            withCardRow(
-                this.store,
-                withGatewayRow(this.store, withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat), s.activeAccount, s.openChat),
+        const chats = this.#withOpen(
+            this.#withRequests(
+                // A gateway's listed chat opened before its first message: drawn by the gateway's name (state/gateway-contacts.ts).
+                withCardRow(
+                    this.store,
+                    withGatewayRow(this.store, withPmRow(withSelfRow(s.chats, s.activeAccount, s.openChat), s.activeAccount, s.openChat), s.activeAccount, s.openChat),
+                    s.activeAccount,
+                    s.openChat,
+                ),
                 s.activeAccount,
-                s.openChat,
+                requests.rows(s.activeAccount),
+                requests.accepted(s.activeAccount),
             ),
             s.activeAccount,
-            requests.rows(s.activeAccount),
-            requests.accepted(s.activeAccount),
+            s.openChat,
         );
         // The open chat is always the account in front's (`Store.openChat`).
         const chat = chats.find((c) => sameChat(c, s.activeAccount, s.openChat)) ?? null;
