@@ -896,7 +896,21 @@ fn files(cx: &Ctx) {
     assert_eq!(std::fs::read(&begun).unwrap(), b"first second!");
     assert_eq!(append(std::path::Path::new("/tmp/elsewhere"), "0", raw(b"x")).unwrap_err(), "not a transfer path");
     assert_eq!(err(&main, "file_begin", json!({ "place": "home", "name": "x" })), "no such place: home");
+    // Only a file file_begin started takes pieces, and only until file_end
+    // (the review of r12, L1): a kept copy a Retry sends from is not one.
+    assert_eq!(append(std::path::Path::new(k1.as_str().unwrap()), "5", raw(b"x")).unwrap_err(), "not a file being written");
+    ok(&main, "file_end", json!({ "path": begun }));
+    assert_eq!(append(&begun, "13", raw(b"x")).unwrap_err(), "not a file being written");
+    // An ended outbox file is a sent copy: file_drop leaves it alone.
+    assert_eq!(err(&main, "file_drop", json!({ "path": begun })), "not a transfer path");
+    assert!(begun.exists());
     std::fs::remove_file(&begun).unwrap();
+    // A piecewise write into the outbox that failed is dropped whole (M2).
+    let partial = std::path::PathBuf::from(ok(&main, "file_begin", json!({ "place": "outbox", "name": "half.mp4" })).as_str().unwrap().to_owned());
+    append(&partial, "0", raw(b"half of it")).unwrap();
+    ok(&main, "file_drop", json!({ "path": partial }));
+    assert!(!partial.exists(), "the partial is gone");
+    assert_eq!(append(&partial, "0", raw(b"x")).unwrap_err(), "not a file being written");
 
     // file_save_from, quietly: a file in the transfer folder moved into the
     // downloads folder, never over what is there; then opened. Nothing
@@ -950,7 +964,28 @@ fn files(cx: &Ctx) {
     assert!(invoke(&main, "file_dropped_hold", json!({ "path": dropped })).is_err(), "held once");
     let adopted = ok(&main, "file_adopt", json!({ "path": held_path, "name": "dropped.txt" }));
     assert_eq!(std::fs::read(adopted.as_str().unwrap()).unwrap(), b"dropped bytes");
+    assert!(!held_path.parent().unwrap().exists(), "its emptied folder goes with it (M1)");
     std::fs::remove_file(adopted.as_str().unwrap()).unwrap();
+    // One taken back out of the tray unsent: released, copy and folder (M1).
+    crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![dropped.clone()], position: at });
+    let _ = next(&drops);
+    let held = ok(&main, "file_dropped_hold", json!({ "path": dropped }));
+    let held_path = std::path::PathBuf::from(held["path"].as_str().unwrap());
+    ok(&main, "file_dropped_release", json!({ "path": held_path }));
+    assert!(!held_path.parent().unwrap().exists(), "nothing left under incoming");
+    ok(&main, "file_dropped_release", json!({ "path": held_path }));
+    assert_eq!(err(&main, "file_dropped_release", json!({ "path": dropped })), "not a held drop");
+    let share_dir = app.path().app_cache_dir().unwrap().join("incoming").join("s-9");
+    std::fs::create_dir_all(&share_dir).unwrap();
+    std::fs::write(share_dir.join("0"), b"a share").unwrap();
+    assert_eq!(err(&main, "file_dropped_release", json!({ "path": share_dir.join("0") })), "not a held drop");
+    // At start, every held drop of an earlier run goes, and nothing else.
+    let stale = app.path().app_cache_dir().unwrap().join("incoming").join("drop-1-1");
+    std::fs::create_dir_all(&stale).unwrap();
+    std::fs::write(stale.join("0"), b"left over").unwrap();
+    crate::files::sweep_dropped(app);
+    assert!(!stale.exists() && share_dir.join("0").exists());
+    std::fs::remove_dir_all(&share_dir).unwrap();
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Leave);
     assert_eq!(next(&drops), json!({ "stage": "leave" }));
     quiet(&drops);

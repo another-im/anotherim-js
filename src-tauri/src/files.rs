@@ -147,22 +147,54 @@ fn place_dir(app: &AppHandle, place: &str) -> Result<PathBuf, String> {
 /// (the shell audit of r12, forge #113: a 720 MB file sent whole turned
 /// the window black and nothing was sent).
 #[tauri::command]
-pub fn file_begin(app: AppHandle, place: String, name: String) -> Result<String, String> {
-    write_fresh(&place_dir(&app, &place)?, &name, &[]).map(|p| p.to_string_lossy().into_owned())
+pub fn file_begin(app: AppHandle, begun: State<'_, Begun>, place: String, name: String) -> Result<String, String> {
+    let path = write_fresh(&place_dir(&app, &place)?, &name, &[])?;
+    begun.add(&path);
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// The files `file_begin` started and the page is still writing: the only
+/// ones `file_append` extends (the review of r12, L1: a copy in the outbox
+/// that a Retry sends from, or the backend's scratch file mid-download, was
+/// any page's to append to). In memory: a restart ends every write.
+#[derive(Default)]
+pub struct Begun(std::sync::Mutex<std::collections::HashSet<PathBuf>>);
+
+impl Begun {
+    fn add(&self, path: &Path) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf());
+    }
+    fn has(&self, path: &Path) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).contains(path)
+    }
+    /// The write is over: done (the backend takes the path) or dropped.
+    pub fn end(&self, path: &Path) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(path);
+    }
+}
+
+/// The write `file_begin` started at `path` is over (the page has all of
+/// it there, or gave up): no more pieces go to it.
+#[tauri::command]
+pub fn file_end(begun: State<'_, Begun>, path: String) {
+    begun.end(Path::new(&path));
 }
 
 /// One piece of a file `file_begin` started: `x-path` (percent-encoded) names
 /// it, `x-offset` says where the piece goes, which must be the file's length
 /// so far -- a piece lost or sent twice is an error, never a file with a
-/// hole or a repeat in it. Only a file directly in the transfer folder or
-/// the outbox.
+/// hole or a repeat in it. Only a file `file_begin` started and not yet
+/// ended (`Begun`), directly in the transfer folder or the outbox.
 #[tauri::command]
-pub async fn file_append(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+pub async fn file_append(app: AppHandle, begun: State<'_, Begun>, request: Request<'_>) -> Result<(), String> {
     let path = PathBuf::from(ipc_body::name(header(&request, "x-path")?)?);
     let offset: u64 = header(&request, "x-offset")?.parse().map_err(|_| "x-offset is not a number".to_string())?;
     let parent = path.parent().map(Path::to_path_buf);
     if parent != Some(xfer_dir(&app)?) && parent != Some(outbox_dir(&app)?) {
         return Err("not a transfer path".into());
+    }
+    if !begun.has(&path) {
+        return Err("not a file being written".into());
     }
     let bytes = body(&request)?;
     tauri::async_runtime::spawn_blocking(move || append_at(&path, offset, &bytes)).await.map_err(|e| e.to_string())?
@@ -225,7 +257,48 @@ pub fn file_adopt(app: AppHandle, path: String, name: String) -> Result<String, 
     let (stem, ext) = split_ext(&cleaned);
     let (stem, ext) = (stem.to_string(), ext.to_string());
     let names = std::iter::once(first).chain((2..10_000).map(move |n| dir.join(format!("{stem}-{n}{ext}"))));
-    crate::outbox::adopt(&src, names).map(|p| p.to_string_lossy().into_owned())
+    let adopted = crate::outbox::adopt(&src, names).map(|p| p.to_string_lossy().into_owned())?;
+    // A dropped file's own folder (`hold_copy`) is left empty: it goes too.
+    if let Some(dir) = src.parent().filter(|d| is_drop_dir(d)) {
+        let _ = std::fs::remove_dir(dir);
+    }
+    Ok(adopted)
+}
+
+/// Whether `dir` is one `hold_copy` made: `drop-…` under `incoming`.
+fn is_drop_dir(dir: &Path) -> bool {
+    dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(DROP_PREFIX))
+}
+
+/// What `hold_copy` names its folders with, under `incoming`.
+const DROP_PREFIX: &str = "drop-";
+
+/// A dropped file the shell holds (`file_dropped_hold`) let go unsent: the
+/// tray's file removed, its draft discarded. The copy and its folder are
+/// removed; only such a copy (the review of r12, M1: a 700 MB drop taken
+/// back out of the tray stayed in the cache for good). Gone already is fine.
+#[tauri::command]
+pub fn file_dropped_release(app: AppHandle, path: String) -> Result<(), String> {
+    let incoming = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(INCOMING);
+    let path = PathBuf::from(path);
+    let dir = path.parent().filter(|d| d.parent() == Some(incoming.as_path()) && is_drop_dir(d)).ok_or("not a held drop")?;
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", dir.display())),
+        _ => Ok(()),
+    }
+}
+
+/// At start: every dropped file a run before held and never sent goes. The
+/// page's hold of one does not outlive its run (the review of r12, M1).
+pub fn sweep_dropped(app: &AppHandle) {
+    let Ok(cache) = app.path().app_cache_dir() else { return };
+    let Ok(entries) = std::fs::read_dir(cache.join(INCOMING)) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        if is_drop_dir(&p) && e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            let _ = std::fs::remove_dir_all(&p);
+        }
+    }
 }
 
 /// ShareInbox.kt's INCOMING_DIR, under the cache both name the same way.
@@ -281,8 +354,17 @@ pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
 /// stayed in the cache for good. Only the transfer folder, as `file_take`;
 /// a path already gone is not an error.
 #[tauri::command]
-pub fn file_drop(app: AppHandle, path: String) -> Result<(), String> {
-    let path = xfer_path(&app, path)?;
+pub fn file_drop(app: AppHandle, begun: State<'_, Begun>, path: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    // A piecewise write into the outbox that failed is dropped as well (the
+    // review of r12, M2): only one still being written, never a sent copy
+    // a Retry goes from.
+    let path = if begun.has(&path) && path.parent() == Some(outbox_dir(&app)?.as_path()) {
+        path
+    } else {
+        xfer_path(&app, path.to_string_lossy().into_owned())?
+    };
+    begun.end(&path);
     match std::fs::remove_file(&path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", path.display())),
         _ => Ok(()),
@@ -388,9 +470,10 @@ pub async fn file_save_from(
 /// piece at a time and `src` removed; `dest`.
 fn move_over(src: &Path, dest: &Path) -> Result<PathBuf, String> {
     if std::fs::rename(src, dest).is_err() {
-        let copied = std::fs::copy(src, dest).map_err(|e| format!("{}: {e}", dest.display()));
+        // The staged copy goes only once the bytes are where the reader
+        // chose (the review of r12, L2): a failed copy can be tried again.
+        std::fs::copy(src, dest).map_err(|e| format!("{}: {e}", dest.display()))?;
         let _ = std::fs::remove_file(src);
-        copied?;
     }
     Ok(dest.to_path_buf())
 }
@@ -583,7 +666,7 @@ pub async fn file_dropped_hold(app: AppHandle, window: tauri::WebviewWindow, dro
 fn hold_copy(src: &Path, incoming: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(incoming).map_err(|e| format!("{}: {e}", incoming.display()))?;
     let dir = (1..100_000)
-        .map(|n| incoming.join(format!("drop-{}-{n}", std::process::id())))
+        .map(|n| incoming.join(format!("{DROP_PREFIX}{}-{n}", std::process::id())))
         .find(|d| std::fs::create_dir(d).is_ok())
         .ok_or_else(|| format!("{}: no free folder", incoming.display()))?;
     let dest = dir.join("0");
@@ -597,4 +680,25 @@ fn hold_copy(src: &Path, incoming: &Path) -> Result<PathBuf, String> {
         return Err(format!("{}: {e}", src.display()));
     }
     Ok(dest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A copy that fails (the chosen folder is not there, a full disk)
+    /// keeps the staged file for the next Save (the review of r12, L2).
+    #[test]
+    fn a_failed_move_keeps_the_staged_file() {
+        let dir = std::env::temp_dir().join(format!("move-over-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("staged.bin");
+        std::fs::write(&src, b"bytes").unwrap();
+        assert!(move_over(&src, &dir.join("no-such-dir").join("x.bin")).is_err());
+        assert_eq!(std::fs::read(&src).unwrap(), b"bytes");
+        let dest = dir.join("chosen.bin");
+        assert_eq!(move_over(&src, &dest).unwrap(), dest);
+        assert!(!src.exists() && std::fs::read(&dest).unwrap() == b"bytes");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

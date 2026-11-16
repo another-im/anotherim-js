@@ -61,8 +61,9 @@ describe('the shell\'s piecewise write', () => {
         const blob = new Blob([new Uint8Array(9 * 1024 * 1024)]);
         await expect(t.files.write!('outbox', 'clip ü.mp4', blob)).resolves.toBe('/data/outbox/clip ü.mp4');
         expect(invoke.mock.calls[0]).toEqual(['file_begin', { place: 'outbox', name: 'clip ü.mp4' }, undefined]);
-        const appends = invoke.mock.calls.slice(1);
-        expect(appends.map((c) => c[0])).toEqual(['file_append', 'file_append']);
+        const appends = invoke.mock.calls.slice(1, 3);
+        expect(invoke.mock.calls.map((c) => c[0])).toEqual(['file_begin', 'file_append', 'file_append', 'file_end']);
+        expect(invoke.mock.calls[3]).toEqual(['file_end', { path: '/data/outbox/clip ü.mp4' }, undefined]);
         expect(appends.map((c) => c[2]?.headers)).toEqual([
             { 'x-path': encodeURIComponent('/data/outbox/clip ü.mp4'), 'x-offset': '0', 'x-size': String(8 * 1024 * 1024) },
             { 'x-path': encodeURIComponent('/data/outbox/clip ü.mp4'), 'x-offset': String(8 * 1024 * 1024), 'x-size': String(1024 * 1024) },

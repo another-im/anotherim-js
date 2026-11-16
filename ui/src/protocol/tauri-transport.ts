@@ -171,6 +171,8 @@ export class TauriTransport implements Transport {
             try {
                 // One piece in the page at a time, never the file.
                 for await (const bytes of pieces(source, filePiece())) await append(bytes);
+                // Written: no more pieces go to it (files.rs `Begun`).
+                await this.#call<null>('file_end', { path });
             } catch (err) {
                 await this.#call<null>('file_drop', { path }).catch(() => undefined);
                 throw err;
