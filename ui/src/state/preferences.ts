@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { REACTION_EXTRAS } from './emoji-recents.js';
 
 /*
  * The app's own preferences, under the keys tacky keeps them by
@@ -441,7 +442,8 @@ export class Preferences extends Observable {
     /** Read everything and push the log switches: what the store-open hook runs. */
     async refresh(): Promise<void> {
         const { api, settings } = this.#store;
-        await settings.load([...KEYS, DETAILS_PANE]);
+        // The reaction bar's extras are drawn with a menu, which waits for nothing.
+        await settings.load([...KEYS, DETAILS_PANE, REACTION_EXTRAS]);
         await migrateDetailsPane(this.#store);
         migrateNetworkBadges(this.#store);
         this.#loaded = true;

@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Reactions: the last five emoji picked with "+" stay on the reaction
+  bar after the usual six, newest last; a sixth pushes out the oldest.
+
 ## 0.8.7 — 2026-11-16
 
 Built on libtacky 1.2.14. A patch of the 0.8 line: on Windows and

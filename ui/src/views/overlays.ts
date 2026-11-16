@@ -254,7 +254,29 @@ export class AimOverlays extends LitElement {
                 margin-bottom: 4px;
             }
 
+            /* One row always: past the quick six (the picked extras) the
+               menu widens up to 480px, and where the window is narrower the
+               emoji scroll sideways beside the "+". */
+            .quick-emoji {
+                display: flex;
+                flex: 1 1 auto;
+                min-width: 0;
+                justify-content: space-between;
+                gap: 2px;
+                overflow-x: auto;
+                scrollbar-width: none;
+            }
+
+            .quick-emoji::-webkit-scrollbar {
+                display: none;
+            }
+
+            .menu.wide {
+                max-width: min(480px, calc(100% - 16px));
+            }
+
             .quick button {
+                flex: none;
                 width: 36px;
                 height: 36px;
                 border-radius: 50%;
@@ -661,7 +683,7 @@ export class AimOverlays extends LitElement {
             @keydown=${(e: KeyboardEvent) => this.#menuKey(e)}
         >
             <div
-                class="menu"
+                class="menu ${(m.quick?.emoji.length ?? 0) > 6 ? 'wide' : ''}"
                 role="menu"
                 style="left:${m.x}px;top:${m.y}px"
                 @click=${(e: Event) => e.stopPropagation()}
@@ -673,18 +695,20 @@ export class AimOverlays extends LitElement {
                     : nothing}
                 ${m.quick
                     ? html`<div class="quick">
-                          ${m.quick.emoji.map(
-                              (e) => html`<button
-                                  class=${m.quick!.mine.includes(e) ? 'mine' : ''}
-                                  title=${e}
-                                  @click=${() => {
-                                      close();
-                                      m.quick!.pick(e);
-                                  }}
-                              >
-                                  ${e}
-                              </button>`,
-                          )}
+                          <div class="quick-emoji">
+                              ${m.quick.emoji.map(
+                                  (e) => html`<button
+                                      class=${m.quick!.mine.includes(e) ? 'mine' : ''}
+                                      title=${e}
+                                      @click=${() => {
+                                          close();
+                                          m.quick!.pick(e);
+                                      }}
+                                  >
+                                      ${e}
+                                  </button>`,
+                              )}
+                          </div>
                           ${m.quick.more
                               ? html`<button
                                     class="more"
