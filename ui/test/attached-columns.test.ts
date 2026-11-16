@@ -52,7 +52,7 @@ async function settle(shell: AimAppShell) {
     }
 }
 
-const asides = (root: ShadowRoot) => [...root.querySelectorAll('.panes > aside')].map((a) => a.className);
+const asides = (root: ShadowRoot) => [...root.querySelectorAll('.panes aside')].map((a) => a.className);
 const docked = (root: ShadowRoot) => root.querySelector<AimXmlConsole>('.panes aside.console aim-xml-console');
 const over = (root: ShadowRoot) => root.querySelector<AimXmlConsole>('aim-xml-console:not([docked])');
 
@@ -76,7 +76,7 @@ const BOUND = 'ac-chat-companion';
 registerDialog(BOUND, { surfaces: ['modal', 'attached'], columnWidth: 340, chatBound: true }, (props, ctx) =>
     html`<aim-sheet data-sheet="ac-chat-companion" heading=${String(props.jid ?? '')} ?inline=${ctx.mode === 'attached'}><p>bound</p></aim-sheet>`,
 );
-const column = (root: ShadowRoot) => root.querySelector<HTMLElement>(`.panes > aside.details.companion[data-kind="${COMPANION}"]`);
+const column = (root: ShadowRoot) => root.querySelector<HTMLElement>(`aim-chat-view > aside.details.companion[data-kind="${COMPANION}"]`);
 const overSheet = (root: ShadowRoot) => root.querySelector<HTMLElement>(`.attached-over[data-kind="${COMPANION}"] aim-sheet`);
 
 afterEach(() => {
@@ -114,6 +114,45 @@ describe('the attached columns', () => {
         store.ui.closeAll();
         await settle(shell);
         expect(asides(root)).toEqual(['details ', 'console']);
+    });
+
+    it("puts the right column under the chat's header, in the chat view, and the console at the window's edge (the user, 2026-11-12)", async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        void store.openChat(REED);
+        details(store).open(ACC, REED, false);
+        xmlConsoleDock(store).open(ACC);
+        await settle(shell);
+        const view = root.querySelector('aim-chat-view')!;
+        await view.updateComplete;
+        const aside = root.querySelector<HTMLElement>('aside.details')!;
+        expect(aside.parentElement).toBe(view);
+        expect(aside.slot).toBe('column');
+        // The slot is beside the chat's own column, under the header the window's buttons are in.
+        const slot = view.shadowRoot!.querySelector('slot[name="column"]')!;
+        const below = slot.parentElement!;
+        expect(below.classList.contains('below')).toBe(true);
+        expect(below.previousElementSibling?.tagName).toBe('HEADER');
+        expect(below.querySelector(':scope > .main > .feed')).not.toBeNull();
+        expect(view.hasAttribute('raised')).toBe(false);
+        // The console keeps the window's edge, header and all.
+        expect(root.querySelector('.panes > aside.console')).not.toBeNull();
+    });
+
+    it('keeps the column under the header with no chat open: a companion beside the blank page', async () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        width(false);
+        const { store, shell, root } = await mounted();
+        store.ui.show(COMPANION, {});
+        store.ui.setRoom(380);
+        await settle(shell);
+        const view = root.querySelector('aim-chat-view')!;
+        await view.updateComplete;
+        expect(column(root)!.slot).toBe('column');
+        const below = view.shadowRoot!.querySelector('slot[name="column"]')!.parentElement!;
+        expect(below.previousElementSibling?.classList.contains('bare-bar')).toBe(true);
+        expect(below.querySelector(':scope > .blank')).not.toBeNull();
     });
 
     it("draws the open chat's own page: the column follows the chat, and goes with no chat open", async () => {
@@ -387,6 +426,9 @@ describe('the attached columns', () => {
         expect(column(root)).toBeNull();
         const sheet = overSheet(root)!;
         expect(sheet.hasAttribute('inline')).toBe(false);
+        // Its sheet is held in the chat view's stacking context: the view comes up with it.
+        const view = root.querySelector('aim-chat-view')!;
+        expect(view.hasAttribute('raised')).toBe(true);
         // Over the window from the column's place, no column of its own
         // there (one element for both, UI3-4).
         expect(sheet.closest('aside.details')).toBeNull();
@@ -402,6 +444,7 @@ describe('the attached columns', () => {
         await settle(shell);
         expect(overSheet(root)).toBeNull();
         expect(column(root)).not.toBeNull();
+        expect(view.hasAttribute('raised')).toBe(false);
     });
 
     it('moves the columns with the setting: Popups over the window, a 0.8 companion under 1100 px on Auto too, Beside the chat back', async () => {
@@ -478,7 +521,7 @@ describe('the attached columns', () => {
         const { store, shell, root } = await mounted();
         expect(store.ui.show('contacts', { acc: ACC })).toBe('attached');
         await settle(shell);
-        const el = root.querySelector('.panes > aside.companion aim-contacts-sheet') as HTMLElement & { push(p: unknown): void; updateComplete: Promise<unknown> };
+        const el = root.querySelector('aim-chat-view > aside.companion aim-contacts-sheet') as HTMLElement & { push(p: unknown): void; updateComplete: Promise<unknown> };
         el.push({ kind: 'bookmark', jid: '' });
         await el.updateComplete;
         const page = () => (el as unknown as { page: string }).page;
@@ -492,7 +535,7 @@ describe('the attached columns', () => {
         if (field) expect(el.shadowRoot!.querySelector<HTMLInputElement>('input')!.value).toBe('typed, not saved');
         store.ui.setRoom(1000);
         await settle(shell);
-        expect(root.querySelector('.panes > aside.companion aim-contacts-sheet')).toBe(el);
+        expect(root.querySelector('aim-chat-view > aside.companion aim-contacts-sheet')).toBe(el);
         expect(page()).toBe('bookmark');
     });
 
@@ -508,7 +551,7 @@ describe('the attached columns', () => {
         store.ui.closeAll();
         expect(store.ui.show(BOUND, { acc: ACC, jid: REED })).toBe('attached');
         await settle(shell);
-        expect(root.querySelector(`.panes > aside.companion[data-kind="${BOUND}"]`)).not.toBeNull();
+        expect(root.querySelector(`aim-chat-view > aside.companion[data-kind="${BOUND}"]`)).not.toBeNull();
         // The same chat again (a re-render, a message): it stays.
         void store.openChat(REED);
         await settle(shell);
@@ -516,7 +559,7 @@ describe('the attached columns', () => {
         void store.openChat(ROOM);
         await settle(shell);
         expect(store.ui.attached('details')).toBeUndefined();
-        expect(root.querySelector(`.panes > aside.companion[data-kind="${BOUND}"]`)).toBeNull();
+        expect(root.querySelector(`aim-chat-view > aside.companion[data-kind="${BOUND}"]`)).toBeNull();
         // A companion of no one chat (Contacts) stays through a switch.
         store.ui.show(COMPANION, {});
         void store.openChat(REED);

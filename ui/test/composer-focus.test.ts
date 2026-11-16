@@ -335,6 +335,30 @@ describe('the caret after a send, on the chat page', () => {
         await done();
     });
 
+    it('a click on a button in the column beside the chat leaves the focus in the column, as a button of the chat would not', async () => {
+        const { composer, view, settle, done } = await page();
+        const c = await composer();
+        // The shell's right column, in the view's slot under the header (attached-columns.ts).
+        const aside = document.createElement('aside');
+        aside.slot = 'column';
+        const button = document.createElement('button');
+        aside.append(button);
+        view.appendChild(aside);
+        // A pointer's click leaves the focus on the button it pressed.
+        button.focus();
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, detail: 1 }));
+        await settle();
+        expect(deepActiveElement()).toBe(button);
+        // The same click on a button of the chat's own gives the caret back to the field.
+        const own = document.createElement('button');
+        view.shadowRoot!.querySelector('.main')!.appendChild(own);
+        own.focus();
+        own.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, detail: 1 }));
+        await settle();
+        expect(deepActiveElement()).toBe(area(c));
+        await done();
+    });
+
     it('a file sent from the tray by a tap on Send keeps the caret, with the tray and the field cleared', async () => {
         const { store, composer, settle, done } = await page();
         drafts(store).attach(ACC, PAVEL, [new File(['x'], 'x.txt', { type: 'text/plain' })]);

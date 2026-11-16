@@ -37,11 +37,16 @@ import './column-divider.js';
  * same kind as a sheet, and back beside the chat when there is room again.
  *
  * A controller of the shell's rather than an element of its own: the
- * columns are the panes' own children (`.panes > aside`), laid out in the
- * panes' row beside the chat, and the console over the window sits in the
- * shell's tree where it always did, under the sheets. The shell places
- * `columns()` in its panes and `over()` after them, and takes
- * `attachedColumnsStyles` (the hairline, the widths, the phone rule).
+ * columns stay in the shell's tree, so its styles reach them. The right
+ * column is the chat view's child in its slot "column", under the chat's
+ * header, so the header and the window's buttons keep the whole width
+ * (the user, 2026-11-12); the docked console is the panes' own child
+ * (`.panes > aside.console`) at the window's edge, header and all; the
+ * console over the window sits in the shell's tree where it always did,
+ * under the sheets. The shell places `beside()` in the chat view,
+ * `edge()` in its panes after it and `over()` after them, raises the chat
+ * view while `companionOver()`, and takes `attachedColumnsStyles` (the
+ * hairline, the widths, the phone rule).
  *
  * Esc and the Android back gesture put them away as a lower layer
  * (state/shell.ts `onDismissLayer`), after the shell's add-account sheet
@@ -220,9 +225,26 @@ export class AttachedColumns implements ReactiveController {
         return details(this.#store()).panel !== 'people' || !!chat?.groupchat;
     }
 
-    /** The columns, for the panes beside the chat: `chat` is the open chat's row as the shell drew it. */
-    columns(chat: ChatEntry | null): TemplateResult {
-        return html`${this.#details(chat)} ${this.#console()}`;
+    /**
+     * The right column, for the chat view's slot "column" under its header
+     * (the user, 2026-11-12: the column takes the chat's room, not the
+     * header's with the window's buttons): `chat` is the open chat's row as
+     * the shell drew it.
+     */
+    beside(chat: ChatEntry | null): TemplateResult {
+        return html`${this.#details(chat)}`;
+    }
+
+    /** The column at the window's edge, for the panes after the chat: the docked XML console. */
+    edge(): TemplateResult {
+        return html`${this.#console()}`;
+    }
+
+    /** Whether the right column's companion is drawn over the window from its place (`#companion`). */
+    companionOver(): boolean {
+        const ui = this.#store().ui;
+        const a = ui.attached('details');
+        return !!a && !DETAILS_KINDS.has(a.kind) && !ui.visible('details') && dialogMeta(a.kind).noRoom === 'modal';
     }
 
     /**
@@ -250,7 +272,7 @@ export class AttachedColumns implements ReactiveController {
         const subject = isSecret(chat) ? personOf(chat) : isMtproto(chat) ? mtprotoPeer(chat) : chat.jid;
         const page = this.#render(kind, a, 'attached', { acc, jid: subject });
         if (!page) return nothing;
-        return html`<aside class="details ${people ? 'members' : ''}" @close=${() => details(store).close()}>
+        return html`<aside slot="column" class="details ${people ? 'members' : ''}" @close=${() => details(store).close()}>
             ${keyed(`${acc} ${subject} ${people ? 'people' : 'info'}`, page)}
         </aside>`;
     }
@@ -280,6 +302,7 @@ export class AttachedColumns implements ReactiveController {
         const width = meta.columnWidth;
         const style = beside ? (width ? `--details-width: ${width}px` : '') : (slotSize(a.kind) ?? '');
         return html`<aside
+            slot="column"
             class=${beside ? 'details companion' : 'attached-over'}
             data-kind=${a.kind}
             style=${style}

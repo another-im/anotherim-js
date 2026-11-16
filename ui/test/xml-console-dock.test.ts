@@ -204,7 +204,7 @@ describe('the console in the window', () => {
         dock.open(ACCOUNT);
         await settle(shell);
         // Its own column, after the details column: both up.
-        const panes = [...root(shell).querySelectorAll('.panes > aside')].map((a) => a.className);
+        const panes = [...root(shell).querySelectorAll('.panes aside')].map((a) => a.className);
         expect(panes).toEqual(['details ', 'console']);
         expect(root(shell).querySelector('aim-column-divider')).not.toBeNull();
         const el = docked(shell)!;
