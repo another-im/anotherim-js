@@ -4,7 +4,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 import { androidShell } from '../state/android-shell.js';
-import { holdLayer, trapTab } from './modal-layer.js';
+import { holdLayer, scrimPress, trapTab } from './modal-layer.js';
 
 /**
  * The frame every sheet is drawn in: a card over a scrim on a desktop, the
@@ -345,6 +345,8 @@ export class AimSheet extends LitElement {
     #hasActions = false;
     /** Text was typed into a field of the sheet: the scrim leaves it open. */
     #typed = false;
+    /** Where the press that the next click ends started: on the scrim or in the card. */
+    #press = scrimPress();
     /**
      * A modal sheet is a layer (modal-layer.ts) while it is on the page:
      * what lies behind it is inert, and the focus goes back where it was
@@ -356,6 +358,7 @@ export class AimSheet extends LitElement {
         super.connectedCallback();
         this.addEventListener('keydown', this.#onKey);
         this.addEventListener('input', this.#onInput);
+        this.addEventListener('pointerdown', this.#press.down);
         if (!this.inline) this.#release = holdLayer(this);
         else if (this.takeFocus) {
             const was = deepActiveElement();
@@ -367,6 +370,7 @@ export class AimSheet extends LitElement {
         super.disconnectedCallback();
         this.removeEventListener('keydown', this.#onKey);
         this.removeEventListener('input', this.#onInput);
+        this.removeEventListener('pointerdown', this.#press.down);
         // The focus was in the sheet, which is gone, so it has fallen to the
         // body; it goes back where it was, if that is still on the page --
         // and not when something else has it (a sheet opened over this one).
@@ -444,11 +448,13 @@ export class AimSheet extends LitElement {
                 this.#release = null;
             } else if (!this.#release) this.#release = holdLayer(this);
         }
-        // The scrim is the host, and only a click that started on it missed
-        // the card. Asked of the path rather than left to the card's
+        // The scrim is the host, and only a click pressed and let go on it
+        // missed the card: one pressed in the card and let go on the scrim
+        // (a text selection dragged out) lands on the host too (#115).
+        // Asked of the path rather than left to the card's
         // stopPropagation: a click on slotted content reaches the host by
         // the light tree too, where the card is not on the way.
-        this.onclick = this.sticky || this.inline ? null : (e) => e.composedPath()[0] === this && !this.#typed && this.#close();
+        this.onclick = this.sticky || this.inline ? null : (e) => this.#press.tapped(e) && !this.#typed && this.#close();
     }
 
     #slotChange(e: Event) {

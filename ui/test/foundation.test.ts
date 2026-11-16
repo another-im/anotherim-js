@@ -319,6 +319,47 @@ describe('<aim-overlays>', () => {
         el.remove();
     });
 
+    it('keeps a sheet open for a press in it let go over the scrim, as a text selection dragged out (#115)', async () => {
+        registerSheet('test-drag', () => html`<aim-sheet heading="Drag">
+                <p class="words">Some text to select</p>
+            </aim-sheet>`);
+        const { store, el } = await mounted();
+        store.ui.open('test-drag');
+        await el.updateComplete;
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        await sheet.updateComplete;
+        const press = (on: Element) => on.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
+        // Pressed on slotted words, and on the card's header in its shadow root: the click lands on the host either way.
+        press(sheet.querySelector('.words')!);
+        sheet.click();
+        expect(store.ui.state.sheets).toHaveLength(1);
+        press(sheet.shadowRoot!.querySelector('header')!);
+        sheet.click();
+        expect(store.ui.state.sheets).toHaveLength(1);
+        // Pressed and let go on the scrim: closes.
+        press(sheet);
+        sheet.click();
+        expect(store.ui.state.sheets).toHaveLength(0);
+        el.remove();
+    });
+
+    it('keeps a dialog open for a press in it let go over its scrim (#115)', async () => {
+        const { store, el } = await mounted();
+        const answer = store.ui.confirm({ title: 'Sure?', text: 'Some words to select' });
+        await el.updateComplete;
+        const scrim = el.shadowRoot!.querySelector<HTMLElement>('.dialog-scrim')!;
+        const press = (on: Element) => on.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true, button: 0 }));
+        press(el.shadowRoot!.querySelector('.dialog p')!);
+        scrim.click();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.dialog-scrim')).not.toBeNull();
+        press(scrim);
+        scrim.click();
+        await expect(answer).resolves.toBe(false);
+        await flush();
+        el.remove();
+    });
+
     it('runs a menu item and closes the menu', async () => {
         const { store, el } = await mounted();
         const run = vi.fn();
