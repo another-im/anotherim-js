@@ -145,3 +145,34 @@ describe('tagMatches', () => {
         });
     });
 });
+
+describe('hand-picked chats match by account and address (#108)', () => {
+    const WORK = 'chepuja@work.example';
+    const HOME = 'chepuja@home.example';
+    const bobWork = row({ jid: 'bob@example.org', acc: WORK });
+    const bobHome = row({ jid: 'bob@example.org', acc: HOME });
+
+    it('a chat chosen on the work account is not chosen on the home one', () => {
+        const f: OnlineTagFilter = { chats: ['bob@example.org'], picked_on: { chats: { 'bob@example.org': [WORK] } } };
+        expect(tagMatches(f, bobWork)).toBe(true);
+        expect(tagMatches(f, bobHome)).toBe(false);
+    });
+
+    it('a chat left out on the work account is left out there alone', () => {
+        const f: OnlineTagFilter = { kind: 'chat', exclude: ['bob@example.org'], picked_on: { exclude: { 'bob@example.org': [WORK] } } };
+        expect(tagMatches(f, bobWork)).toBe(false);
+        expect(tagMatches(f, bobHome)).toBe(true);
+    });
+
+    it('with a selector, a chat chosen elsewhere is judged by the selectors like any other', () => {
+        const f: OnlineTagFilter = { kind: 'muc', chats: ['bob@example.org'], picked_on: { chats: { 'bob@example.org': [WORK] } } };
+        expect(tagMatches(f, bobWork)).toBe(true);
+        expect(tagMatches(f, bobHome)).toBe(false);
+    });
+
+    it('a chat chosen before 0.8.6 (no account kept) is chosen on every account, as it was', () => {
+        const f: TagFilter = { chats: ['bob@example.org'] };
+        expect(tagMatches(f, bobWork)).toBe(true);
+        expect(tagMatches(f, bobHome)).toBe(true);
+    });
+});

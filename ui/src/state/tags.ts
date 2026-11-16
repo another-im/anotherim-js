@@ -16,8 +16,17 @@ export const TAGS_BAR = 'ui_tags_bar';
  * the backend keeps it either way. Not synced.
  */
 export const TAG_ONLINE = 'tag_online';
+/**
+ * The installation setting that holds, as JSON, which accounts each tag's
+ * hand-picked chats were picked on: `{ "<tag id>": PickedOn }`
+ * (state/tag-filter.ts; anotherim-js #108). libtacky keeps `chats` and
+ * `exclude` as bare JIDs and refuses a key it does not know on `tags set`,
+ * so this stays here, per installation and not synced, as TAG_ONLINE does;
+ * a chat without an entry counts on every account, as before 0.8.6.
+ */
+export const TAG_PICKED_ON = 'tag_picked_on';
 import { onStoreOpen, type Store } from './store.js';
-import { tagMatches } from './tag-filter.js';
+import { normJid, tagMatches, type OnlineTagFilter, type PickedOn } from './tag-filter.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
 
@@ -45,7 +54,7 @@ export class Tags extends Observable {
     #store: Store;
     /** The tags as the backend gave them; `#list` adds this installation's `online` to them. */
     #wire: readonly Tag[] = [];
-    #seen: { wire: readonly Tag[]; online: string; list: readonly Tag[] } | null = null;
+    #seen: { wire: readonly Tag[]; online: string; picked: string; list: readonly Tag[] } | null = null;
     #active = 'all';
     /**
      * Every read's start and every write takes the next number; the list
@@ -63,6 +72,7 @@ export class Tags extends Observable {
         store.backend.on('tags', 'Changed', (args) => {
             this.#wire = tagList(args.tags);
             this.#listAt = ++this.#gen;
+            this.#prunePicked();
             if (typeof args.active === 'string' && args.active) {
                 this.#active = args.active;
                 this.#activeAt = this.#gen;
@@ -70,25 +80,71 @@ export class Tags extends Observable {
             this.changed();
         });
         store.settings.subscribe((key) => {
-            if (key === USE_TAGS || key === TAGS_BAR || key === TAG_ONLINE) this.changed();
+            if (key === USE_TAGS || key === TAGS_BAR || key === TAG_ONLINE || key === TAG_PICKED_ON) this.changed();
         });
     }
 
     /**
      * The tags with `online: true` put on those this installation keeps the
-     * flag for (TAG_ONLINE), so tagMatches, the counts and the editor read
-     * one filter; the same array while neither side moved.
+     * flag for (TAG_ONLINE), and `picked_on` on those whose hand-picked
+     * chats it knows the accounts of (TAG_PICKED_ON), so tagMatches, the
+     * counts and the editor read one filter; the same array while nothing
+     * moved.
      */
     get #list(): readonly Tag[] {
         const online = this.#store.settings.get(TAG_ONLINE, '');
+        const picked = this.#store.settings.get(TAG_PICKED_ON, '');
         const seen = this.#seen;
-        if (seen && seen.wire === this.#wire && seen.online === online) return seen.list;
+        if (seen && seen.wire === this.#wire && seen.online === online && seen.picked === picked) return seen.list;
         const ids = onlineIds(online);
-        const list = ids.size
-            ? this.#wire.map((tag) => (!tag.builtin && ids.has(tag.id) ? { ...tag, filter: { ...tag.filter, online: true } as TagFilter } : tag))
-            : this.#wire;
-        this.#seen = { wire: this.#wire, online, list };
+        const on = pickedMap(picked);
+        const list =
+            ids.size || on.size
+                ? this.#wire.map((tag) => {
+                      if (tag.builtin) return tag;
+                      const mine = on.get(tag.id);
+                      const p = mine && pickedFor(mine, tag.filter);
+                      if (!ids.has(tag.id) && !p) return tag;
+                      const filter: OnlineTagFilter = { ...tag.filter };
+                      if (ids.has(tag.id)) filter.online = true;
+                      if (p) filter.picked_on = p;
+                      return { ...tag, filter: filter as TagFilter };
+                  })
+                : this.#wire;
+        this.#seen = { wire: this.#wire, online, picked, list };
         return list;
+    }
+
+    /** Keep `picked` (or nothing) as the accounts of tag `id`'s hand-picked chats. */
+    #keepPicked(id: string, picked: PickedOn | undefined): void {
+        const on = pickedMap(this.#store.settings.get(TAG_PICKED_ON, ''));
+        if (picked) on.set(id, picked);
+        else if (!on.has(id)) return;
+        else on.delete(id);
+        this.#store.settings.set(TAG_PICKED_ON, on.size ? JSON.stringify(Object.fromEntries(on)) : '');
+    }
+
+    /**
+     * A list that came (here or from another device): the accounts kept for
+     * a chat no longer in its tag's list go, so a chat taken out elsewhere
+     * and put back counts on every account again rather than on the old
+     * ones. A tag not in the list is left alone.
+     */
+    #prunePicked(): void {
+        const raw = this.#store.settings.get(TAG_PICKED_ON, '');
+        if (!raw) return;
+        const on = pickedMap(raw);
+        let moved = false;
+        for (const tag of this.#wire) {
+            const mine = on.get(tag.id);
+            if (!mine) continue;
+            const p = pickedFor(mine, tag.filter);
+            if (JSON.stringify(p ?? null) === JSON.stringify(mine)) continue;
+            moved = true;
+            if (p) on.set(tag.id, p);
+            else on.delete(tag.id);
+        }
+        if (moved) this.#store.settings.set(TAG_PICKED_ON, on.size ? JSON.stringify(Object.fromEntries(on)) : '');
     }
 
     /** Keep or drop `id` in TAG_ONLINE. */
@@ -105,10 +161,15 @@ export class Tags extends Observable {
         return this.#list;
     }
 
-    /** The tabs the bar draws: All chats, then the custom tags in their order. */
+    /**
+     * The tabs the bar draws: All chats, then the custom tags of the
+     * account in front in their order. A tag with `accounts` belongs to
+     * those accounts and has no tab on another (anotherim-js #108).
+     */
     get tabs(): readonly Tag[] {
         const all = this.#list.find((tag) => tag.id === 'all') ?? ALL;
-        return [all, ...this.#list.filter((tag) => !tag.builtin)];
+        const acc = this.#store.state.activeAccount;
+        return [all, ...this.#list.filter((tag) => !tag.builtin && tagShownIn(tag, acc))];
     }
 
     /** The custom tags, in their order. */
@@ -162,6 +223,7 @@ export class Tags extends Observable {
             this.#store.settings.read(USE_TAGS).catch(() => ''),
             this.#store.settings.read(TAGS_BAR).catch(() => ''),
             this.#store.settings.read(TAG_ONLINE).catch(() => ''),
+            this.#store.settings.read(TAG_PICKED_ON).catch(() => ''),
         ]);
         if (this.#listAt < gen) this.#wire = tagList(list);
         if (typeof active === 'string' && active && this.#activeAt < gen) this.#active = active;
@@ -198,12 +260,13 @@ export class Tags extends Observable {
      * it is kept here by the tag's id.
      */
     async save(input: { id?: string; name: string; filter: TagFilter }): Promise<Tag> {
-        const { online, ...filter } = input.filter as TagFilter & { online?: unknown };
+        const { online, picked_on: picked, ...filter } = input.filter as TagFilter & { online?: unknown; picked_on?: unknown };
         const kept = oneTag(await this.#store.api.wire.tags.set<unknown>({ ...input, filter }));
         const wire = this.#wire;
         const at = wire.findIndex((x) => x.id === kept.id);
         this.#wire = at < 0 ? [...wire, kept] : wire.map((x, i) => (i === at ? kept : x));
         this.#keepOnline(kept.id, flag(online));
+        this.#keepPicked(kept.id, pickedFor(onePicked(picked), kept.filter));
         this.changed();
         return this.#list.find((x) => x.id === kept.id) ?? kept;
     }
@@ -213,21 +276,24 @@ export class Tags extends Observable {
         await this.#store.api.wire.tags.remove({ id });
         this.#wire = this.#wire.filter((x) => x.id !== id);
         this.#keepOnline(id, false);
+        this.#keepPicked(id, undefined);
         if (this.#active === id) this.#active = 'all';
         this.changed();
     }
 
     /**
-     * Move a custom tag `by` places among the custom ones (-1 left, 1 right),
-     * as `tags order` keeps it; nothing past either end.
+     * Move a custom tag `by` tabs among the custom ones the bar draws (-1
+     * left, 1 right), past the tag it lands beside, as `tags order` keeps
+     * it; a tag of another account (not drawn) keeps its place among the
+     * rest. Nothing past either end.
      */
     async move(id: string, by: number): Promise<void> {
-        const ids = this.custom.map((tag) => tag.id);
-        const at = ids.indexOf(id);
-        const to = at + by;
-        if (at < 0 || to < 0 || to >= ids.length) return;
-        ids.splice(at, 1);
-        ids.splice(to, 0, id);
+        const shown = this.tabs.filter((tag) => !tag.builtin).map((tag) => tag.id);
+        const at = shown.indexOf(id);
+        const beside = shown[at + by];
+        if (at < 0 || beside === undefined || by === 0) return;
+        const ids = this.custom.map((tag) => tag.id).filter((x) => x !== id);
+        ids.splice(ids.indexOf(beside) + (by > 0 ? 1 : 0), 0, id);
         const list = tagList(await this.#store.api.wire.tags.order<unknown>({ ids }));
         if (list.length) this.#wire = list;
         this.changed();
@@ -245,6 +311,17 @@ export function tags(store: Store): Tags {
 }
 
 const ALL: Tag = { id: 'all', name: 'All chats', filter: {}, builtin: true };
+
+/**
+ * Whether a tag has a tab on account `acc`: a built-in and a tag without
+ * `accounts` on every account, else on the ones it names (anotherim-js
+ * #108). No account, every tag.
+ */
+export function tagShownIn(tag: Tag, acc: string): boolean {
+    if (tag.builtin || !acc) return true;
+    const accounts = tag.filter.accounts;
+    return !Array.isArray(accounts) || !accounts.length || accounts.includes(normJid(acc));
+}
 
 /** What a tab says: a built-in's words in the reader's language, a custom tag's own name. */
 export function tagLabel(tag: Tag): string {
@@ -296,6 +373,55 @@ function onlineIds(raw: string): Set<string> {
     } catch {
         return new Set();
     }
+}
+
+/** TAG_PICKED_ON's tags; none for a value that is not a JSON object. */
+function pickedMap(raw: string): Map<string, PickedOn> {
+    const out = new Map<string, PickedOn>();
+    if (!raw) return out;
+    try {
+        const v: unknown = JSON.parse(raw);
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+        for (const [id, one] of Object.entries(v)) {
+            const p = onePicked(one);
+            if (id && p) out.set(id, p);
+        }
+    } catch {
+        // Not JSON: nothing kept.
+    }
+    return out;
+}
+
+/** One tag's PickedOn as it came, keys lowercased and accounts bare; undefined for nothing. */
+function onePicked(raw: unknown): PickedOn | undefined {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const out: PickedOn = {};
+    for (const list of ['chats', 'exclude'] as const) {
+        const m = (raw as Record<string, unknown>)[list];
+        if (!m || typeof m !== 'object' || Array.isArray(m)) continue;
+        const kept: Record<string, string[]> = {};
+        for (const [key, accs] of Object.entries(m)) {
+            if (!Array.isArray(accs)) continue;
+            const bare = [...new Set(accs.filter((a): a is string => typeof a === 'string').map(normJid).filter(Boolean))];
+            if (key && bare.length) kept[key.toLowerCase()] = bare;
+        }
+        if (Object.keys(kept).length) out[list] = kept;
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+
+/** `p` narrowed to the chats `filter` still lists; undefined when none is left. */
+function pickedFor(p: PickedOn | undefined, filter: TagFilter): PickedOn | undefined {
+    if (!p) return undefined;
+    const out: PickedOn = {};
+    for (const list of ['chats', 'exclude'] as const) {
+        const keys = filter[list];
+        const m = p[list];
+        if (!m || !Array.isArray(keys)) continue;
+        const kept = Object.fromEntries(Object.entries(m).filter(([key]) => keys.includes(key)));
+        if (Object.keys(kept).length) out[list] = kept;
+    }
+    return Object.keys(out).length ? out : undefined;
 }
 
 function flag(v: unknown): boolean {

@@ -15,7 +15,18 @@ export type KindTagFilter = TagFilter & { bot?: boolean; channel?: boolean };
  * contacts" under Left out): libtacky keeps it verbatim across devices, as
  * it keeps any key it does not know, and the host applies it here.
  */
-export type OnlineTagFilter = KindTagFilter & { online?: boolean };
+export type OnlineTagFilter = KindTagFilter & { online?: boolean; picked_on?: PickedOn };
+
+/**
+ * Which accounts a tag's hand-picked chats were picked on (anotherim-js
+ * #108): per list (`chats`, `exclude`), a chat's key to the bare JIDs of
+ * the accounts it was ticked in. The host's own key, kept per installation
+ * by the tag's id (state/tags.ts, TAG_PICKED_ON) as `online` is: libtacky's
+ * `chats` and `exclude` are bare chat JIDs and `tags set` refuses a key it
+ * does not know. A chat with no entry was picked before 0.8.6 or on another
+ * device and stays a pick on every account, as it was.
+ */
+export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<string, string[]> };
 
 /*
  * Whether a chat row is shown under a tag: the rule of the backend's
@@ -63,12 +74,17 @@ export type OnlineTagFilter = KindTagFilter & { online?: boolean };
  *   for every chat, a chosen one too, as `unread` and `muted` are; false
  *   or absent narrows nothing.
  *
+ * - `picked_on` (the host's, see {@link PickedOn}): a chat in `chats` or
+ *   `exclude` with an entry there counts only on the accounts it names, so
+ *   Bob picked on the work account is not picked on the home one.
+ *
  * A key this version does not know is ignored, as the backend ignores it.
  */
 export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? ''): boolean {
     const f = filter as Record<string, unknown>;
     const bare = chatKeyOf(row.jid);
-    if (Array.isArray(f.exclude) && f.exclude.includes(bare)) return false;
+    const on = (f.picked_on ?? {}) as PickedOn;
+    if (Array.isArray(f.exclude) && f.exclude.includes(bare) && pickedHere(on.exclude, bare, acc)) return false;
     const accounts = f.accounts;
     if (Array.isArray(accounts) && accounts.length && !accounts.includes(normJid(acc))) return false;
     if ('unread' in f && f.unread !== undefined) {
@@ -79,7 +95,7 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     }
     if (asBool(f.online) && !isOnline(row, acc)) return false;
     const listed = Array.isArray(f.chats) ? f.chats : [];
-    if (listed.includes(bare)) return true;
+    if (listed.includes(bare) && pickedHere(on.chats, bare, acc)) return true;
     if (listed.length && !SELECTORS.some((key) => hasValue(f[key]))) return false;
     if (typeof f.kind === 'string' && f.kind !== '') {
         if ((row.kind ?? (row.groupchat ? 'muc' : 'chat')) !== f.kind) return false;
@@ -103,6 +119,12 @@ function isOnline(row: ChatEntry, acc: string): boolean {
     if (row.self === 1 || row.self === true || chatKeyOf(row.jid) === normJid(acc)) return true;
     const p = row.presence ?? '';
     return p !== '' && p !== 'offline';
+}
+
+/** Whether a listed chat counts for a row of `acc`: on every account without an entry, else on the ones it names. */
+function pickedHere(on: Record<string, string[]> | undefined, key: string, acc: string): boolean {
+    const accs = on && Object.hasOwn(on, key) ? on[key] : undefined;
+    return !Array.isArray(accs) || accs.includes(normJid(acc));
 }
 
 /** The criteria that pick chats (tags.tcl's SELECTOR_KEYS). */
@@ -144,7 +166,7 @@ function asBool(v: unknown): boolean {
 }
 
 /** tags.tcl's NormJid: the bare JID, lowercased; "" for none. */
-function normJid(j: string): string {
+export function normJid(j: string): string {
     const bare = j.trim().split('/')[0] ?? '';
     return bare.toLowerCase();
 }

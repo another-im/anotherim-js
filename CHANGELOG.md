@@ -8,6 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Tags belong to accounts (#108): a new tag shows only in the account
+  it is made in; the tag editor's new Accounts card ticks which accounts
+  it shows in (one, some or all). A tag has no tab in the bar of an
+  account it does not show in. A chat picked by hand counts on the
+  account it was picked on, so Bob picked on the work account is not
+  under the tag on the home one. Tags made before keep showing in every
+  account, and their picked chats on every account, until edited. The
+  More filters row "Roster groups, address, accounts" is now "Roster
+  groups, address".
+
 ## 0.8.5 — 2026-11-12
 
 Built on libtacky 1.2.13. A patch of the 0.8 line: nothing reaches a

@@ -241,7 +241,8 @@ export class AimTagBar extends LitElement {
     /** A tab's menu: Edit, the moves and Delete for a tag of the user's, New tag for any. */
     #menu(tag: Tag, x: number, y: number) {
         const ctl = tags(this.store);
-        const custom = ctl.custom;
+        // The moves are among the tabs drawn: a tag of another account has none.
+        const custom = ctl.tabs.filter((c) => !c.builtin);
         const at = custom.findIndex((c) => c.id === tag.id);
         const items: MenuItem[] = [];
         if (!tag.builtin) {
