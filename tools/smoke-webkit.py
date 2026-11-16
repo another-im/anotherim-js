@@ -1033,6 +1033,21 @@ SCREENS = [
         ('the bar inside the menu, nothing cut', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return [...{OVERLAYS}.querySelectorAll('.quick button')].every((b) => {{ const r = b.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right + 0.5; }}); }})()"),
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
+    # The last five picked from the picker after the quick six (the user,
+    # 2026-11-16, r12 RX): still one row, the whole bar in the menu on a
+    # desktop, scrolling sideways under a "+" that stays put on a phone.
+    *[(f'reaction bar extras{suffix}', w, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.settings.set('reaction_extras', JSON.stringify(['\\u{1F525}', '\\u{1F389}', '\\u{1F914}', '\\u{1F440}', '\\u{1F680}']))",
+        MENU_ON_LAST,
+        ('the quick six, the five extras in order, then "+"', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.quick button')]; return b.length === 12 && b.slice(6, 11).map((x) => x.textContent.trim()).join() === ['\\u{{1F525}}', '\\u{{1F389}}', '\\u{{1F914}}', '\\u{{1F440}}', '\\u{{1F680}}'].join() && b.at(-1).classList.contains('more'); }})()"),
+        ('one row', f"new Set([...{OVERLAYS}.querySelectorAll('.quick button')].map((b) => Math.round(b.getBoundingClientRect().top))).size === 1"),
+        ('the "+" whole inside the menu, no emoji past it', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); const r = {OVERLAYS}.querySelector('.quick button.more').getBoundingClientRect(); const e = {OVERLAYS}.querySelector('.quick-emoji').getBoundingClientRect(); return r.width === 36 && r.left >= m.left && r.right <= m.right + 0.5 && e.right <= r.left; }})()"),
+        ('the whole bar shown on a desktop, a sideways scroll on a phone', f"(() => {{ const q = {OVERLAYS}.querySelector('.quick-emoji'); return innerWidth > 500 ? q.scrollWidth <= q.clientWidth + 1 : q.scrollWidth > q.clientWidth; }})()"),
+        ('and the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
+    ], '', None, theme)
+      for theme, suffix0 in (('night', ''), ('day', ' day'))
+      for w, suffix in ((1100, suffix0), (360, f' phone{suffix0}'))],
     # Any emoji as a reaction (r11 EP, the user, 2026-11-10: "add
     # possibility to add custom reaction (not only pre-defined)"): the "+"
     # after the quick six opens our own picker, a card on a desktop and the
@@ -1066,6 +1081,7 @@ SCREENS = [
         ('the sheet closed', f"!{OVERLAYS}.querySelector('aim-emoji-picker')"),
         ('the row wears the volcano as ours', f"{ROWS}.some((r) => r.message?.reactions?.['\\u{{1F30B}}']?.mine)"),
         MENU_ON_LAST,
+        ('the bar now has the volcano after the quick six', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.quick button')]; return b.length === 8 && b[6].textContent.trim() === '\\u{{1F30B}}' && b[6].classList.contains('mine'); }})()"),
         f"{OVERLAYS}.querySelector('.quick button.more').click()",
         ('opened again it starts on the clock, the volcano in it and marked ours', f"(() => {{ const r = {sheet('aim-emoji-picker')}; const t = r.querySelector('.tabs [role=tab]'); const b = r.querySelector('.grid button'); return t?.getAttribute('aria-selected') === 'true' && b?.dataset.emoji === '\\u{{1F30B}}' && b.classList.contains('mine'); }})()"),
     ]),

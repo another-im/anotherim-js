@@ -7,6 +7,7 @@ import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
+import { REACTION_EXTRAS, reactionExtras, rememberReaction, sameEmoji } from '../state/emoji-recents.js';
 import { selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
 import { modules } from '../build-config.js';
@@ -157,21 +158,44 @@ export function react(store: Store, acc: string, chat: string, key: MsgKey, emoj
 }
 
 /**
- * The message menu's reaction bar: the quick six, ours marked, and a "+"
- * that opens the picker (`reaction-picker`) for any other emoji. Either way
- * the pick toggles that emoji in our set (`message react`).
+ * The message menu's reaction bar: the quick six, then the last five other
+ * emoji picked from the picker (`reaction_extras`, oldest first), ours
+ * marked, and a "+" that opens the picker (`reaction-picker`) for any other
+ * emoji. Either way the pick toggles that emoji in our set (`message
+ * react`); a picker's pick that adds one also joins it to the extras.
+ * `allowed`, when the room names the only reactions it takes, keeps the
+ * extras it does not take off the bar and out of the picker.
  */
-export function reactionBar(store: Store, acc: string, chat: string, m: Message): NonNullable<MenuSpec['quick']> {
+export function reactionBar(store: Store, acc: string, chat: string, m: Message, allowed?: readonly string[]): NonNullable<MenuSpec['quick']> {
     const mine = Object.entries(m.reactions ?? {})
         .filter(([, r]) => r.mine)
         .map(([emoji]) => emoji);
     const pick = (emoji: string) => react(store, acc, chat, keyOf(m), emoji);
+    const extras = reactionExtras(store.settings).filter(
+        (e) => !QUICK_REACTIONS.some((q) => sameEmoji(q, e)) && (!allowed || allowed.some((a) => sameEmoji(a, e))),
+    );
     return {
-        emoji: QUICK_REACTIONS,
+        emoji: [...QUICK_REACTIONS, ...extras],
         mine,
         pick,
-        more: () => store.ui.open('reaction-picker', { mine, pick }),
+        more: () =>
+            store.ui.open('reaction-picker', {
+                mine,
+                ...(allowed ? { allowed: [...allowed] } : {}),
+                pick: (emoji: string) => {
+                    // Taking ours back is no use of it.
+                    if (!mine.includes(emoji)) keepExtra(store, emoji);
+                    pick(emoji);
+                },
+            }),
     };
+}
+
+/** Join `emoji` to the bar's extras, reading them first if nothing has. */
+function keepExtra(store: Store, emoji: string): void {
+    const keep = () => rememberReaction(store.settings, emoji, QUICK_REACTIONS);
+    if (store.settings.has(REACTION_EXTRAS)) keep();
+    else void store.settings.load([REACTION_EXTRAS]).then(keep, keep);
 }
 
 export function viewXml(store: Store, acc: string, chat: string, m: Message): void {
