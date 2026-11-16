@@ -319,8 +319,10 @@ export class AimChatView extends LitElement {
 
             :host {
                 /* An open thread's width on a wide screen (thread-pane.ts reads
-                   it too): a share of this view, so both resolve it alike. */
-                --thread-width: min(440px, 55%);
+                   it too): a share of the chat's own room, this view less the
+                   right column in its slot (--column-width, measured), so both
+                   resolve it alike (the user, 2026-11-16, after PR #105). */
+                --thread-width: min(440px, calc((100% - var(--column-width, 0px)) * 0.55));
                 position: relative;
                 display: flex;
                 flex-direction: column;
@@ -1264,6 +1266,10 @@ export class AimChatView extends LitElement {
      */
     #glideUntil = 0;
     #resize: ResizeObserver | undefined;
+    /** Watches which right column the shell puts in the slot "column" (`#measureColumn`). */
+    #columnChildren: MutationObserver | undefined;
+    /** Watches the right column's width (`#measureColumn`). */
+    #columnSize: ResizeObserver | undefined;
     /**
      * The scroller the observer watches, so a scroller lit rebuilt -- the
      * pane emptied on an account switch, then a chat opened again -- is
@@ -1456,6 +1462,7 @@ export class AimChatView extends LitElement {
             });
         }
         this.#observedEl = null;
+        this.#watchColumn();
         this.#subscribe();
         this.#offWallpaper = onWallpaperChange(() => {
             this.requestUpdate();
@@ -1479,6 +1486,36 @@ export class AimChatView extends LitElement {
         this.#offShellDrop = onShellDrop(this.#onShellDrop);
     }
 
+    /**
+     * The right column the shell puts in the slot "column" (attached-columns.ts),
+     * watched as it comes, goes and changes width, so an open thread takes its
+     * share of the chat's own room rather than of this view with the column in
+     * it (`--thread-width`; the user, 2026-11-16).
+     */
+    #watchColumn(): void {
+        if (typeof MutationObserver === 'function') {
+            this.#columnChildren = new MutationObserver(() => this.#measureColumn(true));
+            this.#columnChildren.observe(this, { childList: true, attributes: true, attributeFilter: ['slot'] });
+        }
+        this.#measureColumn(true);
+    }
+
+    /** `--column-width`: the width the right column takes beside the chat, none while it takes none (a phone, a companion over the window). */
+    #measureColumn(rewatch: boolean): void {
+        const columns = [...this.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.slot === 'column');
+        if (rewatch) {
+            this.#columnSize?.disconnect();
+            // Made with the first column, so a view that never has one keeps one observer.
+            if (columns.length && !this.#columnSize && typeof ResizeObserver === 'function') {
+                this.#columnSize = new ResizeObserver(() => this.#measureColumn(false));
+            }
+            for (const c of columns) this.#columnSize?.observe(c);
+        }
+        const width = columns.reduce((w, c) => w + c.getBoundingClientRect().width, 0);
+        if (width > 0) this.style.setProperty('--column-width', `${width}px`);
+        else this.style.removeProperty('--column-width');
+    }
+
     override disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener('pointerdown', this.#outsideStickers, true);
@@ -1489,6 +1526,10 @@ export class AimChatView extends LitElement {
         this.#sweep.cancel();
         this.#resize?.disconnect();
         this.#resize = undefined;
+        this.#columnChildren?.disconnect();
+        this.#columnChildren = undefined;
+        this.#columnSize?.disconnect();
+        this.#columnSize = undefined;
         this.#unsubscribeAll();
         if (this.#scrollFrame) cancelAnimationFrame(this.#scrollFrame);
         this.#scrollFrame = 0;
