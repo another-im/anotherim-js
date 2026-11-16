@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { drafts } from '../src/state/drafts.js';
-import { installDropGuard, nameOf, readDropped, shellTakesDrops, typeOf, useShellDrops, type DropShell, type ShellDrop } from '../src/state/file-drop.js';
-import { Store } from '../src/state/store.js';
+import { droppedFiles, installDropGuard, nameOf, readDropped, shellTakesDrops, typeOf, useShellDrops, type DropShell, type ShellDrop } from '../src/state/file-drop.js';
+import { Store, uploadError } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/overlays.js';
@@ -240,3 +240,90 @@ describe('a drop the shell took', () => {
         await page.backend.stop();
     });
 });
+
+/** A drop's DataTransfer as WebView2 and WebKit give one: files, and an entry per file telling a folder (#114). */
+function folderTransfer(entries: { name: string; dir: boolean }[]) {
+    const files = entries.map((e) => new File(e.dir ? [] : ['bytes'], e.name));
+    const items = entries.map((e) => ({ kind: 'file', webkitGetAsEntry: () => ({ isDirectory: e.dir, isFile: !e.dir }) }));
+    return { types: ['Files'], files, items, dropEffect: 'copy' } as unknown as DataTransfer;
+}
+
+describe('a folder dropped (#114)', () => {
+    it('is told from the files by the drop entries, and every file taken where there are none', () => {
+        const got = droppedFiles(folderTransfer([{ name: 'Photos', dir: true }, { name: 'a.pdf', dir: false }]));
+        expect(got.files.map((f) => f.name)).toEqual(['a.pdf']);
+        expect(got.folders).toBe(1);
+        const plain = droppedFiles({ files: [new File(['x'], 'b.txt')] } as unknown as DataTransfer);
+        expect(plain).toEqual({ files: [expect.any(File)], folders: 0 });
+        expect(droppedFiles(null)).toEqual({ files: [], folders: 0 });
+    });
+
+    async function boot() {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat(PAVEL);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = store.state.activeAccount;
+        view.chat = store.state.chats.find((c) => c.jid === store.state.openChat) ?? null;
+        view.messages = store.state.messages;
+        document.body.appendChild(view);
+        await view.updateComplete;
+        const tray = () => drafts(store).get(store.state.activeAccount, PAVEL).tray;
+        return { backend, store, view, tray };
+    }
+
+    function dropOn(el: Element, transfer: DataTransfer) {
+        const e = new Event('drop', { bubbles: true, cancelable: true, composed: true });
+        Object.defineProperty(e, 'dataTransfer', { value: transfer });
+        el.dispatchEvent(e);
+        return e;
+    }
+
+    it('on the chat is refused at once with a word, never queued, and the files beside it go into the draft', async () => {
+        const page = await boot();
+        const alone = dropOn(page.view, folderTransfer([{ name: 'Photos', dir: true }]));
+        expect(alone.defaultPrevented).toBe(true);
+        expect(page.store.ui.state.toast).toBe("Folders can't be sent");
+        expect(page.tray()).toEqual([]);
+        expect(page.store.state.uploads).toEqual([]);
+        dropOn(page.view, folderTransfer([{ name: 'Photos', dir: true }, { name: 'a.pdf', dir: false }]));
+        await until(() => page.tray().length === 1);
+        expect(page.tray()[0]!.name).toBe('a.pdf');
+        await page.backend.stop();
+    });
+
+    it('on the composer is left to the chat, which refuses it', async () => {
+        const page = await boot();
+        const composer = page.view.renderRoot.querySelector('aim-composer')!;
+        expect(composer).not.toBeNull();
+        dropOn(composer, folderTransfer([{ name: 'Photos', dir: true }]));
+        await new Promise((r) => setTimeout(r, 20));
+        expect(page.store.ui.state.toast).toBe("Folders can't be sent");
+        expect(page.tray()).toEqual([]);
+        await page.backend.stop();
+    });
+
+    it('through the shell (Linux) is counted by it, refused with a word, and nothing read', async () => {
+        const fake = fakeShell({});
+        useShellDrops(fake.shell);
+        const page = await boot();
+        fake.say({ stage: 'drop', paths: [], folders: 1 });
+        expect(page.store.ui.state.toast).toBe("Folders can't be sent");
+        await new Promise((r) => setTimeout(r, 20));
+        expect(fake.read).not.toHaveBeenCalled();
+        expect(page.tray()).toEqual([]);
+        await page.backend.stop();
+    });
+
+    it('that got as far as an upload names the file, not the engine', () => {
+        const file = new File([], 'Photos');
+        const engine = new DOMException('A requested file or directory could not be found at the time an operation was processed.', 'NotFoundError');
+        expect(uploadError(engine, file)).toBe('Could not read Photos');
+        expect(uploadError(new DOMException('x', 'NotReadableError'), file)).toBe('Could not read Photos');
+        expect(uploadError(new Error('server said no'), file)).toBe('server said no');
+    });
+});
+
