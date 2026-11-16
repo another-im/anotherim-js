@@ -78,6 +78,38 @@ describe('<aim-pane-divider>', () => {
         expect(listWidthVar()).toBe('360px');
     });
 
+    it('starts a drag from the list inside a wrapper of no width of its own, as the shell .list-column is (#106)', async () => {
+        const shell = document.createElement('div');
+        Object.defineProperty(shell, 'offsetWidth', { configurable: true, get: () => 1200 });
+        const root = shell.attachShadow({ mode: 'open' });
+        // display: contents: the wrapper measures 0, the list in it 400px.
+        const column = document.createElement('div');
+        Object.defineProperty(column, 'offsetWidth', { configurable: true, get: () => 0 });
+        const list = document.createElement('div');
+        let width = 400;
+        Object.defineProperty(list, 'offsetWidth', { configurable: true, get: () => width });
+        column.appendChild(list);
+        root.appendChild(column);
+        const divider = document.createElement('aim-pane-divider') as AimPaneDivider;
+        root.appendChild(divider);
+        document.body.appendChild(shell);
+        await divider.updateComplete;
+        const listWidthVar = () => shell.style.getPropertyValue('--list-width');
+        divider.dispatchEvent(pointer('pointerdown', 500));
+        divider.dispatchEvent(pointer('pointermove', 510));
+        expect(listWidthVar()).toBe('410px');
+        divider.dispatchEvent(pointer('pointerup', 520));
+        expect(listWidthVar()).toBe('420px');
+        width = 420;
+        // Grabbed a second time: from 420px, not the narrowest.
+        divider.dispatchEvent(pointer('pointerdown', 300));
+        divider.dispatchEvent(pointer('pointermove', 305));
+        expect(listWidthVar()).toBe('425px');
+        divider.dispatchEvent(pointer('pointerup', 305));
+        divider.dispatchEvent(key('ArrowRight'));
+        expect(listWidthVar()).toBe('436px');
+    });
+
     it('keeps a drag between the narrowest list and half the shell', async () => {
         const { divider, listWidthVar } = await inShell(300, 1000);
         divider.dispatchEvent(pointer('pointerdown', 500));

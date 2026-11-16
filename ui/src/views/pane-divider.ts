@@ -118,10 +118,26 @@ export class AimPaneDivider extends LitElement {
         return Number.isFinite(lights) ? minListWidth(lights) : MIN_LIST;
     }
 
-    /** The list beside this divider, whose left edge the width is measured from. */
+    /**
+     * The list beside this divider, whose left edge the width is measured
+     * from. The shell wraps it in a box of `display: contents` (its
+     * `.list-column`, a column only at phone width), which has no width of
+     * its own: the list is then the first box inside it that has one, else
+     * every grab started from 0 and the list snapped to its narrowest.
+     */
     #list(): HTMLElement | null {
-        const prev = this.previousElementSibling;
-        return prev instanceof HTMLElement ? prev : null;
+        let el: Element | null = this.previousElementSibling;
+        while (el instanceof HTMLElement && el.offsetWidth === 0 && el.firstElementChild) el = el.firstElementChild;
+        return el instanceof HTMLElement && el.offsetWidth > 0 ? el : null;
+    }
+
+    /** The list's width now: as laid out, else as --list-width says, else the narrowest. */
+    #now(): number {
+        const measured = this.#list()?.offsetWidth;
+        if (measured) return measured;
+        const shell = this.#shell();
+        const set = shell ? parseFloat(getComputedStyle(shell).getPropertyValue('--list-width')) : NaN;
+        return Number.isFinite(set) && set > 0 ? set : MIN_LIST;
     }
 
     #shell(): HTMLElement | null {
@@ -146,7 +162,7 @@ export class AimPaneDivider extends LitElement {
         if (e.button !== 0) return;
         e.preventDefault();
         this.#startX = e.clientX;
-        this.#startWidth = this.#list()?.offsetWidth ?? MIN_LIST;
+        this.#startWidth = this.#now();
         this.#k = cssPerWindowPx(this.#shell() ?? this);
         this.classList.add('dragging');
         this.setPointerCapture?.(e.pointerId);
@@ -182,7 +198,7 @@ export class AimPaneDivider extends LitElement {
     #key = (e: KeyboardEvent) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
-        const now = this.#list()?.offsetWidth ?? MIN_LIST;
+        const now = this.#now();
         remember(this.#apply(now + (e.key === 'ArrowRight' ? 16 : -16)));
     };
 }
