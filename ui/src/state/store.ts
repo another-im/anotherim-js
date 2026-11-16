@@ -1033,7 +1033,7 @@ export class Store {
         } catch (err) {
             if (held) this.#releaseKept(held);
             if (err instanceof Error && err.name === 'AbortError') this.#dropUpload(id);
-            else this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
+            else this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
             return null;
         }
     }
@@ -1237,7 +1237,7 @@ export class Store {
                 } catch (err) {
                     // Nothing reached the backend: the page's row says so,
                     // and its Retry hands the file over again.
-                    this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+                    this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
                 } finally {
                     if (held) this.#releaseKept(held);
                 }
@@ -1803,7 +1803,7 @@ export class Store {
                 // Kept on screen rather than dropped: the file is still in the
                 // page and the reader is the only one who can decide to retry
                 // it, so the row stays until they dismiss it.
-                this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
+                this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
             })
             .finally(() => {
                 this.#uploadAborts.delete(id);
@@ -2349,6 +2349,18 @@ function detach(work: Promise<unknown>, what: string): void {
 
 function str(v: JsonValue | undefined): string {
     return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
+}
+
+/**
+ * A failed upload's words on its row. A file the page could not read (a
+ * folder taken for a file, one gone or locked since it was picked) is named
+ * as such, never in the engine's own words -- WebView2's "A requested file
+ * or directory could not be found at the time an operation was processed"
+ * (#114).
+ */
+export function uploadError(err: unknown, file: File): string {
+    if (err instanceof DOMException && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) return t('Could not read {name}', { name: file.name || 'file' });
+    return errorText(err);
 }
 
 function message(err: unknown): string {

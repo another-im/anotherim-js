@@ -17,7 +17,7 @@ import { chatScreen, mediaOver } from '../state/chat-screen.js';
 import { drafts, type Draft, type LongWay } from '../state/drafts.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
-import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
+import { droppedFiles, onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
@@ -4632,16 +4632,22 @@ export class AimChatView extends LitElement {
         this.store?.ui.toast(t('A secret chat carries text only.'), 4000);
     }
 
+    /** Folders dropped with the files (or alone): said at once, never queued (#114). */
+    #noFolders(): void {
+        this.store?.ui.toast(t("Folders can't be sent"), 4000);
+    }
+
     #onDrop = (e: DragEvent) => {
         this.toggleAttribute('dragging', false);
         // The composer takes a drop on itself and says so.
         if (e.defaultPrevented || !this.store || !this.chat) return;
-        const files = e.dataTransfer?.files;
-        if (!files?.length) return;
+        if (!e.dataTransfer?.files?.length) return;
         e.preventDefault();
         // A secret chat takes words alone.
         if (isSecret(this.chat) || isMtprotoDirect(this.chat)) return this.#noFilesHere();
-        drafts(this.store).attach(this.acc, this.chat.jid, [...files]);
+        const { files, folders } = droppedFiles(e.dataTransfer);
+        if (folders) this.#noFolders();
+        if (files.length) drafts(this.store).attach(this.acc, this.chat.jid, files);
     };
 
     /**
@@ -4660,8 +4666,11 @@ export class AimChatView extends LitElement {
         }
         this.toggleAttribute('dragging', false);
         const shell = shellDrops();
-        if (!store || !chat || !shell || !d.paths.length) return;
+        if (!store || !chat || !shell || (!d.paths.length && !d.folders)) return;
         if (isSecret(chat) || isMtprotoDirect(chat)) return this.#noFilesHere();
+        // The shell reads no folder; it counts those it left out (files.rs).
+        if (d.folders) this.#noFolders();
+        if (!d.paths.length) return;
         const acc = this.acc;
         const jid = chat.jid;
         void readDropped(shell, d.paths).then(({ files, failed }) => {

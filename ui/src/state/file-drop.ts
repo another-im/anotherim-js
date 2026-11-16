@@ -28,7 +28,7 @@
  */
 
 /** What the shell says about a drag of files over the window. */
-export type ShellDrop = { stage: 'enter' } | { stage: 'leave' } | { stage: 'drop'; paths: string[] };
+export type ShellDrop = { stage: 'enter' } | { stage: 'leave' } | { stage: 'drop'; paths: string[]; folders?: number };
 
 /** The shell's side of a drop: its events, and a dropped file's bytes. */
 export interface DropShell {
@@ -111,6 +111,28 @@ const TYPES: Record<string, string> = {
 export function typeOf(name: string): string {
     const dot = name.lastIndexOf('.');
     return dot > 0 ? (TYPES[name.slice(dot + 1).toLowerCase()] ?? '') : '';
+}
+
+/**
+ * The files of an HTML5 drop, folders left out and counted (#114). A folder
+ * dragged from a file manager comes in `dataTransfer.files` as a `File` like
+ * any other (Windows' WebView2, macOS's WebKit), whose bytes can never be
+ * read: queued, it failed with the engine's own words. Only the drop's
+ * entries tell one apart (`webkitGetAsEntry`, read while the drop lasts);
+ * where they are not given or do not line up with the files, every file is
+ * taken as one.
+ */
+export function droppedFiles(transfer: Pick<DataTransfer, 'files' | 'items'> | null | undefined): { files: File[]; folders: number } {
+    const all = [...(transfer?.files ?? [])];
+    const items = [...(transfer?.items ?? [])].filter((i) => i.kind === 'file');
+    if (items.length !== all.length) return { files: all, folders: 0 };
+    const files: File[] = [];
+    let folders = 0;
+    all.forEach((f, i) => {
+        if (items[i]?.webkitGetAsEntry?.()?.isDirectory) folders++;
+        else files.push(f);
+    });
+    return { files, folders };
 }
 
 /**

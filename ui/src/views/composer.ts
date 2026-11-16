@@ -10,6 +10,7 @@ import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } fro
 import { t } from '../i18n/index.js';
 import { onDismissLayer } from '../state/shell.js';
 import { utf8Length } from '../state/long-message.js';
+import { droppedFiles } from '../state/file-drop.js';
 import {
     applyPick,
     everyoneMatches,
@@ -2323,10 +2324,12 @@ export class AimComposer extends LitElement {
 
     #onDrop(e: DragEvent) {
         this.toggleAttribute('dragging', false);
-        const files = e.dataTransfer?.files;
         // A disabled field takes nothing: the drop goes on to the chat page,
-        // which keeps the files in the chat's draft.
-        if (!files?.length || this.disabled || this.textOnly) return;
+        // which keeps the files in the chat's draft. So does a drop with a
+        // folder in it, which the page refuses with a word (#114).
+        if (!e.dataTransfer?.files?.length || this.disabled || this.textOnly) return;
+        const { files, folders } = droppedFiles(e.dataTransfer);
+        if (folders) return;
         e.preventDefault();
         this.#attach(files);
     }

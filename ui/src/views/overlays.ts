@@ -10,7 +10,7 @@ import { sheetRenderer } from './sheets/registry.js';
 import { t } from '../i18n/index.js';
 import { cssPerWindowPx, placeInside } from '../state/scale.js';
 import { dismissTopLayer } from '../state/shell.js';
-import { holdLayer, letGo, trapTab } from './modal-layer.js';
+import { holdLayer, letGo, scrimPress, trapTab } from './modal-layer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
@@ -504,6 +504,8 @@ export class AimOverlays extends LitElement {
      */
     #menuLayer: { el: Element; release: (focusBack?: boolean) => void } | null = null;
     #dialogLayer: { el: Element; release: (focusBack?: boolean) => void } | null = null;
+    /** Where the press that ends in a click on the dialog's scrim started (#115). */
+    #dialogPress = scrimPress();
 
     /** What closed in this change wakes the window behind it now (modal-layer.ts `letGo`), before the next draw removes it. */
     #letGo(next: UiState) {
@@ -892,7 +894,8 @@ export class AimOverlays extends LitElement {
         };
         return html`<div
             class="dialog-scrim"
-            @click=${scrim}
+            @pointerdown=${this.#dialogPress.down}
+            @click=${(e: Event) => this.#dialogPress.tapped(e) && scrim()}
             @keydown=${(e: KeyboardEvent) => {
                 if (e.key === 'Escape') {
                     e.stopPropagation();

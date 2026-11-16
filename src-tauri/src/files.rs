@@ -363,6 +363,10 @@ struct DropStage<'a> {
     stage: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     paths: Option<Vec<String>>,
+    /// The folders among the paths dropped, which are never read: the page
+    /// says at once that a folder cannot be sent (#114).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    folders: Option<usize>,
 }
 
 /// A page window's drag-and-drop event (`app.rs`'s window events): the
@@ -373,8 +377,8 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
     use tauri::Emitter;
     let label = window.label();
     let stage = match event {
-        tauri::DragDropEvent::Enter { .. } => DropStage { stage: "enter", paths: None },
-        tauri::DragDropEvent::Leave => DropStage { stage: "leave", paths: None },
+        tauri::DragDropEvent::Enter { .. } => DropStage { stage: "enter", paths: None, folders: None },
+        tauri::DragDropEvent::Leave => DropStage { stage: "leave", paths: None, folders: None },
         tauri::DragDropEvent::Drop { paths, .. } => {
             // Inside the Flatpak, the document portal's files for this drag
             // in place of the host's paths (dropped.rs, app.rs's `portal_drops`).
@@ -390,7 +394,8 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             } else if noted.len() < paths.len() {
                 eprintln!("anotherim: {} of the {} paths dropped on {label} are not files the page may read", paths.len() - noted.len(), paths.len());
             }
-            DropStage { stage: "drop", paths: Some(noted) }
+            let folders = if own { 0 } else { paths.iter().filter(|p| p.is_dir()).count() };
+            DropStage { stage: "drop", paths: Some(noted), folders: (folders > 0).then_some(folders) }
         }
         _ => return,
     };

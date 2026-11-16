@@ -886,6 +886,11 @@ fn files(cx: &Ctx) {
     assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [dropped] }));
     assert_eq!(invoke(&main, "file_dropped", json!({ "path": dropped })).unwrap().raw(), b"dropped bytes");
     assert!(invoke(&main, "file_dropped", json!({ "path": dropped })).is_err(), "read back once");
+    // A folder is never noted, and counted for the page to refuse at once (#114).
+    let folder = dropped.parent().unwrap().to_path_buf();
+    crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![folder.clone()], position: at });
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [], "folders": 1 }));
+    assert!(invoke(&main, "file_dropped", json!({ "path": folder })).is_err(), "a folder is not read");
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Leave);
     assert_eq!(next(&drops), json!({ "stage": "leave" }));
     quiet(&drops);

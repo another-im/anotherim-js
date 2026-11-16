@@ -291,3 +291,27 @@ function deepActive(): Element | null {
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
     return el;
 }
+
+/**
+ * Whether a click on a scrim was a tap on it: the click lands on the scrim
+ * whenever press and release are on different parts of it and the card,
+ * the scrim being what holds both -- a text selection dragged out of the
+ * card and let go over the scrim would close the card (#115). `down` is
+ * the scrim's pointerdown, `tapped` asked in its click: true only when
+ * the click is the scrim's own and the press that led to it started there
+ * too. A click with no press before it (a synthetic one) is taken as the
+ * scrim's.
+ */
+export function scrimPress(): { down: (e: Event) => void; tapped: (e: Event) => boolean } {
+    let fromScrim: boolean | null = null;
+    return {
+        down: (e) => {
+            fromScrim = e.composedPath()[0] === e.currentTarget;
+        },
+        tapped: (e) => {
+            const ok = e.composedPath()[0] === e.currentTarget && fromScrim !== false;
+            fromScrim = null;
+            return ok;
+        },
+    };
+}
