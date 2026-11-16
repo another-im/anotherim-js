@@ -145,6 +145,15 @@ fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce() -> T + Send + 's
 }
 
 /// A header value, from bytes that need not be text.
+/// A drop stage without its paths' sizes (files.rs `DropStage`), for a
+/// test that is about which paths and not how large they are.
+fn without_sizes(mut v: Value) -> Value {
+    if let Some(o) = v.as_object_mut() {
+        o.remove("sizes");
+    }
+    v
+}
+
 fn hv(bytes: &[u8]) -> tauri::http::HeaderValue {
     tauri::http::HeaderValue::from_bytes(bytes).unwrap()
 }
@@ -867,6 +876,43 @@ fn files(cx: &Ctx) {
     assert_eq!(std::path::Path::new(beside.as_str().unwrap()).file_name().unwrap(), "notes-2.txt");
     assert!(!target.exists(), "nothing written through the link");
 
+    // file_begin + file_append: a file handed over in pieces, each where the
+    // last one ended; a piece out of order, or a path elsewhere, refused.
+    let begun = ok(&main, "file_begin", json!({ "place": "outbox", "name": "big clip.mp4" }));
+    let begun = std::path::PathBuf::from(begun.as_str().unwrap());
+    assert_eq!(begun.parent(), Some(outbox.as_path()));
+    let enc = |p: &std::path::Path| {
+        p.to_string_lossy().bytes().map(|b| if b.is_ascii_alphanumeric() || b == b'/' || b == b'.' || b == b'_' || b == b'-' { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()
+    };
+    let append = |p: &std::path::Path, at: &str, b: InvokeBody| {
+        invoke_raw(&main, "file_append", b, &[("x-path", hv(enc(p).as_bytes())), ("x-offset", hv(at.as_bytes()))])
+            .map_err(|e| e.as_str().map(str::to_owned).unwrap_or_else(|| e.to_string()))
+    };
+    append(&begun, "0", raw(b"first ")).unwrap();
+    append(&begun, "6", raw(b"second")).unwrap();
+    assert!(append(&begun, "6", raw(b"again")).unwrap_err().contains("12 bytes so far, not 6"), "a piece sent twice");
+    // Android's body: a JSON array of numbers.
+    append(&begun, "12", InvokeBody::Json(json!([33]))).unwrap();
+    assert_eq!(std::fs::read(&begun).unwrap(), b"first second!");
+    assert_eq!(append(std::path::Path::new("/tmp/elsewhere"), "0", raw(b"x")).unwrap_err(), "not a transfer path");
+    assert_eq!(err(&main, "file_begin", json!({ "place": "home", "name": "x" })), "no such place: home");
+    std::fs::remove_file(&begun).unwrap();
+
+    // file_save_from, quietly: a file in the transfer folder moved into the
+    // downloads folder, never over what is there; then opened. Nothing
+    // outside the transfer folder is taken.
+    let staged = ok(&main, "file_begin", json!({ "place": "xfer", "name": "big.bin" }));
+    let staged = std::path::PathBuf::from(staged.as_str().unwrap());
+    std::fs::write(&staged, b"large bytes").unwrap();
+    let moved = ok(&main, "file_save_from", json!({ "path": staged, "name": "report.pdf", "quiet": true }));
+    let moved = std::path::PathBuf::from(moved.as_str().unwrap());
+    assert_eq!(moved.file_name().unwrap(), "report-2.pdf", "report.pdf is taken by the save above");
+    assert_eq!(std::fs::read(&moved).unwrap(), b"large bytes");
+    assert!(!staged.exists(), "moved, not copied");
+    ok(&main, "file_open", json!({ "path": moved }));
+    assert_eq!(err(&main, "file_save_from", json!({ "path": "/etc/passwd", "name": "p", "quiet": true })), "not a transfer path");
+    assert!(err(&main, "file_save_from", json!({ "path": staged, "name": "p", "quiet": true })).contains("not a file"));
+
     // file_save through the plugin's save dialog is not run here: the
     // dialog is parented to the window through its X11 or Wayland handle,
     // which a broadway window has not (gdk_x11_window_get_xid on it
@@ -883,14 +929,28 @@ fn files(cx: &Ctx) {
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Over { position: at });
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![dropped.clone(), "/nonexistent/x".into()], position: at });
-    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [dropped] }));
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [dropped], "sizes": [13] }));
     assert_eq!(invoke(&main, "file_dropped", json!({ "path": dropped })).unwrap().raw(), b"dropped bytes");
     assert!(invoke(&main, "file_dropped", json!({ "path": dropped })).is_err(), "read back once");
     // A folder is never noted, and counted for the page to refuse at once (#114).
     let folder = dropped.parent().unwrap().to_path_buf();
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![folder.clone()], position: at });
-    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [], "folders": 1 }));
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [], "folders": 1, "sizes": [] }));
     assert!(invoke(&main, "file_dropped", json!({ "path": folder })).is_err(), "a folder is not read");
+    // A large one held instead: copied beside the shared files, by its path,
+    // for file_adopt to move into the outbox; the user's own file stays.
+    crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![dropped.clone()], position: at });
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [dropped], "sizes": [13] }));
+    let held = ok(&main, "file_dropped_hold", json!({ "path": dropped }));
+    assert_eq!(held["size"], json!(13));
+    let held_path = std::path::PathBuf::from(held["path"].as_str().unwrap());
+    assert_eq!(held_path.parent().and_then(|d| d.parent()), Some(app.path().app_cache_dir().unwrap().join("incoming").as_path()));
+    assert_eq!(std::fs::read(&held_path).unwrap(), b"dropped bytes");
+    assert!(dropped.exists(), "the user's file stays");
+    assert!(invoke(&main, "file_dropped_hold", json!({ "path": dropped })).is_err(), "held once");
+    let adopted = ok(&main, "file_adopt", json!({ "path": held_path, "name": "dropped.txt" }));
+    assert_eq!(std::fs::read(adopted.as_str().unwrap()).unwrap(), b"dropped bytes");
+    std::fs::remove_file(adopted.as_str().unwrap()).unwrap();
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Leave);
     assert_eq!(next(&drops), json!({ "stage": "leave" }));
     quiet(&drops);
@@ -2491,14 +2551,14 @@ fn portal_drop(cx: &Ctx) {
     // The portal's key answered with nothing, then with its file.
     assert!(drag(vec![vec![None, Some(portal.clone())]]), "wry took the drop");
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
-    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [portal] }), "the portal's file in place of the host's path");
+    assert_eq!(without_sizes(next(&drops)), json!({ "stage": "drop", "paths": [portal] }), "the portal's file in place of the host's path");
     // A second drag, the same GdkDragContext (the user, 2026-11-02, the
     // Flatpak on GNOME: "it shows drop area but nothing happens", from the
     // second drag of a run on). It leaves the view and comes back before it
     // drops: its own file, not the first's nor the host's.
     assert!(drag(vec![vec![Some(second.clone())], vec![Some(second.clone())]]), "wry took the second drop");
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
-    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [second] }), "the second drag's own file through the portal");
+    assert_eq!(without_sizes(next(&drops)), json!({ "stage": "drop", "paths": [second] }), "the second drag's own file through the portal");
     // Looked at once in the first drag, and in the second both at its
     // first motion and when it came back: not once for the run, as when
     // it went by the GdkDragContext.
@@ -2617,15 +2677,15 @@ fn own_drag(cx: &Ctx) {
     assert!(sourced, "GTK knows the view as the drag's source");
     assert!(taken, "wry took the drop");
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
-    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [] }), "the page's own drag names no file");
+    assert_eq!(without_sizes(next(&drops)), json!({ "stage": "drop", "paths": [] }), "the page's own drag names no file");
     assert!(invoke(&main, "file_dropped", json!({ "path": secret })).is_err(), "nor may the page read the one it named");
     // From outside: the key is refused, a file on the desktop is dropped.
     assert_eq!(drag(false, key.clone()), Some((false, true)));
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
-    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [] }), "nothing under ~/.ssh is read");
+    assert_eq!(without_sizes(next(&drops)), json!({ "stage": "drop", "paths": [] }), "nothing under ~/.ssh is read");
     assert_eq!(drag(false, outside.clone()), Some((false, true)));
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
-    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [outside] }), "a drag from outside after the page's own is a drop");
+    assert_eq!(without_sizes(next(&drops)), json!({ "stage": "drop", "paths": [outside] }), "a drag from outside after the page's own is a drop");
     assert_eq!(invoke(&main, "file_dropped", json!({ "path": outside })).unwrap().raw(), b"dropped from a file manager");
 }
 

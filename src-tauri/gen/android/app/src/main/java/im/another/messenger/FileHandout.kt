@@ -68,6 +68,33 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     s.size += bytes.size
   }
 
+  /**
+   * A file already on disk in the app's transfer folder (cache/xfer, where
+   * the shell's files.rs and the backend's `file export` leave one) taken as
+   * a hand-out of `name` (`mime`), moved into staging and never read: its
+   * id. No cap -- it never passes through the page or the bridge (forge
+   * #112: a 720 MB file). Nothing outside that folder, a link included.
+   */
+  @Synchronized
+  fun adopt(path: String, name: String, mime: String): String {
+    val xfer = File(cacheDir, XFER_DIR).canonicalFile
+    val given = File(path)
+    val src = given.canonicalFile
+    if (src.parentFile != xfer || java.nio.file.Files.isSymbolicLink(given.toPath()) || !src.isFile) {
+      throw IOException("not a transfer file")
+    }
+    val dir = staging
+    if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
+    val id = UUID.randomUUID().toString()
+    val file = File(dir, "$id.part")
+    if (!src.renameTo(file)) {
+      src.copyTo(file, overwrite = true)
+      src.delete()
+    }
+    open[id] = Staged(file, cleanName(name), cleanMime(mime)).also { it.size = file.length() }
+    return id
+  }
+
   /** The finished file, no longer tracked here: the caller moves or removes it. */
   @Synchronized
   fun take(id: String): Staged = open.remove(id) ?: throw IOException("no such file")
@@ -99,6 +126,8 @@ class FileHandout(private val cacheDir: File, private val maxBytes: Long = MAX_B
     /** Under the cache dir; shared_paths.xml names the same. */
     const val SHARED_DIR = "shared"
     const val STAGING_DIR = "staging"
+    /** The shell's transfer folder under the same cache (files.rs XFER). */
+    const val XFER_DIR = "xfer"
 
     /**
      * The most one hand-out carries. The page holds the whole file in

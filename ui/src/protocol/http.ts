@@ -27,7 +27,7 @@
 
 import type { TackyApi } from './api.js';
 import { trace } from '../trace.js';
-import type { TransportFiles } from './transport.js';
+import { writeFile, type TransportFiles } from './transport.js';
 
 export interface Progress {
     loaded: number;
@@ -138,7 +138,7 @@ function send(
 /** What the backend route needs: the wire, and the shell's file bridge. */
 export interface HttpRoute {
     api: Pick<TackyApi, 'httpUpload' | 'httpDownload' | 'httpCancel' | 'onHttpProgress'>;
-    files: Pick<TransportFiles, 'put' | 'scratch' | 'take' | 'drop'>;
+    files: Pick<TransportFiles, 'put' | 'scratch' | 'take' | 'drop' | 'write'>;
 }
 
 let route: HttpRoute | null = null;
@@ -183,10 +183,19 @@ async function viaBackend(
     let put = '';
     try {
         if (method === 'PUT') {
-            const bytes = await toBytes(body);
-            put = await files.put('upload', bytes);
+            // A file goes a slice at a time where the shell takes it so,
+            // never read whole into the page (#113).
+            let size: number;
+            if (body instanceof Blob) {
+                size = body.size;
+                put = await writeFile(files, 'xfer', 'upload', body);
+            } else {
+                const bytes = await toBytes(body);
+                size = bytes.byteLength;
+                put = await files.put('upload', bytes);
+            }
             if (signal?.aborted) throw abortError();
-            trace('http', 'PUT: start (backend)', { url, bytes: bytes.byteLength });
+            trace('http', 'PUT: start (backend)', { url, bytes: size });
             const r = await api.httpUpload({ ...common, path: put });
             if (r.status < 200 || r.status >= 300) throw new HttpError(r.status, `the server answered ${r.status}`);
             return null;

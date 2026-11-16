@@ -81,6 +81,31 @@ class FileHandoutTest {
     assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), s.file.readBytes())
   }
 
+  @Test fun aTransferFileIsAdoptedByItsPathPastTheCapAndNothingElseIs() {
+    val cache = tmp.newFolder("cache")
+    val h = FileHandout(cache, maxBytes = 4)
+    val xfer = File(cache, "xfer").apply { mkdirs() }
+    val big = File(xfer, "export-1.bin").apply { writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6)) }
+    val id = h.adopt(big.path, "big film.mkv", "video/x-matroska")
+    assertFalse("moved, not copied", big.exists())
+    val s = h.take(id)
+    assertEquals("big film.mkv", s.name)
+    assertEquals(6L, s.size)
+    assertEquals(File(cache, "staging"), s.file.parentFile)
+    assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5, 6), s.file.readBytes())
+    val outside = tmp.newFile("secret.db").apply { writeBytes(byteArrayOf(9)) }
+    val link = File(xfer, "link.bin")
+    java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath())
+    for (p in listOf(outside.path, link.path, File(xfer, "../staging/x").path, File(xfer, "gone.bin").path)) {
+      try {
+        h.adopt(p, "x", "")
+        fail("adopted $p")
+      } catch (_: IOException) {
+      }
+    }
+    assertTrue(outside.exists())
+  }
+
   @Test fun pastTheCapTheFileGoesAndTheIdIsForgotten() {
     val cache = tmp.newFolder("cache")
     val h = FileHandout(cache, maxBytes = 4)

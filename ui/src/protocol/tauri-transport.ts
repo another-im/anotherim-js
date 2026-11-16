@@ -76,6 +76,57 @@ export function takeRun(run: unknown, onFrame: (frame: InboundFrame) => void): v
     }
 }
 
+/**
+ * How much of a file one `file_append` carries: 8 MiB on the desktops, where
+ * it is a raw body; 1 MiB on Android, where Tauri's IPC turns it into a JSON
+ * array of numbers (some 3.5 MB of text for each MiB).
+ */
+export function filePiece(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): number {
+    return /\bAndroid\b/.test(userAgent) ? 1024 * 1024 : 8 * 1024 * 1024;
+}
+
+/**
+ * `source` in pieces of `size` bytes (the last one shorter): a blob a slice
+ * read at a time, a stream gathered as it comes.
+ */
+export async function* pieces(source: Blob | ReadableStream<Uint8Array>, size: number): AsyncGenerator<Uint8Array> {
+    if (source instanceof Blob) {
+        for (let at = 0; at < source.size; at += size) yield new Uint8Array(await source.slice(at, at + size).arrayBuffer());
+        return;
+    }
+    const reader = source.getReader();
+    let held: Uint8Array[] = [];
+    let n = 0;
+    const take = () => {
+        const out = new Uint8Array(n);
+        let at = 0;
+        for (const c of held) {
+            out.set(c, at);
+            at += c.byteLength;
+        }
+        held = [];
+        n = 0;
+        return out;
+    };
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            let chunk = value;
+            while (chunk.byteLength > 0) {
+                const room = size - n;
+                held.push(chunk.subarray(0, room));
+                n += Math.min(room, chunk.byteLength);
+                chunk = chunk.subarray(room);
+                if (n === size) yield take();
+            }
+        }
+        if (n > 0) yield take();
+    } finally {
+        reader.releaseLock();
+    }
+}
+
 export class TauriTransport implements Transport {
     #unlisten: (() => void) | null = null;
     #invoke: Invoke | null = null;
@@ -105,6 +156,28 @@ export class TauriTransport implements Transport {
             return { removed, freed, left, pending };
         },
         outboxUsage: () => this.#call<number>('outbox_usage', {}),
+        write: async (place, name, source) => {
+            const path = await this.#call<string>('file_begin', { place, name });
+            let at = 0;
+            const append = async (bytes: Uint8Array) => {
+                await this.#call<null>('file_append', bytes, {
+                    'x-path': encodeURIComponent(path),
+                    'x-offset': String(at),
+                    'x-size': String(bytes.byteLength),
+                });
+                at += bytes.byteLength;
+            };
+            try {
+                // One piece in the page at a time, never the file.
+                for await (const bytes of pieces(source, filePiece())) await append(bytes);
+            } catch (err) {
+                await this.#call<null>('file_drop', { path }).catch(() => undefined);
+                throw err;
+            }
+            return path;
+        },
+        saveFrom: (path, name, options) =>
+            this.#call<string>('file_save_from', { path, name, title: t('Save'), quiet: options?.quiet === true }),
         scratch: (name) => this.#call<string>('file_scratch', { name }),
         take: async (path) => new Uint8Array(await this.#call<ArrayBuffer>('file_take', { path })),
         drop: async (path) => {

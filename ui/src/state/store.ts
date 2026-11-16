@@ -22,7 +22,7 @@ import { t } from '../i18n/index.js';
 import { Attachments, tickSchedule } from './attachments.js';
 import { routeFields, routeOf } from './route.js';
 import { saveToDevice } from './backup.js';
-import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-files.js';
+import { androidFiles, byPath, openBytes, saveToDownloads, shareBytes } from './android-files.js';
 import { shellStatus } from './android-shell.js';
 import { Avatars, takeKeptAvatars, type KeptAvatars } from './avatars.js';
 import { Colors } from './colors.js';
@@ -37,6 +37,7 @@ import { ChatHistory } from './history.js';
 import { onUploadStatus } from './upload-fallback.js';
 import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import { thumbnail } from '../protocol/thumbs.js';
+import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
@@ -341,6 +342,9 @@ export class Store {
         this.#attachments.useContactTest((from) => this.#isSubscribed(from));
         this.#attachments.useAccount(() => this.#state.activeAccount);
         this.#attachments.useMetered(metered);
+        // The shells keep a card's file on the backend's disk and hand it
+        // out by path (#112); a browser's page holds its files itself.
+        this.#attachments.useBackendFiles(backend.hostUploads && backend.files ? backend.files : null);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
         // A call window's page (state/call-window.ts) shows the calls its
         // owner tells it, never its own engine's.
@@ -979,11 +983,13 @@ export class Store {
                 if (shell) {
                     path = held = await outbox(this).keeping(this.#adopt(shell, name));
                 } else {
-                    const bytes = new Uint8Array(await file.arrayBuffer());
                     if (!still()) return null;
                     // On no backend list until send_album writes its row: held
                     // from every trim till then (the audit of 2026-10-26, finding 6).
-                    path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
+                    // Written a slice at a time, never read whole (#113).
+                    path = files.keep
+                        ? (held = await outbox(this).keeping(writeFile(files, 'outbox', name, file)))
+                        : await writeFile(files, 'xfer', name, file);
                 }
                 const { thumb, durationMs } = shell ? heldExtras(shell) : await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                 const shot = (await this.#previews.get(id)) ?? null;
@@ -1137,7 +1143,7 @@ export class Store {
                     this.#upload(id, acc, chat, file);
                     return;
                 }
-                const path = await this.backend.files.put(file.name || 'file', new Uint8Array(await file.arrayBuffer()));
+                const path = await writeFile(this.backend.files, 'xfer', file.name || 'file', file);
                 // The thumbnail goes with the offer as #sendByPath's does, so
                 // the contact's row has a picture before the bytes are in.
                 const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
@@ -1194,11 +1200,13 @@ export class Store {
                     if (shell) {
                         path = held = await outbox(this).keeping(this.#adopt(shell, name));
                     } else {
-                        const bytes = new Uint8Array(await file.arrayBuffer());
                         if (!still()) return;
                         // On no backend list until send_file writes its row: held
                         // from every trim till then (the audit of 2026-10-26, finding 6).
-                        path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
+                        // Written a slice at a time, never read whole (#113).
+                        path = files.keep
+                            ? (held = await outbox(this).keeping(writeFile(files, 'outbox', name, file)))
+                            : await writeFile(files, 'xfer', name, file);
                     }
                     const { thumb, durationMs } = shell ? heldExtras(shell) : await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                     // Made by now: it was started with the row.
@@ -1432,7 +1440,34 @@ export class Store {
      * `SAVE_CANCELLED` when the reader closed the dialog.
      */
     async saveAttachment(url: string, name: string, mime = '', options?: { quiet?: boolean }): Promise<string> {
+        // By path where the host takes one: the file never comes into the
+        // page, whatever its size (#112).
+        const out = this.#handOutByPath();
+        if (out) {
+            const path = await this.#attachments.toFile(url, name);
+            if (path !== null) {
+                if (out.android) return out.android.save(path, name, mime, t('Saved to Downloads'));
+                return out.files.saveFrom!(path, name, options);
+            }
+        }
         return this.saveBytes(name, await this.#attachments.bytes(url), mime, options);
+    }
+
+    /**
+     * How a file the backend holds is handed out by its path, never its
+     * bytes: the Android shell's `fileAdopt` hand-outs, or the desktop
+     * shell's `saveFrom`; null where neither is (a browser, an older
+     * Android shell), and the bytes go as before.
+     */
+    #handOutByPath(): { files: TransportFiles; android: ReturnType<typeof byPath> } | null {
+        const files = this.backend.files;
+        if (!files || !this.backend.hostUploads) return null;
+        const android = androidFiles();
+        if (android) {
+            const paths = byPath(android);
+            return paths ? { files, android: paths } : null;
+        }
+        return files.saveFrom ? { files, android: null } : null;
     }
 
     /** Bytes the page made (the XML console's log), saved the way an attachment is. */
@@ -1452,6 +1487,9 @@ export class Store {
     async shareAttachment(url: string, name: string, mime = ''): Promise<void> {
         const android = androidFiles();
         if (!android) throw new Error('no share sheet here');
+        const out = this.#handOutByPath()?.android;
+        const path = out ? await this.#attachments.toFile(url, name) : null;
+        if (out && path !== null) return out.share(path, name, mime, t('Share'));
         await shareBytes(android, name, mime, await this.#attachments.bytes(url), t('Share'));
     }
 
@@ -1463,6 +1501,9 @@ export class Store {
     async openAttachmentOnDevice(url: string, name: string, mime = ''): Promise<void> {
         const android = androidFiles();
         if (!android) throw new Error('no viewer here');
+        const out = this.#handOutByPath()?.android;
+        const path = out ? await this.#attachments.toFile(url, name) : null;
+        if (out && path !== null) return out.open(path, name, mime, t('Open with'));
         await openBytes(android, name, mime, await this.#attachments.bytes(url), t('Open with'));
     }
 
@@ -2100,8 +2141,10 @@ export class Store {
         this.#backend.on('file', 'Update', (args) => {
             if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
             this.#direct.handle(args);
-            // A Telegram secret chat's file the backend fetches for a row.
-            if (str(args.direction) === 'download' && /^mtproto:/i.test(str(args.url))) {
+            // A file the backend fetches for a row: a Telegram secret
+            // chat's, or a card's kept on its disk (#112). Only one the
+            // page is waiting on moves (`progress`).
+            if (str(args.direction) === 'download' && str(args.url)) {
                 this.#attachments.progress(str(args.url), Number(args.loaded) || 0, Number(args.total) || 0);
             }
             // The backend's own upload could not open its file (`file

@@ -1145,6 +1145,30 @@ export class TackyApi {
     }
 
     /**
+     * Whether the backend holds the file behind `url` on its disk (`file
+     * describe`, its `downloaded`): a file a card shows as here, which the
+     * page never read.
+     */
+    async fileHeld(acc: string, url: string): Promise<boolean> {
+        const r = await this.wire.file.describe<{ downloaded?: boolean | number }>({ acc, path: '', url });
+        return r?.downloaded === true || r?.downloaded === 1;
+    }
+
+    /**
+     * The plain file behind `url` (or our own at `path`) written by the
+     * backend to `to` (`file export`): decrypted where it keeps it sealed,
+     * and never through the page. Untimed: a large file takes its time.
+     */
+    async fileExport(acc: string, url: string, to: string, path = ''): Promise<void> {
+        await this.wire.file.export<string>(path ? { acc, url, path, to } : { acc, url, to });
+    }
+
+    /** Stop the backend's own download of `url` (`file cancel -url`): it ends `idle`. */
+    fileCancelUrl(acc: string, url: string): void {
+        this.wire.file.cancel({ acc, url });
+    }
+
+    /**
      * Whether a file the backend was handed by path is still there
      * (`file describe -path`, its `downloaded`): what a failed upload is
      * retried from.

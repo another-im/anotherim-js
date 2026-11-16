@@ -1,4 +1,4 @@
-import { saveCancelled } from '../protocol/transport.js';
+import { saveCancelled, writeFile } from '../protocol/transport.js';
 import type { BackupFormat, BackupInfo, BackupSummary } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
@@ -108,7 +108,7 @@ export class BackupControl extends Observable {
     async restore(file: File, passphrase: string, pin = ''): Promise<BackupSummary | null> {
         return this.#act(async () => {
             const files = this.#files();
-            const path = await files.put(file.name || `restore${BACKUP_EXTENSION}`, new Uint8Array(await file.arrayBuffer()));
+            const path = await writeFile(files, 'xfer', file.name || `restore${BACKUP_EXTENSION}`, file);
             // The copy is the whole backup; it goes once the backend has
             // read it, restored or not (review 2026-09-29, M7).
             try {
@@ -150,8 +150,14 @@ export class BackupControl extends Observable {
             const files = this.#files();
             const path = await files.scratch(name);
             const summary = await this.#store.api.storageExport(path, passphrase, format, options.passwords ?? true);
-            const bytes = await files.take(path);
-            this.#savedTo = files.save ? await files.save(name, bytes) : saveToDevice(name, bytes);
+            // Moved where the reader says, never read into the page: a
+            // backup with its files is as large as they are (#112).
+            if (files.saveFrom) {
+                this.#savedTo = await files.saveFrom(path, name);
+            } else {
+                const bytes = await files.take(path);
+                this.#savedTo = files.save ? await files.save(name, bytes) : saveToDevice(name, bytes);
+            }
             this.#savedAs = name;
             return summary;
         });
