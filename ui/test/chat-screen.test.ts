@@ -117,6 +117,43 @@ describe('the chat on screen', () => {
         detach();
     });
 
+    it("keeps the chat shown while the focus is in the app's own Save dialog, and hides it when the dialog is gone and the focus elsewhere (review r12 L5)", async () => {
+        const { store, told } = await seeded();
+        let focusFn: (f: boolean) => void = () => undefined;
+        const shell: WindowAttentionShell = {
+            isMinimized: async () => false,
+            isFocused: async () => true,
+            onFocusChanged: (fn) => {
+                focusFn = fn;
+            },
+            onResized: () => undefined,
+        };
+        const attention = new WindowAttention();
+        attention.install(shell, document);
+        await flush();
+        const screen = new ChatScreen(store, window, document, attention);
+        void store.openChat(PAVEL);
+        await flush();
+        const detach = screen.attach();
+        expect(told()).toEqual([['show', PAVEL]]);
+        // The Save dialog takes the focus; the page says it has none.
+        const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        let close: () => void = () => undefined;
+        const saving = attention.ownDialog(new Promise<void>((r) => (close = r)));
+        focusFn(false);
+        await flush();
+        expect(screen.inFront()).toBe(true);
+        expect(told()).toEqual([['show', PAVEL]]);
+        // Gone, the focus not back (another app has it): hidden.
+        close();
+        await saving;
+        await flush();
+        expect(screen.inFront()).toBe(false);
+        expect(told().at(-1)).toEqual(['hide', PAVEL]);
+        hasFocus.mockRestore();
+        detach();
+    });
+
     it('hides the chat while the shell says the window is minimised or left, the page still saying visible and focused (interop #34 B8-2)', async () => {
         // WebKitGTK keeps a minimised window "visible" and its hasFocus()
         // may stay true: libtacky took the chat as looked at and put up no
