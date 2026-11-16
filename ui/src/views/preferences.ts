@@ -747,7 +747,7 @@ export class AimPreferences extends LitElement {
                 // "Data and storage" (the user, 2026-11-03: "we should have
                 // "Data and storage" (network, roaming, wifi, storage, cache,
                 // backup)"), four cards: Network -- the auto-downloads,
-                // mobile data, files sent directly --, Storage -- the cache
+                // mobile data, the direct fallback --, Storage -- the cache
                 // --, Encryption -- how this device's store and the
                 // attachments are kept (the user, 2026-11-09: "move
                 // 'Encryption' to 'Data and storage'") --, and Backup, last
@@ -1420,8 +1420,11 @@ export class AimPreferences extends LitElement {
      * Data and storage's first card, Network (the user, 2026-11-03:
      * "network, roaming, wifi"; before, 2026-11-01: "auto download, largest
      * image, auto download on wifi and other options from Conversations,
-     * send file directly"). Every account shares these. The card keeps the
-     * class `attachments` for the selectors that know it.
+     * send file directly"). Every account shares these. "Send files
+     * directly" moved to Expert settings' Experimental card as "Always send
+     * files directly" (the user, 2026-11-16); "If the upload fails, send
+     * directly" stays here. The card keeps the class `attachments` for the
+     * selectors that know it.
      */
     #network(p: Preferences) {
         return card({ title: t('Network'), cls: 'attachments network' }, [
@@ -1462,16 +1465,6 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(AUTOFETCH_METERED, on ? '1' : '0'),
                   })
                 : nothing,
-            // Off by default: a file goes through the server (the user, 2026-10-23).
-            toggleRow({
-                title: t('Send files directly'),
-                subtitle: t(
-                    'Device to device when both can; otherwise through your server.',
-                ),
-                checked: p.get(FILE_TRANSFER_P2P) === '1',
-                cls: 'file-transfer-p2p',
-                onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
-            }),
             // libtacky 1.2.9's file_direct_fallback, on by default (the
             // round's ruling, 2026-11-11): a failed upload goes direct by
             // itself; off, the page asks (state/upload-fallback.ts).
@@ -1519,7 +1512,10 @@ export class AimPreferences extends LitElement {
      * MTProto secret chats are on. The first two are installation settings
      * libtacky applies as they are written. Not in the browser, which has no
      * MTProto and no Matrix crypto. Then the log's rows (`#logRows`).
-     * Last, "Follow rooms for push" (lane FS, 2026-11-12), on by default
+     * Then "Always send files directly" (`file_transfer_p2p`, off by
+     * default; "Send files directly" on Data and storage's Network card
+     * until the user's 2026-11-16 ask: it may harm normal file sending),
+     * in the browser too, as it was there. Last, "Follow rooms for push" (lane FS, 2026-11-12), on by default
      * and in the browser too: a joined room on a MUC/Sub service is
      * followed as well, so its messages reach the push with the app closed
      * (state/room-follow.ts).
@@ -1554,6 +1550,15 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
                   })
                 : nothing,
+            // Off by default: a file goes through the server (the user,
+            // 2026-10-23); here since 2026-11-16, from Data and storage.
+            toggleRow({
+                title: t('Always send files directly'),
+                subtitle: t('May break normal file sending.'),
+                checked: p.get(FILE_TRANSFER_P2P) === '1',
+                cls: 'file-transfer-p2p',
+                onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
+            }),
             toggleRow({
                 title: t('Follow rooms for push'),
                 subtitle: t('Room notifications with the app closed, where the server can.'),

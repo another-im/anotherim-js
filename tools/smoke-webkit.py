@@ -3151,11 +3151,12 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.privacy .file-never-plain').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
-    # "If the upload fails, send directly" under "Send files directly"
-    # (libtacky 1.2.9's file_direct_fallback, unset is on): no subtitle.
+    # "If the upload fails, send directly" on Data and storage's Network
+    # card (libtacky 1.2.9's file_direct_fallback, unset is on): no subtitle.
     ('settings direct fallback', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'storage' })",
         f"{PREFS}.querySelector('.file-direct-fallback').scrollIntoView()",
+        ('"Send files directly" gone from here (on Expert settings since 2026-11-16)', f"!{PREFS}.querySelector('.file-transfer-p2p')"),
         ('on while unset, its title alone', f"{PREFS}.querySelector('.file-direct-fallback').getAttribute('aria-checked') === 'true' && {PREFS}.querySelector('.file-direct-fallback').closest('.row').textContent.trim() === 'If the upload fails, send directly'"),
         f"{PREFS}.querySelector('.file-direct-fallback').click()",
         "",
@@ -3170,6 +3171,32 @@ SCREENS = [
         "",
         ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.file-direct-fallback').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
     ], '', None, 'day'),
+    # "Always send files directly" (file_transfer_p2p, off) on Expert
+    # settings' Experimental card, "Send files directly" on Data and
+    # storage until the user's 2026-11-16 ask; settings search finds it there.
+    ('settings expert direct files', 1100, 760, [
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        f"{PREFS}.querySelector('.experimental .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
+        ('on the Experimental card before Follow rooms for push, off, with its warning', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...c.querySelectorAll('.row.toggle .title')].map((x) => x.textContent.trim()); const r = c.querySelector('.file-transfer-p2p').closest('.row'); return t.at(-2) === 'Always send files directly' && t.at(-1) === 'Follow rooms for push' && r.textContent.includes('May break normal file sending.') && c.querySelector('.file-transfer-p2p').getAttribute('aria-checked') === 'false'; }})()"),
+        f"{PREFS}.querySelector('.experimental .file-transfer-p2p').click()",
+        "",
+        ('on writes 1', f"{PREFS}.querySelector('.experimental .file-transfer-p2p').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('file_transfer_p2p') === '1'"),
+        f"{PREFS}.querySelector('.experimental .file-transfer-p2p').click()",
+        "",
+        ('off again writes 0', f"anotherim.store.settings.get('file_transfer_p2p') === '0'"),
+    ]),
+    ('settings expert direct files phone', 360, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        f"{PREFS}.querySelector('.experimental .file-transfer-p2p').scrollIntoView({{ block: 'center' }})",
+        "",
+        ('the row fits a phone', f"(() => {{ const r = {PREFS}.querySelector('.experimental .file-transfer-p2p').closest('.row').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.width > 0; }})()"),
+    ], '', None, 'day'),
+    ('settings search direct files', 1440, 960, [
+        "anotherim.store.ui.open('preferences')",
+        f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'always send files'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the search finds Always send files directly on Expert settings', f"(() => {{ const g = [...{PREFS}.querySelectorAll('.result-group')].filter((x) => !x.classList.contains('search-miss')); return g.length === 1 && g[0].dataset.section === 'expert' && !!g[0].querySelector('.file-transfer-p2p'); }})()"),
+    ], '&tray'),
     # A failed upload the contact's device could take (libtacky 1.2.9
     # <Status> direct 1, the fallback off): asked, Send directly or Cancel.
     ('upload failed send directly', 1100, 720, [
