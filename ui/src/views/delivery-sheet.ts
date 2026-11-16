@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { DISTRIBUTORS_URL, deliveryOf, type Assessment, type Delivery } from '../state/delivery.js';
+import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, type Assessment, type Delivery } from '../state/delivery.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -376,16 +376,21 @@ export class AimDeliverySheet extends LitElement {
         const d = this.#delivery!;
         const bg = a.desktop;
         const rows: unknown[] = [];
+        // A distributor only on Linux: on macOS and Windows none can carry
+        // a push, and the Push card stays out (#111).
+        const none = a.pushProblem === 'no-distributor' && !desktopUnifiedPush();
         if (a.pushProblem === 'no-distributor') {
-            rows.push(
-                noteRow(
-                    t(
-                        'Push needs a UnifiedPush distributor, such as KUnifiedPush or ntfy.',
+            if (!none) {
+                rows.push(
+                    noteRow(
+                        t(
+                            'Push needs a UnifiedPush distributor, such as KUnifiedPush or ntfy.',
+                        ),
+                        { cls: 'no-distributor' },
                     ),
-                    { cls: 'no-distributor' },
-                ),
-                this.#distributorLink(t('Get a UnifiedPush distributor')),
-            );
+                    this.#distributorLink(t('Get a UnifiedPush distributor')),
+                );
+            }
         } else if (a.pushProblem === 'off') {
             rows.push(
                 actionRow({
@@ -399,7 +404,7 @@ export class AimDeliverySheet extends LitElement {
         } else {
             rows.push(...this.#pushRows(a));
         }
-        const push = card({ title: t('Push'), cls: 'push' }, rows);
+        const push = none ? nothing : card({ title: t('Push'), cls: 'push' }, rows);
         if (a.path === 'push') return push;
         const where = bg?.hideOnCloseWhere ?? 'tray';
         const background = card({ title: t('In the background'), cls: 'background' }, [

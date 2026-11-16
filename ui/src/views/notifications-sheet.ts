@@ -12,7 +12,7 @@ import { NOTICE_SOUNDS, noticeSound, noticeSoundLabel, noticeSoundName, noticeSo
 import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 import { trayOf } from '../state/tray.js';
-import { deliveryOf } from '../state/delivery.js';
+import { deliveryOf, desktopUnifiedPush } from '../state/delivery.js';
 import { deliveryLine, stayConnectedRow, vendorPushRow } from './delivery-sheet.js';
 
 /**
@@ -404,12 +404,14 @@ export class AimNotificationSettings extends LitElement {
      * delivery control: on, closing the window hides it in the tray and the
      * app goes on connected; off, closing quits. Only while the tray icon is
      * shown, and says why not otherwise. Off with no UnifiedPush distributor
-     * on the session bus, its line is the hint that one would wake it.
+     * on the session bus (Linux; no other desktop has one), its line is the
+     * hint that one would wake it.
      */
     #stayRow() {
         const tray = trayOf(this.store);
         if (!tray?.known) return nothing;
-        const hint = !tray.staysConnected && this.push.permission === 'unsupported';
+        // Only where a distributor could wake the app: Linux (#111).
+        const hint = !tray.staysConnected && this.push.permission === 'unsupported' && desktopUnifiedPush();
         return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++), hint, tray.keptIn);
     }
 

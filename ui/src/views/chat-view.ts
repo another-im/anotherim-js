@@ -18,7 +18,7 @@ import { drafts, type Draft, type LongWay } from '../state/drafts.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
 import { droppedFiles, onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
-import type { HistoryState } from '../state/history.js';
+import { historyErrorText, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust, mxidOf } from '../state/matrix.js';
@@ -3129,7 +3129,7 @@ export class AimChatView extends LitElement {
         if (!h || !this.store || h.olderExhausted) return nothing;
         const failed = !!h.loadError;
         if (!h.loadingOlder && !failed) return nothing;
-        const text = failed ? h.loadError : h.online ? t('Loading') : t('Offline');
+        const text = failed ? historyErrorText(h.loadError) : h.online ? t('Loading') : t('Offline');
         const retry = () => this.store?.history.retry();
         return html`<div class="older" role="status">
             ${h.loadingOlder && h.online && !failed ? html`<span class="spinner"></span>` : nothing}

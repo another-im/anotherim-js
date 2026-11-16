@@ -370,7 +370,8 @@ export async function main(): Promise<void> {
     installLinkGuard(window, {
         shell: inTauri,
         open: platformOpener(),
-        onXmpp: (uri) => shell.followUri(uri),
+        // On the account whose chat holds the link: the open chat is always the account in front's (#109).
+        onXmpp: (uri) => shell.followUri(uri, store.state.activeAccount),
         ask: (url) => askToOpen(store, url),
     });
     // An xmpp: link the system opened the app with goes the same way.
