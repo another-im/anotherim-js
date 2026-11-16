@@ -946,7 +946,7 @@ export class Store {
         const fit = fitMentions(caption, mentions);
         detach(
             (async () => {
-                const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
+                const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f, opts.at ?? 0)));
                 const shares = got.filter((s): s is AlbumShare => !!s);
                 // A scheduled album the backend refuses comes back whole into
                 // the composer: every file, the caption and the reply.
@@ -971,7 +971,7 @@ export class Store {
      * from, or uploaded by the page. Null when it could not be, the error
      * on its row.
      */
-    async #albumShare(id: string, acc: string, chat: string, file: File): Promise<AlbumShare | null> {
+    async #albumShare(id: string, acc: string, chat: string, file: File, at = 0): Promise<AlbumShare | null> {
         const still = () => this.#state.uploads.some((u) => u.id === id);
         let held = '';
         const shell = heldOf(file);
@@ -1015,6 +1015,8 @@ export class Store {
             this.#uploadAborts.set(id, abort);
             try {
                 const up = await uploadOnly(this.api, acc, chat, file, {
+                    // A scheduled album's slots are the account's own, as a file's.
+                    ...(at ? { at } : {}),
                     signal: abort.signal,
                     onProgress: ({ loaded, total }) => this.#uploadTicks.add(id, { loaded, total }),
                 });

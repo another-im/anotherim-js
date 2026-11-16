@@ -204,7 +204,9 @@ export async function uploadOnly(
     hooks: UploadHooks,
 ): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number; sent: Blob | ArrayBuffer; hash: string }> {
     const mime = file.type || 'application/octet-stream';
-    const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
+    // A scheduled file's slot is the account's own service, never a gateway's,
+    // which would hold it in memory until it goes (libtacky 1.2.11).
+    const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime }, { at: hooks.at });
 
     /*
      * The XEP-0264 thumbnail, and only when the share is going out in the
