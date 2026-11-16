@@ -4,7 +4,6 @@ import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { bareJid, plausibleJid } from '../views/jid.js';
 import { reason } from './reason.js';
-import { chatActions } from './chat-actions.js';
 import { openRoom } from './bookmarks.js';
 import { probeRoom } from './room-discovery.js';
 
@@ -517,6 +516,7 @@ export class AddressResolver {
                     if (gen !== this.#gen) return null;
                     this.#resolved = address;
                     this.#patch({ resolution: r, busy: false, error: '' });
+                    this.#probeRoom(gen, r);
                     return r;
                 },
                 (err: unknown) => {
@@ -532,6 +532,7 @@ export class AddressResolver {
                     const local = localResolution(address);
                     this.#resolved = local ? address : '';
                     this.#patch({ resolution: local, busy: false, error: local ? '' : reason(err) });
+                    this.#probeRoom(gen, local);
                     return local;
                 },
             )
@@ -543,6 +544,20 @@ export class AddressResolver {
             });
         this.#inflight = p;
         return p;
+    }
+
+    /**
+     * A plain XMPP address is asked whether it is a room (its disco#info
+     * names a conference): one is then a room's resolution, joined as a
+     * room on Start, never added as a contact and written to one to one,
+     * which the room refuses and its CAPTCHA answers (lane PW, 2026-11-16).
+     */
+    #probeRoom(gen: number, r: GatewayResolution | null): void {
+        if (!r || !r.ok || r.room || r.kind !== 'xmpp' || !r.jid) return;
+        void probeRoom(this.#store.backend, this.#acc, r.jid).then((room) => {
+            if (!room || gen !== this.#gen) return;
+            this.#patch({ resolution: { ...r, room: true } });
+        });
     }
 
     /** A Matrix ID, translated for the domain's Matrix gateway; null when it is not one or there is none. */
@@ -622,14 +637,7 @@ export async function startResolved(
 ): Promise<string> {
     if (!r.ok || !r.jid) throw new Error(resolutionText(r) || t('That address leads nowhere.'));
     if (r.room) {
-        chatActions(store).joinRoom(acc, r.jid);
-        await store.openChat(r.jid, acc);
-        return r.jid;
-    }
-    // A room's own address typed as a person's (its disco#info names a
-    // conference): joined as a room, never added as a contact and written
-    // to one to one, which the room refuses and its CAPTCHA answers.
-    if (r.kind === 'xmpp' && (await probeRoom(store.backend, acc, r.jid))) {
+        // The room's own chat (room?join), never its bare JID as a person's.
         await openRoom(store, acc, r.jid);
         return `${roomOf(r.jid)}?join`;
     }

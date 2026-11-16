@@ -95,7 +95,7 @@ describe('a Matrix room alias', () => {
         await flush();
         expect(transport.sent.map((f) => [f[0], f[1]])).toContainEqual(['bookmarks', 'item']);
         expect(transport.calls('roster', 'add')).toEqual([]);
-        expect(open).toHaveBeenCalledWith('#tea%matrix.org@matrix.x', ACC);
+        expect(open).toHaveBeenCalledWith('#tea%matrix.org@matrix.x?join', ACC);
     });
 });
 

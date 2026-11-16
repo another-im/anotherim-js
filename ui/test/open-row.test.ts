@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AimAppShell } from '../src/views/app-shell.js';
-import { startResolved } from '../src/state/gateways.js';
+import { AddressResolver, startResolved } from '../src/state/gateways.js';
 import { withOpenRow } from '../src/state/open-row.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
@@ -29,10 +29,6 @@ describe('a person’s chat opened before it has a row', () => {
         document.body.replaceChildren(shell);
         await shell.updateComplete;
         void startResolved(store, ACC, { kind: 'xmpp', jid: NEW, gateway: '', label: NEW, ok: true, error: '' }, { add: false });
-        await flush();
-        // Asked whether the address is a room: a person's answers as an account.
-        expect(transport.calls('disco', 'info').at(-1)![0]).toMatchObject({ acc: ACC, jid: NEW });
-        transport.answer('disco', 'info', { identities: [{ category: 'account', type: 'registered' }], features: [] });
         await flush();
         await shell.updateComplete;
         expect(transport.calls('roster', 'add')).toEqual([]);
@@ -64,10 +60,27 @@ describe('a person’s chat opened before it has a row', () => {
     it('joins a room typed as an address as a room, never a contact', async () => {
         const ROOM = 'discuss@conference.another.im';
         const { store, transport } = await seededStore({ [ACC]: [chatRow({ jid: REED })] });
-        void startResolved(store, ACC, { kind: 'xmpp', jid: ROOM, gateway: '', label: ROOM, ok: true, error: '' }, { add: true });
+        const resolver = new AddressResolver(store, ACC);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            resolver.set(ROOM);
+            // Typed and left: the debounced ask goes out.
+            vi.advanceTimersByTime(5000);
+        } finally {
+            vi.useRealTimers();
+        }
         await flush();
+        transport.answer('gateway', 'resolve', { kind: 'xmpp', jid: ROOM, label: ROOM, ok: true });
+        await flush();
+        // Asked whether the address is a room: its disco#info names a conference.
+        expect(transport.calls('disco', 'info').at(-1)![0]).toMatchObject({ acc: ACC, jid: ROOM });
         transport.answer('disco', 'info', { identities: [{ category: 'conference', type: 'text', name: 'Discuss' }], features: [] });
         await flush();
+        const r = resolver.ready()!;
+        expect(r.room).toBe(true);
+        void startResolved(store, ACC, r, { add: true });
+        await flush();
+        resolver.dispose();
         expect(transport.calls('roster', 'add')).toEqual([]);
         expect(transport.calls('bookmarks', 'item').at(-1)![0]).toMatchObject({ acc: ACC, jid: ROOM, autojoin: 1 });
         expect(store.state.openChat).toBe(`${ROOM}?join`);

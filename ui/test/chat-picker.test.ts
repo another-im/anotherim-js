@@ -598,7 +598,7 @@ describe('the new chat picker', () => {
         expect(notify.mock.calls.filter(([m, f]) => m === 'bookmarks' && f === 'item').map((c) => c[2])).toEqual([
             { acc: ACC, jid: '#tcl%matrix.org@matrix.another.im', autojoin: 1 },
         ]);
-        expect(open).toHaveBeenCalledWith('#tcl%matrix.org@matrix.another.im', ACC);
+        expect(open).toHaveBeenCalledWith('#tcl%matrix.org@matrix.another.im?join', ACC);
         expect(closed()).toBe(1);
         expect(request.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve')).toEqual([]);
         el.remove();
