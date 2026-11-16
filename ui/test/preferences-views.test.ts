@@ -1704,21 +1704,29 @@ describe('the settings categories', () => {
         expect(appVersionLine('0.7.20', 'android', 'gms')).toBe('anotherim-js 0.7.20 (Android, gms)');
         expect(appVersionLine('0.7.20', 'android', '')).toBe('anotherim-js 0.7.20 (Android)');
         expect(appVersionLine('0.7.20', 'browser', '')).toBe('anotherim-js 0.7.20 (browser)');
-        expect(tackyVersionLine('v1.1.18-0-g3d7e9f3a')).toBe('libtacky 1.1.18 (3d7e9f3a)');
-        expect(tackyVersionLine('v1.2.11-3-g1a2b3c4-dirty')).toBe('libtacky 1.2.11+3 (1a2b3c4-dirty)');
-        expect(tackyVersionLine('v1.0.0-beta4-0-g7cf64163')).toBe('libtacky 1.0.0-beta4 (7cf64163)');
-        expect(tackyVersionLine('1a2b3c4d')).toBe('libtacky (1a2b3c4d)');
-        expect(tackyVersionLine('unknown')).toBe('libtacky unknown');
+        // libtacky's own LibraryVersion and the commit (tools/tacky-version.sh), never the commits since a tag.
+        expect(tackyVersionLine('1.2.14 (5b201e0b)')).toBe('libtacky version: 1.2.14 (5b201e0b)');
+        expect(tackyVersionLine('1.2.14 (3d7e9f3a-dirty)')).toBe('libtacky version: 1.2.14 (3d7e9f3a-dirty)');
+        expect(tackyVersionLine('(5b201e0b)')).toBe('libtacky version: (5b201e0b)');
+        expect(tackyVersionLine('1.2.14')).toBe('libtacky version: 1.2.14');
+        // An older build's describe: its tag and the commit, no "+N".
+        expect(tackyVersionLine('v1.1.18-0-g3d7e9f3a')).toBe('libtacky version: 1.1.18 (3d7e9f3a)');
+        expect(tackyVersionLine('v1.2.11-3-g1a2b3c4-dirty')).toBe('libtacky version: 1.2.11 (1a2b3c4-dirty)');
+        expect(tackyVersionLine('v1.0.0-beta4-0-g7cf64163')).toBe('libtacky version: 1.0.0-beta4 (7cf64163)');
+        expect(tackyVersionLine('1a2b3c4d')).toBe('libtacky version: (1a2b3c4d)');
+        expect(tackyVersionLine('unknown')).toBe('libtacky version: unknown');
     });
 
     it('words the Version card\'s describe lines and its Copy all', () => {
         expect(describeLabel('v1.0.0-beta4-0-g7cf64163')).toBe('v1.0.0-beta4 · 7cf64163');
         expect(describeLabel('v0.4.4-3-g1a2b3c4-dirty')).toBe('v0.4.4 +3 · 1a2b3c4-dirty');
         expect(describeLabel('1a2b3c4d')).toBe('1a2b3c4d');
+        expect(describeLabel('1.2.14 (5b201e0b)')).toBe('1.2.14 · 5b201e0b');
+        expect(describeLabel('(5b201e0b-dirty)')).toBe('5b201e0b-dirty');
         expect(describeLabel('unknown')).toBe('unknown');
         expect(
             versionText(
-                ['anotherim-js 0.8.0 (Linux, flatpak)', 'libtacky 1.2.0 (d2df40f2)'],
+                ['anotherim-js 0.8.0 (Linux, flatpak)', 'libtacky version: 1.2.0 (d2df40f2)'],
                 [
                     { key: 'version', label: 'Версия', value: '0.8.0' },
                     { key: 'commit', label: 'Коммит', value: 'v0.8.0 · e2cdb665' },
@@ -1731,7 +1739,7 @@ describe('the settings categories', () => {
         ).toBe(
             [
                 'anotherim-js 0.8.0 (Linux, flatpak)',
-                'libtacky 1.2.0 (d2df40f2)',
+                'libtacky version: 1.2.0 (d2df40f2)',
                 'Commit: v0.8.0 · e2cdb665',
                 'Built: 2026-11-04 10:00Z',
                 'Media engine: webrtc (libwebrtc)',
@@ -1767,7 +1775,8 @@ describe('the settings categories', () => {
             card.querySelector<HTMLButtonElement>('.copy-version')!.click();
             const all = copy.mock.lastCall![0] as string;
             expect(all.split('\n')[0]).toBe(`anotherim-js ${__APP_VERSION__} (browser)`);
-            expect(all.split('\n')[1]).toMatch(/^libtacky /);
+            expect(all.split('\n')[1]).toBe(tackyVersionLine(__TACKY_VERSION__));
+            expect(all.split('\n')[1]).toMatch(/^libtacky version: /);
             expect(all).toContain(`Built: ${__BUILD_DATE__}`);
             expect(all).toContain('Runs in: browser');
             await backend.stop();

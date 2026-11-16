@@ -435,7 +435,8 @@ function devBackend(): Plugin {
  *   - ui/build-info.json, which flatpak/build.sh writes beside the tree it
  *     hands to flatpak-builder, whose sandbox has no .git;
  *   - git here, for a plain `npm run build`: this checkout, and the nested
- *     libtacky/ or TACKY_ROOT;
+ *     libtacky/ or TACKY_ROOT, whose own LibraryVersion and commit name it
+ *     (`tackyVersion`, as tools/tacky-version.sh says it for the others);
  *
  * and "unknown" when none says. The date is SOURCE_DATE_EPOCH's where a
  * build sets it (every container build does, to the commit's time, so one
@@ -467,9 +468,31 @@ function buildInfo(): { commit: string; tacky: string; date: string } {
     const when = new Date(Number.isFinite(sde) && sde > 0 ? sde * 1000 : Date.now());
     return {
         commit: process.env.ANOTHER_IM_COMMIT || file.commit || git(root) || 'unknown',
-        tacky: process.env.ANOTHER_IM_TACKY_VERSION || file.tacky || git(tackyDir, '--tags') || 'unknown',
+        tacky: process.env.ANOTHER_IM_TACKY_VERSION || file.tacky || tackyVersion(tackyDir, git(tackyDir, '--tags')),
         date: process.env.ANOTHER_IM_BUILD_DATE || file.date || when.toISOString().replace(/:\d\d\.\d+Z$/, 'Z').replace('T', ' '),
     };
+}
+
+/**
+ * The libtacky line's value, as tools/tacky-version.sh gives it to every
+ * other build path: the tree's own LibraryVersion (disco.tcl; the last
+ * release until the next release commit) and the commit from its describe,
+ * `-dirty` with it -- "1.2.14 (5b201e0b)". Without LibraryVersion, the
+ * tag describe names; without git, the version alone.
+ */
+function tackyVersion(dir: string, describe: string): string {
+    let version = '';
+    try {
+        const disco = readFileSync(join(dir, 'tacky/xmpp/modules/disco.tcl'), 'utf8');
+        version = /^namespace eval ::tacky \{ variable LibraryVersion ([^\s}]+) \}/m.exec(disco)?.[1] ?? '';
+    } catch {
+        // No libtacky tree here: the describe alone.
+    }
+    const m = /^v?(.+)-\d+-g([0-9a-f]{7,}(?:-dirty)?)$/.exec(describe);
+    const hash = m ? m[2]! : /^[0-9a-f]{7,}(-dirty)?$/.test(describe) ? describe : '';
+    version ||= m?.[1] ?? '';
+    if (version && hash) return `${version} (${hash})`;
+    return version || (hash ? `(${hash})` : 'unknown');
 }
 
 const BUILD = buildInfo();
