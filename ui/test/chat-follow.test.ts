@@ -78,10 +78,11 @@ class FakeResizeObserver {
     targets: Element[] = [];
     constructor(cb: ResizeObserverCallback) {
         this.cb = cb;
-        FakeResizeObserver.last = this;
     }
     observe(el: Element) {
         this.targets.push(el);
+        // The view's own; the composer watches its own width with another.
+        if (el.localName !== 'aim-composer') FakeResizeObserver.last = this;
     }
     unobserve() {}
     disconnect() {

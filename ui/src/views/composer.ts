@@ -9,6 +9,7 @@ import { icon, KIND_ICON } from './icon.js';
 import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
 import { onDismissLayer } from '../state/shell.js';
+import { cssPerWindowPx } from '../state/scale.js';
 import { utf8Length } from '../state/long-message.js';
 import { droppedFiles } from '../state/file-drop.js';
 import {
@@ -160,6 +161,29 @@ export function composerAction(i: ComposerButtonInput): 'send' | 'record' {
     return i.recorder && !i.editing && !canSend && !i.disabled ? 'record' : 'send';
 }
 
+/** The most lines the field grows to before it scrolls within itself (`composerCap`). */
+export const COMPOSER_MAX_LINES = 8;
+
+/** The share of the visible page, the keyboard's room left out, the field grows to at the most (`composerCap`). */
+export const COMPOSER_MAX_SHARE = 0.4;
+
+/**
+ * How tall the words' place in the strip may grow, in CSS pixels: eight
+ * lines, or 40 % of what is visible of the page, whichever is less, and
+ * never less than one line. Past it the field scrolls within itself, as
+ * Telegram's and Signal's do. Eight lines are a paragraph on a desktop or a
+ * phone held without the keyboard; with the keyboard up a phone has some
+ * 300-400px to show, and 40 % of it keeps the feed above the field at least
+ * as tall as the field. `line` is the field's line height, `chrome` its
+ * padding and border, `visible` the visual viewport's height (the page
+ * itself where the on-screen keyboard resizes it).
+ */
+export function composerCap(line: number, chrome: number, visible: number): number {
+    const lines = COMPOSER_MAX_LINES * line + chrome;
+    const share = visible > 0 ? Math.floor(visible * COMPOSER_MAX_SHARE) : lines;
+    return Math.max(line + chrome, Math.min(lines, share));
+}
+
 @customElement('aim-composer')
 export class AimComposer extends LitElement {
     static override styles = [
@@ -220,7 +244,13 @@ export class AimComposer extends LitElement {
                 flex: 1;
                 min-width: 0;
                 min-height: 40px;
-                max-height: 40vh;
+                /* Never taller than the strip: the cap is #fit()'s
+                   (composerCap), in pixels, for the strip and the place
+                   alike. A max-height of 40vh here once let the place grow
+                   past the strip when the keyboard went down and the
+                   page's height came back (the user's phone, 2026-11-17):
+                   the words were drawn over the feed. */
+                max-height: 100%;
             }
 
             .words[hidden] {
@@ -258,7 +288,7 @@ export class AimComposer extends LitElement {
                 line-height: 20px;
                 resize: none;
                 /* Not a scroller while the words fit, which #fit() sees to:
-                   only past max-height does the field scroll (.scrolls). The
+                   only past the cap (composerCap) does the field scroll (.scrolls). The
                    words wrap, so nothing is ever to be scrolled to sideways,
                    yet under the interface scale's zoom WebKitGTK lays the
                    field out a pixel wider than its box at many widths (an
@@ -1199,6 +1229,18 @@ export class AimComposer extends LitElement {
             this.#dismissLayer,
             () => this.isConnected && !!(this.rec || this.cmdPicker || this.mentionPicker || this.banner || this.tray.length),
         );
+        globalThis.addEventListener?.('resize', this.#refit);
+        globalThis.visualViewport?.addEventListener('resize', this.#refit);
+        if (typeof ResizeObserver !== 'undefined') {
+            this.#widthWatch ??= new ResizeObserver((entries) => {
+                const w = Math.round(entries[entries.length - 1]?.contentRect.width ?? 0);
+                if (w === this.#width) return;
+                const first = this.#width < 0;
+                this.#width = w;
+                if (!first) this.#refit();
+            });
+            this.#widthWatch.observe(this);
+        }
     }
 
     /**
@@ -1244,6 +1286,13 @@ export class AimComposer extends LitElement {
         super.disconnectedCallback();
         this.#offLayer?.();
         this.#offLayer = null;
+        globalThis.removeEventListener?.('resize', this.#refit);
+        globalThis.visualViewport?.removeEventListener('resize', this.#refit);
+        this.#widthWatch?.disconnect();
+        this.#widthWatch = undefined;
+        this.#width = -1;
+        if (this.#refitFrame) cancelAnimationFrame(this.#refitFrame);
+        this.#refitFrame = 0;
         this.#closePicker();
         this.#recorder?.cancel();
         // The recording bar goes with the recorder, should the field come back.
@@ -1930,8 +1979,10 @@ export class AimComposer extends LitElement {
      * the border out), and the same rule holds for an empty box, so the box
      * does not move when the first character lands in it. Released, the
      * place is its 40px min-height, so the field's scrollHeight is its
-     * words' own. The field becomes a scroller (`.scrolls`) only once the
-     * place's max-height holds the words back.
+     * words' own. The strip and the place take the same height, the words'
+     * or `composerCap`'s, whichever is less, so the place never stands
+     * taller than the strip and over the feed; the field becomes a
+     * scroller (`.scrolls`) only once the cap holds the words back.
      *
      * The composer's own box is held at its height while the field is
      * released and measured (the user, 2026-10-27: "when i press a key - the
@@ -1957,16 +2008,56 @@ export class AimComposer extends LitElement {
         try {
             place.style.height = '';
             const border = el.offsetHeight - el.clientHeight;
-            const height = el.scrollHeight + border;
+            const content = el.scrollHeight + border;
+            const height = Math.min(content, this.#cap(el, border));
+            // The strip first: the place is no taller than it (max-height: 100%).
+            strip.style.height = `${height}px`;
             place.style.height = `${height}px`;
-            // The strip is as tall as the words' place, max-height and all.
-            strip.style.height = `${place.offsetHeight || height}px`;
-            el.classList.toggle('scrolls', el.scrollHeight > el.clientHeight);
+            const scrolls = content > height;
+            el.classList.toggle('scrolls', scrolls);
+            // Held back, the field shows its caret's line where the caret is at the end.
+            // Past the end, which the engine clamps to it: WebKitGTK under the
+            // interface scale's zoom takes a scrollTop in other pixels than it
+            // gives scrollHeight in (at 150 % the field stopped a third short).
+            if (scrolls && el.selectionEnd === el.value.length) el.scrollTop = el.scrollHeight * 2;
         } finally {
             this.style.height = hold.height;
             this.style.boxSizing = hold.boxSizing;
         }
     }
+
+    /** `composerCap` for this field: its line height, padding and border, and the visible page. */
+    #cap(el: HTMLTextAreaElement, border: number): number {
+        const cs = getComputedStyle(el);
+        const px = (v: string, or: number) => {
+            const n = parseFloat(v);
+            return Number.isFinite(n) && n > 0 ? n : or;
+        };
+        const line = px(cs.lineHeight, 20);
+        const pad = px(cs.paddingTop, 10) + px(cs.paddingBottom, 10);
+        // The visible page in window pixels, turned into the field's own: under
+        // the interface scale's zoom (125 % on Android) a style's pixel is drawn
+        // larger, and Chromium scales vh by the zoom as well (state/scale.ts).
+        const visible = globalThis.visualViewport?.height || globalThis.innerHeight || 0;
+        return composerCap(line, pad + border, visible * cssPerWindowPx(this));
+    }
+
+    /**
+     * The cap follows the visible page (the keyboard up or down, a window
+     * resized) and the words' wrapping follows the strip's width (a phone
+     * turned, a pane resized), so either change measures again; one fit
+     * per frame.
+     */
+    #refitFrame = 0;
+    #width = -1;
+    #refit = () => {
+        if (this.#refitFrame) return;
+        this.#refitFrame = requestAnimationFrame(() => {
+            this.#refitFrame = 0;
+            if (this.isConnected) this.#fit();
+        });
+    };
+    #widthWatch: ResizeObserver | undefined;
 
     #fire(name: string, detail: unknown) {
         this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));

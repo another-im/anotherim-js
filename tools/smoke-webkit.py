@@ -822,6 +822,34 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
     ]),
+    # A long message in a room's composer (composer.ts `composerCap`; the
+    # user's phone, 2026-11-17: the words grew over the feed): the field
+    # grows to eight lines or 40 % of the visible page, whichever is less,
+    # then scrolls within itself with the caret's line in view; the field
+    # stays inside the composer and the feed ends where the composer starts.
+    # The keyboard is the page's lost height (MainActivity pads the WebView
+    # by the IME inset): 720 less a 320px keyboard. A reply banner over the
+    # field, right to left, and the interface scale at 150 % as well.
+    *[(f'composer grow{suffix}', w, h, [
+        OPEN_ROOM,
+        *(["document.documentElement.dir = 'rtl'"] if 'rtl' in suffix else []),
+        *([f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowUp', ctrlKey: true, bubbles: true, composed: true, cancelable: true }})); }})()",
+           ('a reply banner is over the field', f"!!{COMPOSER}.querySelector('.banner strong')")] if 'reply' in suffix else []),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = Array.from({{ length: 30 }}, (_, i) => 'строка ' + (i + 1) + ' of a long message typed into the room').join('\\n'); a.setSelectionRange(a.value.length, a.value.length); a.dispatchEvent(new Event('input')); }})()",
+        ('the field stopped at the cap: eight lines or 40 % of the page, and scrolls within itself', f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); const p = a.parentElement; const cs = getComputedStyle(a); const lh = parseFloat(cs.lineHeight); const chrome = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + a.offsetHeight - a.clientHeight; const drawn = p.getBoundingClientRect().height; const vis = (window.visualViewport?.height || innerHeight); return a.classList.contains('scrolls') && cs.overflowY === 'auto' && a.scrollHeight > a.clientHeight + 20 && p.offsetHeight <= 8 * lh + chrome + 1 && drawn <= vis * 0.4 + 1 && p.offsetHeight >= lh + chrome; }})()"),
+        ('the words\' place is the strip\'s height, inside the composer', f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); const p = a.parentElement; const strip = p.parentElement; const c = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); const r = a.getBoundingClientRect(); return p.offsetHeight === strip.offsetHeight && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5; }})()"),
+        ('the feed ends where the composer starts: nothing drawn over it', f"(() => {{ const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const c = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); const banner = {COMPOSER}.querySelector('.banner'); return f.bottom <= c.top + 0.5 && c.bottom <= innerHeight + 0.5 && (!banner || banner.getBoundingClientRect().bottom <= {COMPOSER}.querySelector('textarea').getBoundingClientRect().top + 0.5); }})()"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.setSelectionRange(a.value.length, a.value.length); document.execCommand('insertText', false, '!'); }})()",
+        ('a key typed at the end lands there', f"{COMPOSER}.querySelector('textarea').value.endsWith('!')"),
+        ('the caret\'s line, the last, is in view', f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); return a.scrollTop > 0 && a.scrollTop + a.clientHeight >= a.scrollHeight - 1; }})()"),
+    ], '', scale) for suffix, w, h, scale in (
+        (' phone', 360, 720, None),
+        (' phone keyboard', 360, 400, None),
+        (' phone keyboard reply', 360, 400, None),
+        (' phone rtl', 360, 720, None),
+        (' phone scale', 360, 720, '150'),
+        ('', 1100, 720, None),
+    )],
     # A right-click in a browser tab (views/empty-space.ts): the browser's
     # menu is left alone on the feed's background, the header and the
     # composer's field, and only a message's own menu cancels it and opens.
@@ -7889,15 +7917,16 @@ def composer_screens(theme):
             ('Send is the accent plane on no fill, the rest dim', BAR_DIM),
         ], '', None, theme))
         # The field is laid out of the strip's flow in a box (.words) that
-        # #fit() sizes: past 40vh the box stops and the field scrolls, and
+        # #fit() sizes: past the cap (composerCap: eight lines or 40 % of the
+        # page) the box stops and the field scrolls, and
         # emptied it is the 40px line again.
         out.append((f'composer long{label}{suffix}', width, 720, [
             OPEN_PAVEL,
             "anotherim.store.ui.closeAll()",
             f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.focus(); a.value = Array.from({{ length: 40 }}, (_, i) => `line ${{i + 1}}`).join('\\n'); a.dispatchEvent(new Event('input')); }})()",
             "",
-            ('forty lines stop the field at 40vh, and it scrolls', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); const h = a.getBoundingClientRect().height; "
-             "return Math.abs(h - innerHeight * 0.4) <= 1 && a.classList.contains('scrolls') && a.scrollHeight > a.clientHeight + 400 && getComputedStyle(a).overflowY === 'auto'; })()"),
+            ('forty lines stop the field at the cap, eight lines or 40 % of the page, and it scrolls', f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); const h = a.getBoundingClientRect().height; "
+             "return Math.abs(h - Math.min(8 * 20 + 20, Math.floor(innerHeight * 0.4))) <= 1 && a.classList.contains('scrolls') && a.scrollHeight > a.clientHeight + 400 && getComputedStyle(a).overflowY === 'auto'; })()"),
             ('the buttons stay on its bottom line', f"(() => {{ const p = {BAR_PARTS}; return [p.a, p.s, p.b].every((x) => Math.abs(x.bottom - p.t.bottom) <= 1); }})()"),
             f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.value = ''; a.dispatchEvent(new Event('input')); }})()",
             "",

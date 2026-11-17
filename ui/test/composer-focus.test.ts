@@ -619,8 +619,8 @@ describe('the placeholder', () => {
 describe('the field scrolls only once it is full', () => {
     // An empty, focused field that was a scroller drew a light line along
     // its bottom while the caret blinked, in WebKitGTK at 125 % (the user,
-    // 2026-10-21): it is no scroller (overflow: hidden) until max-height
-    // holds the words back, and #fit() says which with `.scrolls`. happy-dom
+    // 2026-10-21): it is no scroller (overflow: hidden) until the cap
+    // (composerCap) holds the words back, and #fit() says which with `.scrolls`. happy-dom
     // lays nothing out, so the box's heights are played here: 20px a line
     // and 20px of padding, the box no taller than `max`, a 2px border.
     function lay(a: HTMLTextAreaElement, max: number) {
@@ -630,7 +630,7 @@ describe('the field scrolls only once it is full', () => {
         Object.defineProperty(a, 'offsetHeight', { configurable: true, get: () => Math.min(content(), max) + 2 });
     }
 
-    it('is no scroller empty, nor while the words fit, and is one past max-height until they fit again', async () => {
+    it('is no scroller empty, nor while the words fit, and is one past the cap until they fit again', async () => {
         const c = await composer();
         const a = area(c);
         lay(a, 100);
@@ -639,7 +639,8 @@ describe('the field scrolls only once it is full', () => {
         expect(a.parentElement!.style.height).toBe('42px');
         type(c, 'one\ntwo\nthree\nfour');
         expect(a.classList.contains('scrolls')).toBe(false);
-        type(c, 'one\ntwo\nthree\nfour\nfive\nsix');
+        // Past the cap (composerCap: eight lines here) the field scrolls.
+        type(c, 'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten');
         expect(a.classList.contains('scrolls')).toBe(true);
         type(c, '');
         expect(a.classList.contains('scrolls')).toBe(false);
@@ -677,7 +678,7 @@ describe('the field is out of the strip\'s flow', () => {
         expect(words).toMatch(/flex:\s*1/);
         expect(words).toMatch(/min-width:\s*0/);
         expect(words).toMatch(/min-height:\s*40px/);
-        expect(words).toMatch(/max-height:\s*40vh/);
+        expect(words).toMatch(/max-height:\s*100%/);
         // The strip a layout boundary: size and layout contained, a 40px line at the least.
         const strip = css()
             .split('}')
@@ -705,6 +706,12 @@ describe('the field is out of the strip\'s flow', () => {
         content = 160;
         type(c, 'one\ntwo\nthree\nfour\nfive\nsix\nseven');
         expect(box.style.height).toBe('162px');
+        expect(a.classList.contains('scrolls')).toBe(false);
+        // Past the cap (composerCap: eight lines, 182px) box and strip stop there and the field scrolls.
+        content = 260;
+        type(c, 'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve');
+        expect(box.style.height).toBe('182px');
+        expect(box.parentElement!.style.height).toBe('182px');
         expect(a.classList.contains('scrolls')).toBe(true);
         await c.updateComplete;
         enter(a);
