@@ -1210,7 +1210,7 @@ export type Message = {
     links?: string[];
     /** Since 1.0.0-beta2. XEP-0245: true when the shown text (a text row's body, a media row's caption) begins with `/me ` -- the space included, so `/me` alone or `/me` and a newline is plain text -- in a 1:1 chat, a room PM or a groupchat; a correction is judged by its new body. The row is a third-person action: the host draws the sender's name (the nick in a room) in the place of `/me`, then the text after `/me `, which is what `styled` is parsed from on such a row; the body keeps the command as sent. Absent otherwise. `message send` sends a body beginning `/me ` as it is. */
     me?: boolean;
-    /** Since 1.0.0-beta2. On a chat list entry's `last_message` that is a `me` row only: the line a preview shows, `* <name> <rest>`, the name the author module gives the sender (as notify <Notify>'s body reads). */
+    /** Since 1.0.0-beta2. On a chat list entry's `last_message` that is a `me` row only: the line a preview shows, `* <name> <rest>`, the name the author module gives the sender (as notify <Notify>'s body reads); since 1.2.17 a 1:1 peer it names by the bare JID (no roster name, no nick) by the JID's local part, our own row as before. */
     me_text?: string;
     media?: string;
     /** XEP-0372 and (since 1.0.5) XEP-0513 mentions, their offsets indexing the body as stored (a reply's quote already gone), ordered by where they start, at most 64 (a message with more than 64 explicit mentions has none of them read); absent when there are none. */
@@ -8760,6 +8760,7 @@ export type FileUpdateEvent = {
     /** Since 1.2.0. On a direct transfer, the id (Message.id) of the message row it belongs to, the row `message` names by its stamp; '' for an HTTP transfer. */
     message_id?: string;
     peer?: string;
+    /** `active` (under way), `offered` (a direct file offer waiting for `file accept` or `decline`), `done`, `failed` or `idle` (stopped by a cancel or a cap; `error` says which). Since 1.2.18 an accepted direct offer is `active` from the accept on, `loaded` 0, on every transport; before, it said `offered` until it ended. */
     state?: string;
     total?: number;
     /** Which transport carries a direct transfer: p2p (the XEP-0343 data channel), socks5 (XEP-0260 over XEP-0065, since 1.1.0) or ibb (XEP-0261); it changes when a transport-replace moves the transfer. '' for a download or upload. */
@@ -9821,7 +9822,7 @@ export type NotifyMissedCallEvent = {
     acc: Jid;
     /** The caller's bare JID, the chat the call belongs to. */
     jid: Jid;
-    /** The caller's display name as `<Notify>` gives it, or the JID. */
+    /** The caller's display name as `<Notify>` gives it; since 1.2.17 the JID's local part when they have none (before, the JID). */
     nick?: string;
     /** `retracted` (the caller gave up), `timeout` (it rang out here) `busy` (turned away, another call was up; it never rang) or `proxy` (refused: the account's connections go through a proxy or Tor, which a call's media cannot take; it never rang). */
     reason: string;
@@ -9845,6 +9846,7 @@ export type NotifyNotifyEvent = {
     mention?: boolean;
     /** Since 1.2.0. The stored message's own id (Message.id), for opening it; `id` stays the wire id push summaries are matched by. */
     message_id?: string;
+    /** Who sent it: the nick in a room, the contact's name in a 1:1; since 1.2.17 a 1:1 peer with no roster name and no nick by the JID's local part (before, the bare JID), and the /me `body` with it. */
     nick?: string;
     /** Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none. */
     server_id?: string;
