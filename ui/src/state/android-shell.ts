@@ -408,6 +408,9 @@ export function androidNotificationPermission(shell: AndroidShell): {
  */
 export function confirmPresence(title: string, subtitle: string, shell: AndroidShell | null = androidShell()): Promise<boolean> {
     if (!shell || typeof shell.confirmPresence !== 'function') return Promise.resolve(true);
+    // One answer slot: a prompt asked for while another is up settles the
+    // earlier one as backed out, never leaves it hanging.
+    androidCallbacks().__anotherPresence?.('cancelled');
     return new Promise<boolean>((resolve) => {
         androidCallbacks().__anotherPresence = (error) => {
             delete androidCallbacks().__anotherPresence;

@@ -1052,11 +1052,13 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun confirmPresence(title: String, subtitle: String) {
-      deviceWork.execute {
+      // A thread of its own, not deviceWork: the prompt may stay up for
+      // minutes, and a device unlock queued behind it would wait as long.
+      Thread({
         val secure = getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
         val err = PresenceCheck.confirm(secure, PresenceCheck.SystemAsker(this@MainActivity), title, subtitle)
         page("window.__anotherPresence && window.__anotherPresence(" + JSONObject.quote(err) + ")")
-      }
+      }, "presence-check").start()
     }
 
     /** Whether the store's device key (K1) is sealed by StrongBox; false where it is not, or where Android cannot tell (11). */
