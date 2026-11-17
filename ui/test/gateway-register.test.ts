@@ -466,6 +466,41 @@ describe('the Link sheet and Unlink in Service discovery', () => {
         expect(root.querySelector('.next')).toBeNull();
         expect(gateways(store).find(ACC, 'tg.x')!.registered).toBe(true);
     });
+
+    it('keeps a two-step password hidden while it is sent: dots, never the password, until the gateway answers', async () => {
+        // The form goes read-only while Next waits on the gateway, and drew
+        // every answer as text, the password too (reported by tlasol).
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store).apply(ACC, [TG]);
+        const el = document.createElement('aim-gateway-register') as AimGatewayRegister;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'tg.x';
+        el.name = 'Telegram';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const PASSWORD = stageForm('password', [{ var: 'password', type: 'text-private', label: 'Password', required: true, value: [] }]);
+        transport.answer('gateway', 'registration', { registered: false, form: PASSWORD as unknown as JsonValue });
+        await flush();
+        await el.updateComplete;
+        const form = root.querySelector('aim-data-form')!;
+        await form.updateComplete;
+        const input = form.shadowRoot!.querySelector<HTMLInputElement>('input[name="password"]')!;
+        expect(input.type).toBe('password');
+        input.value = 'hunter2-secret';
+        input.dispatchEvent(new Event('input'));
+        root.querySelector<HTMLButtonElement>('.next')!.click();
+        await el.updateComplete;
+        await form.updateComplete;
+        expect(transport.calls('gateway', 'register')).toHaveLength(1);
+        expect(form.readonly).toBe(true);
+        const answer = form.shadowRoot!.querySelector<HTMLElement>('.answer[data-var="password"] .values')!;
+        expect(answer.textContent).toBe('\u2022'.repeat(8));
+        expect(form.shadowRoot!.textContent).not.toContain('hunter2-secret');
+        expect(root.textContent).not.toContain('hunter2-secret');
+    });
 });
 
 describe('the Link sheet keeps its login across the app leaving and coming back (r12)', () => {

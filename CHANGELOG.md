@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Telegram: the two-step password typed while linking the account
+  stays hidden after Enter, as dots, while it is sent; it no longer
+  shows in plain text until Telegram answers (PR #121, tlasol).
+
 ## 0.8.10 — 2026-11-17
 
 Built on libtacky 1.2.18. A patch of the 0.8 line: accounts on other

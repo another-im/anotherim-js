@@ -330,7 +330,13 @@ export class AimDataForm extends LitElement {
     #answer(f: FormField) {
         if (control(f.type) === 'prose') return this.#field(f);
         const values = fieldVar(f) ? (this.values[fieldVar(f)] ?? f.value) : f.value;
-        const shown = f.type === 'boolean' ? (truthy(values) ? t('Yes') : t('No')) : this.#named(f, values).join('\n');
+        // A private value (a password, a two-step password at a gateway's
+        // login) stays hidden while the form waits on the server, as it was
+        // in its field: dots of one length, which tell nothing of the
+        // value's (reported by tlasol: Telegram's two-step password showed
+        // in plain text while the Link sheet sent it).
+        const hidden = f.type === 'text-private' && values.some((v) => v !== '');
+        const shown = hidden ? PRIVATE_MASK : f.type === 'boolean' ? (truthy(values) ? t('Yes') : t('No')) : this.#named(f, values).join('\n');
         return html`<div class="field answer" data-var=${fieldVar(f)}>
             ${this.#label(f, false)}
             <p class="values ${shown ? '' : 'unset'}">${shown || t('Not set')}</p>
@@ -506,6 +512,9 @@ export function control(type: string): 'prose' | 'tick' | 'block' | 'choice' | '
             return 'line';
     }
 }
+
+/** What a private answer is drawn as while the form is read-only: a password field's dots, never the value or its length. */
+const PRIVATE_MASK = '\u2022'.repeat(8);
 
 function inputType(type: string): string {
     if (type === 'text-private') return 'password';
