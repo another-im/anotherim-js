@@ -8,9 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.11 — 2026-11-17
+
+Built on libtacky 1.2.18. A patch of the 0.8 line: a hidden password
+stays hidden, and a long message no longer covers the chat.
+
 - Telegram: the two-step password typed while linking the account
-  stays hidden after Enter, as dots, while it is sent; it no longer
-  shows in plain text until Telegram answers (PR #121, tlasol).
+  stays hidden after Enter, as dots, while it is sent (PR #121, tlasol).
 - A long message in the input bar no longer grows over the chat: the
   field grows to eight lines, or less with the keyboard up, then
   scrolls within itself with the caret in view.

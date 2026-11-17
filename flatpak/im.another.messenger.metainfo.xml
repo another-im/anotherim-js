@@ -42,6 +42,15 @@
   </developer>
 
   <releases>
+    <release version="0.8.11" date="2026-11-17" type="stable">
+      <description>
+        <p>
+          another.im 0.8.11, built on libtacky 1.2.18: a two-step password
+          stays hidden while it is sent, and a long message no longer
+          grows over the chat.
+        </p>
+      </description>
+    </release>
     <release version="0.8.10" date="2026-11-17" type="stable">
       <description>
         <p>
