@@ -21,7 +21,7 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 /*
  * #65: a Telegram GIF (a silent MP4) through the gateway, its share marked
  * urn:tacky:animation:0, which libtacky reads as kind `animation`. It plays
- * in place at once, muted and looping, with no play button, name, length
+ * in place while on screen (views/clips.ts), muted and looping, with no play button, name, length
  * or size, and opens in the viewer on a tap; a plain video keeps its card.
  */
 
@@ -63,6 +63,16 @@ async function draw(m: Message, transfers: Record<string, Transfer> = {}) {
     return el;
 }
 
+/** Every clip drawn is on screen at once (views/clips.ts plays only those). */
+class OnScreen {
+    constructor(private cb: (e: Array<{ target: Element; isIntersecting: boolean }>) => void) {}
+    observe(target: Element) {
+        this.cb([{ target, isIntersecting: true }]);
+    }
+    unobserve() {}
+}
+vi.stubGlobal('IntersectionObserver', OnScreen);
+
 afterEach(() => {
     document.body.innerHTML = '';
     vi.restoreAllMocks();
@@ -76,12 +86,15 @@ describe('a GIF through the gateway (#65)', () => {
         expect(isAnimation({ kind: 'animation', mime: 'application/pdf', type: 'file' })).toBe(false);
     });
 
-    it('once here plays at once, muted and looping (by hand), with no controls, name, length or size', async () => {
+    it('once here and on screen plays, muted and looping (by hand), with no controls, name, length or size', async () => {
+        const play0 = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
         const el = await draw(gif(), { [GIF]: done('blob:gif') });
         const root = el.shadowRoot!;
         const v = root.querySelector<HTMLVideoElement>('video.clip.animation')!;
         expect(v.getAttribute('src')).toBe('blob:gif');
-        expect(['autoplay', 'muted', 'playsinline'].every((a) => v.hasAttribute(a))).toBe(true);
+        expect(play0).toHaveBeenCalled();
+        play0.mockRestore();
+        expect(['muted', 'playsinline'].every((a) => v.hasAttribute(a))).toBe(true);
         expect(v.muted).toBe(true);
         expect(v.hasAttribute('controls')).toBe(false);
         // Looped by hand (WebKitGTK hangs on `loop` over H.264): its end

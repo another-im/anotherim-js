@@ -1104,6 +1104,26 @@ export class Attachments {
     }
 
     /**
+     * Let go of the files of rows the open chat's window dropped (history
+     * `trim`), as `release` does for a whole chat: each finished one's
+     * object URLs and state, so its bytes are the browser cache's alone
+     * again, re-derived from there if the row comes back. A fetch still
+     * running or one that failed stays. The urls let go are returned.
+     */
+    letGo(urls: Iterable<string>): string[] {
+        const gone: string[] = [];
+        for (const url of urls) {
+            const t = this.#state.get(url);
+            if (t?.state !== 'done') continue;
+            if (t.src) URL.revokeObjectURL(t.src);
+            if (t.poster) URL.revokeObjectURL(t.poster);
+            this.#state.delete(url);
+            gone.push(url);
+        }
+        return gone;
+    }
+
+    /**
      * Drop every object URL (and every state but a failure). Called when the open chat changes: the bytes stay
      * in the browser's cache, so coming back re-derives them without a
      * request, and a long session does not accumulate blobs for every picture

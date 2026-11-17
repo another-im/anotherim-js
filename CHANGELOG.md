@@ -14,6 +14,11 @@ new words: the end-to-end tests find controls by their English labels.
   with "A problem repeatedly occurred": pictures are scaled two at a
   time, and moving an older store to the new one copies it piece by
   piece.
+- Web on iPhone: a long read back through a chat keeps only the pages
+  around what is on screen, GIFs play only while on screen (three at
+  a time at most), and the store keeps fewer files open. The web app
+  confirms messages to the server as soon as they are stored, so a
+  tab closed during a catch-up is not sent them all again.
 
 - Reactions: in a room a reaction always shows how many gave it, a
   lone 1 too; in a 1:1 it shows no number but the small pictures of

@@ -373,6 +373,17 @@ export class Store {
             onInserted: (rows) => {
                 for (const m of rows) this.#fetchInline(m);
             },
+            // The window bounded (history `trim`): the dropped rows' files go
+            // with them, unless a row still shown names the same one.
+            onDropped: (rows) => {
+                const shown = new Set(this.history.state.messages.flatMap((m) => messageAttachments(m).map((a) => a.url)));
+                const urls = rows.flatMap((m) => messageAttachments(m).map((a) => a.url)).filter((u) => u && !shown.has(u));
+                const gone = this.#attachments.letGo(urls);
+                if (!gone.length) return;
+                const transfers = { ...this.#state.transfers };
+                for (const u of gone) delete transfers[u];
+                this.#patch({ transfers });
+            },
             preserving: () => preservesHistory(this.settings),
             offRecord: (acc, jid) => this.#state.chats.some((c) => c.kind === 'secret' && sameChat(c, acc, jid)),
         });

@@ -8,6 +8,7 @@ import { isAnimation, isAudio, isCard, isNotice, isReply, isVideo, meRest, messa
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
+import { clip } from './clips.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { clock, duration, lastReply, stamp } from './format.js';
@@ -2727,7 +2728,7 @@ export class AimMessageRow extends LitElement {
     /**
      * A GIF (Telegram's animation, an MP4 with no sound; a secret chat's,
      * or a share marked urn:tacky:animation:0 through the gateway, #65):
-     * played at once, muted and looping, without controls, name, running
+     * played while on screen (a few at a time, clips.ts), muted and looping, without controls, name, running
      * time or size, once fetched (under the auto-download policy, as a
      * picture), a tap opening it in the viewer; before, its thumbnail with
      * "GIF" on it, a tap fetching it.
@@ -2744,9 +2745,8 @@ export class AimMessageRow extends LitElement {
             return html`<div class="player">
                 <video
                     class="clip animation"
-                    src=${tr.src}
+                    ${clip(tr.src)}
                     style=${ratio}
-                    autoplay
                     muted
                     .muted=${true}
                     playsinline

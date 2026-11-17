@@ -940,6 +940,23 @@ SCREENS = [
         ('and the row read before stays in view', f"{CHAT}.querySelector('.scroll').scrollTop > 0"),
         ('the way back to the latest is offered', f"!!{CHAT}.querySelector('.latest')"),
     ]),
+    # A long read back (state/history.ts `trim`, the iPhone's tab kills of
+    # 2026-11-17): 300 older rows under the 1:1, paged through from the newest
+    # to the first by scrolling up, keep the window bounded -- the newest rows
+    # let go, the tail no longer held -- and the arrow brings the newest back.
+    ('chat long read', 1100, 720, [
+        "anotherim.backend.notify('mock', 'backlog', { jid: 'pavel@another.im', count: 300 })",
+        "anotherim.store.openChat('pavel@another.im')",
+        ('the chat opens at its newest message', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && {ROWS}.length > 10; }})()"),
+        f"window.__longMax = 0; window.__longUp = setInterval(() => {{ const e = {CHAT}.querySelector('.scroll'); if (e) e.scrollTop = 0; window.__longMax = Math.max(window.__longMax, {ROWS}.length); }}, 120)",
+        ('scrolling up pages back past two hundred rows', f"{ROWS}.some((r) => /^Backlog [0-9]{{1,2}} of 300\\./.test(r.message?.content?.body ?? ''))"),
+        ('and reaches the first', f"{ROWS}.some((r) => r.message?.content?.body === 'Backlog 1 of 300.')"),
+        "clearInterval(window.__longUp)",
+        ('the window stayed bounded: never past its bound and a page, the newest let go', f"window.__longMax <= 250 && anotherim.store.history.state.messages.length <= 250 && !anotherim.store.history.state.atTail"),
+        ('the row read stays in view, the way back to the latest offered', f"!!{CHAT}.querySelector('.latest') && {ROWS}.some((r) => {{ const b = r.getBoundingClientRect(); const v = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return b.bottom > v.top && b.top < v.bottom; }})"),
+        f"{CHAT}.querySelector('.latest').click()",
+        ('the arrow brings the newest row back, held at the tail', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); const h = anotherim.store.history.state; return h.atTail && e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
+    ]),
     # The feed's following rules (chat-view.ts): a message arriving while the
     # reader is up in the history -- the mock's scripted one, asked for by
     # hand since the page runs quiet -- must not move the feed, only count on
@@ -7274,7 +7291,7 @@ def gif_screens(width, theme):
         '',
         ('the GIF arrived as an animation, fetched by itself: a video in place', f"!!{GIF_VIDEO}"),
         ('it plays at once: not paused, the clock moves', f"(() => {{ const v = {GIF_VIDEO}; return !v.paused && v.currentTime > 0 && !v.error; }})()"),
-        ('muted, inline, with no controls', f"(() => {{ const v = {GIF_VIDEO}; return v.muted && v.autoplay && v.hasAttribute('playsinline') && !v.controls; }})()"),
+        ('muted, inline, with no controls', f"(() => {{ const v = {GIF_VIDEO}; return v.muted && v.hasAttribute('playsinline') && !v.controls; }})()"),
         f"{GIF_VIDEO}.addEventListener('ended', () => {{ window.__gifEnds = (window.__gifEnds || 0) + 1; }})",
         ('and looping: past its end (0.6 s) it plays on from the start', f"(window.__gifEnds || 0) >= 1 && !{GIF_VIDEO}.paused && !{GIF_VIDEO}.error"),
         ('no play button, name, length or size: none of the video card', f"(() => {{ const r = {GIF_ROW}.shadowRoot; return !r.querySelector('.play, .clip-name, .clip-meta, .attachment, .gif-badge') && !r.textContent.includes('IMG_5649') && !/\\d+ KB/.test(r.textContent); }})()"),

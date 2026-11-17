@@ -526,6 +526,28 @@ export class MockTransport implements Transport {
                 // the console, asks for one when it wants one.
                 this.#incoming();
                 return null;
+            case 'mock.backlog': {
+                // `count` older rows put under a chat's history, a minute
+                // apart before its oldest: a long read for the window's
+                // bound (state/history.ts `trim`) to have something to bound.
+                const rows = (this.#history[jid] ??= []);
+                const oldest = rows[0]?.timestamp ?? nowUs();
+                const count = Number(args.count) || 0;
+                const older: Message[] = Array.from({ length: count }, (_, i) => ({
+                    timestamp: oldest - (count - i) * 60_000_000,
+                    is_outgoing: false,
+                    edited: false,
+                    edited_ts: 0,
+                    retracted: false,
+                    reply_to_ts: 0,
+                    reactions: {},
+                    from_jid: jid,
+                    content: { type: 'text', body: `Backlog ${i + 1} of ${count}.` },
+                }));
+                rows.unshift(...older);
+                giveIds(this.#history);
+                return null;
+            }
             case 'account.list':
                 // `{enabled: 1}` lists the enabled ones, as `account.tcl` filters.
                 if ('enabled' in args) {

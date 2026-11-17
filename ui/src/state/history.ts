@@ -36,6 +36,17 @@ export const PAGE = 50;
 
 const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust'];
 
+/**
+ * The window's bound (`trim`): past TRIM_AT rows, those more than
+ * KEEP_AROUND beyond the ones on screen go, either way, and paging brings
+ * them back. A long read back through a chat kept every page it passed, each
+ * row drawn with its pictures, and an iPhone's tab, which shares one memory
+ * budget with the backend's worker, was killed for it ("A problem repeatedly
+ * occurred", the user, 2026-11-17).
+ */
+export const TRIM_AT = 4 * PAGE;
+export const KEEP_AROUND = PAGE;
+
 /** A row tinted after a jump lands on it, for as long as `ChatPage.qml`'s fade. */
 export const HIGHLIGHT_MS = 1600;
 
@@ -74,6 +85,8 @@ export interface HistoryHooks {
     onMessages?: (messages: Message[]) => void;
     /** Rows that are new to the window, for the thumbnails they imply. */
     onInserted?: (rows: Message[]) => void;
+    /** Rows `trim` let go, for the files they held (the window already without them). */
+    onDropped?: (rows: Message[]) => void;
     /**
      * Whether tacky keeps a message's earlier forms (`preserve_history`, on
      * unless told otherwise): a `<Retracted>` then leaves the row with a
@@ -296,6 +309,42 @@ export class ChatHistory {
     /** Mark one message's matched characters (a search hit, by its key); empty clears. */
     highlightMatches(key: MsgKey, ranges: TextRange[]): void {
         this.#patch({ marks: ranges.length && key ? { key, ranges } : { key: '', ranges: [] } });
+    }
+
+    /**
+     * Bound the window to the rows on screen, `first` to `last` (keys), and
+     * KEEP_AROUND each side, once it holds more than TRIM_AT (see there).
+     * The older side dropped is no longer the archive's end, the newer side
+     * no longer the tail: paging either way reads them again, and a live
+     * row waits for that paging, as on any window off the tail. Not while a
+     * page is out that the dropped side's edge was its cursor for (it would
+     * land past a hole), nor while a jump, a first page or a reread is out;
+     * the row a jump lit up and the search hit marked stay, and with them
+     * every row between them and the screen.
+     */
+    trim(first: MsgKey, last: MsgKey): void {
+        const rows = this.#state.messages;
+        if (rows.length <= TRIM_AT) return;
+        if ((['init', 'goto', 'fresh', 'catchup'] as const).some((d) => this.#inflight.has(d))) return;
+        const at = (key: MsgKey) => (key ? rows.findIndex((m) => keyOf(m) === key) : -1);
+        const i = at(first);
+        const j = at(last);
+        if (i < 0 || j < i) return;
+        let from = this.#inflight.has('old') ? 0 : Math.max(0, i - KEEP_AROUND);
+        let to = this.#inflight.has('new') ? rows.length : Math.min(rows.length, j + 1 + KEEP_AROUND);
+        for (const key of [this.#state.highlight, this.#state.marks.key]) {
+            const k = at(key);
+            if (k < 0) continue;
+            from = Math.min(from, k);
+            to = Math.max(to, k + 1);
+        }
+        if (from === 0 && to === rows.length) return;
+        const dropped = [...rows.slice(0, from), ...rows.slice(to)];
+        const part: Partial<HistoryState> = { messages: rows.slice(from, to) };
+        if (from > 0) part.olderExhausted = false;
+        if (to < rows.length) part.atTail = false;
+        this.#patch(part, true);
+        this.#hooks.onDropped?.(dropped);
     }
 
     /** Whether a direction has a request out (for tests and the pill). */

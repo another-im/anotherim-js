@@ -19,7 +19,7 @@ import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, spl
 import { askLongWay } from './long-message.js';
 import { droppedFiles, onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import { dropHolds } from '../state/drop-holds.js';
-import { historyErrorText, type HistoryState } from '../state/history.js';
+import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust, mxidOf } from '../state/matrix.js';
@@ -3484,6 +3484,14 @@ export class AimChatView extends LitElement {
             store.history.loadOlder();
         }
         if (!h.atTail && el.scrollHeight - el.scrollTop - el.clientHeight < threshold) store.history.loadNewer();
+        // The window bounded to what is on screen and a page each way
+        // (history `trim`): the rows it lets go above are anchored like any
+        // that went (`#settle`, `#anchor`). Only once the window is long.
+        if (this.messages.length > TRIM_AT) {
+            const top = topRow(el);
+            const bottom = bottomRow(el);
+            if (top && bottom) store.history.trim(top.key, bottom);
+        }
         this.#reading();
     }
 
@@ -4954,6 +4962,20 @@ function topRow(el: HTMLElement): { key: string; ts: number; offset: number } | 
     }
     const row = rows[lo];
     return row ? { key: row.dataset.key ?? '', ts: Number(row.dataset.ts) || 0, offset: row.offsetTop - top } : null;
+}
+
+/** The key of the last row whose top is above the viewport's bottom edge; '' for none. */
+function bottomRow(el: HTMLElement): string {
+    const bottom = el.scrollTop + el.clientHeight;
+    const rows = el.querySelectorAll<HTMLElement>('[data-key]');
+    let lo = 0;
+    let hi = rows.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (rows[mid]!.offsetTop >= bottom) hi = mid;
+        else lo = mid + 1;
+    }
+    return rows[lo - 1]?.dataset.key ?? '';
 }
 
 /** The first row drawn at or after `ts`, else the newest; null for a stamp no row carries. */

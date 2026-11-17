@@ -92,4 +92,17 @@ describe("a video row's poster", () => {
         await a.forget('https://h/clip2.mp4');
         expect(revoked).toContain(t.poster);
     });
+
+    it("is let go with its row when the chat's window drops it (history trim), the other rows' kept", async () => {
+        const { a, seen } = await make();
+        a.want('https://h/far.mp4', { mime: 'video/mp4' });
+        a.want('https://h/near.mp4', { mime: 'video/mp4' });
+        const far = await settled(seen, 'https://h/far.mp4');
+        const near = await settled(seen, 'https://h/near.mp4');
+        expect(a.letGo(['https://h/far.mp4', 'https://h/never.mp4'])).toEqual(['https://h/far.mp4']);
+        expect(revoked).toEqual(expect.arrayContaining([far.src, far.poster]));
+        expect(revoked).not.toContain(near.src);
+        expect(a.get('https://h/far.mp4')).toBeUndefined();
+        expect(a.get('https://h/near.mp4')?.state).toBe('done');
+    });
 });

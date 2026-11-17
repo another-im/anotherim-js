@@ -347,9 +347,9 @@ describe('stickers and GIFs in the bubble', () => {
         document.body.innerHTML = '';
         const after = await draw(gif, { [url]: done('blob:gif') });
         const v = after.querySelector<HTMLVideoElement>('video.clip.animation')!;
-        expect(v.getAttribute('src')).toBe('blob:gif');
-        // Looped by hand, from its end (message-row.ts `replay`; #65).
-        expect(['autoplay', 'muted', 'playsinline'].every((a) => v.hasAttribute(a))).toBe(true);
+        // Given its file and played while on screen (views/clips.ts, gif-animation.test.ts), never by `autoplay`.
+        expect(['muted', 'playsinline'].every((a) => v.hasAttribute(a))).toBe(true);
+        expect(v.hasAttribute('autoplay')).toBe(false);
         expect(v.hasAttribute('controls')).toBe(false);
     });
 
