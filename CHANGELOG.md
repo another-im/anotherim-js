@@ -26,6 +26,9 @@ new words: the end-to-end tests find controls by their English labels.
   says "Push through another.im". Its notices say "New message" and the
   account, never who wrote or what; on Android they wake the app to
   fetch. Needs libtacky 1.2.17; with an older one nothing changes.
+- Telegram: the two-step password typed while linking the account
+  stays hidden after Enter, as dots, while it is sent; it no longer
+  shows in plain text until Telegram answers.
 
 ## 0.8.9 — 2026-11-17
 
