@@ -1604,7 +1604,7 @@ export class AimPreferences extends LitElement {
     #versionLines(): VersionLine[] {
         return [
             { key: 'version', label: t('Version'), value: __APP_VERSION__ },
-            { key: 'commit', label: t('Commit'), value: describeLabel(__APP_COMMIT__) },
+            { key: 'commit', label: t('Commit'), value: commitOf(__APP_COMMIT__) || __APP_COMMIT__ },
             { key: 'tacky', label: 'libtacky', value: describeLabel(__TACKY_VERSION__) },
             { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
             ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
@@ -2419,18 +2419,36 @@ export function versionText(head: readonly string[], lines: readonly VersionLine
 }
 
 /**
- * A build's `git describe --long --always --dirty` as the Version card shows
- * it: the tag, the commits since it when there are any, and the commit
- * itself -- `v1.0.0-beta4 · 7cf64163`, `v0.4.4 +3 · 1a2b3c4-dirty` -- so a
- * build on a tag still names its commit. A bare hash (no tag to describe
- * by), "unknown" and anything else are shown as they came.
+ * The commit a build's `git describe --long --always --dirty` names, `-dirty`
+ * with it: `7e57e68e`, `1a2b3c4-dirty`; a bare hash as it came, '' when it
+ * names none ("unknown"). Never the tag or the commits since it: a release
+ * built before its tag was made would read as the last release "+N".
  */
-/** The Version row: the tag, commits since and hash when the build's describe reads so ("v0.8.1 +8 · 7cc77881"), else the version and the describe. */
-export function versionValue(version: string, describe: string): string {
-    const label = describeLabel(describe);
-    return label !== describe.trim() ? label : `${version} · ${describe.trim()}`;
+export function commitOf(describe: string): string {
+    const d = describe.trim();
+    const m = /-g([0-9a-f]{7,}(?:-dirty)?)$/.exec(d);
+    if (m) return m[1]!;
+    return /^[0-9a-f]{7,}(-dirty)?$/.test(d) ? d : '';
 }
 
+/**
+ * The Version row, like libtacky's line: the app's own version and the
+ * commit -- "0.8.11 (7e57e68e)", "0.8.12 (1a2b3c4-dirty)" -- or the
+ * version alone when the build names no commit (the user, 2026-11-17:
+ * 0.8.11 read "0.8.10 +4" for a build made before its tag).
+ */
+export function versionValue(version: string, describe: string): string {
+    const hash = commitOf(describe);
+    return hash ? `${version} (${hash})` : version;
+}
+
+/**
+ * A describe as a card's value: libtacky's own "1.2.14 (5b201e0b)" reads
+ * "1.2.14 · 5b201e0b"; a `git describe --long` its tag, the commits since
+ * it when there are any, and the commit -- `v1.0.0-beta4 · 7cf64163`,
+ * `v0.4.4 +3 · 1a2b3c4-dirty`. A bare hash, "unknown" and anything else
+ * are shown as they came.
+ */
 export function describeLabel(describe: string): string {
     // libtacky's own version and commit (tools/tacky-version.sh): "1.2.14 (5b201e0b)" reads "1.2.14 · 5b201e0b".
     const own = TACKY_OWN.exec(describe.trim());

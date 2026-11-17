@@ -3411,11 +3411,11 @@ for _theme in ('night', 'day'):
             "anotherim.store.ui.open('preferences', { section: 'expert' })",
             ('the page is Expert settings: Version information, the Log, then Experimental', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Expert settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Experimental'"),
             ("three lines, then Copy all (the user, 2026-11-11)", f"{EXPERT_ROWS.format(p=PREFS)} === 'Version,libtacky,Built,Copy all'"),
-            ('each line has its value, the browser named where it runs', f"(() => {{ const c = {PREFS}.querySelector('.card.version-info'); const v = (k) => c.querySelector(`.${{k}} .value`).textContent.trim(); return v('version') !== '' && v('tacky-version') !== '' && /^\\d{{4}}-\\d\\d-\\d\\d.* · This browser$/.test(v('build-date')); }})()"),
+            ('each line has its value, the version as the version and its commit (no tag +N), the browser named where it runs', f"(() => {{ const c = {PREFS}.querySelector('.card.version-info'); const v = (k) => c.querySelector(`.${{k}} .value`).textContent.trim(); return /^\\S+( \\([0-9a-f]{{7,}}(-dirty)?\\))?$/.test(v('version')) && v('tacky-version') !== '' && /^\\d{{4}}-\\d\\d-\\d\\d.* · This browser$/.test(v('build-date')); }})()"),
             ('the log level after it, with no log file in a browser', f"!!{PREFS}.querySelector('.card.logs select[data-group=\"log-level\"]') && !{PREFS}.querySelector('.log-to-file')"),
             "window.__copied = ''; anotherim.store.ui.copy = (text) => { window.__copied = text; return Promise.resolve(); }",
             f"{PREFS}.querySelector('.copy-version').click()",
-            ("Copy all: the app's and libtacky's version lines, then the commit, the build date, the engine, where it runs", "(() => { const l = window.__copied.split('\\n'); return /^anotherim-js \\S+ \\(browser\\)$/.test(l[0]) && /^libtacky /.test(l[1]) && l[2].startsWith('Commit: ') && l[3].startsWith('Built: ') && l[4].startsWith('Media engine: ') && l[5] === 'Runs in: browser'; })()"),
+            ("Copy all: the app's and libtacky's version lines, then the commit alone, the build date, the engine, where it runs", "(() => { const l = window.__copied.split('\\n'); return /^anotherim-js \\S+ \\(browser\\)$/.test(l[0]) && /^libtacky /.test(l[1]) && /^Commit: [^ +]+$/.test(l[2]) && l[3].startsWith('Built: ') && l[4].startsWith('Media engine: ') && l[5] === 'Runs in: browser'; })()"),
             ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
         ], '&tray', None, _theme))
 

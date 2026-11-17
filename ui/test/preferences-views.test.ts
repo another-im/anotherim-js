@@ -15,7 +15,7 @@ import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, appVersionLine, buildKindOf, describeLabel, versionValue, deviceKeyStatus, sectionId, tackyVersionLine, versionText } from '../src/views/preferences.js';
+import { SECTION_ALIASES, appVersionLine, buildKindOf, commitOf, describeLabel, versionValue, deviceKeyStatus, sectionId, tackyVersionLine, versionText } from '../src/views/preferences.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
@@ -1717,6 +1717,19 @@ describe('the settings categories', () => {
         expect(tackyVersionLine('unknown')).toBe('libtacky version: unknown');
     });
 
+    it("words the app's Version row as its version and commit, never the last tag and the commits since it", () => {
+        // 0.8.11 built before its tag was made (the user, 2026-11-17: it read "0.8.10 +4").
+        expect(versionValue('0.8.11', 'v0.8.10-4-g7e57e68e')).toBe('0.8.11 (7e57e68e)');
+        expect(versionValue('0.8.11', 'v0.8.11-0-g7e57e68e')).toBe('0.8.11 (7e57e68e)');
+        expect(versionValue('0.8.12', 'v0.8.11-3-g1a2b3c4-dirty')).toBe('0.8.12 (1a2b3c4-dirty)');
+        expect(versionValue('0.8.12', '1a2b3c4d')).toBe('0.8.12 (1a2b3c4d)');
+        expect(versionValue('0.8.12', '1a2b3c4d-dirty')).toBe('0.8.12 (1a2b3c4d-dirty)');
+        expect(versionValue('0.8.12', 'unknown')).toBe('0.8.12');
+        expect(commitOf('v0.8.10-4-g7e57e68e')).toBe('7e57e68e');
+        expect(commitOf('v1.0.0-beta4-0-g7cf64163-dirty')).toBe('7cf64163-dirty');
+        expect(commitOf('unknown')).toBe('');
+    });
+
     it('words the Version card\'s describe lines and its Copy all', () => {
         expect(describeLabel('v1.0.0-beta4-0-g7cf64163')).toBe('v1.0.0-beta4 · 7cf64163');
         expect(describeLabel('v0.4.4-3-g1a2b3c4-dirty')).toBe('v0.4.4 +3 · 1a2b3c4-dirty');
@@ -1729,7 +1742,7 @@ describe('the settings categories', () => {
                 ['anotherim-js 0.8.0 (Linux, flatpak)', 'libtacky version: 1.2.0 (d2df40f2)'],
                 [
                     { key: 'version', label: 'Версия', value: '0.8.0' },
-                    { key: 'commit', label: 'Коммит', value: 'v0.8.0 · e2cdb665' },
+                    { key: 'commit', label: 'Коммит', value: 'e2cdb665' },
                     { key: 'tacky', label: 'libtacky', value: 'v1.2.0 · d2df40f2' },
                     { key: 'built', label: 'Сборка', value: '2026-11-04 10:00Z' },
                     { key: 'engine', label: 'Медиадвижок', value: 'webrtc (libwebrtc)', plain: 'webrtc (libwebrtc)' },
@@ -1740,7 +1753,7 @@ describe('the settings categories', () => {
             [
                 'anotherim-js 0.8.0 (Linux, flatpak)',
                 'libtacky version: 1.2.0 (d2df40f2)',
-                'Commit: v0.8.0 · e2cdb665',
+                'Commit: e2cdb665',
                 'Built: 2026-11-04 10:00Z',
                 'Media engine: webrtc (libwebrtc)',
                 'Runs in: desktop app (Flatpak)',
@@ -1767,6 +1780,7 @@ describe('the settings categories', () => {
             expect(card.nextElementSibling?.classList.contains('logs')).toBe(true);
             const value = (cls: string) => card.querySelector(`.${cls} .value`)!.textContent!.trim();
             expect(value('version')).toBe(versionValue(__APP_VERSION__, __APP_COMMIT__));
+            expect(value('version')).not.toMatch(/\+\d/);
             expect(value('tacky-version')).toBe(describeLabel(__TACKY_VERSION__));
             expect(value('build-date')).toBe(`${__BUILD_DATE__} · This browser`);
             const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
@@ -1777,6 +1791,7 @@ describe('the settings categories', () => {
             expect(all.split('\n')[0]).toBe(`anotherim-js ${__APP_VERSION__} (browser)`);
             expect(all.split('\n')[1]).toBe(tackyVersionLine(__TACKY_VERSION__));
             expect(all.split('\n')[1]).toMatch(/^libtacky version: /);
+            expect(all.split('\n')[2]).toBe(`Commit: ${commitOf(__APP_COMMIT__) || __APP_COMMIT__}`);
             expect(all).toContain(`Built: ${__BUILD_DATE__}`);
             expect(all).toContain('Runs in: browser');
             await backend.stop();
