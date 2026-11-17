@@ -5,7 +5,7 @@ import { FCM_NS, KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv, type Shel
 import { AccountsState } from '../src/state/accounts.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import type { JsonValue } from '../src/protocol/frames.js';
-import { fromBase64 } from '../src/push/envelope.js';
+import { fromBase64, toBase64 as toB64 } from '../src/push/envelope.js';
 import { newMessages, notice } from '../src/push/notice.js';
 import type { Summary } from '../src/push/envelope.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
@@ -110,6 +110,45 @@ describe('Push', () => {
         await done;
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
         expect(records.get('ann@another.im')?.node).toBe(args.node);
+    });
+
+    it('keeps the key as a JWK where IndexedDB refuses the key object, as WebKit on iOS does', async () => {
+        const { reg } = fakeRegistration();
+        const records = new Map<string, PushRecord>();
+        const put = vi.fn(async (r: PushRecord) => {
+            if (r.privateKey) throw new DOMException('Failed to store record in an IDBObjectStore: An object could not be cloned.', 'DataCloneError');
+            records.set(r.acc, r);
+            return r.acc;
+        });
+        const keystore = { get: async (acc: string) => records.get(acc), put, remove: async (acc: string) => void records.delete(acc), all: async () => [...records.values()] };
+        const { transport, push } = await setup({ keystore }, reg);
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        transport.answer('push', 'set_target', '');
+        await done;
+        expect(push.state.accounts['ann@another.im']).toMatchObject({ status: 'on', detail: '' });
+        const rec = records.get('ann@another.im')!;
+        expect(rec.privateKey).toBeNull();
+        expect(rec.privateJwk).toMatchObject({ kty: 'OKP', crv: 'X25519' });
+        // The JWK is the private half of the public key the server seals to.
+        const pub = await crypto.subtle.importKey('jwk', { ...rec.privateJwk!, d: undefined }, { name: 'X25519' }, true, []);
+        expect(toB64(await crypto.subtle.exportKey('raw', pub))).toBe(rec.publicKey);
+        const [args] = transport.calls('push', 'set_target').at(-1)!;
+        expect((args as { options: Record<string, string> }).options.apushEncryptionPublicKey).toBe(rec.publicKey);
+        // The next registration reuses the kept key rather than making another.
+        const again = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        transport.answer('push', 'set_target', '');
+        await again;
+        expect(records.get('ann@another.im')!.privateJwk).toEqual(rec.privateJwk);
     });
 
     it('withdraws a removed account before it goes, and keeps nothing of it', async () => {

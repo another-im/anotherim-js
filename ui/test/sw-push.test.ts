@@ -67,6 +67,17 @@ describe('the service worker on a push', () => {
         expect([one.title, one.options.body]).toEqual(['bob', '1 new message']);
     });
 
+    it('opens a summary with a key kept as a JWK, where IndexedDB would not take the key object (iOS)', async () => {
+        const { rec, pub } = await account();
+        const jwk = await crypto.subtle.exportKey('jwk', rec.privateKey!);
+        const kept: PushRecord = { ...rec, privateKey: null, privateJwk: jwk };
+        const n = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ count: 2, chat: 'alice@example.org' })) }, kept, mirror({ 'alice@example.org': 'Alice' }));
+        expect([n.title, n.options.body]).toEqual(['Alice', '2 new messages']);
+        // A JWK that will not import is no key: the generic notice.
+        const broken = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ chat: 'alice@example.org' })) }, { ...kept, privateJwk: { kty: 'OKP' } }, mirror());
+        expect(broken.title).not.toBe('alice');
+    });
+
     it("names as the server does when the page mirrored no name, a room's writer first, and reads a missing count as one", async () => {
         const { rec, pub } = await account();
         const n = await pushNotice({ kind: 'message', t: 'T', enc: await seal(pub, summary({ chat: 'alice@example.org', name: 'Alice A.' })) }, rec, mirror());

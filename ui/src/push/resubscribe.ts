@@ -29,7 +29,9 @@ export async function resubscribe(
         }
     }
     for (const rec of await store.all().catch(() => [] as PushRecord[])) {
-        if (rec.node) await store.put({ ...rec, stale: true });
+        // One record the store will not take back leaves the others marked,
+        // and the pages are still told (sw.ts): they register again anyway.
+        if (rec.node) await store.put({ ...rec, stale: true }).catch(() => undefined);
     }
     return renewed;
 }

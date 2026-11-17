@@ -25,4 +25,17 @@ describe('resubscribe when the browser refuses', () => {
         expect(put).toHaveBeenCalledTimes(1);
         expect(put).toHaveBeenCalledWith({ ...recs[0], stale: true });
     });
+
+    it('marks the other records when the store will not take one back', async () => {
+        const recs: PushRecord[] = [
+            { acc: 'ann@another.im', tag: 'A', privateKey: null, publicKey: '', node: 'n', service: 's' },
+            { acc: 'bob@another.im', tag: 'B', privateKey: null, publicKey: '', node: 'm', service: 's' },
+        ];
+        const put = vi.fn(async (r: PushRecord) => {
+            if (r.acc === 'ann@another.im') throw new DOMException('Failed to store record in an IDBObjectStore', 'DataCloneError');
+        });
+        const pm = { subscribe: vi.fn(async () => ({}) as PushSubscription), getSubscription: vi.fn(async () => null) };
+        await expect(resubscribe(pm, { options: { applicationServerKey: new Uint8Array([9]).buffer } }, { all: async () => recs, put })).resolves.toBe(true);
+        expect(put).toHaveBeenCalledWith({ ...recs[1], stale: true });
+    });
 });

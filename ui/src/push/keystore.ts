@@ -20,6 +20,13 @@ export interface PushRecord {
     /** Opaque, per account; apushd returns it as `t` in every push. */
     tag: string;
     privateKey: CryptoKey | null;
+    /**
+     * The private half as a JWK, where this browser's IndexedDB refused the
+     * key object itself (WebKit on iOS: "Failed to store record in an
+     * IDBObjectStore", a DataCloneError, from a page that cannot wrap a
+     * CryptoKey for storage). `privateKey` is then null; `push/handle.ts` imports it.
+     */
+    privateJwk?: JsonWebKey;
     /** Raw X25519 public key, standard base64, as `apushEncryptionPublicKey`. */
     publicKey: string;
     /** The XEP-0357 node registered (the encoded subscription), '' for none. */

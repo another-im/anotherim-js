@@ -611,21 +611,38 @@ export class Push {
     /** This account's record, with its tag and X25519 pair made on first use. */
     async #record(acc: string): Promise<PushRecord> {
         const have = await this.#env.keystore.get(acc);
-        if (have && (have.privateKey || !(await this.#env.x25519()))) return have;
+        if (have && (have.privateKey || have.privateJwk || !(await this.#env.x25519()))) return have;
         const tag = have?.tag ?? (await tagFor(acc));
-        let privateKey: CryptoKey | null = null;
-        let publicKey = '';
-        if (await this.#env.x25519()) {
-            // The private half is not extractable: IndexedDB keeps the key
-            // object itself, and nothing -- this page included -- can read
-            // its bytes back out.
-            const pair = (await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits'])) as CryptoKeyPair;
-            privateKey = pair.privateKey;
-            publicKey = toBase64(await crypto.subtle.exportKey('raw', pair.publicKey));
+        const base = { acc, tag, node: have?.node ?? '', service: have?.service ?? '' };
+        if (!(await this.#env.x25519())) {
+            const rec: PushRecord = { ...base, privateKey: null, publicKey: '' };
+            await this.#env.keystore.put(rec);
+            return rec;
         }
-        const rec: PushRecord = { acc, tag, privateKey, publicKey, node: have?.node ?? '', service: have?.service ?? '' };
-        await this.#env.keystore.put(rec);
-        return rec;
+        // The private half is not extractable: IndexedDB keeps the key
+        // object itself, and nothing -- this page included -- can read its
+        // bytes back out.
+        const pair = (await crypto.subtle.generateKey({ name: 'X25519' }, false, ['deriveBits'])) as CryptoKeyPair;
+        const rec: PushRecord = { ...base, privateKey: pair.privateKey, publicKey: toBase64(await crypto.subtle.exportKey('raw', pair.publicKey)) };
+        try {
+            await this.#env.keystore.put(rec);
+            return rec;
+        } catch (err) {
+            // WebKit on iOS refuses to store a key object ("Failed to store
+            // record in an IDBObjectStore", a DataCloneError: the page cannot
+            // wrap a CryptoKey for storage), which failed every registration
+            // there. A pair that can be exported instead, kept as a JWK.
+            console.warn('anotherim: IndexedDB will not keep the push key object; keeping it as a JWK', errorText(err));
+        }
+        const open = (await crypto.subtle.generateKey({ name: 'X25519' }, true, ['deriveBits'])) as CryptoKeyPair;
+        const kept: PushRecord = {
+            ...base,
+            privateKey: null,
+            privateJwk: await crypto.subtle.exportKey('jwk', open.privateKey),
+            publicKey: toBase64(await crypto.subtle.exportKey('raw', open.publicKey)),
+        };
+        await this.#env.keystore.put(kept);
+        return kept;
     }
 
     #account(acc: string, status: PushStatus, detail: string, service?: string) {

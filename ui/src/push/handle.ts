@@ -14,11 +14,28 @@ export interface Mirror {
     mutes: { get(acc: string, jid: string): Promise<{ until: string; mentions?: boolean } | undefined> };
 }
 
+/**
+ * The account's private X25519 key, from the key object kept or else from
+ * the JWK kept in its place; null for none, or for a JWK that will not
+ * import.
+ */
+export async function privateKeyOf(rec: PushRecord | undefined): Promise<CryptoKey | null> {
+    if (rec?.privateKey) return rec.privateKey;
+    if (!rec?.privateJwk) return null;
+    try {
+        return await crypto.subtle.importKey('jwk', rec.privateJwk, { name: 'X25519' }, false, ['deriveBits']);
+    } catch {
+        return null;
+    }
+}
+
 /** The summary inside a push, or null: no envelope, no key, or one that does not open. */
 export async function openSummary(body: PushBody, rec: PushRecord | undefined): Promise<Summary | null> {
-    if (!body.enc || !rec?.privateKey) return null;
+    if (!body.enc) return null;
+    const key = await privateKeyOf(rec);
+    if (!key) return null;
     try {
-        return summaryOf(await openEnvelope(body.enc, rec.privateKey));
+        return summaryOf(await openEnvelope(body.enc, key));
     } catch {
         return null;
     }
