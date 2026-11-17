@@ -59,6 +59,17 @@ async function paneOn(jid = MIRA, rootRow = ROOT, count = IN_THREAD.length): Pro
     return { r, pane, root, rows, fire };
 }
 
+describe("the thread pane's reaction chips", () => {
+    it('names a 1:1 chip\'s faces, ours too, and gives a room\'s rows none', async () => {
+        const { r, rows } = await paneOn();
+        const row = rows()[0]!;
+        expect(row.avatarAcc).toBe(r.acc);
+        expect(Object.keys(row.reactorNames)).toContain(row.avatarAcc);
+        const room = await paneOn(ROOM, TCL9, IN_TCL9.length);
+        expect(room.rows()[0]!.reactorNames).toEqual({});
+    });
+});
+
 describe("a row's menu in the thread pane", () => {
     it('offers Reply, Forward…, Copy and View XML with the reaction bar, each doing its part', async () => {
         const { r, pane, root, rows, fire } = await paneOn();

@@ -426,6 +426,7 @@ describe('<aim-message-row>', () => {
      */
     it('draws reactions, and an unfetched image as a placeholder', async () => {
         const el = await mount(document.createElement('aim-message-row'));
+        el.showNick = true;
         el.message = withImage();
         await el.updateComplete;
         const pill = el.shadowRoot!.querySelector('.bubble .reaction-foot .reaction')!;

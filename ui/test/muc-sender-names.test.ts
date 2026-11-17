@@ -4,7 +4,7 @@ import type { Message } from '../src/protocol/model.js';
 import type { PendingUpload } from '../src/state/uploads.js';
 import type { AimAvatar } from '../src/views/avatar.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
-import { authorOf } from '../src/state/authors.js';
+import { authorOf, namesWithSelf } from '../src/state/authors.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
@@ -136,5 +136,16 @@ describe('authorOf', () => {
         expect(authorOf({}, 'r@m/')).toBe('r');
         expect(authorOf({}, 'm')).toBe('m');
         expect(authorOf({}, '')).toBe('');
+    });
+});
+
+describe('namesWithSelf', () => {
+    it('adds ours under the account and hands the same map back while nothing changes', () => {
+        const names = { 'pat@x': 'Pat' };
+        const a = namesWithSelf(names, 'me@x', 'Me');
+        expect(a).toEqual({ 'pat@x': 'Pat', 'me@x': 'Me' });
+        expect(namesWithSelf(names, 'me@x', 'Me')).toBe(a);
+        expect(namesWithSelf(names, 'me@x', 'Myself')).toEqual({ 'pat@x': 'Pat', 'me@x': 'Myself' });
+        expect(namesWithSelf(names, '', '')).toBe(names);
     });
 });

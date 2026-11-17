@@ -6,7 +6,8 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import type { Message, Transfer } from '../protocol/model.js';
 import { mentionSource, type MentionsDetail } from '../state/mentions.js';
-import { authorOf, authors } from '../state/authors.js';
+import { authorOf, authors, namesWithSelf } from '../state/authors.js';
+import { selfName } from '../state/self-chat.js';
 import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
@@ -325,6 +326,8 @@ export class AimThreadPane extends LitElement {
         const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
         const noStickers = this.store ? this.store.settings.get(SHOW_STICKERS, '1') === '0' : false;
         const noLinkPreviews = linkPreviewMode(this.store?.settings) === 'never';
+        // A 1:1 reaction chip's faces are named as the rows are, ours too.
+        const reactorNames = pane.groupchat ? NO_NAME_MAP : namesWithSelf(names, pane.acc, selfName(this.store, pane.acc));
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -341,6 +344,8 @@ export class AimThreadPane extends LitElement {
                 .author=${authorOf(names, from, m.nick)}
                 .replyAuthor=${this.#replyAuthor(shown, names, pane.acc)}
                 ?showAvatar=${runEnd}
+                .avatarAcc=${pane.acc}
+                .reactorNames=${reactorNames}
                 ?plain=${plain}
                 ?noStickers=${noStickers}
                 ?noLinkPreviews=${noLinkPreviews}
@@ -432,3 +437,5 @@ declare global {
         'aim-thread-pane': AimThreadPane;
     }
 }
+
+const NO_NAME_MAP: Readonly<Record<string, string>> = {};

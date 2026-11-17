@@ -8,7 +8,7 @@ import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally, deleteLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
-import { authorOf, authors, rowAuthor } from '../state/authors.js';
+import { authorOf, authors, namesWithSelf, rowAuthor } from '../state/authors.js';
 import { rowTransfers } from '../state/attachments.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -2857,9 +2857,11 @@ export class AimChatView extends LitElement {
         }
         const store = this.store;
         const chat = this.chat!;
-        const names = store ? authors(store).names(this.acc, chat.jid) : {};
+        const names = store ? authors(store).names(this.acc, chat.jid) : NO_AUTHORS;
         // Our own rows' name in a 1:1 (rowAuthor, M33): never the JID.
         const ownName = selfName(store, this.acc);
+        // A 1:1 reaction chip's faces are named as the rows are, ours too.
+        const reactorNames = chat.groupchat ? NO_NAME_MAP : namesWithSelf(names, this.acc, ownName);
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
@@ -3089,6 +3091,7 @@ export class AimChatView extends LitElement {
                     .avatarJid=${avatars ? (ownInRoom ? this.acc : from) : ''}
                     .avatarNick=${ownInRoom ? nickOf(from) || m.nick || '' : ''}
                     ?showAvatar=${runEnd}
+                    .reactorNames=${reactorNames}
                     .threadFooter=${th ? this.#threadFooter(th.summaryFor(m), names) : null}
                     ?highlighted=${!!highlight && highlight === mk}
                     ?selected=${sel?.has(mk) ?? false}
@@ -4921,6 +4924,8 @@ export function phoneLayout(): boolean {
  */
 const NO_MARKS: TextRange[] = [];
 const NO_NAMES: readonly string[] = [];
+const NO_NAME_MAP: Readonly<Record<string, string>> = {};
+const NO_AUTHORS: Record<string, string> = {};
 const NO_READERS = { count: 0, names: NO_NAMES };
 const ONE_READER = { count: 1, names: NO_NAMES };
 

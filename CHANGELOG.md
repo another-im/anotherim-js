@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Reactions: in a room a reaction always shows how many gave it, a
+  lone 1 too; in a 1:1 it shows no number but the small pictures of
+  who gave it, yours and theirs side by side on the same emoji.
+
 ## 0.8.8 — 2026-11-17
 
 Built on libtacky 1.2.15. A patch of the 0.8 line: rooms that ask a

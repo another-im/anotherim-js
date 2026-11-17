@@ -49,7 +49,7 @@ export class AuthorNames {
 
     /** The chat's map, asked for on first use; empty until it lands. */
     names(acc: string, chat: string): Record<string, string> {
-        if (!acc || !chat) return {};
+        if (!acc || !chat) return NO_AUTHORS;
         const k = key(acc, chat);
         if (!this.#asked.has(k)) {
             this.#asked.add(k);
@@ -63,7 +63,7 @@ export class AuthorNames {
                 () => undefined,
             );
         }
-        return this.#names.get(k) ?? {};
+        return this.#names.get(k) ?? NO_AUTHORS;
     }
 
     /** The name behind a `from_jid`, the JID standing in until one is known. */
@@ -139,6 +139,25 @@ export function rowAuthor(names: Record<string, string>, m: { is_outgoing: boole
     if (m.is_outgoing && !groupchat && own) return own;
     return authorOf(names, m.from_jid ?? '', m.nick);
 }
+
+/**
+ * A 1:1 chat's names with ours added under the account's JID, for the
+ * faces on a reaction chip (message-row.ts): the same object while
+ * `names`, `acc` and `own` stay, so the rows it is handed to are not
+ * redrawn on every pass.
+ */
+export function namesWithSelf(names: Record<string, string>, acc: string, own: string): Readonly<Record<string, string>> {
+    const was = withSelf.get(names);
+    if (was && was.acc === acc && was.own === own) return was.map;
+    const map = own && acc ? { ...names, [acc]: own } : names;
+    withSelf.set(names, { acc, own, map });
+    return map;
+}
+
+/** One empty map for every chat whose names have not landed, so what is keyed on it holds. */
+const NO_AUTHORS: Record<string, string> = {};
+
+const withSelf = new WeakMap<Record<string, string>, { acc: string; own: string; map: Readonly<Record<string, string>> }>();
 
 /** The store's one `AuthorNames`. */
 export function authors(store: Store): AuthorNames {

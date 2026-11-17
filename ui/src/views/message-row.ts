@@ -870,6 +870,41 @@ export class AimMessageRow extends LitElement {
                 unicode-bidi: isolate;
             }
 
+            /* A 1:1 chip's givers: small faces in the chip's height, each
+               over the one before it, ringed in the bubble's colour. */
+            .reaction .faces {
+                display: inline-flex;
+                align-items: center;
+                --size: 16px;
+                margin-inline-end: -5px;
+            }
+
+            .reactions-pop .reaction .faces {
+                --size: 20px;
+                margin-inline-end: -6px;
+            }
+
+            .reaction .faces aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 1px var(--reaction-ring, var(--bubble-in));
+            }
+
+            .row--own .reaction .faces aim-avatar {
+                --reaction-ring: var(--bubble-out);
+            }
+
+            .reactions-pop .reaction .faces aim-avatar {
+                --reaction-ring: var(--surface);
+            }
+
+            .reaction .faces aim-avatar + aim-avatar {
+                margin-inline-start: -5px;
+            }
+
+            .reaction .faces + .count {
+                margin-inline-start: 5px;
+            }
+
             .reaction:hover {
                 background: color-mix(in srgb, var(--accent) 24%, transparent);
             }
@@ -1471,6 +1506,13 @@ export class AimMessageRow extends LitElement {
 
     /** The foot of a run of one sender's messages, which is where the picture goes. */
     @property({ type: Boolean }) showAvatar = false;
+
+    /**
+     * Outside a room, the names a reaction chip's faces take their initials
+     * from, by reactor JID, ours included (`namesWithSelf`); a JID missing
+     * here draws its own.
+     */
+    @property({ attribute: false }) reactorNames: Readonly<Record<string, string>> = NO_REACTOR_NAMES;
 
     /** A jump landed here. */
     @property({ type: Boolean, reflect: true }) highlighted = false;
@@ -2991,12 +3033,12 @@ export class AimMessageRow extends LitElement {
 
     /**
      * The reactions as one small pill on the time line (the user,
-     * 2026-11-09): one kind is its emoji, and how many gave it when more
-     * than one did -- a lone "1" said nothing the emoji did not -- a button
-     * that toggles ours of that kind; two kinds or more fold into the most
-     * given (the first given on a tie) and "+N" for the other kinds, a
-     * button that opens the whole list (`#reactionsList`). Filled when one
-     * of them is ours; named by who gave each. Null for a row with none.
+     * 2026-11-09): one kind is its emoji and who gave it (`#givers`), a
+     * button that toggles ours of that kind; two kinds or more fold into
+     * the most given (the first given on a tie), in a 1:1 its faces, and
+     * "+N" for the other kinds, a button that opens the whole list
+     * (`#reactionsList`). Filled when one of them is ours; named by who
+     * gave each. Null for a row with none.
      */
     #reactions() {
         const entries = reactionKinds(this.message?.reactions);
@@ -3018,15 +3060,31 @@ export class AimMessageRow extends LitElement {
                           this.#closeReactions(true);
                       }
                   }}
-              ><span class="emoji">${emoji}</span><span class="count">+${rest.length}</span></button>`
+              ><span class="emoji">${emoji}</span>${this.showNick ? nothing : this.#givers(top)}<span class="count">+${rest.length}</span></button>`
             : html`<button
                   class="reaction ${top.mine ? 'reaction--mine' : ''}"
                   title=${top.reactors.join(', ')}
                   aria-label=${who}
                   aria-pressed=${top.mine ? 'true' : 'false'}
                   @click=${(e: Event) => this.#react(e, emoji)}
-              ><span class="emoji">${emoji}</span>${top.reactors.length > 1 ? html`<span class="count">${top.reactors.length}</span>` : nothing}</button>`;
+              ><span class="emoji">${emoji}</span>${this.#givers(top)}</button>`;
         return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>${pill}</div>`;
+    }
+
+    /**
+     * Who gave one kind, after its emoji (the user, 2026-11-17): in a room
+     * how many, a lone "1" too; in a 1:1 (a room's private chat with
+     * someone included) no number but their faces, small and overlapping
+     * -- the other's, ours, or both on the same emoji. The button's label
+     * names them for a screen reader.
+     */
+    #givers(r: Reaction) {
+        if (this.showNick) return html`<span class="count">${r.reactors.length}</span>`;
+        return html`<span class="faces" aria-hidden="true"
+            >${r.reactors.slice(0, MAX_FACES).map(
+                (jid) => html`<aim-avatar nobadge .acc=${this.avatarAcc} .jid=${jid} .name=${this.reactorNames[jid] ?? ''}></aim-avatar>`,
+            )}</span
+        >`;
     }
 
     /**
@@ -3061,7 +3119,7 @@ export class AimMessageRow extends LitElement {
                         this.#closeReactions(true);
                         this.#react(e, emoji);
                     }}
-                ><span class="emoji">${emoji}</span><span class="count">${r.reactors.length}</span></button>`,
+                ><span class="emoji">${emoji}</span>${this.#givers(r)}</button>`,
             )}
         </div>`;
     }
@@ -3844,6 +3902,11 @@ export function silentMark() {
 }
 
 type Reaction = Message['reactions'][string];
+
+const NO_REACTOR_NAMES: Readonly<Record<string, string>> = {};
+
+/** The most faces a 1:1 chip shows: two people, and a third for a self chat's odd row. */
+const MAX_FACES = 3;
 
 /**
  * A message's reactions as kinds, the most given first and, on a tie, in
