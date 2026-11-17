@@ -8,6 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.8 — 2026-11-17
+
+Built on libtacky 1.2.15. A patch of the 0.8 line: rooms that ask a
+CAPTCHA can be joined again, and a room's address opens the room.
+
+- Rooms: a room that asks a CAPTCHA (such as discuss@conference.another.im)
+  is joined again; following the room for push no longer takes the join's
+  place, and its challenges no longer show up as a 1:1 chat with the room.
+- New chat with a room's address joins the room, and a link or notice
+  naming a room you are in opens the room, not a person's chat.
 - Reactions: the last five emoji picked with "+" stay on the reaction
   bar after the usual six, newest last; a sixth pushes out the oldest.
 

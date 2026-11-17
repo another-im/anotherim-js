@@ -42,6 +42,15 @@
   </developer>
 
   <releases>
+    <release version="0.8.8" date="2026-11-17" type="stable">
+      <description>
+        <p>
+          another.im 0.8.8, built on libtacky 1.2.15: rooms that ask a
+          CAPTCHA can be joined again, a room's address opens the room,
+          and recently picked reactions stay on the reaction bar.
+        </p>
+      </description>
+    </release>
     <release version="0.8.7" date="2026-11-16" type="stable">
       <description>
         <p>
