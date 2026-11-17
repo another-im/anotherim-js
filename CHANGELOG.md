@@ -8,6 +8,19 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- An account on a server without push: its page says so in one line
+  instead of two drawn over each other, and no longer offers a Retry
+  that could not help (the app looks again at the next connect). The
+  delivery check drops that Retry too.
+
+## 0.8.9 — 2026-11-17
+
+Built on libtacky 1.2.16. A patch of the 0.8 line: the web app added to
+an iPhone's home screen signs in, registers for push and stays open.
+
+- Web on iPhone: signing in by OAuth works in the home-screen app. The
+  provider's page opens in the app's own window, and the sign-in is
+  finished when it comes back.
 - Web on iPhone: turning on push in the home-screen app no longer
   fails with "Failed to store record in an IDBObjectStore".
 - Web on iPhone: a chat full of photos no longer gets the tab closed
@@ -19,12 +32,6 @@ new words: the end-to-end tests find controls by their English labels.
   a time at most), and the store keeps fewer files open. The web app
   confirms messages to the server as soon as they are stored, so a
   tab closed during a catch-up is not sent them all again.
-
-- An account on a server without push: its page says so in one line
-  instead of two drawn over each other, and no longer offers a Retry
-  that could not help (the app looks again at the next connect). The
-  delivery check drops that Retry too.
-
 - Reactions: in a room a reaction always shows how many gave it, a
   lone 1 too; in a 1:1 it shows no number but the small pictures of
   who gave it, yours and theirs side by side on the same emoji.

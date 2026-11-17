@@ -42,6 +42,15 @@
   </developer>
 
   <releases>
+    <release version="0.8.9" date="2026-11-17" type="stable">
+      <description>
+        <p>
+          another.im 0.8.9, built on libtacky 1.2.16: the web app on an
+          iPhone's home screen signs in by OAuth, registers for push and
+          uses less memory, and reactions show who reacted.
+        </p>
+      </description>
+    </release>
     <release version="0.8.8" date="2026-11-17" type="stable">
       <description>
         <p>
