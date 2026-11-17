@@ -145,14 +145,12 @@ describe('the browser tab’s popup sign-in', () => {
         await backend.stop();
     });
 
-    it('a blocked popup is an error that offers the password, before oauth_begin is asked', async () => {
+    it('a blocked popup, where the page cannot be gone to in this window instead, is an error that offers the password', async () => {
         const { backend, store } = await freshStore();
-        const begin = vi.spyOn(store.api, 'accountOauthBegin');
         const o = new OAuthSignIn(store.api, popupHost(fakeTab(null).win, 10));
         await o.start('ann@pond.example');
         expect(o.stage).toBe('error');
         expect(o.error).toContain('blocked the sign-in window');
-        expect(begin).not.toHaveBeenCalled();
         await backend.stop();
     });
 });

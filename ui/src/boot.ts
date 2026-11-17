@@ -6,6 +6,7 @@ import { WorkerTransport } from './protocol/worker-transport.js';
 import { chosenBackend, workerUrl } from './protocol/backend-choice.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
+import { oauthSignIn } from './state/oauth-signin.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, pageWatchesNetwork } from './state/shell.js';
@@ -188,6 +189,9 @@ export async function main(): Promise<void> {
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);
+    // Back from the provider's sign-in page in this same window (an
+    // installed app, a blocked popup): the sign-in finishes on this load.
+    if (!beside) void oauthSignIn(store).resume();
     // A stranger's dropped messages (state/blocked-strangers.ts), likewise.
     blockedStrangers(store);
     // A room's CAPTCHA on our join (state/captcha.ts), from the start too;

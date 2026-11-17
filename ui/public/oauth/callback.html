@@ -4,7 +4,9 @@
     popupHost): the server's page sends the popup here, at /oauth/callback
     (docker/web-image.nginx.conf, tools/serve.py and the dev server map that
     path to this file). callback.js posts the whole URL to the window that
-    opened the popup and closes it; the CSP allows no inline script.
+    opened the popup and closes it, or, in a window that went here itself (an
+    installed app), leaves it in storage and goes back to the app; the CSP
+    allows no inline script.
 -->
 <html lang="en">
     <head>

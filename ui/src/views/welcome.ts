@@ -7,6 +7,7 @@ import { buildConfig, modules } from '../build-config.js';
 import logo from './anotherim-logo.svg';
 import type { AimSignInCard, SignInStage } from './signin-card.js';
 import './signin-card.js';
+import { oauthSignIn } from '../state/oauth-signin.js';
 
 /** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is the storage gate's here). */
 export type WelcomePhase = 'boot' | 'signin' | 'done';
@@ -219,6 +220,27 @@ export class AimWelcome extends LitElement {
     @state() private way: SignInStage | null = null;
 
     @query('aim-signin-card') private card!: AimSignInCard | null;
+
+    #offOAuth: (() => void) | undefined;
+    #resumeShown = false;
+
+    override willUpdate() {
+        if (!this.store || !buildConfig.auth.password) return;
+        const o = oauthSignIn(this.store);
+        this.#offOAuth ??= o.subscribe(() => this.requestUpdate());
+        // Back from the provider's page in this same window (an installed
+        // app): the card on that sign-in, once, for its outcome.
+        if (!this.#resumeShown && o.resumed && o.stage !== 'idle' && this.phase === 'signin' && this.way === null) {
+            this.#resumeShown = true;
+            this.way = 'oauth';
+        }
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#offOAuth?.();
+        this.#offOAuth = undefined;
+    }
 
     /** A step back (Esc, the Android back gesture): the card's screen first, then the welcome. False on the welcome. */
     back(): boolean {

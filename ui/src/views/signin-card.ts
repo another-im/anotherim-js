@@ -623,12 +623,16 @@ export class AimSignInCard extends LitElement {
             this.#offOAuth = o.subscribe(() => this.rev++);
             // The account is libtacky's now (added and enabled by oauth_finish):
             // watched like any sign-in, so the screen shows its connection.
-            this.#offOAuthDone = o.onSignedIn((jid) => {
+            const signedIn = (jid: string) => {
                 if (this.stage !== 'oauth') return;
                 this.pending = jid;
                 this.#emit('sign-in-pending', { acc: jid });
                 this.#watch();
-            });
+            };
+            this.#offOAuthDone = o.onSignedIn(signedIn);
+            // Back from the provider's page on this load (OAuthSignIn.resume),
+            // finished before this card was up.
+            if (o.resumed && o.stage === 'done' && o.account && !this.pending) signedIn(o.account);
         }
     }
 

@@ -226,6 +226,8 @@ export class TackyApi {
         proxy?: string;
         tor?: boolean;
         i2p?: boolean;
+        /** The OAuth form (XEP-0493, ejabberd's X-OAUTH2): an access token in place of the password. */
+        oauth_token?: string;
     }): void {
         this.wire.account.add({ ...fields });
     }
