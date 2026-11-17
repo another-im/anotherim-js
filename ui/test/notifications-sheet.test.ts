@@ -257,6 +257,16 @@ describe("an account's push, on its page under Settings, Accounts", () => {
         expect(row.querySelector('.retry')).toBeNull();
     });
 
+    // r12 FP-1: an account on another server pushing through another.im's
+    // public App Server says so in one line, by name, not by its JID.
+    it('a public registration: Push through another.im, one line', async () => {
+        const a = await pushCard(ANN, {}, { [ANN]: { status: 'on', detail: '', service: 'push.another.im', public: true } });
+        const row = a.root.querySelector(`[data-acc="${ANN}"]`)!;
+        expect([...row.querySelectorAll('.detail')].map((e) => e.textContent?.trim())).toEqual(['Push through another.im']);
+        expect(a.text('.status')).toBe('On');
+        expect(row.querySelector('.retry')).toBeNull();
+    });
+
     it('with notifications off on this device, draws no card at all', async () => {
         const { root } = await pushCard(ANN, { permission: () => 'default' });
         expect(root.querySelector('.row.account')).toBeNull();

@@ -80,6 +80,17 @@ class PushRouteTest {
     assertNull(PushRoute.fcmBody(mapOf("apushKind" to "wake")))
   }
 
+  @Test fun aContentlessPushCarriesItsTagSoTheAccountIsKnown() {
+    // The public App Server (push.another.im) for an account on another
+    // server: nothing sealed, apushTag alone, which names the account
+    // through the page's tag map (push_android.rs), so the notice says
+    // "New message" for it and the push wakes the app to fetch.
+    val body = JSONObject(String(PushRoute.fcmBody(mapOf("apushTag" to "acct1"))!!))
+    assertEquals("message", body.getString("kind"))
+    assertEquals("acct1", body.getString("t"))
+    assertFalse(body.has("enc"))
+  }
+
   @Test fun fcmIsThereOnlyInTheGmsBuild() {
     // Fcm.available asks Play services in the gms build, which a JVM has
     // not; the free build has no Google code to ask.

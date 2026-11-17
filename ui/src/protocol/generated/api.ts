@@ -2259,6 +2259,22 @@ export type PushEnvelope = {
     v: number;
 };
 
+/** Since 1.2.17. A push App Server of ours on the account's server (`push support`). */
+export type PushService = {
+    /** Its disco#info features under urn:tacky:push: (urn:tacky:push:webpush:0, urn:tacky:push:fcm:0, ...), those alone. */
+    features: string[];
+    /** The service's JID. */
+    jid: Jid;
+};
+
+/** Since 1.2.17. Push on the account (`push support`): standard XEP-0357 apart from our own App Servers. */
+export type PushSupport = {
+    /** urn:xmpp:push:0 on the account's bare JID, as `push supported` answers: `supported`, `unsupported`, or `unknown` until the server answered this session. */
+    standard: string;
+    /** The services the account's server lists (search's sweep, `search services`) whose features name urn:tacky:push:*; [] when none or the sweep has not answered yet. */
+    tacky: PushService[];
+};
+
 /** One XEP-0439 action a message offers (Message.actions, since 1.1.7): a button that answers the sender, such as a bot's inline keyboard over a gateway; pressed with `message select_action`. Other fields may arrive, as strings. */
 export type QuickAction = {
     /** The action's id as the sender gave it, what select_action names. */
@@ -7089,6 +7105,19 @@ export type PushRemoveTargetArgs = {
     serviceJid?: Jid;
 };
 
+export type PushSetPublicTargetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The App Server's module the token is for (push-module of its urn:tacky:push:webpush:0 or urn:tacky:push:fcm:0 form); sent as push-module and pushModule. */
+    module: string;
+    /** The device's token or subscription, the enable's node. */
+    node: string;
+    /** The App Server's JID. */
+    serviceJid: Jid;
+    /** The account's opaque tag the App Server hands back with every push (apushTag), at most 64 of A-Z a-z 0-9 - _; "" or absent sends none. */
+    tag?: string;
+};
+
 export type PushSetTargetArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -7100,6 +7129,11 @@ export type PushSetTargetArgs = {
     options?: Dict;
     /** The push service's JID. */
     serviceJid?: Jid;
+};
+
+export type PushSupportArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
 };
 
 export type PushSupportedArgs = {
@@ -13386,9 +13420,19 @@ export class PushWire {
         this.#backend.notify('push', 'remove_target', args);
     }
 
+    /** Declare a push target at a public App Server (apushd's public path, push.another.im) for an account whose own server has XEP-0357 but no App Server of ours. Runs the App Server's ad-hoc command urn:tacky:push:register:0 (push-module, node, tag) and takes the `secret` it answers, then declares the target as set_target does: persisted, enabled now and with every other target on each fresh session. Its enable's publish-options are pushModule, secret and apushTag (left out without a tag) and nothing else: never the mute lists, apushEncryptionPublicKey, apushCalls, apushRead or any other field, since the account's server forwards the form to the App Server (XEP-0357 §5). Answers "" once declared. An error when the account's server answered without urn:xmpp:push:0, when the command is refused (its text, the condition in parentheses, e.g. resource-constraint) or answers no secret; a refused command while the same target (service, node, module, tag) is declared keeps that one and its stored secret and answers "". Declaring it again runs the command again; an unchanged secret sends no second enable that session. `remove_target` withdraws it; `set_target` on the same service and node replaces it, and it replaces one. */
+    set_public_target<T = string>(args: PushSetPublicTargetArgs): Promise<T> {
+        return this.#backend.request<T>('push', 'set_public_target', args);
+    }
+
     /** Declare a push target this device wants registered, persistently. Answers "" once the target is persisted (a tackymethod since 0.18.0-alpha1; before, a request sent with a token was answered only on an error). */
     set_target<T = string>(args: PushSetTargetArgs): Promise<T> {
         return this.#backend.request<T>('push', 'set_target', args);
+    }
+
+    /** Push on the account: standard XEP-0357 on the account apart from our own App Servers on its server. A server with ejabberd's mod_push or Prosody's mod_cloud_notify and no App Server of ours answers standard `supported` and tacky []: `set_public_target` is the way to push there. */
+    support<T = PushSupport>(args: PushSupportArgs): Promise<T> {
+        return this.#backend.request<T>('push', 'support', args);
     }
 
     /** Whether the server supports XEP-0357. */
@@ -16415,8 +16459,16 @@ export class PushTell {
         this.#backend.notify('push', 'remove_target', args);
     }
 
+    set_public_target(args: PushSetPublicTargetArgs): void {
+        this.#backend.notify('push', 'set_public_target', args);
+    }
+
     set_target(args: PushSetTargetArgs): void {
         this.#backend.notify('push', 'set_target', args);
+    }
+
+    support(args: PushSupportArgs): void {
+        this.#backend.notify('push', 'support', args);
     }
 
     supported(args: PushSupportedArgs): void {
@@ -17791,7 +17843,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'push.disable': 'request',
     'push.enable': 'request',
     'push.remove_target': 'notify',
+    'push.set_public_target': 'request',
     'push.set_target': 'request',
+    'push.support': 'request',
     'push.supported': 'request',
     'register.cancel': 'notify',
     'register.connect': 'notify',

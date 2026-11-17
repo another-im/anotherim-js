@@ -19,6 +19,12 @@ new words: the end-to-end tests find controls by their English labels.
   the others as suggestions, and guesses conference.<domain> only when
   it names none; a service that refuses Discover is said not to answer
   instead of "Couldn't list rooms." (#119).
+- Push for accounts on other servers: where the account's server has
+  standard push (XEP-0357) but no push service of ours, turning push on
+  registers with another.im's public one, and the account's push row
+  says "Push through another.im". Its notices say "New message" and the
+  account, never who wrote or what; on Android they wake the app to
+  fetch. Needs libtacky 1.2.17; with an older one nothing changes.
 
 ## 0.8.9 — 2026-11-17
 

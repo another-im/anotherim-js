@@ -1,0 +1,284 @@
+// @vitest-environment happy-dom
+/*
+ * r12 FP-1: an account whose own server speaks standard XEP-0357 but lists
+ * no App Server of ours pushes through another.im's public one
+ * (push.another.im, libtacky's `push set_public_target` since 1.2.17);
+ * fallback order own server's -> public -> none.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Store } from '../src/state/store.js';
+import { FCM_NS, KEY_NODE, PUBLIC_SERVICE, Push, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
+import type { PushRecord } from '../src/push/keystore.js';
+import type { JsonValue } from '../src/protocol/frames.js';
+import { fromBase64 } from '../src/push/envelope.js';
+import { pushNotice } from '../src/push/handle.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const VAPID = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
+const ACC = 'ann@foreign.example';
+
+function fakeRegistration(endpoint = 'https://push.example.net/wpush/abc') {
+    let current: { endpoint: string; key: string } | null = null;
+    const sub = () => ({
+        endpoint: current!.endpoint,
+        options: { applicationServerKey: fromBase64(current!.key).buffer },
+        toJSON: () => ({ endpoint: current!.endpoint, keys: { p256dh: 'BP256', auth: 'AUTH' } }),
+        unsubscribe: vi.fn(async () => {
+            current = null;
+            return true;
+        }),
+    });
+    const subscribe = vi.fn(async ({ applicationServerKey }: { applicationServerKey: Uint8Array }) => {
+        current = { endpoint, key: Buffer.from(applicationServerKey).toString('base64url') };
+        return sub();
+    });
+    return { subscribe, reg: { pushManager: { subscribe, getSubscription: async () => (current ? sub() : null) } } as unknown as ServiceWorkerRegistration };
+}
+
+async function setup(over: Partial<PushEnv> = {}, enabledAtStart: boolean | null = true) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    // What a session coming up runs (Store's conn State `connected`).
+    const connected: Array<(acc: string) => void> = [];
+    vi.spyOn(store, 'onConnected').mockImplementation((fn) => (connected.push(fn), () => undefined));
+    const records = new Map<string, PushRecord>();
+    let enabled = enabledAtStart;
+    const e: PushEnv = {
+        supported: () => true,
+        permission: () => 'granted',
+        requestPermission: async () => 'granted',
+        registration: async () => fakeRegistration().reg,
+        x25519: async () => true,
+        keystore: {
+            get: async (acc) => records.get(acc),
+            put: async (r) => (records.set(r.acc, r), r.acc),
+            remove: async (acc) => void records.delete(acc),
+            all: async () => [...records.values()],
+        },
+        enabled: { get: () => enabled, set: (on) => (enabled = on) },
+        ...over,
+    };
+    const push = new Push(store, e);
+    const connect = (acc: string) => connected.forEach((fn) => fn(acc));
+    return { transport, store, push, records, connect };
+}
+
+async function settle(n = 20) {
+    for (let i = 0; i < n; i++) await flush();
+}
+
+type T = Awaited<ReturnType<typeof setup>>['transport'];
+
+/** The account's own server lists nothing of ours, before and after a fresh sweep. */
+async function noOwnService(transport: T, acc = ACC) {
+    transport.answer('search', 'services', [{ jid: 'upload.foreign.example', features: ['urn:xmpp:http:upload:0'] }]);
+    await settle();
+    transport.answer('search', 'services', []);
+    transport.event('search', 'Services', { acc, services: [] });
+    await settle();
+}
+
+/** Everything the page sent to the public App Server, by any way. */
+function toPublic(transport: T) {
+    return transport.sent.filter(
+        ([m, method, args]) =>
+            (m === 'push' && (method === 'support' || method === 'set_public_target')) ||
+            ((m === 'adhoc' || m === 'disco') && (args as { jid?: string } | undefined)?.jid === PUBLIC_SERVICE),
+    );
+}
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe('Push through the public App Server', () => {
+    it('with none of ours on its server, registers at push.another.im with its key, the node and the tag, and says so', async () => {
+        const { transport, push, records } = await setup();
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        expect(transport.calls('push', 'support').at(-1)?.[0]).toEqual({ acc: ACC });
+        transport.answer('push', 'support', { standard: 'supported', tacky: [] });
+        await settle();
+        expect(transport.calls('adhoc', 'execute').at(-1)?.[0]).toEqual({ acc: ACC, jid: PUBLIC_SERVICE, node: KEY_NODE });
+        transport.answer('adhoc', 'execute', {
+            status: 'completed',
+            form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }, { var: 'push-module', value: ['webpush'] }] },
+        });
+        await settle();
+        const rec = records.get(ACC)!;
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({
+            acc: ACC,
+            serviceJid: PUBLIC_SERVICE,
+            node: encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', rec.tag),
+            module: 'webpush',
+            tag: rec.tag,
+        });
+        // Never set_target: no envelope key, no mute lists towards another server.
+        expect(transport.calls('push', 'set_target')).toHaveLength(0);
+        transport.answer('push', 'set_public_target', '');
+        await done;
+        expect(push.state.accounts[ACC]).toEqual({ status: 'on', detail: '', service: PUBLIC_SERVICE, public: true });
+        expect(records.get(ACC)).toMatchObject({ service: PUBLIC_SERVICE, public: true, module: 'webpush', muteLists: false });
+    });
+
+    it("the account's own App Server comes first: no public path asked", async () => {
+        const { transport, push } = await setup();
+        const done = push.register(ACC);
+        await settle();
+        transport.answer('search', 'services', [{ jid: 'push.foreign.example', features: [WEBPUSH_NS] }]);
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        transport.answer('push', 'set_target', '');
+        await done;
+        expect(toPublic(transport)).toEqual([]);
+        expect(push.state.accounts[ACC]).toEqual({ status: 'on', detail: '', service: 'push.foreign.example' });
+    });
+
+    const answers: Array<[string, JsonValue]> = [
+        ['a server without XEP-0357', { standard: 'unsupported', tacky: [] }],
+        ['a server with an App Server of ours for another way', { standard: 'supported', tacky: [{ jid: 'push.foreign.example', features: [FCM_NS] }] }],
+    ];
+    for (const [why, answer] of answers) {
+        it(`${why} is no service, and push.another.im is never asked`, async () => {
+            const { transport, push } = await setup();
+            const done = push.register(ACC);
+            await settle();
+            await noOwnService(transport);
+            transport.answer('push', 'support', answer);
+            await done;
+            expect(push.state.accounts[ACC]).toEqual({ status: 'no-service', detail: 'This server offers no web push service.', service: '' });
+            expect(transport.calls('adhoc', 'execute')).toHaveLength(0);
+            expect(transport.calls('push', 'set_public_target')).toHaveLength(0);
+        });
+    }
+
+    it('a libtacky without `push support` (before 1.2.17) is no service, as before', async () => {
+        const { transport, push } = await setup();
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        transport.fail('push', 'support', 'unknown method push support');
+        await done;
+        expect(push.state.accounts[ACC]?.status).toBe('no-service');
+        expect(transport.calls('adhoc', 'execute')).toHaveLength(0);
+        expect(transport.calls('push', 'set_public_target')).toHaveLength(0);
+    });
+
+    it('an account on another.im itself never takes the public path', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const { transport, push } = await setup();
+        const done = push.register('ann@another.im');
+        await settle();
+        transport.answer('search', 'services', []);
+        await settle();
+        transport.answer('search', 'services', []);
+        await vi.advanceTimersByTimeAsync(16_000);
+        await done;
+        expect(transport.calls('push', 'support')).toHaveLength(0);
+        expect(push.state.accounts['ann@another.im']?.status).toBe('no-service');
+    });
+
+    it('a refused register command is the error it names', async () => {
+        const { transport, push } = await setup();
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        transport.answer('push', 'support', { standard: 'unknown', tacky: [] });
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        transport.fail('push', 'set_public_target', 'push set_public_target: the App Server refused (resource-constraint)');
+        await done;
+        expect(push.state.accounts[ACC]?.status).toBe('error');
+        expect(push.state.accounts[ACC]?.detail).toContain('resource-constraint');
+    });
+
+    it('contacts nothing, push.another.im least of all, before the reader turns push on', async () => {
+        const { transport, push, connect } = await setup({ optIn: true }, null);
+        expect(push.state.enabled).toBe(false);
+        connect(ACC);
+        await settle();
+        expect(transport.sent.filter(([m]) => m === 'push' || m === 'adhoc' || m === 'search' || m === 'disco')).toEqual([]);
+        // Turned on: now it registers, and only then asks.
+        const on = push.enable([ACC]);
+        await settle();
+        await noOwnService(transport);
+        expect(transport.calls('push', 'support')).toHaveLength(1);
+        transport.answer('push', 'support', { standard: 'unsupported', tacky: [] });
+        await on;
+    });
+
+    it('turning push off withdraws the public target', async () => {
+        const { transport, push, records } = await setup();
+        records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: 'NODE', service: PUBLIC_SERVICE, module: 'webpush', public: true });
+        await push.disable();
+        expect(transport.calls('push', 'remove_target')).toEqual([[{ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'NODE' }, undefined]]);
+        expect(records.get(ACC)).toMatchObject({ node: '', service: '' });
+    });
+
+    it("over FCM, takes the module from push.another.im's disco and declares the token; the shell never redeclares it", async () => {
+        const shell: ShellPush = {
+            subscribe: vi.fn(async () => ({ endpoint: '', p256dh: '', auth: '', envelope_key: 'X25519PUB=', token: 'fcm-token-1' })),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => 'fcm',
+            reads: true,
+            registered: vi.fn(),
+        };
+        const { transport, push, records } = await setup({ shell, x25519: async () => false });
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        transport.answer('push', 'support', { standard: 'supported', tacky: [] });
+        await settle();
+        expect(transport.calls('disco', 'info').at(-1)?.[0]).toEqual({ acc: ACC, jid: PUBLIC_SERVICE });
+        transport.answer('disco', 'info', {
+            identities: [],
+            features: [FCM_NS],
+            forms: [{ fields: [{ var: 'FORM_TYPE', value: [FCM_NS] }, { var: 'push-module', value: ['android'] }] }],
+        });
+        await settle();
+        const tag = records.get(ACC)!.tag;
+        expect(transport.calls('push', 'set_public_target').at(-1)?.[0]).toEqual({ acc: ACC, serviceJid: PUBLIC_SERVICE, node: 'fcm-token-1', module: 'android', tag });
+        transport.answer('push', 'set_public_target', '');
+        await done;
+        // The tag maps to the account: FCM's contentless push carries it as apushTag.
+        expect(shell.map).toHaveBeenCalledWith(tag, ACC);
+        expect(shell.registered).toHaveBeenCalledWith(
+            expect.objectContaining({ acc: ACC, service: PUBLIC_SERVICE, node: 'fcm-token-1', options: { pushModule: 'android' }, muteLists: false, via: 'public' }),
+        );
+        expect(push.state.accounts[ACC]).toMatchObject({ status: 'on', public: true });
+    });
+
+    it('in the call tier, a public target is never declared again with set_target', async () => {
+        const shell: ShellPush = {
+            subscribe: vi.fn(async () => Promise.reject(new Error('no subscribe while locked'))),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => 'fcm',
+            current: async () => ({ token: 'fcm-token-2', envelope_key: 'X25519PUB=' }),
+            registered: vi.fn(),
+        };
+        const t = await setup({ shell, x25519: async () => false });
+        const real = t.store.state;
+        vi.spyOn(t.store, 'state', 'get').mockReturnValue({ ...real, storageStatus: 'call' });
+        t.records.set(ACC, { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: 'fcm-token-1', service: PUBLIC_SERVICE, module: 'android', public: true });
+        await t.push.register(ACC);
+        await settle();
+        expect(t.transport.sent.filter(([m]) => m === 'push')).toEqual([]);
+        expect(t.push.state.accounts[ACC]).toMatchObject({ status: 'on', service: PUBLIC_SERVICE, public: true });
+    });
+});
+
+describe("the public App Server's contentless push in the service worker", () => {
+    it('says New message and the account, no sender, and opens the app', async () => {
+        const rec: PushRecord = { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: 'N', service: PUBLIC_SERVICE, public: true };
+        const none = { get: async () => undefined };
+        const { title, options } = await pushNotice({ v: 2, kind: 'message', t: 'TAG' }, rec, { names: none, mutes: none });
+        expect(title).toBe('another.im');
+        expect(options.body).toBe(`New message (${ACC})`);
+        expect(options.data).toEqual({ acc: ACC, jid: '' });
+    });
+});

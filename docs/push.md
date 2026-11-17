@@ -487,6 +487,31 @@ Firebase starts from, without the google-services plugin.
   are kept by the account lower-cased, and a connect-on-push run compares
   accounts that way.
 
+## Other servers, through push.another.im
+
+An account whose own server lists no App Server of ours (no
+`urn:tacky:push:*` service in its disco sweep) but speaks standard
+XEP-0357 (ejabberd's mod_push, Prosody's mod_cloud_notify) pushes through
+another.im's public App Server, `push.another.im` (`PUBLIC_SERVICE` in
+`state/push.ts`), as Conversations' accounts push through p2.siacs.eu. The
+order is the account's own App Server, then the public one, then none
+("This server offers no web push service."). `push support` (libtacky
+1.2.17) says which: `standard` not `unsupported` and `tacky` empty. The
+key (Web Push) or the FCM module comes from push.another.im as from our
+own apushd; `push set_public_target` runs its register command for the
+XEP-0357 secret and declares the target with pushModule, the secret and
+the tag alone, so the foreign server learns no mute list and nothing is
+sealed. Its pushes are contentless: the worker, the desktop and the
+Android shell show "New message (account)" by the tag, and on Android
+the push wakes the app to fetch (FCM's `apushTag` is the body's `t`,
+`PushRoute.fcmBody`). The account's push row says "Push through
+another.im". Nothing is asked of push.another.im before the reader turns
+push on; turning it off withdraws the target (`remove_target`). Accounts
+on another.im itself never take this path. A libtacky without `push
+support` has no public path. The call tier and the Android shell's
+PushTargets never declare a public target again: its secret is made for
+its node, so a new token waits for the page.
+
 ## The unread count
 
 `ui/src/state/unread.ts` keeps N, the unread messages of every enabled

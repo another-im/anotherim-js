@@ -43,6 +43,8 @@ export interface PushRecord {
      */
     module?: string;
     muteLists?: boolean;
+    /** Registered with the public App Server (`push set_public_target`, state/push.ts PUBLIC_SERVICE). */
+    public?: boolean;
 }
 
 export interface NameRow {

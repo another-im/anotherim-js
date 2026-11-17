@@ -52,6 +52,21 @@ export const KEY_NODE = 'urn:tacky:push:webpush:0#key';
  */
 export const FCM_NS = 'urn:tacky:push:fcm:0';
 
+/**
+ * another.im's public App Server (apushd's public path, docs/push.md
+ * "Other servers"): an account whose own server speaks standard XEP-0357
+ * (ejabberd's mod_push, Prosody's mod_cloud_notify) but lists no App
+ * Server of ours pushes through it, as Conversations' accounts push through
+ * p2.siacs.eu. libtacky's `push set_public_target` (since 1.2.17) runs its
+ * register command for the XEP-0357 secret and declares the target with
+ * pushModule, the secret and the tag alone: no envelope key, no mute
+ * lists, so its pushes are contentless ("New message" and the account).
+ * Asked only from a registration, that is once the reader turned push on.
+ */
+export const PUBLIC_SERVICE = 'push.another.im';
+/** The domain whose own App Server PUBLIC_SERVICE is: its accounts never take the public path. */
+const PUBLIC_HOME = 'another.im';
+
 export type PushStatus =
     /** No PushManager, no service worker, or not a secure context. */
     | 'unsupported'
@@ -88,6 +103,8 @@ export interface AccountPush {
     detail: string;
     /** The push service registered with (`push.<domain>`), '' before one is found. */
     service: string;
+    /** Registered with PUBLIC_SERVICE because the account's own server has none of ours. */
+    public?: boolean;
 }
 
 export interface PushState {
@@ -368,18 +385,22 @@ export class Push {
         const epoch = this.#epoch.get(acc) ?? 0;
         const forgotten = () => (this.#epoch.get(acc) ?? 0) !== epoch;
         // A removed account gets no status back from a run that outlived it.
-        const say = (status: PushStatus, detail: string, service?: string) => {
-            if (!forgotten()) this.#account(acc, status, detail, service);
+        const say = (status: PushStatus, detail: string, service?: string, pub?: boolean) => {
+            if (!forgotten()) this.#account(acc, status, detail, service, pub);
         };
         say('working', t('Looking for a push service…'));
         // The registration this device made before, if it stands: the
         // server still pushes to it while a fresh one is being made.
-        let prior: { service: string } | null = null;
+        let prior: { service: string; public: boolean } | null = null;
         try {
             // Over FCM the token is the node and needs no VAPID key, only
             // apushd's FCM module, which its disco names.
             const fcm = this.#env.shell?.via?.() === 'fcm';
-            const service = await this.#findService(acc, fcm ? FCM_NS : WEBPUSH_NS);
+            let service = await this.#findService(acc, fcm ? FCM_NS : WEBPUSH_NS);
+            // None of ours on the account's server: another.im's public one,
+            // where the server speaks XEP-0357 and lists no App Server of ours.
+            const pub = !service && (await this.#publicOffered(acc));
+            if (pub) service = PUBLIC_SERVICE;
             const fcmModule = fcm && service ? await this.#fcmModule(acc, service) : '';
             if (!service || (fcm && !fcmModule)) {
                 say(
@@ -389,10 +410,10 @@ export class Push {
                 );
                 return;
             }
-            say('working', t('Registering with {service}…', { service }), service);
+            say('working', t('Registering with {service}…', { service }), service, pub);
             const { key, module } = fcm ? { key: '', module: fcmModule } : await this.#vapidKey(acc, service);
             let rec = await this.#record(acc);
-            if (rec.node && rec.service && !rec.stale) prior = { service: rec.service };
+            if (rec.node && rec.service && !rec.stale) prior = { service: rec.service, public: !!rec.public };
             let endpoint: string;
             let p256dh: string;
             let auth: string;
@@ -427,11 +448,20 @@ export class Push {
             const node = fcm ? token : encodeNode(endpoint, p256dh, auth, rec.tag);
             // `apushCalls: also`: messages and calls, as mod_apush gives a
             // Web Push, UnifiedPush or FCM registration; without it, messages only.
-            const options: Record<string, JsonValue> = { pushModule: module, apushCalls: 'also' };
-            if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
-            if (this.#env.shell?.reads) options.apushRead = '1';
-            const muteLists = serverMuteLists(this.#store);
-            await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists });
+            const options: Record<string, JsonValue> = { pushModule: module };
+            if (!pub) {
+                options.apushCalls = 'also';
+                if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
+                if (this.#env.shell?.reads) options.apushRead = '1';
+            }
+            const muteLists = pub ? false : serverMuteLists(this.#store);
+            if (pub) {
+                // The secret is the App Server's, handed out for this node and
+                // tag; libtacky sends pushModule, the secret and the tag alone.
+                await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module, tag: rec.tag });
+            } else {
+                await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists });
+            }
             if (forgotten()) {
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node });
                 await this.#drop(rec);
@@ -447,9 +477,15 @@ export class Push {
                 // 2026-11-06: "it lost PUSH registrations").
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
             }
-            await this.#env.keystore.put({ ...rec, node, service, stale: false, module, muteLists });
-            this.#env.shell?.registered?.({ acc, service, node, options, muteLists, tag: rec.tag, via: fcm ? 'fcm' : 'unifiedpush' });
-            say('on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
+            await this.#env.keystore.put({ ...rec, node, service, stale: false, module, muteLists, public: pub });
+            // A public target needs a secret made for its node, which only a
+            // registration asks for: the Android shell keeps it (`public`
+            // matches neither of its ways), so it never declares it again
+            // with set_target, and a new token waits for the page.
+            this.#env.shell?.registered?.({ acc, service, node, options, muteLists, tag: rec.tag, via: pub ? 'public' : fcm ? 'fcm' : 'unifiedpush' });
+            // The public path seals nothing: its notices never say who wrote,
+            // and the row's "Push through another.im" says why.
+            say('on', rec.publicKey || pub ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service, pub);
         } catch (err) {
             // Removed meanwhile: whatever this run kept goes the way of the rest.
             if (forgotten()) {
@@ -467,7 +503,7 @@ export class Push {
                 // old one, so it is on, and the refresh is tried again once,
                 // a minute on.
                 console.warn(`anotherim: push refresh for ${acc} failed, the earlier registration stands`, why);
-                this.#account(acc, 'on', '', prior.service);
+                this.#account(acc, 'on', '', prior.service, prior.public);
                 this.#retryLater(acc, epoch);
                 return;
             }
@@ -501,8 +537,10 @@ export class Push {
             if (fcm) node = sub.token ?? '';
             else if (sub.endpoint && sub.p256dh && sub.auth) node = encodeNode(sub.endpoint, sub.p256dh, sub.auth, rec.tag);
         }
-        if (!node || node === rec.node || !rec.module) {
-            if ((this.#epoch.get(acc) ?? 0) === epoch) this.#account(acc, 'on', '', rec.service);
+        // A public target's secret is made for its node by the App Server's
+        // command, which this tier cannot run: a new node waits for the unlock.
+        if (!node || node === rec.node || !rec.module || rec.public) {
+            if ((this.#epoch.get(acc) ?? 0) === epoch) this.#account(acc, 'on', '', rec.service, rec.public);
             return;
         }
         const publicKey = sub?.envelope_key || rec.publicKey;
@@ -534,6 +572,23 @@ export class Push {
             if (!this.#state.enabled) return;
             void this.register(acc).catch(() => undefined);
         }, RETRY_MS);
+    }
+
+    /**
+     * Whether the account takes the public path: not one of another.im's
+     * own, its server not known to lack XEP-0357 (`unknown` is tried; the
+     * enable says), and none of our App Servers on it. A libtacky before
+     * 1.2.17 has no `push support` (nor `set_public_target`): no public path.
+     */
+    async #publicOffered(acc: string): Promise<boolean> {
+        const domain = (acc.split('@')[1] ?? '').split('/')[0]!.toLowerCase();
+        if (!domain || domain === PUBLIC_HOME || domain.endsWith('.' + PUBLIC_HOME)) return false;
+        try {
+            const s = (await this.#store.backend.request('push', 'support', { acc })) as { standard?: string; tacky?: unknown[] } | null;
+            return !!s && typeof s.standard === 'string' && s.standard !== 'unsupported' && !(Array.isArray(s.tacky) && s.tacky.length);
+        } catch {
+            return false;
+        }
     }
 
     /** The account's push service with `feature` (Web Push's or FCM's), from tacky's disco sweep of its server. */
@@ -645,9 +700,11 @@ export class Push {
         return kept;
     }
 
-    #account(acc: string, status: PushStatus, detail: string, service?: string) {
+    #account(acc: string, status: PushStatus, detail: string, service?: string, pub?: boolean) {
         const was = this.#state.accounts[acc];
-        this.#patch({ accounts: { ...this.#state.accounts, [acc]: { status, detail, service: service ?? was?.service ?? '' } } });
+        const row: AccountPush = { status, detail, service: service ?? was?.service ?? '' };
+        if (pub ?? (service === undefined && was?.public)) row.public = true;
+        this.#patch({ accounts: { ...this.#state.accounts, [acc]: row } });
     }
 
     #patch(part: Partial<PushState>) {

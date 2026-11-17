@@ -37,9 +37,12 @@ object PushRoute {
    * `apushKind` `voip` for a call, `wake` for the server's keepalive, `read`
    * for a chat read on another device) as the body a UnifiedPush push
    * decrypts to (`{"v":2,"kind","t","enc"}`), which PushCrypto.open reads.
-   * No tag: one token serves every account, and the sealed summary names
-   * the account (push_android.rs). Null for a wake-up, which has nothing to
-   * show; the next push or the app's next start connects anyway.
+   * The tag is apushd's `apushTag` where the registration gave one (the
+   * public App Server's contentless push for an account on another server,
+   * whose summary is not sealed and names no account), else none: one token
+   * serves every account, and the sealed summary names the account
+   * (push_android.rs). Null for a wake-up, which has nothing to show; the
+   * next push or the app's next start connects anyway.
    */
   fun fcmBody(data: Map<String, String>): ByteArray? {
     val kind = data["apushKind"] ?: ""
@@ -49,7 +52,7 @@ object PushRoute {
       "read" -> "read"
       else -> "message"
     }
-    val body = JSONObject().put("v", 2).put("kind", word).put("t", "")
+    val body = JSONObject().put("v", 2).put("kind", word).put("t", data["apushTag"] ?: "")
     data["apushEncrypted"]?.takeIf { it.isNotEmpty() }?.let { body.put("enc", it) }
     return body.toString().toByteArray()
   }

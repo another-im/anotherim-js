@@ -3446,6 +3446,28 @@ for _theme in ('night', 'day'):
             ('the line sits under Push, inside the card, nothing drawn over it', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelector('.detail'); const b = d.getBoundingClientRect(); const a = r.querySelector('.acc').getBoundingClientRect(); const c = r.getBoundingClientRect(); return b.top >= a.bottom - 1 && b.left >= c.left && b.right <= c.right + 1 && d.scrollWidth <= d.clientWidth + 1; }})()"),
         ], '&tray', None, _theme))
 
+# An account on another server pushing through another.im's public App Server
+# (r12 FP-1): the row says so in one line, "Push through another.im", not the
+# service's JID, with the state word beside it and no Retry.
+_THROUGH = 'Push through {service}'
+if lang:
+    _THROUGH = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'ui/src/i18n' / f'{lang}.json').read_text()).get(_THROUGH) or _THROUGH
+_THROUGH = _THROUGH.replace('{service}', 'another.im')
+PUBLIC_PUSH_STANDIN = ("(() => { const p = anotherim.store.feature('push', () => null); "
+                       "Object.defineProperty(p, 'state', { value: { ...p.state, permission: 'granted', enabled: true, "
+                       "accounts: { 'ann@another.im': { status: 'on', detail: '', service: 'push.another.im', public: true } } }, configurable: true }); })()")
+for _theme in ('night', 'day'):
+    for _w in (1440, 380):
+        _phone = ' phone' if _w < 500 else ''
+        SCREENS.append((f'account push public{_phone} {_theme}', _w, 960 if _w > 500 else 800, [
+            PUBLIC_PUSH_STANDIN,
+            "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
+            "",
+            f"{ACCT_PUSH}.querySelector('.card.closed').scrollIntoView({{ block: 'center' }})",
+            ('one line, Push through another.im, no Retry', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelectorAll('.detail'); return d.length === 1 && d[0].textContent.trim() === {json.dumps(_THROUGH)} && !r.querySelector('.retry'); }})()"),
+            ('the line sits under Push, inside the card, nothing drawn over it', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelector('.detail'); const b = d.getBoundingClientRect(); const a = r.querySelector('.acc').getBoundingClientRect(); const c = r.getBoundingClientRect(); return b.top >= a.bottom - 1 && b.left >= c.left && b.right <= c.right + 1 && d.scrollWidth <= d.clientWidth + 1; }})()"),
+        ], '&tray', None, _theme))
+
 SCREENS += [
     (f'settings notifications{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",

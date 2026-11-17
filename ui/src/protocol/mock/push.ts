@@ -48,3 +48,25 @@ mockHandler('push.remove_target', (args, ctx) => {
     return '';
 });
 mockHandler('push.targets', (_args, ctx) => targets(ctx.state, ctx.acc) as never);
+
+/*
+ * Since libtacky 1.2.17: the account's standard XEP-0357 apart from our App
+ * Servers, and a target at the public one (state/push.ts PUBLIC_SERVICE),
+ * declared as set_target's with only pushModule and the tag (the secret is
+ * the App Server's, none here).
+ */
+mockHandler('push.support', (_args, ctx) => {
+    // The mock's service sweep (search.services) lists no App Server of ours.
+    const services = (ctx.state.get('push:support') as Array<{ jid: string; features: string[] }> | undefined) ?? [];
+    return { standard: 'supported', tacky: services } as never;
+});
+mockHandler('push.set_public_target', (args, ctx) => {
+    needNode('set_public_target', args);
+    if (typeof args.module !== 'string' || !args.module) throw new Error('push set_public_target: -module is required');
+    const options: Record<string, string> = { pushModule: args.module };
+    if (typeof args.tag === 'string' && args.tag) options.apushTag = args.tag;
+    const list = targets(ctx.state, ctx.acc).filter((t) => !(t.serviceJid === args.serviceJid && t.node === args.node));
+    list.push({ serviceJid: String(args.serviceJid), node: String(args.node), options });
+    ctx.state.set(`push:${ctx.acc}`, list);
+    return '';
+});

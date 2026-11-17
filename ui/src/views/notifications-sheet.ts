@@ -511,7 +511,8 @@ export class AimAccountPush extends LitElement {
         this.hidden = off;
         if (off) return nothing;
         const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
-        const through = a.service ? t('Push through {service}', { service: a.service }) : '';
+        // The public App Server is named by its owner, not its JID: one line.
+        const through = a.service ? t('Push through {service}', { service: a.public ? 'another.im' : a.service }) : '';
         // A server without a push service says so in its detail, one line:
         // no state word beside it, and no Retry, which cannot help there; the
         // next connect looks again (r12, /tmp/push.png: the two wordings
