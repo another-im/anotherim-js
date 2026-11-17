@@ -120,15 +120,25 @@ export function authorOf(names: Record<string, string>, from: string, nick = '')
     if (!from) return nick;
     const slash = from.indexOf('/');
     const bare = slash >= 0 ? from.slice(0, slash) : from;
-    // tacky names a 1:1 peer with no roster name and no published nick by
-    // the bare JID itself (author.tcl ResolveBareName), which drew their
-    // action as "alice@example.com waves" (#118): no name, so the local part.
-    const named = names[from];
-    if (named && named.toLowerCase() !== bare.toLowerCase()) return named;
+    const named = knownName(names, from);
+    if (named) return named;
     if (nick) return nick;
     if (slash >= 0 && slash < from.length - 1) return from.slice(slash + 1);
     const at = bare.indexOf('@');
     return at > 0 ? bare.slice(0, at) : bare;
+}
+
+/**
+ * The name tacky's map gives `from`, '' when it gives none -- or only the
+ * bare JID itself, its stand-in for a 1:1 peer with no roster name and no
+ * published nick (author.tcl ResolveBareName before libtacky 1.2.17), which
+ * drew their action as "alice@example.com waves" (#118).
+ */
+export function knownName(names: Record<string, string>, from: string): string {
+    const named = names[from];
+    if (!named) return '';
+    const bare = from.split('/')[0] ?? from;
+    return named.toLowerCase() === bare.toLowerCase() ? '' : named;
 }
 
 /**

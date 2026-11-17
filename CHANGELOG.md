@@ -14,7 +14,8 @@ new words: the end-to-end tests find controls by their English labels.
   delivery check drops that Retry too.
 - A /me from a contact with no name and no nick of their own reads
   "* alice waves", not "alice@example.com waves", in the chat, the chat
-  list and the notification (#118).
+  list and the notification (#118); a reply's quote, the reply banner, a
+  thread's faces and a forward's bar name them the same way.
 - Join room fills Service with the room service the server announces,
   the others as suggestions, and guesses conference.<domain> only when
   it names none; a service that refuses Discover is said not to answer

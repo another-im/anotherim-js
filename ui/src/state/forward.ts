@@ -3,7 +3,7 @@ import type { MsgKey } from '../protocol/message-key.js';
 import { isAescbcUrl, isAesgcmUrl } from '../protocol/media.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
-import { authorOf, authors } from './authors.js';
+import { authorOf, authors, knownName } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
 import { neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
@@ -165,7 +165,8 @@ export function forwardAuthor(store: Store, acc: string, chat: string, m: Messag
     if (m.is_outgoing) return t('You');
     const from = m.from_jid ?? '';
     const names = authors(store).names(acc, chat);
-    if (names[from]) return names[from]!;
+    const named = knownName(names, from);
+    if (named) return named;
     const row = store.state.chats.find((c) => c.jid === chat);
     if (row && !row.groupchat && row.name) return row.name;
     return authorOf(names, from, m.nick ?? '');

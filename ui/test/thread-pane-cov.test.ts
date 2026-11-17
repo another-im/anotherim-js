@@ -70,6 +70,22 @@ describe("the thread pane's reaction chips", () => {
     });
 });
 
+describe('the thread pane names a 1:1 peer tacky knows no name for (#118)', () => {
+    it('by the local part, never the bare JID tacky stands in with', async () => {
+        const { r, pane, root, rows, fire } = await paneOn();
+        // libtacky before 1.2.17: no roster name, no nick -> the bare JID itself.
+        r.backend.notify('mock', 'emit', { module: 'author', name: 'Changed', args: { acc: r.acc, chat: MIRA, from: MIRA, name: MIRA } });
+        await tick(5);
+        await pane.updateComplete;
+        const theirs = IN_THREAD[0]!;
+        fire(rows()[0]!, 'message-menu', { key: mockId(theirs.timestamp), x: 1, y: 1, long: false });
+        r.store.ui.state.menu!.items[0]!.run();
+        await pane.updateComplete;
+        const composer = root.querySelector('aim-composer') as HTMLElement & { banner: { title: string } | null };
+        expect(composer.banner!.title).toBe('Reply to mira');
+    });
+});
+
 describe("a row's menu in the thread pane", () => {
     it('offers Reply, Forward…, Copy and View XML with the reaction bar, each doing its part', async () => {
         const { r, pane, root, rows, fire } = await paneOn();

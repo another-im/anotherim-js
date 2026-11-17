@@ -357,21 +357,22 @@ export class AimThreadPane extends LitElement {
     #author(m: Message, names: Record<string, string>): string {
         if (m.is_outgoing) return t('You');
         const from = m.from_jid ?? '';
-        return names[from] || m.nick || from.split('/').pop() || from;
+        return authorOf(names, from, m.nick);
     }
 
     #replyAuthor(m: Message, names: Record<string, string>, acc: string): string {
         if (!m.reply_body && !m.reply_kind) return '';
         const jid = m.reply_author_jid ?? '';
         if (!jid || jid === acc) return t('You');
-        return this.store && threads(this.store).pane?.groupchat ? authorOf(names, jid) : names[jid] || jid;
+        // A 1:1 peer tacky knows no name for by the local part, never the address (#118).
+        return authorOf(names, jid);
     }
 
     #banner(pane: ThreadPane, names: Record<string, string>): ComposerBanner | null {
         const r = this.store ? threads(this.store).reply : null;
         if (!r) return null;
         let who = t('You');
-        if (!r.outgoing) who = names[r.author] || r.author.split('/').pop() || shortJid(pane.jid);
+        if (!r.outgoing) who = authorOf(names, r.author) || shortJid(pane.jid);
         return { title: t('Reply to {who}', { who }), body: r.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
 

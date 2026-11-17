@@ -8,7 +8,7 @@ import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally, deleteLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
-import { authorOf, authors, namesWithSelf, rowAuthor } from '../state/authors.js';
+import { authorOf, authors, knownName, namesWithSelf, rowAuthor } from '../state/authors.js';
 import { rowTransfers } from '../state/attachments.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -3161,7 +3161,8 @@ export class AimChatView extends LitElement {
         if (m.forward_author || !m.forward_from) return '';
         const jid = m.forward_from;
         if (jid === this.acc) return t('You');
-        return names[jid] || jid;
+        // Someone from outside the chat keeps their address; tacky's bare-JID stand-in is no name (#118).
+        return knownName(names, jid) || jid;
     }
 
     /** What each row was last handed of `transfers`, by message (`rowTransfers`). */
@@ -3193,7 +3194,7 @@ export class AimChatView extends LitElement {
         const footer: ThreadFooter = {
             count: f.count,
             lastTs: f.lastTs,
-            repliers: f.repliers.map((jid) => ({ jid, name: names[jid] || nickOf(jid) || shortJid(jid) })),
+            repliers: f.repliers.map((jid) => ({ jid, name: knownName(names, jid) || nickOf(jid) || shortJid(jid) })),
         };
         const was = this.#footers.get(f.thread);
         if (was && JSON.stringify(was) === JSON.stringify(footer)) return was;
@@ -3205,7 +3206,8 @@ export class AimChatView extends LitElement {
         if (!m.reply_body && !m.reply_kind) return '';
         const jid = m.reply_author_jid ?? '';
         if (!jid || jid === this.acc) return t('You');
-        return this.chat?.groupchat ? authorOf(names, jid) : names[jid] || jid;
+        // A 1:1 peer tacky knows no name for by the local part, never the address (#118).
+        return authorOf(names, jid);
     }
 
     /**

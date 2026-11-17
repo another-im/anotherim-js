@@ -1033,6 +1033,8 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'emit', { module: 'author', name: 'Changed', args: { acc: 'ann@another.im', chat: 'pavel@another.im', from: 'pavel@another.im', name: 'pavel@another.im' } })",
         "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', me: true, content: { type: 'text', body: '/me bites' } } })",
         ('the action names the local part, not the address', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.me-lead')?.textContent === '* pavel')"),
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', reply_to_ts: 1, reply_body: 'earlier words', reply_author_jid: 'pavel@another.im', content: { type: 'text', body: 'and these' } } })",
+        ('a reply quoting them names the local part too', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.quote .who')?.textContent === 'pavel')"),
     ]),
     # Our own forward's header goes back to the original (Dino's way), here
     # the row just above it in the same chat: a jump to a row the feed

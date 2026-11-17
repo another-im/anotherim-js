@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { meLine, meLocalName, meRest, messagePreview, noticeWords, quoteParts, type Message, type StyledBlock } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
-import { authorOf, rowAuthor } from '../src/state/authors.js';
+import { authorOf, knownName, rowAuthor } from '../src/state/authors.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -128,6 +128,9 @@ describe('the chat list and the quotes', () => {
         const peer = msg({ from_jid: 'hornylove@another.im', content: { type: 'text', body: '/me bites' } });
         expect(rowAuthor(names, peer, false, 'Pavel')).toBe('hornylove');
         expect(authorOf({ 'Bob@Example.com': 'bob@example.com' }, 'Bob@Example.com')).toBe('Bob');
+        expect(knownName(names, 'hornylove@another.im')).toBe('');
+        expect(knownName({ 'h@x.org': 'Horny' }, 'h@x.org')).toBe('Horny');
+        expect(knownName({ 'r@c.x/mira': 'mira' }, 'r@c.x/mira')).toBe('mira');
         // A name it does know stands.
         expect(rowAuthor({ 'hornylove@another.im': 'Horny' }, peer, false, 'Pavel')).toBe('Horny');
         const el = await row(peer, { author: rowAuthor(names, peer, false, 'Pavel') });
