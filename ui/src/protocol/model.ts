@@ -696,8 +696,24 @@ export function meLine(m: Message, name = '', own = ''): string | null {
     const rest = meRest(m, messageBody(m));
     if (rest === null) return null;
     if (m.is_outgoing && own) return `* ${own} ${rest}`;
-    if (m.me_text) return m.me_text;
+    if (m.me_text) return meLocalName(m.me_text, m.from_jid ?? '');
     return name ? `* ${name} ${rest}` : `* ${rest}`;
+}
+
+/**
+ * libtacky's action line ("* <name> <rest>", `me_text` or a notify body)
+ * with the sender's local part where it named them by their bare JID, the
+ * stand-in it gives a peer with no roster name and no published nick
+ * (#118): "* alice@example.com waves" is "* alice waves", as the bubble and
+ * the sender's own side draw it. Any other line is left as it is.
+ */
+export function meLocalName(line: string, from: string): string {
+    const bare = from.split('/')[0] ?? '';
+    const at = bare.indexOf('@');
+    if (at <= 0) return line;
+    const lead = `* ${bare} `;
+    if (line.length < lead.length || line.slice(0, lead.length).toLowerCase() !== lead.toLowerCase()) return line;
+    return `* ${bare.slice(0, at)} ${line.slice(lead.length)}`;
 }
 
 /** Whether a row answers another (XEP-0461): its banner shows what it quotes. */

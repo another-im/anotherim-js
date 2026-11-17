@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
-import { expectTypedJoin } from '../state/create-room.js';
+import { expectTypedJoin, guessedService, mucServices } from '../state/create-room.js';
 import { RoomDiscovery, probeRoom, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
 import { roomFollow } from '../state/room-follow.js';
 import { errorText } from '../state/observable.js';
@@ -14,15 +14,19 @@ import { icon } from './icon.js';
 import { bareJid, plausibleJid } from './jid.js';
 import './sheet.js';
 
-/** Where a server's rooms live by convention: a guess, and editable. */
+/** Where a server's rooms live by convention: the guess when it announces none. */
 export function defaultService(acc: string): string {
-    const at = acc.indexOf('@');
-    return at < 0 ? '' : `conference.${acc.slice(at + 1)}`;
+    return guessedService(acc);
 }
 
 /**
  * "Join room": `JoinRoomSheet.qml`, the Tk GUI's joinroomdialog. Type a room's
  * address, or ask a service what it hosts and pick one.
+ *
+ * The Service box holds the room service the server announces (disco#items
+ * of its domain, tacky's `search services`), the others it names offered
+ * as suggestions; conference.<domain> only when it names none (#119: yax.im
+ * has none there). Empty while that is being found out, never a guess.
  *
  * Joining is a bookmark with autojoin set -- the row menu's Join tick -- and
  * the sheet does not wait for it: the room's row appears in the list at once
@@ -92,6 +96,10 @@ export class AimJoinRoomSheet extends LitElement {
     @state() private nick = '';
     @state() private password = '';
     @state() private service = '';
+    /** The room services the server announces, the first in the box; the rest are suggestions. */
+    @state() private services: string[] = [];
+    /** The server's room services are still being found out. */
+    @state() private finding = true;
     @state() private found!: DiscoveryState;
 
     /** What `disco info` said of the typed address: a room or not, or nothing yet. */
@@ -102,10 +110,12 @@ export class AimJoinRoomSheet extends LitElement {
     #probeTimer: ReturnType<typeof setTimeout> | undefined;
     /** Typed into the nick box, so the default arriving late must not overwrite it. */
     #nickTouched = false;
+    /** Typed into the service box, so the announced service arriving late must not overwrite it. */
+    #serviceTouched = false;
 
     override connectedCallback() {
         super.connectedCallback();
-        this.service = defaultService(this.acc);
+        this.#findServices();
         this.#discovery = new RoomDiscovery(this.store.backend, this.acc);
         this.found = this.#discovery.state;
         this.#discovery.subscribe((s) => {
@@ -117,6 +127,16 @@ export class AimJoinRoomSheet extends LitElement {
         this.#discovery.requestDefaultNick();
         // Whether a service speaks MUC/Sub comes in its own time: Follow shows then.
         this.#offFollow = roomFollow(this.store).subscribe(() => this.requestUpdate());
+    }
+
+    #findServices() {
+        const acc = this.acc;
+        void mucServices(this.store.backend, acc).then((found) => {
+            if (acc !== this.acc) return;
+            this.finding = false;
+            this.services = found;
+            if (!this.#serviceTouched) this.service = found[0] ?? defaultService(acc);
+        });
     }
 
     override disconnectedCallback() {
@@ -206,9 +226,17 @@ export class AimJoinRoomSheet extends LitElement {
                         id="join-room-service"
                         type="text"
                         autocomplete="off"
+                        list=${this.services.length > 1 ? 'join-room-services' : nothing}
+                        placeholder=${this.finding ? t('Looking up…') : nothing}
                         .value=${this.service}
-                        @input=${(e: Event) => (this.service = (e.target as HTMLInputElement).value)}
+                        @input=${(e: Event) => {
+                            this.#serviceTouched = true;
+                            this.service = (e.target as HTMLInputElement).value;
+                        }}
                     />
+                    ${this.services.length > 1
+                        ? html`<datalist id="join-room-services">${this.services.map((s) => html`<option value=${s}></option>`)}</datalist>`
+                        : nothing}
                     <button class="btn btn--quiet discover" type="submit" ?disabled=${f.loading || !this.service.trim()}>
                         ${f.loading ? '…' : t('Discover')}
                     </button>
@@ -234,7 +262,8 @@ export class AimJoinRoomSheet extends LitElement {
     /** Standing in for the list: nothing asked yet, a service with none, or one that would not say. */
     #hint(f: DiscoveryState): string {
         if (f.loading) return t('Asking {service} …', { service: this.service.trim() });
-        if (f.error) return `${t("Couldn't list rooms.")}\n${f.error}`;
+        // A refusal is the service's, not a list with no rooms in it (#119).
+        if (f.error) return `${t('{service} does not answer.', { service: f.service || this.service.trim() })}\n${f.error}`;
         if (f.loaded) return t('That service lists no rooms.');
         return t('Type a room address, or Discover what a service hosts.');
     }

@@ -15,6 +15,8 @@ export interface DiscoveryState {
     /** A list has come back, so an empty one means the service lists none. */
     loaded: boolean;
     error: string;
+    /** The service last asked, whose answer (or refusal) this is. */
+    service: string;
     /** The nick tacky would join with; '' until asked, or if it would not say. */
     defaultNick: string;
 }
@@ -47,7 +49,7 @@ export class RoomDiscovery {
     #backend: Backend;
     #acc: string;
     #gen = 0;
-    #state: DiscoveryState = { rooms: [], loading: false, loaded: false, error: '', defaultNick: '' };
+    #state: DiscoveryState = { rooms: [], loading: false, loaded: false, error: '', service: '', defaultNick: '' };
     #listeners = new Set<(s: DiscoveryState) => void>();
 
     constructor(backend: Backend, acc: string) {
@@ -76,7 +78,7 @@ export class RoomDiscovery {
     discover(service: string): void {
         if (!this.#acc || !service) return;
         const gen = ++this.#gen;
-        this.#patch({ rooms: [], loading: true, loaded: false, error: '' });
+        this.#patch({ rooms: [], loading: true, loaded: false, error: '', service });
         this.#backend.request<JsonValue>('muc', 'discover_rooms', { acc: this.#acc, jid: service }).then(
             (v) => gen === this.#gen && this.#patch({ rooms: roomsOf(v), loading: false, loaded: true }),
             (err: unknown) => gen === this.#gen && this.#patch({ loading: false, error: reason(err) }),
@@ -85,7 +87,7 @@ export class RoomDiscovery {
 
     clear(): void {
         this.#gen++;
-        this.#patch({ rooms: [], loading: false, loaded: false, error: '' });
+        this.#patch({ rooms: [], loading: false, loaded: false, error: '', service: '' });
     }
 
     #patch(part: Partial<DiscoveryState>): void {

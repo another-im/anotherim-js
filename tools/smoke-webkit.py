@@ -1025,6 +1025,15 @@ SCREENS = [
         ('a reply carries its quote', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.quote .who')?.textContent === 'You')"),
         ('bubble avatars are drawn', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.gutter aim-avatar'))"),
     ]),
+    # A peer's /me with no roster name and no nick (#118): libtacky's author
+    # table names them by the bare JID; the bubble reads the local part.
+    ('chat me action', 1100, 720, [
+        OPEN_PAVEL,
+        ('the chat is drawn', f"{ROWS}.length > 0"),
+        "anotherim.backend.notify('mock', 'emit', { module: 'author', name: 'Changed', args: { acc: 'ann@another.im', chat: 'pavel@another.im', from: 'pavel@another.im', name: 'pavel@another.im' } })",
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', me: true, content: { type: 'text', body: '/me bites' } } })",
+        ('the action names the local part, not the address', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.me-lead')?.textContent === '* pavel')"),
+    ]),
     # Our own forward's header goes back to the original (Dino's way), here
     # the row just above it in the same chat: a jump to a row the feed
     # cannot centre. The jump scrolled every box up the tree, the shell's
@@ -1949,6 +1958,8 @@ SCREENS = [
     ]),
     ('join room', 1100, 720, [
         "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })",
+        # The service the server announces (#119), not a guess while it is found out.
+        ('the service is the one the server announces', f"{sheet('aim-join-room-sheet')}.querySelector('#join-room-service').value === 'conference.another.im'"),
         f"{sheet('aim-join-room-sheet')}.querySelector('.discover').click()",
         ('the service lists its rooms', f"{sheet('aim-join-room-sheet')}.querySelectorAll('.listed').length === 4"),
     ]),

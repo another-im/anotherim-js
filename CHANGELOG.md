@@ -12,6 +12,13 @@ new words: the end-to-end tests find controls by their English labels.
   instead of two drawn over each other, and no longer offers a Retry
   that could not help (the app looks again at the next connect). The
   delivery check drops that Retry too.
+- A /me from a contact with no name and no nick of their own reads
+  "* alice waves", not "alice@example.com waves", in the chat, the chat
+  list and the notification (#118).
+- Join room fills Service with the room service the server announces,
+  the others as suggestions, and guesses conference.<domain> only when
+  it names none; a service that refuses Discover is said not to answer
+  instead of "Couldn't list rooms." (#119).
 
 ## 0.8.9 — 2026-11-17
 

@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
-import { isNotice, noticeWords, roomOf, sameChat, type ChatEntry, type Message } from '../protocol/model.js';
+import { isNotice, meLocalName, noticeWords, roomOf, sameChat, type ChatEntry, type Message } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -426,7 +426,10 @@ export class Notifications {
                 : !room && nick
                   ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
                   : jid;
-            const body = noticeWords(str(args.body), this.#rowOf(acc, jid, Number(args.timestamp), row));
+            // A 1:1 action from someone tacky knows no name for reads with
+            // their local part, not their address (#118, meLocalName).
+            const words = noticeWords(str(args.body), this.#rowOf(acc, jid, Number(args.timestamp), row));
+            const body = room ? words : meLocalName(words, nick || jid);
             // An action (XEP-0245) comes as "* <nick> <rest>" (libtacky's
             // notify body): it names its sender already.
             const action = !!nick && body.startsWith(`* ${nick} `);

@@ -110,6 +110,16 @@ describe('Notifications: as Gajim and Dino show them', () => {
         ]);
     });
 
+    it("names a 1:1 action from a contact with no name by the local part, not the address (#118)", async () => {
+        const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA })], [WORK]: [] });
+        const n = new Recorder();
+        new Notifications(seeded.store, n, () => false);
+        // libtacky's notify body names the sender by the bare JID it falls back to.
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: MIRA, body: `* ${MIRA} bites`, unread: 1 });
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: '* Mira bites', unread: 2 });
+        expect(n.shown.map(([, a]) => a.body)).toEqual(['* mira bites', '* Mira bites']);
+    });
+
     it("keeps a room on screen quiet when its notice names it bare and the list's `room?join` is open", async () => {
         const seeded = await seededStore({ [ANN]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })], [WORK]: [] });
         const n = new Recorder();

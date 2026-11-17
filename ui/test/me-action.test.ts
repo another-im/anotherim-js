@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { meLine, meRest, messagePreview, noticeWords, quoteParts, type Message, type StyledBlock } from '../src/protocol/model.js';
+import { meLine, meLocalName, meRest, messagePreview, noticeWords, quoteParts, type Message, type StyledBlock } from '../src/protocol/model.js';
 import { previewParts } from '../src/views/chat-list.js';
-import { rowAuthor } from '../src/state/authors.js';
+import { authorOf, rowAuthor } from '../src/state/authors.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -120,6 +120,28 @@ describe('the chat list and the quotes', () => {
         expect(rowAuthor(names, own, false, 'Pavel')).toBe('Pavel');
         expect(rowAuthor(names, msg(), false, 'Pavel')).toBe('Alice');
         expect(rowAuthor(names, roomOwn, true, 'Pavel')).toBe('pd');
+    });
+
+    it("names a peer with no roster name and no nick by the local part, never the address libtacky stands in with (#118)", async () => {
+        // libtacky's author table: the bare JID itself when it knows no name.
+        const names = { 'hornylove@another.im': 'hornylove@another.im', 'me@example.com': 'me@example.com' };
+        const peer = msg({ from_jid: 'hornylove@another.im', content: { type: 'text', body: '/me bites' } });
+        expect(rowAuthor(names, peer, false, 'Pavel')).toBe('hornylove');
+        expect(authorOf({ 'Bob@Example.com': 'bob@example.com' }, 'Bob@Example.com')).toBe('Bob');
+        // A name it does know stands.
+        expect(rowAuthor({ 'hornylove@another.im': 'Horny' }, peer, false, 'Pavel')).toBe('Horny');
+        const el = await row(peer, { author: rowAuthor(names, peer, false, 'Pavel') });
+        expect(el.shadowRoot!.querySelector('.me-lead')!.textContent).toBe('* hornylove');
+        el.remove();
+        // The chat list's line from libtacky's me_text, and the line itself.
+        expect(previewParts({ ...peer, me_text: '* hornylove@another.im bites' }, false, 'Pavel')).toMatchObject({ lead: '', words: '* hornylove bites' });
+        expect(meLocalName('* hornylove@another.im bites', 'hornylove@another.im')).toBe('* hornylove bites');
+        expect(meLocalName('* Horny bites', 'hornylove@another.im')).toBe('* Horny bites');
+        expect(meLocalName('* mira bites', 'lobby@rooms.example.com/mira')).toBe('* mira bites');
+        // A room's private message keeps the nick (the table's `room/nick`).
+        const pm = msg({ from_jid: 'lobby@rooms.example.com/mira', content: { type: 'text', body: '/me bites' } });
+        expect(rowAuthor({ 'lobby@rooms.example.com/mira': 'mira' }, pm, false, 'Pavel')).toBe('mira');
+        expect(rowAuthor({}, pm, false, 'Pavel')).toBe('mira');
     });
 
     it('quotes an action as it is drawn', () => {

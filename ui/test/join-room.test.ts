@@ -10,6 +10,7 @@ import '../src/views/notifications-sheet.js';
 import '../src/views/preferences.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { WAIT } from './timing.js';
+import type { JsonValue } from '../src/protocol/frames.js';
 
 const ACC = 'ann@another.im';
 
@@ -68,8 +69,13 @@ describe('probeRoom', () => {
     });
 });
 
+/** A `search services` entry for a room service (conference/text, XEP-0045). */
+function muc(jid: string) {
+    return { jid, identities: [{ category: 'conference', type: 'text' }], features: ['http://jabber.org/protocol/muc'] };
+}
+
 describe('<aim-join-room-sheet>', () => {
-    async function mounted() {
+    async function mounted(services: JsonValue | null = [muc('conference.another.im')]) {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         const el = document.createElement('aim-join-room-sheet');
@@ -78,6 +84,11 @@ describe('<aim-join-room-sheet>', () => {
         document.body.appendChild(el);
         await el.updateComplete;
         const root = el.shadowRoot!;
+        if (services !== null) {
+            transport.answer('search', 'services', services);
+            await flush();
+            await el.updateComplete;
+        }
         const type = async (id: string, value: string) => {
             const input = root.querySelector<HTMLInputElement>(id)!;
             input.value = value;
@@ -100,7 +111,7 @@ describe('<aim-join-room-sheet>', () => {
         el.remove();
     });
 
-    it('guesses the service and fills the default nick unless one was typed', async () => {
+    it('fills the announced service and the default nick unless one was typed', async () => {
         expect(defaultService('ann@another.im')).toBe('conference.another.im');
         const { transport, el, root } = await mounted();
         expect(root.querySelector<HTMLInputElement>('#join-room-service')!.value).toBe('conference.another.im');
@@ -108,6 +119,57 @@ describe('<aim-join-room-sheet>', () => {
         await flush();
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('#join-room-nick')!.value).toBe('ann');
+        el.remove();
+    });
+
+    it('fills the service the server announces, not conference.<domain>, the others as suggestions (#119)', async () => {
+        const { transport, el, root } = await mounted(null);
+        const box = () => root.querySelector<HTMLInputElement>('#join-room-service')!;
+        // Nothing guessed while it is found out.
+        expect(box().value).toBe('');
+        expect(box().placeholder).toBe('Looking up…');
+        transport.answer('search', 'services', [
+            { jid: 'upload.yax.im', identities: [{ category: 'store', type: 'file' }], features: [] },
+            muc('chat.yax.im'),
+            muc('muc.yax.im'),
+        ]);
+        await flush();
+        await el.updateComplete;
+        expect(box().value).toBe('chat.yax.im');
+        expect(box().placeholder).toBe('');
+        expect(box().getAttribute('list')).toBe('join-room-services');
+        expect([...root.querySelectorAll('#join-room-services option')].map((o) => o.getAttribute('value'))).toEqual(['chat.yax.im', 'muc.yax.im']);
+        root.querySelector<HTMLFormElement>('form.field')!.requestSubmit();
+        expect(transport.calls('muc', 'discover_rooms')[0]![0]).toEqual({ acc: ACC, jid: 'chat.yax.im' });
+        el.remove();
+    });
+
+    it('waits for the walk when the list is not in yet, and guesses conference.<domain> only when the server names none', async () => {
+        const { transport, el, root } = await mounted(null);
+        const box = () => root.querySelector<HTMLInputElement>('#join-room-service')!;
+        transport.answer('search', 'services', []);
+        await flush();
+        // A fresh walk asked for, its report awaited.
+        expect(transport.calls('search', 'services').at(-1)![0]).toEqual({ acc: ACC, refresh: 1 });
+        transport.answer('search', 'services', []);
+        await flush();
+        await el.updateComplete;
+        expect(box().value).toBe('');
+        transport.event('search', 'Services', { acc: ACC, services: [{ jid: 'upload.another.im', identities: [{ category: 'store', type: 'file' }], features: [] }] });
+        await flush();
+        await el.updateComplete;
+        expect(box().value).toBe('conference.another.im');
+        expect(box().hasAttribute('list')).toBe(false);
+        el.remove();
+    });
+
+    it('keeps a service typed while the announced one was being found', async () => {
+        const { transport, el, root, type } = await mounted(null);
+        await type('#join-room-service', 'rooms.example.org');
+        transport.answer('search', 'services', [muc('chat.another.im')]);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('#join-room-service')!.value).toBe('rooms.example.org');
         el.remove();
     });
 
@@ -154,6 +216,12 @@ describe('<aim-join-room-sheet>', () => {
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.hint')!.textContent).toBe('That service lists no rooms.');
+        // A refusal is the service's, not "no rooms" (#119).
+        root.querySelector<HTMLFormElement>('form.field')!.requestSubmit();
+        transport.fail('muc', 'discover_rooms', 'remote-server-not-found');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.hint')!.textContent).toBe('conference.another.im does not answer.\nremote-server-not-found');
         transport.sent = [];
         root.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
         expect(transport.sent[0]![2]).toMatchObject({ jid: 'pond@conference.another.im' });

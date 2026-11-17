@@ -113,19 +113,70 @@ export function randomLocal(): string {
  * several), else conference.<domain> as the join sheet guesses.
  */
 export async function mucService(backend: Backend, acc: string): Promise<string> {
-    const domain = acc.slice(acc.indexOf('@') + 1).toLowerCase();
-    const guess = `conference.${domain}`;
+    const guess = guessedService(acc);
     const services = await backend.request<JsonValue>('search', 'services', { acc }).catch(() => null);
-    if (!Array.isArray(services)) return guess;
+    return conferenceServices(services, guess)[0] ?? guess;
+}
+
+/** conference.<domain>: where a server's rooms live by convention, the guess when it names none. */
+export function guessedService(acc: string): string {
+    const at = acc.indexOf('@');
+    return at < 0 ? '' : `conference.${acc.slice(at + 1).toLowerCase()}`;
+}
+
+/**
+ * The room services in a `search services` list: those with a
+ * conference/text identity that speak XEP-0045, in the server's order but
+ * `guess` (conference.<domain>) first when it is one of them.
+ */
+export function conferenceServices(services: unknown, guess = ''): string[] {
+    if (!Array.isArray(services)) return [];
     const found: string[] = [];
-    for (const s of services) {
+    for (const s of services as JsonValue[]) {
         if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
         const ids = Array.isArray(s.identities) ? s.identities : [];
         const features = Array.isArray(s.features) ? s.features.map(String) : [];
         const text = ids.some((i) => !!i && typeof i === 'object' && !Array.isArray(i) && i.category === 'conference' && i.type === 'text');
-        if (text && features.includes('http://jabber.org/protocol/muc')) found.push(String(s.jid ?? '').toLowerCase());
+        const jid = String(s.jid ?? '').toLowerCase();
+        if (text && jid && features.includes('http://jabber.org/protocol/muc') && !found.includes(jid)) found.push(jid);
     }
-    return found.find((j) => j === guess) ?? found.find(Boolean) ?? guess;
+    return found.includes(guess) ? [guess, ...found.filter((j) => j !== guess)] : found;
+}
+
+/**
+ * Every room service the account's server announces (#119: yax.im has no
+ * conference.<domain>), for the join sheet. tacky walks the domain once a
+ * session; an empty list may be a walk not finished yet, so a fresh one is
+ * asked for and its report awaited, `wait` ms at most. Empty when the
+ * server names none, or would not say.
+ */
+export async function mucServices(backend: Backend, acc: string, wait = 15_000): Promise<string[]> {
+    const guess = guessedService(acc);
+    const cached = await backend.request<JsonValue>('search', 'services', { acc }).catch(() => null);
+    // A finished walk lists the server's services; one with no room service among them is the answer.
+    if (Array.isArray(cached) && cached.length) return conferenceServices(cached, guess);
+    let stop = () => {};
+    const fresh = new Promise<string[]>((resolve) => {
+        const off = backend.on('search', 'Services', (args) => {
+            if (args.acc !== undefined && args.acc !== acc) return;
+            stop();
+            resolve(conferenceServices(args.services, guess));
+        });
+        const timer = setTimeout(() => {
+            stop();
+            resolve([]);
+        }, wait);
+        stop = () => {
+            off();
+            clearTimeout(timer);
+        };
+    });
+    const now = await backend.request<JsonValue>('search', 'services', { acc, refresh: 1 }).catch(() => null);
+    if (Array.isArray(now) && now.length) {
+        stop();
+        return conferenceServices(now, guess);
+    }
+    return fresh;
 }
 
 /** The vars each setting goes by: the registry's, then ejabberd's and Prosody's own. */

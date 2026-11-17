@@ -107,7 +107,8 @@ function key(acc: string, chat: string): string {
 /**
  * The name to draw over a message from `from`: the one `author get` gave,
  * else the row's nick, else the resource of `room/nick` (a room sender's
- * nick), else the JID's local part -- never empty for a sender.
+ * nick), else the JID's local part -- never empty for a sender, and never
+ * the bare JID tacky stands in with when it knows no name.
  *
  * tacky's map knows a room's present occupants and the senders the store
  * held when the map was first built; a message stored after that from
@@ -117,12 +118,15 @@ function key(acc: string, chat: string): string {
  */
 export function authorOf(names: Record<string, string>, from: string, nick = ''): string {
     if (!from) return nick;
-    const named = names[from];
-    if (named) return named;
-    if (nick) return nick;
     const slash = from.indexOf('/');
-    if (slash >= 0 && slash < from.length - 1) return from.slice(slash + 1);
     const bare = slash >= 0 ? from.slice(0, slash) : from;
+    // tacky names a 1:1 peer with no roster name and no published nick by
+    // the bare JID itself (author.tcl ResolveBareName), which drew their
+    // action as "alice@example.com waves" (#118): no name, so the local part.
+    const named = names[from];
+    if (named && named.toLowerCase() !== bare.toLowerCase()) return named;
+    if (nick) return nick;
+    if (slash >= 0 && slash < from.length - 1) return from.slice(slash + 1);
     const at = bare.indexOf('@');
     return at > 0 ? bare.slice(0, at) : bare;
 }
