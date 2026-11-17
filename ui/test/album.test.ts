@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import { isAlbum } from '../src/views/message-row.js';
+import { waitUntil } from './timing.js';
 
 /*
  * Albums (anotherim-desktop 7db7a0b): several pictures or clips in one
@@ -63,8 +64,8 @@ describe('sending two files or more from the composer', () => {
         ]);
         d.setText(acc, PAVEL, 'our trip');
         d.send(acc, PAVEL);
-        const deadline = Date.now() + 3000;
-        while (!sent.length && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+        // Until it goes (the uploads run on the mock's timers), not for a fixed time.
+        await waitUntil(() => sent.length > 0);
         expect(sent.map((s) => s.n)).toEqual(['send_album']);
         expect(sent[0]!.caption).toBe('our trip');
         expect((sent[0]!.files as unknown[]).length).toBe(2);
@@ -88,10 +89,7 @@ describe('sending two files or more from the composer', () => {
             if (m === 'message' && (n === 'send_album' || n === 'send_file')) sent.push({ n, ...(a as object) });
             notify(m, n, a);
         };
-        const wait = async (n: number) => {
-            const deadline = Date.now() + 3000;
-            while (sent.length < n && Date.now() < deadline) await new Promise((r) => setTimeout(r, 5));
-        };
+        const wait = (n: number) => waitUntil(() => sent.length >= n);
         // One File object twice, as a refused schedule puts it back into the tray.
         const pic = new File(['a'], 'a.png', { type: 'image/png' });
         store.sendFile([pic], { caption: 'the old words' });
@@ -110,7 +108,10 @@ describe('sending two files or more from the composer', () => {
         // And an album's first picture draws no old caption while it goes up.
         store.sendFile([pic], { caption: 'again old' });
         await wait(5);
+        // The page's row of that send goes once the backend's row lands: gone before the album, so only the album's rows are up.
+        await waitUntil(() => store.state.uploads.length === 0);
         store.sendAlbum([pic, other], 'album words');
+        expect(store.state.uploads.map((u) => u.name).sort()).toEqual(['a.png', 'b.png']);
         expect(store.state.uploads.filter((u) => u.caption).map((u) => [u.name, u.caption])).toEqual([['b.png', 'album words']]);
         await backend.stop();
     });
