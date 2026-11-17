@@ -8,7 +8,10 @@ import {
     joinStepOf,
     mailAddressOf,
     mailShaped,
+    pgpRowTrust,
 } from '../src/state/deltachat.js';
+import { MucRoom } from '../src/state/muc-room.js';
+import { RoomConfig } from '../src/state/room-config.js';
 import '../src/views/deltachat-card.js';
 import '../src/views/deltachat-sheets.js';
 import '../src/views/deltachat-bar.js';
@@ -66,6 +69,19 @@ describe('the words and shapes', () => {
     });
 });
 
+describe('a Delta Chat row’s trust', () => {
+    it('is verified only on positive evidence', () => {
+        // A row the library served without the flag is never verified by itself.
+        expect(pgpRowTrust({ is_outgoing: false }, false)).toBe('unverified');
+        expect(pgpRowTrust({ is_outgoing: false, untrusted_sender: false }, false)).toBe('verified');
+        expect(pgpRowTrust({ is_outgoing: false, untrusted_sender: true }, true)).toBe('unverified');
+        expect(pgpRowTrust({ is_outgoing: false }, true)).toBe('verified');
+        expect(pgpRowTrust({ is_outgoing: true }, false)).toBe('unverified');
+        expect(pgpRowTrust({ is_outgoing: true, untrusted_sender: false }, false)).toBe('unverified');
+        expect(pgpRowTrust({ is_outgoing: true }, true)).toBe('verified');
+    });
+});
+
 describe('the controller', () => {
     it('is available only with a gateway, built and enabled', async () => {
         expect((await world()).dc.available(ACC)).toBe(true);
@@ -80,6 +96,9 @@ describe('the controller', () => {
         expect(dc.isGroup(ACC, BOB)).toBe(false);
         expect(dc.isGroup(ACC, `abcDEF12345@${GW}`)).toBe(true);
         expect(dc.isGatewayJid(ACC, 'bob@another.im')).toBe(false);
+        // The gateway itself is neither a contact nor a group.
+        expect(dc.isGatewayJid(ACC, GW)).toBe(false);
+        expect(dc.isGroup(ACC, GW)).toBe(false);
     });
 
     it('follows SecureJoin to verified, with the group’s room too', async () => {
@@ -87,6 +106,10 @@ describe('the controller', () => {
         transport.event('chatmail', 'SecureJoin', { acc: ACC, jid: BOB, group: 'abcDEF12345', role: 'joiner', step: 'auth-required' });
         expect(dc.joinStep(ACC, BOB)).toBe('verifying');
         expect(dc.joinStep(ACC, `abcDEF12345@${GW}`)).toBe('verifying');
+        // `done` alone words the line; only <Verified> (or chatmail contact) verifies the contact.
+        transport.event('chatmail', 'SecureJoin', { acc: ACC, jid: BOB, group: '', role: 'joiner', step: 'done' });
+        expect(dc.joinStep(ACC, BOB)).toBe('verified');
+        expect(dc.knownVerified(ACC, BOB)).toBe(false);
         transport.event('chatmail', 'Verified', { acc: ACC, jid: BOB, fpr: FPR });
         expect(dc.joinStep(ACC, BOB)).toBe('verified');
         expect(dc.verified(ACC, BOB)).toBe(true);
@@ -230,7 +253,8 @@ describe('the join sheet', () => {
         document.body.appendChild(bar);
         await bar.updateComplete;
         expect(bar.shadowRoot!.querySelector('.what')!.textContent).toBe('Verifying…');
-        expect(bar.shadowRoot!.querySelector('.close')).toBeNull();
+        // Closable even while it waits: a refused or expired step sends no `failed`.
+        expect(bar.shadowRoot!.querySelector('.close')).not.toBeNull();
         transport.event('chatmail', 'SecureJoin', { acc: ACC, jid: BOB, group: '', role: 'joiner', step: 'done' });
         await bar.updateComplete;
         expect(bar.shadowRoot!.querySelector('.what')!.textContent).toBe('Verified');
@@ -251,13 +275,18 @@ describe('the join sheet', () => {
 });
 
 describe('the key sheet', () => {
-    it('shows a backup code once', async () => {
+    it('makes a backup code only on the press, and shows it once', async () => {
         const { transport, store } = await world();
         const el = document.createElement('aim-deltachat-key');
         el.store = store;
         el.acc = ACC;
         el.mode = 'backup';
         document.body.appendChild(el);
+        await flush();
+        // Nothing is made until the press: a new code replaces the one written down before.
+        expect(transport.calls('ox', 'backup')).toEqual([]);
+        expect(el.shadowRoot!.querySelector('.copy')).toBeNull();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.make-code')!.click();
         await flush();
         transport.answer('ox', 'backup', { code: 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX', fpr: FPR });
         await flush();
@@ -380,7 +409,7 @@ describe('New private group', () => {
 });
 
 describe('the menus', () => {
-    it('invite on a gateway contact, invite and rename on a gateway room, join in the pencil’s', async () => {
+    it('invite on a gateway contact and room, join in the pencil’s', async () => {
         const { store } = await world();
         store.state.activeAccount = ACC;
         const contact = { jid: BOB, name: 'Bob' } as never;
@@ -388,8 +417,7 @@ describe('the menus', () => {
         const plain = { jid: 'carol@another.im', name: 'Carol' } as never;
         const labels = (items: Array<{ label: string }>) => items.map((i) => i.label);
         expect(labels(menuItems('chat-header', { acc: ACC, chat: contact }, store))).toContain('Invite to Delta Chat');
-        expect(labels(menuItems('chat-header', { acc: ACC, chat: contact }, store))).not.toContain('Rename group…');
-        expect(labels(menuItems('chat-header', { acc: ACC, chat: room }, store))).toEqual(expect.arrayContaining(['Invite to Delta Chat', 'Rename group…']));
+        expect(labels(menuItems('chat-header', { acc: ACC, chat: room }, store))).toContain('Invite to Delta Chat');
         expect(labels(menuItems('chat-header', { acc: ACC, chat: plain }, store))).not.toContain('Invite to Delta Chat');
         expect(labels(menuItems('compose', {}, store))).toContain('Join a Delta Chat invite…');
     });
@@ -420,5 +448,54 @@ describe('a Delta Chat row’s lock', () => {
         await el.updateComplete;
         expect(mark().dataset.pgpTrust).toBe('verified');
         expect(mark().querySelector('svg.shield')!.getAttribute('data-trust')).toBe('verified');
+    });
+});
+
+describe('a Delta Chat group’s members, name and picture', () => {
+    const ROOM = `abcDEF12345@${GW}`;
+
+    it('adds and removes members by the library’s mail, never the room’s invite or kick', async () => {
+        const { transport, store } = await world();
+        const room = new MucRoom(store, ACC, ROOM);
+        room.invite(BOB);
+        await flush();
+        expect(transport.calls('chatmail', 'add_member').at(-1)![0]).toEqual({ acc: ACC, room: ROOM, jid: BOB });
+        expect(transport.calls('muc', 'direct_invite')).toEqual([]);
+        const all = room.inviteAll(['carol@another.im']);
+        await flush();
+        transport.answer('chatmail', 'add_member', '');
+        expect((await all).sent).toEqual(['carol@another.im']);
+        room.setAffiliation(BOB, 'outcast');
+        await flush();
+        expect(transport.calls('chatmail', 'remove_member').at(-1)![0]).toEqual({ acc: ACC, room: ROOM, jid: BOB });
+        expect(transport.calls('muc', 'affiliation')).toEqual([]);
+    });
+
+    it('renames through chatmail rename_group, the gateway’s fixed name made editable', async () => {
+        const { transport, store, dc } = await world();
+        const cfg = new RoomConfig(store.backend, ACC, ROOM, (name) => dc.renameGroup(ACC, ROOM, name));
+        cfg.load();
+        await flush();
+        transport.answer('muc', 'get_config', {
+            type: 'form',
+            fields: [
+                { var: 'FORM_TYPE', type: 'hidden', value: ['http://jabber.org/protocol/muc#roomconfig'] },
+                { var: 'muc#roomconfig_roomname', type: 'fixed', label: 'Name', value: ['Tea'] },
+            ],
+        } as never);
+        await flush();
+        expect(cfg.state.form!.fields.find((f) => f.var === 'muc#roomconfig_roomname')!.type).toBe('text-single');
+        const saved = cfg.save({ 'muc#roomconfig_roomname': ['Tea time'] });
+        await flush();
+        expect(transport.calls('chatmail', 'rename_group').at(-1)![0]).toEqual({ acc: ACC, room: ROOM, name: 'Tea time' });
+        transport.answer('chatmail', 'rename_group', '');
+        expect(await saved).toBe(true);
+        expect(transport.calls('muc', 'set_config')).toEqual([]);
+    });
+
+    it('refuses a picture over 64 KiB before asking the library', async () => {
+        const { transport, dc } = await world();
+        await expect(dc.setGroupAvatar(ACC, ROOM, new Uint8Array(65_537))).rejects.toThrow();
+        expect(transport.calls('chatmail', 'set_group_avatar')).toEqual([]);
     });
 });

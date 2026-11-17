@@ -265,13 +265,16 @@ export class AimDeltachatKey extends LitElement {
     @state() private error = '';
     @state() private busy = false;
 
-    override connectedCallback() {
-        super.connectedCallback();
-        if (this.mode === 'backup') void this.#backup();
-    }
-
+    /**
+     * A new code only on the press: `ox backup` replaces the backup node, so
+     * the code the user wrote down before stops working (review of
+     * 2026-11-17, #2). No Copy: the code is written down, not left on a
+     * clipboard (#11).
+     */
     async #backup() {
+        if (this.busy) return;
         this.busy = true;
+        this.error = '';
         try {
             this.code = await deltaChat(this.store).backup(this.acc);
         } catch (err) {
@@ -303,11 +306,15 @@ export class AimDeltachatKey extends LitElement {
             </aim-sheet>`;
         }
         return html`<aim-sheet data-sheet="deltachat-key" heading=${t('Key backup code')}>
-            <p class="caption">${t('Shown only once. Keep it safe.')}</p>
-            <p class="code">${this.code || (this.busy ? t('Making a code…') : '')}</p>
-            <div class="buttons">
-                <button class="btn btn--quiet copy" ?disabled=${!this.code} @click=${() => this.store.ui.copy(this.code, t('Copied'))}>${t('Copy')}</button>
-            </div>
+            ${this.code
+                ? html`<p class="caption">${t('Shown only once. Write it down.')}</p>
+                      <p class="code">${this.code}</p>`
+                : html`<p class="caption">${t('A new code replaces your previous one.')}</p>
+                      <div class="buttons">
+                          <button class="btn make-code" ?disabled=${this.busy} @click=${() => void this.#backup()}>
+                              ${this.busy ? t('Making a code…') : t('Make a new code')}
+                          </button>
+                      </div>`}
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
         </aim-sheet>`;
     }

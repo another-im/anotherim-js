@@ -28,6 +28,9 @@ import { onStoreOpen, type Store } from './store.js';
  *   lock.
  */
 
+/** The most a group's picture may weigh (chatmail.tcl AVATAR_MAX). */
+export const GROUP_AVATAR_MAX = 65_536;
+
 /** The extension a gateway, its contacts and rooms advertise. */
 export const MAIL_NS = 'urn:tacky:mail:0';
 
@@ -107,6 +110,19 @@ export function joinStepWords(step: JoinStep): string {
     }
 }
 
+/**
+ * A Delta Chat (openpgp) row's lock, on positive evidence only (review of
+ * 2026-11-17, #1): `unverified` when the row says its sender is untrusted;
+ * `verified` when an incoming row is served with `untrusted_sender` false,
+ * or when the 1:1 chat's contact is verified by SecureJoin; else
+ * `unverified`, a row without the flag included.
+ */
+export function pgpRowTrust(m: { is_outgoing: boolean; untrusted_sender?: boolean }, contactVerified: boolean): 'verified' | 'unverified' {
+    if (m.untrusted_sender === true) return 'unverified';
+    if (!m.is_outgoing && m.untrusted_sender === false) return 'verified';
+    return contactVerified ? 'verified' : 'unverified';
+}
+
 function str(v: unknown): string {
     return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
 }
@@ -154,7 +170,7 @@ export class DeltaChat extends Observable {
             const group = str(a.group);
             const gw = this.#status.get(acc)?.gateway;
             if (group && gw) this.#joins.set(key(acc, `${group}@${gw}`), step);
-            if (step === 'verified') this.#verified.set(key(acc, jid), true);
+            // `done` words the line only: the contact is verified by <Verified> or `chatmail contact` alone.
             this.changed();
         });
         on('chatmail', 'Verified', (a) => {
@@ -230,7 +246,8 @@ export class DeltaChat extends Observable {
     /** A contact or a room of the account's gateway. */
     isGatewayJid(acc: string, jid: string): boolean {
         const gw = this.gateway(acc);
-        return !!gw && domainOf(jid) === gw;
+        // The gateway's own JID (no local part) is neither a contact nor a group.
+        return !!gw && (jid.split('/')[0] ?? '').includes('@') && domainOf(jid) === gw;
     }
 
     /** A Delta Chat group: a room of the gateway. */
@@ -343,6 +360,11 @@ export class DeltaChat extends Observable {
         if (this.#joins.delete(key(acc, jid))) this.changed();
     }
 
+    /** The contact's key is known verified (<Verified>, or `chatmail contact` answered so): no request. */
+    knownVerified(acc: string, jid: string): boolean {
+        return this.#verified.get(key(acc, jid)) === true;
+    }
+
     /** Whether the contact's key is verified by SecureJoin, asked once (`chatmail contact`). */
     verified(acc: string, jid: string): boolean {
         const k = key(acc, jid);
@@ -367,12 +389,23 @@ export class DeltaChat extends Observable {
         return String(await this.#store.api.wire.chatmail.create_group({ acc, name: name.trim(), members }));
     }
 
+    /** A member added to a group: Delta Chat's member-added mail, encrypted, to every member. */
+    async addMember(acc: string, room: string, jid: string): Promise<void> {
+        await this.#store.api.wire.chatmail.add_member({ acc, room, jid: jid.split('/')[0]! });
+    }
+
+    /** A member removed: the member-removed mail to every member, the removed one too. */
+    async removeMember(acc: string, room: string, jid: string): Promise<void> {
+        await this.#store.api.wire.chatmail.remove_member({ acc, room, jid: jid.split('/')[0]! });
+    }
+
     async renameGroup(acc: string, room: string, name: string): Promise<void> {
         await this.#store.api.wire.chatmail.rename_group({ acc, room, name: name.trim() });
     }
 
     /** The group's picture, as a file the library can open; `null` removes it. */
     async setGroupAvatar(acc: string, room: string, png: Uint8Array | null): Promise<void> {
+        if (png && png.length > GROUP_AVATAR_MAX) throw new Error(t('The picture is too large to publish'));
         if (!png) {
             await this.#store.api.wire.chatmail.set_group_avatar({ acc, room });
             return;

@@ -3,7 +3,7 @@ import { Observable, errorText } from './observable.js';
 import { t } from '../i18n/index.js';
 import { encodeAvatar } from './account-settings.js';
 import { fromBase64 } from '../protocol/bytes.js';
-import { deltaChat } from './deltachat.js';
+import { deltaChat, GROUP_AVATAR_MAX } from './deltachat.js';
 
 /**
  * A room's picture as its owner sets it (XEP-0486, the room's vCard PHOTO):
@@ -52,7 +52,9 @@ export class RoomPicture extends Observable {
         if (this.#busy) return;
         let png: { data: string };
         try {
-            png = await encodeAvatar(file);
+            // A Delta Chat group's picture travels in a mail: the library takes 64 KiB at most.
+            const dc = deltaChat(this.#store);
+            png = await encodeAvatar(file, dc.isGroup(this.acc, this.room) ? GROUP_AVATAR_MAX : undefined);
         } catch (err) {
             this.#set(false, (err instanceof Error && err.message) || t('Could not read that picture'), true);
             return;

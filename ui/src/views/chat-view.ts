@@ -22,7 +22,7 @@ import { droppedFiles, onShellDrop, raiseForDrop, readDropped, shellDrops, type 
 import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { deltaChat, isMailContactJid } from '../state/deltachat.js';
+import { deltaChat, isMailContactJid, pgpRowTrust } from '../state/deltachat.js';
 import './deltachat-bar.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust, mxidOf } from '../state/matrix.js';
@@ -4513,11 +4513,13 @@ export class AimChatView extends LitElement {
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
         if (store && m.encryption === 'matrix') return this.#matrixSenderTrust(chat, m);
-        // Delta Chat (OpenPGP): verified by SecureJoin or not. An incoming row says so itself
-        // (`untrusted_sender` unless signed by the verified key); our own, by the contact.
+        // Delta Chat (OpenPGP): verified only on positive evidence -- the row
+        // served with `untrusted_sender` false, or in a 1:1 chat the contact
+        // verified by SecureJoin (`chatmail contact`, <Verified>). A row
+        // without the flag is never taken for verified (review of
+        // 2026-11-17, #1: the library did not flag openpgp rows at all).
         if (store && m.encryption === 'openpgp') {
-            if (!m.is_outgoing) return m.untrusted_sender ? 'unverified' : 'verified';
-            return isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid) ? 'verified' : 'unverified';
+            return pgpRowTrust(m, isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid));
         }
         if (!store || m.encryption !== 'omemo') return '';
         if (m.is_outgoing) {

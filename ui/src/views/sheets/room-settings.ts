@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { deltaChat } from '../../state/deltachat.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../../i18n/index.js';
 import type { Store } from '../../state/store.js';
@@ -99,7 +100,10 @@ export class AimRoomSettings extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#ctl = new RoomConfig(this.store.backend, this.acc, this.jid);
+        // A Delta Chat group's name goes through the library's rename (state/deltachat.ts).
+        const dc = deltaChat(this.store);
+        const room = this.jid.replace(/\?join$/, '');
+        this.#ctl = new RoomConfig(this.store.backend, this.acc, this.jid, dc.isGroup(this.acc, room) ? (name) => dc.renameGroup(this.acc, room, name) : undefined);
         this.cfg = this.#ctl.state;
         this.#ctl.subscribe((s) => {
             if (s.form !== this.cfg.form) {

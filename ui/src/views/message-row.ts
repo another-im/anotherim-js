@@ -3452,15 +3452,6 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * A Matrix row's shield (matrix-e2ee-design.md §5): the same 16px
-     * shield, its mark the sending device's trust (`senderTrust`, which the
-     * chat view finds by the device's Ed25519 key, `sender_fp`) -- the
-     * check verified, "!" not verified, "x" blocked -- solid only when
-     * verified; our own row's the chat's. A tap asks the chat view for the
-     * shield's menu as an OMEMO row's does, with the key under the line
-     * and no trust items (those are the Encryption information window's).
-     */
-    /**
      * A Delta Chat row's lock (OpenPGP, libtacky's chatmail): verified when
      * the contact is verified by SecureJoin (`senderTrust`, the chat view's
      * reading), else encrypted and not verified, as Delta Chat shows it.
@@ -3474,6 +3465,15 @@ export class AimMessageRow extends LitElement {
         </span>`;
     }
 
+    /**
+     * A Matrix row's shield (matrix-e2ee-design.md §5): the same 16px
+     * shield, its mark the sending device's trust (`senderTrust`, which the
+     * chat view finds by the device's Ed25519 key, `sender_fp`) -- the
+     * check verified, "!" not verified, "x" blocked -- solid only when
+     * verified; our own row's the chat's. A tap asks the chat view for the
+     * shield's menu as an OMEMO row's does, with the key under the line
+     * and no trust items (those are the Encryption information window's).
+     */
     #matrixMark(m: Message) {
         const word = this.senderTrust || (m.is_outgoing ? 'unverified' : '');
         const label = matrixShieldTitle(m.is_outgoing ? t('Their devices') : this.senderDevice, matrixTrustWord(word));

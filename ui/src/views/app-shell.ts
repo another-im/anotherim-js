@@ -23,6 +23,7 @@ import { withOpenRow } from '../state/open-row.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
+import { deltaChat } from '../state/deltachat.js';
 import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
@@ -753,6 +754,15 @@ export class AimAppShell extends LitElement {
                 // nothing answers it.
                 const { jid, to } = link;
                 const password = bookmarks(this.store).find(acc, jid)?.password ?? '';
+                // A Delta Chat group adds its member by the library's own mail (state/deltachat.ts).
+                const dc = deltaChat(this.store);
+                if (dc.isGroup(acc, jid)) {
+                    void dc.addMember(acc, jid, to).then(
+                        () => this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to })),
+                        (err: unknown) => this.store.ui.toast(reason(err), 5000),
+                    );
+                    return;
+                }
                 void this.store.backend
                     .request<{ members_only?: boolean }>('muc', 'room_info', { acc, jid })
                     .catch(() => null)

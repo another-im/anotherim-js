@@ -4,7 +4,6 @@ import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { deltaChat, joinStepWords } from '../state/deltachat.js';
-import { reason } from '../state/reason.js';
 import { contribute } from './menus.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
@@ -15,13 +14,14 @@ import './deltachat-sheets.js';
  * SecureJoin's line in a Delta Chat chat (state/deltachat.ts): after a join
  * (or while someone joins with our invite) the chat with the contact, or
  * the group's room, says "Verifying…", then "Verified" or "Could not
- * verify", in the plain notice's slim style under the header; the last two
- * have a close button. Nothing at all while no SecureJoin ran here.
+ * verify", in the plain notice's slim style under the header, with a close
+ * button in every state (a refused or expired step sends no `failed`, so
+ * "Verifying…" may never end by itself). Nothing while no SecureJoin ran.
  *
  * And Delta Chat's menu entries: Invite to Delta Chat on a gateway
  * contact's or room's header and row menus (a room's invite is the
- * group's), Rename group… on a gateway room's header (its picture is the
- * room details' own, state/room-picture.ts),
+ * group's; its name and picture are the room settings' and details' own,
+ * state/room-config.ts and room-picture.ts),
  * Join a Delta Chat invite in the pencil's menu, while the account's server
  * has the gateway.
  */
@@ -90,11 +90,9 @@ export class AimSecurejoinBar extends LitElement {
         return html`<div class="bar securejoin ${step}" role="status">
             ${shield(step === 'verified' ? 'verified' : step === 'failed' ? 'refused' : 'unchecked', 'solid', 16)}
             <span class="what">${joinStepWords(step)}</span>
-            ${step === 'verifying'
-                ? nothing
-                : html`<button type="button" class="close" title=${t('Close')} @click=${() => deltaChat(this.store).clearJoin(this.acc, this.jid)}>
-                      ${icon('close', 16)}<span class="sr-only">${t('Close')}</span>
-                  </button>`}
+            <button type="button" class="close" title=${t('Close')} @click=${() => deltaChat(this.store).clearJoin(this.acc, this.jid)}>
+                ${icon('close', 16)}<span class="sr-only">${t('Close')}</span>
+            </button>
         </div>`;
     }
 }
@@ -119,26 +117,7 @@ function inviteEntry(acc: string, chat: ChatEntry, store: Store, separator: bool
     ];
 }
 
-/** Rename a group: Delta Chat's name change mail to every member, the room renamed at the gateway. */
-async function renameGroup(store: Store, acc: string, room: string, current: string): Promise<void> {
-    const name = await store.ui.prompt({ title: t('Rename group'), label: t('Name'), value: current, confirm: t('Rename') });
-    if (name === null || !name.trim() || name.trim() === current) return;
-    try {
-        await deltaChat(store).renameGroup(acc, room, name);
-    } catch (err) {
-        store.ui.toast(reason(err), 5000);
-    }
-}
-
-contribute('chat-header', 125, ({ acc, chat }, store) => {
-    const dc = deltaChat(store);
-    const jid = bareOf(chat);
-    if (!dc.isGroup(acc, jid)) return inviteEntry(acc, chat, store, true);
-    return [
-        ...inviteEntry(acc, chat, store, true),
-        { label: t('Rename group…'), icon: 'edit' as const, run: () => void renameGroup(store, acc, jid, chat.name || '') },
-    ];
-});
+contribute('chat-header', 125, ({ acc, chat }, store) => inviteEntry(acc, chat, store, true));
 
 contribute('chat-row', 165, ({ acc, chat }, store) => inviteEntry(acc, chat, store, false));
 

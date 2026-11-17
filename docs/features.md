@@ -82,6 +82,15 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Network mark on a gateway contact's picture
 - Bot commands from a gateway contact
 
+## Delta Chat
+
+Where the account's server runs a Delta Chat gateway (libtacky 1.3, urn:tacky:mail:0); not yet tried against a real gateway.
+
+- The account is a Delta Chat address: its card on the account's page (key, backup code, restore, the gateway's three settings)
+- Invite (QR code and link) and Join (camera or paste), with the verification line in the chat
+- A mail address in Add contact; a Delta Chat group in New private group, its members, name and picture
+- The OpenPGP lock on a message: verified by SecureJoin, or encrypted and not verified
+
 ## Notifications
 
 - One notice per chat, cleared when read here or on another device

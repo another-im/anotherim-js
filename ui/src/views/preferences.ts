@@ -662,6 +662,7 @@ export class AimPreferences extends LitElement {
             accountsState(this.store).subscribe(bump),
             // Data and storage's trusted senders, read late and changed on other devices.
             trustedSenders(this.store).subscribe(bump),
+            deltaChat(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             // "Keep history on the server": each online account's archive answers late.
             serverHistory(this.store).subscribe(bump),
