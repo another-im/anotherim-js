@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { ChatmailInvite, ChatmailPrefs } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
-import { accountsState } from './accounts.js';
+import { gateways } from './gateways.js';
 import { Observable } from './observable.js';
 import { reason } from './reason.js';
 import { onStoreOpen, type Store } from './store.js';
@@ -138,8 +138,6 @@ export class DeltaChat extends Observable {
     #joins = new Map<string, JoinStep>();
     #verified = new Map<string, boolean>();
     #verifiedAsked = new Set<string>();
-    /** The connection state last seen per account, to ask again on a connect. */
-    #conn = new Map<string, string>();
 
     constructor(store: Store) {
         super();
@@ -174,43 +172,65 @@ export class DeltaChat extends Observable {
             this.#status.set(acc, { ...was, fpr: str(a.fpr), key: keyState(a.state) });
             this.changed();
         });
+    }
+
+    #watching = false;
+
+    /**
+     * Follow the domain's services and the accounts' connections, from the
+     * first time anything asks about a gateway (not at the store's opening,
+     * so a window that never meets Delta Chat changes nothing of its order).
+     */
+    #watch(): void {
+        if (this.#watching) return;
+        this.#watching = true;
+        const store = this.#store;
+        // The domain's services as tacky lists them name the gateway too.
+        gateways(store).subscribe(() => this.changed());
         // A gateway is found at login: ask again when an account we asked about connects.
-        const accounts = accountsState(store);
-        accounts.subscribe(() => {
-            for (const acc of [...this.#asked]) {
-                const now = accounts.connState(acc);
-                const was = this.#conn.get(acc);
-                this.#conn.set(acc, now);
-                if (was !== undefined && was !== now && now === 'connected') {
-                    this.#asked.delete(acc);
-                    this.#prefsAsked.delete(acc);
-                    void this.load(acc);
-                }
-            }
+        store.onConnected((acc) => {
+            if (!this.#asked.has(acc)) return;
+            this.#prefsAsked.delete(acc);
+            void this.load(acc);
         });
     }
 
-    /** What `chatmail status` said for the account; asked the first time. */
+    /** What `chatmail status` said for the account, once asked (`ensure`). */
     status(acc: string): DeltaStatus | undefined {
-        if (acc && !this.#asked.has(acc)) void this.load(acc);
         return this.#status.get(acc);
+    }
+
+    /** Ask `chatmail status` once for the account: the views that show the key call this. */
+    ensure(acc: string): void {
+        this.#watch();
+        if (acc && !this.#asked.has(acc)) void this.load(acc);
+    }
+
+    /**
+     * The gateway's domain, '' for none: as `chatmail status` said, or,
+     * before that was asked, the domain's services as tacky listed them
+     * (`search <Services>`: a gateway advertising urn:tacky:mail:0), so a
+     * chat or a menu knows without asking. A build without OpenPGP, or
+     * with mail_enabled off, has none.
+     */
+    gateway(acc: string): string {
+        this.#watch();
+        const s = this.#status.get(acc);
+        if (s && (!s.built || !s.enabled)) return '';
+        if (s?.gateway) return s.gateway;
+        const g = gateways(this.#store).list(acc).find((x) => (x.features ?? []).includes(MAIL_NS));
+        return g ? g.jid.toLowerCase() : '';
     }
 
     /** The account's server has a gateway and this build speaks to it. */
     available(acc: string): boolean {
-        const s = this.status(acc);
-        return !!s && s.built && s.enabled && s.gateway !== '';
-    }
-
-    /** The gateway's domain, '' for none. */
-    gateway(acc: string): string {
-        return this.available(acc) ? this.#status.get(acc)!.gateway : '';
+        return this.gateway(acc) !== '';
     }
 
     /** A contact or a room of the account's gateway. */
     isGatewayJid(acc: string, jid: string): boolean {
         const gw = this.gateway(acc);
-        return !!gw && domainOf(jid) === gw.toLowerCase();
+        return !!gw && domainOf(jid) === gw;
     }
 
     /** A Delta Chat group: a room of the gateway. */
@@ -343,6 +363,7 @@ export class DeltaChat extends Observable {
 
     /** A new Delta Chat group with these members: its room. */
     async createGroup(acc: string, name: string, members: string[]): Promise<string> {
+        await this.#keyed(acc);
         return String(await this.#store.api.wire.chatmail.create_group({ acc, name: name.trim(), members }));
     }
 

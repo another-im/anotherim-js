@@ -44,7 +44,9 @@ export class AimDeltachatCard extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#off = deltaChat(this.store).subscribe(() => this.rev++);
+        const dc = deltaChat(this.store);
+        this.#off = dc.subscribe(() => this.rev++);
+        dc.ensure(this.acc);
     }
 
     override disconnectedCallback() {
@@ -55,10 +57,10 @@ export class AimDeltachatCard extends LitElement {
     override render() {
         const dc = deltaChat(this.store);
         const acc = this.acc;
-        const on = dc.available(acc);
+        const s = dc.status(acc);
+        const on = !!s && dc.available(acc);
         this.hidden = !on;
-        if (!on) return nothing;
-        const s = dc.status(acc)!;
+        if (!s || !on) return nothing;
         const p = dc.prefs(acc);
         const here = s.key === 'ready' || s.key === 'unpublished';
         const open = (kind: string, props: Record<string, unknown> = {}) => this.store.ui.open(kind, { acc, ...props });

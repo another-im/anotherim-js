@@ -36,7 +36,7 @@ async function world(status: Record<string, unknown> | null = STATUS) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const dc = deltaChat(store);
-    dc.status(ACC);
+    dc.ensure(ACC);
     if (status) transport.answer('chatmail', 'status', status as never);
     else transport.fail('chatmail', 'status', 'no such module');
     await flush();
