@@ -22,6 +22,8 @@ import { droppedFiles, onShellDrop, raiseForDrop, readDropped, shellDrops, type 
 import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
+import { deltaChat, isMailContactJid } from '../state/deltachat.js';
+import './deltachat-bar.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust, mxidOf } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
@@ -1726,6 +1728,7 @@ export class AimChatView extends LitElement {
             matrixChats(store).subscribe(bump),
             // A stranger's "via Telegram", once their domain is known for a gateway.
             gatewayChats(store).subscribe(bump),
+            deltaChat(store).subscribe(bump),
             lastActivity(store).subscribe(bump),
             botCommands(store).subscribe(bump),
             authors(store).subscribe(bump),
@@ -2497,6 +2500,9 @@ export class AimChatView extends LitElement {
                         : nothing}
                     ${this.store && isMtproto(this.chat)
                         ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
+                        : nothing}
+                    ${this.store && deltaChat(this.store).isGatewayJid(this.acc, this.chat.jid.split('/')[0]!.replace(/\?join$/, ''))
+                        ? html`<aim-securejoin-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid.split('/')[0]!.replace(/\?join$/, '')}></aim-securejoin-bar>`
                         : nothing}
                     ${this.store && secret
                         ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
@@ -4507,6 +4513,12 @@ export class AimChatView extends LitElement {
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
         if (store && m.encryption === 'matrix') return this.#matrixSenderTrust(chat, m);
+        // Delta Chat (OpenPGP): verified by SecureJoin or not. An incoming row says so itself
+        // (`untrusted_sender` unless signed by the verified key); our own, by the contact.
+        if (store && m.encryption === 'openpgp') {
+            if (!m.is_outgoing) return m.untrusted_sender ? 'unverified' : 'verified';
+            return isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid) ? 'verified' : 'unverified';
+        }
         if (!store || m.encryption !== 'omemo') return '';
         if (m.is_outgoing) {
             const send = this.#ownSend(chat, m);

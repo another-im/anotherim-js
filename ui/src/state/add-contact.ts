@@ -15,6 +15,7 @@ import {
     type Gateway,
 } from './gateways.js';
 import { needsLink } from './people.js';
+import { MAIL_NS, mailShaped } from './deltachat.js';
 import { reason } from './reason.js';
 
 /**
@@ -68,6 +69,17 @@ export function linkedTelegram(list: Gateway[]): Gateway | undefined {
 }
 
 /**
+ * The domain's Delta Chat gateway (deltagram, urn:tacky:mail:0), as Add
+ * contact asks it: one that translates (jabber:iq:gateway) a mail address
+ * into its contact's JID. Its kind here is `deltachat`, whatever its disco
+ * type (`smtp`).
+ */
+export function deltaGateway(list: Gateway[]): Gateway | undefined {
+    const g = list.find((x) => (x.features ?? []).includes(MAIL_NS) && translates(x));
+    return g ? { ...g, kind: 'deltachat' } : undefined;
+}
+
+/**
  * What the server reaches, for the line under Add contact's field: its own
  * addresses, then the networks its gateways reach -- Telegram only once
  * linked, Matrix, the telephone.
@@ -79,6 +91,7 @@ export function reachWords(domain: string, list: Gateway[]): string[] {
     if (list.some((g) => g.kind === 'matrix')) words.push(t('Matrix ID'));
     const phone = list.find((g) => g.kind === 'sip');
     if (phone) words.push(t('phone ({network})', { network: phone.name || networkName('sip') }));
+    if (deltaGateway(list)) words.push(t('Delta Chat address'));
     return words;
 }
 
@@ -96,7 +109,9 @@ export function reachWords(domain: string, list: Gateway[]): string[] {
  *   sheet's way to Service discovery's gateways;
  *   a phone number: the telephone gateway's address for it, its own
  *   translation (jabber:iq:gateway) where it has one, else tacky's
- *   `gateway resolve`.
+ *   `gateway resolve`;
+ *   a mail address of another domain: also the Delta Chat gateway's
+ *   contact for it (jabber:iq:gateway on `deltaGateway`).
  *
  * A bare number can be both a phone number and a Telegram id: both are
  * offered. The gateways are re-read as the sheet opens, and a gateway whose
@@ -192,6 +207,12 @@ export class ContactAdder {
             const telegram = linkedTelegram(list);
             if (telegram && (TELEGRAM_NAME.test(text) || TELEGRAM_ID.test(text))) {
                 ask('telegram', () => this.#translate(telegram, text.replace(/^@/, ''), text));
+            }
+            // A mail address of another domain: its Delta Chat contact, beside the XMPP address it also is.
+            const delta = deltaGateway(list);
+            const own = this.#acc.slice(this.#acc.indexOf('@') + 1).toLowerCase();
+            if (delta && mailShaped(text) && text.slice(text.lastIndexOf('@') + 1).toLowerCase() !== own) {
+                ask('deltachat', () => this.#translate(delta, text, text));
             }
             const phone = list.find((g) => g.kind === 'sip');
             if (phone && phoneShaped(text)) {

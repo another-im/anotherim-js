@@ -3380,6 +3380,7 @@ export class AimMessageRow extends LitElement {
             ${this.seenCount > 0 ? this.#seenEye(m) : nothing}
             ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
             ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
+            ${m.encryption === 'openpgp' ? this.#pgpMark() : nothing}
             ${this.sharedPinned
                 ? html`<span class="pinned shared" title=${this.sharedPinned === 'everyone' ? t('Pinned for everyone') : t('Pinned for both')}>${icon('pushPin', 12)}</span>`
                 : this.pinned
@@ -3459,6 +3460,20 @@ export class AimMessageRow extends LitElement {
      * shield's menu as an OMEMO row's does, with the key under the line
      * and no trust items (those are the Encryption information window's).
      */
+    /**
+     * A Delta Chat row's lock (OpenPGP, libtacky's chatmail): verified when
+     * the contact is verified by SecureJoin (`senderTrust`, the chat view's
+     * reading), else encrypted and not verified, as Delta Chat shows it.
+     * Drawn as the OMEMO shield is; nothing to open.
+     */
+    #pgpMark() {
+        const verified = this.senderTrust === 'verified';
+        const label = verified ? t('Verified (OpenPGP)') : t('Encrypted, not verified (OpenPGP)');
+        return html`<span class="omemo pgp" role="img" aria-label=${label} data-pgp-trust=${verified ? 'verified' : 'unverified'}>
+            ${shield(verified ? 'verified' : 'unchecked', 'solid', 16)}
+        </span>`;
+    }
+
     #matrixMark(m: Message) {
         const word = this.senderTrust || (m.is_outgoing ? 'unverified' : '');
         const label = matrixShieldTitle(m.is_outgoing ? t('Their devices') : this.senderDevice, matrixTrustWord(word));

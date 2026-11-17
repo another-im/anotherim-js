@@ -1,0 +1,375 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { ChatmailInvite, ChatmailPrefs } from '../protocol/generated/api.js';
+import { t } from '../i18n/index.js';
+import { accountsState } from './accounts.js';
+import { Observable } from './observable.js';
+import { reason } from './reason.js';
+import { onStoreOpen, type Store } from './store.js';
+
+/**
+ * Delta Chat through the domain's mail gateway (libtacky 1.3's `chatmail`
+ * and `ox` modules, urn:tacky:mail:0; round dg, lane APP). A server that
+ * runs the gateway (deltagram, `delta.<domain>`) makes the account a Delta
+ * Chat address at its own JID. A Delta Chat contact is an ordinary chat
+ * with `bob\40example.org@delta.<domain>`, a group an ordinary room of the
+ * gateway: no chat kind of their own. The library holds the OpenPGP key,
+ * writes and reads the mail and keeps the verified state; this controller
+ * holds what the views ask beyond the rows:
+ *
+ *   per account, `chatmail status` (the gateway, the key) and the gateway's
+ *   three prefs (`chatmail prefs`), asked when a view first wants them and
+ *   again when the account connects;
+ *   the key's verbs (`ox ensure`, `ox backup`, `ox restore`), the invite
+ *   (`chatmail invite`, the key made first when there is none), the join
+ *   (`chatmail join`), a group made, renamed or given a picture;
+ *   SecureJoin's progress per contact and room (`chatmail <SecureJoin>`,
+ *   `<Verified>`), for the line in the chat that opens after a join;
+ *   whether a contact is verified (`chatmail contact`), for our own rows'
+ *   lock.
+ */
+
+/** The extension a gateway, its contacts and rooms advertise. */
+export const MAIL_NS = 'urn:tacky:mail:0';
+
+export type KeyState = 'none' | 'ready' | 'unpublished' | 'elsewhere';
+
+export interface DeltaStatus {
+    /** OpenPGP is in this build. */
+    built: boolean;
+    /** The installation setting mail_enabled is on. */
+    enabled: boolean;
+    /** The gateway's domain, '' while none is known. */
+    gateway: string;
+    /** The account's key's fingerprint, '' for none. */
+    fpr: string;
+    key: KeyState;
+}
+
+/** A SecureJoin in progress or done, as the chat's line says it. */
+export type JoinStep = 'verifying' | 'verified' | 'failed';
+
+export type ClassicMail = 'none' | 'contacts' | 'all';
+
+export interface DeltaPrefs {
+    classic: ClassicMail;
+    strangers: boolean;
+    mdn: boolean;
+}
+
+/** A Delta Chat invite as scanned or pasted: the OPENPGP4FPR: code or its https://i.delta.chat/ link. */
+export function isDeltaInvite(text: string): boolean {
+    const s = text.trim();
+    return /^openpgp4fpr:[0-9a-f]{40}#/i.test(s) || /^https:\/\/i\.delta\.chat\/#[0-9a-f]{40}&/i.test(s);
+}
+
+/** The domain of a JID. */
+function domainOf(jid: string): string {
+    const bare = jid.split('/')[0] ?? '';
+    const at = bare.lastIndexOf('@');
+    return (at < 0 ? bare : bare.slice(at + 1)).toLowerCase();
+}
+
+/** A contact of the gateway: its local part is an escaped address (XEP-0106 `\40`); a room's has none. */
+export function isMailContactJid(jid: string): boolean {
+    const bare = jid.split('/')[0] ?? '';
+    const at = bare.lastIndexOf('@');
+    return at > 0 && bare.slice(0, at).toLowerCase().includes('\\40');
+}
+
+/** The address a gateway contact stands for (`bob\40example.org@delta.x` is bob@example.org), '' for none. */
+export function mailAddressOf(jid: string): string {
+    if (!isMailContactJid(jid)) return '';
+    const bare = jid.split('/')[0]!;
+    const local = bare.slice(0, bare.lastIndexOf('@'));
+    return local.replace(/\\([0-9a-fA-F]{2})/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+}
+
+/** A mail address, as Add contact takes one for the gateway: one @, a dot in the domain, no spaces. */
+export function mailShaped(text: string): boolean {
+    return /^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(text.trim());
+}
+
+/** SecureJoin's step names, as the library says them, in the chat line's three words. */
+export function joinStepOf(step: string): JoinStep {
+    if (step === 'done' || step === 'verified') return 'verified';
+    if (step === 'failed') return 'failed';
+    return 'verifying';
+}
+
+export function joinStepWords(step: JoinStep): string {
+    switch (step) {
+        case 'verified':
+            return t('Verified');
+        case 'failed':
+            return t('Could not verify');
+        default:
+            return t('Verifying…');
+    }
+}
+
+function str(v: unknown): string {
+    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
+}
+
+function keyState(v: unknown): KeyState {
+    const s = str(v);
+    return s === 'ready' || s === 'unpublished' || s === 'elsewhere' ? s : 'none';
+}
+
+function asPrefs(v: Partial<ChatmailPrefs> | null | undefined): DeltaPrefs {
+    const c = str(v?.classic);
+    return {
+        classic: c === 'none' || c === 'all' ? c : 'contacts',
+        strangers: v?.strangers !== false,
+        mdn: v?.mdn !== false,
+    };
+}
+
+function key(acc: string, jid: string): string {
+    return `${acc}\n${jid.split('/')[0]!.toLowerCase()}`;
+}
+
+export class DeltaChat extends Observable {
+    #store: Store;
+    #status = new Map<string, DeltaStatus>();
+    #asked = new Set<string>();
+    #prefs = new Map<string, DeltaPrefs>();
+    #prefsAsked = new Set<string>();
+    #joins = new Map<string, JoinStep>();
+    #verified = new Map<string, boolean>();
+    #verifiedAsked = new Set<string>();
+    /** The connection state last seen per account, to ask again on a connect. */
+    #conn = new Map<string, string>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        const on = (module: string, name: string, fn: (a: Record<string, JsonValue>) => void) => {
+            for (const n of [name, `<${name}>`]) store.backend.on(module, n, fn);
+        };
+        on('chatmail', 'SecureJoin', (a) => {
+            const acc = str(a.acc);
+            const jid = str(a.jid);
+            if (!acc || !jid) return;
+            const step = joinStepOf(str(a.step));
+            this.#joins.set(key(acc, jid), step);
+            const group = str(a.group);
+            const gw = this.#status.get(acc)?.gateway;
+            if (group && gw) this.#joins.set(key(acc, `${group}@${gw}`), step);
+            if (step === 'verified') this.#verified.set(key(acc, jid), true);
+            this.changed();
+        });
+        on('chatmail', 'Verified', (a) => {
+            const acc = str(a.acc);
+            const jid = str(a.jid);
+            if (!acc || !jid) return;
+            this.#verified.set(key(acc, jid), true);
+            if (this.#joins.has(key(acc, jid))) this.#joins.set(key(acc, jid), 'verified');
+            this.changed();
+        });
+        on('ox', 'State', (a) => {
+            const acc = str(a.acc);
+            const was = this.#status.get(acc);
+            if (!acc || !was) return;
+            this.#status.set(acc, { ...was, fpr: str(a.fpr), key: keyState(a.state) });
+            this.changed();
+        });
+        // A gateway is found at login: ask again when an account we asked about connects.
+        const accounts = accountsState(store);
+        accounts.subscribe(() => {
+            for (const acc of [...this.#asked]) {
+                const now = accounts.connState(acc);
+                const was = this.#conn.get(acc);
+                this.#conn.set(acc, now);
+                if (was !== undefined && was !== now && now === 'connected') {
+                    this.#asked.delete(acc);
+                    this.#prefsAsked.delete(acc);
+                    void this.load(acc);
+                }
+            }
+        });
+    }
+
+    /** What `chatmail status` said for the account; asked the first time. */
+    status(acc: string): DeltaStatus | undefined {
+        if (acc && !this.#asked.has(acc)) void this.load(acc);
+        return this.#status.get(acc);
+    }
+
+    /** The account's server has a gateway and this build speaks to it. */
+    available(acc: string): boolean {
+        const s = this.status(acc);
+        return !!s && s.built && s.enabled && s.gateway !== '';
+    }
+
+    /** The gateway's domain, '' for none. */
+    gateway(acc: string): string {
+        return this.available(acc) ? this.#status.get(acc)!.gateway : '';
+    }
+
+    /** A contact or a room of the account's gateway. */
+    isGatewayJid(acc: string, jid: string): boolean {
+        const gw = this.gateway(acc);
+        return !!gw && domainOf(jid) === gw.toLowerCase();
+    }
+
+    /** A Delta Chat group: a room of the gateway. */
+    isGroup(acc: string, jid: string): boolean {
+        return this.isGatewayJid(acc, jid) && !isMailContactJid(jid);
+    }
+
+    async load(acc: string): Promise<DeltaStatus | undefined> {
+        this.#asked.add(acc);
+        try {
+            const s = await this.#store.api.wire.chatmail.status({ acc });
+            const status: DeltaStatus = {
+                built: s.built === true,
+                enabled: s.enabled !== false,
+                gateway: str(s.gateway).toLowerCase(),
+                fpr: str(s.fpr),
+                key: keyState(s.key_state),
+            };
+            this.#status.set(acc, status);
+            this.changed();
+            return status;
+        } catch {
+            // A library without the module, or an account not online: no gateway.
+            return undefined;
+        }
+    }
+
+    /** The gateway's settings for the account; asked the first time. */
+    prefs(acc: string): DeltaPrefs | undefined {
+        if (acc && !this.#prefsAsked.has(acc) && this.available(acc)) {
+            this.#prefsAsked.add(acc);
+            this.#store.api.wire.chatmail.prefs({ acc }).then(
+                (p) => {
+                    this.#prefs.set(acc, asPrefs(p));
+                    this.changed();
+                },
+                () => this.#prefsAsked.delete(acc),
+            );
+        }
+        return this.#prefs.get(acc);
+    }
+
+    /** One pref changed: shown at once, then as the gateway answers it. */
+    async setPrefs(acc: string, part: Partial<DeltaPrefs>): Promise<void> {
+        const was = this.#prefs.get(acc);
+        if (was) {
+            this.#prefs.set(acc, { ...was, ...part });
+            this.changed();
+        }
+        try {
+            const p = await this.#store.api.wire.chatmail.prefs({ acc, ...part });
+            this.#prefs.set(acc, asPrefs(p));
+        } catch (err) {
+            if (was) this.#prefs.set(acc, was);
+            this.#store.ui.toast(reason(err), 5000);
+        }
+        this.changed();
+    }
+
+    /** The account's key made and published (`ox ensure`): its fingerprint. */
+    async makeKey(acc: string): Promise<string> {
+        const fpr = String(await this.#store.api.wire.ox.ensure({ acc }));
+        await this.load(acc);
+        return fpr;
+    }
+
+    /** A backup code for the key, shown once and kept nowhere. */
+    async backup(acc: string): Promise<string> {
+        const b = await this.#store.api.wire.ox.backup({ acc });
+        return str(b.code);
+    }
+
+    /** The key brought from another device with its backup code. */
+    async restore(acc: string, code: string): Promise<void> {
+        await this.#store.api.wire.ox.restore({ acc, code: code.trim() });
+        await this.load(acc);
+    }
+
+    /** The key, made first when the account has none: what invite and join need. */
+    async #keyed(acc: string): Promise<void> {
+        const s = this.#status.get(acc) ?? (await this.load(acc));
+        if (s?.key === 'elsewhere') throw new Error(t('Your key is on another device. Restore it with its backup code.'));
+        if (!s || s.key === 'none') await this.makeKey(acc);
+    }
+
+    /** An invite (QR code and link) to the account, or to a group's room. */
+    async invite(acc: string, room = ''): Promise<ChatmailInvite> {
+        await this.#keyed(acc);
+        return this.#store.api.wire.chatmail.invite(room ? { acc, room } : { acc });
+    }
+
+    /** Join with a scanned or pasted invite: the contact's or the room's JID, its line "Verifying…" until done. */
+    async join(acc: string, code: string): Promise<string> {
+        await this.#keyed(acc);
+        const jid = String(await this.#store.api.wire.chatmail.join({ acc, code: code.trim() }));
+        if (jid) {
+            this.#joins.set(key(acc, jid), 'verifying');
+            this.changed();
+        }
+        return jid;
+    }
+
+    /** SecureJoin's state with a contact or in a room, `undefined` when none ran here. */
+    joinStep(acc: string, jid: string): JoinStep | undefined {
+        return this.#joins.get(key(acc, jid));
+    }
+
+    /** The line dismissed: the chat no longer shows it. */
+    clearJoin(acc: string, jid: string): void {
+        if (this.#joins.delete(key(acc, jid))) this.changed();
+    }
+
+    /** Whether the contact's key is verified by SecureJoin, asked once (`chatmail contact`). */
+    verified(acc: string, jid: string): boolean {
+        const k = key(acc, jid);
+        if (!this.#verifiedAsked.has(k) && isMailContactJid(jid)) {
+            this.#verifiedAsked.add(k);
+            this.#store.api.wire.chatmail.contact({ acc, jid: jid.split('/')[0]! }).then(
+                (c) => {
+                    if (c.verified !== (this.#verified.get(k) ?? false)) {
+                        this.#verified.set(k, c.verified === true);
+                        this.changed();
+                    }
+                },
+                () => undefined,
+            );
+        }
+        return this.#verified.get(k) ?? false;
+    }
+
+    /** A new Delta Chat group with these members: its room. */
+    async createGroup(acc: string, name: string, members: string[]): Promise<string> {
+        return String(await this.#store.api.wire.chatmail.create_group({ acc, name: name.trim(), members }));
+    }
+
+    async renameGroup(acc: string, room: string, name: string): Promise<void> {
+        await this.#store.api.wire.chatmail.rename_group({ acc, room, name: name.trim() });
+    }
+
+    /** The group's picture, as a file the library can open; `null` removes it. */
+    async setGroupAvatar(acc: string, room: string, png: Uint8Array | null): Promise<void> {
+        if (!png) {
+            await this.#store.api.wire.chatmail.set_group_avatar({ acc, room });
+            return;
+        }
+        const files = this.#store.backend.files;
+        if (!files) throw new Error(t('Could not publish the picture'));
+        const path = await files.put('group-avatar.png', png);
+        try {
+            await this.#store.api.wire.chatmail.set_group_avatar({ acc, room, path });
+        } finally {
+            await files.drop?.(path).catch(() => undefined);
+        }
+    }
+}
+
+export function deltaChat(store: Store): DeltaChat {
+    return store.feature('deltachat', (s) => new DeltaChat(s));
+}
+
+// Listening from the start: a SecureJoin step may come before any view asked.
+onStoreOpen((store) => void deltaChat(store));

@@ -74,6 +74,7 @@ import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-onl
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
 import { accountCards } from './account-page.js';
+import { deltaChat } from '../state/deltachat.js';
 import './sticker-packs-sheet.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
@@ -1051,7 +1052,10 @@ export class AimPreferences extends LitElement {
             <div class="settings ${this.wide ? 'paned' : ''}">
                 ${acc
                     ? card({ title: name, cls: 'account-links' }, [
-                          ...accountCards().map((c) =>
+                          ...accountCards()
+                              // Delta Chat only where the account's server has the gateway.
+                              .filter((c) => c.card !== 'deltachat' || deltaChat(this.store).available(acc))
+                              .map((c) =>
                               actionRow({
                                   title: c.title,
                                   subtitle: c.subtitle,

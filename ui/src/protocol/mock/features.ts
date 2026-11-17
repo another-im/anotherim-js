@@ -34,5 +34,6 @@ import './muc2.js';
 import './trusted-senders.js';
 import './muc2-voice.js';
 import './quick-replies.js';
+import './deltachat.js';
 
 import 'virtual:optional-mocks';
