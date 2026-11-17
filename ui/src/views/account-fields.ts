@@ -697,7 +697,7 @@ export class AimAccountFields extends LitElement {
         return card({ title: t('Encrypted history'), cls: 'history-transfer', bare: true }, [
             actionRow({
                 title: t('Import encrypted history'),
-                subtitle: t('Copies older encrypted messages from another device of yours.'),
+                subtitle: t('From another device of yours.'),
                 cls: 'import-history',
                 onClick: () => historyTransfer(this.store).open(this.acc),
             }),

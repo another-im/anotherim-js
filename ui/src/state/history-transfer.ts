@@ -4,6 +4,7 @@ import { reason } from './reason.js';
 import { fromBase64, toBase64 } from '../protocol/bytes.js';
 import { httpGet, httpPut } from '../protocol/http.js';
 import { confirmPresence } from './android-shell.js';
+import { sasOf } from './calls.js';
 
 /** Another device of the account that can hand its history over (`historytransfer devices`). */
 export interface TransferDevice {
@@ -45,7 +46,12 @@ export interface TransferView {
     offered: boolean;
     /** Whether the user verified that device before. */
     verified: boolean;
+    /** The code: the seven emoji and their names, as libtacky sends them (`sas_emoji`, `sas_names`), like a call's. */
     sas: { emoji: string; name: string }[];
+    /** The same as indices into the SAS table (`sas`). */
+    sasIndex: number[];
+    /** `working`: the sheet was closed; the transfer goes on and the sheet comes back with its end. */
+    hidden: boolean;
     /** `pick`: the devices to choose from, null while they are asked for. */
     devices: TransferDevice[] | null;
     phase: string;
@@ -67,6 +73,8 @@ const EMPTY: Omit<TransferView, 'acc' | 'role' | 'stage'> = {
     offered: false,
     verified: false,
     sas: [],
+    sasIndex: [],
+    hidden: false,
     devices: null,
     phase: '',
     done: 0,
@@ -76,36 +84,33 @@ const EMPTY: Omit<TransferView, 'acc' | 'role' | 'stage'> = {
     reason: '',
 };
 
-function list(v: unknown): string[] {
-    return Array.isArray(v) ? v.map(String) : [];
-}
-
 /** Why a transfer ended, for a person. */
 export function transferFailure(why: string): string {
     switch (why) {
         case 'cancelled':
             return t('The transfer was cancelled.');
         case 'expired':
-            return t('Nobody confirmed in time. Start again when both devices are at hand.');
+            return t('Nobody confirmed in time.');
         case 'busy':
-            return t('The other device is busy with another request. Try again in a minute.');
+            return t('The other device is busy. Try again later.');
         case 'unsupported':
             return t('The other device cannot hand over its history.');
         case 'offline':
             return t('The other device is offline.');
         case 'unknown_device':
-            return t("The other device's key is not known here yet. Try again in a minute.");
+            return t("The other device's key is not here yet. Try again soon.");
         case 'key_changed':
-            return t("The other device's key changed while you were comparing. Nothing was sent.");
+        case 'bad_commit':
+            return t("The other device's key changed. Nothing was sent.");
         case 'no_seal_key':
-            return t('The other device is not ready yet. Try again in a minute.');
+            return t('The other device is not ready yet. Try again soon.');
         case 'upload':
             return t('The history could not be uploaded.');
         case 'download':
             return t('The history could not be downloaded.');
         case 'bad_ticket':
         case 'bad_part':
-            return t('What the other device sent could not be verified. Nothing was kept.');
+            return t('It could not be verified. Nothing was kept.');
         case 'refused':
             return t('The other device refused the request.');
         default:
@@ -128,6 +133,12 @@ export class HistoryTransfer {
     #view: TransferView | null = null;
     #listeners = new Set<() => void>();
     #presence: (title: string, subtitle: string) => Promise<boolean>;
+    /** The id whose presence prompt is up: a second "They match" waits for it. */
+    #presenceFor = '';
+    /** Accounts whose catch-up brought a run of messages this device cannot read. */
+    #runs = new Set<string>();
+    /** acc -> the offer waiting for such a run. */
+    #offers = new Map<string, () => void>();
 
     /**
      * `http`: the page's own PUT and GET, for the parts libtacky hands it
@@ -172,12 +183,27 @@ export class HistoryTransfer {
         });
         on('Done', (a) => {
             if (!this.#mine(a)) return;
-            this.#patch({ stage: 'done', count: Number(a.count ?? 0), skipped: Number(a.skipped ?? 0) });
+            this.#patch({ stage: 'done', count: Number(a.count ?? 0), skipped: Number(a.skipped ?? 0), hidden: false });
         });
         on('Failed', (a) => {
             if (!this.#mine(a)) return;
-            this.#patch({ stage: 'failed', reason: String(a.reason ?? '') });
+            this.#patch({ stage: 'failed', reason: String(a.reason ?? ''), hidden: false });
         });
+        // A run of messages this device cannot read (a day's count of
+        // them): what an offer after sign-in waits for.
+        for (const name of ['New', 'Edited']) {
+            store.backend.on('message', name, (a) => {
+                const m = a.message as { unreadable?: string; content?: { type?: string } } | undefined;
+                if (!m || (m.unreadable !== 'run' && m.content?.type !== 'unreadable')) return;
+                const acc = String(a.acc ?? '');
+                this.#runs.add(acc);
+                const go = this.#offers.get(acc);
+                if (go) {
+                    this.#offers.delete(acc);
+                    go();
+                }
+            });
+        }
     }
 
     get view(): TransferView | null {
@@ -189,8 +215,9 @@ export class HistoryTransfer {
         return () => this.#listeners.delete(fn);
     }
 
-    /** The picker: which of the account's other devices to ask. */
+    /** The picker: which of the account's other devices to ask; a transfer closed while it works comes back. */
     open(acc: string): void {
+        if (this.#view?.hidden) return this.#patch({ hidden: false });
         if (this.#view && this.#view.stage !== 'done' && this.#view.stage !== 'failed') return;
         this.#view = { ...EMPTY, acc, role: 'receiver', stage: 'pick' };
         this.#tell();
@@ -201,13 +228,20 @@ export class HistoryTransfer {
     }
 
     /**
-     * Right after this device signed in: the picker, unasked, once another
-     * device of the account that can hand its history over is online. The
-     * account's other devices and their caps arrive some seconds after the
-     * session, so the list is asked for a few times; with none, nothing is
-     * shown. Never over a transfer or a picker already on screen.
+     * Right after this device signed in: the picker, unasked, only when the
+     * account has messages this device cannot read (its catch-up brought a
+     * run of them, within `waitMs`) and another device of the account that
+     * can hand its history over is online. The account's other devices and
+     * their caps arrive some seconds after the session, so the list is
+     * asked for a few times; with none, nothing is shown. Never over a
+     * transfer or a picker already on screen.
      */
-    offer(acc: string, tries = 6, gapMs = 4000): void {
+    offer(acc: string, tries = 6, gapMs = 4000, waitMs = 120000): void {
+        if (!this.#runs.has(acc)) {
+            this.#offers.set(acc, () => this.offer(acc, tries, gapMs, waitMs));
+            setTimeout(() => this.#offers.delete(acc), waitMs);
+            return;
+        }
         const attempt = (left: number) => {
             if (this.#view) return;
             const again = () => {
@@ -250,17 +284,26 @@ export class HistoryTransfer {
         // The device that hands its history over asks who is holding it
         // first, where the system has a prompt for that (Android): whoever
         // picked the phone up unlocked could otherwise send it to a device
-        // of their own. Backed out of, the question stays on screen.
+        // of their own. Backed out of, the question stays on screen. A
+        // second tap while the prompt is up waits for that prompt.
         if (v.role !== 'sender') return go();
+        if (this.#presenceFor === v.id) return;
+        this.#presenceFor = v.id;
         void this.#presence(
             t('Send encrypted history?'),
             t('To your device {device}', { device: v.label || v.jid.slice(v.jid.indexOf('/') + 1) }),
         ).then((ok) => {
+            this.#presenceFor = '';
             if (ok && this.#view?.id === v.id && this.#view.stage === 'compare') go();
         });
     }
 
-    /** "They don't match", Cancel, or the sheet closed while a transfer is under way. */
+    /** The sheet closed while the transfer works: it goes on, out of sight, and comes back when it ends. */
+    hide(): void {
+        if (this.#view?.stage === 'working') this.#patch({ hidden: true });
+    }
+
+    /** "They don't match", Cancel, or the sheet closed before the transfer works (closed while it works, it only hides). */
     cancel(): void {
         const v = this.#view;
         if (!v) return;
@@ -301,8 +344,7 @@ export class HistoryTransfer {
             void this.#store.backend.request('historytransfer', 'cancel', { acc, id }).catch(() => undefined);
             return;
         }
-        const emoji = list(a.sas);
-        const names = list(a.sas_names);
+        const indices = Array.isArray(a.sas) ? a.sas.map(Number).filter((n) => Number.isInteger(n)) : [];
         this.#view = {
             ...EMPTY,
             acc,
@@ -315,7 +357,8 @@ export class HistoryTransfer {
             fingerprint: String(a.fingerprint ?? ''),
             ownFingerprint: String(a.own_fingerprint ?? ''),
             verified: a.verified === true || a.verified === 1 || a.verified === '1',
-            sas: emoji.map((e, i) => ({ emoji: e, name: names[i] ?? '' })),
+            sas: sasOf(a.sas_emoji, a.sas_names),
+            sasIndex: indices,
         };
         this.#tell();
     }

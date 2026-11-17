@@ -7,6 +7,7 @@ import type { Store } from '../src/state/store.js';
 import '../src/views/history-transfer.js';
 import type { AimHistoryTransfer } from '../src/views/history-transfer.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { androidCallbacks, confirmPresence, type AndroidShell } from '../src/state/android-shell.js';
 
 /*
  * The encrypted history handed between two devices of an account
@@ -26,7 +27,8 @@ const code = (id: string, extra: Record<string, JsonValue> = {}) => ({
     fingerprint: 'ab'.repeat(32),
     own_fingerprint: 'cd'.repeat(32),
     verified: false,
-    sas: SAS,
+    sas: [0, 1, 2, 3, 4, 5, 6],
+    sas_emoji: SAS,
     sas_names: NAMES,
     ...extra,
 });
@@ -72,7 +74,13 @@ describe('HistoryTransfer, on the device that asks', () => {
         transport.answer('historytransfer', 'request', 'S1');
         await flush();
         transport.event('historytransfer', 'Accepted', code('S1'));
-        expect(transfer.view).toMatchObject({ stage: 'compare', id: 'S1', device: 777, sas: [{ emoji: '🐶', name: 'Dog' }, ...SAS.slice(1).map((e, i) => ({ emoji: e, name: NAMES[i + 1] }))] });
+        expect(transfer.view).toMatchObject({
+            stage: 'compare',
+            id: 'S1',
+            device: 777,
+            sas: [{ emoji: '🐶', name: 'Dog' }, ...SAS.slice(1).map((e, i) => ({ emoji: e, name: NAMES[i + 1] }))],
+            sasIndex: [0, 1, 2, 3, 4, 5, 6],
+        });
 
         transfer.confirm();
         expect(transport.calls('historytransfer', 'confirm')[0]![0]).toEqual({ acc: ACCOUNT, id: 'S1' });
@@ -128,9 +136,63 @@ describe('HistoryTransfer, on the device that asks', () => {
     });
 });
 
+describe('HistoryTransfer, closed while it works', () => {
+    it('only hides: nothing is cancelled, the sheet comes back on Import and with the end', async () => {
+        const { transport, transfer } = await world();
+        transfer.open(ACCOUNT);
+        transfer.ask(PEER);
+        transport.event('historytransfer', 'Accepted', code('H1'));
+        transfer.confirm();
+        expect(transfer.view!.stage).toBe('working');
+        transfer.hide();
+        expect(transfer.view).toMatchObject({ stage: 'working', hidden: true });
+        expect(transport.calls('historytransfer', 'cancel')).toHaveLength(0);
+        transfer.open(ACCOUNT);
+        expect(transfer.view).toMatchObject({ stage: 'working', hidden: false });
+        transfer.hide();
+        transport.event('historytransfer', 'Done', { acc: ACCOUNT, id: 'H1', role: 'receiver', count: 2, skipped: 0, chats: [] });
+        expect(transfer.view).toMatchObject({ stage: 'done', hidden: false });
+        expect(transport.calls('historytransfer', 'cancel')).toHaveLength(0);
+    });
+
+    it('does not hide before the transfer works', async () => {
+        const { transport, transfer } = await world();
+        transport.event('historytransfer', 'Requested', code('H2'));
+        transfer.hide();
+        expect(transfer.view).toMatchObject({ stage: 'compare', hidden: false });
+    });
+});
+
 describe('HistoryTransfer, offered after a sign-in', () => {
+    it('offers nothing while the account has no messages this device cannot read', async () => {
+        const { transport, transfer } = await world();
+        transfer.offer(ACCOUNT, 2, 1, 50);
+        await new Promise((r) => setTimeout(r, 10));
+        expect(transport.calls('historytransfer', 'devices')).toHaveLength(0);
+        // A run of another account's does not count; one past the wait neither.
+        transport.event('message', 'New', { acc: 'other@another.im', jid: 'bob@another.im', message: { unreadable: 'run' } });
+        await new Promise((r) => setTimeout(r, 60));
+        transport.event('message', 'New', { acc: ACCOUNT, jid: 'bob@another.im', message: { unreadable: 'run' } });
+        await flush();
+        expect(transport.calls('historytransfer', 'devices')).toHaveLength(0);
+        expect(transfer.view).toBeNull();
+    });
+
+    it('asks once the catch-up brought a run of unreadable messages', async () => {
+        const { transport, transfer } = await world();
+        transfer.offer(ACCOUNT, 0, 1);
+        transport.event('message', 'New', { acc: ACCOUNT, jid: 'bob@another.im', message: { body: 'hi' } });
+        expect(transport.calls('historytransfer', 'devices')).toHaveLength(0);
+        transport.event('message', 'New', { acc: ACCOUNT, jid: 'bob@another.im', message: { unreadable: 'run', content: { type: 'unreadable' } } });
+        expect(transport.calls('historytransfer', 'devices')).toHaveLength(1);
+        transport.answer('historytransfer', 'devices', [{ jid: PEER, resource: 'laptop', name: '', form: 'pc', device: 777, label: '' }]);
+        await flush();
+        expect(transfer.view).toMatchObject({ stage: 'pick', offered: true });
+    });
+
     it('shows the picker once a device is there, asking again while there is none', async () => {
         const { transport, transfer } = await world();
+        transport.event('message', 'New', { acc: ACCOUNT, jid: 'bob@another.im', message: { unreadable: 'run' } });
         transfer.offer(ACCOUNT, 2, 1);
         transport.answer('historytransfer', 'devices', []);
         await flush();
@@ -146,6 +208,7 @@ describe('HistoryTransfer, offered after a sign-in', () => {
 
     it('gives up quietly with no device, and never covers what is on screen', async () => {
         const { transport, transfer } = await world();
+        transport.event('message', 'Edited', { acc: ACCOUNT, jid: 'bob@another.im', message: { unreadable: 'run' } });
         transfer.offer(ACCOUNT, 1, 1);
         transport.answer('historytransfer', 'devices', []);
         await new Promise((r) => setTimeout(r, 10));
@@ -202,6 +265,26 @@ describe('HistoryTransfer, on the device that is asked', () => {
         expect(transfer.view!.stage).toBe('working');
     });
 
+    it('a second "They match" while the prompt is up waits for that prompt', async () => {
+        let release: (ok: boolean) => void = () => undefined;
+        let asked = 0;
+        const { transport, transfer } = await world(
+            () =>
+                new Promise<boolean>((r) => {
+                    asked++;
+                    release = r;
+                }),
+        );
+        transport.event('historytransfer', 'Requested', code('R6'));
+        transfer.confirm();
+        transfer.confirm();
+        expect(asked).toBe(1);
+        release(true);
+        await flush();
+        expect(transport.calls('historytransfer', 'confirm')).toHaveLength(1);
+        expect(transfer.view!.stage).toBe('working');
+    });
+
     it('does not ask on the device that receives', async () => {
         const asked: string[] = [];
         const { transport, transfer } = await world(async (title) => {
@@ -253,9 +336,27 @@ describe('HistoryTransfer, where the page moves the parts', () => {
     });
 });
 
+describe('confirmPresence on Android', () => {
+    it('answers yes, no and no lock, and a second prompt settles the first as backed out', async () => {
+        const asked: string[] = [];
+        const shell = { confirmPresence: (title: string) => asked.push(title) } as unknown as AndroidShell;
+        const first = confirmPresence('one', '', shell);
+        const second = confirmPresence('two', '', shell);
+        expect(await first).toBe(false);
+        androidCallbacks().__anotherPresence!('');
+        expect(await second).toBe(true);
+        const third = confirmPresence('three', '', shell);
+        androidCallbacks().__anotherPresence!('no-lock');
+        expect(await third).toBe(true);
+        expect(asked).toEqual(['one', 'two', 'three']);
+        expect(androidCallbacks().__anotherPresence).toBeUndefined();
+        expect(await confirmPresence('x', '', null)).toBe(true);
+    });
+});
+
 describe('transferFailure', () => {
     it('words every reason, and passes a sentence through', () => {
-        for (const why of ['cancelled', 'expired', 'busy', 'unsupported', 'offline', 'unknown_device', 'key_changed', 'no_seal_key', 'upload', 'download', 'bad_ticket', 'bad_part', 'refused']) {
+        for (const why of ['cancelled', 'expired', 'busy', 'unsupported', 'offline', 'unknown_device', 'key_changed', 'bad_commit', 'no_seal_key', 'upload', 'download', 'bad_ticket', 'bad_part', 'refused']) {
             expect(transferFailure(why)).not.toBe('The transfer failed.');
         }
         expect(transferFailure('import')).toBe('The transfer failed.');
@@ -344,6 +445,22 @@ describe('the history transfer sheet', () => {
         q('aim-sheet')!.dispatchEvent(new CustomEvent('close'));
         await redraw();
         expect(el.shadowRoot!.querySelector('aim-sheet')).toBeNull();
+    });
+
+    it('closed while the transfer works hides itself and cancels nothing', async () => {
+        const { transport, transfer, q, redraw } = await sheet();
+        transport.event('historytransfer', 'Requested', code('W1'));
+        await redraw();
+        q('.match')!.click();
+        await redraw();
+        q('aim-sheet')!.dispatchEvent(new CustomEvent('close'));
+        await redraw();
+        expect(q('aim-sheet')).toBeNull();
+        expect(transport.calls('historytransfer', 'cancel')).toHaveLength(0);
+        transport.event('historytransfer', 'Done', { acc: ACCOUNT, id: 'W1', role: 'sender', count: 3, skipped: 0, chats: [] });
+        await redraw();
+        expect(q('aim-sheet')!.dataset.stage).toBe('done');
+        expect(transfer.view!.hidden).toBe(false);
     });
 
     it('words each phase on the device that asked, and counts what came', async () => {

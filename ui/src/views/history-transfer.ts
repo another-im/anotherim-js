@@ -25,7 +25,9 @@ registerDialogMeta('history-transfer', { surfaces: ['modal'] });
  *  - `working`: waiting for the other screen, then how far it is;
  *  - `done`: how many messages came, or went; `failed`: why.
  *
- * Closing it cancels a transfer under way and puts an ended one away.
+ * Closing it while the transfer works only hides it (the transfer goes on
+ * and the sheet comes back with its end, or from "Import encrypted
+ * history"); before that it cancels, and it puts an ended one away.
  */
 @customElement('aim-history-transfer')
 export class AimHistoryTransfer extends LitElement {
@@ -158,14 +160,14 @@ export class AimHistoryTransfer extends LitElement {
     override render() {
         void this.rev;
         const v = this.#transfer?.view;
-        if (!v) return nothing;
+        if (!v || v.hidden) return nothing;
         return html`<aim-sheet
             class="history-transfer"
             data-sheet="history-transfer"
             data-stage=${v.stage}
             data-role=${v.role}
             heading=${this.#heading(v)}
-            @close=${() => this.#transfer?.cancel()}
+            @close=${() => (v.stage === 'working' ? this.#transfer?.hide() : this.#transfer?.cancel())}
         >
             ${this.#body(v)}
         </aim-sheet>`;
@@ -195,24 +197,14 @@ export class AimHistoryTransfer extends LitElement {
                         <span class="glyph">${icon('shieldQuestion', 20)}</span>
                         <span>
                             ${v.role === 'receiver'
-                                ? t('Your device {device} will send the encrypted messages it has read to this one.', {
-                                      device: this.#deviceName(v),
-                                  })
-                                : t('Your device {device} asks for the encrypted messages this one has read.', {
-                                      device: this.#deviceName(v),
-                                  })}
+                                ? t('Does {device} show the same emoji?', { device: this.#deviceName(v) })
+                                : t('{device} asks for your messages. Same emoji there?', { device: this.#deviceName(v) })}
                         </span>
                     </p>
-                    <p>${t('Compare these emoji with the other device: the same, in the same order.')}</p>
-                    <ul class="emoji" aria-label=${t('Emoji to compare')}>
+                    <ul class="emoji" role="img" aria-label=${t('Security emoji: {names}', { names: v.sas.map((e) => e.name || e.emoji).join(', ') })}>
                         ${v.sas.map((e) => html`<li><span class="glyph" aria-hidden="true">${e.emoji}</span><span class="name">${e.name}</span></li>`)}
                     </ul>
                     ${this.#keys(v)}
-                    <p class="dim">
-                        ${v.role === 'sender'
-                            ? t('If you did not just ask for this on a device of yours, or the emoji differ, say they do not match.')
-                            : t('If the other device shows nothing, or other emoji, say they do not match.')}
-                    </p>
                     <button slot="actions" type="button" class="btn btn--danger mismatch" @click=${() => tr.cancel()}>${t("They don't match")}</button>
                     <button slot="actions" type="button" class="btn match" @click=${() => tr.confirm()}>${t('They match')}</button>`;
             case 'working':
@@ -247,15 +239,15 @@ export class AimHistoryTransfer extends LitElement {
     #keys(v: TransferView) {
         if (!v.fingerprint) return nothing;
         const ui = this.store.ui ?? null;
-        return html`<div class="keys">
-            <p class="dim keys-lead">${t('Or compare the keys:')}</p>
+        return html`<details class="keys">
+            <summary class="dim keys-lead">${t('Keys')}</summary>
             ${v.ownFingerprint
                 ? html`<p class="dim key-name">${t('This device')}</p>
                       <aim-fingerprint class="own-key" compact .value=${v.ownFingerprint} .ui=${ui}></aim-fingerprint>`
                 : nothing}
             <p class="dim key-name">${t('The other device')}</p>
             <aim-fingerprint class="other-key" compact .value=${v.fingerprint} .ui=${ui}></aim-fingerprint>
-        </div>`;
+        </details>`;
     }
 
     #pick(v: TransferView) {
@@ -265,13 +257,10 @@ export class AimHistoryTransfer extends LitElement {
         </button>`;
         if (!v.devices) return html`<p class="dim waiting">${t('Looking for your other devices…')}</p>${close}`;
         if (!v.devices.length) {
-            return html`<p class="none">${t('None of your other devices is online with an app that can do this.')}</p>
-                <p class="dim">${t('Open another.im on the device that has the messages, then try again.')}</p>
+            return html`<p class="none">${t('No other device of yours is online.')}</p>
                 ${close}`;
         }
-        return html`${v.offered ? html`<p class="offer">${t('This device is new to your account.')}</p>` : nothing}
-            <p>${t('Messages encrypted before this device signed in can be read only on a device that already had them.')}</p>
-            <p class="dim">${t('Pick the device to copy them from. You will confirm on both screens.')}</p>
+        return html`<p class=${v.offered ? 'offer' : 'lead-line'}>${t('Copy older encrypted messages from:')}</p>
             <ul class="devices">
                 ${v.devices.map(
                     (d) =>
