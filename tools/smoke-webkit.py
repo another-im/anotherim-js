@@ -535,6 +535,11 @@ CR = sheet('aim-create-room-sheet')
 # The card of the sheet of `kind` (overlays.ts draws each in a
 # `.sheet-slot[data-kind]`): its <aim-sheet> is the slot's element itself
 # or, mostly, inside that element's shadow root.
+# The mock's Delta Chat gateway (mock/deltachat.ts) and the account page's card of it.
+DELTA = "anotherim.backend.notify('mock', 'deltachat', {})"
+DELTACARD = f"{OVERLAYS}.querySelector('aim-account-page')?.shadowRoot.querySelector('aim-deltachat-card')?.shadowRoot"
+
+
 def DIALOG_CARD(kind):
     return (f"(() => {{ const e = {OVERLAYS}.querySelector('.sheet-slot[data-kind=\"{kind}\"]').firstElementChild; "
             "const s = e.localName === 'aim-sheet' ? e : e.shadowRoot.querySelector('aim-sheet'); "
@@ -2991,7 +2996,20 @@ SCREENS = [
         ('add-contact', ["anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })"], '440px', None, False),
         ('send-location', [OPEN_PAVEL, "anotherim.store.ui.open('send-location', { acc: 'ann@another.im', jid: 'pavel@another.im', fix: { lat: 59.43696, lon: 24.75353, accuracy: 18 } })"], '420px', None, False),
         ('account', ["anotherim.store.ui.open('account', { acc: 'ann@another.im' })"], '640px', None, False),
+        # Delta Chat's sheets (round dg), the mock's gateway world added first.
+        ('deltachat-invite', [DELTA, "anotherim.store.ui.open('deltachat-invite', { acc: 'ann@another.im' })"], '380px', None, True),
+        ('deltachat-join', [DELTA, "anotherim.store.ui.open('deltachat-join', { acc: 'ann@another.im' })"], '420px', None, True),
+        ('deltachat-key', [DELTA, "void anotherim.store.api.wire.ox.ensure({ acc: 'ann@another.im' })", "anotherim.store.ui.open('deltachat-key', { acc: 'ann@another.im', mode: 'restore' })"], '380px', None, True),
     ) for scene in dialog_scenes(kind, opens, width, height, phone=phone)],
+] + [
+    # The account page's Delta Chat card, where the server has the gateway:
+    # drawn, every row inside the window, the classic email choice whole.
+    (f'account delta chat{phone}', w, 720, [
+        DELTA,
+        "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
+        ('the Delta Chat card is drawn inside the window', f"(() => {{ const c = {DELTACARD}?.querySelector('.card.deltachat'); if (!c) return false; return [...c.querySelectorAll('.row')].every((r) => {{ const b = r.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth + 0.5; }}); }})()"),
+        ('the classic email choice is whole', f"[...{DELTACARD}.querySelectorAll('[data-group=dc-classic] button')].every((b) => b.scrollWidth <= b.clientWidth + 1)"),
+    ]) for phone, w in (('', 1100), (' phone', 360))
 ] + [
     # At a phone's 360 px nothing is cut at the right edge (the user,
     # 2026-10-27: the Rename button, the fingerprint's columns and the trust
