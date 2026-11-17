@@ -87,6 +87,14 @@ export class DirectTransfers {
     #state: Record<string, DirectTransfer> = {};
     /** The row key each transfer id was last told under. */
     #rows = new Map<number, MsgKey>();
+    /**
+     * The incoming transfers accepted here. libtacky 1.2.13 leaves such a
+     * transfer `offered` until it is done or failed (its accept never says
+     * `active`), so an `offered` update of one of these is read as
+     * `active`: the row shows its progress, not the buttons again
+     * (reported by tlasol).
+     */
+    #accepted = new Set<number>();
 
     constructor(
         private readonly api: TackyApi,
@@ -132,7 +140,7 @@ export class DirectTransfers {
             message: row,
             acc: String(args.acc ?? prev?.acc ?? ''),
             direction: String(args.direction ?? prev?.direction ?? 'download') === 'upload' ? 'upload' : 'download',
-            state: stateOf(args.state),
+            state: this.#stateFor(id || prev?.id || stamp, stateOf(args.state)),
             loaded: Number(args.loaded ?? 0),
             total: Number(args.total ?? prev?.total ?? 0),
             transport: String(args.transport ?? prev?.transport ?? ''),
@@ -144,11 +152,23 @@ export class DirectTransfers {
         this.onChange(this.#state);
     }
 
-    /** Take an offered file. */
+    /** An update's state, an accepted transfer's `offered` read as `active`. */
+    #stateFor(id: number, state: DirectTransfer['state']): DirectTransfer['state'] {
+        return state === 'offered' && this.#accepted.has(id) ? 'active' : state;
+    }
+
+    /**
+     * Take an offered file. The row turns to its progress at once, at
+     * nothing yet, while the transport is stood up: the buttons go, and a
+     * second press cannot send a second accept.
+     */
     accept(key: MsgKey): void {
         const t = this.get(key);
         if (!t || t.state !== 'offered') return;
         this.api.fileAccept(t.acc, t.id);
+        this.#accepted.add(t.id);
+        this.#state = { ...this.#state, [t.message]: { ...t, state: 'active', loaded: 0 } };
+        this.onChange(this.#state);
     }
 
     /** Refuse an offered file; the row then says "Declined". */
@@ -173,6 +193,7 @@ export class DirectTransfers {
     clear(): void {
         this.#state = {};
         this.#rows.clear();
+        this.#accepted.clear();
         this.onChange(this.#state);
     }
 }

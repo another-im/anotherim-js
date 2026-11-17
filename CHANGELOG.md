@@ -26,6 +26,9 @@ new words: the end-to-end tests find controls by their English labels.
   says "Push through another.im". Its notices say "New message" and the
   account, never who wrote or what; on Android they wake the app to
   fetch. Needs libtacky 1.2.17; with an older one nothing changes.
+- Files: accepting a file a contact sends straight to your device shows
+  its progress at once; Accept and Decline no longer stay on the
+  message while it comes.
 
 ## 0.8.9 — 2026-11-17
 

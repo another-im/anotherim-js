@@ -314,16 +314,37 @@ describe('DirectTransfers: what `file <Update>` becomes', () => {
         // The row's key in, the module's id out.
         d.cancel('@78');
         expect(transport.calls('file', 'cancel')).toEqual([[{ acc: ACC, id: 9 }, undefined]]);
-        d.decline('@77');
-        expect(transport.calls('file', 'decline')).toEqual([[{ acc: ACC, id: 77 }, undefined]]);
-        expect(d.get('@77')?.state).toBe('idle');
-        // A second press does nothing: it is no longer offered.
+        d.handle({ acc: ACC, id: 12, message: 82, direction: 'download', state: 'offered', total: 9, transport: 'p2p' });
+        d.decline('@82');
+        expect(transport.calls('file', 'decline')).toEqual([[{ acc: ACC, id: 12 }, undefined]]);
+        expect(d.get('@82')?.state).toBe('idle');
+        // A second press does nothing: neither is offered any more.
         d.accept('@77');
+        d.accept('@82');
         expect(transport.calls('file', 'accept')).toHaveLength(1);
         d.handle({ acc: ACC, id: 77, direction: 'download', state: 'done', loaded: 5000, total: 5000, transport: 'p2p', url: 'p2p:abc/pic.png' });
         expect(d.get('@77')).toMatchObject({ state: 'done', url: 'p2p:abc/pic.png', peer: 'pavel@example.test/phone' });
         d.clear();
         expect(seen).toEqual({});
+    });
+
+    it('shows an accepted offer in progress at once, and reads the offered updates that follow as progress', async () => {
+        // libtacky 1.2.13 leaves an accepted transfer offered until it is
+        // done, so the row kept Accept and Decline and showed no progress
+        // while the file came (reported by tlasol).
+        const { transport, backend } = await fakeBackend();
+        const d = new DirectTransfers(new TackyApi(backend), () => {});
+        d.handle({ acc: ACC, id: 21, message: 90, direction: 'download', state: 'offered', total: 8000, transport: 'p2p', peer: 'pavel@example.test/phone' });
+        d.accept('@90');
+        expect(transport.calls('file', 'accept')).toEqual([[{ acc: ACC, id: 21 }, undefined]]);
+        expect(d.get('@90')).toMatchObject({ state: 'active', loaded: 0, total: 8000 });
+        d.handle({ acc: ACC, id: 21, message: 90, direction: 'download', state: 'offered', loaded: 4000, total: 8000, transport: 'p2p' });
+        expect(d.get('@90')).toMatchObject({ state: 'active', loaded: 4000 });
+        d.handle({ acc: ACC, id: 21, message: 90, direction: 'download', state: 'done', loaded: 8000, total: 8000, transport: 'p2p', url: 'p2p:abc/f.bin' });
+        expect(d.get('@90')?.state).toBe('done');
+        // An offer not accepted here stays offered.
+        d.handle({ acc: ACC, id: 22, message: 91, direction: 'download', state: 'offered', total: 5, transport: 'p2p' });
+        expect(d.get('@91')?.state).toBe('offered');
     });
 });
 
