@@ -8,6 +8,18 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.10 — 2026-11-17
+
+Built on libtacky 1.2.18. A patch of the 0.8 line: accounts on other
+servers can push through another.im, and contacts without a name read
+by the first part of their address.
+
+- Push for accounts on other servers: where the account's server has
+  standard push (XEP-0357) but no push service of ours, turning push on
+  registers with another.im's public one, and the account's push row
+  says "Push through another.im". Its notices say "New message" and the
+  account, never who wrote or what; on Android they wake the app to
+  fetch.
 - An account on a server without push: its page says so in one line
   instead of two drawn over each other, and no longer offers a Retry
   that could not help (the app looks again at the next connect). The
@@ -20,15 +32,9 @@ new words: the end-to-end tests find controls by their English labels.
   the others as suggestions, and guesses conference.<domain> only when
   it names none; a service that refuses Discover is said not to answer
   instead of "Couldn't list rooms." (#119).
-- Push for accounts on other servers: where the account's server has
-  standard push (XEP-0357) but no push service of ours, turning push on
-  registers with another.im's public one, and the account's push row
-  says "Push through another.im". Its notices say "New message" and the
-  account, never who wrote or what; on Android they wake the app to
-  fetch. Needs libtacky 1.2.17; with an older one nothing changes.
 - Files: accepting a file a contact sends straight to your device shows
   its progress at once; Accept and Decline no longer stay on the
-  message while it comes.
+  message while it comes (PR #120, tlasol).
 
 ## 0.8.9 — 2026-11-17
 

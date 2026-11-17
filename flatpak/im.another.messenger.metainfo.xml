@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.8.10" date="2026-11-17" type="stable">
+      <description>
+        <p>
+          another.im 0.8.10, built on libtacky 1.2.18: accounts on other
+          servers can push through another.im, contacts without a name
+          read by their address's first part, and Join room finds the
+          server's room service.
+        </p>
+      </description>
+    </release>
     <release version="0.8.9" date="2026-11-17" type="stable">
       <description>
         <p>
