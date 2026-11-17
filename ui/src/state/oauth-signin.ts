@@ -29,7 +29,7 @@ export type OAuthStage = 'idle' | 'asking' | 'browser' | 'finishing' | 'done' | 
  * whose sign-in comes back on the next load hands it over in `takeBack`.
  */
 export type OAuthHost = Pick<SsoHost, 'prepare' | 'open' | 'show' | 'cancel'> & {
-    expect?(state: string, flow?: string, acc?: string): Promise<void>;
+    expect?(state: string, flow?: string, acc?: string, pending?: string): Promise<void>;
     takeBack?(): RedirectBack | null;
 };
 
@@ -86,9 +86,11 @@ export const REDIRECT_TTL_MS = 15 * 60_000;
 /**
  * A sign-in under way, as kept in storage: the account, the state libtacky
  * made, the flow, `redirect` when this window itself went to the page (and
- * `app`, the path it comes back to) or `popup`, and when it started.
+ * `app`, the path it comes back to) or `popup`, when it started, and, for
+ * the redirect, libtacky's `oauth_pending` (since 1.2.16: the sign-in
+ * itself, the PKCE verifier with it, for oauth_finish on the next load).
  */
-export type RedirectPending = { acc: string; state: string; flow: string; mode: 'redirect' | 'popup'; app: string; at: number };
+export type RedirectPending = { acc: string; state: string; flow: string; mode: 'redirect' | 'popup'; app: string; at: number; oauth_pending?: string };
 
 /** A redirect back, read from storage on the next load: what it is checked and finished with. */
 export type RedirectBack = { pending: RedirectPending | null; url: string };
@@ -147,7 +149,15 @@ function readPending(raw: string | null): RedirectPending | null {
     try {
         const p = JSON.parse(raw) as Partial<RedirectPending>;
         if (typeof p.acc !== 'string' || typeof p.state !== 'string' || !p.state || typeof p.at !== 'number') return null;
-        return { acc: p.acc, state: p.state, flow: String(p.flow ?? ''), mode: p.mode === 'redirect' ? 'redirect' : 'popup', app: String(p.app ?? '/'), at: p.at };
+        return {
+            acc: p.acc,
+            state: p.state,
+            flow: String(p.flow ?? ''),
+            mode: p.mode === 'redirect' ? 'redirect' : 'popup',
+            app: String(p.app ?? '/'),
+            at: p.at,
+            oauth_pending: typeof p.oauth_pending === 'string' ? p.oauth_pending : '',
+        };
     } catch {
         return null;
     }
@@ -171,15 +181,15 @@ function stateIn(url: URL): string {
  * An installed app (`isStandalone`), and a tab whose popup was blocked, go
  * to the page in this same window instead, and come back to the callback
  * page, which sends them on to the app with the URL in storage; the next
- * load finishes there (`OAuthSignIn.resume`). Only ejabberd's flow (the
- * token in the redirect) survives that: the code flow's PKCE verifier is
- * libtacky's, in the worker the trip ends.
+ * load finishes there (`OAuthSignIn.resume`), handing libtacky back the
+ * sign-in it began (`oauth_pending`, kept with the rest), in either flow.
  */
 export function popupHost(win: PopupWindow, pollMs = 500, standalone = isStandalone(win)): OAuthHost {
     let popup: Window | null = null;
     let state = '';
     let flow = '';
     let acc = '';
+    let carry = '';
     let mode: 'popup' | 'redirect' | 'blocked' = 'popup';
     let stop: (() => void) | null = null;
     const origin = () => win.location.origin;
@@ -204,8 +214,12 @@ export function popupHost(win: PopupWindow, pollMs = 500, standalone = isStandal
         if (back.origin !== origin() || back.pathname !== POPUP_CALLBACK_PATH) return false;
         return stateIn(back) === state;
     };
-    const remember = (m: RedirectPending['mode']) =>
-        keep(win, REDIRECT_PENDING_KEY, JSON.stringify({ acc, state, flow, mode: m, app: win.location.pathname || '/', at: Date.now() } satisfies RedirectPending));
+    const remember = (m: RedirectPending['mode']) => {
+        const p: RedirectPending = { acc, state, flow, mode: m, app: win.location.pathname || '/', at: Date.now() };
+        // The verifier only where the trip needs it: a popup's tab still holds it.
+        if (m === 'redirect') p.oauth_pending = carry;
+        keep(win, REDIRECT_PENDING_KEY, JSON.stringify(p));
+    };
     const forget = () => {
         keep(win, REDIRECT_PENDING_KEY, null);
         keep(win, REDIRECT_BACK_KEY, null);
@@ -215,6 +229,7 @@ export function popupHost(win: PopupWindow, pollMs = 500, standalone = isStandal
             close();
             state = '';
             flow = '';
+            carry = '';
             mode = standalone ? 'redirect' : 'popup';
             if (mode === 'popup') {
                 popup = win.open('about:blank', '_blank', 'popup,width=520,height=720');
@@ -222,19 +237,17 @@ export function popupHost(win: PopupWindow, pollMs = 500, standalone = isStandal
             }
             return `${origin()}${POPUP_CALLBACK_PATH}`;
         },
-        async expect(s, f, a) {
+        async expect(s, f, a, pending) {
             state = s;
             flow = f ?? '';
             acc = a ?? '';
+            carry = pending ?? '';
         },
         open(url) {
             if (mode !== 'popup') {
-                if (flow !== 'implicit' || !win.location.assign) {
-                    throw new Error(
-                        mode === 'blocked'
-                            ? t('The browser blocked the sign-in window. Allow pop-ups for this site, or sign in with your password.')
-                            : t('This provider’s page cannot sign in the installed app.'),
-                    );
+                // A libtacky before 1.2.16 answers no oauth_pending: the sign-in cannot make the trip.
+                if (!carry || !win.location.assign) {
+                    throw new Error(t('The browser blocked the sign-in window. Allow pop-ups for this site, or sign in with your password.'));
                 }
                 forget();
                 remember('redirect');
@@ -296,35 +309,8 @@ export function popupHost(win: PopupWindow, pollMs = 500, standalone = isStandal
     };
 }
 
-/**
- * ejabberd's redirect back, checked as libtacky's oauth_finish checks it
- * (RFC 6749 §4.2.2, §10.12): the server's refusal, then the state, then a
- * bearer token whose scope holds sasl_auth. Answers the token.
- */
-export function implicitToken(url: string, state: string): string {
-    let back: URL;
-    try {
-        back = new URL(url);
-    } catch {
-        throw new Error(t('That sign-in could not be finished here. Start it again.'));
-    }
-    const got = new URLSearchParams(back.search);
-    for (const [k, v] of new URLSearchParams(back.hash.slice(1))) if (!got.has(k)) got.set(k, v);
-    const error = got.get('error');
-    if (error) {
-        const why = got.get('error_description');
-        throw new Error(t('The provider refused the sign-in: {reason}', { reason: why ? `${error}: ${why}` : error }));
-    }
-    const token = got.get('access_token') ?? '';
-    if (!state || got.get('state') !== state || !token) throw new Error(t('That sign-in could not be finished here. Start it again.'));
-    if ((got.get('token_type') ?? 'bearer').toLowerCase() !== 'bearer') throw new Error(t('That sign-in could not be finished here. Start it again.'));
-    const scope = got.get('scope');
-    if (scope !== null && !scope.split(' ').includes('sasl_auth')) throw new Error(t('That sign-in could not be finished here. Start it again.'));
-    return token;
-}
-
-/** What the sign-in asks of libtacky; the add and enable only to finish a redirect back (`resume`). */
-export type OAuthApi = Pick<TackyApi, 'accountOauthBegin' | 'accountOauthFinish'> & Partial<Pick<TackyApi, 'accountAdd' | 'accountEnable'>>;
+/** What the sign-in asks of libtacky. */
+export type OAuthApi = Pick<TackyApi, 'accountOauthBegin' | 'accountOauthFinish'>;
 
 /** One sign-in at a time; `onSignedIn` hears the JID of the account it added. */
 export class OAuthSignIn extends Observable {
@@ -397,7 +383,7 @@ export class OAuthSignIn extends Observable {
             const page = redirect.startsWith('https://') ? { client_uri: new URL(redirect).origin } : {};
             const begun = await this.#api.accountOauthBegin({ acc, client_name: APP_NAME, client_id: OAUTH_CLIENT_ID, redirect_uri: redirect, ...page });
             if (run !== this.#run) return;
-            await host.expect?.(begun.state, begun.flow, acc);
+            await host.expect?.(begun.state, begun.flow, acc, begun.oauth_pending);
             this.#url = begun.url;
             this.#set('browser');
             const back = await host.open(begun.url);
@@ -423,31 +409,29 @@ export class OAuthSignIn extends Observable {
     /**
      * Back from the provider's page in this same window (an installed app,
      * a blocked popup): the sign-in the load before started, from the URL
-     * the callback page left in storage. ejabberd's token is checked as
-     * oauth_finish checks it and stored as the account's, which is added
-     * and enabled as OAuthGranted does. False when nothing came back.
+     * the callback page left in storage, finished by libtacky with the
+     * sign-in it answered then (`oauth_finish -oauth_pending`), which checks
+     * the state, trades a code with its verifier or takes ejabberd's token,
+     * and adds and enables the account. False when nothing came back.
      */
     async resume(): Promise<boolean> {
-        const host = this.#host;
-        const back = host?.takeBack?.() ?? null;
+        const back = this.#host?.takeBack?.() ?? null;
         if (!back) return false;
-        this.#run++;
+        const run = ++this.#run;
         this.#resumed = true;
         this.#url = '';
         this.#error = '';
-        this.#acc = back.pending?.acc ?? '';
+        const p = back.pending;
+        this.#acc = p?.acc ?? '';
         try {
-            const p = back.pending;
-            if (!p || !p.acc || p.flow !== 'implicit' || !this.#api.accountAdd || !this.#api.accountEnable) {
-                throw new Error(t('That sign-in could not be finished here. Start it again.'));
-            }
-            const token = implicitToken(back.url, p.state);
+            if (!p?.acc || !p.oauth_pending) throw new Error(t('That sign-in could not be finished here. Start it again.'));
             this.#set('finishing');
-            this.#api.accountAdd({ acc: p.acc, oauth_token: token });
-            this.#api.accountEnable(p.acc);
+            const jid = await this.#api.accountOauthFinish({ acc: p.acc, url: back.url, oauth_pending: p.oauth_pending });
+            if (run !== this.#run) return true;
             this.#set('done');
-            for (const fn of [...this.#signedIn]) fn(p.acc);
+            for (const fn of [...this.#signedIn]) fn(jid || p.acc);
         } catch (err) {
+            if (run !== this.#run) return true;
             this.#error = errorText(err);
             this.#set('error');
         }

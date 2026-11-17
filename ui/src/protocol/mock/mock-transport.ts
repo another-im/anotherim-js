@@ -420,7 +420,8 @@ export class MockTransport implements Transport {
      * `nooauth.example` offers no OAuth, `down.example` is not reached, a
      * domain ending in `ejabberd.example` answers ejabberd's own page, and any
      * other a XEP-0493 one. The finish checks the state in the URL, adds the
-     * account with no password and enables it, as OAuthGranted does.
+     * account with no password and enables it, as OAuthGranted does; with
+     * `oauth_pending` (what begin answered) a backend that never began does.
      */
     #oauth = new Map<string, string>();
     /** The store's device slot (base64) and the passphrase its encrypt was given, for unlock. */
@@ -445,12 +446,26 @@ export class MockTransport implements Transport {
         const q = new URLSearchParams({ client_id: String(args.client_id ?? 'libtacky'), redirect_uri: redirect, state });
         if (ejabberd) q.set('jid', acc);
         const page = ejabberd ? `https://${domain}:5443/oauth/authorization_token` : `https://${domain}/oauth/authorize`;
-        return { url: `${page}?${q.toString()}`, state, flow: ejabberd ? 'implicit' : 'code', redirect_uri: redirect };
+        const flow = ejabberd ? 'implicit' : 'code';
+        // libtacky's carried sign-in (since 1.2.16), its verifier stood in for by the state.
+        const oauth_pending = `tp1.${btoa(JSON.stringify({ acc, flow, state }))}`;
+        return { url: `${page}?${q.toString()}`, state, flow, redirect_uri: redirect, oauth_pending };
     }
 
     #oauthFinish(args: Args): JsonValue {
         const acc = String(args.acc ?? '');
         const back = new URL(String(args.url ?? ''));
+        if (args.oauth_pending !== undefined) {
+            // A backend that did not begin: the sign-in the host carried stands in.
+            let carried: { acc?: string; state?: string } = {};
+            try {
+                carried = JSON.parse(atob(String(args.oauth_pending).replace(/^tp1\./, ''))) as typeof carried;
+            } catch {
+                throw new Error('oauth_pending is not one oauth_begin answered');
+            }
+            if (carried.acc !== acc) throw new Error("oauth_pending is another account's sign-in");
+            this.#oauth.set(acc, String(carried.state ?? ''));
+        }
         const state = this.#oauth.get(acc);
         if (!state) throw new Error(`No OAuth sign-in is under way for ${acc}: oauth_begin first`);
         if (back.searchParams.get('state') !== state) throw new Error('The state does not match the OAuth sign-in under way');

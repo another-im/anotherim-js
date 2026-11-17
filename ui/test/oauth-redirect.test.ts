@@ -13,7 +13,6 @@ import {
     REDIRECT_BACK_KEY,
     REDIRECT_PENDING_KEY,
     REDIRECT_TTL_MS,
-    implicitToken,
     isStandalone,
     oauthSignIn,
     popupHost,
@@ -32,7 +31,8 @@ import { WAIT } from './timing.js';
  * sign-in never came back. An installed app, and a tab whose popup was
  * blocked, go to the provider's page in their own window, come back to
  * /oauth/callback, which sends them on to the app with the URL in storage,
- * and the next load finishes the sign-in.
+ * and the next load finishes the sign-in with what libtacky answered when it
+ * began (oauth_pending, since 1.2.16: the PKCE verifier with it).
  */
 
 const ORIGIN = 'https://web.example';
@@ -83,6 +83,7 @@ function fakeWindow(opts: { popup?: unknown; standalone?: 'media' | 'safari' | f
 }
 
 const stateOf = (url: string) => new URL(url).searchParams.get('state') ?? '';
+const settleMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('an installed app (display-mode: standalone)', () => {
     it('is told apart by the media query or Safari’s own flag, and not in a tab', () => {
@@ -114,28 +115,40 @@ describe('an installed app (display-mode: standalone)', () => {
         for (const s of [tab.session, tab.local]) {
             const kept = JSON.parse(s.m.get(REDIRECT_PENDING_KEY)!) as RedirectPending;
             expect(kept).toMatchObject({ acc: 'ann@pond.ejabberd.example', state: stateOf(page), flow: 'implicit', mode: 'redirect', app: '/' });
+            expect(kept.oauth_pending).toMatch(/^tp1\./);
         }
         expect(o.stage).toBe('browser');
         await backend.stop();
     });
 
-    it('refuses the code flow there, whose verifier the trip would lose, and offers the password', async () => {
+    it('takes the code flow there too, libtacky’s sign-in kept for the next load', async () => {
         const { backend, store } = await freshStore();
         const tab = fakeWindow({ standalone: 'safari' });
         const o = new OAuthSignIn(store.api, popupHost(tab.win, 10));
-        await o.start('ann@pond.example');
-        expect(o.stage).toBe('error');
-        expect(o.error).toContain('cannot sign in the installed app');
-        expect(tab.went).toEqual([]);
-        expect(tab.session.m.size).toBe(0);
+        void o.start('ann@pond.example');
+        await vi.waitFor(() => expect(tab.went).toHaveLength(1), WAIT);
+        expect(tab.open).not.toHaveBeenCalled();
+        const kept = JSON.parse(tab.session.m.get(REDIRECT_PENDING_KEY)!) as RedirectPending;
+        expect(kept).toMatchObject({ flow: 'code', mode: 'redirect', state: stateOf(tab.went[0]!) });
+        expect(kept.oauth_pending).toMatch(/^tp1\./);
         await backend.stop();
+    });
+
+    it('a libtacky that carries no sign-in (before 1.2.16) cannot make the trip, and says so', async () => {
+        const tab = fakeWindow({ standalone: 'media' });
+        const begin = vi.fn(async () => ({ url: 'https://idp/a?state=s', state: 's', flow: 'code', redirect_uri: CALLBACK }));
+        const o = new OAuthSignIn({ accountOauthBegin: begin, accountOauthFinish: vi.fn() } as never, popupHost(tab.win, 10));
+        await o.start('ann@web.example');
+        expect(o.stage).toBe('error');
+        expect(o.error).toContain('blocked the sign-in window');
+        expect(tab.went).toEqual([]);
     });
 
     it('cancel forgets the sign-in it kept', async () => {
         const tab = fakeWindow({ standalone: 'media' });
         const h = popupHost(tab.win, 10);
         await h.prepare('', '');
-        await h.expect!('st', 'implicit', 'ann@web.example');
+        await h.expect!('st', 'implicit', 'ann@web.example', 'tp1.x');
         void h.open('https://idp.example/authorize');
         expect(tab.local.m.has(REDIRECT_PENDING_KEY)).toBe(true);
         h.cancel();
@@ -156,14 +169,12 @@ describe('a tab whose popup was blocked', () => {
         await backend.stop();
     });
 
-    it('still says the popup was blocked for the code flow', async () => {
+    it('in the code flow as well', async () => {
         const { backend, store } = await freshStore();
         const tab = fakeWindow({ popup: null });
         const o = new OAuthSignIn(store.api, popupHost(tab.win, 10));
-        await o.start('ann@pond.example');
-        expect(o.stage).toBe('error');
-        expect(o.error).toContain('blocked the sign-in window');
-        expect(tab.went).toEqual([]);
+        void o.start('ann@pond.example');
+        await vi.waitFor(() => expect(tab.went).toHaveLength(1), WAIT);
         await backend.stop();
     });
 });
@@ -178,10 +189,13 @@ describe('a popup that lost its opener', () => {
         const tab = fakeWindow({ popup: p });
         const h = popupHost(tab.win, 10_000);
         await h.prepare('', '');
-        await h.expect!('st', 'code', 'ann@web.example');
+        await h.expect!('st', 'code', 'ann@web.example', 'tp1.secret');
         let back: string | null | undefined;
         void h.open('https://idp.example/authorize').then((b) => (back = b));
-        expect(JSON.parse(tab.local.m.get(REDIRECT_PENDING_KEY)!)).toMatchObject({ mode: 'popup', state: 'st' });
+        const kept = JSON.parse(tab.local.m.get(REDIRECT_PENDING_KEY)!) as RedirectPending;
+        expect(kept).toMatchObject({ mode: 'popup', state: 'st' });
+        // The tab still holds the sign-in: no verifier in storage.
+        expect(kept.oauth_pending).toBeUndefined();
         const fire = (key: string, newValue: string) => tab.target.dispatchEvent(Object.assign(new Event('storage'), { key, newValue }));
         fire('other', `${CALLBACK}?code=c&state=st`);
         fire(REDIRECT_BACK_KEY, `${CALLBACK}?code=c&state=forged`);
@@ -211,73 +225,71 @@ describe('a popup that lost its opener', () => {
     });
 });
 
-describe('ejabberd’s redirect back, checked', () => {
-    const ok = `${CALLBACK}?access_token=T0k&token_type=bearer&expires_in=3600&scope=sasl_auth&state=st`;
-    it('answers the token for our state', () => {
-        expect(implicitToken(ok, 'st')).toBe('T0k');
-        expect(implicitToken(`${CALLBACK}#access_token=T1&state=st`, 'st')).toBe('T1');
-    });
-    it('refuses another state, no token, another kind, another scope, the server’s refusal', () => {
-        expect(() => implicitToken(ok, 'other')).toThrow('could not be finished here');
-        expect(() => implicitToken(ok, '')).toThrow('could not be finished here');
-        expect(() => implicitToken(`${CALLBACK}?state=st`, 'st')).toThrow('could not be finished here');
-        expect(() => implicitToken(ok.replace('bearer', 'mac'), 'st')).toThrow('could not be finished here');
-        expect(() => implicitToken(ok.replace('scope=sasl_auth', 'scope=ejabberd%3Aadmin'), 'st')).toThrow('could not be finished here');
-        expect(() => implicitToken('not a url', 'st')).toThrow('could not be finished here');
-        expect(() => implicitToken(`${CALLBACK}?error=badpass&state=st`, 'st')).toThrow('refused the sign-in: badpass');
-        expect(() => implicitToken(`${CALLBACK}?error=x&error_description=why&state=st`, 'st')).toThrow('refused the sign-in: x: why');
-    });
-});
-
 describe('the next load (OAuthSignIn.resume)', () => {
-    function cameBack(tab: ReturnType<typeof fakeWindow>, over: Partial<RedirectPending> = {}, url = `${CALLBACK}?access_token=T0k&token_type=bearer&scope=sasl_auth&state=st`) {
-        const p: RedirectPending = { acc: 'ann@pond.ejabberd.example', state: 'st', flow: 'implicit', mode: 'redirect', app: '/', at: Date.now(), ...over };
-        tab.local.m.set(REDIRECT_PENDING_KEY, JSON.stringify(p));
-        tab.local.m.set(REDIRECT_BACK_KEY, url);
+    /** The trip begun by one backend, as the page before the reload left it. */
+    async function begun(acc: string, url: (state: string) => string) {
+        const first = await freshStore();
+        const tab = fakeWindow({ standalone: 'media' });
+        void new OAuthSignIn(first.store.api, popupHost(tab.win, 10)).start(acc);
+        await vi.waitFor(() => expect(tab.went).toHaveLength(1), WAIT);
+        await first.backend.stop();
+        const state = stateOf(tab.went[0]!);
+        tab.local.m.set(REDIRECT_BACK_KEY, url(state));
+        return tab;
     }
 
-    it('adds the account with the token, enables it and says it is signed in', async () => {
-        const { backend, store } = await freshStore();
-        const add = vi.spyOn(store.api, 'accountAdd');
-        const enable = vi.spyOn(store.api, 'accountEnable');
-        const tab = fakeWindow({ standalone: 'media' });
-        cameBack(tab);
-        const o = new OAuthSignIn(store.api, popupHost(tab.win, 10));
-        const heard: string[] = [];
-        o.onSignedIn((jid) => heard.push(jid));
-        expect(await o.resume()).toBe(true);
-        expect(add).toHaveBeenCalledWith({ acc: 'ann@pond.ejabberd.example', oauth_token: 'T0k' });
-        expect(enable).toHaveBeenCalledWith('ann@pond.ejabberd.example');
-        expect(o.stage).toBe('done');
-        expect(o.resumed).toBe(true);
-        expect(o.account).toBe('ann@pond.ejabberd.example');
-        expect(heard).toEqual(['ann@pond.ejabberd.example']);
-        // Taken once: nothing of the trip is left.
-        expect(tab.local.m.size).toBe(0);
-        expect(await o.resume()).toBe(false);
-        await vi.waitFor(() => expect(store.state.accounts).toEqual(['ann@pond.ejabberd.example']), WAIT);
-        await backend.stop();
-    });
+    for (const [flow, acc, url] of [
+        ['code', 'ann@pond.example', (st: string) => `${CALLBACK}?code=c0de&state=${st}`],
+        ['implicit', 'ann@pond.ejabberd.example', (st: string) => `${CALLBACK}?access_token=T0k&token_type=bearer&scope=sasl_auth&state=${st}`],
+    ] as const) {
+        it(`a new backend finishes the ${flow} flow with oauth_pending, and says it is signed in`, async () => {
+            const tab = await begun(acc, url);
+            const kept = JSON.parse(tab.local.m.get(REDIRECT_PENDING_KEY)!) as RedirectPending;
+            const { backend, store } = await freshStore();
+            const finish = vi.spyOn(store.api, 'accountOauthFinish');
+            const o = new OAuthSignIn(store.api, popupHost(tab.win, 10));
+            const heard: string[] = [];
+            o.onSignedIn((jid) => heard.push(jid));
+            expect(await o.resume()).toBe(true);
+            expect(finish).toHaveBeenCalledWith({ acc, url: url(kept.state), oauth_pending: kept.oauth_pending });
+            expect(o.stage).toBe('done');
+            expect(o.resumed).toBe(true);
+            expect(o.account).toBe(acc);
+            expect(heard).toEqual([acc]);
+            // Taken once: nothing of the trip is left, the verifier included.
+            expect(tab.local.m.size + tab.session.m.size).toBe(0);
+            expect(await o.resume()).toBe(false);
+            await vi.waitFor(() => expect(store.state.accounts).toEqual([acc]), WAIT);
+            await backend.stop();
+        });
+    }
 
-    it('refuses a state that is not ours, a stale trip, a lost one, the code flow; nothing is added', async () => {
-        const cases: [Partial<RedirectPending> | null, string, string][] = [
-            [{}, `${CALLBACK}?access_token=T&state=forged`, 'could not be finished here'],
-            [{ at: Date.now() - REDIRECT_TTL_MS - 1 }, `${CALLBACK}?access_token=T&state=st`, 'could not be finished here'],
-            [null, `${CALLBACK}?access_token=T&state=st`, 'could not be finished here'],
-            [{ flow: 'code' }, `${CALLBACK}?code=c&state=st`, 'could not be finished here'],
-            [{}, `${CALLBACK}?error=badpass&state=st`, 'refused the sign-in: badpass'],
+    it('refuses a forged state, the server’s refusal, a stale trip, a lost one; nothing is added', async () => {
+        const cases: [(st: string) => string, string | null, string][] = [
+            [() => `${CALLBACK}?code=c&state=forged`, 'keep', 'state does not match'],
+            [(st) => `${CALLBACK}?error=badpass&state=${st}`, 'keep', 'badpass'],
+            [(st) => `${CALLBACK}?code=c&state=${st}`, 'stale', 'could not be finished here'],
+            [(st) => `${CALLBACK}?code=c&state=${st}`, 'lost', 'could not be finished here'],
+            [(st) => `${CALLBACK}?code=c&state=${st}`, 'no-carry', 'could not be finished here'],
         ];
-        for (const [over, url, why] of cases) {
-            const add = vi.fn();
-            const tab = fakeWindow({ standalone: 'media' });
-            if (over) cameBack(tab, over, url);
-            else tab.session.m.set(REDIRECT_BACK_KEY, url);
-            const o = new OAuthSignIn({ accountOauthBegin: vi.fn(), accountOauthFinish: vi.fn(), accountAdd: add, accountEnable: vi.fn() }, popupHost(tab.win, 10));
+        for (const [url, what, why] of cases) {
+            const tab = await begun('ann@pond.example', url);
+            const kept = JSON.parse(tab.local.m.get(REDIRECT_PENDING_KEY)!) as RedirectPending;
+            if (what === 'stale') kept.at -= REDIRECT_TTL_MS + 1;
+            if (what === 'no-carry') delete kept.oauth_pending;
+            for (const s of [tab.local, tab.session]) {
+                if (what === 'lost') s.m.delete(REDIRECT_PENDING_KEY);
+                else s.m.set(REDIRECT_PENDING_KEY, JSON.stringify(kept));
+            }
+            const { backend, store } = await freshStore();
+            const o = new OAuthSignIn(store.api, popupHost(tab.win, 10));
             expect(await o.resume()).toBe(true);
             expect(o.stage).toBe('error');
             expect(o.error).toContain(why);
-            expect(add).not.toHaveBeenCalled();
             expect(tab.local.m.size + tab.session.m.size).toBe(0);
+            await settleMs(50);
+            expect(store.state.accounts).toEqual([]);
+            await backend.stop();
         }
     });
 
@@ -289,15 +301,28 @@ describe('the next load (OAuthSignIn.resume)', () => {
         expect(await none.resume()).toBe(false);
     });
 
-    it('a fresh start is no longer the resumed one', async () => {
+    it('a fresh start is no longer the resumed one, and a cancel while finishing is heard no more', async () => {
         const tab = fakeWindow({ standalone: 'media' });
-        cameBack(tab, {}, `${CALLBACK}?state=forged`);
-        const begin = vi.fn(async () => ({ url: 'https://idp/a?state=s2', state: 's2', flow: 'code', redirect_uri: CALLBACK }));
-        const o = new OAuthSignIn({ accountOauthBegin: begin, accountOauthFinish: vi.fn() } as never, popupHost(tab.win, 10));
-        await o.resume();
-        expect(o.resumed).toBe(true);
-        await o.start('ann@web.example');
+        const p: RedirectPending = { acc: 'ann@web.example', state: 'st', flow: 'code', mode: 'redirect', app: '/', at: Date.now(), oauth_pending: 'tp1.x' };
+        tab.local.m.set(REDIRECT_PENDING_KEY, JSON.stringify(p));
+        tab.local.m.set(REDIRECT_BACK_KEY, `${CALLBACK}?code=c&state=st`);
+        let answer: (v: string) => void = () => undefined;
+        const finish = vi.fn(() => new Promise<string>((r) => (answer = r)));
+        const begin = vi.fn(async () => ({ url: 'https://idp/a?state=s2', state: 's2', flow: 'code', redirect_uri: CALLBACK, oauth_pending: 'tp1.y' }));
+        const o = new OAuthSignIn({ accountOauthBegin: begin, accountOauthFinish: finish } as never, popupHost(tab.win, 10));
+        const heard: string[] = [];
+        o.onSignedIn((j) => heard.push(j));
+        const resumed = o.resume();
+        await vi.waitFor(() => expect(o.stage).toBe('finishing'));
+        o.cancel();
+        answer('ann@web.example');
+        expect(await resumed).toBe(true);
+        expect(o.stage).toBe('idle');
+        expect(heard).toEqual([]);
+        // Off to the page in this window: a start that never comes back here.
+        void o.start('ann@web.example');
         expect(o.resumed).toBe(false);
+        await vi.waitFor(() => expect(tab.went).toHaveLength(1));
     });
 });
 
@@ -308,7 +333,15 @@ describe('the welcome after the trip', () => {
         const tab = fakeWindow({ standalone: 'media' });
         tab.local.m.set(
             REDIRECT_PENDING_KEY,
-            JSON.stringify({ acc: 'ann@pond.ejabberd.example', state: 'st', flow: 'implicit', mode: 'redirect', app: '/', at: Date.now() } satisfies RedirectPending),
+            JSON.stringify({
+                acc: 'ann@pond.ejabberd.example',
+                state: 'st',
+                flow: 'implicit',
+                mode: 'redirect',
+                app: '/',
+                at: Date.now(),
+                oauth_pending: `tp1.${btoa(JSON.stringify({ acc: 'ann@pond.ejabberd.example', flow: 'implicit', state: 'st' }))}`,
+            } satisfies RedirectPending),
         );
         tab.local.m.set(REDIRECT_BACK_KEY, `${CALLBACK}?access_token=T0k&token_type=bearer&scope=sasl_auth&state=st`);
         const o = oauthSignIn(store, popupHost(tab.win, 10));

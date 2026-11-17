@@ -1818,6 +1818,8 @@ export type NotifyGetReply = {
 export type OAuthBegin = {
     /** `code` (XEP-0493: a code and PKCE) or `implicit` (ejabberd: an access token in the redirect) (since 1.0.0-beta7). */
     flow: string;
+    /** The sign-in under way, opaque, for a host that may be restarted before the browser comes back (a page that goes to the authorization server in its own window): kept by the host and given back to oauth_finish as oauth_pending. It carries the PKCE verifier and the registered client's secret, so it is kept as a password is and dropped once the sign-in is over; never logged (since 1.2.16). */
+    oauth_pending: string;
     /** The redirect the URL names, which the host watches for (since 1.0.0-beta7). */
     redirect_uri: string;
     state: string;
@@ -3112,6 +3114,8 @@ export type AccountOauthFinishArgs = {
     acc: Jid;
     /** The authorization code the redirect carried (the code flow), when url is not given. */
     code?: string;
+    /** The oauth_pending oauth_begin answered, for a process that is not the one that began (since 1.2.16): it stands in for the sign-in under way, replacing any this process holds for the account. Refused when it is not one oauth_begin made, is another account's or names a token endpoint the HTTP refuses; the state is checked against it as against the one held. */
+    oauth_pending?: string;
     /** The state the redirect carried, when url is not given; must be the one oauth_begin answered. */
     state?: string;
     /** The URL the browser was sent back to, whole (since 1.0.0-beta7): code or access_token, state, or error and error_description, in its query or fragment. */
@@ -10739,7 +10743,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'oauth_begin', args);
     }
 
-    /** Finish the OAuth sign-in oauth_begin started, from what the redirect brought back: `url`, the whole URL the browser came back to (since 1.0.0-beta7; its query and fragment are read, an `error` there fails the sign-in with the server's words), or the `code` and `state`. Checks the state; in the code flow exchanges the code (with the PKCE verifier) for the account's tokens, in ejabberd's implicit flow takes the bearer access token (its scope must hold sasl_auth); stores them (creating the account, with no password, when there is none) and signs in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the authorization server answered an error, a token that is not bearer or lacks sasl_auth, the token endpoint refused the code. */
+    /** Finish the OAuth sign-in oauth_begin started, from what the redirect brought back: `url`, the whole URL the browser came back to (since 1.0.0-beta7; its query and fragment are read, an `error` there fails the sign-in with the server's words), or the `code` and `state`. Checks the state; in the code flow exchanges the code (with the PKCE verifier) for the account's tokens, in ejabberd's implicit flow takes the bearer access token (its scope must hold sasl_auth); stores them (creating the account, with no password, when there is none) and signs in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the authorization server answered an error, a token that is not bearer or lacks sasl_auth, the token endpoint refused the code, an oauth_pending refused. */
     oauth_finish<T = string>(args: AccountOauthFinishArgs): Promise<T> {
         return this.#backend.request<T>('account', 'oauth_finish', args);
     }
