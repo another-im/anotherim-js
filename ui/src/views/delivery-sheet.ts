@@ -245,7 +245,8 @@ export class AimDeliverySheet extends LitElement {
     }
 
     #retryRow(a: Assessment) {
-        if (a.pushProblem !== 'error' && a.pushProblem !== 'no-service') return nothing;
+        // A server without push gains nothing from a Retry; the next connect looks again.
+        if (a.pushProblem !== 'error') return nothing;
         return actionRow({
             title: t('Retry'),
             cls: 'retry',

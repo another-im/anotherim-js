@@ -238,11 +238,23 @@ describe("an account's push, on its page under Settings, Accounts", () => {
     it('words every state, an account it has not heard of as Off', async () => {
         const a = await pushCard(ANN, {}, { [ANN]: { status: 'no-service', detail: '', service: '' } });
         expect(a.text('.status')).toBe('Not offered by this server');
-        expect(a.root.querySelector('.retry')).not.toBeNull();
+        expect(a.root.querySelector('.retry')).toBeNull();
         document.body.replaceChildren();
         const b = await pushCard(WORK);
         expect(b.text('.status')).toBe('Off');
         expect(b.root.querySelector('.retry')).not.toBeNull();
+    });
+
+    // r12 (/tmp/push.png): a server without push showed its detail and the
+    // state word side by side, the two drawn over each other, with a Retry
+    // that cannot help.
+    it('a server without push: one line, no state word beside it, no Retry', async () => {
+        const detail = 'This server offers no web push service.';
+        const a = await pushCard(ANN, {}, { [ANN]: { status: 'no-service', detail, service: '' } });
+        const row = a.root.querySelector(`[data-acc="${ANN}"]`)!;
+        expect([...row.querySelectorAll('.detail')].map((e) => e.textContent?.trim())).toEqual([detail]);
+        expect(row.querySelector('.status')).toBeNull();
+        expect(row.querySelector('.retry')).toBeNull();
     });
 
     it('with notifications off on this device, draws no card at all', async () => {

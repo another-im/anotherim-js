@@ -20,6 +20,11 @@ new words: the end-to-end tests find controls by their English labels.
   confirms messages to the server as soon as they are stored, so a
   tab closed during a catch-up is not sent them all again.
 
+- An account on a server without push: its page says so in one line
+  instead of two drawn over each other, and no longer offers a Retry
+  that could not help (the app looks again at the next connect). The
+  delivery check drops that Retry too.
+
 - Reactions: in a room a reaction always shows how many gave it, a
   lone 1 too; in a 1:1 it shows no number but the small pictures of
   who gave it, yours and theirs side by side on the same emoji.

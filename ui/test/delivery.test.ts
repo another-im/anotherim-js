@@ -747,7 +747,8 @@ describe('the delivery step', () => {
         store.ui.open('delivery');
         const root = (await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet')).shadowRoot!;
         expect(textOf(root.querySelector('.no-service')!)).toBe(`The server of ${ACCOUNT} offers no push service.`);
-        expect(root.querySelector('.retry')).not.toBeNull();
+        // Retrying cannot give a server a push service; the next connect looks again.
+        expect(root.querySelector('.retry')).toBeNull();
         expect(root.querySelector('.allow-background')).not.toBeNull();
     });
 

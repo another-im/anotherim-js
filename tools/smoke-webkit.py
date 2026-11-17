@@ -3410,6 +3410,31 @@ for _theme in ('night', 'day'):
             ('the account page: Blocked contacts on it, no Certificates card with none accepted, the WebSocket disclosure', f"(() => {{ const r = {ACCT}.querySelector('aim-account-fields').shadowRoot; return !!r.querySelector('.card.blocked .blocked-contacts') && !r.querySelector('.card.certificates') && (r.querySelector('#advanced') ? r.querySelector('#advanced').textContent.includes('WebSocket') : !!r.querySelector('.websocket')); }})()"),
         ], '&tray', None, _theme))
 
+# An account on a server without web push (r12, /tmp/push.png: a foreign
+# server, Russian, the reason and the state word drawn over each other with a
+# Retry beside them): one line saying so, no state word, no Retry, nothing
+# overlapping, on the desktop dialog and a phone, in Night and Day. WebKitGTK
+# has no PushManager, so the push state is stood in before the page opens; the
+# reason in the pack being rendered.
+_NO_WEBPUSH = 'This server offers no web push service.'
+if lang:
+    _NO_WEBPUSH = json.loads((pathlib.Path(__file__).resolve().parent.parent / 'ui/src/i18n' / f'{lang}.json').read_text()).get(_NO_WEBPUSH) or _NO_WEBPUSH
+NO_PUSH_STANDIN = ("(() => { const p = anotherim.store.feature('push', () => null); "
+                   "Object.defineProperty(p, 'state', { value: { ...p.state, permission: 'granted', enabled: true, "
+                   f"accounts: {{ 'ann@another.im': {{ status: 'no-service', detail: {json.dumps(_NO_WEBPUSH)}, service: '' }} }} }}, configurable: true }}); }})()")
+ACCT_PUSH = f"{ACCT}.querySelector('aim-account-fields > aim-account-push').shadowRoot"
+for _theme in ('night', 'day'):
+    for _w in (1440, 380):
+        _phone = ' phone' if _w < 500 else ''
+        SCREENS.append((f'account push no service{_phone} {_theme}', _w, 960 if _w > 500 else 800, [
+            NO_PUSH_STANDIN,
+            "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
+            "",
+            f"{ACCT_PUSH}.querySelector('.card.closed').scrollIntoView({{ block: 'center' }})",
+            ('one line saying why, no state word, no Retry', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelectorAll('.detail'); return d.length === 1 && d[0].textContent.trim() === {json.dumps(_NO_WEBPUSH)} && !r.querySelector('.status') && !r.querySelector('.retry'); }})()"),
+            ('the line sits under Push, inside the card, nothing drawn over it', f"(() => {{ const r = {ACCT_PUSH}.querySelector('.row.account'); const d = r.querySelector('.detail'); const b = d.getBoundingClientRect(); const a = r.querySelector('.acc').getBoundingClientRect(); const c = r.getBoundingClientRect(); return b.top >= a.bottom - 1 && b.left >= c.left && b.right <= c.right + 1 && d.scrollWidth <= d.clientWidth + 1; }})()"),
+        ], '&tray', None, _theme))
+
 SCREENS += [
     (f'settings notifications{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",

@@ -76,12 +76,15 @@ const accountPushStyles = css`
 
     .row.account .detail {
         display: block;
+        overflow-wrap: anywhere;
         color: var(--text-dim);
         font-size: var(--font-size-small);
     }
 
     .status {
-        flex: 0 0 auto;
+        flex: 0 1 auto;
+        max-width: 40%;
+        text-align: end;
         color: var(--text-dim);
         font-size: var(--font-size-small);
     }
@@ -459,7 +462,7 @@ export class AimNotificationSettings extends LitElement {
 /**
  * One account's push, on its page from the account menu: whether its
  * messages reach this device while no page is open -- through which
- * service, the state, and Retry when there is something to retry; or, with
+ * service, the state, and Retry when retrying can help; or, with
  * notifications off on this device, where they are turned on.
  */
 @customElement('aim-account-push')
@@ -509,7 +512,12 @@ export class AimAccountPush extends LitElement {
         if (off) return nothing;
         const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
         const through = a.service ? t('Push through {service}', { service: a.service }) : '';
-        const retry = a.status === 'error' || a.status === 'no-service' || a.status === 'off';
+        // A server without a push service says so in its detail, one line:
+        // no state word beside it, and no Retry, which cannot help there; the
+        // next connect looks again (r12, /tmp/push.png: the two wordings
+        // drawn over each other).
+        const word = a.status === 'no-service' && a.detail ? '' : STATUS[a.status];
+        const retry = a.status === 'error' || a.status === 'off';
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
             ${card({ title, cls: 'closed' }, [
                 html`<div class="row account" data-acc=${acc}>
@@ -518,7 +526,7 @@ export class AimAccountPush extends LitElement {
                         ${through ? html`<span class="detail through">${through}</span>` : nothing}
                         ${a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}
                     </span>
-                    <span class="status status--${a.status}">${STATUS[a.status]}</span>
+                    ${word ? html`<span class="status status--${a.status}">${word}</span>` : nothing}
                     ${retry
                         ? html`<button class="btn btn--quiet retry" @click=${() => void pushOf(this.store).register(acc)}>${t('Retry')}</button>`
                         : nothing}
