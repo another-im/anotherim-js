@@ -5,7 +5,7 @@ TypeScript with [lit](https://lit.dev), in a browser tab, a desktop app for
 Linux, Windows and macOS (a Tauri 2 shell), and an Android app (the same
 shell, plus Kotlin for push, calls and files).
 
-Version 0.8.8. Breaking changes are still possible. Licence MPL-2.0.
+Version 0.8.9. Breaking changes are still possible. Licence MPL-2.0.
 
 ![The desktop window in the Night theme over a wallpaper: the chat list with pictures, pins, unread and muted rooms, Telegram contacts; a 1:1 chat with OMEMO, a photo, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
 
@@ -101,38 +101,38 @@ through its JSON wire API.
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: views (50,058), state (31,112), protocol and the mock backend (12,250), the rest (1,955) | 95,375 | 105,970 | 97.7% |
+| `ui/` | TypeScript | the client: views (50,255), state (31,326), protocol and the mock backend (12,301), the rest (1,969) | 95,851 | 106,685 | 97.6% |
 | | JS | two boot scripts that catch an old browser | 73 | -- | not measured |
 | `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 15,628 | 8,702 | 94.8% (all of `src-tauri/src` on Linux) |
 | `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target | 7,376 | 9,551 | 94.5% |
-| `worker/` | JS | the worker, its OPFS store and file system | 880 | 1,997 | 100% |
-| | C | the backend host compiled to wasm | 439 | -- | not measured |
+| `worker/` | JS | the worker, its OPFS store and file system | 925 | 2,041 | 99.9% |
+| | C | the backend host compiled to wasm | 448 | -- | not measured |
 | | Tcl | a package index for stubs | 4 | -- | not measured |
-| **total** | TypeScript 95,375 · Rust 15,628 · Kotlin 7,376 · JS 953 · C 439 · Tcl 4 | | **119,798** | **126,230** | |
+| **total** | TypeScript 95,851 · Rust 15,628 · Kotlin 7,376 · JS 998 · C 448 · Tcl 4 | | **120,328** | **126,989** | |
 | everything else | make, sh, Python, JS | `tools/`, `docker/`, `flatpak/`, the Makefiles; not in the total | 14,495 | -- | -- |
 
-Measured on 2026-11-17 for v0.8.8 (develop baf3e5d0; libtacky 1bc86866, v1.2.15).
+Measured on 2026-11-17 for v0.8.9 (develop a5565295; libtacky db2a901b, v1.2.16).
 
 - *code*: non-blank, non-comment lines of the files git tracks, by the
   rules of libtacky's `tools/stats.py`. The generated wire API
-  (`ui/src/protocol/generated/api.ts`, 17,915 lines), JSON, CSS, HTML and
+  (`ui/src/protocol/generated/api.ts`, 17,919 lines), JSON, CSS, HTML and
   the language catalogues are not counted.
 - *tests*: `ui/test/`, `src-tauri/tests/`, Rust `#[cfg(test)]` modules,
   Kotlin `src/test/` and `src/testGms/`, `worker/test/`.
 - *coverage*: line coverage. `make coverage-ui` runs the UI tests under V8
-  over every `ui/src` file but the generated API: 72,665 of 74,378 lines,
+  over every `ui/src` file but the generated API: 73,038 of 74,811 lines,
   90.7% of branches. `make coverage-shell-all` runs all of `src-tauri/src`
-  on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 13,014 of
+  on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 13,015 of
   13,729 source lines (94.8%).
   `make coverage-android` runs the Kotlin unit tests under JaCoCo with
   Robolectric: 4,577 of 4,845 lines (94.5%). `make coverage-worker` runs the
-  worker's node suites: 895 of 895 lines. Measured 2026-11-17.
+  worker's node suites: 939 of 940 lines. Measured 2026-11-17.
 
 ### Tests
 
 | suite | command | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 472 | 5,603 | 2026-11-17: 5,594 passed, 9 skipped |
+| UI (vitest, happy-dom) | `make test-ui` | 476 | 5,639 | 2026-11-17: 5,630 passed, 9 skipped |
 | Types and catalogues | `make check` | -- | -- | 2026-11-17: passed, 2,574 strings in all five languages |
 | Shell, plain-std modules | `make test-shell` | 55 | 460 | 2026-11-17: all passed |
 | Shell, whole crate with `libtacky.a` | `make test-embed` | 41 | 263 | not run for this count |
