@@ -245,6 +245,41 @@ console.log('\n  the headers:');
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n  a pool that grew:');
+{
+    const fake = new FakeOPFS();
+    const locks = new FakeLocks();
+    let M = await session();
+    await openStore(M, env(fake, { locks }));
+    const MIN = M.OPFSFS.MIN_FREE;
+    // A burst of files (a migration's staging copies), then gone again.
+    for (let i = 0; i < 150; i++) {
+        M.FS.writeFile(`/store/cache/b${i}`, String(i));
+        if (i % 20 === 19) await new Promise((r) => setTimeout(r, 5)); // let the refill keep up
+    }
+    for (let i = 0; i < 150; i++) M.FS.unlink(`/store/cache/b${i}`);
+    M.FS.writeFile('/store/data/kept', 'kept');
+    let pool = M.FS.lookupPath('/store').node.mount.opts.pool;
+    await pool.refilling;
+    M.OPFSFS.flushAll(pool);
+    const grown = pool.slots.size;
+    fake.closeAll();
+    locks.release(LOCK);
+
+    M = await session();
+    await openStore(M, env(fake, { locks }));
+    pool = M.FS.lookupPath('/store').node.mount.opts.pool;
+    const live = [...pool.slots.values()].filter((s) => s.kind === 1 || s.kind === 2).length;
+    const files = [...fake.dir('anotherim-store').children.keys()].filter((n) => /^s\d+$/.test(n)).length;
+    check('a reopen keeps MIN_FREE spare slots, not the burst\'s (iOS: one open handle each)', grown > live + MIN + 100 && pool.slots.size === live + MIN && files === pool.slots.size, `${grown} grown, ${live} live, ${pool.slots.size} open, ${files} files`);
+    check('and the store is whole', M.FS.readFile('/store/data/kept', { encoding: 'utf8' }) === 'kept' && M.FS.readdir('/store/cache').length === 2);
+    M.FS.writeFile('/store/data/after', 'after');
+    check('new files still take a slot', M.FS.readFile('/store/data/after', { encoding: 'utf8' }) === 'after');
+    fake.closeAll();
+    locks.release(LOCK);
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n  missing files, and what a clean reopen keeps:');
 {
     const EEXIST = 20;
@@ -773,7 +808,9 @@ console.log('\n  the filesystem\'s edges:');
     S = await session();
     await openStore(S, env(f, {}));
     pool = S.FS.lookupPath('/store').node.mount.opts.pool;
-    check('a slot of zeros is a free slot', pool.slots.get(9000)?.kind === S.OPFSFS.KIND_FREE && pool.free.includes(pool.slots.get(9000)));
+    // Free, so kept as a spare or, past MIN_FREE, removed (OPFSFS.trim).
+    const zeros = pool.slots.get(9000);
+    check('a slot of zeros is a free slot', zeros ? zeros.kind === S.OPFSFS.KIND_FREE && pool.free.includes(zeros) : !dir.children.has('s9000'));
     check('a slot that is not ours is kept aside, its bytes untouched', pool.bad.includes(pool.slots.get(9001)) && same(f.file('anotherim-store/s9001').data, bytes(5000, 9)));
     f.closeAll();
 

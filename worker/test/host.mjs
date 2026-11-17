@@ -69,7 +69,11 @@ const Module = await createTacky({
 });
 const call = (fn, types = [], args = []) => Module.ccall(fn, 'number', types, args);
 
+// The store the worker mounts says who acks (src/tacky.c, tacky_host_receipt):
+// this one is not IDBFS, so the commit is the durable point.
+globalThis.tackyHostReceipt = false;
 check('the interpreter and the embed script came up', call('tacky_boot') === 0, notes.at(-1));
+check('a store that is not IDBFS acks on the commit, not on the 5 s sync (iOS catch-up replay)', notes.includes('ok receipt commit'), notes.join(' | '));
 
 /*
  * Transient, which is what the worker itself starts with when there is no

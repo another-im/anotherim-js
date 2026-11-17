@@ -162,6 +162,22 @@ EM_ASYNC_JS(int, tacky_syncfs, (void), {
     });
 });
 
+/*
+ * Whether this host owns the durability receipt (tacky_persist_loop): only
+ * where a commit is not yet on disk, the IDBFS fallback, whose files reach
+ * IndexedDB on the loop's copy. On OPFS a commit's fsync flushes its file's
+ * sync access handle, so the commit is the durable point and the client acks
+ * after each batch as on the desktop -- where the 5 s receipt held every ack
+ * of a catch-up until the next sync, and a tab killed meanwhile had the
+ * server resend all of it to the next start (an iPhone's, 2026-11-17). A
+ * memory store has nothing a later copy could keep either. The worker sets
+ * `tackyHostReceipt` from the store it mounted; absent, the host owns it, as
+ * before.
+ */
+EM_JS(int, tacky_host_receipt, (void), {
+    return globalThis.tackyHostReceipt === false ? 0 : 1;
+});
+
 /* Out-of-band notes: boot progress, and anything fatal. */
 EM_JS(void, tacky_report, (const char *text), {
     const s = UTF8ToString(text);
@@ -465,6 +481,8 @@ EMSCRIPTEN_KEEPALIVE
 int
 tacky_boot(void)
 {
+    int receipt;
+
     TclEm_InstallNotifier();
     setenv("TCL_LIBRARY", "/tcl/library", 1);
 
@@ -478,14 +496,20 @@ tacky_boot(void)
         report("FAIL Tcl_Init: %s", Tcl_GetString(Tcl_GetObjResult(interp)));
         return 1;
     }
-    /* The receipt is this host's (tacky_persist_loop below), so the client's
-     * own per-batch durable stands down: client.tcl reads the flag. Before
-     * Tacky starts, so no batch is ever acked ahead of a sync. */
-    if (Tcl_Eval(interp, "lappend auto_path /tcl/tcllib /tcl/tacky /tcl/wasm\n"
-                         "namespace eval ::tacky {variable durable_by_host 1}") != TCL_OK) {
+    /* Where the receipt is this host's (tacky_persist_loop below, on IDBFS:
+     * tacky_host_receipt), the client's own per-batch durable stands down:
+     * client.tcl reads the flag. Before Tacky starts, so no batch is ever
+     * acked ahead of a sync. */
+    receipt = tacky_host_receipt();
+    if (Tcl_Eval(interp, receipt
+            ? "lappend auto_path /tcl/tcllib /tcl/tacky /tcl/wasm\n"
+              "namespace eval ::tacky {variable durable_by_host 1}"
+            : "lappend auto_path /tcl/tcllib /tcl/tacky /tcl/wasm\n"
+              "namespace eval ::tacky {variable durable_by_host 0}") != TCL_OK) {
         report("FAIL auto_path: %s", Tcl_GetString(Tcl_GetObjResult(interp)));
         return 1;
     }
+    report("ok receipt %s", receipt ? "host" : "commit");
     for (size_t i = 0; i < sizeof EXTENSIONS / sizeof EXTENSIONS[0]; i++) {
         if (EXTENSIONS[i].init(interp) != TCL_OK) {
             report("FAIL %s: %s", EXTENSIONS[i].name,

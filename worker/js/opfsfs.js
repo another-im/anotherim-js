@@ -113,6 +113,7 @@ addToLibrary({
                 }
                 // Lowest first: a store that shrank reuses its first slots.
                 pool.free.sort((a, b) => a.id - b.id);
+                await OPFSFS.trim(pool, opened);
                 await OPFSFS.refill(pool);
             } catch (err) {
                 for (var h of opened) {
@@ -121,6 +122,30 @@ addToLibrary({
                 throw err;
             }
             return pool;
+        },
+
+        /*
+         * The free slots past MIN_FREE, closed and deleted, highest first.
+         * Every slot keeps its sync access handle open for the pool's life
+         * (they cannot be opened again synchronously, which the filesystem
+         * is), and on WebKit each one is a file descriptor in the tab's
+         * process, which an iPhone limits; without this the pool only ever
+         * grew, to its peak -- a store migration's staging copies, an
+         * attachment burst -- and kept that many open at every start. A
+         * free slot holds nothing (it is empty, or all zeros), so a delete
+         * that fails or is cut short leaves only a free slot behind.
+         */
+        async trim(pool, opened) {
+            var extra = pool.free.splice(OPFSFS.MIN_FREE);
+            for (var slot of extra) {
+                pool.slots.delete(slot.id);
+                try { slot.handle.close(); } catch (e) { /* closing anyway */ }
+                var at = opened ? opened.indexOf(slot.handle) : -1;
+                if (at >= 0) opened.splice(at, 1);
+            }
+            await Promise.all(extra.map((slot) => pool.dir.removeEntry(slot.name).catch((e) => {
+                console.warn('anotherim: a spare OPFS slot is left for the next start to remove:', e);
+            })));
         },
 
         /* Every handle closed, flushed first. The pool is unusable after. */

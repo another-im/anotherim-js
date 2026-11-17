@@ -229,6 +229,10 @@ async function main() {
     // Read by the `tacky_syncfs` in src/tacky.c, so that the timer does no
     // work when there is nothing behind the filesystem.
     globalThis.tackyPersistent = persistent;
+    // Read by tacky_boot (src/tacky.c, tacky_host_receipt): only IDBFS needs
+    // the persistence loop's sync before a stanza is acked; on OPFS, and in
+    // memory, the commit is as durable as the store gets.
+    globalThis.tackyHostReceipt = store.kind === 'idbfs';
 
     if (Module.ccall('tacky_boot', 'number', [], []) !== 0) {
         return; // tackyReport has already said what went wrong

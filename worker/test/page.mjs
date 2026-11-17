@@ -125,6 +125,7 @@ const ready = await W.until((m) => m?.type === 'ready' || m?.type === 'fatal', 6
 check('the worker says ready', ready?.msg.type === 'ready', JSON.stringify(ready?.msg));
 check('and nothing fatal on the way', !W.posted.some((p) => p.msg?.type === 'fatal'));
 check('it mounted the OPFS store, with its marker', Boolean(fake.dir('anotherim-store')?.children.has('store.json')));
+check('and on OPFS the commit is the durable point: acks need no 5 s sync', globalThis.tackyHostReceipt === false);
 const first = await W.answer(1);
 check('a request sent before ready is answered once the loop runs', JSON.stringify(first) === '["result",1,[]]', JSON.stringify(first));
 check('and its answer comes after ready', W.posted.indexOf(ready) < W.posted.findIndex((p) => p.msg?.type === 'frame' && decode(p.msg.data)[1] === 1));
