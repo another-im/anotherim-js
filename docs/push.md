@@ -510,7 +510,12 @@ push on; turning it off withdraws the target (`remove_target`). Accounts
 on another.im itself never take this path. A libtacky without `push
 support` has no public path. The call tier and the Android shell's
 PushTargets never declare a public target again: its secret is made for
-its node, so a new token waits for the page.
+its node, so a new token waits for the page. The register command runs
+once: libtacky keeps the target with its secret and enables it on every
+fresh session, so a connect with the same node and module asks
+push.another.im nothing (apushd allows 10 commands an hour per user). It
+runs again for a new node, a day after the last, or after a failure once
+its backoff (1 min, doubling to 1 h) is over.
 
 ## The unread count
 

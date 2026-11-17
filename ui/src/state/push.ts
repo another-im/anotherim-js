@@ -92,6 +92,18 @@ export const SERVER_MUTE_LISTS = 'push_server_mute_lists';
 
 /** How long after a failed refresh of a standing registration it is tried again. */
 const RETRY_MS = 60_000;
+/**
+ * A public registration (PUBLIC_SERVICE) is made once and then left to
+ * libtacky, which keeps the target with its secret and enables it on every
+ * fresh session: a phone reconnects many times an hour, and apushd allows a
+ * user 10 register commands an hour. It is made again only for a new node
+ * (token, endpoint), another module, a day after the last (a rotated key
+ * heals; libtacky tells the page of no refused flush), or after a failure
+ * once its backoff (1 min, doubling to 1 h) is over.
+ */
+const PUBLIC_RENEW_MS = 24 * 3600_000;
+const PUBLIC_BACKOFF_MS = 60_000;
+const PUBLIC_BACKOFF_MAX_MS = 3600_000;
 
 /** Whether the registrations carry the mute lists. */
 export function serverMuteLists(store: Store): boolean {
@@ -204,6 +216,8 @@ export class Push {
     #state: PushState;
     #listeners = new Set<Listener>();
     #inflight = new Map<string, Promise<void>>();
+    /** A public registration that failed: when it may be tried again, and the next delay (`PUBLIC_BACKOFF_MS`). */
+    #publicBackoff = new Map<string, { until: number; delay: number; why: string }>();
     /** Bumped by `forget`, so a registration still running for that account stops short. */
     #epoch = new Map<string, number>();
 
@@ -392,6 +406,8 @@ export class Push {
         // The registration this device made before, if it stands: the
         // server still pushes to it while a fresh one is being made.
         let prior: { service: string; public: boolean } | null = null;
+        // This run went to the public App Server: a failure backs off (PUBLIC_BACKOFF_MS).
+        let publicRun = false;
         try {
             // Over FCM the token is the node and needs no VAPID key, only
             // apushd's FCM module, which its disco names.
@@ -401,7 +417,23 @@ export class Push {
             // where the server speaks XEP-0357 and lists no App Server of ours.
             const pub = !service && (await this.#publicOffered(acc));
             if (pub) service = PUBLIC_SERVICE;
-            const fcmModule = fcm && service ? await this.#fcmModule(acc, service) : '';
+            publicRun = pub;
+            // The public registration this device made, while it holds: its
+            // module and key are kept, so push.another.im is not asked again.
+            const had = pub ? await this.#env.keystore.get(acc).catch(() => undefined) : undefined;
+            const kept =
+                had?.public && had.service === service && had.module && had.node && !had.stale && (fcm || had.vapid) &&
+                Date.now() - (had.registeredAt ?? 0) < PUBLIC_RENEW_MS
+                    ? had
+                    : undefined;
+            const backoff = pub ? this.#publicBackoff.get(acc) : undefined;
+            if (pub && !kept && backoff && Date.now() < backoff.until) {
+                // Failed a moment ago: not asked again before its time.
+                if (had?.public && had.node && had.service === service) say('on', '', service, true);
+                else say('error', backoff.why, service, true);
+                return;
+            }
+            const fcmModule = kept ? (kept.module ?? '') : fcm && service ? await this.#fcmModule(acc, service) : '';
             if (!service || (fcm && !fcmModule)) {
                 say(
                     'no-service',
@@ -411,7 +443,11 @@ export class Push {
                 return;
             }
             say('working', t('Registering with {service}…', { service }), service, pub);
-            const { key, module } = fcm ? { key: '', module: fcmModule } : await this.#vapidKey(acc, service);
+            const { key, module } = fcm
+                ? { key: '', module: fcmModule }
+                : kept
+                  ? { key: kept.vapid ?? '', module: kept.module ?? '' }
+                  : await this.#vapidKey(acc, service);
             let rec = await this.#record(acc);
             if (rec.node && rec.service && !rec.stale) prior = { service: rec.service, public: !!rec.public };
             let endpoint: string;
@@ -455,11 +491,15 @@ export class Push {
                 if (this.#env.shell?.reads) options.apushRead = '1';
             }
             const muteLists = pub ? false : serverMuteLists(this.#store);
-            if (pub) {
+            // Declared before for this very node and module: libtacky keeps it
+            // with its secret and enables it on each fresh session.
+            const standing = !!kept && kept.node === node && kept.module === module;
+            if (pub && !standing) {
                 // The secret is the App Server's, handed out for this node and
                 // tag; libtacky sends pushModule, the secret and the tag alone.
                 await this.#store.backend.request('push', 'set_public_target', { acc, serviceJid: service, node, module, tag: rec.tag });
-            } else {
+                this.#publicBackoff.delete(acc);
+            } else if (!pub) {
                 await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists });
             }
             if (forgotten()) {
@@ -477,7 +517,8 @@ export class Push {
                 // 2026-11-06: "it lost PUSH registrations").
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
             }
-            await this.#env.keystore.put({ ...rec, node, service, stale: false, module, muteLists, public: pub });
+            const registeredAt = pub ? (standing ? kept?.registeredAt : Date.now()) : undefined;
+            await this.#env.keystore.put({ ...rec, node, service, stale: false, module, muteLists, public: pub, vapid: pub ? key : undefined, registeredAt });
             // A public target needs a secret made for its node, which only a
             // registration asks for: the Android shell keeps it (`public`
             // matches neither of its ways), so it never declares it again
@@ -493,6 +534,10 @@ export class Push {
                 return;
             }
             const why = errorText(err);
+            if (publicRun) {
+                const delay = Math.min((this.#publicBackoff.get(acc)?.delay ?? PUBLIC_BACKOFF_MS / 2) * 2, PUBLIC_BACKOFF_MAX_MS);
+                this.#publicBackoff.set(acc, { until: Date.now() + delay, delay, why });
+            }
             if (prior) {
                 // A refresh that failed while the registration made before
                 // still stands -- typically the distributor or the network

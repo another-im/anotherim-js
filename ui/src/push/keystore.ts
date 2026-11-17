@@ -45,6 +45,9 @@ export interface PushRecord {
     muteLists?: boolean;
     /** Registered with the public App Server (`push set_public_target`, state/push.ts PUBLIC_SERVICE). */
     public?: boolean;
+    /** The public App Server's VAPID key, and when the target was last declared there (ms): Push reuses both while it holds. */
+    vapid?: string;
+    registeredAt?: number;
 }
 
 export interface NameRow {

@@ -272,6 +272,72 @@ describe('Push through the public App Server', () => {
     });
 });
 
+describe('a public registration is made once, then left to libtacky', () => {
+    /** One registration through to its end, answering what it asks; returns what was asked of push.another.im. */
+    async function run(transport: T, push: Push, answerKey = true) {
+        const before = transport.sent.length;
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        transport.answer('push', 'support', { standard: 'supported', tacky: [] });
+        await settle();
+        const asked = () => transport.sent.slice(before);
+        if (answerKey && asked().some(([m, method]) => m === 'adhoc' && method === 'execute')) {
+            transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }, { var: 'push-module', value: ['webpush'] }] } });
+            await settle();
+        }
+        if (asked().some(([m, method]) => m === 'push' && method === 'set_public_target')) transport.answer('push', 'set_public_target', '');
+        await done;
+        return asked().filter(([m, method, args]) => (m === 'push' && method === 'set_public_target') || (args as { jid?: string } | undefined)?.jid === PUBLIC_SERVICE);
+    }
+
+    it('N connects, one register', async () => {
+        const { transport, push } = await setup();
+        const first = await run(transport, push);
+        expect(first.map(([m, method]) => `${m} ${method}`)).toEqual(['adhoc execute', 'push set_public_target']);
+        for (let i = 0; i < 5; i++) {
+            expect(await run(transport, push)).toEqual([]);
+            expect(push.state.accounts[ACC]).toMatchObject({ status: 'on', service: PUBLIC_SERVICE, public: true });
+        }
+        expect(transport.calls('push', 'set_public_target')).toHaveLength(1);
+        expect(transport.calls('adhoc', 'execute')).toHaveLength(1);
+    });
+
+    it('registers again for a new subscription, and a day on', async () => {
+        const { transport, push, records } = await setup();
+        await run(transport, push);
+        // The browser's subscription rotated: a new node needs its own secret.
+        records.set(ACC, { ...records.get(ACC)!, stale: true });
+        expect((await run(transport, push)).map(([, method]) => method)).toEqual(['execute', 'set_public_target']);
+        expect(await run(transport, push)).toEqual([]);
+        // A day after: once more, so a rotated key heals.
+        records.set(ACC, { ...records.get(ACC)!, registeredAt: Date.now() - 25 * 3600_000 });
+        expect((await run(transport, push)).map(([, method]) => method)).toEqual(['execute', 'set_public_target']);
+        expect(transport.calls('push', 'set_public_target')).toHaveLength(3);
+    });
+
+    it('a refused register backs off: not asked again before its time, once after', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const { transport, push } = await setup();
+        const done = push.register(ACC);
+        await settle();
+        await noOwnService(transport);
+        transport.answer('push', 'support', { standard: 'supported', tacky: [] });
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        transport.fail('push', 'set_public_target', 'The push service refused the registration (resource-constraint)');
+        await done;
+        expect(push.state.accounts[ACC]?.status).toBe('error');
+        // Connects within the minute: nothing asked of push.another.im.
+        for (let i = 0; i < 3; i++) expect(await run(transport, push)).toEqual([]);
+        expect(push.state.accounts[ACC]).toMatchObject({ status: 'error', detail: expect.stringContaining('resource-constraint') });
+        await vi.advanceTimersByTimeAsync(61_000);
+        expect((await run(transport, push)).map(([, method]) => method)).toEqual(['execute', 'set_public_target']);
+        expect(push.state.accounts[ACC]?.status).toBe('on');
+    });
+});
+
 describe("the public App Server's contentless push in the service worker", () => {
     it('says New message and the account, no sender, and opens the app', async () => {
         const rec: PushRecord = { acc: ACC, tag: 'TAG', privateKey: null, publicKey: '', node: 'N', service: PUBLIC_SERVICE, public: true };
