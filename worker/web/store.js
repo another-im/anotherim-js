@@ -231,15 +231,11 @@ async function migrate(Module, pool, legacy) {
                     FS.mkdir(to, st.mode & 0o7777);
                     walk(`${rel}/${name}`);
                 } else if (FS.isFile(st.mode)) {
-                    const data = FS.readFile(from);
-                    FS.writeFile(to, data);
-                    const back = FS.readFile(to);
-                    if (back.length !== data.length || !back.every((b, i) => b === data[i])) {
-                        throw new Error(`${rel}/${name} did not read back as written`);
-                    }
+                    copyFile(FS, from, to, st.size);
+                    if (!sameFile(FS, from, to, st.size)) throw new Error(`${rel}/${name} did not read back as written`);
                     FS.chmod(to, st.mode & 0o7777);
                     files++;
-                    bytes += data.length;
+                    bytes += st.size;
                 }
                 const t = st.mtime.getTime();
                 FS.utime(to, t, t);
@@ -253,6 +249,54 @@ async function migrate(Module, pool, legacy) {
         try { FS.unmount(STORE); } catch { /* likewise */ }
     }
     return { files, bytes };
+}
+
+/*
+ * A file across in COPY_CHUNK pieces, and its comparison likewise: the old
+ * build's `readFile`/`writeFile`/`readFile` held three whole copies of the
+ * largest database at once beside the IDBFS tree already in memory, on top
+ * of which an iPhone's tab, sharing one memory budget with this worker, was
+ * killed -- and a migration that never finishes is tried again at every
+ * start (the user, 2026-11-17: "A problem repeatedly occurred").
+ */
+export const COPY_CHUNK = 1 << 20;
+
+/* `fn(chunk, at, to)` over `from` in COPY_CHUNK pieces, `to` open in `mode`; false from `fn` stops it and is returned. */
+function eachChunk(FS, from, to, mode, size, fn) {
+    const src = FS.open(from, 'r');
+    let dst;
+    try {
+        dst = FS.open(to, mode);
+        const buf = new Uint8Array(Math.max(1, Math.min(COPY_CHUNK, size)));
+        for (let at = 0; at < size; ) {
+            const n = FS.read(src, buf, 0, Math.min(buf.length, size - at), at);
+            if (n <= 0) throw new Error(`${from} ended at ${at} of ${size} bytes`);
+            if (fn(buf.subarray(0, n), at, dst) === false) return false;
+            at += n;
+        }
+        return true;
+    } finally {
+        FS.close(src);
+        if (dst) FS.close(dst);
+    }
+}
+
+function copyFile(FS, from, to, size) {
+    eachChunk(FS, from, to, 'w', size, (chunk, at, dst) => {
+        FS.write(dst, chunk, 0, chunk.length, at);
+    });
+}
+
+function sameFile(FS, from, to, size) {
+    if (FS.stat(to).size !== size) return false;
+    let back = null;
+    return eachChunk(FS, from, to, 'r', size, (chunk, at, dst) => {
+        back ??= new Uint8Array(chunk.length);
+        const got = back.subarray(0, chunk.length);
+        if (FS.read(dst, got, 0, chunk.length, at) !== chunk.length) return false;
+        for (let i = 0; i < chunk.length; i++) if (got[i] !== chunk[i]) return false;
+        return true;
+    });
 }
 
 /* The old database, once the marker says the store is here. Tried again at the next start if it fails. */

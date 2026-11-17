@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Web on iPhone: turning on push in the home-screen app no longer
+  fails with "Failed to store record in an IDBObjectStore".
+- Web on iPhone: a chat full of photos no longer gets the tab closed
+  with "A problem repeatedly occurred": pictures are scaled two at a
+  time, and moving an older store to the new one copies it piece by
+  piece.
+
 - Reactions: in a room a reaction always shows how many gave it, a
   lone 1 too; in a 1:1 it shows no number but the small pictures of
   who gave it, yours and theirs side by side on the same emoji.

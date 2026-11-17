@@ -179,6 +179,33 @@ export async function tooManyPixels(blob: Blob, max = MAX_PIXELS): Promise<boole
     }
 }
 
+/**
+ * How many full-size decodes run at once, page-wide. Each holds the whole
+ * bitmap (a 12-megapixel photo is 48 MB) until it is scaled and closed, and
+ * a chat opened on a page of photos started one per row together: on an
+ * iPhone, whose tab shares one memory budget with the backend's worker, that
+ * peak got the tab killed ("A problem repeatedly occurred", the user,
+ * 2026-11-17). The rest wait their turn; a row shows its box meanwhile.
+ */
+export const DECODES_AT_ONCE = 2;
+
+let decoding = 0;
+const waiting: Array<() => void> = [];
+
+/** Run `fn` as one of at most DECODES_AT_ONCE full decodes. */
+async function decodeSlot<T>(fn: () => Promise<T>): Promise<T> {
+    if (decoding >= DECODES_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+    else decoding++;
+    try {
+        return await fn();
+    } finally {
+        // The slot passes straight to the next waiter, or is given back.
+        const next = waiting.shift();
+        if (next) next();
+        else decoding--;
+    }
+}
+
 interface Scaled {
     blob: Blob;
     /** The scaled size. */
@@ -202,6 +229,10 @@ async function scaleImage(blob: Blob, max: number, keepOriginal: boolean, wire =
     if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return null;
     // Never decoded past the pixel budget (U10).
     if (await tooManyPixels(blob)) return null;
+    return decodeSlot(() => scaleDecoded(blob, max, keepOriginal, wire));
+}
+
+async function scaleDecoded(blob: Blob, max: number, keepOriginal: boolean, wire: boolean): Promise<Scaled | null> {
     let bitmap: ImageBitmap;
     try {
         bitmap = await createImageBitmap(blob);
@@ -327,6 +358,10 @@ const FRAME_TIMEOUT_MS = 8000;
  */
 async function videoFrame(blob: Blob, max: number, type = 'image/webp'): Promise<Frame | null> {
     if (typeof document === 'undefined' || typeof HTMLVideoElement === 'undefined') return null;
+    return decodeSlot(() => decodeFrame(blob, max, type));
+}
+
+async function decodeFrame(blob: Blob, max: number, type: string): Promise<Frame | null> {
     const url = URL.createObjectURL(blob);
     const video = document.createElement('video');
     video.muted = true;

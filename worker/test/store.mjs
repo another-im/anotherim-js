@@ -17,7 +17,7 @@
  * would have, moved, and left behind by deletes that are blocked or fail
  * (tools/bench-store.mjs drives the same path in Chromium).
  */
-import { openStore, idbfsLegacy, StoreBusyError, LOCK } from '../web/store.js';
+import { openStore, idbfsLegacy, StoreBusyError, LOCK, COPY_CHUNK } from '../web/store.js';
 import { FakeLocks, FakeOPFS } from './fake-opfs.mjs';
 import { FakeIndexedDB } from './fake-indexeddb.mjs';
 // The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
@@ -368,8 +368,18 @@ function memLegacy(Module, state) {
 
     fresh.quotaBytes = null;
     S = await session();
+    // Largest single read, or write into the new store, while it moves, and whole-file reads.
+    let widest = 0;
+    let whole = 0;
+    const [read0, write0, readFile0] = [S.FS.read.bind(S.FS), S.FS.write.bind(S.FS), S.FS.readFile.bind(S.FS)];
+    S.FS.read = (st, buf, off, len, pos) => ((widest = Math.max(widest, len)), read0(st, buf, off, len, pos));
+    S.FS.write = (st, buf, off, len, pos, own) => (String(st.path).startsWith('/store-opfs/') && (widest = Math.max(widest, len)), write0(st, buf, off, len, pos, own));
+    S.FS.readFile = (path, opts) => (whole++, readFile0(path, opts));
     got = await openStore(S, env(fresh, { legacy: memLegacy(S, state) }));
+    Object.assign(S.FS, { read: read0, write: write0, readFile: readFile0 });
     check('the next start moves it', got.kind === 'opfs' && got.marker?.from === 'idbfs', JSON.stringify(got));
+    const biggest = Math.max(...Object.values(oldTree).filter((d) => d !== null).map((d) => d.length));
+    check('a piece at a time, never a whole file in memory (iOS tab kills)', biggest > COPY_CHUNK && widest <= COPY_CHUNK && whole === 0, `${biggest} ${widest} ${whole}`);
     check('every file of it', got.migrated?.files === Object.values(oldTree).filter((d) => d !== null).length, JSON.stringify(got.migrated));
     check('byte for byte', Object.entries(oldTree).every(([p, d]) => (d === null ? S.FS.isDir(S.FS.stat(`/store/${p}`).mode) : same(S.FS.readFile(`/store/${p}`), d))));
     out = await S.tcl(`package require sqlite3; sqlite3 a /store/config/accounts.db; list [a onecolumn {PRAGMA integrity_check}] [a onecolumn {SELECT jid FROM accounts}] [a onecolumn {SELECT count(*) FROM chat_message}]`);
@@ -588,14 +598,14 @@ console.log('\n  when opening goes wrong:');
     const fresh2 = new FakeOPFS();
     const state2 = { tree: oldTree, exists: true, mounts: 0, drops: 0, fake: fresh2 };
     S = await session();
-    const readFile = S.FS.readFile.bind(S.FS);
-    S.FS.readFile = (path, opts) => {
-        const data = readFile(path, opts);
-        if (String(path).startsWith('/store-opfs/') && data.length) data[0] ^= 1;
-        return data;
+    const read = S.FS.read.bind(S.FS);
+    S.FS.read = (stream, buf, off, len, pos) => {
+        const n = read(stream, buf, off, len, pos);
+        if (String(stream.path).startsWith('/store-opfs/') && n > 0) buf[off] ^= 1;
+        return n;
     };
     got = await openStore(S, env(fresh2, { legacy: memLegacy(S, state2) }));
-    S.FS.readFile = readFile;
+    S.FS.read = read;
     check('a file that reads back changed fails the move', got.kind === 'idbfs' && /did not read back as written/.test(got.migrationError ?? ''), JSON.stringify(got));
     check('which leaves the old store where it was', state2.drops === 0 && !fresh2.file('anotherim-store/store.json') && S.FS.readFile('/store/cache/frames/f1', { encoding: 'utf8' }) === 'frame');
 

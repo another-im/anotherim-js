@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { inlineThumb, thumbnail, THUMB_MAX, videoPoster, WIRE_MAX, WIRE_MAX_BYTES, wireThumbnail, wireVideoThumbnail } from '../src/protocol/thumbs.js';
+import { DECODES_AT_ONCE, inlineThumb, thumbnail, THUMB_MAX, videoPoster, WIRE_MAX, WIRE_MAX_BYTES, wireThumbnail, wireVideoThumbnail } from '../src/protocol/thumbs.js';
 
 /*
  * Thumbnails with a decoder (protocol/thumbs.ts). thumbs.test.ts runs where
@@ -89,6 +89,34 @@ describe('thumbnail (what a row draws)', () => {
         expect(canvases).toEqual([{ width: THUMB_MAX, height: 240, drew: [[THUMB_MAX, 240]] }]);
         // The full decode is gone once the small one exists.
         expect(bitmaps.every((b) => b.closed)).toBe(true);
+    });
+
+    it('decodes at most DECODES_AT_ONCE pictures at a time, however many rows ask together (iOS tab kills)', async () => {
+        decoder(4000, 3000);
+        let open = 0;
+        let peak = 0;
+        const gates: Array<() => void> = [];
+        vi.stubGlobal(
+            'createImageBitmap',
+            vi.fn(async () => {
+                open++;
+                peak = Math.max(peak, open);
+                await new Promise<void>((resolve) => gates.push(resolve));
+                return { width: 4000, height: 3000, close: () => void open-- };
+            }),
+        );
+        const all = Promise.all(Array.from({ length: 8 }, () => thumbnail(png())));
+        // Let each decode in turn finish, as the browser's would.
+        for (let i = 0; i < 8; i++) {
+            for (let j = 0; j < 20 && !gates.length; j++) await Promise.resolve();
+            gates.shift()?.();
+            for (let j = 0; j < 20; j++) await Promise.resolve();
+        }
+        const thumbs = await all;
+        expect(thumbs.every((t) => t && !t.original)).toBe(true);
+        expect(DECODES_AT_ONCE).toBe(2);
+        expect(peak).toBeLessThanOrEqual(DECODES_AT_ONCE);
+        expect(open).toBe(0);
     });
 
     it('keeps a picture already small enough as it is, drawing no canvas', async () => {
