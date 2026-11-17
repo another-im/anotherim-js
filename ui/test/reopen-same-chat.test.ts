@@ -8,7 +8,7 @@ import { AimAppShell } from '../src/views/app-shell.js';
 import { AimChatView } from '../src/views/chat-view.js';
 import { AimMessageRow } from '../src/views/message-row.js';
 import '../src/views/features.js';
-import { WAIT } from './timing.js';
+import { WAIT, bootLanded } from './timing.js';
 
 /*
  * The chat already open, picked again (the user, 2026-11-08: "anotherim-js
@@ -29,12 +29,15 @@ async function boot() {
     const shell = new AimAppShell();
     shell.store = store;
     document.body.replaceChildren(shell);
+    const echoed = bootLanded(backend, ACCOUNT);
     await backend.start();
     await store.begin();
     await store.openChat(PAVEL);
+    // Everything the mock's boot sends of itself landed too: one after this would patch the store while a test counts.
     await vi.waitFor(() => {
         expect(store.state.connState[ACCOUNT]).toBe('connected');
         expect(store.history.state.messages.length).toBe(HISTORY[PAVEL]!.length);
+        expect(echoed()).toBe(true);
     }, WAIT);
     await settle(shell);
     return { backend, store, shell };

@@ -142,7 +142,7 @@ async function page(jid = PAVEL) {
     };
     view.store = store;
     draw();
-    store.subscribe(draw);
+    const unsync = store.subscribe(draw);
     document.body.appendChild(view);
     await view.updateComplete;
     await settle();
@@ -190,7 +190,7 @@ async function page(jid = PAVEL) {
         await backend.stop();
         view.remove();
     };
-    return { store, view, el, transport, atBottom, toBottom, up, scrolled, arrive, latest, badge, composer, done };
+    return { store, view, el, transport, atBottom, toBottom, up, scrolled, arrive, latest, badge, composer, unsync, done };
 }
 
 describe('the chat feed follows, holds and counts', () => {
@@ -295,6 +295,8 @@ describe('the chat feed follows, holds and counts', () => {
         // The window read again without it and without the two rows at the
         // start: the row after it is the nearest by time, now the second.
         const gone = new Set([keys[0], keys[1], keys[top]]);
+        // The view's own window from here on: no store patch draws the full one over it.
+        p.unsync();
         p.view.messages = p.view.messages.filter((m) => !gone.has(keyOf(m)));
         await p.view.updateComplete;
         await settle();

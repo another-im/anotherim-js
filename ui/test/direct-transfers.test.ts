@@ -15,6 +15,7 @@ import { Store } from '../src/state/store.js';
 import { ChatHistory } from '../src/state/history.js';
 import { fromBase64, toBase64 } from '../src/protocol/bytes.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -495,8 +496,7 @@ describe('our own direct file, its url now `p2p:` (#47)', () => {
             vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:own', revokeObjectURL: () => undefined }));
             const { store } = await opened();
             await store.openChat(PAVEL);
-            await wait(40);
-            expect(store.state.transfers['p2p:beef/pic.png']?.state).toBe('done');
+            await vi.waitFor(() => expect(store.state.transfers['p2p:beef/pic.png']?.state).toBe('done'), WAIT);
             await store.openAttachment('p2p:cafe/clip.mp4', 'video/mp4');
             expect(reads).toContainEqual({ url: 'p2p:beef/pic.png', path: '/outbox/pic.png' });
             expect(reads).toContainEqual({ url: 'p2p:cafe/clip.mp4', path: '/outbox/clip.mp4' });
@@ -535,11 +535,12 @@ describe('our own direct file, its url now `p2p:` (#47)', () => {
             });
             const { backend, store } = await opened();
             await store.openChat(PAVEL);
-            await wait(20);
+            await vi.waitFor(() => expect(store.state.messages.some((m) => m.timestamp === ts)).toBe(true), WAIT);
             await backend.request('test', 'direct_done', {});
-            await wait(40);
-            expect(store.state.messages.find((m) => m.timestamp === ts)?.content?.attachments?.[0]?.url).toBe('p2p:f00d/sent.png');
-            expect(store.state.transfers['p2p:f00d/sent.png']?.state).toBe('done');
+            await vi.waitFor(() => {
+                expect(store.state.messages.find((m) => m.timestamp === ts)?.content?.attachments?.[0]?.url).toBe('p2p:f00d/sent.png');
+                expect(store.state.transfers['p2p:f00d/sent.png']?.state).toBe('done');
+            }, WAIT);
             expect(reads).toContainEqual({ url: 'p2p:f00d/sent.png', path: '/outbox/sent.png' });
             expect(reads.filter((r) => !r.path)).toEqual([]);
         });
@@ -726,8 +727,6 @@ async function opened() {
     return { backend, store };
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () => {
     let savedXhr: typeof globalThis.XMLHttpRequest;
     beforeEach(() => {
@@ -748,20 +747,21 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
         store.sendFile([new File([new Uint8Array([1, 2, 3])], 'hello.txt', { type: 'text/plain' })]);
         // The page's own row, from the moment the file was chosen...
         expect(store.state.uploads.map((u) => u.name)).toEqual(['hello.txt']);
-        await wait(80);
         // ...retired by the backend's row, which names the path the bytes
         // were handed over under (no url yet: the backend has the file).
-        expect(store.state.uploads).toEqual([]);
         const rows = () => store.state.messages.slice(before);
-        expect(rows()[0]?.content?.attachments?.[0]?.path).toMatch(/^\/xfer\/\d+-hello\.txt$/);
+        await vi.waitFor(() => {
+            expect(store.state.uploads).toEqual([]);
+            expect(rows()[0]?.content?.attachments?.[0]?.path).toMatch(/^\/xfer\/\d+-hello\.txt$/);
+        }, WAIT);
         // The mock stood in for a transfer that could not be made and asked
         // for the upload; the page made it and handed the url back, and the
         // same row now quotes it.
+        await vi.waitFor(() => expect(OkXhr.puts.length).toBeGreaterThan(0), WAIT);
         expect(OkXhr.puts).toEqual(['/mock-upload/hello.txt']);
-        await wait(40);
-        expect(rows()).toHaveLength(1);
         // An OMEMO chat's share (Pavel announces devices): the url with its key.
-        expect(rows()[0]?.content?.attachments?.[0]?.url).toMatch(/\/mock-upload\/hello\.txt(#[0-9a-f]+)?$/);
+        await vi.waitFor(() => expect(rows()[0]?.content?.attachments?.[0]?.url).toMatch(/\/mock-upload\/hello\.txt(#[0-9a-f]+)?$/), WAIT);
+        expect(rows()).toHaveLength(1);
     });
 
     it('with nobody to send to, uploads as before, with the page\'s own row while it does', async () => {
@@ -772,7 +772,7 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
         await flush();
         await flush();
         expect(store.state.uploads.map((u) => u.name)).toEqual(['plain.txt']);
-        await wait(60);
+        await vi.waitFor(() => expect(OkXhr.puts.length).toBeGreaterThan(0), WAIT);
         expect(OkXhr.puts).toEqual(['/mock-upload/plain.txt']);
     });
 
@@ -811,14 +811,14 @@ describe('sending a file in a private chat (JINGLE-FT.md §3.2, the page)', () =
         const acc = store.state.activeAccount;
         // The mock's own `file accept` answers with the update the real module sends.
         store.api.fileAccept(acc, 555);
-        await wait(30);
-        expect(store.state.direct['@555']).toMatchObject({ state: 'active', transport: 'p2p', direction: 'download' });
+        await vi.waitFor(() => expect(store.state.direct['@555']).toMatchObject({ state: 'active', transport: 'p2p', direction: 'download' }), WAIT);
         store.api.fileDecline(acc, 555);
-        await wait(30);
-        expect(store.state.direct['@555']?.state).toBe('idle');
+        await vi.waitFor(() => expect(store.state.direct['@555']?.state).toBe('idle'), WAIT);
         // Another account's transfer is not this page's.
         store.api.fileAccept('other@another.im', 556);
-        await wait(30);
+        // Its update went out before this account's next one, which is in once landed.
+        store.api.fileAccept(acc, 557);
+        await vi.waitFor(() => expect(store.state.direct['@557']?.state).toBe('active'), WAIT);
         expect(store.state.direct['@556']).toBeUndefined();
     });
 });

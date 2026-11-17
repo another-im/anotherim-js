@@ -11,7 +11,7 @@ import { AimChatList } from '../src/views/chat-list.js';
 import { AimChatView } from '../src/views/chat-view.js';
 import { AimMessageRow } from '../src/views/message-row.js';
 import '../src/views/features.js';
-import { WAIT } from './timing.js';
+import { WAIT, bootLanded } from './timing.js';
 
 /*
  * What one keystroke in the message field costs (the user, 2026-10-18, on
@@ -57,13 +57,15 @@ async function boot() {
     const shell = new AimAppShell();
     shell.store = store;
     document.body.replaceChildren(shell);
+    const echoed = bootLanded(backend, ACCOUNT);
     await backend.start();
     await store.begin();
     await store.openChat(PAVEL);
-    // Signed in and every row of the chat read: nothing of the boot left to land while a test counts.
+    // Signed in, every row of the chat read and everything the mock's boot sends of itself landed: nothing of the boot left to land while a test counts.
     await vi.waitFor(() => {
         expect(store.state.connState[ACCOUNT]).toBe('connected');
         expect(store.history.state.messages.length).toBeGreaterThanOrEqual(Math.min(MESSAGES, HISTORY[PAVEL]!.length));
+        expect(echoed()).toBe(true);
     }, WAIT);
     await settle(shell);
     return { backend, store, shell };

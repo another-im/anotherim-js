@@ -266,8 +266,9 @@ describe('our own page', () => {
         await el.updateComplete;
         expect(calls(r, 'vcard', 'set_visibility')[0]!.a).toEqual({ acc: r.acc, level: 'basic' });
         const vis = profileVisibility(r.store, r.acc);
-        await until(() => !vis.busy);
-        await el.updateComplete;
+        // Taken, and drawn: the page's redraw after the answer may be a turn behind the controller.
+        await until(() => !vis.busy && picked() === 'basic');
+        expect(vis.level).toBe('basic');
         expect(picked()).toBe('basic');
         expect(q<HTMLButtonElement>('[data-group=profile-visibility] button')!.disabled).toBe(false);
         expect(q('.profile-access')!.textContent).toContain('sees your picture and nickname; only contacts see the rest');
