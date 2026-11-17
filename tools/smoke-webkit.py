@@ -565,6 +565,53 @@ def join_room_screens():
     return out
 
 
+def history_transfer_screens():
+    """
+    The history transfer sheet (libtacky historytransfer, the mock's
+    history-transfer.ts): the picker, the code on the asking device, the
+    sheet closed while it works coming back with the end, and the code on
+    the device that is asked.
+    """
+    ht = f"{SHELL}.querySelector('aim-history-transfer').shadowRoot"
+    on = f"!!{ht}.querySelector('aim-sheet')"
+    stage = f"{ht}.querySelector('aim-sheet')?.dataset.stage"
+    open_it = "anotherim.store.feature('history-transfer', () => null).open('ann@another.im')"
+    fits = (f"(() => {{ const r = {ht}.querySelector('.emoji').getBoundingClientRect(); "
+            f"return r.width > 0 && r.left >= 0 && r.right <= innerWidth; }})()")
+    out = []
+    for theme in ('night', 'day'):
+        for kind, w in (('', 1100), (' phone', 380)):
+            sfx = f'{kind}' + ('' if theme == 'night' else ' day')
+            out.append((f'history transfer pick{sfx}', w, 720, [
+                open_it,
+                ('the picker lists the other device by its name', f"{ht}.querySelector('.devices .device')?.textContent.trim() === 'Laptop'"),
+                ('one short line above it', f"{ht}.querySelectorAll('p').length === 1"),
+            ], '', None, theme))
+            out.append((f'history transfer compare{sfx}', w, 720, [
+                open_it,
+                f"{ht}.querySelector('.devices .device').click()",
+                ('the code comes: seven emoji with their names', f"{stage} === 'compare' && {ht}.querySelectorAll('.emoji li').length === 7 && {ht}.querySelector('.emoji .name').textContent === 'Fish'"),
+                ('the emoji fit the screen', fits),
+                ('the keys are folded away', f"{ht}.querySelector('details.keys') && !{ht}.querySelector('details.keys').open"),
+            ], '', None, theme))
+            out.append((f'history transfer working{sfx}', w, 720, [
+                open_it,
+                f"{ht}.querySelector('.devices .device').click()",
+                ('the code is up', f"{stage} === 'compare'"),
+                f"{ht}.querySelector('.match').click()",
+                ('working', f"{stage} === 'working'"),
+                f"{ht}.querySelector('aim-sheet').dispatchEvent(new CustomEvent('close'))",
+                ('closed, it is out of sight', f"!({on})"),
+                ('and comes back with the end', f"{stage} === 'done' && {ht}.querySelector('.summary').textContent.trim() === '240 messages were added to your chats.'"),
+            ], '', None, theme))
+            out.append((f'history transfer asked{sfx}', w, 720, [
+                "anotherim.backend.notify('mock', 'historyRequested', {})",
+                ('the asked device shows who asks and the same code', f"{stage} === 'compare' && {ht}.querySelector('aim-sheet').dataset.role === 'sender' && {ht}.querySelector('.lead').textContent.includes('Laptop') && {ht}.querySelectorAll('.emoji li').length === 7"),
+                ('the heading asks', f"{ht}.querySelector('aim-sheet').getAttribute('heading') === 'Send encrypted history?'"),
+            ], '', None, theme))
+    return out
+
+
 def sheet(tag):
     """
     The shadow root of the sheet element `tag` on top of the overlays, or of
@@ -2893,6 +2940,7 @@ SCREENS = [
     # domain alone, a password asked again in place. Desktop and phone,
     # Night and Day.
     *join_room_screens(),
+    *history_transfer_screens(),
     # New private group and New public channel (the user, 2026-11-09): in
     # the pencil's menu under New chat, the phone's floating pencil opening
     # the same menu upwards from itself, and the sheet of each kind.
