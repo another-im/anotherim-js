@@ -14,6 +14,7 @@ import { bareJid as bareOf } from './secret-chat.js';
 import { drafts } from './drafts.js';
 import { errorText } from './observable.js';
 import { windowAttention, type WindowAttention } from './window-attention.js';
+import { bookmarks } from './bookmarks.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -807,6 +808,9 @@ export class Notifications {
         this.activate(acc, jid);
     }
 
+    /** Counts the taps carried out: one waiting on the bookmarks yields to a later one. */
+    #tapSeq = 0;
+
     /** Stops waiting for the store on behalf of the last tap. */
     #pendingTap?: () => void;
 
@@ -844,10 +848,17 @@ export class Notifications {
         const exact = mine.find((c) => c.jid === jid);
         if (exact && (exact.groupchat || jid.includes('/'))) return exact;
         const bare = (c: ChatEntry) => noticeJid(c.jid.replace(/\?join$/, '')) === want;
-        return mine.find((c) => c.groupchat && bare(c)) ?? exact ?? mine.find((c) => noticeJid(c.jid) === want);
+        const room = mine.find((c) => c.groupchat && bare(c));
+        // A notice that names the room (`room?join`, the live session's)
+        // is the room's even with no row of it on the list yet: never a
+        // 1:1 chat with the room's bare address (the user, 2026-11-18: a
+        // room's notice opened such a chat, full of the room's old words).
+        if (room || /\?join$/.test(jid)) return room;
+        return exact ?? mine.find((c) => noticeJid(c.jid) === want);
     }
 
     #openTapped(acc: string, jid: string): void {
+        this.#tapSeq++;
         const ours = this.#ours(acc) ?? acc;
         const known = !!acc && this.#store.state.accounts.includes(ours);
         if (jid) {
@@ -857,7 +868,27 @@ export class Notifications {
             // the room's address came up, empty.
             const on = known ? ours : undefined;
             const row = on ? this.#tappedRow(on, jid) : undefined;
-            void this.#store.openChat(row?.jid ?? jid, on);
+            if (!on || row?.groupchat || /[/?]/.test(jid)) {
+                void this.#store.openChat(row?.jid ?? jid, on);
+                return;
+            }
+            // A bare address the list has no room row for: a room the
+            // account bookmarks is opened as the room (`room?join`), never
+            // as a 1:1 chat with the room's address, even one the list has
+            // (an older build's); only an address no bookmark names is a
+            // person's chat.
+            const marks = bookmarks(this.#store);
+            const seq = ++this.#tapSeq;
+            const open = () => {
+                // A later tap (or the lock chat's reopen) won meanwhile.
+                if (seq !== this.#tapSeq) return;
+                const want = noticeJid(jid);
+                const bm = marks.peek(on)?.find((b) => noticeJid(b.jid) === want);
+                const to = bm ? (this.#tappedRow(on, `${bm.jid}?join`)?.jid ?? `${bm.jid}?join`) : (this.#tappedRow(on, jid)?.jid ?? jid);
+                return this.#store.openChat(to, on);
+            };
+            if (marks.peek(on)) void open();
+            else void marks.refresh(on).then(open, open);
         } else if (known && ours !== this.#store.state.activeAccount) {
             this.#store.selectAccount(ours);
         }

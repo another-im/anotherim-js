@@ -671,7 +671,8 @@ export class Store {
             return;
         }
         this.#patch({ openChat: jid });
-        const groupchat = entry?.groupchat ?? false;
+        // A room's own chat (room?join) not listed yet is a room's all the same.
+        const groupchat = entry?.groupchat ?? /\?join$/.test(jid);
         const done = this.history.open(acc, jid, groupchat, this.#state.connState[acc] === 'connected', scope);
         const opening = (this.#opening = { acc, jid, done });
         try {
@@ -727,16 +728,18 @@ export class Store {
     #chatSpelling(jid: string, acc?: string): string {
         if (!jid) return jid;
         const mine = (c: ChatEntry) => !acc || !c.acc || c.acc === acc;
-        const row = this.#state.chats.find((c) => c.jid === jid && mine(c));
-        if (row) return jid;
-        const other = this.#state.chats.find((c) => sameJid(c.jid, jid) && mine(c));
-        if (other) return other.jid;
         // A room's bare JID (a notice that named it, a link without ?join)
-        // is the room's chat, never a person's: the room as listed.
+        // is the room's chat, never a person's: the room as listed, also
+        // over a 1:1 row with the room's address an older build left (the
+        // user, 2026-11-18: a room's notice opened such a row).
         if (!/[/?]/.test(jid)) {
             const room = this.#state.chats.find((c) => c.groupchat && !c.pm && /\?join$/.test(c.jid) && sameJid(roomOf(c.jid), jid) && mine(c));
             if (room) return room.jid;
         }
+        const row = this.#state.chats.find((c) => c.jid === jid && mine(c));
+        if (row) return jid;
+        const other = this.#state.chats.find((c) => sameJid(c.jid, jid) && mine(c));
+        if (other) return other.jid;
         return normJid(jid);
     }
 

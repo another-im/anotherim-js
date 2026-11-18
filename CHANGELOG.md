@@ -10,6 +10,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 - Every picture is round: a room's or a channel's no longer has square
   corners, in the chat list or anywhere else.
+- A room's notice tapped opens the room, never a one-to-one chat with
+  the room's address, also before the room is on the chat list; such a
+  chat left by an older version gives way to the room.
 
 ## 0.8.11 — 2026-11-17
 

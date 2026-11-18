@@ -314,9 +314,12 @@ describe('Notifications: which notice, for which account', () => {
 
 describe('Notifications.activate: a notice clicked', () => {
     it('opens the chat on the account the notice was for', async () => {
-        const { store, notifications } = await wired();
+        const { store, notifications, transport } = await wired();
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         notifications.activate(WORK, MIRA);
+        // No row for the address: the account's bookmarks say it is no room.
+        transport.answer('bookmarks', 'get', []);
+        await flush();
         expect(open).toHaveBeenCalledWith(MIRA, WORK);
     });
 
@@ -333,11 +336,13 @@ describe('Notifications.activate: a notice clicked', () => {
 
     it("takes a push's lower-cased account as the one typed in upper case", async () => {
         const UPPER = 'Ann@Work.Example';
-        const { store, notifications } = await wired({ [ANN]: [], [UPPER]: [] });
+        const { store, notifications, transport } = await wired({ [ANN]: [], [UPPER]: [] });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         const select = vi.spyOn(store, 'selectAccount').mockImplementation(() => undefined);
         // mod_apush writes the account nodeprepped: the shell's notice says ann@work.example
         notifications.activate('ann@work.example', MIRA);
+        transport.answer('bookmarks', 'get', []);
+        await flush();
         expect(open).toHaveBeenCalledWith(MIRA, UPPER);
         notifications.activate('ann@work.example', '');
         expect(select).toHaveBeenCalledWith(UPPER);
@@ -356,13 +361,15 @@ describe('Notifications.activate: a notice clicked', () => {
     });
 
     it("opens a push's bare room as the list's `room?join` row, not a 1:1 with the room's address", async () => {
-        const { store, notifications } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })] });
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })] });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         // mod_apush's summary names the room bare; the list's row is the bookmark's.
         notifications.activate(WORK, ROOM);
         expect(open).toHaveBeenCalledWith(`${ROOM}?join`, WORK);
         // A room with no row (not bookmarked here) opens by its address, as before.
         notifications.activate(WORK, 'other@rooms.example.net');
+        transport.answer('bookmarks', 'get', []);
+        await flush();
         expect(open).toHaveBeenLastCalledWith('other@rooms.example.net', WORK);
     });
 
@@ -393,6 +400,44 @@ describe('Notifications.activate: a notice clicked', () => {
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         notifications.activate(WORK, ROOM);
         expect(open).toHaveBeenLastCalledWith(`${ROOM}?join`, WORK);
+    });
+
+    // The user, 2026-11-18 (0.8.11, Android): a room's notice opened a 1:1
+    // chat with discuss@conference.another.im, full of the room's old words
+    // ("... is not a contact yet"), the 1:1 row on the list and the room's
+    // own not there to be found when the tap was carried out.
+    it("opens a room's `?join` notice as the room, never the 1:1 row with its bare address, while the room has no row", async () => {
+        const { store, notifications } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: ROOM, groupchat: false })] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(WORK, `${ROOM}?join`);
+        expect(open).toHaveBeenLastCalledWith(`${ROOM}?join`, WORK);
+    });
+
+    it("opens a bookmarked room's bare notice as the room, over a 1:1 row with its address, while the room has no row", async () => {
+        const LOBBY = 'Lobby@Rooms.Example.net';
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: ROOM, groupchat: false })] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        // a push names the room bare and lower-cased; the bookmark keeps the capitals
+        notifications.activate(WORK, ROOM);
+        expect(open).not.toHaveBeenCalled();
+        transport.answer('bookmarks', 'get', [{ jid: LOBBY, name: 'Lobby', autojoin: true }]);
+        await flush();
+        expect(open.mock.calls).toEqual([[`${LOBBY}?join`, WORK]]);
+        // the bookmarks read once, a second tap is placed at once
+        notifications.activate(WORK, ROOM);
+        expect(open).toHaveBeenLastCalledWith(`${LOBBY}?join`, WORK);
+    });
+
+    it("opens a bare notice's 1:1 row when no bookmark names the address a room, and a later tap wins over one still asking", async () => {
+        const { store, notifications, transport } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: MIRA })] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        notifications.activate(WORK, MIRA);
+        notifications.activate(WORK, `${ROOM}?join`);
+        transport.answer('bookmarks', 'get', []);
+        await flush();
+        expect(open.mock.calls).toEqual([[`${ROOM}?join`, WORK]]);
+        notifications.activate(WORK, MIRA);
+        expect(open).toHaveBeenLastCalledWith(MIRA, WORK);
     });
 
     it("a notice's tap that started the Android app is carried out, though the notifier is made inside the Notifications' own making (boot.ts)", async () => {
@@ -524,6 +569,8 @@ describe('Notifications.activate: a notice clicked', () => {
         await flush();
         transport.answer('calls', 'list', []);
         await begun;
+        transport.answer('bookmarks', 'get', []);
+        await flush();
         expect(open.mock.calls).toEqual([[MIRA, WORK]]);
     });
 });

@@ -93,4 +93,17 @@ describe('a person’s chat opened before it has a row', () => {
         await flush();
         expect(store.state.openChat).toBe(`${ROOM}?join`);
     });
+
+    // The user, 2026-11-18: a 1:1 row with the room's bare address, holding
+    // the room's old words, was opened over the room's own.
+    it('opens the room for its bare address over a 1:1 row with that address, and a room’s own chat unlisted as a room', async () => {
+        const ROOM = 'discuss@conference.another.im';
+        const { store } = await seededStore({ [ACC]: [chatRow({ jid: ROOM }), chatRow({ jid: `${ROOM}?join`, groupchat: true, autojoin: true })] });
+        void store.openChat(ROOM, ACC);
+        await flush();
+        expect(store.state.openChat).toBe(`${ROOM}?join`);
+        void store.openChat('lobby@rooms.example.net?join', ACC);
+        await flush();
+        expect([store.state.openChat, store.history.state.groupchat]).toEqual(['lobby@rooms.example.net?join', true]);
+    });
 });
