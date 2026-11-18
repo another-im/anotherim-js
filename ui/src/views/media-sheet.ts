@@ -140,6 +140,13 @@ export class AimMediaSheet extends LitElement {
                 padding: 8px 8px 4px;
             }
 
+            .gifs .pick {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                white-space: nowrap;
+            }
+
             .gifs .panel {
                 flex: 1 1 auto;
                 min-height: 0;
@@ -256,7 +263,7 @@ export class AimMediaSheet extends LitElement {
         const list = gifs(this.store).list();
         return html`<div class="gifs">
             <div class="top">
-                <button class="btn pick" type="button" @click=${this.#choose}>${icon('attachFile', 18)}${t('Pick a file…')}</button>
+                <button class="btn btn--quiet pick" type="button" @click=${this.#choose}>${icon('attachFile', 18)}${t('Pick a file…')}</button>
                 <input type="file" accept=${GIF_ACCEPT} @change=${this.#picked} />
             </div>
             <div class="panel">
