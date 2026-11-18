@@ -66,6 +66,11 @@ export interface HistoryState {
     atTail: boolean;
     /** A catch-up bracket for this chat is open. */
     catchupBusy: boolean;
+    /**
+     * The chat is being read again after its `<CatchupDone>` (`#reconcile`):
+     * until that page lands the window may still lack what the walk filled.
+     */
+    settling: boolean;
     /** An `init` or `old` page is out: what the "older" pill spins for. */
     loadingOlder: boolean;
     /** Why an `init` or `old` page failed, for the pill; "" otherwise. */
@@ -114,6 +119,7 @@ const EMPTY: HistoryState = {
     messages: [],
     atTail: true,
     catchupBusy: false,
+    settling: false,
     loadingOlder: false,
     loadError: '',
     online: false,
@@ -154,6 +160,15 @@ export class ChatHistory {
     #heldTicks = new Map<MsgKey, string>();
     /** This chat's own `<CatchupDone>` came since the last bracket opened (see `#onMessage`). */
     #chatDone = false;
+    /**
+     * The catch-up brackets open now, every chat's (`acc\njid`, the
+     * account's walk with an empty jid), so a chat opened while one runs
+     * knows its window may span stretches the walk has yet to fill
+     * (HANDBOOK, `history`) -- not only one opened before the bracket did.
+     */
+    #brackets = new Set<string>();
+    /** A `<CatchupDone>` for this chat asked for it to be read again (`settling`). */
+    #afterCatchup = false;
     /**
      * What the catch-ups behind the newest page read again (`#refresh`)
      * stored for this chat: the page must hold that many rows the window
@@ -209,7 +224,9 @@ export class ChatHistory {
         this.#heldTicks.clear();
         this.#chatDone = false;
         this.#freshStored = 0;
-        this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread }, true);
+        this.#afterCatchup = false;
+        const catchupBusy = !!acc && !!chat && (this.#brackets.has(`${acc}\n${chat}`) || (!groupchat && this.#brackets.has(`${acc}\n`)));
+        this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread, catchupBusy }, true);
         if (!acc || !chat) return Promise.resolve();
         // Re-fires `conn <State>`, so a window opened after the account came
         // up still learns it is online.
@@ -267,10 +284,11 @@ export class ChatHistory {
     }
 
     /** Land on a message by its stamp -- a search hit, which the store has. */
-    gotoTimestamp(ts: number, source: 'local' | 'remote' = 'local'): void {
+    gotoTimestamp(ts: number, source: 'local' | 'remote' = 'local', flash = true): void {
         const scope = this.#scope();
-        this.#goto((tag) =>
-            this.#api.messageGoto(this.#state.acc, this.#state.chat, ts, { limit: PAGE, tag, source, ...scope }),
+        this.#goto(
+            (tag) => this.#api.messageGoto(this.#state.acc, this.#state.chat, ts, { limit: PAGE, tag, source, ...scope }),
+            flash,
         );
     }
 
@@ -386,7 +404,8 @@ export class ChatHistory {
         this.#landed(dir, Array.isArray(page) ? page : []);
     }
 
-    #goto(ask: (tag: string) => Promise<GotoResult>): void {
+    /** `flash` false lands without the tint: the reader put back where they were (state/chat-viewport.ts), not a jump. */
+    #goto(ask: (tag: string) => Promise<GotoResult>, flash = true): void {
         const { acc, chat } = this.#state;
         if (!acc || !chat) return;
         // A jump made straight after a switch races that chat's opening page;
@@ -408,7 +427,7 @@ export class ChatHistory {
                     this.#patch({ messages: [], atTail: false, olderExhausted: false }, true);
                     this.#apply(slice);
                 }
-                this.#announce(at);
+                this.#announce(at, flash);
             },
             (err: unknown) => {
                 if (this.#inflight.get('goto') !== gen) return;
@@ -442,8 +461,8 @@ export class ChatHistory {
         if (dir === 'new' && this.#tailTs && this.#newest() === this.#tailTs) this.#patch({ atTail: true });
     }
 
-    #announce(anchor: MsgKey): void {
-        if (anchor) {
+    #announce(anchor: MsgKey, flash = true): void {
+        if (anchor && flash) {
             clearTimeout(this.#fade);
             this.#patch({ highlight: anchor });
             this.#fade = setTimeout(() => this.#patch({ highlight: '' }), HIGHLIGHT_MS);
@@ -461,6 +480,7 @@ export class ChatHistory {
     #finish(dir: HistoryDir): void {
         this.#inflight.delete(dir);
         this.#clearFailure(dir);
+        if (!this.#rereading()) this.#afterCatchup = false;
         this.#syncLoading();
     }
 
@@ -477,6 +497,7 @@ export class ChatHistory {
         // A failed `fresh` leaves the window as it was, rows and all; the
         // next connect asks again (`retry`).
         if (dir === 'init' || dir === 'old') this.#patch({ loadError: why || t('Could not load') });
+        if (!this.#rereading()) this.#afterCatchup = false;
         this.#syncLoading();
     }
 
@@ -502,11 +523,21 @@ export class ChatHistory {
     #syncLoading(): void {
         const loadingOlder = this.#inflight.has('init') || this.#inflight.has('old');
         if (loadingOlder !== this.#state.loadingOlder) this.#patch({ loadingOlder });
+        const settling = this.#afterCatchup && this.#rereading();
+        if (settling !== this.#state.settling) this.#patch({ settling });
+    }
+
+    /** A read of the window again after a catch-up (`#reconcile`) is out. */
+    #rereading(): boolean {
+        return this.#inflight.has('fresh') || this.#inflight.has('catchup') || this.#inflight.has('init');
     }
 
     // -- events ----------------------------------------------------------
 
     #onConn(name: string, args: Record<string, JsonValue>): void {
+        // A session gone takes its brackets with it; the next one opens its own.
+        const down = name === 'State' ? str(args.state) !== 'connected' : name === 'Disconnected' || name === 'ConnError' || name === 'AuthError';
+        if (down) for (const k of [...this.#brackets]) if (k.startsWith(`${str(args.acc)}\n`)) this.#brackets.delete(k);
         if (str(args.acc) !== this.#state.acc || !this.#state.acc) return;
         if (name === 'State') {
             const up = str(args.state) === 'connected';
@@ -518,6 +549,8 @@ export class ChatHistory {
     }
 
     #onMessage(name: string, args: Record<string, JsonValue>): void {
+        if (name === 'CatchupStarted') this.#brackets.add(`${str(args.acc)}\n${str(args.jid)}`);
+        else if (name === 'CatchupDone') this.#brackets.delete(`${str(args.acc)}\n${str(args.jid)}`);
         const { acc, chat } = this.#state;
         if (!acc || str(args.acc) !== acc) return;
         const jid = str(args.jid);
@@ -533,7 +566,6 @@ export class ChatHistory {
         if (name === 'CatchupDone') {
             if (!this.#mine(jid)) return;
             this.#releaseTicks();
-            if (this.#state.catchupBusy) this.#patch({ catchupBusy: false });
             // The account's walk tells each chat it stored rows for, then
             // closes with the total of them all. Once this chat has been
             // told and reconciled, the close is no news to it: reading the
@@ -542,6 +574,7 @@ export class ChatHistory {
             // the first) on libtacky's thread during every catch-up.
             if (jid === '' && this.#chatDone) {
                 this.#chatDone = false;
+                if (this.#state.catchupBusy) this.#patch({ catchupBusy: false });
                 return;
             }
             if (jid !== '') this.#chatDone = true;
@@ -553,6 +586,11 @@ export class ChatHistory {
             // back for hundreds of rows down to that page (review
             // 2026-11-08 J2).
             this.#reconcile(jid === '' ? 0 : num(args.count));
+            // Read again (or not) and the bracket closed, in one redraw:
+            // the view reads the chat only once the page asked here is in.
+            this.#afterCatchup = this.#rereading();
+            const settling = this.#afterCatchup;
+            if (this.#state.catchupBusy || settling !== this.#state.settling) this.#patch({ catchupBusy: false, settling });
             return;
         }
 

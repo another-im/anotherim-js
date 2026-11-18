@@ -132,6 +132,7 @@ import { padlockStarters } from './secret-chats.js';
 import { secretChats } from '../state/otr.js';
 import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
+import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -1209,6 +1210,45 @@ export class AimChatView extends LitElement {
     #toBottom = false;
 
     /**
+     * Where the reader was when the page reloaded under the phone's lock
+     * (state/chat-viewport.ts), to be put back as this chat opens again:
+     * the row, by key, at `offset` below the viewport's top. Found in the
+     * newest page, or else asked of the archive by its stamp once
+     * (`asked`), the window then the page around it. Until it is placed
+     * the feed is not held to the bottom and nothing is read (`#reading`):
+     * the newest rows on screen for a frame were taken as read.
+     */
+    #restore: (Viewport & { asked: boolean; since: number }) | null = null;
+
+    /** Hands where the reader is to the lock's reload (state/device-lock.ts keepLockChat). */
+    #offViewport: (() => void) | null = null;
+
+    /**
+     * A placement up in the feed held against the layout that comes after
+     * it, as `#pinned` holds the bottom: the "New messages" divider a chat
+     * opened at (`mark`), or the row the lock's reload put back, kept at
+     * `offset` above the viewport's top (`scrollTop = offsetTop - offset`).
+     * Rows above it that grow once placed -- a picture decoding, a body
+     * decrypted, a preview, a nested element drawing late -- and the
+     * scroller giving height to the bars and insets that come with the
+     * opening moved the feed under the reader, who saw a screenful past
+     * the first unread (the user, 2026-11-18: "roughly 10 unread messages
+     * are skipped"). Held for `HOLD_MS` from the placement, and let go at
+     * once by the reader's own wheel, finger or key, a jump, or the bottom.
+     */
+    #hold: { key: MsgKey; mark: boolean; offset: number; until: number } | null = null;
+
+    /** When the open chat was opened (`Date.now()`), bounding how long its divider may hold back the read point. */
+    #openedAt = 0;
+
+    /**
+     * The reader has moved the feed since the chat opened (a wheel, a
+     * finger, a key, a scrollbar): a divider that moves up as a catch-up
+     * fills the rows above it is then not scrolled to (`#moveNewMark`).
+     */
+    #movedSinceOpen = false;
+
+    /**
      * The "New messages" divider of this visit (as Telegram and Signal draw
      * one): the chat's unread count when it was opened, and once the rows
      * have shown where, the key of the first unread message it stands
@@ -1460,7 +1500,7 @@ export class AimChatView extends LitElement {
                 const el = this.scroller;
                 if (!el) return;
                 if (this.#pinned) el.scrollTop = el.scrollHeight;
-                else this.#keepBottomEdge(el);
+                else if (!this.#placeHeld(el)) this.#keepBottomEdge(el);
                 this.#box = { w: el.clientWidth, h: el.clientHeight };
             });
         }
@@ -1472,6 +1512,7 @@ export class AimChatView extends LitElement {
             this.#refreshTile();
         });
         this.#watchPalette();
+        this.#offViewport = provideViewport(() => this.#viewport());
         window.addEventListener('focus', this.#resume);
         document.addEventListener('visibilitychange', this.#resume);
         window.addEventListener('blur', this.#onWindowBlur);
@@ -1539,6 +1580,8 @@ export class AimChatView extends LitElement {
         this.#offWallpaper?.();
         this.#offWallpaper = null;
         this.#unwatchPalette();
+        this.#offViewport?.();
+        this.#offViewport = null;
         window.removeEventListener('focus', this.#resume);
         document.removeEventListener('visibilitychange', this.#resume);
         window.removeEventListener('blur', this.#onWindowBlur);
@@ -1586,6 +1629,21 @@ export class AimChatView extends LitElement {
             store.history.subscribe((h) => (this.hist = h)),
             peerPresence(store).subscribe((p) => (this.peer = p)),
             store.history.onAnchored((key) => {
+                const r = this.#restore;
+                if (r?.asked) {
+                    // The archive's slice around the reader's row: its key
+                    // as the archive names it, placed once drawn; nowhere,
+                    // and the chat opens at its newest rows after all.
+                    if (key) r.key = key;
+                    else {
+                        this.#restore = null;
+                        const el = this.scroller;
+                        if (el) this.#pin(el);
+                        this.#reading();
+                    }
+                    this.requestUpdate();
+                    return;
+                }
                 if (!key) return;
                 this.#jumpTo = key;
                 // The reader's own jump wins over this visit's scroll to the
@@ -1813,10 +1871,18 @@ export class AimChatView extends LitElement {
             this.#newMark = unread > 0 ? { unread, key: '', pages: 0, readTs: this.store ? 0 : -1 } : null;
             this.#toNewMark = this.#newMark !== null;
             if (this.#newMark && this.chat && this.store) this.#askReadPoint(this.#newMark, this.acc, this.chat.jid);
+            // Opened again after the lock's reload: where the reader was,
+            // not the divider nor the newest row (state/chat-viewport.ts).
+            this.#hold = null;
+            this.#openedAt = Date.now();
+            this.#movedSinceOpen = false;
+            const kept = this.chat ? takeViewport(this.acc, this.chat.jid) : null;
+            this.#restore = kept ? { ...kept, asked: false, since: Date.now() } : null;
+            if (kept) this.#toNewMark = false;
         }
         if (this.#newMark && !this.#newMark.key && (changed.has('messages') || (changed as Map<PropertyKey, unknown>).has('hist'))) {
             this.#findNewMark();
-        }
+        } else if (this.#newMark?.key && changed.has('messages') && !switched) this.#moveNewMark();
         // The header follows the open contact's presence; a room and the
         // self chat have none to follow.
         if (this.store && (changed.has('chat') || changed.has('store'))) {
@@ -1885,6 +1951,29 @@ export class AimChatView extends LitElement {
         }
         mark.key = oldest;
         if (!oldest) this.#newMark = null;
+    }
+
+    /**
+     * The divider placed above the first unread message the window held
+     * then, moved up to an earlier one that has come in since: a chat
+     * opened while a catch-up was still filling it was drawn across the
+     * stretch not yet fetched, the divider over the first row past it, and
+     * the rows filled in above at `<CatchupDone>` (the chat read again,
+     * history.ts `#refresh`) were unread messages the reader was shown
+     * past (the user, 2026-11-18). Only by libtacky's read point, and only
+     * up: reading moves the count, not the divider. A reader who has not
+     * moved the feed since the opening is taken to it again.
+     */
+    #moveNewMark() {
+        const mark = this.#newMark;
+        const h = this.hist;
+        const chat = this.chat;
+        if (!mark?.key || mark.readTs <= 0 || !chat || (h && h.chat !== chat.jid)) return;
+        const at = this.messages.find((m) => keyOf(m) === mark.key);
+        const first = this.messages.find((m) => countsUnread(m) && m.timestamp > mark.readTs);
+        if (!at || !first || first.timestamp >= at.timestamp) return;
+        mark.key = keyOf(first);
+        if (!this.#movedSinceOpen) this.#toNewMark = true;
     }
 
     /**
@@ -2151,6 +2240,7 @@ export class AimChatView extends LitElement {
             await Promise.all(rows.map((r) => r.updateComplete));
         } while (seen !== this.#updates || this.isUpdatePending);
         this.#place = null;
+        if (this.#restore && this.#putBack(el, this.#restore)) return;
         const atTail = this.hist?.atTail ?? true;
         // A jump to a message is the reader's own instruction, and newer than
         // the chat's opening: a jump made straight after a switch lands with
@@ -2161,6 +2251,7 @@ export class AimChatView extends LitElement {
         this.#jumpNear = false;
         const mark = this.#toNewMark && this.#newMark?.key ? el.querySelector<HTMLElement>('.newmark') : null;
         if (mark) this.#toNewMark = false;
+        if (target) this.#hold = null;
         if (target && near) {
             // A row already in view leaves the feed where it is, held to
             // the bottom or not; one off screen is brought just inside.
@@ -2180,7 +2271,8 @@ export class AimChatView extends LitElement {
             // With all of them in view the chat opens at the bottom as ever.
             this.#pinned = false;
             this.#glideUntil = 0;
-            el.scrollTop = Math.max(0, mark.offsetTop - 8);
+            this.#hold = { key: '', mark: true, offset: 8, until: performance.now() + HOLD_MS };
+            this.#placeHeld(el, true);
         } else if (p.jump) {
             // Opening a chat: the newest row, always, and held there while
             // the rows settle.
@@ -2211,6 +2303,8 @@ export class AimChatView extends LitElement {
             // Held: a page landing above, a redraw for a receipt -- back to
             // the bottom, not to the row that was at the top.
             el.scrollTop = el.scrollHeight;
+        } else if (this.#placeHeld(el)) {
+            // The divider, or the row put back, where it was placed.
         } else if (this.#anchor) {
             // The row at the top went (a window read again, a retraction
             // from the store): the nearest row by time takes its place, so
@@ -3339,6 +3433,17 @@ export class AimChatView extends LitElement {
     #onScroll = () => {
         const el = this.scroller;
         if (!el) return;
+        // Moved off a held placement by nothing of ours -- a scrollbar
+        // dragged, which sends the page no input event -- is the reader.
+        // A row growing above it moves no scrollTop (or, where the engine
+        // anchors the scroll, moves it with the row), so it stays held.
+        if (this.#hold) {
+            const top = this.#heldTop(el);
+            if (top !== null && Math.abs(el.scrollTop - top) > 1) {
+                this.#hold = null;
+                this.#movedSinceOpen = true;
+            }
+        }
         const rose = el.scrollTop < this.#lastTop - 1;
         let atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 10;
         // At the newest row, by hand or by us: held there from now on.
@@ -3400,8 +3505,112 @@ export class AimChatView extends LitElement {
         this.#onScroll();
     }
 
+    /**
+     * The reader's place kept over the lock's reload, put back (`#restore`):
+     * true while it holds the viewport, so `#settle` places nothing else.
+     * The row in the newest page is placed at once; else, once that page is
+     * in, the archive is asked for the rows around it by its stamp, without
+     * the jump's tint, and the viewport waits where it is -- not on the
+     * bottom, whose rows would be read.
+     */
+    #putBack(el: HTMLElement, r: Viewport & { asked: boolean }): boolean {
+        const h = this.hist;
+        if (!this.messages.length || !h || h.loadingOlder || h.chat !== this.chat?.jid) return true;
+        const row = el.querySelector<HTMLElement>(`[data-key="${r.key}"]`);
+        if (row) {
+            this.#restore = null;
+            this.#jumpTo = '';
+            this.#pinned = false;
+            this.#glideUntil = 0;
+            this.#hold = { key: r.key, mark: false, offset: r.offset, until: performance.now() + HOLD_MS };
+            this.#placeHeld(el, true);
+            this.#onScroll();
+            return true;
+        }
+        if (!r.asked && this.store) {
+            r.asked = true;
+            this.#pinned = false;
+            this.store.history.gotoTimestamp(r.ts, 'local', false);
+            return true;
+        }
+        return r.asked;
+    }
+
+    /**
+     * Where the reader is, for the lock's reload (state/chat-viewport.ts):
+     * the row at the top of the viewport and its offset; null at the
+     * bottom, held there or within reach of the newest row, where the chat
+     * opens again at its newest messages as ever.
+     */
+    #viewport(): { acc: string; jid: string; view: Viewport | null } | null {
+        const el = this.scroller;
+        const chat = this.chat;
+        if (!el || !chat) return null;
+        // Not placed yet after the last reload: still the place it kept.
+        const r = this.#restore;
+        if (r) return { acc: this.acc, jid: chat.jid, view: { key: r.key, ts: r.ts, offset: r.offset } };
+        const atTail = this.hist?.atTail ?? true;
+        if (this.#pinned || (atTail && el.scrollHeight - el.scrollTop - el.clientHeight < 40)) return { acc: this.acc, jid: chat.jid, view: null };
+        const top = topRow(el);
+        return { acc: this.acc, jid: chat.jid, view: top && top.key ? top : null };
+    }
+
+    /**
+     * The chat opens at its divider, and where that is is not settled yet:
+     * libtacky's read point still being asked, older pages being read back
+     * to it, or the divider found and not yet scrolled to. Until then the
+     * feed shows the newest rows only as a stand-in (`#reading`).
+     */
+    #markPending(): boolean {
+        const m = this.#newMark;
+        if (!m || !this.#toNewMark) return false;
+        if (m.key || m.readTs === 0 || m.pages > 0) return true;
+        // The read point is above the rows held: the first unread is too.
+        const oldest = this.messages[0]?.timestamp;
+        return m.readTs > 0 && (oldest === undefined || oldest > m.readTs);
+    }
+
+    /**
+     * The held placement (`#hold`) put back where it was: true while one
+     * holds, so nothing else places the viewport; false once it ran out,
+     * or its divider or row is no longer drawn.
+     */
+    #placeHeld(el: HTMLElement, first = false): boolean {
+        // Moved since we last placed it, and not by a row growing above
+        // (which moves no scrollTop): the reader's scrollbar, its frame's
+        // scroll event not yet run. Where the engine anchors the scroll it
+        // keeps the place itself, and the hold is not needed.
+        if (!first && this.#hold && Math.abs(el.scrollTop - this.#lastTop) > 1) {
+            this.#hold = null;
+            this.#movedSinceOpen = true;
+        }
+        const top = this.#heldTop(el);
+        if (top === null) return false;
+        if (Math.abs(el.scrollTop - top) >= 1) el.scrollTop = top;
+        this.#lastTop = el.scrollTop;
+        return true;
+    }
+
+    /** Where the held placement puts the viewport's top; null, and the hold let go, once it ran out or its divider or row is gone. */
+    #heldTop(el: HTMLElement): number | null {
+        const h = this.#hold;
+        if (!h) return null;
+        const node =
+            performance.now() <= h.until
+                ? h.mark
+                    ? el.querySelector<HTMLElement>('.newmark')
+                    : el.querySelector<HTMLElement>(`[data-key="${h.key}"]`)
+                : null;
+        if (!node) {
+            this.#hold = null;
+            return null;
+        }
+        return Math.max(0, node.offsetTop - h.offset);
+    }
+
     /** All the way down, and held there until the reader moves the feed. */
     #pin(el: HTMLElement) {
+        this.#hold = null;
         el.scrollTop = el.scrollHeight;
         this.#pinned = true;
     }
@@ -3416,6 +3625,9 @@ export class AimChatView extends LitElement {
      */
     #unpinListener = {
         handleEvent: (e: Event) => {
+            // Any move of the reader's own ends a held placement, down as up.
+            this.#hold = null;
+            this.#movedSinceOpen = true;
             if (e instanceof WheelEvent && e.deltaY >= 0) return;
             if (e.type === 'keydown' && !UP_KEYS.has((e as KeyboardEvent).key)) return;
             if (e.type === 'keydown' && (e as KeyboardEvent).key === ' ' && !(e as KeyboardEvent).shiftKey) return;
@@ -3532,6 +3744,23 @@ export class AimChatView extends LitElement {
         if (!store || !el || !chat) return;
         const screen = chatScreen(store);
         if (!screen.showing(this.acc, chat.jid)) return;
+        // The reader's place still being put back: what shows meanwhile is
+        // not what they read. Not for ever, should the archive not answer.
+        if (this.#restore) {
+            if (Date.now() - this.#restore.since < RESTORE_WAIT_MS) return;
+            this.#restore = null;
+        }
+        // Nor while the chat waits to open at its "New messages" divider:
+        // the newest rows it shows meanwhile, held to the bottom until the
+        // read point is in or the pages above it land, were read with them
+        // -- every unread message, the contact told so (`mark_displayed`)
+        // -- before the reader saw the first of them (the user, 2026-11-18).
+        if (this.#markPending() && Date.now() - this.#openedAt < RESTORE_WAIT_MS) return;
+        // Nor while a catch-up covers the chat: the window may span a
+        // stretch it has yet to fill, and a read point past it would read
+        // the rows that land there unseen (HANDBOOK, `history`). The chat
+        // is read again at its `<CatchupDone>`, and read once that page is in.
+        if ((this.hist?.catchupBusy || this.hist?.settling) && this.hist.chat === chat.jid) return;
         const newest = this.#newestOnScreen(el);
         // Rows still the last chat's, a switch not drawn yet, are not this one's to read.
         const h = this.hist;
@@ -4933,6 +5162,12 @@ const NO_AUTHORS: Record<string, string> = {};
 
 /** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
+
+/** How long the reader's place kept over the lock's reload, or the divider still to be placed, may hold back the read point (`#reading`). */
+const RESTORE_WAIT_MS = 10_000;
+
+/** How long a placement up in the feed is held against the layout settling under it (`#hold`). */
+const HOLD_MS = 3_000;
 
 /**
  * The first row whose bottom is below the viewport's top, and its distance

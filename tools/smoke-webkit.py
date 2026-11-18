@@ -993,6 +993,34 @@ SCREENS = [
         f"{CHAT}.querySelector('.latest').click()",
         ('the arrow brings the newest row back, held at the tail', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); const h = anotherim.store.history.state; return h.atTail && e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
     ]),
+    # A chat opened with more unread than the screen holds opens with the
+    # first of them under the "New messages" divider at the top of the feed
+    # (r14, the user 2026-11-18: "it does not open at the first unread
+    # message -- roughly 10 unread messages are skipped"): more of them than
+    # the newest page holds, libtacky's read point a round trip late. The
+    # opening reads only what it shows -- no `chats view` past the
+    # viewport's last row, where the feed held to the bottom while the read
+    # point was out read them all -- and a row above the divider that grows
+    # once it is placed (a picture decoding) does not move it off the top.
+    *[(f'chat opens at first unread{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'backlog', { jid: 'pavel@another.im', count: 120 })",
+        "window.__views = []; { const n = anotherim.backend.notify.bind(anotherim.backend); anotherim.backend.notify = (m, f, a) => { if (m === 'chats' && f === 'view') window.__views.push(a?.id ? String(a.id) : '@' + Number(a?.timestamp ?? 0)); return n(m, f, a); }; }",
+        "{ const c = anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im'); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, unread: 80 } } }); }",
+        # libtacky's read point, as its `message own_read` answers it: just
+        # before the fortieth newest message from Pavel, a round trip late.
+        "{ const r = anotherim.backend.request.bind(anotherim.backend); anotherim.backend.request = (m, f, a) => { if (m === 'message' && f === 'own_read' && a?.chat === 'pavel@another.im') return r('message', 'history', { acc: 'ann@another.im', chat: 'pavel@another.im', limit: 400 }).then((rows) => { const theirs = rows.filter((x) => !x.is_outgoing && x.content?.type === 'text').sort((x, y) => x.timestamp - y.timestamp); window.__firstUnread = theirs.at(-80).timestamp; return new Promise((ok) => setTimeout(() => ok({ timestamp: theirs.at(-81).timestamp, unread: 80 }), 400)); }); return r(m, f, a); }; }",
+        ('pavel has eighty unread', "anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im').unread === 80"),
+        # Pressed in, as a person opening it: the chat is shown, so libtacky
+        # hears how far down it is read (state/chat-screen.ts `#touched`).
+        "window.dispatchEvent(new PointerEvent('pointerdown'))",
+        "anotherim.store.openChat('pavel@another.im')",
+        ('the divider is drawn', f"!!{CHAT}.querySelector('.newmark')"),
+        ('the divider is at the top of the feed', f"(() => {{ const e = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const d = {CHAT}.querySelector('.newmark').getBoundingClientRect(); window.__dividerAt = d.top - e.top; return d.top >= e.top - 1 && d.top - e.top < 60; }})()"),
+        ('the first unread row is right under it', f"(() => {{ const d = {CHAT}.querySelector('.newmark'); const n = d.nextElementSibling; return !!n && n.matches('[data-key]') && Number(n.dataset.ts) === window.__firstUnread; }})()"),
+        ('the opening read nothing below the viewport', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); const r = e.getBoundingClientRect(); const shown = [...e.querySelectorAll('[data-ts]')].filter((x) => x.getBoundingClientRect().top < r.bottom).map((x) => Number(x.dataset.ts)); const last = Math.max(...shown); const ts = (k) => {{ const m = anotherim.store.state.messages.find((m) => (m.id || '@' + m.timestamp) === k); return m ? m.timestamp : Infinity; }}; return window.__views.length > 0 && window.__views.every((k) => ts(k) <= last); }})()"),
+        f"{{ const d = {CHAT}.querySelector('.newmark'); const up = d.previousElementSibling; up.style.display = 'block'; up.style.paddingTop = '400px'; }}",
+        ('a row above it grown by 400px leaves the divider at the top', f"(() => {{ const e = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const d = {CHAT}.querySelector('.newmark').getBoundingClientRect(); return d.top >= e.top - 1 && d.top - e.top < 60; }})()"),
+    ], '', None, 'night') for suffix, width in (('', 1100), (' phone', 380))],
     # The feed's following rules (chat-view.ts): a message arriving while the
     # reader is up in the history -- the mock's scripted one, asked for by
     # hand since the page runs quiet -- must not move the feed, only count on

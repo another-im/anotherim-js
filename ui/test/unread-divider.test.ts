@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
@@ -38,18 +39,35 @@ class Tapped implements Transport {
     #onFrame: ((f: InboundFrame) => void) | null = null;
     /** Answers `message own_read` with this read point instead of the mock's none. */
     readPoint = 0;
+    /** How late the read point comes back, in ms: a real backend's round trip, behind the first page. */
+    readDelay = 0;
     constructor(inner: MockTransport) {
         this.#inner = inner;
     }
+    /** Stamps a catch-up has yet to fill: `message history` pages leave them out while set. */
+    gap: [number, number] | null = null;
+    #historyTokens = new Set<number>();
     start(onFrame: (f: InboundFrame) => void) {
         this.#onFrame = onFrame;
-        return this.#inner.start(onFrame);
+        return this.#inner.start((f) => {
+            const [kind, token, rows] = f as unknown as [string, number, unknown];
+            const gap = this.gap;
+            if (kind === 'result' && this.#historyTokens.delete(token) && gap && Array.isArray(rows)) {
+                const kept = (rows as Message[]).filter((m) => m.timestamp < gap[0] || m.timestamp > gap[1]);
+                onFrame(['result', token, kept as unknown as JsonValue] as unknown as InboundFrame);
+                return;
+            }
+            onFrame(f);
+        });
     }
     send(frame: OutboundFrame) {
         const [module, method, , token] = frame as unknown as [string, string, unknown, number | undefined];
+        if (module === 'message' && method === 'history' && token !== undefined) this.#historyTokens.add(token);
         if (this.readPoint && module === 'message' && method === 'own_read' && token !== undefined) {
             const answer = { timestamp: this.readPoint, unread: 0 } as unknown as JsonValue;
-            queueMicrotask(() => this.#onFrame?.(['result', token, answer]));
+            const answer_ = () => this.#onFrame?.(['result', token, answer]);
+            if (this.readDelay) setTimeout(answer_, this.readDelay);
+            else queueMicrotask(answer_);
             return;
         }
         this.#inner.send(frame);
@@ -206,6 +224,68 @@ describe('the "New messages" divider', () => {
             await p.open(ROOM);
             await settle();
             expect(p.under()).toBe(newest(ROOM, 2));
+        } finally {
+            await p.done();
+        }
+    });
+
+    it('reads nothing while the read point is out, then only what the divider shows (r14)', async () => {
+        const p = await page();
+        try {
+            // The first page lands before libtacky's read point: the feed
+            // waits on the newest rows, which once read them all -- every
+            // unread message told read before the reader saw the first.
+            const views = vi.spyOn(p.store.api, 'chatView');
+            p.transport.readPoint = newest(ROOM, 4);
+            p.transport.readDelay = 120;
+            await p.unreadIs(ROOM, 3);
+            await p.open(ROOM);
+            const newestKey = keyOf(p.view.messages.at(-1));
+            expect(views.mock.calls.map(([, , k]) => k)).not.toContain(newestKey);
+            await new Promise((r) => setTimeout(r, 200));
+            await settle();
+            expect(p.under()).toBe(newest(ROOM, 3));
+            expect(p.scroller().scrollTop).toBe(p.divider()!.offsetTop - 8);
+            // What the viewport shows under the divider is read; the newest is not.
+            p.scroller().dispatchEvent(new Event('scroll'));
+            await settle();
+            const read = views.mock.calls.map(([, , k]) => k);
+            expect(read).not.toContain(newestKey);
+            expect(read.length).toBeGreaterThan(0);
+        } finally {
+            await p.done();
+        }
+    });
+
+    it('moves up to the first unread a catch-up running at the opening fills in, and reads nothing till it ends (r14)', async () => {
+        const p = await page();
+        try {
+            const views = vi.spyOn(p.store.api, 'chatView');
+            // The room's walk is under way as the chat opens; the first
+            // unread message is in the stretch it has yet to fetch.
+            p.transport.event('message', 'CatchupStarted', { acc: ACC, jid: ROOM });
+            p.transport.readPoint = newest(ROOM, 4);
+            p.transport.gap = [newest(ROOM, 3), newest(ROOM, 3)];
+            await p.unreadIs(ROOM, 3);
+            await p.open(ROOM);
+            expect(p.store.history.state.catchupBusy).toBe(true);
+            // Drawn across the hole: the divider over the first row past it.
+            expect(p.under()).toBe(newest(ROOM, 2));
+            p.scroller().dispatchEvent(new Event('scroll'));
+            await settle();
+            expect(views).not.toHaveBeenCalled();
+            // The walk fills it in and ends: the chat is read again.
+            p.transport.gap = null;
+            p.transport.event('message', 'CatchupDone', { acc: ACC, jid: ROOM, count: 1 });
+            await settle();
+            await settle();
+            expect(p.store.history.state.catchupBusy).toBe(false);
+            expect(p.under()).toBe(newest(ROOM, 3));
+            expect(p.scroller().scrollTop).toBe(p.divider()!.offsetTop - 8);
+            p.scroller().dispatchEvent(new Event('scroll'));
+            await settle();
+            expect(views).toHaveBeenCalled();
+            expect(views.mock.calls.map(([, , k]) => k)).not.toContain(keyOf(p.view.messages.at(-1)));
         } finally {
             await p.done();
         }

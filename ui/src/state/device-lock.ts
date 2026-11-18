@@ -11,6 +11,7 @@ import { keepLastPresence } from './last-presence.js';
 import { keepAvatars } from './avatars.js';
 import { typing } from './typing.js';
 import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from './screen-protect.js';
+import { isViewport, readViewport, restoreViewport, type Viewport } from './chat-viewport.js';
 
 /**
  * The messages lock with the device (the user, 2026-10-25: "cold start -
@@ -403,8 +404,11 @@ function pauseTyping(store: Store): void {
  * sessionStorage: the chat on screen as the phone locked, `{acc, jid}`,
  * opened again by the reloaded page once the messages are open (the
  * header). The address only, as the notices' context keeps names: no
- * message. The chat, not its scroll position: it opens at its newest
- * messages, as from a notice.
+ * message. With it, where the reader was when not at the bottom
+ * (state/chat-viewport.ts): the row at the top of the viewport, by key
+ * and stamp, and its offset, so the chat opens again where it was read
+ * rather than at its newest messages (tester og9jcr2gy, 2026-11-18). A
+ * reader at the bottom keeps none and the chat opens at the bottom.
  */
 export const LOCK_CHAT = 'aim-lock-chat';
 
@@ -413,7 +417,8 @@ export function keepLockChat(store: Store): void {
     const { activeAccount: acc, openChat: jid, storageBlocked } = store.state;
     if (storageBlocked) return;
     try {
-        if (jid) sessionStorage.setItem(LOCK_CHAT, JSON.stringify({ acc, jid }));
+        const view = jid ? readViewport(acc, jid) : null;
+        if (jid) sessionStorage.setItem(LOCK_CHAT, JSON.stringify(view ? { acc, jid, view } : { acc, jid }));
         else sessionStorage.removeItem(LOCK_CHAT);
     } catch {
         // No sessionStorage: the reloaded page shows the chat list.
@@ -430,12 +435,15 @@ export function forgetLockChat(): void {
 }
 
 /** The chat kept by `keepLockChat`, taken once; null where none was. */
-export function takeLockChat(): { acc: string; jid: string } | null {
+export function takeLockChat(): { acc: string; jid: string; view?: Viewport } | null {
     try {
         const raw = sessionStorage.getItem(LOCK_CHAT);
         sessionStorage.removeItem(LOCK_CHAT);
-        const kept = raw ? (JSON.parse(raw) as { acc?: unknown; jid?: unknown }) : null;
-        return kept && typeof kept.jid === 'string' && kept.jid ? { acc: typeof kept.acc === 'string' ? kept.acc : '', jid: kept.jid } : null;
+        const kept = raw ? (JSON.parse(raw) as { acc?: unknown; jid?: unknown; view?: unknown }) : null;
+        if (!kept || typeof kept.jid !== 'string' || !kept.jid) return null;
+        const out: { acc: string; jid: string; view?: Viewport } = { acc: typeof kept.acc === 'string' ? kept.acc : '', jid: kept.jid };
+        if (isViewport(kept.view)) out.view = kept.view;
+        return out;
     } catch {
         return null;
     }
@@ -444,13 +452,16 @@ export function takeLockChat(): { acc: string; jid: string } | null {
 /**
  * As `store` opens (the gate down), the chat kept as the phone locked
  * opens again through `open` (the notices' tap: it waits for the chat
- * list). The main window's (boot.ts).
+ * list), where the reader left it (`restoreViewport`). The main window's
+ * (boot.ts).
  */
 export function reopenLockChat(store: Store, open: (acc: string, jid: string) => void): () => void {
     return onStoreOpen((s) => {
         if (s !== store) return;
         const kept = takeLockChat();
-        if (kept) open(kept.acc, kept.jid);
+        if (!kept) return;
+        if (kept.view) restoreViewport(kept.acc, kept.jid, kept.view);
+        open(kept.acc, kept.jid);
     });
 }
 

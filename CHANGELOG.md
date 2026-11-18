@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A chat you were reading up in, when the phone locked, opens again at the
+  same place after the unlock, not at its newest messages; at the bottom it
+  still comes back to the bottom.
+- A chat with unread messages opens with the first of them under "New
+  messages" at the top and keeps it there while pictures load above it.
+  Opening it no longer marks every message read before you saw them, and
+  a chat opened while the app is still catching up moves the line to the
+  first unread message that catch-up brings in.
+
 - A room's sign in the chat list is two filled figures, as in the iOS and
   Mac app, and on the open chat's row it takes the row's text colour.
 - The message menu has a new "Copy link" item right after "Copy" on a
