@@ -206,7 +206,7 @@ export class AimHistoryTransfer extends LitElement {
                     </ul>
                     ${this.#keys(v)}
                     <button slot="actions" type="button" class="btn btn--danger mismatch" @click=${() => tr.cancel()}>${t("They don't match")}</button>
-                    <button slot="actions" type="button" class="btn match" @click=${() => tr.confirm()}>${t('They match')}</button>`;
+                    <button slot="actions" type="button" class="btn match" ?disabled=${!v.sas.length} @click=${() => tr.confirm()}>${t('They match')}</button>`;
             case 'working':
                 return html`<p class="waiting">${this.#phase(v)}</p>
                     ${v.total > 0 ? html`<progress max=${v.total} .value=${v.done}></progress>` : nothing}

@@ -408,6 +408,17 @@ describe('the history transfer sheet', () => {
         expect(q('.waiting')!.textContent).toContain('Work laptop');
     });
 
+    // review13 APP-11: a code with no emoji (a backend that sent none) can be confirmed by nobody.
+    it('offers no "They match" while there is no code to compare', async () => {
+        const { transport, transfer, q, redraw } = await sheet();
+        transport.event('historytransfer', 'Requested', code('R0', { sas: [], sas_emoji: [], sas_names: [] }));
+        await redraw();
+        expect(q('aim-sheet')!.dataset.stage).toBe('compare');
+        expect((q('.match') as HTMLButtonElement).disabled).toBe(true);
+        transfer.confirm();
+        expect(transport.calls('historytransfer', 'confirm')).toEqual([]);
+    });
+
     it('shows the seven emoji on both devices, and each answer does its part', async () => {
         const { transport, q, redraw, el } = await sheet();
         transport.event('historytransfer', 'Requested', code('R1'));

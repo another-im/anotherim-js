@@ -274,7 +274,8 @@ export class HistoryTransfer {
     /** "They match". */
     confirm(): void {
         const v = this.#view;
-        if (!v || v.stage !== 'compare') return;
+        // No code to compare (a backend that sent none): nothing can be confirmed.
+        if (!v || v.stage !== 'compare' || !v.sas.length) return;
         const go = () => {
             this.#patch({ stage: 'working', phase: '', done: 0, total: 0 });
             this.#store.backend
