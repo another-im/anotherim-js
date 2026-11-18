@@ -154,6 +154,8 @@ export class DeltaChat extends Observable {
     #joins = new Map<string, JoinStep>();
     #verified = new Map<string, boolean>();
     #verifiedAsked = new Set<string>();
+    /** A contact's key as `chatmail contact` said ("" for none), once asked. */
+    #fpr = new Map<string, string>();
 
     constructor(store: Store) {
         super();
@@ -372,8 +374,13 @@ export class DeltaChat extends Observable {
             this.#verifiedAsked.add(k);
             this.#store.api.wire.chatmail.contact({ acc, jid: jid.split('/')[0]! }).then(
                 (c) => {
+                    const fpr = typeof c.fpr === 'string' ? c.fpr : '';
+                    const was = this.#fpr.get(k);
+                    this.#fpr.set(k, fpr);
                     if (c.verified !== (this.#verified.get(k) ?? false)) {
                         this.#verified.set(k, c.verified === true);
+                        this.changed();
+                    } else if (was !== fpr) {
                         this.changed();
                     }
                 },
@@ -381,6 +388,17 @@ export class DeltaChat extends Observable {
             );
         }
         return this.#verified.get(k) ?? false;
+    }
+
+    /**
+     * Whether mail to the contact goes out encrypted: its key is known
+     * (`chatmail contact`'s `fpr`, asked once with `verified`) or it is
+     * verified. False while not known: the first mail to a contact whose
+     * key nobody has seen goes in the clear.
+     */
+    keyKnown(acc: string, jid: string): boolean {
+        if (this.verified(acc, jid)) return true;
+        return !!this.#fpr.get(key(acc, jid));
     }
 
     /** A new Delta Chat group with these members: its room. */
