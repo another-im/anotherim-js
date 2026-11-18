@@ -171,14 +171,16 @@ describe('the Emoji tab', () => {
 describe('the GIFs tab', () => {
     beforeEach(() => localStorage.setItem(MEDIA_TAB_KEY, 'gifs'));
 
-    it('draws the saved GIFs in a grid, a video one playing muted and looping', async () => {
+    it('draws the saved GIFs in a grid, still (Play GIFs automatically off), a video one muted and looped by hand', async () => {
         const { root } = await sheet();
         const cells = [...root.querySelectorAll<HTMLButtonElement>('.grid button.gif')];
         expect(cells.map((c) => c.dataset.id)).toEqual(['g1', 'g2']);
         expect(cells.map((c) => c.getAttribute('aria-label'))).toEqual(['cat.webm', 'dance.gif']);
-        const v = cells[0]!.querySelector('video')!;
-        expect([v.hasAttribute('muted'), v.hasAttribute('loop'), v.hasAttribute('autoplay'), v.hasAttribute('controls')]).toEqual([true, true, true, false]);
-        expect(cells[1]!.querySelector('img')!.getAttribute('src')).toBe(SAVED[1]!.src);
+        await Promise.all(cells.map((c) => c.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>('aim-gif')!.updateComplete));
+        const v = cells[0]!.querySelector('aim-gif video')!;
+        expect([v.hasAttribute('muted'), v.hasAttribute('loop'), v.hasAttribute('autoplay'), v.hasAttribute('controls')]).toEqual([true, false, false, false]);
+        expect(cells[1]!.querySelector('aim-gif aim-gif-frame')).not.toBeNull();
+        expect(cells[1]!.querySelector('img')).toBeNull();
     });
 
     it('sends one on a tap, and closes', async () => {

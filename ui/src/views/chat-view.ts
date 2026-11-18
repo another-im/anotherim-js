@@ -131,7 +131,7 @@ import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './
 import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
 import './media-sheet.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
@@ -1771,12 +1771,13 @@ export class AimChatView extends LitElement {
             this.#onEnabled(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
+                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
+        void store.settings.read(GIF_AUTOPLAY).catch(() => '');
         void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
         void store.settings.read(SEND_OFFLINE).catch(() => '');
@@ -3052,6 +3053,8 @@ export class AimChatView extends LitElement {
         // "Show stickers", on unless the reader turned it off; and the
         // stickers in view, for a reply to one to say so.
         const noStickers = store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false;
+        // "Play GIFs automatically", off unless the reader turned it on.
+        const autoplayGifs = gifAutoplay(store?.settings);
         // Link previews `never`: the ones rows carry are not drawn either.
         const noLinkPreviews = linkPreviewMode(store?.settings) === 'never';
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => keyOf(m)));
@@ -3287,6 +3290,7 @@ export class AimChatView extends LitElement {
                     ?selecting=${selecting}
                     ?plain=${plain}
                     ?noStickers=${noStickers}
+                    ?autoplayGifs=${autoplayGifs}
                     ?noLinkPreviews=${noLinkPreviews}
                     ?replySticker=${!!replyKey(m) && stickerRows.has(replyKey(m))}
                     .replyTarget=${(replyKey(m) && byKey.get(replyKey(m))) || null}

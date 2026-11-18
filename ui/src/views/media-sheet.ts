@@ -9,6 +9,8 @@ import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { groupKeys } from './settings-rows.js';
+import { gifStyles } from './gif-player.js';
+import { GIF_AUTOPLAY, gifAutoplay } from '../state/preferences.js';
 import './sticker-picker.js';
 import './sheet.js';
 
@@ -50,7 +52,8 @@ const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
  * the first time the tab shows): a pick fires `emoji` for the owner to put
  * in the field. Stickers is the sticker picker (views/sticker-picker.ts),
  * which sends by itself. GIFs is a grid of the GIFs saved on this device
- * (state/gifs.ts): a tap sends one, a right click or a long press offers
+ * (state/gifs.ts), first frames that play while pointed at or pressed (or
+ * by themselves, "Play GIFs automatically"; gif-player.ts): a tap sends one, a right click or a long press offers
  * Send and Remove, and "Pick a file…" sends a .gif, .webm or .mp4 as a GIF.
  * `dismiss` asks the owner to close it (something sent, Esc).
  */
@@ -58,6 +61,7 @@ const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
 export class AimMediaSheet extends LitElement {
     static override styles = [
         sharedStyles,
+        gifStyles,
         css`
             :host {
                 display: flex;
@@ -177,8 +181,14 @@ export class AimMediaSheet extends LitElement {
                 outline-offset: -2px;
             }
 
+            .grid aim-gif {
+                width: 100%;
+                height: 100%;
+            }
+
             .grid img,
-            .grid video {
+            .grid video,
+            .grid aim-gif-frame {
                 display: block;
                 width: 100%;
                 height: 100%;
@@ -210,7 +220,11 @@ export class AimMediaSheet extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#off = [gifs(this.store).subscribe(() => this.requestUpdate())];
+        this.#off = [
+            gifs(this.store).subscribe(() => this.requestUpdate()),
+            this.store.settings.subscribe((key) => key === GIF_AUTOPLAY && this.requestUpdate()),
+        ];
+        void this.store.settings.read(GIF_AUTOPLAY).catch(() => '');
         this.addEventListener('keydown', this.#onKey);
         if (this.tab === 'emoji') void import('./emoji-picker.js');
     }
@@ -295,9 +309,13 @@ export class AimMediaSheet extends LitElement {
                 });
             }}
         >
-            ${g.mime.startsWith('video/')
-                ? html`<video src=${g.src} autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>`
-                : html`<img src=${g.src} alt="" />`}
+            <aim-gif
+                mode="hover"
+                kind=${g.mime.startsWith('video/') ? 'video' : 'image'}
+                .src=${g.src}
+                ?auto=${gifAutoplay(this.store.settings)}
+                aria-hidden="true"
+            ></aim-gif>
         </button>`;
     }
 

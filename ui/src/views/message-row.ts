@@ -8,7 +8,7 @@ import { isAnimation, isAudio, isCard, isReply, isVideo, meRest, messageAttachme
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
-import { clip } from './clips.js';
+import { gifStyles } from './gif-player.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { clock, duration, lastReply, stamp } from './format.js';
@@ -93,11 +93,9 @@ function intend(i: OpenIntent): void {
     document.addEventListener('pointerdown', tapElsewhere, true);
 }
 
-/** A GIF at its end: from the start again (`#animation`'s loop). */
-function replay(e: Event): void {
-    const v = e.currentTarget as HTMLVideoElement;
-    v.currentTime = 0;
-    void v.play()?.catch(() => undefined);
+/** An image/gif picture: drawn by gif-player.ts, played as Settings say. */
+function isGifPicture(a: Pick<Attachment, 'mime'>): boolean {
+    return (a.mime ?? '').toLowerCase().split(';')[0]!.trim() === 'image/gif';
 }
 
 function giveUp(): void {
@@ -205,6 +203,7 @@ export class AimMessageRow extends LitElement {
     static override styles = [
         sharedStyles,
         hatStyles,
+        gifStyles,
         markupStyles,
         styledStyles,
         linkStyles,
@@ -1304,7 +1303,9 @@ export class AimMessageRow extends LitElement {
             /* A picture or clip inside a frame (one being fetched, a clip's
                player) fills the cell the frame is. */
             .album > .file > * img,
-            .album > .file > * video {
+            .album > .file > * video,
+            .album > .file > * aim-gif,
+            .album > .file > * aim-gif-frame {
                 display: block;
                 margin: 0 !important;
                 width: 100% !important;
@@ -1587,6 +1588,9 @@ export class AimMessageRow extends LitElement {
 
     /** "Show stickers", off: a sticker is drawn as the file share it also is. */
     @property({ type: Boolean }) noStickers = false;
+
+    /** "Play GIFs automatically" (state/preferences.ts GIF_AUTOPLAY, off by default): off, a GIF waits for a tap. */
+    @property({ type: Boolean }) autoplayGifs = false;
 
     /** Link previews `never` (state/preferences.ts LINK_PREVIEWS): the previews a row carries are not drawn. */
     @property({ type: Boolean }) noLinkPreviews = false;
@@ -2850,33 +2854,34 @@ export class AimMessageRow extends LitElement {
     /**
      * A GIF (Telegram's animation, an MP4 with no sound; a secret chat's,
      * or a share marked https://ns.another.im/animation/0 through the gateway, #65):
-     * played while on screen (a few at a time, clips.ts), muted and looping, without controls, name, running
-     * time or size, once fetched (under the auto-download policy, as a
-     * picture), a tap opening it in the viewer; before, its thumbnail with
-     * "GIF" on it, a tap fetching it.
+     * once fetched (under the auto-download policy, as a picture) drawn
+     * without controls, name, running time or size, muted and looping while
+     * on screen (a few at a time, clips.ts) -- by itself with "Play GIFs
+     * automatically" on, a tap then opening it in the viewer; off (the
+     * default), its first frame under a play mark, a tap playing or
+     * stopping it and the corner button opening the viewer
+     * (gif-player.ts). Before, its thumbnail with "GIF" on it, a tap
+     * fetching it.
      */
     #animation(a: Attachment, tr: Transfer | undefined) {
         const ratio = clipBox(a.thumb_width || a.width || tr?.width || 0, a.thumb_height || a.height || tr?.height || 0);
         if (tr?.state === 'done') {
-            // `.muted` too: the attribute alone does not mute a cloned
-            // template's element everywhere, and only a muted clip may
-            // play by itself. Looped by hand, from its end: WebKitGTK's
-            // GStreamer player hangs the web process on `loop` over an
-            // H.264 MP4 (what every Telegram GIF is), seen in the WebKit
-            // smoke; going back to the start on `ended` plays on.
+            // gif-player.ts: muted (`.muted` too: the attribute alone does
+            // not mute a cloned template's element everywhere, and only a
+            // muted clip may play by itself), looped by hand, under
+            // clips.ts; by itself only with "Play GIFs automatically" on,
+            // else a tap plays and stops it and the corner button opens it.
             return html`<div class="player">
-                <video
-                    class="clip animation"
-                    ${clip(tr.src)}
-                    style=${ratio}
-                    muted
-                    .muted=${true}
-                    playsinline
-                    disablepictureinpicture
-                    title=${t('Open')}
-                    @ended=${replay}
-                    @click=${() => (giveUp(), this.#view(a, 'video'))}
-                ></video>
+                <aim-gif
+                    kind="video"
+                    cls="clip animation"
+                    .box=${ratio}
+                    .src=${tr.src}
+                    .poster=${inlineThumb(a.thumb) || ''}
+                    ?auto=${this.autoplayGifs}
+                    @gif-open=${() => (giveUp(), this.#view(a, 'video'))}
+                ></aim-gif>
+                ${this.autoplayGifs ? nothing : this.#gifExpand(a, 'video')}
             </div>`;
         }
         return html`<button
@@ -2926,6 +2931,23 @@ export class AimMessageRow extends LitElement {
     #picture(a: Attachment, tr: Transfer | undefined) {
         const ratio = shotBox(...pictureSize(a, tr));
         const shown = tr?.state === 'done' ? tr.src : inlineThumb(a.thumb);
+        // An image/gif here: gif-player.ts, its first frame until it may
+        // play (an <img> would animate it whatever the setting says).
+        if (tr?.state === 'done' && shown && isGifPicture(a)) {
+            return html`<div class="shot-frame shot-frame--fetch player">
+                <aim-gif
+                    kind="image"
+                    cls="shot"
+                    .box=${ratio}
+                    .src=${shown}
+                    .poster=${inlineThumb(a.thumb) || ''}
+                    .label=${a.name || t('Attached image')}
+                    ?auto=${this.autoplayGifs}
+                    @gif-open=${() => this.#open(a, tr)}
+                ></aim-gif>
+                ${this.autoplayGifs ? nothing : this.#gifExpand(a, 'image')}
+            </div>`;
+        }
         if (shown) {
             const img = html`<img
                 class="shot"
@@ -3001,6 +3023,13 @@ export class AimMessageRow extends LitElement {
                 composed: true,
             }),
         );
+    }
+
+    /** A GIF that waits for a tap: the viewer behind the corner button, as a video's. */
+    #gifExpand(a: Attachment, kind: 'image' | 'video') {
+        return html`<button class="expand" title=${t('Full screen')} @click=${() => (giveUp(), this.#view(a, kind))}>
+            ${icon('fullscreen', 18)}<span class="sr-only">${t('Full screen')}</span>
+        </button>`;
     }
 
     /**

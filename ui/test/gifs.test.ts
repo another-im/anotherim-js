@@ -65,6 +65,20 @@ const plainVideo = () => msg({ content: media('', [attachment({ url: 'https://x/
 const png = () => msg({ content: media('', [attachment({ url: 'https://x/p.png', type: 'image', mime: 'image/png', name: 'p.png', size: 10 })]) });
 const done = (src: string): Transfer => ({ state: 'done', loaded: 9, total: 9, src, width: 320, height: 240, error: '' });
 
+/**
+ * Every clip drawn is on screen at once. Stubbed before any test draws one:
+ * views/clips.ts keeps the page's one set of clips, made with the observer
+ * there is the first time a GIF is drawn (the Media sheet's grid, too).
+ */
+class OnScreen {
+    constructor(private cb: (e: Array<{ target: Element; isIntersecting: boolean }>) => void) {}
+    observe(target: Element) {
+        this.cb([{ target, isIntersecting: true }]);
+    }
+    unobserve() {}
+}
+vi.stubGlobal('IntersectionObserver', OnScreen);
+
 /** A store on the mock with a chat open, every frame it sends kept. */
 async function onMock() {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
@@ -293,29 +307,25 @@ describe('Save GIF in the message menu', () => {
 });
 
 describe('a GIF drawn', () => {
-    class OnScreen {
-        constructor(private cb: (e: Array<{ target: Element; isIntersecting: boolean }>) => void) {}
-        observe(target: Element) {
-            this.cb([{ target, isIntersecting: true }]);
-        }
-        unobserve() {}
-    }
 
     async function draw(m: Message, transfers: Record<string, Transfer>) {
-        vi.stubGlobal('IntersectionObserver', OnScreen);
         vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = m;
         el.transfers = transfers;
+        // "Play GIFs automatically" on, where a tap opens the viewer (off: gif-autoplay.test.ts).
+        el.autoplayGifs = true;
         document.body.appendChild(el);
         await el.updateComplete;
+        await el.shadowRoot!.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>('aim-gif')?.updateComplete;
         return el.shadowRoot!;
     }
 
     it('a GIF picture is the picture itself: no controls, no length, a tap opens it', async () => {
         const root = await draw(gifPicture(), { 'https://x/cat.gif': done('blob:cat') });
-        const img = root.querySelector<HTMLImageElement>('img.shot')!;
+        const img = root.querySelector<HTMLElement & { src: string; paused: boolean }>('aim-gif-frame.shot')!;
         expect(img.getAttribute('src')).toBe('blob:cat');
+        expect(img.paused).toBe(false);
         expect(root.querySelector('video, [controls], .clip-meta')).toBeNull();
         const opened = vi.fn();
         root.host.addEventListener('open-attachment', (e) => opened((e as CustomEvent).detail));

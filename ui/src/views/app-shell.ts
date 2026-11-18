@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
+import { clips } from './clips.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { shellBottom } from '../state/theme.js';
@@ -294,6 +295,8 @@ export class AimAppShell extends LitElement {
             if (this.#deepLink && s.accountsKnown) {
                 this.#followDeepLink(s.connState[s.activeAccount] === 'connected' ? s.activeAccount : null);
             }
+            // Another chat, or the list: every GIF the user started stops (clips.ts).
+            if (s.openChat !== this.snapshot?.openChat) clips().reset();
             this.snapshot = s;
             this.dataset.pane = s.openChat ? 'chat' : 'list';
             shellBottom(s.openChat ? '--surface' : '--background');

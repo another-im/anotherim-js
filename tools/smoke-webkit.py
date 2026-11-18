@@ -4284,6 +4284,8 @@ def settings_shots(pages):
                 ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
                 # Data and storage with the apps' sent-file copies (`?uploads`): the cache rows on Storage.
                 *([('Cache limit and Clear cache on Storage', f"[...{PREFS}.querySelectorAll('.cache .rows > *')].slice(-2).map((r) => r.querySelector('.title').textContent.trim()).join() === 'Cache limit,Clear cache…'")] if page == 'storage' else []),
+                # r13 lane AUTO: Chats has "Play GIFs automatically", off by default.
+                *([('Chats has Play GIFs automatically, off', f"(() => {{ const r = {PREFS}.querySelector('.chats .gif-autoplay'); return !!r && r.getAttribute('aria-checked') === 'false' && r.getAttribute('aria-label') === 'Play GIFs automatically'; }})()")] if page == 'chats' else []),
             ], '&tray&uploads' if page == 'storage' else '&tray', None, theme))
         # Appearance with another accent: the pastel purple, made readable
         # for the theme (state/accent.ts).
@@ -4818,6 +4820,8 @@ MEDIA_GIFS = ("(() => { const pic = (a, b) => { const c = document.createElement
               "const g = anotherim.store.feature('gifs', () => ({ list: () => [], subscribe: () => () => {}, sendGif: async () => {}, sendFileAsGif: async () => {}, remove: async () => {} })); "
               "const items = [['wave.gif', '#3a7bd5', '#00d2ff'], ['dance.webm', '#f7971e', '#ffd200'], ['cat.mp4', '#8e2de2', '#4a00e0'], ['yes.gif', '#11998e', '#38ef7d'], ['wow.gif', '#ee0979', '#ff6a00']]"
               ".map(([name, a, b], i) => ({ id: 'g' + i, name, mime: 'image/gif', bytes: 1000, added: 10 - i, src: pic(a, b) })); g.list = () => items; })()")
+# Settings' "Play GIFs automatically" on (r13 lane AUTO; off by default).
+GIF_AUTOPLAY_ON = "anotherim.store.settings.set('gif_autoplay', '1')"
 MEDIA_LABELS = {'emoji': 'Emoji', 'stickers': 'Stickers', 'gifs': 'GIFs'}
 def media_screens(theme):
     out = []
@@ -4825,7 +4829,7 @@ def media_screens(theme):
         content = {
             'emoji': ("the Emoji tab is the emoji picker: search, groups, a grid", "(r) => { const p = r.querySelector('aim-emoji-picker'); const s = p && p.shadowRoot; return !!s && !!s.querySelector('input[type=search]') && s.querySelectorAll('.tabs [role=tab]').length >= 9 && s.querySelectorAll('.grid button').length > 20; }"),
             'stickers': ("the Stickers tab is the sticker picker: search, packs and +", "(r) => { const p = r.querySelector('aim-sticker-picker'); const s = p && p.shadowRoot; return !!s && !p.hasAttribute('floating') && !!s.querySelector('input[type=search]') && !!s.querySelector('.tabs .more'); }"),
-            'gifs': ("the GIFs tab: Pick a file… and the saved GIFs in a grid", "(r) => { const cells = [...r.querySelectorAll('.gifs .grid button.gif')]; return r.querySelector('button.pick').textContent.trim() === 'Pick a file…' && cells.length === 5 && cells.every((c) => c.getBoundingClientRect().width >= 80); }"),
+            'gifs': ("the GIFs tab: Pick a file… and the saved GIFs in a grid, standing on painted first frames", "(r) => { const cells = [...r.querySelectorAll('.gifs .grid button.gif')]; return r.querySelector('button.pick').textContent.trim() === 'Pick a file…' && cells.length === 5 && cells.every((c) => c.getBoundingClientRect().width >= 80) && cells.every((c) => { const f = c.querySelector('aim-gif aim-gif-frame'); return !!f && f.paused && f.showing === 'canvas' && f.getBoundingClientRect().width >= 80; }); }"),
         }[tab]
         setup = [f"localStorage.setItem('anotherim.media-tab', '{tab}')"] + ([MEDIA_GIFS] if tab == 'gifs' else [])
         tabs_ok = (f"((r) => [...r.querySelectorAll('.bar [role=tab]')].map((b) => b.textContent.trim()).join() === 'Emoji,Stickers,GIFs' "
@@ -4859,6 +4863,33 @@ def media_screens(theme):
 
 
 SCREENS += media_screens('night') + media_screens('day')
+
+
+# The GIFs tab's grid as it plays (r13 lane AUTO): off (the default), a cell
+# plays while the mouse is over it and stands again when it leaves; with
+# "Play GIFs automatically" on they play by themselves, a few at a time.
+MEDIA_FRAMES = f"[...{MEDIA_FLOAT}.shadowRoot.querySelectorAll('.grid aim-gif aim-gif-frame')]"
+def media_gif_play_screens(theme):
+    open_gifs = [OPEN_PAVEL, "", "localStorage.setItem('anotherim.media-tab', 'gifs')", MEDIA_GIFS, f"{COMPOSER}.querySelector('button.media').click()", ""]
+    first = f"{MEDIA_FLOAT}.shadowRoot.querySelector('.grid aim-gif')"
+    return [
+        (f'media gifs hover {theme}', 1100, 720, [
+            *open_gifs,
+            ('the grid stands still', f"{MEDIA_FRAMES}.length === 5 && {MEDIA_FRAMES}.every((f) => f.paused && f.showing === 'canvas')"),
+            f"{first}.dispatchEvent(new PointerEvent('pointerenter', {{ pointerType: 'mouse' }}))",
+            ('the cell under the mouse plays, the rest stand', f"(() => {{ const f = {MEDIA_FRAMES}; return !f[0].paused && f[0].showing === 'img' && f.slice(1).every((x) => x.paused); }})()"),
+            f"{first}.dispatchEvent(new PointerEvent('pointerleave', {{ pointerType: 'mouse' }}))",
+            ('the mouse gone: it stands again', f"{MEDIA_FRAMES}[0].paused"),
+        ], '', None, theme),
+        (f'media gifs autoplay {theme}', 1100, 720, [
+            GIF_AUTOPLAY_ON,
+            *open_gifs,
+            ('autoplay on: they play by themselves, at most three at once', f"(() => {{ const n = {MEDIA_FRAMES}.filter((f) => !f.paused && f.showing === 'img').length; return n >= 1 && n <= 3; }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += media_gif_play_screens('night') + media_gif_play_screens('day')
 
 # The chat with oneself as a contact's chat (the user, 2026-10-27: "rename
 # "Saved messages" - let it look like just like self raw contact. but the
@@ -8504,7 +8535,17 @@ SEND_GIF = lambda name, mime, b64: ("anotherim.store.api.sendFileAnimation = tru
                                     f"anotherim.store.sendFile([new File([Uint8Array.from(atob('{b64}'), (c) => c.charCodeAt(0))], '{name}', {{ type: '{mime}' }})], {{ animation: true }})")
 
 
+GIF_FRAME = lambda name: f"{GIF_ROW(name)}?.shadowRoot.querySelector('aim-gif aim-gif-frame.shot')"
+GIF_CLIP = lambda name: f"{GIF_ROW(name)}?.shadowRoot.querySelector('aim-gif video.clip.animation')"
+GIF_MARK = lambda name: f"!!{GIF_ROW(name)}?.shadowRoot.querySelector('aim-gif .gif-play')"
+
+
 def gif_screens():
+    """GIFs autoplay off by default (r13 lane AUTO; the user, 2026-11-18:
+    "disable auto-play by default, bad for battery"): a GIF picture stands on
+    its first frame painted on a canvas, a GIF clip on its first frame, both
+    under a play mark; a tap plays it, a tap again stops it. With "Play GIFs
+    automatically" on (`gif autoplay` screens) both play by themselves."""
     out = []
     for theme in ('night', 'day'):
         for kind, w in (('', 1100), (' phone', 380)):
@@ -8512,22 +8553,51 @@ def gif_screens():
             out.append((f'chat gif{sfx}', w, 720, [
                 OPEN_PAVEL,
                 SEND_GIF('smoke.gif', 'image/gif', SMOKE_GIF),
-                ('the GIF picture is up and drawn as itself, no player', f"(() => {{ const r = {GIF_ROW('smoke.gif')}; const i = r && r.shadowRoot.querySelector('img.shot'); return !!i && i.complete && i.naturalWidth === 96 && !r.shadowRoot.querySelector('video, [controls], .clip-meta'); }})()"),
+                ('the GIF picture stands on its first frame, painted, under a play mark, no player controls',
+                 f"(() => {{ const f = {GIF_FRAME('smoke.gif')}; return !!f && f.paused && f.showing === 'canvas' && {GIF_MARK('smoke.gif')} && ![...f.shadowRoot.querySelectorAll('img')].some((i) => !i.hidden && i.src === f.src) && !{GIF_ROW('smoke.gif')}.shadowRoot.querySelector('video, [controls], .clip-meta'); }})()"),
                 SEND_GIF('smoke.webm', 'video/webm', SMOKE_WEBM),
-                ('the webm marked a GIF plays in place, muted, with no controls, length or name', f"(() => {{ const r = {GIF_ROW('smoke.webm')}; const v = r && r.shadowRoot.querySelector('video.clip.animation'); return !!v && v.muted && !v.hasAttribute('controls') && !r.shadowRoot.querySelector('.clip-meta, .clip-name, .play') && r.message.content.attachments[0].kind === 'animation'; }})()"),
+                ('the webm marked a GIF stands paused, muted, no controls, length or name, under a play mark',
+                 f"(() => {{ const r = {GIF_ROW('smoke.webm')}; const v = {GIF_CLIP('smoke.webm')}; return !!v && v.paused && v.muted && !v.hasAttribute('controls') && {GIF_MARK('smoke.webm')} && !r.shadowRoot.querySelector('.clip-meta, .clip-name, .play') && r.message.content.attachments[0].kind === 'animation'; }})()"),
+                f"{GIF_CLIP('smoke.webm')}.click()",
+                ('a tap plays it inline, the mark gone', f"(() => {{ const v = {GIF_CLIP('smoke.webm')}; return !v.paused && !{GIF_MARK('smoke.webm')}; }})()"),
+                f"{GIF_CLIP('smoke.webm')}.click()",
+                ('a tap again stops it, the mark back', f"{GIF_CLIP('smoke.webm')}.paused && {GIF_MARK('smoke.webm')}"),
+                f"{GIF_FRAME('smoke.gif')}.click()",
+                ('a tap plays the picture: the <img> itself', f"(() => {{ const f = {GIF_FRAME('smoke.gif')}; return !f.paused && f.showing === 'img' && !{GIF_MARK('smoke.gif')}; }})()"),
+                f"{GIF_FRAME('smoke.gif')}.click()",
+                ('a tap again: its first frame again', f"(() => {{ const f = {GIF_FRAME('smoke.gif')}; return f.paused && f.showing === 'canvas'; }})()"),
                 f"{GIF_ROW('smoke.gif')}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: {w // 2}, clientY: 300}}))",
                 ('the picture\'s menu offers Save GIF', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Save GIF')"),
                 f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Save GIF').click()",
                 ('kept: the toast says so', "anotherim.store.ui.state.toast === 'GIF saved'"),
                 ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
             ], '', None, theme))
+            out.append((f'chat gif autoplay{sfx}', w, 720, [
+                GIF_AUTOPLAY_ON,
+                OPEN_PAVEL,
+                SEND_GIF('smoke.gif', 'image/gif', SMOKE_GIF),
+                ('autoplay on: the GIF picture plays as the <img> itself, no mark',
+                 f"(() => {{ const f = {GIF_FRAME('smoke.gif')}; return !!f && !f.paused && f.showing === 'img' && f.shadowRoot.querySelector('img:not([hidden])').naturalWidth === 96 && !{GIF_MARK('smoke.gif')}; }})()"),
+                SEND_GIF('smoke.webm', 'video/webm', SMOKE_WEBM),
+                ('autoplay on: the webm plays in place, muted, no controls, no mark',
+                 f"(() => {{ const v = {GIF_CLIP('smoke.webm')}; return !!v && !v.paused && v.muted && !v.hasAttribute('controls') && !{GIF_MARK('smoke.webm')}; }})()"),
+                ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+            ], '', None, theme))
     out.append(('chat gif viewer', 1100, 720, [
         OPEN_PAVEL,
         SEND_GIF('smoke.webm', 'video/webm', SMOKE_WEBM),
-        ('the clip is drawn', f"!!{GIF_ROW('smoke.webm')}?.shadowRoot.querySelector('video.clip.animation')"),
-        f"{GIF_ROW('smoke.webm')}.shadowRoot.querySelector('video.clip.animation').click()",
-        ('the viewer plays it muted and looping, with no controls', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.classList.contains('animation') && v.muted && !v.hasAttribute('controls') && !v.hasAttribute('loop'); }})()"),
+        ('the clip is drawn', f"!!{GIF_CLIP('smoke.webm')}"),
+        f"{GIF_ROW('smoke.webm')}.shadowRoot.querySelector('.player .expand').click()",
+        ('the viewer plays it muted and looping, with no controls, the setting off as it is', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.classList.contains('animation') && v.muted && !v.hasAttribute('controls') && !v.hasAttribute('loop'); }})()"),
         ('its name is the title', f"{VIEWER}.querySelector('.band .info .name').textContent === 'smoke.webm'"),
+    ]))
+    out.append(('chat gif viewer autoplay', 1100, 720, [
+        GIF_AUTOPLAY_ON,
+        OPEN_PAVEL,
+        SEND_GIF('smoke.webm', 'video/webm', SMOKE_WEBM),
+        ('the clip is drawn', f"!!{GIF_CLIP('smoke.webm')}"),
+        f"{GIF_CLIP('smoke.webm')}.click()",
+        ('autoplay on: a tap on it opens the viewer', f"!!{VIEWER}?.querySelector('video.movie.animation')"),
     ]))
     return out
 

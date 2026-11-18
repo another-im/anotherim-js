@@ -22,7 +22,8 @@ import type { AimMessageRow } from '../src/views/message-row.js';
  * #65: a Telegram GIF (a silent MP4) through the gateway, its share marked
  * https://ns.another.im/animation/0, which libtacky reads as kind `animation`. It plays
  * in place while on screen (views/clips.ts), muted and looping, with no play button, name, length
- * or size, and opens in the viewer on a tap; a plain video keeps its card.
+ * or size, and opens in the viewer on a tap, with "Play GIFs automatically" on; a plain video
+ * keeps its card.
  */
 
 const GIF = 'https://example.org/upload/tg/IMG_5649.MOV';
@@ -58,8 +59,11 @@ async function draw(m: Message, transfers: Record<string, Transfer> = {}) {
     const el = document.createElement('aim-message-row') as AimMessageRow;
     el.message = m;
     el.transfers = transfers;
+    // "Play GIFs automatically" on: as it was drawn before the setting (off: gif-autoplay.test.ts).
+    el.autoplayGifs = true;
     document.body.appendChild(el);
     await el.updateComplete;
+    await el.shadowRoot!.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>("aim-gif")?.updateComplete;
     return el;
 }
 

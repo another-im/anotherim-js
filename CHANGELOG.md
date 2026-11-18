@@ -17,6 +17,11 @@ new words: the end-to-end tests find controls by their English labels.
   sheet's GIFs tab; a GIF sent from there or picked as a .gif, .webm or
   .mp4 goes as it is, marked a GIF. A GIF clip plays muted and looping
   in the chat and in the viewer, with no controls.
+- GIFs no longer play by themselves: a GIF stands on its first frame
+  until a tap plays it (a tap again stops it), and the Media sheet's
+  GIFs play while pointed at. Settings → Appearance → "Play GIFs
+  automatically" turns autoplay back on; reduced motion keeps it off.
+  A GIF stops off screen and while the window is hidden.
 
 ## 0.9.0-beta6 — 2026-11-23
 
