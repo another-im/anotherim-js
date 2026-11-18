@@ -49,7 +49,7 @@ function msg(over: Partial<Message> = {}): Message {
 }
 
 function reader(nick: string, timestamp: number, over: Partial<ReaderRow> = {}): ReaderRow {
-    return { reader: `occ:${nick}`, nick, real_jid: '', timestamp, ...over };
+    return { reader: `occ:${nick}`, nick, real_jid: '', timestamp, read_at: 0, ...over };
 }
 
 afterEach(() => document.body.replaceChildren());

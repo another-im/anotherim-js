@@ -69,9 +69,9 @@ describe('the eye and its count', () => {
 describe("a room's readers", () => {
     it('counts those whose read point is at or past the message', () => {
         const list = [
-            { reader: 'occ:a', nick: 'a', real_jid: '', timestamp: 300 },
-            { reader: 'occ:b', nick: 'b', real_jid: '', timestamp: 200 },
-            { reader: 'occ:c', nick: 'c', real_jid: '', timestamp: 100 },
+            { reader: 'occ:a', nick: 'a', real_jid: '', timestamp: 300, read_at: 0 },
+            { reader: 'occ:b', nick: 'b', real_jid: '', timestamp: 200, read_at: 0 },
+            { reader: 'occ:c', nick: 'c', real_jid: '', timestamp: 100, read_at: 0 },
         ];
         expect(readersOf(list, 200).map((r) => r.nick)).toEqual(['a', 'b']);
         expect(readersOf(list, 301)).toEqual([]);

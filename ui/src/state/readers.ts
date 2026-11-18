@@ -8,7 +8,6 @@ import { Observable } from './observable.js';
  * and then no time is shown. Typed here until the generated API has it.
  */
 export type ReaderRow = MessageReader & {
-    read_at?: number;
     /** The app's own: a 1:1 peer's name, for the readers' list (views/room-views.ts). */
     name?: string;
 };
