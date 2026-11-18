@@ -116,6 +116,19 @@ describe('Enter in the field', () => {
         expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'riho@another.im' }]]);
         expect(open).toHaveBeenCalledWith('riho@another.im', ACC);
     });
+
+    it('sends the optional message with the request as its status line, trimmed', async () => {
+        const { transport, store, root, type } = await sheet([]);
+        vi.spyOn(store, 'openChat').mockResolvedValue();
+        await type('riho@another.im');
+        const note = root.querySelector<HTMLInputElement>('#add-note')!;
+        expect(note.placeholder).toBe('Message (optional)');
+        note.value = '  Hi, it is Ann from the meetup ';
+        note.dispatchEvent(new Event('input'));
+        transport.sent = [];
+        root.querySelector('form.add-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'riho@another.im', status: 'Hi, it is Ann from the meetup' }]]);
+    });
 });
 
 describe('someone who is a contact already (#59)', () => {

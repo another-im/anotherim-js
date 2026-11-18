@@ -633,7 +633,7 @@ export async function startResolved(
     store: Store,
     acc: string,
     r: GatewayResolution,
-    o: { name?: string; add?: boolean } = {},
+    o: { name?: string; add?: boolean; status?: string } = {},
 ): Promise<string> {
     if (!r.ok || !r.jid) throw new Error(resolutionText(r) || t('That address leads nowhere.'));
     if (r.room) {
@@ -643,7 +643,9 @@ export async function startResolved(
     }
     if (o.add !== false) {
         const name = (o.name ?? '').trim();
-        store.backend.notify('roster', 'add', name ? { acc, jid: r.jid, name } : { acc, jid: r.jid });
+        // A line to go with the request (RFC 6121 <status/>), when given.
+        const status = (o.status ?? '').trim();
+        store.backend.notify('roster', 'add', { acc, jid: r.jid, ...(name ? { name } : {}), ...(status ? { status } : {}) });
     }
     await store.openChat(r.jid, acc);
     return r.jid;

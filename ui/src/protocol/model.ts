@@ -381,6 +381,9 @@ export interface MessageContent {
         | 'mtproto_ttl'
         | 'mtproto_screenshot'
         | 'ephemeral_timer'
+        | 'subscription_request'
+        | 'subscription_approved'
+        | 'subscription_accepted'
         | 'invite'
         | 'call_invite';
     /**
@@ -423,6 +426,8 @@ export interface MessageContent {
      * did, `me` read the same), or room/nick in a room.
      */
     by?: string;
+    /** `subscription_request` (libtacky 1.2.23): the line their contact request carried. */
+    status?: string;
     /** `ephemeral_timer` (libtacky 1.1.9): we changed it, from this device or another of ours. */
     own?: boolean;
     /** `mtproto_ttl` and `ephemeral_timer`: the timer's seconds, 0 for off (a string on the wire). */
@@ -531,7 +536,33 @@ export function isService(m: { content?: { type?: string } }): boolean {
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer';
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || isSubscriptionType(type);
+}
+
+/**
+ * A contact request and its answer, rows libtacky 1.2.23 writes into the
+ * contact's chat (the user's ruling of 2026-11-18): the request with its
+ * line, our accepting it, their accepting ours. They date and preview the
+ * chat, so it stays in the list once answered.
+ */
+export function isSubscriptionType(type: string | undefined): boolean {
+    return type === 'subscription_request' || type === 'subscription_approved' || type === 'subscription_accepted';
+}
+
+/** A subscription row's line in the reader's language ('' for any other row). */
+export function subscriptionLine(c: { type?: string; status?: string } | undefined): string {
+    switch (c?.type) {
+        case 'subscription_request': {
+            const text = (c.status ?? '').trim();
+            return text ? t('Subscription request: {text}', { text }) : t('Subscription request');
+        }
+        case 'subscription_approved':
+            return t('Contact request accepted');
+        case 'subscription_accepted':
+            return t('Added to contacts');
+        default:
+            return '';
+    }
 }
 
 /**
@@ -864,6 +895,7 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
  */
 export function cardPreview(m: Message): string {
     const c = m.content;
+    if (isSubscriptionType(c?.type)) return subscriptionLine(c);
     switch (c?.type) {
         case 'location': {
             const live = c.live_until && !c.live_stopped;
