@@ -4,6 +4,10 @@ import type { Message } from '../src/protocol/model.js';
 import type { OmemoDevice } from '../src/state/omemo.js';
 import { changedOnly, dangerWords, deviceTrust, incomingTrust, keyDanger, outgoingTrust, senderDevice, sentTo, shieldLabel, shieldTitle, shieldTrustWord, type DeviceList } from '../src/views/shield.js';
 import '../src/views/message-row.js';
+import '../src/views/chat-list.js';
+import type { AimChatList } from '../src/views/chat-list.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { CHATS } from '../src/protocol/mock/fixtures.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
 const FP_PHONE = 'aaaaaaaa11111111222222223333333344444444555555556666666677777777';
@@ -217,6 +221,28 @@ describe('a handed-over row', () => {
             expect(mark.querySelector('svg')!.getAttribute('data-trust')).toBe('handed');
             expect(root.querySelector('.shield--unchecked, .shield--trusted, .shield--verified')).toBeNull();
             expect(root.textContent).not.toContain('This device');
+            // r13 AP-2: no shield menu either (a tap, a right click): its title is all there is to say.
+            const menus: Event[] = [];
+            el.addEventListener('shield-menu', (e) => menus.push(e));
+            for (const type of ['click', 'contextmenu']) mark.dispatchEvent(new MouseEvent(type, { bubbles: true, composed: true }));
+            expect(menus).toEqual([]);
+            expect(mark.getAttribute('title')).toBe('Handed over by your other device');
+            el.remove();
+        });
+    }
+
+    // r13 AP-2: the chat list's preview of a handed-over row is its words alone: no shield, no "unverified".
+    for (const encryption of ['omemo', 'mls'] as const) {
+        it(`is previewed in the chat list as its text, with no trust word (${encryption})`, async () => {
+            const el = document.createElement('aim-chat-list') as AimChatList;
+            const peer = CHATS[2]!;
+            el.chats = [{ ...peer, last_message: { ...row({ encryption, sender_fp: '', transferred_from: 4242 }), jid: peer.jid, from_jid: peer.jid, body: 'hello' } } as ChatEntry];
+            document.body.appendChild(el);
+            await el.updateComplete;
+            const p = el.shadowRoot!.querySelector('.preview')!;
+            expect(p.textContent!.replace(/\s+/g, ' ').trim()).toBe('hello');
+            expect(p.querySelector('svg.shield')).toBeNull();
+            expect(el.shadowRoot!.textContent).not.toMatch(/unverified|not verified|trusted/i);
             el.remove();
         });
     }
