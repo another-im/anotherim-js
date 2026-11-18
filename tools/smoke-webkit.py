@@ -3275,7 +3275,7 @@ SCREENS = [
         ('the bar is one line under the header', f"(() => {{ const r = {E2E}.querySelector('.bar').getBoundingClientRect(); return r.height <= 40 && r.top >= {CHAT}.querySelector('header').getBoundingClientRect().bottom - 1; }})()"),
         ('her message with a timer shows it in its meta line', f"{ROWS}.some((r) => (r.shadowRoot.querySelector('.meta .ttl')?.title ?? '').includes('Self-destruct timer: 30 seconds') && !!r.shadowRoot.querySelector('.meta .ttl svg.ttl-pie'))"),
         ('no "not encrypted" card here', f"!{CHAT}.querySelector('.plain-card')"),
-        ('the composer is there, its sticker button too', f"!!{CHAT}.querySelector('aim-composer') && !!{COMPOSER}.querySelector('.stickers, [data-tool=stickers], button[title*=ticker]')"),
+        ('the composer is there, its Media button too', f"!!{CHAT}.querySelector('aim-composer') && !!{COMPOSER}.querySelector('button.media')"),
         MENU_ON_SECRET,
         ('a message menu without Edit, Forward or reactions', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && !t.includes('Edit') && !t.includes('Forward…') && !{OVERLAYS}.querySelector('.quick'); }})()"),
     ]),
@@ -4776,6 +4776,61 @@ def account_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += account_screens('night') + account_screens('day')
+
+# The composer's Media button (r13 lane MT; the user, 2026-11-18: "add
+# Emoji/Stickers/Gifs tabs to a Media button (current stickers — save
+# current icon, rename to Media)"): one sheet, the tab bar on top, opening on
+# the tab last used on this device; over the field on a desktop window as
+# the sticker picker was, the `media` sheet on a phone. The GIFs tab draws a
+# list put in for the picture (the saved GIFs are the device's own).
+MEDIA_FLOAT = f"{CHAT}.querySelector('aim-composer > aim-media-sheet')"
+MEDIA_PHONE = f"{OVERLAYS}.querySelector('aim-media-sheet')"
+MEDIA_GIFS = ("(() => { const pic = (a, b) => { const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d'); "
+              "const l = g.createLinearGradient(0, 0, 160, 120); l.addColorStop(0, a); l.addColorStop(1, b); g.fillStyle = l; g.fillRect(0, 0, 160, 120); return c.toDataURL('image/png'); }; "
+              "const g = anotherim.store.feature('gifs', () => ({ list: () => [], subscribe: () => () => {}, sendGif: async () => {}, sendFileAsGif: async () => {}, remove: async () => {} })); "
+              "const items = [['wave.gif', '#3a7bd5', '#00d2ff'], ['dance.webm', '#f7971e', '#ffd200'], ['cat.mp4', '#8e2de2', '#4a00e0'], ['yes.gif', '#11998e', '#38ef7d'], ['wow.gif', '#ee0979', '#ff6a00']]"
+              ".map(([name, a, b], i) => ({ id: 'g' + i, name, mime: 'image/gif', bytes: 1000, added: 10 - i, src: pic(a, b) })); g.list = () => items; })()")
+MEDIA_LABELS = {'emoji': 'Emoji', 'stickers': 'Stickers', 'gifs': 'GIFs'}
+def media_screens(theme):
+    out = []
+    for tab in ('emoji', 'stickers', 'gifs'):
+        content = {
+            'emoji': ("the Emoji tab is the emoji picker: search, groups, a grid", "(r) => { const p = r.querySelector('aim-emoji-picker'); const s = p && p.shadowRoot; return !!s && !!s.querySelector('input[type=search]') && s.querySelectorAll('.tabs [role=tab]').length >= 9 && s.querySelectorAll('.grid button').length > 20; }"),
+            'stickers': ("the Stickers tab is the sticker picker: search, packs and +", "(r) => { const p = r.querySelector('aim-sticker-picker'); const s = p && p.shadowRoot; return !!s && !p.hasAttribute('floating') && !!s.querySelector('input[type=search]') && !!s.querySelector('.tabs .more'); }"),
+            'gifs': ("the GIFs tab: Pick a file… and the saved GIFs in a grid", "(r) => { const cells = [...r.querySelectorAll('.gifs .grid button.gif')]; return r.querySelector('button.pick').textContent.trim() === 'Pick a file…' && cells.length === 5 && cells.every((c) => c.getBoundingClientRect().width >= 80); }"),
+        }[tab]
+        setup = [f"localStorage.setItem('anotherim.media-tab', '{tab}')"] + ([MEDIA_GIFS] if tab == 'gifs' else [])
+        tabs_ok = (f"((r) => [...r.querySelectorAll('.bar [role=tab]')].map((b) => b.textContent.trim()).join() === 'Emoji,Stickers,GIFs' "
+                   f"&& r.querySelector('.bar [aria-selected=true]').dataset.tab === '{tab}')")
+        button_ok = ("the strip's Media button keeps the sticker glyph",
+                     f"(() => {{ const b = {COMPOSER}.querySelector('button.media'); return !!b && b.title === 'Media' && b.querySelector('.sr-only').textContent === 'Media' && b.querySelector('svg[data-icon]').dataset.icon === 'sticker'; }})()")
+        out.append((f'media {tab} {theme}', 1100, 720, [
+            OPEN_PAVEL,
+            "",
+            *setup,
+            button_ok,
+            f"{COMPOSER}.querySelector('button.media').click()",
+            "",
+            (f'one sheet over the field, the tab bar on top, {MEDIA_LABELS[tab]} picked (the last used)', f"!!{MEDIA_FLOAT} && {tabs_ok}({MEDIA_FLOAT}.shadowRoot)"),
+            (content[0], f"({content[1]})({MEDIA_FLOAT}.shadowRoot)"),
+            ("the sticker picker's size, inside the window, at the strip's right end",
+             f"(() => {{ const r = {MEDIA_FLOAT}.getBoundingClientRect(); const c = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); return r.width <= 401 && r.height <= 421 && r.height >= 200 && r.top >= 0 && r.right <= innerWidth && r.bottom <= c.top + 8 && c.right - r.right <= 12; }})()"),
+        ], '', None, theme))
+        out.append((f'media {tab} phone {theme}', 360, 760, [
+            OPEN_PAVEL,
+            "",
+            *setup,
+            button_ok,
+            f"{COMPOSER}.querySelector('button.media').click()",
+            "",
+            (f'the Media sheet, {MEDIA_LABELS[tab]} picked', f"!!{MEDIA_PHONE} && anotherim.store.ui.state.sheets.at(-1)?.kind === 'media' && {tabs_ok}({MEDIA_PHONE}.shadowRoot)"),
+            (content[0], f"({content[1]})({MEDIA_PHONE}.shadowRoot)"),
+            ('the sheet fits the phone, nothing sideways', f"(() => {{ const r = {MEDIA_PHONE}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.height >= 200 && document.documentElement.scrollWidth <= window.innerWidth; }})()"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += media_screens('night') + media_screens('day')
 
 # The chat with oneself as a contact's chat (the user, 2026-10-27: "rename
 # "Saved messages" - let it look like just like self raw contact. but the
