@@ -17,6 +17,13 @@ export type ReaderRow = MessageReader & {
 export const SEND_CHAT_MARKERS = 'send_chat_markers';
 
 /**
+ * libtacky's setting (since 1.2.22, the user's ruling of 2026-11-18): our
+ * room markers go to private rooms alone (members-only, non-anonymous)
+ * unless this is "1"; unset is "0". Others' markers are counted in every room.
+ */
+export const ROOM_MARKERS_PUBLIC = 'room_markers_public';
+
+/**
  * Who read a room (the user, 2026-10-29: "(eye) 1 which means "1 person
  * read it". in public chats we can have "10 persons read it". just (eye)
  * 10. and when it is not 1, you can hover the (eye) 10 and watch

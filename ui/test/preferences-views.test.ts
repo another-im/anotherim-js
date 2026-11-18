@@ -223,6 +223,20 @@ describe('the preferences sheet', () => {
             expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
         }, WAIT);
 
+        // Read receipts in public rooms (libtacky's room_markers_public,
+        // the user's ruling of 2026-11-18): off by default, beside Read receipts.
+        const pub = () => sw('room-markers-public');
+        expect(pub().closest('.row')!.textContent).toContain('Read receipts in public rooms');
+        expect(pub().getAttribute('aria-checked')).toBe('false');
+        expect(pub().disabled).toBe(false);
+        expect(sw('send-chat-markers').closest('.row')!.nextElementSibling).toBe(pub().closest('.row'));
+        pub().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('room_markers_public')).toBe('1');
+            expect(pub().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
+
         // Read receipts and Link previews flip on the click, as Send typing
         // notifications does, not only after leaving the page (#74).
         for (const [cls, key, off] of [
@@ -239,6 +253,9 @@ describe('the preferences sheet', () => {
             expect(sw(cls).getAttribute('aria-checked')).toBe('false');
             await vi.waitFor(async () => expect(await store.api.settingGet(key)).toBe(off), WAIT);
         }
+        // Read receipts off stops them in every room: the public-rooms switch is held off.
+        expect(pub().disabled).toBe(true);
+        expect(pub().getAttribute('aria-checked')).toBe('false');
 
         // The log level, on Expert settings (the user, 2026-11-04).
         await go(el, 'expert');
@@ -1052,7 +1069,7 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.card.privacy > header h3')?.textContent?.trim()).toBe('Messages and status');
         expect(root.querySelector('.card.history > header h3')?.textContent?.trim()).toBe('History');
         const home = (cls: string) => root.querySelector(`.${cls}`)!.closest('.card')!.getAttribute('aria-label');
-        for (const cls of ['messages-from-strangers', 'contacts-first', 'send-chat-states', 'send-chat-markers', 'send-idle', 'link-previews', 'legacy-file-metadata'])
+        for (const cls of ['messages-from-strangers', 'contacts-first', 'send-chat-states', 'send-chat-markers', 'room-markers-public', 'send-idle', 'link-previews', 'legacy-file-metadata'])
             expect(home(cls), cls).toBe('Messages and status');
         expect(home('preserve-history')).toBe('History');
         // Blocked contacts is each account's, on its page (the review of 2026-10-27).
@@ -1608,6 +1625,7 @@ describe('the settings categories', () => {
             'messages-from-strangers': 'privacy',
             'send-chat-states': 'privacy',
             'send-chat-markers': 'privacy',
+            'room-markers-public': 'privacy',
             'send-idle': 'privacy',
             'db-encryption': 'storage',
             'notify-throttle': 'notifications',
