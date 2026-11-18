@@ -238,6 +238,18 @@ the pushes:
   (docs/android-calls.md, "Answered on another device"); the Linux shell
   takes down the call's notice; the browser's worker replaces it, silently,
   with "Answered on another device" or "Missed call".
+- **Contact request.** The user, 2026-11-18: a subscription request made
+  no push, since a presence goes to no session without a priority and is
+  no message. anotherim-server's mod_apush (feat/r14-subscribe-push, hook
+  `roster_in_subscription`) pushes a new request, once per request, to the
+  registrations with no active session, as the sealed summary
+  `{"v":2,"kind":"subscribe","account","chat","name","status"}` (`status`
+  the request's line, 200 characters at most; no count, no id, nothing in
+  the clear, so apushd sends it as a message alert). The browser's worker
+  (`push/notice.ts`), the Linux shell and Android (`push_notice.rs`, through
+  `push_android.rs` as an ordinary `alert`) show it under the asker's name
+  as "Wants to be your contact[: line]", keyed to their chat, which opens
+  on the request bar; the iOS NSE does the same.
 - **Read elsewhere.** The user, 2026-11-01: "739 new notifications" on
   the phone for alice's chat, answered all along on the desktop, where
   Conversations and Monal withdraw a chat's notices once it is read or
