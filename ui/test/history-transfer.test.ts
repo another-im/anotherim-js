@@ -122,6 +122,20 @@ describe('HistoryTransfer, on the device that asks', () => {
         expect(transfer.view).toMatchObject({ stage: 'failed', reason: 'busy' });
     });
 
+    // review13 APP-10: Cancel before the request's id is back must still end the request at libtacky.
+    it('cancels a request whose id comes after Cancel', async () => {
+        const { transport, transfer } = await world();
+        transfer.open(ACCOUNT);
+        transfer.ask(PEER);
+        transfer.cancel();
+        expect(transfer.view).toBeNull();
+        expect(transport.calls('historytransfer', 'cancel')).toEqual([]);
+        transport.answer('historytransfer', 'request', 'S7');
+        await flush();
+        expect(transport.calls('historytransfer', 'cancel')[0]![0]).toEqual({ acc: ACCOUNT, id: 'S7' });
+        expect(transfer.view).toBeNull();
+    });
+
     it('cancels a transfer under way and puts the picker away', async () => {
         const { transport, transfer } = await world();
         transfer.open(ACCOUNT);

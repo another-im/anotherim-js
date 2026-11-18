@@ -135,6 +135,8 @@ export class HistoryTransfer {
     #presence: (title: string, subtitle: string) => Promise<boolean>;
     /** The id whose presence prompt is up: a second "They match" waits for it. */
     #presenceFor = '';
+    /** The request out whose id is not back yet, marked when Cancel came first: its answer cancels it then. */
+    #asking: { cancelled: boolean } | null = null;
     /** Accounts whose catch-up brought a run of messages this device cannot read. */
     #runs = new Set<string>();
     /** acc -> the offer waiting for such a run. */
@@ -262,12 +264,23 @@ export class HistoryTransfer {
         const v = this.#view;
         if (!v || v.stage !== 'pick') return;
         this.#patch({ stage: 'asking', jid, label: v.devices?.find((d) => d.jid === jid)?.label ?? '' });
+        const asked = { cancelled: false };
+        this.#asking = asked;
         this.#store.backend.request<string>('historytransfer', 'request', { acc: v.acc, jid }).then(
             (id) => {
+                if (this.#asking === asked) this.#asking = null;
+                // Cancelled before its id was back: the request is ended now, so the other device does not ask on.
+                if (asked.cancelled) {
+                    this.#store.backend.request('historytransfer', 'cancel', { acc: v.acc, id: String(id) }).catch(() => undefined);
+                    return;
+                }
                 // <Accepted> or <Failed> may have come first: they carried the id.
                 if (this.#view && this.#view.jid === jid && !this.#view.id) this.#patch({ id: String(id) });
             },
-            (err: unknown) => this.#view?.stage === 'asking' && this.#patch({ stage: 'failed', reason: reason(err) }),
+            (err: unknown) => {
+                if (this.#asking === asked) this.#asking = null;
+                if (!asked.cancelled && this.#view?.stage === 'asking') this.#patch({ stage: 'failed', reason: reason(err) });
+            },
         );
     }
 
@@ -309,6 +322,7 @@ export class HistoryTransfer {
         const v = this.#view;
         if (!v) return;
         if (v.stage === 'pick' || v.stage === 'done' || v.stage === 'failed' || !v.id) {
+            if (v.stage === 'asking' && !v.id && this.#asking) this.#asking.cancelled = true;
             this.dismiss();
             return;
         }
