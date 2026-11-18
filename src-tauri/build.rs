@@ -199,13 +199,18 @@ fn main() {
         // library the rust plugin symlinks in. The dynamic symbols the
         // activity loads by name are not touched by --strip-all.
         println!("cargo:rustc-link-arg=-Wl,--strip-all");
+    } else if target_os == "openbsd" {
+        // No libdl or librt there: dlopen and the clock calls are libc's.
+        for lib in ["z", "m", "pthread"] {
+            println!("cargo:rustc-link-lib=dylib={lib}");
+        }
     } else {
         for lib in ["dl", "z", "m", "rt", "pthread"] {
             println!("cargo:rustc-link-lib=dylib={lib}");
         }
     }
 
-    if matches!(target_os.as_str(), "linux" | "android") {
+    if matches!(target_os.as_str(), "linux" | "android" | "openbsd") {
         // Keep the archive's C symbols out of the dynamic symbol table.
         //
         // Without this the process segfaults during GTK startup, before

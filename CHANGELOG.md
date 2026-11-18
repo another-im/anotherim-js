@@ -8,6 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+OpenBSD8 port
+
 ## 0.8.11 — 2026-11-17
 
 Built on libtacky 1.2.18. A patch of the 0.8 line: a hidden password
