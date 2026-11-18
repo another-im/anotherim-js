@@ -599,6 +599,9 @@ SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
         ('a room wears its glyph', f"{LIST}.querySelectorAll('li .room-glyph').length >= 1"),
+        # Every face round, a room's as a contact's (the user, 2026-11-17: no
+        # square avatars, a room's included, only round ones).
+        ('every face is round, the rooms\' too', f"(() => {{ const s = [...{LIST}.querySelectorAll('li aim-avatar')].map((a) => a.shadowRoot.querySelector('.shape')); return s.length >= 4 && {LIST}.querySelectorAll('li aim-avatar[room]').length >= 1 && s.every((e) => getComputedStyle(e).borderRadius === '50%'); }})()"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
         ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
     ]),
