@@ -6,6 +6,7 @@ import {
     hasProfile,
     jobLine,
     localTime,
+    zoneName,
     mailHref,
     orgLine,
     placeLine,
@@ -103,6 +104,22 @@ describe('the lines and links of a card', () => {
         expect(localTime('UTC', noon, 'en-GB')).toBe('12:05');
         expect(localTime('Not/AZone', noon, 'en-GB')).toBe('');
         expect(localTime('', noon)).toBe('');
+    });
+
+    it('names the zone as English abbreviates it, else by its offset from UTC (r14: "01:08 (EEST)")', () => {
+        const summer = Date.UTC(2026, 6, 1, 22, 8);
+        const winter = Date.UTC(2026, 0, 15, 12, 0);
+        expect(zoneName('Europe/Tallinn', summer)).toBe('EEST');
+        expect(zoneName('Europe/Tallinn', winter)).toBe('EET');
+        expect(zoneName('Europe/Lisbon', summer)).toBe('WEST');
+        expect(zoneName('America/New_York', summer)).toBe('EDT');
+        expect(zoneName('Asia/Kolkata', summer)).toBe('UTC+5:30');
+        expect(zoneName('Asia/Tokyo', summer)).toBe('UTC+9');
+        expect(zoneName('UTC', summer)).toBe('UTC');
+        expect(zoneName('+02:00', summer)).toBe('UTC+2');
+        expect(zoneName('-03:30', summer)).toBe('UTC\u22123:30');
+        expect(zoneName('Not/AZone', summer)).toBe('');
+        expect(zoneName('', summer)).toBe('');
     });
 
     it('makes tel:, mailto: and web links only of what looks like one', () => {
@@ -217,7 +234,7 @@ describe("a contact's page", () => {
         expect(value('place')).toBe('Tartu, Estonia');
         expect(value('bday')).toMatch(/1990/);
         expect(q('.vcard-tz .caption')!.textContent).toBe('Local time');
-        expect(value('tz')).toMatch(/^\d{1,2}[:.]\d{2}.*there$/);
+        expect(value('tz')).toMatch(/^\d{1,2}[:.]\d{2}.* \((?:EET|EEST)\)$/);
         expect(qa('.vcard-impp')).toEqual([]);
         answer(null);
         await r.stop();

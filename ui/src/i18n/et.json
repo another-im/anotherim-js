@@ -2833,7 +2833,6 @@
   "{size} used": "Kasutusel {size}",
   "{subscription}, asked": "{subscription}, küsitud",
   "{theirs} and {mine}": "{theirs} ja {mine}",
-  "{time} there": "seal {time}",
   "{time}, {length}": "{time}, {length}",
   "{trust} ({version})": "{trust} ({version})",
   "{vendor} sees when messages arrive, not what they say.": "{vendor} näeb, millal sõnumid saabuvad, aga mitte nende sisu.",

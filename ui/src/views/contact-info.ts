@@ -26,7 +26,7 @@ import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
 import { directoryListing } from '../state/directory-listing.js';
 import { profileVisibility, visibilityNote, visibilityOptions, type Visibility } from '../state/profile-visibility.js';
-import { hasProfile, jobLine, localTime, mailHref, orgLine, placeLine, telHref, vcardProfiles, webHref, type Profile } from '../state/vcard-profiles.js';
+import { hasProfile, jobLine, localTime, mailHref, orgLine, placeLine, telHref, vcardProfiles, webHref, zoneName, type Profile } from '../state/vcard-profiles.js';
 import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
@@ -1534,7 +1534,7 @@ export class AimContactInfo extends LitElement {
         ${place ? this.#fact(place, t('Location'), 'vcard vcard-place') : nothing}
         ${v.bday ? this.#fact(birthday(v.bday), t('Birthday'), 'vcard vcard-bday') : nothing}
         ${time
-            ? this.#fact(html`<span title=${v.tz}>${t('{time} there', { time })}</span>`, t('Local time'), 'vcard vcard-tz')
+            ? this.#fact(html`<span title=${v.tz}>${time} (${zoneName(v.tz)})</span>`, t('Local time'), 'vcard vcard-tz')
             : nothing}`;
     }
 

@@ -206,6 +206,40 @@ export function localTime(tz: string, now = Date.now(), locale?: string): string
 }
 
 /**
+ * The zone's short name at that moment, beside the time it is there: "EEST",
+ * "WEST", "EDT" -- the abbreviation English writes, the same in every
+ * language, as a time zone is named (the user, 2026-11-18: "01:08 (EEST)",
+ * not "01:08 there"); "UTC+3", "UTC+5:30" where a zone has no such name or
+ * TZ is an offset; '' when TZ is neither a zone nor an offset.
+ */
+export function zoneName(tz: string, now = Date.now()): string {
+    const s = tz.trim();
+    if (!s) return '';
+    const utc = (min: number) => {
+        if (!min) return 'UTC';
+        const a = Math.abs(min);
+        return `UTC${min < 0 ? '\u2212' : '+'}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, '0')}` : ''}`;
+    };
+    const offset = tzOffsetMinutes(s);
+    if (offset !== null) return utc(offset);
+    let gmt = '';
+    for (const locale of ['en-GB', 'en-US']) {
+        try {
+            const name = new Intl.DateTimeFormat(locale, { timeZone: s, timeZoneName: 'short' })
+                .formatToParts(new Date(now))
+                .find((p) => p.type === 'timeZoneName')?.value ?? '';
+            if (name && !/^(?:GMT|UTC)[+\-\u2212]/.test(name)) return name;
+            gmt ||= name;
+        } catch {
+            // Not a zone this engine knows.
+            return '';
+        }
+    }
+    const m = /^(?:GMT|UTC)([+\-\u2212])(\d{1,2})(?::(\d{2}))?$/.exec(gmt);
+    return m ? utc((m[1] === '+' ? 1 : -1) * (Number(m[2]) * 60 + Number(m[3] ?? 0))) : gmt;
+}
+
+/**
  * `vcard set`'s arguments for our edited fields (libtacky 1.1.7): the
  * about text is `desc`, the websites `urls`; every field is given, so an
  * emptied one is dropped, but the other chat addresses (IMPP), which the

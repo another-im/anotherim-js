@@ -3009,7 +3009,6 @@
   "{size} used": "Занято {size}",
   "{subscription}, asked": "{subscription}, запрошено",
   "{theirs} and {mine}": "{theirs} и {mine}",
-  "{time} there": "{time} у них",
   "{time}, {length}": "{time}, {length}",
   "{trust} ({version})": "{trust} ({version})",
   "{vendor} sees when messages arrive, not what they say.": "{vendor} видит, когда приходят сообщения, но не что в них.",

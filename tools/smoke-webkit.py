@@ -2899,7 +2899,7 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('his card: pronouns, About, the place, the organisation and the job', f"{CI}.querySelector('.vcard-pronouns .value').textContent === 'he/him' && {CI}.querySelector('.vcard-place .value').textContent === 'Tartu, Estonia' && {CI}.querySelector('.vcard-org .value').textContent === 'another.im · Apps' && {CI}.querySelector('.vcard-title .value').textContent === 'Developer' && !!{CI}.querySelector('.vcard-desc .about')"),
         ('a phone is a tel: link with a copy tool, an email and a website links', f"{CI}.querySelector('.vcard-tel a.tel').getAttribute('href') === 'tel:+37255550101' && !!{CI}.querySelector('.vcard-tel .copy-tel svg') && {CI}.querySelector('.vcard-email a').getAttribute('href') === 'mailto:pavel@example.org' && {CI}.querySelector('.vcard-url a').getAttribute('href') === 'https://pavel.example.org'"),
-        ('his birthday in words and the time it is where he is', f"/1990/.test({CI}.querySelector('.vcard-bday .value').textContent) && /^\\d{{1,2}}[:.]\\d{{2}}.* there$/.test({CI}.querySelector('.vcard-tz .value').textContent.trim())"),
+        ('his birthday in words and the time it is where he is', f"/1990/.test({CI}.querySelector('.vcard-bday .value').textContent) && /^\\d{{1,2}}[:.]\\d{{2}}.* \\([A-Z][A-Z0-9:+\\u2212]+\\)$/.test({CI}.querySelector('.vcard-tz .value').textContent.trim())"),
         f"{CI}.querySelector('.vcard-tz').scrollIntoView()",
         "",
     ]),
