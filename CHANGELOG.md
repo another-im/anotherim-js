@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room's sign in the chat list is two filled figures, as in the iOS and
+  Mac app, and on the open chat's row it takes the row's text colour.
+
 ## 0.8.13 — 2026-11-18
 
 Built on libtacky 1.2.21. A patch of the 0.8 line: a call answered on

@@ -664,6 +664,18 @@ export class AimChatList extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* A room's two people filled, as the Swift app draws them
+               (SF person.2.fill; the user, 2026-11-18): Lucide's outline
+               closes into the two figures. On the open chat's row it takes
+               the row's own text colour, as there. */
+            .room-glyph:not(.pm-glyph) svg {
+                fill: currentColor;
+            }
+
+            li[aria-current='true'] .room-glyph {
+                color: var(--text-primary);
+            }
+
             /* A Telegram secret chat (state/mtproto.ts): its name struck once ended. */
             .name--ended {
                 text-decoration: line-through;
