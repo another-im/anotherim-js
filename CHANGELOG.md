@@ -12,6 +12,11 @@ new words: the end-to-end tests find controls by their English labels.
   sheet with Emoji, Stickers and GIFs tabs, opening on the last one
   used. GIFs lists the GIFs saved on this device; "Pick a file…" sends a
   .gif, .webm or .mp4 as a GIF.
+- GIFs: "Save GIF" in the menu of a GIF (a GIF picture, or a clip
+  marked as one) keeps it on this device, at most 200, for the Media
+  sheet's GIFs tab; a GIF sent from there or picked as a .gif, .webm or
+  .mp4 goes as it is, marked a GIF. A GIF clip plays muted and looping
+  in the chat and in the viewer, with no controls.
 
 ## 0.9.0-beta6 — 2026-11-23
 

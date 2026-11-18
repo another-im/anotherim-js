@@ -25,6 +25,7 @@ import { NARROW, deepActiveElement, isField } from './sheet.js';
 import { t } from '../i18n/index.js';
 import './chat-picker.js';
 import { omemoVersionLabel } from './omemo-version.js';
+import './gif-actions.js';
 import './sheets/message-text.js';
 import './sheets/message-xml.js';
 import './sheets/message-history.js';
