@@ -101,6 +101,13 @@ describe('the controller', () => {
         expect(dc.isGroup(ACC, GW)).toBe(false);
     });
 
+    // review13 APP-15: a mail that went in the clear to a contact who prefers encryption is said, not silent.
+    it('says a send that went unencrypted for want of the contact’s key', async () => {
+        const { transport, store } = await world();
+        transport.event('chatmail', 'NoKey', { acc: ACC, jid: BOB });
+        expect(store.ui.state.toast).toBe("Sent unencrypted: bob@example.org's key is not known yet");
+    });
+
     it('follows SecureJoin to verified, with the group’s room too', async () => {
         const { transport, dc } = await world();
         transport.event('chatmail', 'SecureJoin', { acc: ACC, jid: BOB, group: 'abcDEF12345', role: 'joiner', step: 'auth-required' });

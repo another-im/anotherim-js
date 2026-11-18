@@ -1821,6 +1821,7 @@
     "many": "Enviado a {n} de tus dispositivos sobre los que nadie ha decidido",
     "other": "Enviado a {n} de tus dispositivos sobre los que nadie ha decidido"
   },
+  "Sent unencrypted: {name}'s key is not known yet": "Enviado sin cifrar: aún no se conoce la clave de {name}",
   "Sent without sound": "Enviado sin sonido",
   "Server": "Servidor",
   "Server features": "Funciones del servidor",

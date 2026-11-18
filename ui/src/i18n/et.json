@@ -1800,6 +1800,7 @@
     "one": "Saadetud {n} sinu seadmesse, mille kohta keegi pole otsustanud",
     "other": "Saadetud {n} sinu seadmesse, mille kohta keegi pole otsustanud"
   },
+  "Sent unencrypted: {name}'s key is not known yet": "Saadetud krüptimata: kasutaja {name} võti pole veel teada",
   "Sent without sound": "Saadetud hääletult",
   "Server": "Server",
   "Server features": "Serveri võimalused",

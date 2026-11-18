@@ -1800,6 +1800,7 @@
     "one": "Sent to {n} of your devices that nobody has decided about",
     "other": "Sent to {n} of your devices that nobody has decided about"
   },
+  "Sent unencrypted: {name}'s key is not known yet": "",
   "Sent without sound": "",
   "Server": "",
   "Server features": "",

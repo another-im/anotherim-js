@@ -183,6 +183,14 @@ export class DeltaChat extends Observable {
             if (this.#joins.has(key(acc, jid))) this.#joins.set(key(acc, jid), 'verified');
             this.changed();
         });
+        // A message went in the clear to a contact who prefers encryption and whose key is not known yet: said once per send.
+        on('chatmail', 'NoKey', (a) => {
+            const acc = str(a.acc);
+            const jid = str(a.jid);
+            if (!acc || !jid) return;
+            const who = mailAddressOf(jid) || jid.split('/')[0]!;
+            store.ui.toast(t("Sent unencrypted: {name}'s key is not known yet", { name: who }), 5000);
+        });
         on('ox', 'State', (a) => {
             const acc = str(a.acc);
             const was = this.#status.get(acc);
