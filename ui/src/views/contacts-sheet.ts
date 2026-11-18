@@ -75,6 +75,16 @@ function presenceVerbs(): Array<{ verb: Verb; label: string; icon: 'eye' | 'chec
     ];
 }
 
+/**
+ * One verb for one contact. "Approve" is the menu's one-way grant: it asks
+ * nothing back (`reciprocate: false`, libtacky 1.2.23), "Ask for presence"
+ * beside it does that; accepting a request (state/requests.ts) does both.
+ */
+function presenceVerb(store: Store, wire: Store['api']['wire']['roster'], verb: Verb, acc: string, jid: string): void {
+    if (verb === 'approve') store.backend.notify('roster', 'approve', { acc, jid, reciprocate: false });
+    else wire[verb]({ acc, jid });
+}
+
 /** Their subscription in words, where it is not both ways: '' when it is. */
 function subscriptionHint(r: RosterItem): string {
     if (r.subscription === 'both') return '';
@@ -902,7 +912,7 @@ export class AimContactsSheet extends LitElement {
         const row = chat ?? ({ jid: r.jid, name: r.name ?? '', groupchat: false, source: 'roster', unread: 0, unread_mentions: 0, autojoin: false } as ChatEntry);
         const presence: MenuItem[] = presenceVerbs()
             .filter((v) => v.applies(r))
-            .map((v) => ({ label: v.label, icon: v.icon, run: () => wire[v.verb]({ acc, jid: r.jid }) }));
+            .map((v) => ({ label: v.label, icon: v.icon, run: () => presenceVerb(store, wire, v.verb, acc, r.jid) }));
         if (presence[0]) presence[0].separator = true;
         const items: Array<MenuItem | false> = [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openContact(r.jid) },
@@ -974,7 +984,7 @@ export class AimContactsSheet extends LitElement {
         if (sel.length) {
             for (const v of presenceVerbs()) {
                 const to = sel.filter(v.applies);
-                if (to.length) items.push({ label: v.label, icon: v.icon, run: () => (to.forEach((r) => wire[v.verb]({ acc, jid: r.jid })), this.#leave()) });
+                if (to.length) items.push({ label: v.label, icon: v.icon, run: () => (to.forEach((r) => presenceVerb(this.store, wire, v.verb, acc, r.jid)), this.#leave()) });
             }
             items.push(
                 { label: t('Move to group…'), icon: 'group', more: true, separator: items.length > 0, run: () => this.#targetsMenu(sel, 'move', at) },

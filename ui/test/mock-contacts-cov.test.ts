@@ -135,8 +135,12 @@ describe('the roster', () => {
         await rig.call('roster', 'unsubscribe', { acc, jid: PAVEL });
         await rig.tell('roster', 'deny', { acc, jid: PAVEL });
         expect(lastItem(PAVEL)).toMatchObject({ subscription: 'none' });
-        await rig.tell('roster', 'approve', { acc, jid: PAVEL });
+        await rig.tell('roster', 'approve', { acc, jid: PAVEL, reciprocate: false });
         expect(lastItem(PAVEL)).toMatchObject({ subscription: 'from' });
+        // Accepting asks back too (libtacky 1.2.23): both, from none.
+        await rig.tell('roster', 'deny', { acc, jid: PAVEL });
+        await rig.tell('roster', 'approve', { acc, jid: PAVEL });
+        expect(lastItem(PAVEL)).toMatchObject({ subscription: 'both' });
         await rig.call('roster', 'unsubscribe', { acc, jid: NADIA });
         await rig.call('roster', 'unsubscribe', { acc, jid: NADIA });
         expect(lastItem(NADIA)).toMatchObject({ subscription: 'from' });

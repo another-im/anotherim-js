@@ -278,7 +278,7 @@ describe('the roster in the Contacts window', () => {
         pick('Approve');
         expect(calls()).toEqual([
             ['subscribe', { acc: ACC, jid: 'dave@example.org' }],
-            ['approve', { acc: ACC, jid: 'bob@tg.another.im' }],
+            ['approve', { acc: ACC, jid: 'bob@tg.another.im', reciprocate: false }],
         ]);
         vi.spyOn(store.ui, 'prompt').mockResolvedValue('Robert');
         await contactMenu('bob@tg.another.im');
@@ -429,8 +429,8 @@ describe('the roster in the Contacts window', () => {
             await actionsMenu(m);
             pick('Approve');
             expect(calls().slice(3)).toEqual([
-                ['approve', { acc: ACC, jid: 'bob@tg.another.im' }],
-                ['approve', { acc: ACC, jid: 'carol@example.org' }],
+                ['approve', { acc: ACC, jid: 'bob@tg.another.im', reciprocate: false }],
+                ['approve', { acc: ACC, jid: 'carol@example.org', reciprocate: false }],
             ]);
         });
 

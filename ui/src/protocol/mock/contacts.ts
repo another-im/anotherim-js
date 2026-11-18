@@ -342,9 +342,12 @@ function subscriptionEdit(ctx: MockContext, jid: string, edit: (chat: ChatEntry,
     publish(ctx, chat);
 }
 
+// Accepting asks back too (libtacky 1.2.23), unless `reciprocate` is false,
+// and the other side answers that at once, unasked: both.
 mockHandler('roster.approve', (args, ctx) =>
     subscriptionEdit(ctx, String(args.jid ?? ''), (chat, sub) => {
-        chat.subscription = sub === 'to' || sub === 'both' ? 'both' : 'from';
+        const back = args.reciprocate !== false && args.reciprocate !== 0 && args.reciprocate !== '0';
+        chat.subscription = back || sub === 'to' || sub === 'both' ? 'both' : 'from';
     }),
 );
 
