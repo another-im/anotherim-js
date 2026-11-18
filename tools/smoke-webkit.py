@@ -6967,7 +6967,8 @@ CALL_CONNECTED = [
 ]
 CALL_CHECKS = [
     ('the stage fills the card', f"(() => {{ const a = {STAGE}.getBoundingClientRect(); const c = {CALLCARD}.getBoundingClientRect(); return a.width > 0 && Math.abs(a.width - c.width) < 3 && a.height > 300; }})()"),
-    ('the clock is large and in tabular figures', f"/^\\d+:\\d\\d$/.test({TIMER}.textContent) && parseFloat(getComputedStyle({TIMER}).fontSize) >= 24 && getComputedStyle({TIMER}).fontVariantNumeric.includes('tabular-nums')"),
+    # r14: the clock is the status line's ("Incoming call", "Calling…", the clock, "Call ended"), not a larger line of its own.
+    ('the clock is on the status line under the name, at its size, in tabular figures', f"/^\\d+:\\d\\d$/.test({TIMER}.textContent) && !!{TIMER}.closest('.statusline') && parseFloat(getComputedStyle({TIMER}).fontSize) < parseFloat(getComputedStyle({TIMER}.closest('.band').querySelector('.peer')).fontSize) && getComputedStyle({TIMER}).fontVariantNumeric.includes('tabular-nums')"),
     ('the band has the seven-emoji security code', f"[...{CALLVIEW}.querySelector('.keys').textContent.trim()].length === 7"),
     ('the round buttons are 56px, inside the stage', f"[...{CALLVIEW}.querySelectorAll('.controls .disc')].every((d) => d.getBoundingClientRect().width === 56) && {inside(STAGE, '.controls .cbtn')}"),
     ('the band keeps the name inside the stage', inside(STAGE, '.band .peer')),
