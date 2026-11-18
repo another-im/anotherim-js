@@ -5,7 +5,7 @@ TypeScript with [lit](https://lit.dev), in a browser tab, a desktop app for
 Linux, Windows and macOS (a Tauri 2 shell), and an Android app (the same
 shell, plus Kotlin for push, calls and files).
 
-Version 0.8.11. Breaking changes are still possible. Licence MPL-2.0.
+Version 0.8.12. Breaking changes are still possible. Licence MPL-2.0.
 
 ![The desktop window in the Night theme over a wallpaper: the chat list with pictures, pins, unread and muted rooms, Telegram contacts; a 1:1 chat with OMEMO, a photo, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
 
@@ -101,17 +101,17 @@ through its JSON wire API.
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: views (50,331), state (31,430), protocol and the mock backend (12,323), the rest (1,972) | 96,056 | 107,293 | 97.6% |
+| `ui/` | TypeScript | the client: views (50,322), state (31,483), protocol and the mock backend (12,323), the rest (1,972) | 96,100 | 107,611 | 97.6% |
 | | JS | two boot scripts that catch an old browser | 73 | -- | not measured |
-| `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 15,628 | 8,702 | 94.8% (all of `src-tauri/src` on Linux) |
+| `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 15,633 | 8,702 | 94.8% (all of `src-tauri/src` on Linux) |
 | `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target | 7,376 | 9,557 | 94.5% |
 | `worker/` | JS | the worker, its OPFS store and file system | 925 | 2,041 | 99.9% |
 | | C | the backend host compiled to wasm | 448 | -- | not measured |
 | | Tcl | a package index for stubs | 4 | -- | not measured |
-| **total** | TypeScript 96,056 · Rust 15,628 · Kotlin 7,376 · JS 998 · C 448 · Tcl 4 | | **120,533** | **127,603** | |
+| **total** | TypeScript 96,100 · Rust 15,633 · Kotlin 7,376 · JS 998 · C 448 · Tcl 4 | | **120,582** | **127,921** | |
 | everything else | make, sh, Python, JS | `tools/`, `docker/`, `flatpak/`, the Makefiles; not in the total | 14,495 | -- | -- |
 
-Measured on 2026-11-17 for v0.8.11 (develop 3c029e60; libtacky ebe85f55, v1.2.18).
+Measured on 2026-11-18 for v0.8.12 (develop c6f6d5fd; libtacky 846c3950, v1.2.20).
 
 - *code*: non-blank, non-comment lines of the files git tracks, by the
   rules of libtacky's `tools/stats.py`. The generated wire API
@@ -120,21 +120,21 @@ Measured on 2026-11-17 for v0.8.11 (develop 3c029e60; libtacky ebe85f55, v1.2.18
 - *tests*: `ui/test/`, `src-tauri/tests/`, Rust `#[cfg(test)]` modules,
   Kotlin `src/test/` and `src/testGms/`, `worker/test/`.
 - *coverage*: line coverage. `make coverage-ui` runs the UI tests under V8
-  over every `ui/src` file but the generated API: 73,217 of 75,008 lines,
+  over every `ui/src` file but the generated API: 73,265 of 75,062 lines,
   90.7% of branches. `make coverage-shell-all` runs all of `src-tauri/src`
   on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 13,014 of
   13,729 source lines (94.8%).
   `make coverage-android` runs the Kotlin unit tests under JaCoCo with
   Robolectric: 4,577 of 4,845 lines (94.5%). `make coverage-worker` runs the
-  worker's node suites: 939 of 940 lines. Measured 2026-11-17.
+  worker's node suites: 939 of 940 lines. Measured 2026-11-18.
 
 ### Tests
 
 | suite | command | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 477 | 5,671 | 2026-11-17: 5,662 passed, 9 skipped |
-| Types and catalogues | `make check` | -- | -- | 2026-11-17: passed, 2,574 strings in all five languages |
-| Shell, plain-std modules | `make test-shell` | 55 | 460 | 2026-11-17: all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 478 | 5,685 | 2026-11-18: 5,676 passed, 9 skipped |
+| Types and catalogues | `make check` | -- | -- | 2026-11-18: passed, 2,576 strings in all five languages |
+| Shell, plain-std modules | `make test-shell` | 55 | 460 | 2026-11-18: all passed |
 | Shell, whole crate with `libtacky.a` | `make test-embed` | 41 | 263 | not run for this count |
 | Android JVM unit tests | gradle in the android image (`make coverage-android`) | 49 | 648 | 2026-11-16: all passed (free 645, gms 648) |
 | wasm worker under node | `make test-worker` | 5 | -- | 2026-11-16: all passed |

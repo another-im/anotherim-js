@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.8.12" date="2026-11-18" type="stable">
+      <description>
+        <p>
+          another.im 0.8.12, built on libtacky 1.2.20: a device left out of
+          a room comes back by itself, rooms show who read your messages,
+          a room's notice opens the room, and an edit no longer leaves its
+          words in the input field.
+        </p>
+      </description>
+    </release>
     <release version="0.8.11" date="2026-11-17" type="stable">
       <description>
         <p>

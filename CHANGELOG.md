@@ -8,17 +8,33 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.12 — 2026-11-18
+
+Built on libtacky 1.2.20. A patch of the 0.8 line: rooms stay in step
+across your devices and show who read your messages, and a room's
+notice opens the room.
+
+- Rooms: a device that fell out of a room while your other device
+  stayed in notices within seconds, joins again and reads what it
+  missed; a failed join of a room you joined is tried again.
 - In a room, your message shows two checks once anyone has read it, and
   no eye any more. Its menu starts with "N views" and the readers'
-  pictures; tap that line to see who read it. One-to-one chats keep the eye.
-- Every picture is round: a room's or a channel's no longer has square
-  corners, in the chat list or anywhere else.
+  pictures; tap that line to see who read it. One-to-one chats keep the
+  eye. Your own reads reach the room again.
 - A room's notice tapped opens the room, never a one-to-one chat with
   the room's address, also before the room is on the chat list; such a
   chat left by an older version gives way to the room.
+- Every picture is round: a room's or a channel's no longer has square
+  corners, in the chat list or anywhere else.
 - A chat's signs stand before its name, not after it: a room's,
   channel's or group's two people, a private message's bubble and a
   secret chat's lock, in the chat list and a secret chat's header.
+- Two pictures pasted one after the other on Android both go; Retry of
+  a file that can no longer be read says so.
+- After editing a message the edited words no longer come back into
+  the input field.
+- Expert settings: the Version row reads "0.8.12 (commit)", no longer
+  the previous version plus a count.
 - The desktop app builds and runs on OpenBSD 8 (PR #128): no calls, no
   tray icon and no hand-over of a second launch there yet.
 
