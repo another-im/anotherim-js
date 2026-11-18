@@ -51,6 +51,7 @@ import { modernOnlyRow } from './modern-only.js';
 import { roomPicture } from '../state/room-picture.js';
 import { switchStyles } from './settings-rows.js';
 import { followEntries } from './room-follow-actions.js';
+import { readEyes } from '../state/read-eyes.js';
 
 /*
  * The words for tacky's vocabulary, kept with the page as the Qt one keeps
@@ -734,6 +735,8 @@ export class AimMucDetails extends LitElement {
         const offBlocking = blocking(this.store).subscribe(update);
         // The badges or the dots switched: what the members' pictures wear.
         const offBadges = networkBadges(this.store).subscribe(update);
+        // The room's eyes switched here or on another window.
+        const offEyes = readEyes(this.store).subscribe(update);
         const offDots = onStatusDots(this.store, update);
         // The owner's picture: busy while the room stores it, then its status.
         const offPicture = roomPicture(this.store, this.acc, roomOf(this.jid)).subscribe(update);
@@ -751,6 +754,7 @@ export class AimMucDetails extends LitElement {
             offMatrix();
             offBlocking();
             offBadges();
+            offEyes();
             offDots();
             offPicture();
             offAvatar();
@@ -875,7 +879,7 @@ export class AimMucDetails extends LitElement {
                 : html`<p class="caption no-subject">
                       ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
-            ${this.#pictureStatus(muc)} ${this.#joinFailed()} ${this.#autojoinRow()}
+            ${this.#pictureStatus(muc)} ${this.#joinFailed()} ${this.#autojoinRow()} ${this.#eyesRow()}
         </section>
         <aim-media-rows class="media-card" .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-rows>`;
     }
@@ -970,6 +974,25 @@ export class AimMucDetails extends LitElement {
                         : t('Not joined on connect. On bookmarks the room and joins it now.')}
                 </p>
             </span>
+        </label>`;
+    }
+
+    /**
+     * The room's eyes (state/read-eyes.ts): an eye and a count under each
+     * message someone read, on unless turned off here, for this room alone.
+     */
+    #eyesRow() {
+        const eyes = readEyes(this.store);
+        const room = roomOf(this.jid);
+        return html`<label class="autojoin eyes">
+            <input
+                type="checkbox"
+                class="eyes-switch"
+                data-testid="eyes-switch"
+                .checked=${eyes.shown(this.acc, room)}
+                @change=${(e: Event) => eyes.set(this.acc, room, (e.target as HTMLInputElement).checked)}
+            />
+            <span class="two"><span class="l1">${t('Show who read')}</span></span>
         </label>`;
     }
 

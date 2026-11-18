@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The eye is back, under every message someone read: in a room each
+  message, yours or anyone's, shows an eye and how many have read it
+  (the writer not counted); in a one-to-one chat each of your messages
+  they read shows the eye and 1. Hold the mouse over the eye to see their
+  faces and names, tap it for the list. Tapping "N views" at the top of a
+  message's menu now turns that menu into the list in place, with
+  "Back" at its top, and each reader shows when they read where the
+  server says. A new "Show who read" switch in a room's details or a
+  contact's page hides the eyes in that chat.
 - A chat you were reading up in, when the phone locked, opens again at the
   same place after the unlock, not at its newest messages; at the bottom it
   still comes back to the bottom.

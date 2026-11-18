@@ -112,6 +112,24 @@ export function clock(ts: number): string {
 }
 
 /**
+ * When a room's reader read a message, for the readers' list: `14:05`
+ * today, `Yesterday 14:05`, else `12 Mar 14:05` (with the year when it is
+ * not this one); '' for no time (0, a libtacky before 1.2.22). The clock
+ * follows the OS hour cycle as every time here (`time`). `now` (ms) is
+ * for the tests.
+ */
+export function readAt(ts: number, now = Date.now()): string {
+    if (!ts) return '';
+    const d = asDate(ts);
+    const at = time().format(d);
+    const ref = new Date(now);
+    if (d.toDateString() === ref.toDateString()) return at;
+    ref.setDate(ref.getDate() - 1);
+    if (d.toDateString() === ref.toDateString()) return t('Yesterday {time}', { time: at });
+    return `${dayMonth(d, d.getFullYear() !== new Date(now).getFullYear())} ${at}`;
+}
+
+/**
  * How a chat-list row stamps its last activity: a time today, a weekday this
  * week, a date before that. Same rule as the Qt client's `Stamp.qml`.
  */

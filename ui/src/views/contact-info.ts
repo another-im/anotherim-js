@@ -37,6 +37,7 @@ import { registerDialog } from './sheets/registry.js';
 import { CONTACT_INFO_META } from '../state/details.js';
 import { sharedStyles } from './shared-styles.js';
 import { settingsStyles, actionRow, card, choiceRow, noteRow, toggleRow } from './settings-rows.js';
+import { readEyes } from '../state/read-eyes.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
@@ -722,6 +723,8 @@ export class AimContactInfo extends LitElement {
             botCommands(this.store).subscribe(bump),
             subscriptionRequests(this.store).subscribe(bump),
             blocking(this.store).subscribe(bump),
+            // The chat's eyes switched here or in another window.
+            readEyes(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
             peerPresence(this.store).subscribe(bump),
@@ -988,7 +991,7 @@ export class AimContactInfo extends LitElement {
                         : nothing}
                 </div>
             </section>
-            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', rosterName)}
+            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', rosterName)} ${this.#eyesCard()}
             ${this.#mediaCard(this.jid, name)} ${this.#lastCard(kind, name, entry)}`;
     }
 
@@ -1586,6 +1589,23 @@ export class AimContactInfo extends LitElement {
      */
     #modernOnlyCard() {
         return card({ title: t('Encryption'), cls: 'modern-only-card', bare: true }, [modernOnlyRow(this.store, this.acc, this.jid, false)]);
+    }
+
+    /**
+     * "Show who read" (state/read-eyes.ts): the eye under each of our
+     * messages they read, on unless turned off here, for this chat alone
+     * (the user, 2026-11-18); a room's is in its details.
+     */
+    #eyesCard() {
+        const eyes = readEyes(this.store);
+        return card({ title: t('Show who read'), cls: 'eyes-card', bare: true }, [
+            toggleRow({
+                title: t('Show who read'),
+                checked: eyes.shown(this.acc, this.jid),
+                cls: 'eyes-switch',
+                onChange: (on) => eyes.set(this.acc, this.jid, on),
+            }),
+        ]);
     }
 
     #sharingCard(kind: 'contact' | 'stranger', entry: ChatEntry | null, matrix: string, rosterName: string) {

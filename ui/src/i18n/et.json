@@ -1,6 +1,10 @@
 {
   "(name unconfirmed)": "(nimi kinnitamata)",
   "(you)": "(sina)",
+  "+{n} more": {
+    "one": "+{n} veel",
+    "other": "+{n} veel"
+  },
   "1 MB": "1 MB",
   "128 MB": "128 MB",
   "2 GB": "2 GB",
@@ -1379,7 +1383,6 @@
   },
   "Read chats": "Loetud vestlused",
   "Read receipts": "Lugemiskinnitused",
-  "Read up to here": "Loetud siiani",
   "Reading the members' devices…": "Loen liikmete seadmeid…",
   "Reading…": "Lugemine…",
   "Reason": "Põhjus",
@@ -1665,6 +1668,7 @@
   "Show the call": "Näita kõnet",
   "Show the call with {peer}": "Näita kõnet kasutajaga {peer}",
   "Show this to them": "Näita seda talle",
+  "Show who read": "Näita, kes lugesid",
   "Show window": "Näita akent",
   "Shown in the server's list of rooms, for anyone to find.": "Näha serveri ruumide loendis, igaüks võib selle leida.",
   "Shows a code for the other device to scan.": "Näitab koodi, mida teine seade saab skannida.",
@@ -2296,6 +2300,7 @@
   "Yes": "Jah",
   "Yes, I understand": "Jah, saan aru",
   "Yesterday": "Eile",
+  "Yesterday {time}": "Eile {time}",
   "You": "Sina",
   "You are banned from this room.": "Sul on sellesse ruumi ligipääs keelatud.",
   "You are in this call": "Olete selles kõnes",

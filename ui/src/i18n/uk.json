@@ -1,6 +1,12 @@
 {
   "(name unconfirmed)": "(ім’я не підтверджено)",
   "(you)": "(ви)",
+  "+{n} more": {
+    "one": "ще {n}",
+    "few": "ще {n}",
+    "many": "ще {n}",
+    "other": "ще {n}"
+  },
   "1 MB": "1 МБ",
   "128 MB": "128 МБ",
   "2 GB": "2 ГБ",
@@ -1407,7 +1413,6 @@
   },
   "Read chats": "Прочитані чати",
   "Read receipts": "Звіти про прочитання",
-  "Read up to here": "Прочитано до цього місця",
   "Reading the members' devices…": "Читаємо пристрої учасників…",
   "Reading…": "Читаємо…",
   "Reason": "Причина",
@@ -1707,6 +1712,7 @@
   "Show the call": "Показати дзвінок",
   "Show the call with {peer}": "Показати дзвінок із {peer}",
   "Show this to them": "Покажіть це співрозмовнику",
+  "Show who read": "Показувати, хто прочитав",
   "Show window": "Показати вікно",
   "Shown in the server's list of rooms, for anyone to find.": "Видно у списку кімнат сервера, будь-хто може її знайти.",
   "Shows a code for the other device to scan.": "Показує код, який має відсканувати інший пристрій.",
@@ -2354,6 +2360,7 @@
   "Yes": "Так",
   "Yes, I understand": "Так, я розумію",
   "Yesterday": "Учора",
+  "Yesterday {time}": "Учора {time}",
   "You": "Ви",
   "You are banned from this room.": "Вас заблоковано в цій кімнаті.",
   "You are in this call": "Ви в цьому дзвінку",

@@ -14,6 +14,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { readEyes } from '../src/state/read-eyes.js';
 
 /*
  * Contact info (contact-info.ts): one page for every person -- a contact, a
@@ -573,6 +574,21 @@ describe('<aim-contact-info> about a contact', () => {
         el.acc = 'other@another.im';
         await el.updateComplete;
         expect(el.shadowRoot!.textContent).not.toContain('Someone else');
+        el.remove();
+    });
+});
+
+describe('Show who read', () => {
+    it("a 1:1 chat's eyes on by default, off for this chat alone (state/read-eyes.ts)", async () => {
+        const { q, el, store, redraw } = await mounted(entry({ subscription: 'both' }));
+        const sw = () => q('.eyes-switch')!;
+        expect(sw().closest('.row')!.textContent).toContain('Show who read');
+        expect(checked(sw())).toBe('true');
+        sw().click();
+        await redraw();
+        expect(readEyes(store).shown(ACC, 'reed@example.net')).toBe(false);
+        expect(readEyes(store).shown(ACC, 'other@example.net')).toBe(true);
+        expect(checked(sw())).toBe('false');
         el.remove();
     });
 });

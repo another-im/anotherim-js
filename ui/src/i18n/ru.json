@@ -1,6 +1,12 @@
 {
   "(name unconfirmed)": "(имя не подтверждено)",
   "(you)": "(вы)",
+  "+{n} more": {
+    "one": "ещё {n}",
+    "few": "ещё {n}",
+    "many": "ещё {n}",
+    "other": "ещё {n}"
+  },
   "1 MB": "1 МБ",
   "128 MB": "128 МБ",
   "2 GB": "2 ГБ",
@@ -1407,7 +1413,6 @@
   },
   "Read chats": "Прочитанные чаты",
   "Read receipts": "Отчёты о прочтении",
-  "Read up to here": "Прочитано до этого места",
   "Reading the members' devices…": "Читаем устройства участников…",
   "Reading…": "Читаем…",
   "Reason": "Причина",
@@ -1707,6 +1712,7 @@
   "Show the call": "Показать звонок",
   "Show the call with {peer}": "Показать звонок с {peer}",
   "Show this to them": "Покажите это собеседнику",
+  "Show who read": "Показывать, кто прочитал",
   "Show window": "Показать окно",
   "Shown in the server's list of rooms, for anyone to find.": "Видна в списке комнат сервера, любой может её найти.",
   "Shows a code for the other device to scan.": "Показывает код для сканирования другим устройством.",
@@ -2354,6 +2360,7 @@
   "Yes": "Да",
   "Yes, I understand": "Да, я понимаю",
   "Yesterday": "Вчера",
+  "Yesterday {time}": "Вчера {time}",
   "You": "Вы",
   "You are banned from this room.": "Вас забанили в этой комнате.",
   "You are in this call": "Вы в этом звонке",

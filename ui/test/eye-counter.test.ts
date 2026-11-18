@@ -43,30 +43,26 @@ function msg(over: Partial<Message> = {}): Message {
 async function row(count: number): Promise<AimMessageRow> {
     const el = document.createElement('aim-message-row') as AimMessageRow;
     el.message = msg();
-    el.readHere = true;
-    el.readCount = count;
+    el.seenCount = count;
     document.body.appendChild(el);
     await el.updateComplete;
     return el;
 }
 
 describe('the eye and its count', () => {
-    it('says 1 right after the eye in a 1:1 chat, with no list', async () => {
+    it('says 1 right after the eye, a control labelled for a screen reader', async () => {
         const el = await row(1);
         const eye = el.shadowRoot!.querySelector('.meta .read-eye')!;
-        expect(eye.tagName).toBe('SPAN');
+        expect(eye.tagName).toBe('BUTTON');
         expect(eye.querySelector('svg[data-icon="eye"]')).not.toBeNull();
         expect(eye.querySelector('.read-count')!.textContent).toBe('1');
         expect(eye.lastElementChild!.classList.contains('read-count')).toBe(true);
         expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
-        expect(el.shadowRoot!.querySelector('button.read-eye')).toBeNull();
     });
 
-    it('draws the eye alone with no count to give', async () => {
+    it('draws none with no count', async () => {
         const el = await row(0);
-        const eye = el.shadowRoot!.querySelector('.meta .read-eye')!;
-        expect(eye.querySelector('.read-count')).toBeNull();
-        expect(eye.getAttribute('aria-label')).toBe('Read up to here');
+        expect(el.shadowRoot!.querySelector('.read-eye')).toBeNull();
     });
 });
 
@@ -158,21 +154,25 @@ async function open(jid: string) {
 }
 
 describe('the eye in the chat view', () => {
-    it("a room has no eye (the user, 2026-11-18: \"Let it work like Telegram\"): its read rows carry the pair, said as how many read", async () => {
+    it("a room's read rows carry the pair, said as how many read, and the room's eye (not the 1:1 one)", async () => {
         const room = 'tacky@conference.another.im';
         const p = await open(room);
         p.backend.notify('mock', 'readers', { jid: room, nicks: ['reed', 'mira', 'Kalev'] });
         const own = () => [...p.view.shadowRoot!.querySelectorAll<AimMessageRow>('aim-message-row')].filter((r) => r.message?.is_outgoing);
         await waitUntil(() => own().length > 0 && own().every((r) => r.shadowRoot?.querySelector('.tick--read')?.getAttribute('aria-label') === 'Read by 3 people'));
-        expect(p.eye()).toBeNull();
+        expect(p.eye()!.classList.contains('read-eye--seen')).toBe(true);
+        expect(p.eye()!.tagName).toBe('BUTTON');
         await p.done();
     });
 
-    it('a 1:1 chat keeps its one eye, read markers off none', async () => {
+    it('a 1:1 chat: an eye with 1 on every row of ours the peer read, read markers off none', async () => {
         const p = await open('pavel@another.im');
         await waitUntil(() => p.eye() !== null);
-        expect(p.eye()!.querySelector('.read-count')!.textContent).toBe('1');
-        expect(p.eye()!.tagName).toBe('SPAN');
+        const rows = () => [...p.view.shadowRoot!.querySelectorAll<AimMessageRow>('aim-message-row')].filter((r) => r.message);
+        const read = rows().filter((r) => r.message!.is_outgoing && r.message!.remote_status === 'read');
+        expect(read.length).toBeGreaterThan(0);
+        expect(read.every((r) => r.shadowRoot!.querySelector('.read-eye .read-count')?.textContent === '1')).toBe(true);
+        expect(rows().filter((r) => !(r.message!.is_outgoing && r.message!.remote_status === 'read')).every((r) => !r.shadowRoot!.querySelector('.read-eye'))).toBe(true);
         p.store.settings.set(SEND_CHAT_MARKERS, '0');
         await waitUntil(() => p.eye() === null);
         p.store.settings.set(SEND_CHAT_MARKERS, '1');

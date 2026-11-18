@@ -2,16 +2,56 @@ import type { Store } from '../state/store.js';
 import type { MenuHead, MenuItem } from '../state/ui.js';
 import { roomOf, type ChatEntry, type Message } from '../protocol/model.js';
 import type { MessageReader } from '../protocol/generated/api.js';
-import { readers } from '../state/readers.js';
+import { readers, type ReaderRow } from '../state/readers.js';
+import { eyeable, roomReadersFor } from '../state/read-eyes.js';
+import { readAt } from './format.js';
 import { t, tn } from '../i18n/index.js';
 
 /*
- * Who read our message in a room, Telegram's way (the user, 2026-11-18:
- * "Let it work like Telegram"): one check sent, two once any occupant's
- * read point reached it, and the message's menu headed by the pair, "N
- * views" and a few readers' faces; a tap on that line lists them. A 1:1
- * chat keeps its eye (message-row.ts `newestRead`), and a room has none.
+ * Who read a message, Telegram's way (the user, 2026-11-18: "Let it work
+ * like Telegram"): in a room one check sent, two once any occupant's read
+ * point reached it; the message's menu headed by "N views" and a few
+ * readers' faces, a tap on that line turning the menu into the list. And
+ * an eye with the count under every message someone read
+ * (state/read-eyes.ts): in a room anyone's, in a 1:1 chat each of ours the
+ * peer read ("1"), the same hover card, list and views line in both.
  */
+
+/** One reader as a face and a name (an eye's hover card, message-row.ts). */
+export interface SeenFace {
+    acc: string;
+    jid: string;
+    name: string;
+}
+
+/** Readers of a row as faces: `room@muc/nick` asked for an occupant's picture, the peer's own in a 1:1 chat. */
+export function seenFaces(acc: string, room: string, list: readonly ReaderRow[]): SeenFace[] {
+    return list.map((r) => ({ acc, jid: faceJid(room, r.nick) || r.real_jid, name: readerName(r) }));
+}
+
+/** A reader in words: a 1:1 peer's name, an occupant's nick, else the address. */
+function readerName(r: ReaderRow): string {
+    return r.name || r.nick || r.real_jid || r.reader;
+}
+
+/**
+ * Who read `m` in `chat`, newest read first, with read markers on: in a
+ * room every occupant whose read point is at or past it, its author left
+ * out; in a 1:1 chat the peer, on a row of ours they read. libtacky 1.2.22
+ * answers `message readers` for a 1:1 chat too (the peer, with read_at);
+ * before it the peer is told by the row's own `remote_status`, with no
+ * time.
+ */
+export function readersOfRow(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): ReaderRow[] {
+    const r = readers(store);
+    if (!r.counting || m.retracted) return [];
+    if (chat.groupchat) return roomReadersFor(r.list(acc, chat.jid), m);
+    if (!m.is_outgoing || m.remote_status !== 'read' || !eyeable(m)) return [];
+    const name = chat.name || chat.jid;
+    const told = r.list(acc, chat.jid)[0];
+    if (told && told.timestamp >= m.timestamp) return [{ ...told, name, real_jid: told.real_jid || chat.jid }];
+    return [{ reader: `jid:${chat.jid}`, nick: '', real_jid: chat.jid, timestamp: m.timestamp, read_at: 0, name }];
+}
 
 /** The faces the views line shows at most, overlapping. */
 export const VIEW_FACES = 3;
@@ -36,31 +76,48 @@ function faceJid(room: string, nick: string): string {
  * The views line over our room message's menu, or none with no reader (the
  * menu stays as it was rather than saying "no views"). Its tap lists them.
  */
-export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'>, m: Message, at: { x: number; y: number }): MenuHead | undefined {
-    const list = roomReadersOf(store, acc, chat, m);
+export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): MenuHead | undefined {
+    if (!m.is_outgoing) return undefined;
+    const list = readersOfRow(store, acc, chat, m);
     const n = list.length;
     if (!n) return undefined;
     return {
         label: tn('{n} view', '{n} views', n),
         aria: tn('Read by {n} person', 'Read by {n} people', n, { n }),
-        faces: list.slice(0, VIEW_FACES).map((r) => ({ acc, jid: faceJid(chat.jid, r.nick), name: r.nick || r.real_jid })),
-        run: () => openReaders(store, acc, chat.jid, list, at),
+        faces: seenFaces(acc, chat.jid, list.slice(0, VIEW_FACES)),
+        // In the menu's own place, Back to its items (overlays.ts); `at` the
+        // menu's corner, not the click's.
+        run: (place, back) => openReaders(store, acc, chat.jid, list, place, back),
     };
 }
 
-/** The readers' list: a menu titled "Read by N", one line a reader, a tap their card. */
-export function openReaders(store: Store, acc: string, room: string, list: readonly MessageReader[], at: { x: number; y: number }): void {
-    store.ui.menu({ x: at.x, y: at.y, title: tn('Read by {n} person', 'Read by {n} people', list.length, { n: list.length }), items: readerItems(store, acc, room, list) });
+/**
+ * The readers' list: a menu titled "Read by N", one line a reader with
+ * when they read it, a tap their card. With `back`, it stands in the
+ * message menu's place, a Back row atop going back to it (the user,
+ * 2026-11-18: the menu turns into the list, no second menu); without, it
+ * is a menu of its own at the room eye that was tapped.
+ */
+export function openReaders(store: Store, acc: string, room: string, list: readonly ReaderRow[], at: { x: number; y: number }, back?: () => void): void {
+    const items = readerItems(store, acc, room, list);
+    store.ui.menu({
+        x: at.x,
+        y: at.y,
+        title: tn('Read by {n} person', 'Read by {n} people', list.length, { n: list.length }),
+        items: back ? [{ label: t('Back'), back: true, run: back }, ...items] : items,
+    });
 }
 
-export function readerItems(store: Store, acc: string, room: string, list: readonly MessageReader[]): MenuItem[] {
+export function readerItems(store: Store, acc: string, room: string, list: readonly ReaderRow[], now = Date.now()): MenuItem[] {
     return list.map((r) => {
-        const nick = r.nick || r.real_jid || r.reader;
+        const when = readAt(r.read_at ?? 0, now);
+        const nick = readerName(r);
         const occupantId = r.reader.startsWith('occ:') ? r.reader.slice(4) : '';
         return {
             label: nick,
             ...(r.real_jid && r.real_jid !== nick ? { subtitle: r.real_jid } : {}),
             avatar: { acc, jid: faceJid(room, r.nick) || r.real_jid, name: nick },
+            ...(when ? { trail: when } : {}),
             run: () =>
                 r.nick
                     ? store.ui.open('contact-info', { acc, room, nick: r.nick, occupantId })

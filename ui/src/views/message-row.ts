@@ -1,10 +1,10 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
-import { keyOf, type MsgKey } from '../protocol/message-key.js';
+import { keyOf } from '../protocol/message-key.js';
 import { closeEdgeTakes } from './swipe-close.js';
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAnimation, isAudio, isCard, isNotice, isReply, isVideo, meRest, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAnimation, isAudio, isCard, isReply, isVideo, meRest, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -41,7 +41,10 @@ import './avatar.js';
 import { modules } from '../build-config.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import type { PlayFrom } from './media-viewer.js';
-import { readTickLabel } from './room-views.js';
+import { readTickLabel, type SeenFace } from './room-views.js';
+
+/** The faces a room eye's hover card shows at most, then "+N more". */
+export const SEEN_FACES = 5;
 
 /** How long a touch has to rest on a bubble to count as a long press. */
 const LONG_PRESS_MS = 500;
@@ -664,6 +667,70 @@ export class AimMessageRow extends LitElement {
 
             .row--own .meta .read-eye--verified {
                 color: var(--receipt);
+            }
+
+            /* The eye (2026-11-18): a control with nothing of a button's
+               own look, its hover card and a tap the readers. */
+            .meta button.read-eye--seen {
+                padding: 0;
+                margin: 0;
+                border: 0;
+                background: none;
+                font: inherit;
+                color: inherit;
+                cursor: pointer;
+                border-radius: 4px;
+            }
+            .meta button.read-eye--seen:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+            }
+
+            .seen-pop {
+                position: fixed;
+                inset: auto;
+                margin: 0;
+                z-index: 20;
+                min-width: 140px;
+                padding: 6px 0;
+                border-radius: 8px;
+                background: var(--surface);
+                color: var(--text-primary);
+                /* A hairline, not a shadow: a page's rows carry no blur
+                   (the paint budget, chat-view.ts). */
+                border: 1px solid var(--hairline);
+                font-size: var(--font-size-small);
+                line-height: 1.4;
+                text-align: start;
+                white-space: normal;
+                pointer-events: none;
+            }
+            .seen-pop .seen-head,
+            .seen-pop .seen-more {
+                padding: 2px 12px 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-tiny);
+            }
+            .seen-pop .seen-more {
+                padding: 4px 12px 2px;
+            }
+            .seen-pop ul {
+                list-style: none;
+                margin: 0;
+                padding: 0;
+            }
+            .seen-pop li {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 3px 12px;
+                --size: 22px;
+            }
+            .seen-pop .seen-name {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .failed {
@@ -1511,23 +1578,27 @@ export class AimMessageRow extends LitElement {
     @property({ type: Boolean }) pinned = false;
 
     /**
-     * The newest of our messages the other side has read (`newestRead`):
-     * the chat's one eye, "read up to here", at the meta line's left.
-     */
-    @property({ type: Boolean }) readHere = false;
-
-    /**
-     * How many read it, after the eye (the user, 2026-10-29: "(eye) 1 which
-     * means "1 person read it""): 1 in a 1:1 chat, 0 draws the eye alone
-     * (read markers turned off). A room has no eye (`readBy`).
-     */
-    @property({ type: Number }) readCount = 0;
-
-    /**
      * Our room row's readers (room-views.ts), for its read pair's words:
      * "Read by 3 people", "Read" while none is known.
      */
     @property({ type: Number }) readBy = 0;
+
+    /**
+     * The eye under any message someone read (the user, 2026-11-18): how
+     * many in a room, author and we left out (state/read-eyes.ts), 1 on a
+     * 1:1 row of ours the peer read; 0 draws none. Only the count is a property, so a reader moving redraws the
+     * rows whose count changed and no other.
+     */
+    @property({ type: Number }) seenCount = 0;
+
+    /**
+     * Who read it, asked only while the eye's hover card is up (a stable
+     * function of the chat view's, never a list per row).
+     */
+    @property({ attribute: false }) seenBy: ((m: Message) => readonly SeenFace[]) | null = null;
+
+    /** The eye's hover card is up, and where: the eye's box when it opened. */
+    @state() private seenAt: DOMRect | null = null;
 
     /** Where the folded reaction pill stands while its list is open. */
     @state() private reactionsAt: DOMRect | null = null;
@@ -1616,6 +1687,7 @@ export class AimMessageRow extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.seenAt = null;
         this.#closeReactions();
         clearTimeout(this.#tick);
         this.#tick = undefined;
@@ -1631,7 +1703,8 @@ export class AimMessageRow extends LitElement {
         // The reactions' list in the top layer (the Popover API): a row is
         // contained (bubble-styles.ts), which would make it the list's
         // frame and paint the rows after it over the list.
-        for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.reactions-pop')) {
+        // The room eye's card in the top layer too, for the same reason.
+        for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.reactions-pop, .seen-pop')) {
             if (typeof pop.showPopover !== 'function' || pop.matches(':popover-open')) continue;
             try {
                 pop.showPopover();
@@ -1758,7 +1831,6 @@ export class AimMessageRow extends LitElement {
         const danger = this.#danger(m);
         // A sticker's caption is its name: the picture's words, not a body.
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
-        const readHere = own && this.readHere && (m.server_status ?? '') === '' && m.remote_status === 'read';
         const reactions = this.#reactions();
         const thread = modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.threadFooter : null;
         // The pill shares the time line, under a thread's footer too; a red
@@ -1791,14 +1863,14 @@ export class AimMessageRow extends LitElement {
                 ${thread ? this.#threadFooter(thread) : nothing}
                 ${shared
                     ? html`<div class="reaction-foot reaction-foot--${own ? 'own' : 'theirs'}">
-                          ${own ? reactions : this.#meta(m, own, readHere)}${own ? this.#meta(m, own, readHere) : reactions}
+                          ${own ? reactions : this.#meta(m, own)}${own ? this.#meta(m, own) : reactions}
                       </div>`
                     : danger
                       ? html`<div class="foot">
                             <div class="danger-line" role="note">${icon(danger === 'plain' ? 'lockOpen' : 'shieldCross', 14)}<span>${dangerWords(danger)}</span></div>
-                            ${this.#meta(m, own, readHere)}
+                            ${this.#meta(m, own)}
                         </div>`
-                      : this.#meta(m, own, readHere)}
+                      : this.#meta(m, own)}
                 ${own ? this.#failedLine(m) : nothing}
                 ${own ? this.#leftOutLine(m) : nothing}
                 ${own && this.direct?.state === 'done' && this.direct.transport !== 'http'
@@ -1807,6 +1879,7 @@ export class AimMessageRow extends LitElement {
             </div>
             ${own ? gutter : nothing}
             ${this.reactionsAt && reactions ? this.#reactionsList(this.reactionsAt) : nothing}
+            ${this.seenAt && this.seenCount > 0 ? this.#seenCard(m, this.seenAt) : nothing}
             ${this.selecting
                 ? html`<span class="pick ${this.selected ? 'on' : ''}" role="checkbox" aria-checked=${this.selected ? 'true' : 'false'} aria-label=${t('Select')}>
                       ${this.selected ? icon('check', 14) : nothing}
@@ -3143,9 +3216,9 @@ export class AimMessageRow extends LitElement {
     }
 
     /** The time line: the eye, the shield, the marks, the time and our ticks. */
-    #meta(m: Message, own: boolean, readHere: boolean) {
+    #meta(m: Message, own: boolean) {
         return html`<div class="meta">
-            ${readHere ? this.#readEye(m) : nothing}
+            ${this.seenCount > 0 ? this.#seenEye(m) : nothing}
             ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
             ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
             ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
@@ -3433,7 +3506,7 @@ export class AimMessageRow extends LitElement {
             const words = server === 'uploading' ? t('Uploading') : t('Sending');
             return html`<span role="img" aria-label=${words} title=${words}>···</span>`;
         }
-        // Read: the pair, as delivered; the chat's one eye says how far (`readHere`).
+        // Read: the pair, as delivered; the eye says who (`seenCount`).
         if (remote === 'read') {
             // A room's pair: at least one occupant read it, and how many.
             const words = readTickLabel(this.readBy);
@@ -3444,43 +3517,74 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The 1:1 chat's one eye, in the newest of our messages the peer has
-     * read; in its shield's colour, at half strength, and right after it
-     * the 1 (a room has none: its pair and its menu say who, room-views.ts).
+     * The eye (the user, 2026-11-18): under any message someone read, the
+     * eye and how many -- a room's readers, a 1:1 peer's "1" (2026-10-29:
+     * "(eye) 1 which means "1 person read it""). The shield's drawing in
+     * its colour (`--receipt` beside a verified one), at half strength,
+     * right before it. A hover with a mouse shows a few of them
+     * (`#seenCard`), a click or a tap lists them all (the chat view's
+     * "Read by N" list, as the menu's "N views" opens).
      */
-    #readEye(m: Message) {
-        const verified = m.encryption === 'omemo' && this.#shieldTrust(m) === 'verified';
-        const n = this.readCount;
-        const cls = `read-eye ${verified ? 'read-eye--verified' : ''}`;
-        const count = n > 0 ? html`<span class="read-count">${n}</span>` : nothing;
-        const label = n > 0 ? tn('Read by {n} person', 'Read by {n} people', n, { n }) : t('Read up to here');
-        return html`<span class=${cls} role="img" title=${label} aria-label=${label}>${readEye(16)}${count}</span>`;
+    #seenEye(m: Message) {
+        const n = this.seenCount;
+        const label = tn('Read by {n} person', 'Read by {n} people', n, { n });
+        const verified = m.is_outgoing && m.encryption === 'omemo' && this.#shieldTrust(m) === 'verified';
+        return html`<button
+            class="read-eye read-eye--seen ${verified ? 'read-eye--verified' : ''}"
+            data-testid="seen-eye"
+            aria-label=${label}
+            aria-haspopup="menu"
+            @pointerenter=${this.#seenHover}
+            @pointerleave=${this.#seenLeave}
+            @pointerdown=${(e: Event) => e.stopPropagation()}
+            @contextmenu=${(e: Event) => e.stopPropagation()}
+            @click=${(e: MouseEvent) => {
+                e.stopPropagation();
+                if (this.selecting) return;
+                this.seenAt = null;
+                const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                this.#fire('seen-readers', { key: keyOf(m), x: Math.round(box.left), y: Math.round(box.bottom) });
+            }}
+        >
+            ${readEye(16)}<span class="read-count">${n}</span>
+        </button>`;
+    }
+
+    #seenHover = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse' || this.selecting || !this.seenBy) return;
+        this.seenAt = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    };
+
+    #seenLeave = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse') return;
+        this.seenAt = null;
+    };
+
+    /**
+     * The eye's hover card, Slack's "Seen by": up to `SEEN_FACES` readers'
+     * faces and names, newest read first, then "+N more"; over the eye
+     * (under it near the window's top), in the top layer.
+     */
+    #seenCard(m: Message, at: DOMRect) {
+        const all = this.seenBy?.(m) ?? [];
+        if (!all.length) return nothing;
+        const shown = all.slice(0, SEEN_FACES);
+        const more = all.length - shown.length;
+        const above = at.top > window.innerHeight / 2;
+        const width = 220;
+        const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
+        const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
+        return html`<div class="seen-pop" data-testid="seen-card" popover="manual" role="tooltip" style="${place};left:${Math.round(left)}px;max-width:${width}px">
+            <div class="seen-head">${tn('Read by {n} person', 'Read by {n} people', all.length, { n: all.length })}</div>
+            <ul>
+                ${shown.map(
+                    (f) => html`<li><aim-avatar nobadge .acc=${f.acc} .jid=${f.jid} .name=${f.name}></aim-avatar><span class="seen-name">${f.name}</span></li>`,
+                )}
+            </ul>
+            ${more > 0 ? html`<div class="seen-more">${tn('+{n} more', '+{n} more', more, { n: more })}</div>` : nothing}
+        </div>`;
     }
 }
-
-/**
- * The newest of our own messages the other side has read -- Conversations'
- * "read up to this point" -- by its key, '' for none: the one row that
- * draws the eye (`readHere`). A room's row is read as libtacky marks it,
- * by the first occupant's displayed marker, and the rule is the same.
- * A logged call, a notice and an unreadable pill are no message of ours;
- * a withdrawn one still stands where it was read. The answer is kept per
- * list: the history's rows are a new array on every change (a tick, an
- * edit, a page), so a redraw for anything else does not walk the feed.
- */
-export function newestRead(list: readonly Message[]): MsgKey {
-    const kept = readMemo.get(list);
-    if (kept !== undefined) return kept;
-    let ts: MsgKey = '';
-    for (let i = list.length - 1; i >= 0 && !ts; i--) {
-        const r = list[i]!;
-        if (r.is_outgoing && (r.server_status ?? '') === '' && r.remote_status === 'read' && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !r.unreadable && !isNotice(r)) ts = keyOf(r);
-    }
-    readMemo.set(list, ts);
-    return ts;
-}
-
-const readMemo = new WeakMap<readonly Message[], MsgKey>();
 
 /**
  * An outgoing message's delivery state, by `#status`'s rule, as the row's

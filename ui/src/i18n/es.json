@@ -1,6 +1,11 @@
 {
   "(name unconfirmed)": "(nombre sin confirmar)",
   "(you)": "(tú)",
+  "+{n} more": {
+    "one": "+{n} más",
+    "many": "+{n} más",
+    "other": "+{n} más"
+  },
   "1 MB": "1 MB",
   "128 MB": "128 MB",
   "2 GB": "2 GB",
@@ -1393,7 +1398,6 @@
   },
   "Read chats": "Chats leídos",
   "Read receipts": "Confirmaciones de lectura",
-  "Read up to here": "Leído hasta aquí",
   "Reading the members' devices…": "Leyendo los dispositivos de los miembros…",
   "Reading…": "Leyendo…",
   "Reason": "Motivo",
@@ -1686,6 +1690,7 @@
   "Show the call": "Mostrar la llamada",
   "Show the call with {peer}": "Mostrar la llamada con {peer}",
   "Show this to them": "Muéstrale esto",
+  "Show who read": "Mostrar quién lo leyó",
   "Show window": "Mostrar ventana",
   "Shown in the server's list of rooms, for anyone to find.": "Aparece en la lista de salas del servidor, para que cualquiera la encuentre.",
   "Shows a code for the other device to scan.": "Muestra un código para que lo escanee el otro dispositivo.",
@@ -2325,6 +2330,7 @@
   "Yes": "Sí",
   "Yes, I understand": "Sí, lo entiendo",
   "Yesterday": "Ayer",
+  "Yesterday {time}": "Ayer {time}",
   "You": "Tú",
   "You are banned from this room.": "Tienes prohibida la entrada a esta sala.",
   "You are in this call": "Estás en esta llamada",

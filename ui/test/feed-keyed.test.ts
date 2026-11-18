@@ -4,7 +4,7 @@ import type { Message } from '../src/protocol/model.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import type { AimChatView } from '../src/views/chat-view.js';
-import { newestRead, type AimMessageRow } from '../src/views/message-row.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
 
 /*
  * The flicker during a catch-up (the user, 2026-10-21: "UI blinks/flickers
@@ -111,55 +111,55 @@ describe('the feed and the read eye', () => {
         ts.map((t) => byTs().get(t)!.shadowRoot!.querySelectorAll('.bubble .meta .read-eye svg[data-icon="eye"]').length);
     const ts = [1, 2, 3, 4, 5].map((i) => T0 + i * 1_000_000);
 
-    it('draws one eye, on the newest read row of ours, and no read-until line', async () => {
+    it('draws an eye on every read row of ours (the user, 2026-11-18), and no read-until line', async () => {
         const { view, byTs } = await feed([own(ts[0]!, 'read'), own(ts[1]!, 'read'), row(ts[2]!), own(ts[3]!, 'delivered'), own(ts[4]!)]);
         expect(view.shadowRoot!.querySelectorAll('.read-until')).toHaveLength(0);
-        expect(eyes(byTs, ts)).toEqual([0, 1, 0, 0, 0]);
+        expect(eyes(byTs, ts)).toEqual([1, 1, 0, 0, 0]);
         view.remove();
     });
 
-    it('moves the eye when a newer row is read, redrawing only the two rows', async () => {
+    it('a newer row read gets its eye, the rows kept', async () => {
         const rows = [own(ts[0]!, 'read'), own(ts[1]!, 'delivered'), own(ts[2]!, 'delivered')];
         const { view, byTs, set } = await feed(rows);
         expect(eyes(byTs, ts.slice(0, 3))).toEqual([1, 0, 0]);
         const before = byTs();
         await set(rows.map((m, i) => (i === 2 ? { ...m, remote_status: 'read' } : m)));
-        expect(eyes(byTs, ts.slice(0, 3))).toEqual([0, 0, 1]);
+        expect(eyes(byTs, ts.slice(0, 3))).toEqual([1, 0, 1]);
         for (const [t, el] of before) expect(byTs().get(t)).toBe(el);
         view.remove();
     });
 
-    it('keeps the eye where it is when an older page comes in above', async () => {
+    it('an older page coming in above brings its own eyes', async () => {
         const page = [own(ts[3]!, 'read'), own(ts[4]!)];
         const { view, byTs, set } = await feed(page);
         expect(eyes(byTs, ts.slice(3))).toEqual([1, 0]);
         await set([own(ts[0]!, 'read'), own(ts[1]!, 'read'), own(ts[2]!, 'read'), ...page]);
-        expect(eyes(byTs, ts)).toEqual([0, 0, 0, 1, 0]);
+        expect(eyes(byTs, ts)).toEqual([1, 1, 1, 1, 0]);
         view.remove();
     });
 
-    it('keeps it on a read row that is edited or withdrawn, and skips one still sending', async () => {
+    it('keeps it on a read row that is edited; none on one withdrawn or still sending', async () => {
         const rows = [own(ts[0]!, 'read'), own(ts[1]!, 'read')];
         const { view, byTs, set } = await feed(rows);
         await set([rows[0]!, { ...rows[1]!, edited: true, newtimestamp: ts[1]! + 5, content: { type: 'text', body: 'fixed' } } as Message]);
-        expect(eyes(byTs, ts.slice(0, 2))).toEqual([0, 1]);
+        expect(eyes(byTs, ts.slice(0, 2))).toEqual([1, 1]);
         await set([rows[0]!, { ...rows[1]!, retracted: true, content: undefined } as Message]);
-        expect(eyes(byTs, ts.slice(0, 2))).toEqual([0, 1]);
+        expect(eyes(byTs, ts.slice(0, 2))).toEqual([1, 0]);
         await set([rows[0]!, { ...rows[1]!, server_status: 'pending' }]);
         expect(eyes(byTs, ts.slice(0, 2))).toEqual([1, 0]);
         view.remove();
     });
 
-    it('draws none in a window away from the end, where a newer read row may lie', async () => {
+    it('draws them in a window away from the end too: each row says its own', async () => {
         const { view, byTs } = await feed([own(ts[0]!, 'read'), own(ts[1]!, 'delivered')]);
         (view as unknown as { hist: unknown }).hist = { atTail: false };
         await view.updateComplete;
         await Promise.all([...byTs().values()].map((r) => r.updateComplete));
-        expect(eyes(byTs, ts.slice(0, 2))).toEqual([0, 0]);
+        expect(eyes(byTs, ts.slice(0, 2))).toEqual([1, 0]);
         view.remove();
     });
 
-    it('draws none in a room, whose read rows carry the pair (the user, 2026-11-18: "Let it work like Telegram")', async () => {
+    it('draws none in a room whose readers are not known, its read rows the pair (the user, 2026-11-18: "Let it work like Telegram")', async () => {
         const view = document.createElement('aim-chat-view') as AimChatView;
         view.acc = ACC;
         view.chat = { jid: 'room@muc.another.im', name: 'Room', groupchat: true } as AimChatView['chat'];
@@ -172,39 +172,5 @@ describe('the feed and the read eye', () => {
         expect(rows.map((r) => r.shadowRoot!.querySelectorAll('.read-eye').length)).toEqual([0, 0, 0]);
         expect(rows.map((r) => r.shadowRoot!.querySelectorAll('.tick--read').length)).toEqual([1, 1, 0]);
         view.remove();
-    });
-});
-
-describe('newestRead', () => {
-    const own = (ts: number, over: Partial<Message> = {}) => ({ ...row(ts), is_outgoing: true, server_status: '', ...over }) as Message;
-
-    it("is the newest own read row's key, past calls, notices and theirs; '' for none", () => {
-        expect(newestRead([])).toBe('');
-        expect(newestRead([own(1, { remote_status: 'delivered' }), row(2)])).toBe('');
-        const list = [
-            own(1, { remote_status: 'read' }),
-            own(2, { remote_status: 'read', id: 'r2' }),
-            own(3, { remote_status: 'read', server_status: 'failed' }),
-            own(4, { remote_status: 'read', content: { type: 'call' } as Message['content'] }),
-            { ...row(5), remote_status: 'read' } as Message,
-            own(6, { remote_status: 'delivered' }),
-        ];
-        expect(newestRead(list)).toBe('r2');
-    });
-
-    it('walks a rows array once, however often the feed is drawn', () => {
-        let reads = 0;
-        const list = [own(1, { remote_status: 'read' }), ...Array.from({ length: 50 }, (_, i) => own(10 + i))];
-        const watched = new Proxy(list, {
-            get(target, key, recv) {
-                if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
-                return Reflect.get(target, key, recv);
-            },
-        });
-        expect(newestRead(watched)).toBe('@1');
-        const first = reads;
-        expect(first).toBe(51);
-        for (let i = 0; i < 10; i++) newestRead(watched);
-        expect(reads).toBe(first);
     });
 });

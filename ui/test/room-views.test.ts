@@ -23,7 +23,7 @@ import { waitUntil } from './timing.js';
  * Who read our message in a room, Telegram's way (the user, 2026-11-18:
  * "Let it work like Telegram"): one check sent, two once any occupant read
  * it; its menu headed by the pair, "N views" and a few faces, a tap on that
- * line listing who. A 1:1 chat keeps its eye.
+ * line listing who. A 1:1 chat's read row of ours has the line too, "1 view".
  */
 
 const ACC = 'ann@another.im';
@@ -98,6 +98,9 @@ async function readersStore(list: Array<{ nick: string; timestamp: number; real_
 const ROOM_CHAT = { jid: ROOM, groupchat: true };
 
 describe('the views line over our room message’s menu', () => {
+    // Ours as libtacky marks it once a reader's point passed it.
+    const read = (over: Partial<Message> = {}) => msg({ remote_status: 'read', ...over });
+
     it('counts the readers at or past the message, plural by language, with up to three faces', async () => {
         const store = await readersStore([
             { nick: 'reed', timestamp: 3000 },
@@ -106,12 +109,11 @@ describe('the views line over our room message’s menu', () => {
             { nick: 'tlasol', timestamp: 1500 },
             { nick: 'asx', timestamp: 500 },
         ]);
-        const at = { x: 1, y: 2 };
-        expect(viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 4000 }), at)).toBeUndefined();
-        const one = viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 2500 }), at)!;
+        expect(viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 4000 }))).toBeUndefined();
+        const one = viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 2500 }))!;
         expect(one.label).toBe('1 view');
         expect(one.aria).toBe('Read by 1 person');
-        const four = viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 1000 }), at)!;
+        const four = viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 1000 }))!;
         expect(four.label).toBe('4 views');
         expect(four.aria).toBe('Read by 4 people');
         expect(four.faces.map((f) => f.jid)).toEqual([
@@ -121,29 +123,31 @@ describe('the views line over our room message’s menu', () => {
         ]);
         try {
             await setLanguage('ru');
-            expect(viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 2500 }), at)!.label).toBe('1 просмотр');
-            expect(viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 1000 }), at)!.label).toBe('4 просмотра');
-            expect(viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 100 }), at)!.label).toBe('5 просмотров');
+            expect(viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 2500 }))!.label).toBe('1 просмотр');
+            expect(viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 1000 }))!.label).toBe('4 просмотра');
+            expect(viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 100 }))!.label).toBe('5 просмотров');
             await setLanguage('uk');
-            expect(viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 100 }), at)!.label).toBe('5 переглядів');
+            expect(viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 100 }))!.label).toBe('5 переглядів');
             await setLanguage('et');
-            expect(viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 100 }), at)!.label).toBe('5 vaatamist');
+            expect(viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 100 }))!.label).toBe('5 vaatamist');
             await setLanguage('es');
-            expect(viewsHead(store, ACC, ROOM_CHAT, msg({ timestamp: 2500 }), at)!.label).toBe('1 vista');
+            expect(viewsHead(store, ACC, ROOM_CHAT, read({ timestamp: 2500 }))!.label).toBe('1 vista');
         } finally {
             await setLanguage('en');
         }
     });
 
-    it('none for a 1:1 chat, a message of theirs, one not sent yet, or with read markers off', async () => {
+    it('a 1:1 chat\'s read row of ours: 1 view, the peer; none for one unread, theirs, one not sent yet, or with read markers off', async () => {
         const store = await readersStore([{ nick: 'reed', timestamp: 3000 }]);
-        const at = { x: 0, y: 0 };
-        expect(viewsHead(store, ACC, ROOM_CHAT, msg(), at)).toBeDefined();
-        expect(viewsHead(store, ACC, { jid: 'pavel@another.im', groupchat: false }, msg(), at)).toBeUndefined();
-        expect(viewsHead(store, ACC, ROOM_CHAT, msg({ is_outgoing: false }), at)).toBeUndefined();
-        expect(viewsHead(store, ACC, ROOM_CHAT, msg({ server_status: 'sending' }), at)).toBeUndefined();
+        expect(viewsHead(store, ACC, ROOM_CHAT, read())).toBeDefined();
+        expect(viewsHead(store, ACC, { jid: 'pavel@another.im', groupchat: false }, read({ remote_status: 'delivered' }))).toBeUndefined();
+        const direct = viewsHead(store, ACC, { jid: 'pavel@another.im', groupchat: false, name: 'Pavel' }, read())!;
+        expect(direct.label).toBe('1 view');
+        expect(direct.faces).toEqual([{ acc: ACC, jid: 'pavel@another.im', name: 'Pavel' }]);
+        expect(viewsHead(store, ACC, ROOM_CHAT, read({ is_outgoing: false }))).toBeUndefined();
+        expect(viewsHead(store, ACC, ROOM_CHAT, read({ server_status: 'sending' }))).toBeUndefined();
         store.settings.set(SEND_CHAT_MARKERS, '0');
-        expect(viewsHead(store, ACC, ROOM_CHAT, msg(), at)).toBeUndefined();
+        expect(viewsHead(store, ACC, ROOM_CHAT, read())).toBeUndefined();
     });
 
     it('drawn over the items with the pair, its words and faces; a tap lists who read it, a tap on one their card', async () => {
@@ -154,7 +158,7 @@ describe('the views line over our room message’s menu', () => {
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.appendChild(overlays);
-        const head = viewsHead(store, ACC, ROOM_CHAT, msg(), { x: 10, y: 20 })!;
+        const head = viewsHead(store, ACC, ROOM_CHAT, read())!;
         store.ui.menu({ x: 10, y: 20, head, items: [{ label: 'Copy', icon: 'contentCopy', run: () => {} }] });
         await overlays.updateComplete;
         const root = overlays.shadowRoot!;
@@ -166,17 +170,23 @@ describe('the views line over our room message’s menu', () => {
         expect(line.querySelector('.label')!.textContent).toBe('2 views');
         expect(line.getAttribute('aria-label')).toBe('Read by 2 people');
         expect(line.querySelectorAll('.faces aim-avatar')).toHaveLength(2);
+        const frame = root.querySelector('.menu');
         line.click();
         await overlays.updateComplete;
         const menu = store.ui.state.menu!;
+        // The same menu turned into the list where it stood, Back atop (the
+        // user, 2026-11-18: no second menu).
+        expect(root.querySelectorAll('.menu')).toHaveLength(1);
+        expect(root.querySelector('.menu')).toBe(frame);
         expect(menu.title).toBe('Read by 2 people');
         expect(menu.head).toBeUndefined();
-        expect(menu.items.map((i) => [i.label, i.subtitle ?? '', i.avatar?.jid])).toEqual([
-            ['reed', '', 'tacky@conference.another.im/reed'],
-            ['mira', 'mira@example.org', 'tacky@conference.another.im/mira'],
+        expect(menu.items.map((i) => [i.label, i.subtitle ?? '', i.avatar?.jid, !!i.back])).toEqual([
+            ['Back', '', undefined, true],
+            ['reed', '', 'tacky@conference.another.im/reed', false],
+            ['mira', 'mira@example.org', 'tacky@conference.another.im/mira', false],
         ]);
-        expect([...root.querySelectorAll('.menu button.item .line1, .menu button.item > .label:not(.two)')].map((x) => x.textContent)).toEqual(['reed', 'mira']);
-        menu.items[0]!.run();
+        expect([...root.querySelectorAll('.menu button.item .line1, .menu button.item > .label:not(.two)')].map((x) => x.textContent)).toEqual(['Back', 'reed', 'mira']);
+        menu.items[1]!.run();
         const sheet = [...store.ui.state.sheets, ...store.ui.state.attached].find((x) => x.kind === 'contact-info')!;
         expect(sheet.props).toMatchObject({ acc: ACC, room: ROOM, nick: 'reed', occupantId: 'reed' });
     });
@@ -212,7 +222,7 @@ async function open(jid: string) {
 }
 
 describe('in the chat view', () => {
-    it("a room's own rows: the pair on every one up to the newest read, no eye; the menu heads with the views", async () => {
+    it("a room's own rows: the pair on every one up to the newest read; the menu heads with the views", async () => {
         const room = 'tacky@conference.another.im';
         const p = await open(room);
         const own = () => p.rows().filter((r) => r.message?.is_outgoing);
@@ -222,26 +232,27 @@ describe('in the chat view', () => {
         p.store.ui.closeMenu();
         p.backend.notify('mock', 'readers', { jid: room, nicks: ['reed', 'mira'] });
         await waitUntil(() => own().every((r) => r.shadowRoot!.querySelector('.tick--read')));
-        expect(p.rows().some((r) => r.shadowRoot!.querySelector('.read-eye'))).toBe(false);
+        // The eyes stand beside the pair (2026-11-18).
+        await waitUntil(() => own().every((r) => r.shadowRoot!.querySelector('.read-eye--seen')));
         const menu = p.menuOn(own()[0]!)!;
         expect(menu.head!.label).toBe('2 views');
         expect(menu.head!.faces.map((f) => f.name)).toEqual(['mira', 'reed']);
         // The message's own items are all still there under it.
         expect(menu.items.length).toBeGreaterThan(1);
-        menu.head!.run();
-        expect(p.store.ui.state.menu!.items.map((i) => i.label)).toEqual(['mira', 'reed']);
+        menu.head!.run({ x: 5, y: 6 }, () => {});
+        expect(p.store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Back', 'mira', 'reed']);
         await p.done();
     });
 
-    it('a 1:1 chat: the eye stays on the newest read row, and the menu has no views line', async () => {
+    it("a 1:1 chat: the eye on every read row of ours, the tick's words Read, the menu heads with 1 view", async () => {
         const p = await open('pavel@another.im');
         await waitUntil(() => p.rows().some((r) => r.shadowRoot?.querySelector('.read-eye')));
         const withEye = p.rows().filter((r) => r.shadowRoot!.querySelector('.read-eye'));
-        expect(withEye).toHaveLength(1);
+        expect(withEye.length).toBe(p.rows().filter((r) => r.message?.is_outgoing && r.message.remote_status === 'read').length);
         expect(withEye[0]!.shadowRoot!.querySelector('.read-eye')!.getAttribute('aria-label')).toBe('Read by 1 person');
         expect(withEye[0]!.shadowRoot!.querySelector('.tick--read')!.getAttribute('aria-label')).toBe('Read');
         const m = p.menuOn(withEye[0]!)!;
-        expect(m.head).toBeUndefined();
+        expect(m.head!.label).toBe('1 view');
         expect(keyOf(withEye[0]!.message)).toBeTruthy();
         await p.done();
     });

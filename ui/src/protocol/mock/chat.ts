@@ -408,6 +408,13 @@ function readersOf(ctx: MockContext, jid: string): Array<Record<string, JsonValu
 }
 
 mockHandler('message.readers', (args, ctx) => {
+    // A 1:1 chat (libtacky 1.2.22): the peer, read up to our newest read
+    // row, a minute after it was sent.
+    if (ctx.chats.some((c) => !c.groupchat && c.jid === ctx.jid)) {
+        const read = rows(ctx, ctx.jid).filter((m) => m.is_outgoing && m.remote_status === 'read');
+        const ts = read[read.length - 1]?.timestamp ?? 0;
+        return ts ? [{ reader: `jid:${ctx.jid}`, nick: '', real_jid: ctx.jid, timestamp: ts, read_at: ts + 60_000_000 }] : [];
+    }
     // The mock's rooms go by their bare JID (tacky's by room@service?join).
     if (!ctx.chats.some((c) => c.groupchat && c.jid === ctx.jid)) return [];
     const since = Number(args.timestamp ?? 0);
@@ -419,7 +426,7 @@ mockHandler('message.readers', (args, ctx) => {
  * room, as tacky tells it (`message <Readers>`, and `<Status>` read for
  * every row of ours up to it), for the WebKit smoke's eye screens and the
  * console. `timestamp` is the row read up to, 0 the room's newest; `nicks`
- * several readers at once.
+ * several readers at once, `read_at` when they read it (now by default).
  *
  *     anotherim.backend.notify('mock', 'readers', { jid: 'tacky@conference.another.im', nicks: ['reed', 'mira'] })
  */
@@ -435,7 +442,8 @@ mockHandler('mock.readers', (args, ctx) => {
         const at = list.findIndex((r) => r.reader === reader);
         if (at >= 0 && Number(list[at]!.timestamp) >= ts) continue;
         if (at >= 0) list.splice(at, 1);
-        const row = { reader, nick, real_jid: '', timestamp: ts };
+        // When they read it (libtacky 1.2.22's read_at): now, or the call's own.
+        const row = { reader, nick, real_jid: '', timestamp: ts, read_at: Number(args.read_at ?? 0) || nowUs() };
         list.unshift(row);
         ctx.emit('message', 'Readers', { acc, jid, ...row });
     }

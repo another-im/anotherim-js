@@ -1,6 +1,10 @@
 {
   "(name unconfirmed)": "",
   "(you)": "",
+  "+{n} more": {
+    "one": "+{n} more",
+    "other": "+{n} more"
+  },
   "1 MB": "",
   "128 MB": "",
   "2 GB": "",
@@ -1379,7 +1383,6 @@
   },
   "Read chats": "",
   "Read receipts": "",
-  "Read up to here": "",
   "Reading the members' devices…": "",
   "Reading…": "",
   "Reason": "",
@@ -1662,6 +1665,7 @@
   "Show the call": "",
   "Show the call with {peer}": "",
   "Show this to them": "",
+  "Show who read": "",
   "Show window": "",
   "Shown in the server's list of rooms, for anyone to find.": "",
   "Shows a code for the other device to scan.": "",
@@ -2289,6 +2293,7 @@
   "Yes": "",
   "Yes, I understand": "",
   "Yesterday": "",
+  "Yesterday {time}": "",
   "You": "",
   "You are banned from this room.": "",
   "You are in this call": "",

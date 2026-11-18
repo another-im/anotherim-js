@@ -221,6 +221,15 @@ export class AimOverlays extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* When a reader read it, at the row's end (room-views.ts). */
+            .menu .trail {
+                flex: none;
+                margin-inline-start: 12px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-variant-numeric: tabular-nums;
+            }
+
             /* An account's unread count, as a chat row draws its own. */
             .menu .badge {
                 flex: 0 0 auto;
@@ -770,9 +779,13 @@ export class AimOverlays extends LitElement {
                           class="views"
                           role="menuitem"
                           aria-label=${m.head.aria}
-                          @click=${() => {
-                              close();
-                              m.head!.run();
+                          @click=${(e: Event) => {
+                              // The menu turns into the readers' list where it
+                              // stands, a Back row atop (the user, 2026-11-18:
+                              // no second menu); Back draws this one again.
+                              const box = (e.currentTarget as HTMLElement).closest('.menu')?.getBoundingClientRect();
+                              const at = box ? { x: box.left, y: box.top } : { x: m.x, y: m.y };
+                              m.head!.run(at, () => this.store.ui.menu(m));
                           }}
                       >
                           <span class="icon-slot">${icon('doneAll', 18)}</span>
@@ -821,6 +834,7 @@ export class AimOverlays extends LitElement {
                                       ><span class="line1">${i.label}</span><span class="line2">${i.subtitle}</span></span
                                   >`
                                 : html`<span class="label">${i.label}</span>`}
+                            ${i.trail ? html`<span class="trail">${i.trail}</span>` : nothing}
                             ${i.badge ? html`<span class="badge">${i.badge > 999 ? '999+' : i.badge}</span>` : nothing}
                             ${i.checked ? html`<span class="checked">${icon('check', 18)}</span>` : nothing}
                             ${i.more ? html`<span class="more-mark">${icon('chevronRight', 18)}</span>` : nothing}
@@ -879,7 +893,11 @@ export class AimOverlays extends LitElement {
         if (e.key === 'Escape' || e.key === 'Tab') {
             e.stopPropagation();
             e.preventDefault();
-            this.store.ui.closeMenu();
+            // Escape in a menu drawn in another's place goes back to it (the
+            // readers' list over a message's menu, the user 2026-11-18).
+            const back = e.key === 'Escape' ? this.ui.menu?.items.find((i) => i.back) : undefined;
+            if (back) back.run();
+            else this.store.ui.closeMenu();
             return;
         }
         const items = [...this.renderRoot.querySelectorAll<HTMLButtonElement>('.menu button:not(:disabled)')];

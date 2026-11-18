@@ -20,6 +20,7 @@ import { affiliationLabel, rankMark, roleLabel, showLabel } from '../src/views/m
 import type { AimMucDetails } from '../src/views/muc-details.js';
 import '../src/views/muc-details.js';
 import { bookmarks } from '../src/state/bookmarks.js';
+import { readEyes } from '../src/state/read-eyes.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -398,6 +399,22 @@ describe('<aim-muc-details>', () => {
         transport.sent = [];
         items.find((i) => i.label === 'Leave room')!.run();
         expect(transport.sent).toEqual([['bookmarks', 'leave', { acc: ACC, jid }]]);
+        el.remove();
+    });
+
+    it("offers \"Show who read\": the room's eyes on by default, off for this room alone", async () => {
+        const { store, el, root } = await mounted();
+        const sw = root.querySelector<HTMLInputElement>('.eyes-switch')!;
+        expect(sw.closest('label')!.textContent).toContain('Show who read');
+        expect(sw.checked).toBe(true);
+        sw.checked = false;
+        sw.dispatchEvent(new Event('change'));
+        expect(readEyes(store).shown(ACC, ROOM)).toBe(false);
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('.eyes-switch')!.checked).toBe(false);
+        readEyes(store).set(ACC, ROOM, true);
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('.eyes-switch')!.checked).toBe(true);
         el.remove();
     });
 

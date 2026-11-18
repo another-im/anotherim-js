@@ -30,7 +30,9 @@ import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pinKey, pins } from '../state/pins.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
-import { roomReadersOf, viewsHead } from './room-views.js';
+import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, type SeenFace } from './room-views.js';
+import type { MessageReader } from '../protocol/generated/api.js';
+import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
@@ -109,7 +111,7 @@ import './scheduled-view.js';
 import { composerGate } from './composer-gates.js';
 import './room-gate.js';
 import './message-row.js';
-import { newestRead, openMessageHistory, type ThreadFooter } from './message-row.js';
+import { openMessageHistory, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../build-config.js';
@@ -1675,6 +1677,8 @@ export class AimChatView extends LitElement {
             pins(store).subscribe(bump),
             // Who read a room, the count after the eye (state/readers.ts).
             readers(store).subscribe(bump),
+            // A room's eyes switched off or on in its details (state/read-eyes.ts).
+            readEyes(store).subscribe(bump),
             // The "N scheduled" chip over the composer.
             schedule(store).subscribe(bump),
             // The header's disappearing-messages mark (ephemeral-actions.ts).
@@ -2468,6 +2472,7 @@ export class AimChatView extends LitElement {
                             @shield-menu=${this.#onShieldMenu}
                             @swipe-reply=${this.#onSwipeReply}
                             @react=${this.#onReact}
+                            @seen-readers=${this.#onSeenReaders}
                             @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) => {
                                 if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.key, e.detail.id);
                             }}
@@ -3009,20 +3014,21 @@ export class AimChatView extends LitElement {
             if (!r.is_outgoing && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !isNotice(r)) lastTheirs = r;
         }
         const theirFrom = lastTheirs ? (lastTheirs.from_jid ?? '') : chat.jid;
-        // How far the other side has read, Conversations' "read up to this
-        // point" (the user, 2026-10-25: "should be only ONE eye - in the
-        // last read message"): the newest read row of ours, kept per rows
-        // array (message-row.ts `newestRead`). A window away from the chat's
-        // end has none: the newest read row may lie past it.
-        // Read receipts off (Settings, Privacy; tacky's send_chat_markers): no
-        // eye at all, as no marker of ours goes out (the user, 2026-10-31:
-        // "a way to disable read indicator completely").
-        // A room has no eye: its read rows of ours carry the pair, and their
-        // menu says who (room-views.ts; the user, 2026-11-18: "Let it work
-        // like Telegram").
+        // The eyes (the user, 2026-11-18): one under each message someone
+        // read, in a room anyone's with how many, in a 1:1 chat each of ours
+        // the peer read ("1"), unless the chat's details turned them off.
+        // Read receipts off (Settings, Privacy; tacky's send_chat_markers):
+        // none at all, as no marker of ours goes out (the user, 2026-10-31:
+        // "a way to disable read indicator completely"). A room's counts come
+        // from its read points, sorted once per readers list
+        // (state/read-eyes.ts), so a <Readers> redraws only the rows whose
+        // count moved; a 1:1 chat's from each row's own read state.
         const counting = !store || readers(store).counting;
-        const readKey = chat.groupchat || this.hist?.atTail === false || !counting ? '' : newestRead(this.messages);
-        const readCount = readKey && store ? 1 : 0;
+        const eyes = counting && (!store || readEyes(store).shown(this.acc, chat.jid));
+        // Asked once, kept by <Readers>: a 1:1 chat's peer with when they
+        // read (libtacky 1.2.22), for the hover card and the list.
+        const readerList = eyes && store ? readers(store).list(this.acc, chat.jid) : NO_READER_ROWS;
+        const seenOf = (m: Message) => (!eyes ? 0 : chat.groupchat ? roomReadCount(readerList, m) : directReadCount(m));
         // Matrix end-to-end encryption switched on (experimental): its key pill and its shields.
         const matrixOn = !!store && matrixChats(store).enabled;
         for (let i = 0; i < list.length; i++) {
@@ -3209,9 +3215,9 @@ export class AimChatView extends LitElement {
                     ?exposed=${secret && m.encryption !== 'omemo' && m.encryption !== 'matrix'}
                     ?matrixUi=${matrixOn}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, mk) : false}
-                    ?readHere=${!!readKey && mk === readKey}
-                    .readCount=${!!readKey && mk === readKey ? readCount : 0}
                     .readBy=${chat.groupchat && store && counting && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(store, this.acc, chat, m).length : 0}
+                    .seenCount=${seenOf(m)}
+                    .seenBy=${this.#seenBy}
                     .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
                     .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
                 ></aim-message-row>`,
@@ -3827,7 +3833,7 @@ export class AimChatView extends LitElement {
         const call = m.content?.type === 'call';
         const items = menuItems('message', { acc: this.acc, chat, message: m, ...(link ? { link } : {}) }, store);
         // Our room message: how many read it, a tap who (room-views.ts).
-        const head = viewsHead(store, this.acc, chat, m, { x, y });
+        const head = viewsHead(store, this.acc, chat, m);
         store.ui.menu({
             x,
             y,
@@ -4578,6 +4584,24 @@ export class AimChatView extends LitElement {
     #keysWatched = '';
     #keysOff: (() => void) | undefined;
 
+    /** Who read a row, as faces: the eye's hover card (message-row.ts `#seenCard`). */
+    #seenBy = (m: Message): SeenFace[] => {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return [];
+        return seenFaces(this.acc, chat.jid, readersOfRow(store, this.acc, chat, m));
+    };
+
+    /** A tap on an eye: "Read by N", every reader, as the menu's "N views" opens it, at the eye. */
+    #onSeenReaders = (e: CustomEvent<{ key: MsgKey; x: number; y: number }>) => {
+        const store = this.store;
+        const chat = this.chat;
+        const m = this.#find(e.detail.key);
+        if (!store || !chat || !m) return;
+        const list = readersOfRow(store, this.acc, chat, m);
+        if (list.length) openReaders(store, this.acc, chat.jid, list, { x: e.detail.x, y: e.detail.y });
+    };
+
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
         const item = this.store?.state.roster.find((r) => r.jid === jid);
@@ -5157,6 +5181,7 @@ export function phoneLayout(): boolean {
  */
 const NO_MARKS: TextRange[] = [];
 const NO_NAMES: readonly string[] = [];
+const NO_READER_ROWS: readonly MessageReader[] = [];
 const NO_NAME_MAP: Readonly<Record<string, string>> = {};
 const NO_AUTHORS: Record<string, string> = {};
 

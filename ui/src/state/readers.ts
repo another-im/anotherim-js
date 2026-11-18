@@ -2,6 +2,17 @@ import type { Store } from './store.js';
 import type { MessageReader } from '../protocol/generated/api.js';
 import { Observable } from './observable.js';
 
+/**
+ * A room's reader with when they read (`read_at`, microseconds), which
+ * libtacky 1.2.22 adds to `MessageReader`; absent or 0 from an older one,
+ * and then no time is shown. Typed here until the generated API has it.
+ */
+export type ReaderRow = MessageReader & {
+    read_at?: number;
+    /** The app's own: a 1:1 peer's name, for the readers' list (views/room-views.ts). */
+    name?: string;
+};
+
 /** libtacky's setting: "0" sends no XEP-0333 marker, 1:1 or room. */
 export const SEND_CHAT_MARKERS = 'send_chat_markers';
 
@@ -18,7 +29,7 @@ export const SEND_CHAT_MARKERS = 'send_chat_markers';
  */
 export class Readers extends Observable {
     #store: Store;
-    #lists = new Map<string, MessageReader[]>();
+    #lists = new Map<string, ReaderRow[]>();
     #reading = new Set<string>();
 
     constructor(store: Store) {
@@ -31,11 +42,12 @@ export class Readers extends Observable {
             const list = this.#lists.get(k);
             // A room not read yet is read whole when it is first asked for.
             if (!acc || !jid || !list) return;
-            const row: MessageReader = {
+            const row: ReaderRow = {
                 reader: String(args.reader ?? ''),
                 nick: String(args.nick ?? ''),
                 real_jid: String(args.real_jid ?? ''),
                 timestamp: Number(args.timestamp) || 0,
+                read_at: Number(args.read_at) || 0,
             };
             if (!row.reader) return;
             this.#lists.set(k, [row, ...list.filter((r) => r.reader !== row.reader)]);
@@ -66,8 +78,8 @@ export class Readers extends Observable {
         return this.#store.settings.get(SEND_CHAT_MARKERS, '1') !== '0';
     }
 
-    /** The room's readers, newest read first; [] until read. */
-    list(acc: string, jid: string): readonly MessageReader[] {
+    /** The chat's readers, newest read first; [] until read (a 1:1 chat's: its peer, libtacky 1.2.22 on). */
+    list(acc: string, jid: string): readonly ReaderRow[] {
         const k = key(acc, jid);
         const got = this.#lists.get(k);
         if (got) return got;
@@ -77,23 +89,29 @@ export class Readers extends Observable {
                 (rows) => {
                     this.#reading.delete(k);
                     if (this.#lists.has(k)) return;
-                    this.#lists.set(k, (Array.isArray(rows) ? rows : []).map((r) => ({ ...r, timestamp: Number(r.timestamp) || 0 })));
+                    this.#lists.set(k, (Array.isArray(rows) ? rows : []).map((r: ReaderRow) => ({ ...r, timestamp: Number(r.timestamp) || 0, read_at: Number(r.read_at) || 0 })));
                     this.changed();
                 },
-                () => this.#reading.delete(k),
+                () => {
+                    // Refused (a 1:1 chat before libtacky 1.2.22, a room
+                    // gone): none, kept until the next connect rather than
+                    // asked again on every redraw.
+                    this.#reading.delete(k);
+                    if (!this.#lists.has(k)) this.#lists.set(k, []);
+                },
             );
         }
         return [];
     }
 
     /** Who read the message at `ts`: every reader whose read point is at or past it. */
-    of(acc: string, jid: string, ts: number): readonly MessageReader[] {
+    of(acc: string, jid: string, ts: number): readonly ReaderRow[] {
         return readersOf(this.list(acc, jid), ts);
     }
 }
 
 /** The readers of the message at `ts` among a room's, newest read first. */
-export function readersOf(list: readonly MessageReader[], ts: number): MessageReader[] {
+export function readersOf(list: readonly ReaderRow[], ts: number): ReaderRow[] {
     return ts ? list.filter((r) => r.timestamp >= ts) : [];
 }
 

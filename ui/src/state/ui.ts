@@ -85,6 +85,8 @@ export interface MenuItem {
     badge?: number;
     /** A second, dim line under the label: an account's presence or connection, in the account menu. */
     subtitle?: string;
+    /** Dim words at the end: when a room's reader read the message (room-views.ts). */
+    trail?: string;
     /**
      * A dot on the picture's corner in the tone of a presence or a
      * connection (chat-list.ts's state--good/busy/bad/idle): each account's
@@ -125,7 +127,12 @@ export interface MenuHead {
     /** What a screen reader hears for it ("Read by 3 people"). */
     aria: string;
     faces: Array<{ acc: string; jid: string; name: string }>;
-    run: () => void;
+    /**
+     * A tap on it: the menu turns into what it opens, in its own place (the
+     * user, 2026-11-18: no second menu), `at` the menu's top-left corner,
+     * and `back` draws the menu as it was.
+     */
+    run: (at: { x: number; y: number }, back: () => void) => void;
 }
 
 export interface MenuSpec {

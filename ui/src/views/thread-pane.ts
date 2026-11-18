@@ -1,5 +1,7 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
-import { roomReadersOf, viewsHead } from './room-views.js';
+import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, type SeenFace } from './room-views.js';
+import { readers } from '../state/readers.js';
+import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { selectAction } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
@@ -203,6 +205,9 @@ export class AimThreadPane extends LitElement {
             th.history.subscribe((h) => (this.hist = h)),
             th.subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
+            // A room's eyes: its read points moved, or its details switched them.
+            readers(store).subscribe(() => this.rev++),
+            readEyes(store).subscribe(() => this.rev++),
             store.settings.subscribe((key) => {
                 if (key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE) this.rev++;
             }),
@@ -268,6 +273,11 @@ export class AimThreadPane extends LitElement {
                     const m = this.#find(e.detail.key);
                     if (m && !m.retracted) th.replyTo(m);
                 }}
+                @seen-readers=${(e: CustomEvent<{ key: MsgKey; x: number; y: number }>) => {
+                    const m = this.#find(e.detail.key);
+                    const list = m ? readersOfRow(store, pane.acc, this.#chatOf(pane), m) : [];
+                    if (list.length) openReaders(store, pane.acc, roomOf(pane.jid), list, { x: e.detail.x, y: e.detail.y });
+                }}
                 @react=${(e: CustomEvent<{ key: MsgKey; emoji: string }>) =>
                     react(store, pane.acc, pane.jid, e.detail.key, e.detail.emoji)}
                 @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) =>
@@ -329,6 +339,10 @@ export class AimThreadPane extends LitElement {
         const noLinkPreviews = linkPreviewMode(this.store?.settings) === 'never';
         // A 1:1 reaction chip's faces are named as the rows are, ours too.
         const reactorNames = pane.groupchat ? NO_NAME_MAP : namesWithSelf(names, pane.acc, selfName(this.store, pane.acc));
+        // The eyes, as the chat's own (state/read-eyes.ts).
+        const store = this.store;
+        const eyes = !!store && readers(store).counting && readEyes(store).shown(pane.acc, pane.jid);
+        const readerList = eyes && store ? readers(store).list(pane.acc, pane.jid) : [];
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -352,8 +366,23 @@ export class AimThreadPane extends LitElement {
                 ?noLinkPreviews=${noLinkPreviews}
                 ?highlighted=${!!this.hist?.highlight && this.hist.highlight === keyOf(m)}
                 .readBy=${pane.groupchat && this.store && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(this.store, pane.acc, pane, m).length : 0}
+                .seenCount=${!eyes ? 0 : pane.groupchat ? roomReadCount(readerList, m) : directReadCount(m)}
+                .seenBy=${this.#seenBy}
             ></aim-message-row>`;
         });
+    }
+
+    /** Who read a row, as faces: the eye's hover card. */
+    #seenBy = (m: Message): SeenFace[] => {
+        const pane = this.store ? threads(this.store).pane : null;
+        if (!this.store || !pane) return [];
+        return seenFaces(pane.acc, roomOf(pane.jid), readersOfRow(this.store, pane.acc, this.#chatOf(pane), m));
+    };
+
+    /** The pane's chat as the readers' helpers take it: its row's name for a 1:1 peer. */
+    #chatOf(pane: ThreadPane): { jid: string; groupchat: boolean; name?: string } {
+        const row = this.store?.state.chats.find((c) => c.acc === pane.acc && c.jid === pane.jid);
+        return { jid: pane.jid, groupchat: pane.groupchat, ...(row?.name ? { name: row.name } : {}) };
     }
 
     #author(m: Message, names: Record<string, string>): string {
@@ -434,7 +463,7 @@ export class AimThreadPane extends LitElement {
             ],
             quick: live ? reactionBar(store, pane.acc, pane.jid, m) : undefined,
             // Our room message: how many read it, a tap who (room-views.ts).
-            head: viewsHead(store, pane.acc, { jid: pane.jid, groupchat: pane.groupchat }, m, { x: e.detail.x, y: e.detail.y }),
+            head: viewsHead(store, pane.acc, this.#chatOf(pane), m),
         });
     }
 }
