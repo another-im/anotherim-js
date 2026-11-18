@@ -514,6 +514,7 @@ DISCO = sheet('aim-disco-browser')
 GREG = sheet('aim-gateway-register')
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
+WPS = sheet('aim-wallpaper-sheet')
 
 # A picture's network badge (avatar.ts .net).
 NET = "(a) => a.shadowRoot.querySelector('.net')"
@@ -1296,6 +1297,49 @@ SCREENS = [
         ('and back, the first tile again', f"getComputedStyle({CHAT}.querySelector('.wallpaper')).backgroundImage === window.__tile"),
         "localStorage.setItem('anotherim.wallpaper', 'plain')",
     ]),
+    # A chat's own wallpaper and accent (r13 lane WP, libtacky 1.3.0 chat
+    # styles; the mock keeps them, the pin's CHAT_STYLE is turned on here):
+    # the sheet, a picture from another device behind one chat, and a chat's
+    # own accent on its column only. Night and Day, desktop and phone.
+    *[(f'wallpaper sheet{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.chatStyle = true",
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('aim-sheet[data-sheet=\"chat-wallpaper\"]')"),
+        ('Pattern, Plain and Picture, Pattern picked', f"[...{WPS}.querySelectorAll('[data-group=\"chat-wallpaper\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'pattern*,plain,image'"),
+        ('Auto, the theme\'s own and the seven presets, the theme\'s own picked', f"(() => {{ const s = [...{WPS}.querySelectorAll('.accents [role=radio]')]; return s.length === 9 && s[1].dataset.accent === 'theme' && s[1].getAttribute('aria-checked') === 'true'; }})()"),
+        ('a preview of three bubbles on the pattern', f"{WPS}.querySelectorAll('.preview .bubble').length === 3 && {WPS}.querySelector('.preview .paper').dataset.kind === 'pattern'"),
+        ('Dim, Use for all chats, Reset (nothing to reset) and Apply', f"!!{WPS}.querySelector('input.dim') && !!{WPS}.querySelector('button.for-all') && {WPS}.querySelector('button.reset').disabled && !!{WPS}.querySelector('button.apply')"),
+        f"{WPS}.querySelector('.accents [data-accent=\"theme\"]').focus()",
+        f"{WPS}.querySelector('.accents [data-accent=\"theme\"]').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowRight', bubbles: true, composed: true }}))",
+        ('an arrow moves to the next swatch and picks it', f"{WPS}.querySelector('.accents [data-accent=\"blue\"]').getAttribute('aria-checked') === 'true'"),
+        ('the preview takes the colour', f"{WPS}.querySelector('.preview').style.getPropertyValue('--chat-accent') !== ''"),
+        ('nothing sideways, the sheet inside the window', f"document.documentElement.scrollWidth <= window.innerWidth && {WPS}.querySelector('aim-sheet').getBoundingClientRect().right <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'chat wallpaper image{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.chatStyle = true",
+        ('the device\'s pattern first', f"{CHAT}.querySelector('.wallpaper')?.dataset.source === 'device'"),
+        "anotherim.backend.notify('mock', 'chatStyleRemote', { jid: 'pavel@another.im', picture: 1, dim: 0.2 })",
+        ('another device\'s picture is behind this chat', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p.dataset.source === 'chat' && p.dataset.kind === 'image' && /^url\\(\"?blob:/.test(getComputedStyle(p).backgroundImage) && getComputedStyle(p).backgroundSize === 'cover'; }})()"),
+        ('dimmed as it says, under the rows', f"(() => {{ const d = {CHAT}.querySelector('.wallpaper-dim'); return !!d && getComputedStyle(d).opacity === '0.2' && getComputedStyle(d).zIndex === '-1'; }})()"),
+        ('the messages still drawn over it', f"{ROWS}.length > 0"),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'chat wallpaper accent{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.chatStyle = true",
+        f"window.__acc = getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--accent').trim()",
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
+        f"{WPS}.querySelector('.accents [data-accent=\"pink\"]').click()",
+        f"{WPS}.querySelector('[data-group=\"chat-wallpaper\"] [data-value=\"plain\"]').click()",
+        f"{WPS}.querySelector('button.apply').click()",
+        ('Apply closes the sheet', f"!{OVERLAYS}.querySelector('aim-wallpaper-sheet')"),
+        ('the chat column takes its own accent, on the plain wallpaper', f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view'); return v.hasAttribute('own-accent') && getComputedStyle(v).getPropertyValue('--accent').trim() !== window.__acc && {CHAT}.querySelector('.wallpaper').dataset.kind === 'plain'; }})()"),
+        ('our own bubble in it', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).backgroundColor.replace(/\\s/g, '') === ((h) => `rgb(${{parseInt(h.slice(1, 3), 16)}},${{parseInt(h.slice(3, 5), 16)}},${{parseInt(h.slice(5, 7), 16)}})`)(getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--chat-bubble-out').trim()); }})()"),
+        ('the window keeps the app\'s accent', "document.documentElement.style.getPropertyValue('--chat-accent') === ''"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('chat markup', 1100, 720, [
         OPEN_PAVEL,
         ('the styled message draws its spans', f"!!{MARKUP_ROW}"),
