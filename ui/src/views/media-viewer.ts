@@ -4,7 +4,7 @@ import { report } from '../trace.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Attachment, Message } from '../protocol/model.js';
-import { attachmentMediaKind, messageAttachments, sameChat } from '../protocol/model.js';
+import { attachmentMediaKind, isAnimation, messageAttachments, sameChat } from '../protocol/model.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import { androidShell } from '../state/android-shell.js';
 import { safeBlobType } from '../state/attachments.js';
@@ -56,6 +56,8 @@ export interface ViewerItem {
     /** A recorded note's length, milliseconds; 0 when unknown. */
     duration: number;
     size: number;
+    /** A GIF (kind `animation`, urn:tacky:animation:0): played muted and looping, no controls. */
+    animation?: boolean;
     /** The message it came in and where, for Forward; absent for a picture shown alone (a sticker pack's, a thread's reply). */
     source?: { acc: string; chat: string; message: Message };
 }
@@ -102,6 +104,7 @@ export function viewerItem(m: Message, a: Attachment, chat: string, key: string,
         poster: inlineThumb(a.thumb),
         duration: a.duration ?? 0,
         size: a.size ?? 0,
+        ...(isAnimation(a) ? { animation: true } : {}),
     };
 }
 
@@ -1282,7 +1285,7 @@ export class AimMediaViewer extends LitElement {
     override render() {
         const item = this.items[this.at];
         const n = this.items.length;
-        const title = item ? item.name || kindLabel(item.kind) : '';
+        const title = item ? item.name || (item.animation ? t('GIF') : kindLabel(item.kind)) : '';
         const zoomable = !!item && item.kind === 'image' && !!this.srcs[item.key] && !this.failed[item.key];
         // The time is its own span: a phone drops it to keep the size in sight (the user, 2026-10-26: "drop the time, keep the size visible").
         const when = item?.ts ? html`${longDate(item.ts)}<span class="time">, ${clock(item.ts)}</span>` : null;
@@ -1412,6 +1415,23 @@ export class AimMediaViewer extends LitElement {
                     @error=${(e: Event) => this.#undecodable(item, e)}
                 />`;
             case 'video': {
+                // A GIF as the bubble plays it: muted, looping by hand from
+                // its end (message-row's `replay`: WebKitGTK hangs on `loop`
+                // over an H.264 MP4), no controls and no length.
+                if (item.animation) {
+                    return html`<video
+                        class="movie animation"
+                        src=${src}
+                        poster=${item.poster || nothing}
+                        muted
+                        .muted=${true}
+                        autoplay
+                        playsinline
+                        disablepictureinpicture
+                        @ended=${replay}
+                        @error=${(e: Event) => this.#undecodable(item, e)}
+                    ></video>`;
+                }
                 // The video the bubble was playing goes on from where it stood, and plays only if it was playing (#87).
                 const from = this.#fromFor(item);
                 return html`<video
@@ -1449,6 +1469,13 @@ export class AimMediaViewer extends LitElement {
             }
         }
     }
+}
+
+/** A GIF at its end: from the start again. */
+function replay(e: Event): void {
+    const v = e.currentTarget as HTMLVideoElement;
+    v.currentTime = 0;
+    void v.play()?.catch(() => undefined);
 }
 
 function kindLabel(kind: ViewerKind): string {
