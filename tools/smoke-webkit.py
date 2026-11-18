@@ -269,12 +269,40 @@ os.environ['BROADWAY_DISPLAY'] = f':{display}'
 
 # -- the page, served over http as the shell serves it over tauri:// ------------
 
+# The mock's upload host, as `make dev`'s Vite serves it (ui/vite.config.ts
+# mockUploadHost): a PUT to /mock-upload/<name> is kept, a GET of it answered,
+# so a file a screen sends goes up and comes back as it would.
+UPLOADS = {}
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(root), **kw)
 
     def log_message(self, *a):
         pass
+
+    def do_PUT(self):
+        key = self.path.split('?')[0]
+        if not key.startswith('/mock-upload/'):
+            self.send_error(405)
+            return
+        body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        UPLOADS[key] = (self.headers.get('Content-Type') or 'application/octet-stream', body)
+        self.send_response(201)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
+    def do_GET(self):
+        hit = UPLOADS.get(self.path.split('?')[0])
+        if not hit:
+            super().do_GET()
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', hit[0])
+        self.send_header('Content-Length', str(len(hit[1])))
+        self.end_headers()
+        self.wfile.write(hit[1])
 
 Quiet.extensions_map['.js'] = 'text/javascript'
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
@@ -8463,6 +8491,48 @@ OPEN_VIEWER = (
     "{ key: 'p', url: 'https://example.org/upload/pond.jpg', mime: 'image/jpeg', name: 'pond.jpg', kind: 'image', author: 'Mira', ts: at, poster: '', duration: 0, size: 184320, source: src(at) }, "
     "{ key: 'v', url: 'https://example.org/upload/ducks.webm', mime: 'video/webm', name: 'ducks.webm', kind: 'video', author: 'Mira', ts: at + 60e6, poster: '', duration: 600, size: 2821, source: src(at + 60e6) }] })"
 ).replace('SMOKE', SMOKE_WEBM)
+
+
+# Saved GIFs (r13 lane GF, state/gifs.ts): a GIF picture (a 96x64 two-frame
+# image/gif made with ffmpeg) and the viewer's second of silent VP8, each
+# sent marked a GIF (`send_file -animation 1`, the mock reading it back as
+# kind animation) through the mock's upload host; both drawn as they play,
+# no controls, no length; "Save GIF" on the picture's menu keeps it.
+SMOKE_GIF = 'R0lGODlhYABAAPf/MTp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61Dp61AD/ACH/C05FVFNDQVBFMi4wAwEAAAAh+QQEMgAfACwAAAAAYABAAAAIgAABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtKnTp1CjSp1KtarVq1izat3KtavXr2DDih1LtqzZs2jTql3Ltq3bkwEBACH5BAUyAP8ALF8APwABAAEAAAgEAP8FBAA7'
+GIF_ROW = lambda name: f"{ROWS}.find((r) => r.message && (r.message.content?.attachments || []).some((a) => a.name === '{name}' && a.url))"
+SEND_GIF = lambda name, mime, b64: ("anotherim.store.api.sendFileAnimation = true; "
+                                    f"anotherim.store.sendFile([new File([Uint8Array.from(atob('{b64}'), (c) => c.charCodeAt(0))], '{name}', {{ type: '{mime}' }})], {{ animation: true }})")
+
+
+def gif_screens():
+    out = []
+    for theme in ('night', 'day'):
+        for kind, w in (('', 1100), (' phone', 380)):
+            sfx = kind + ('' if theme == 'night' else ' day')
+            out.append((f'chat gif{sfx}', w, 720, [
+                OPEN_PAVEL,
+                SEND_GIF('smoke.gif', 'image/gif', SMOKE_GIF),
+                ('the GIF picture is up and drawn as itself, no player', f"(() => {{ const r = {GIF_ROW('smoke.gif')}; const i = r && r.shadowRoot.querySelector('img.shot'); return !!i && i.complete && i.naturalWidth === 96 && !r.shadowRoot.querySelector('video, [controls], .clip-meta'); }})()"),
+                SEND_GIF('smoke.webm', 'video/webm', SMOKE_WEBM),
+                ('the webm marked a GIF plays in place, muted, with no controls, length or name', f"(() => {{ const r = {GIF_ROW('smoke.webm')}; const v = r && r.shadowRoot.querySelector('video.clip.animation'); return !!v && v.muted && !v.hasAttribute('controls') && !r.shadowRoot.querySelector('.clip-meta, .clip-name, .play') && r.message.content.attachments[0].kind === 'animation'; }})()"),
+                f"{GIF_ROW('smoke.gif')}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: {w // 2}, clientY: 300}}))",
+                ('the picture\'s menu offers Save GIF', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Save GIF')"),
+                f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Save GIF').click()",
+                ('kept: the toast says so', "anotherim.store.ui.state.toast === 'GIF saved'"),
+                ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+            ], '', None, theme))
+    out.append(('chat gif viewer', 1100, 720, [
+        OPEN_PAVEL,
+        SEND_GIF('smoke.webm', 'video/webm', SMOKE_WEBM),
+        ('the clip is drawn', f"!!{GIF_ROW('smoke.webm')}?.shadowRoot.querySelector('video.clip.animation')"),
+        f"{GIF_ROW('smoke.webm')}.shadowRoot.querySelector('video.clip.animation').click()",
+        ('the viewer plays it muted and looping, with no controls', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.classList.contains('animation') && v.muted && !v.hasAttribute('controls') && !v.hasAttribute('loop'); }})()"),
+        ('its name is the title', f"{VIEWER}.querySelector('.band .info .name').textContent === 'smoke.webm'"),
+    ]))
+    return out
+
+
+SCREENS += gif_screens()
 
 
 # Where a window's own buttons are: the end of the chat's header bar, where
