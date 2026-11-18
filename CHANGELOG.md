@@ -8,39 +8,28 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Android: a ringing call is the system's own call notice again, also on
-  the lock screen: pinned on top with the caller's name and picture and
-  Decline and Answer always showing, not a collapsed notice among the
-  messages (it is now held by a phone-call service). Where Android 14+
-  does not let the app fill a locked screen, the app offers that setting
-  once after such a call. One call screen for every phase: the name, one
-  status line ("Incoming call", "Calling…", the clock, "Call ended",
-  "No answer", "Declined", "Missed call"), the face in the middle and the
-  round buttons, Decline red on the left and Answer green on the right;
-  the lock-screen screen is drawn the same way.
-- The eye is back, under every message someone read: in a room each
-  message, yours or anyone's, shows an eye and how many have read it
-  (the writer not counted); in a one-to-one chat each of your messages
-  they read shows the eye and 1. Hold the mouse over the eye to see their
-  faces and names, tap it for the list. Tapping "N views" at the top of a
-  message's menu now turns that menu into the list in place, with
-  "Back" at its top, and each reader shows when they read where the
-  server says. A new "Show who read" switch in a room's details or a
-  contact's page hides the eyes in that chat.
-- A chat you were reading up in, when the phone locked, opens again at the
-  same place after the unlock, not at its newest messages; at the bottom it
-  still comes back to the bottom.
-- A chat with unread messages opens with the first of them under "New
-  messages" at the top and keeps it there while pictures load above it.
-  Opening it no longer marks every message read before you saw them, and
-  a chat opened while the app is still catching up moves the line to the
-  first unread message that catch-up brings in.
+## 0.8.14 — 2026-11-18
 
-- A room's sign in the chat list is two filled figures, as in the iOS and
-  Mac app, and on the open chat's row it takes the row's text colour.
-- The message menu has a new "Copy link" item right after "Copy" on a
-  message with a link: it copies only the address, the one pressed when
-  the menu was opened on a link, else the first.
+Built on libtacky 1.2.22.
+
+- Who read: an eye with a count under every message someone read, in
+  rooms and in one-to-one chats. Hover for faces and names, tap for the
+  list with the time each person read; "N views" in a message's menu turns
+  the menu into that list. "Show who read" in a chat's details hides it.
+- Read receipts in rooms go only to private rooms; a new "Read receipts in
+  public rooms" switch under Privacy sends them everywhere.
+- Contacts in one step each side: adding someone also lets them see you,
+  accepting a request asks for theirs back. A request can carry a short
+  message, a request makes a notification, and the chat stays in the list
+  with "Contact request" and "Added to contacts" lines.
+- A sticker can be sent as a reply, and a reply to a sticker quotes it.
+- Android: a ringing call is the system's call notification again, pinned
+  with Decline and Answer, also on the lock screen; one call screen for
+  every phase, Decline red on the left, Answer green on the right.
+- The place in a chat is kept over a phone lock and unlock, and a chat with
+  unread messages opens at the first of them without marking the rest read.
+- "Copy link" in the message menu copies only the address.
+- A room's sign in the chat list is two filled figures.
 
 ## 0.8.13 — 2026-11-18
 

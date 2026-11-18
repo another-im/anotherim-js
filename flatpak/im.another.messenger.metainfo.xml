@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.8.14" date="2026-11-18" type="stable">
+      <description>
+        <p>
+          another.im 0.8.14, built on libtacky 1.2.22: who read each
+          message, read receipts only in private rooms by default, contacts
+          in one step each side, sticker replies, the Android call screen,
+          and the chat place kept over a phone lock.
+        </p>
+      </description>
+    </release>
     <release version="0.8.13" date="2026-11-18" type="stable">
       <description>
         <p>
