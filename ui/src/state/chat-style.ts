@@ -301,7 +301,8 @@ export class ChatStyles extends Observable {
         const files = this.#store.backend.files;
         let path = '';
         let refused = '';
-        if (pick.picture) {
+        // A picture goes only with the Picture wallpaper (libtacky refuses `image` with another).
+        if (pick.picture && pick.wallpaper === 'image') {
             try {
                 const url = await this.#encode(pick.picture);
                 if (!url.startsWith('data:image/') || !files) throw new Error('unreadable');

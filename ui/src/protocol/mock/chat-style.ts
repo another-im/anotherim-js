@@ -82,6 +82,7 @@ function setStyle(args: Args, ctx: MockContext): void {
     if (args.blur !== undefined) next.blur = Number(args.blur);
     if (next.wallpaper === 'none') delete next.image;
     let refused = '';
+    if (args.image !== undefined && args.wallpaper !== undefined && String(args.wallpaper) !== 'image') throw new Error('image needs the wallpaper image');
     if (args.image !== undefined) {
         const bytes = ctx.file?.(String(args.image));
         if (!bytes) throw new Error(`${String(args.image)}: no such file`);
