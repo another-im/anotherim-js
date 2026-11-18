@@ -124,6 +124,8 @@ describe('the chat list row', () => {
         expect(glyph.classList.contains('kind-lock--telegram')).toBe(true);
         expect(glyph.classList.contains('kind-lock--off')).toBe(false);
         expect(glyph.querySelector('svg[data-icon=lock]')).not.toBeNull();
+        // Before the name, as every glyph of the chat's kind (the user, 2026-11-17).
+        expect(glyph.nextElementSibling!.classList.contains('name')).toBe(true);
         expect(ready.querySelector('svg[data-icon=telegram]')).toBeNull();
         expect(ready.querySelector('aim-avatar')!.jid).toBe(PEER);
         expect(ready.querySelector('.secret-state')!.textContent).toBe('End-to-end encrypted');

@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A chat's signs stand before its name, not after it: a room's,
+  channel's or group's two people, a private message's bubble and a
+  secret chat's lock, in the chat list and a secret chat's header.
+
 ## 0.8.11 — 2026-11-17
 
 Built on libtacky 1.2.18. A patch of the 0.8 line: a hidden password

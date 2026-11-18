@@ -2353,7 +2353,7 @@ describe('<aim-chat-view> on a Telegram-style secret chat (experimental)', () =>
 describe('<aim-chat-view> on an OTR secret chat', () => {
     const SECRET = 'mira@example.org/desk';
 
-    it("heads it as the contact's, OTR's green lock after the name, its state and device under it; no search, calls or OMEMO lock", async () => {
+    it("heads it as the contact's, OTR's green lock before the name, its state and device under it; no search, calls or OMEMO lock", async () => {
         const { view, event, done } = await page(SECRET);
         await settle();
         await view.updateComplete;
@@ -2361,7 +2361,7 @@ describe('<aim-chat-view> on an OTR secret chat', () => {
         const title = root.querySelector('.who-button.secret .title')!;
         expect(title.querySelector('.name')!.textContent).toBe('Mira');
         const lock = title.querySelector('.kind-lock')!;
-        expect(lock.previousElementSibling!.classList.contains('name')).toBe(true);
+        expect(lock.nextElementSibling!.classList.contains('name')).toBe(true);
         expect(lock.classList.contains('kind-lock--otr')).toBe(true);
         expect(lock.getAttribute('title')).toBe('Secret chat, not verified');
         expect(root.querySelector('.secret-line')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Encrypted, not verified · desk');
