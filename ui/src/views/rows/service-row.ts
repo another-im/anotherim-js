@@ -80,7 +80,8 @@ export class AimServiceRow extends LitElement {
         if (!m) return nothing;
         const line =
             m.content?.type === 'muc_membership'
-                ? membershipText(m.content.kind ?? '', this.names.length ? this.names : [this.actor || membershipName(m)], m.content.new_nick ?? '')
+                ? membershipText(m.content.kind ?? '', this.names.length ? this.names : [this.actor || membershipName(m)], m.content.new_nick ?? '') ||
+                  (m.content.body ?? '')
                 : serviceText(m, this.actor, this.own, this.network);
         const glyph = serviceIcon(m);
         if (m.content?.type === 'service' && m.content.kind === 'pin' && replyKey(m)) {
@@ -248,7 +249,8 @@ function nameList(names: readonly string[]): string {
 /**
  * A members-only room's change in who belongs (libtacky 1.3.0,
  * `muc_membership`), for one person or several of one kind together: two or
- * three by name, more as the first two and how many others.
+ * three by name, more as the first two and how many others. '' for a kind
+ * it does not know, whose row's body says it instead.
  */
 export function membershipText(kind: string, names: readonly string[], newNick = ''): string {
     const name = names[0] ?? '';
@@ -264,7 +266,8 @@ export function membershipText(kind: string, names: readonly string[], newNick =
             case 'banned':
                 return t('{name} was banned', { name });
             default:
-                return name;
+                // A kind a later libtacky adds: the row's own English body (the caller's), never a bare name.
+                return '';
         }
     }
     const shown = names.length > 3 ? [...names.slice(0, 2), tn('{n} other', '{n} others', names.length - 2)] : [...names];
@@ -279,7 +282,7 @@ export function membershipText(kind: string, names: readonly string[], newNick =
         case 'banned':
             return t('{names} were banned', { names: list });
         default:
-            return list;
+            return '';
     }
 }
 

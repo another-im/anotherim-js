@@ -440,6 +440,18 @@ describe('a service line', () => {
         expect(membershipText('left', ['Anna', 'Bob', 'Cy', 'Di'])).toBe('Anna, Bob, and 2 others left');
     });
 
+    // review13 APP-9: a kind a later libtacky adds reads as the row's English body, not a bare name.
+    it("draws an unknown membership kind by the row's body", async () => {
+        expect(membershipText('invited', ['Anna'])).toBe('');
+        expect(membershipText('invited', ['Anna', 'Bob'])).toBe('');
+        const el = document.createElement('aim-service-row');
+        el.message = msg({ from_jid: '', content: { type: 'muc_membership', kind: 'something', body: 'Anna did something' } });
+        el.actor = 'Anna';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.what')!.textContent).toBe('Anna did something');
+    });
+
     it('a pin goes to the pinned message', async () => {
         const el = document.createElement('aim-service-row');
         el.message = kind('pin');

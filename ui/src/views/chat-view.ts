@@ -3289,7 +3289,8 @@ export class AimChatView extends LitElement {
             if (m.content?.type === 'muc_membership') {
                 const kind = m.content.kind ?? '';
                 const names = [this.#membershipName(m)];
-                while (kind !== 'renamed') {
+                // Only the kinds worded together are grouped: an unknown one stands alone with its own body.
+                while (kind === 'joined' || kind === 'left' || kind === 'removed' || kind === 'banned') {
                     const n = list[i + 1];
                     if (
                         !n ||
