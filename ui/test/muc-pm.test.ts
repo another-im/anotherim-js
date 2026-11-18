@@ -80,6 +80,7 @@ describe('a private message in the chat list', () => {
         expect(li).toBeTruthy();
         expect(li.querySelector('.pm-glyph')!.getAttribute('title')).toBe('Private message');
         expect(li.querySelector('.pm-glyph [data-icon=chatBubble]')).not.toBeNull();
+        expect(li.querySelector('.pm-glyph + .name')).not.toBeNull();
         expect(li.querySelector('.room-glyph:not(.pm-glyph)')).toBeNull();
         expect(li.querySelector('.dot')).toBeNull();
         // The occupant's picture, as the room's timeline asks for it.

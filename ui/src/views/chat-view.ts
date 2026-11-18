@@ -2530,7 +2530,7 @@ export class AimChatView extends LitElement {
             <button class="who-button secret" data-window-drag-through title=${t('Contact info')} @click=${this.#openInfo}>
                 <aim-avatar .acc=${this.acc} .jid=${personOf(chat)} .name=${name}></aim-avatar>
                 <span class="who">
-                    <span class="title"> <span class="name">${name}</span>${kindLock('otr', 16, lockLabel(s.trust))} </span>
+                    <span class="title"> ${kindLock('otr', 16, lockLabel(s.trust))}<span class="name">${name}</span> </span>
                     <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust}
                         >${line}${device ? html` <span class="device">· ${device}</span>` : nothing}</span
                     >

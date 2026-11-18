@@ -716,7 +716,7 @@ describe('the row indicators', () => {
         el.remove();
     });
 
-    it('draws the glyph after a room\'s name, the ticks, one state glyph, the badge and the presence dot', async () => {
+    it('draws the glyph before a room\'s name, the ticks, one state glyph, the badge and the presence dot', async () => {
         const own = { ...CHATS[0]!.last_message!, is_outgoing: true, retracted: false, nick: undefined, forward_author: undefined, forward_from: undefined, forward_date: undefined };
         const { el } = await list([
             chat({
@@ -774,8 +774,9 @@ describe('the row indicators', () => {
         expect(q(0, '.preview')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Me: Picture');
         expect(q(0, '.face .dot')!.classList.contains('dot--busy')).toBe(true);
         expect(q(0, '.room-glyph')).toBeNull();
-        // The room: the group glyph after the name, the bell, no ticks on a mate's words, the nick, no dot.
+        // The room: the group glyph before the name, the bell, no ticks on a mate's words, the nick, no dot.
         expect(q(1, '.title .room-glyph svg')!.getAttribute('data-icon')).toBe('group');
+        expect(q(1, '.title .room-glyph + .name')).not.toBeNull();
         expect(q(1, '.bell svg')!.getAttribute('data-icon')).toBe('notifications');
         expect(q(1, '.tick')).toBeNull();
         expect(q(1, '.preview')!.textContent!.trim()).toBe('bo: hey');

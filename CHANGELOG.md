@@ -13,6 +13,9 @@ new words: the end-to-end tests find controls by their English labels.
 - A room's notice tapped opens the room, never a one-to-one chat with
   the room's address, also before the room is on the chat list; such a
   chat left by an older version gives way to the room.
+- A chat's signs stand before its name, not after it: a room's,
+  channel's or group's two people, a private message's bubble and a
+  secret chat's lock, in the chat list and a secret chat's header.
 
 ## 0.8.11 — 2026-11-17
 

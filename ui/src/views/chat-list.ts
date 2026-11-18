@@ -654,7 +654,10 @@ export class AimChatList extends LitElement {
             }
 
 
-            /* After the name: the room's people or the channel's tag. */
+            /* Every glyph of the chat's kind before its name: a room's
+               people, a private message's bubble, an OTR or a secret chat's
+               lock (the user, 2026-11-17: "all the glyphs on the left, even
+               the secret chats'"). */
             .room-glyph {
                 flex: 0 0 auto;
                 display: inline-flex;
@@ -1431,14 +1434,14 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title">
-                            ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${name}</span>
-                            ${addressTag(hint.address)}
-                            ${otr ? kindLock('otr', 14, lockLabel(c.otr_trust ?? 'untrusted')) : nothing}
-                            ${secret ? kindLock('telegram', 14, secretLabel, sstate === 'ready') : nothing}
                             ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
                             ${pm
                                 ? html`<span class="room-glyph pm-glyph" title=${t('Private message')}>${icon('chatBubble', 14)}</span>`
                                 : nothing}
+                            ${otr ? kindLock('otr', 14, lockLabel(c.otr_trust ?? 'untrusted')) : nothing}
+                            ${secret ? kindLock('telegram', 14, secretLabel, sstate === 'ready') : nothing}
+                            ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${name}</span>
+                            ${addressTag(hint.address)}
                             ${many && acc ? html`<span class="acct" title=${acc}>${acc.split('@')[0]}</span>` : nothing}
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                             ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
