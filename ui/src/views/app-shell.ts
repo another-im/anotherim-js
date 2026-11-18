@@ -7,7 +7,6 @@ import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { watchLinkVerified } from '../state/device-link.js';
-import { historyTransfer } from '../state/history-transfer.js';
 import { omemoDevices } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import './own-review.js';
@@ -375,9 +374,6 @@ export class AimAppShell extends LitElement {
     #onSignedIn = (e: Event) => {
         const detail = (e as CustomEvent<{ acc: string; signedUp?: boolean }>).detail;
         if (detail?.acc) this.store.selectAccount(detail.acc);
-        // A device new to an account that has others: its older encrypted
-        // messages are on them (state/history-transfer.ts). A new account has none.
-        if (detail?.acc && !detail.signedUp) historyTransfer(this.store).offer(detail.acc);
     };
 
     /**

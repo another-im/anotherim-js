@@ -42,8 +42,6 @@ export interface TransferView {
     /** `compare`: the other device's OMEMO key as this one holds it, and this device's own. */
     fingerprint: string;
     ownFingerprint: string;
-    /** `pick`: shown unasked, right after this device signed in. */
-    offered: boolean;
     /** Whether the user verified that device before. */
     verified: boolean;
     /** The code: the seven emoji and their names, as libtacky sends them (`sas_emoji`, `sas_names`), like a call's. */
@@ -72,7 +70,6 @@ const EMPTY: Omit<TransferView, 'acc' | 'role' | 'stage'> = {
     label: '',
     fingerprint: '',
     ownFingerprint: '',
-    offered: false,
     verified: false,
     sas: [],
     sasIndex: [],
@@ -147,10 +144,6 @@ export class HistoryTransfer {
     #waiting: Record<string, unknown> | null = null;
     /** "They match" was tapped and the system's prompt is up: a second tap asks nothing more. */
     #confirming = false;
-    /** Accounts whose catch-up brought a run of messages this device cannot read. */
-    #runs = new Set<string>();
-    /** acc -> the offer waiting for such a run. */
-    #offers = new Map<string, () => void>();
 
     /**
      * `http`: the page's own PUT and GET, for the parts libtacky hands it
@@ -207,21 +200,6 @@ export class HistoryTransfer {
             if (!this.#mine(a)) return;
             this.#patch({ stage: 'failed', reason: String(a.reason ?? ''), hidden: false });
         });
-        // A run of messages this device cannot read (a day's count of
-        // them): what an offer after sign-in waits for.
-        for (const name of ['New', 'Edited']) {
-            store.backend.on('message', name, (a) => {
-                const m = a.message as { unreadable?: string; content?: { type?: string } } | undefined;
-                if (!m || (m.unreadable !== 'run' && m.content?.type !== 'unreadable')) return;
-                const acc = String(a.acc ?? '');
-                this.#runs.add(acc);
-                const go = this.#offers.get(acc);
-                if (go) {
-                    this.#offers.delete(acc);
-                    go();
-                }
-            });
-        }
     }
 
     get view(): TransferView | null {
@@ -244,36 +222,6 @@ export class HistoryTransfer {
             (devices) => this.#atPick(acc) && this.#patch({ devices: Array.isArray(devices) ? devices : [] }),
             () => this.#atPick(acc) && this.#patch({ devices: [] }),
         );
-    }
-
-    /**
-     * Right after this device signed in: the picker, unasked, only when the
-     * account has messages this device cannot read (its catch-up brought a
-     * run of them, within `waitMs`) and another device of the account that
-     * can hand its history over is online. The account's other devices and
-     * their caps arrive some seconds after the session, so the list is
-     * asked for a few times; with none, nothing is shown. Never over a
-     * transfer or a picker already on screen.
-     */
-    offer(acc: string, tries = 6, gapMs = 4000, waitMs = 120000): void {
-        if (!this.#runs.has(acc)) {
-            this.#offers.set(acc, () => this.offer(acc, tries, gapMs, waitMs));
-            setTimeout(() => this.#offers.delete(acc), waitMs);
-            return;
-        }
-        const attempt = (left: number) => {
-            if (this.#view) return;
-            const again = () => {
-                if (left > 0) setTimeout(() => attempt(left - 1), gapMs);
-            };
-            this.#store.backend.request<TransferDevice[]>('historytransfer', 'devices', { acc }).then((devices) => {
-                if (this.#view) return;
-                if (!Array.isArray(devices) || !devices.length) return again();
-                this.#view = { ...EMPTY, acc, role: 'receiver', stage: 'pick', devices, offered: true };
-                this.#tell();
-            }, again);
-        };
-        attempt(tries);
     }
 
     /** Ask the device the user picked. */

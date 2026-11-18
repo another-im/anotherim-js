@@ -245,68 +245,6 @@ describe('HistoryTransfer, closed while it works', () => {
     });
 });
 
-describe('HistoryTransfer, offered after a sign-in', () => {
-    it('offers nothing while the account has no messages this device cannot read', async () => {
-        const { transport, transfer } = await world();
-        transfer.offer(ACCOUNT, 2, 1, 50);
-        await new Promise((r) => setTimeout(r, 10));
-        expect(transport.calls('historytransfer', 'devices')).toHaveLength(0);
-        // A run of another account's does not count; one past the wait neither.
-        transport.event('message', 'New', { acc: 'other@another.im', jid: 'bob@another.im', message: { unreadable: 'run' } });
-        await new Promise((r) => setTimeout(r, 60));
-        transport.event('message', 'New', { acc: ACCOUNT, jid: 'bob@another.im', message: { unreadable: 'run' } });
-        await flush();
-        expect(transport.calls('historytransfer', 'devices')).toHaveLength(0);
-        expect(transfer.view).toBeNull();
-    });
-
-    it('asks once the catch-up brought a run of unreadable messages', async () => {
-        const { transport, transfer } = await world();
-        transfer.offer(ACCOUNT, 0, 1);
-        transport.event('message', 'New', { acc: ACCOUNT, jid: 'bob@another.im', message: { body: 'hi' } });
-        expect(transport.calls('historytransfer', 'devices')).toHaveLength(0);
-        transport.event('message', 'New', { acc: ACCOUNT, jid: 'bob@another.im', message: { unreadable: 'run', content: { type: 'unreadable' } } });
-        expect(transport.calls('historytransfer', 'devices')).toHaveLength(1);
-        transport.answer('historytransfer', 'devices', [{ jid: PEER, resource: 'laptop', name: '', form: 'pc', device: 777, label: '' }]);
-        await flush();
-        expect(transfer.view).toMatchObject({ stage: 'pick', offered: true });
-    });
-
-    it('shows the picker once a device is there, asking again while there is none', async () => {
-        const { transport, transfer } = await world();
-        transport.event('message', 'New', { acc: ACCOUNT, jid: 'bob@another.im', message: { unreadable: 'run' } });
-        transfer.offer(ACCOUNT, 2, 1);
-        transport.answer('historytransfer', 'devices', []);
-        await flush();
-        expect(transfer.view).toBeNull();
-        await new Promise((r) => setTimeout(r, 10));
-        expect(transport.calls('historytransfer', 'devices')).toHaveLength(2);
-        transport.answer('historytransfer', 'devices', [{ jid: PEER, resource: 'laptop', name: '', form: 'pc', device: 777, label: 'Old phone' }]);
-        await flush();
-        expect(transfer.view).toMatchObject({ stage: 'pick', offered: true, devices: [{ label: 'Old phone' }] });
-        transfer.ask(PEER);
-        expect(transfer.view).toMatchObject({ stage: 'asking', label: 'Old phone' });
-    });
-
-    it('gives up quietly with no device, and never covers what is on screen', async () => {
-        const { transport, transfer } = await world();
-        transport.event('message', 'Edited', { acc: ACCOUNT, jid: 'bob@another.im', message: { unreadable: 'run' } });
-        transfer.offer(ACCOUNT, 1, 1);
-        transport.answer('historytransfer', 'devices', []);
-        await new Promise((r) => setTimeout(r, 10));
-        transport.fail('historytransfer', 'devices', 'offline');
-        await new Promise((r) => setTimeout(r, 10));
-        expect(transport.calls('historytransfer', 'devices')).toHaveLength(2);
-        expect(transfer.view).toBeNull();
-
-        transfer.offer(ACCOUNT, 0, 1);
-        transport.event('historytransfer', 'Requested', code('R9', { label: 'Tablet' }));
-        transport.answer('historytransfer', 'devices', [{ jid: PEER, resource: 'laptop', name: '', form: 'pc', device: 0, label: '' }]);
-        await flush();
-        expect(transfer.view).toMatchObject({ stage: 'compare', role: 'sender', label: 'Tablet' });
-    });
-});
-
 describe('HistoryTransfer, on the device that is asked', () => {
     it('shows the request with its code and confirms it', async () => {
         const { transport, transfer } = await world();

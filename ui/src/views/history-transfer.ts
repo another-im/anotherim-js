@@ -253,14 +253,14 @@ export class AimHistoryTransfer extends LitElement {
     #pick(v: TransferView) {
         const tr = this.#transfer!;
         const close = html`<button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => tr.dismiss()}>
-            ${v.offered ? t('Not now') : t('Close')}
+            ${t('Close')}
         </button>`;
         if (!v.devices) return html`<p class="dim waiting">${t('Looking for your other devices…')}</p>${close}`;
         if (!v.devices.length) {
             return html`<p class="none">${t('No other device of yours is online.')}</p>
                 ${close}`;
         }
-        return html`<p class=${v.offered ? 'offer' : 'lead-line'}>${t('Copy older encrypted messages from:')}</p>
+        return html`<p class="lead-line">${t('Copy older encrypted messages from:')}</p>
             <ul class="devices">
                 ${v.devices.map(
                     (d) =>
