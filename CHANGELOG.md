@@ -20,6 +20,12 @@ new words: the end-to-end tests find controls by their English labels.
   takes back the vote; the count lists who chose what; its creator has
   "Close poll" and others in a room "Results" in the message menu. The
   card's Vote and Retract vote buttons are gone (a tap does both).
+- Delta Chat, where your server runs its gateway: your account becomes
+  a Delta Chat address (its card on the account page, with key backup
+  and restore), invite and join by QR code or link, mail contacts and
+  Delta Chat groups; messages are OpenPGP-encrypted on your device, with
+  the lock in the header and on each message. Experimental, not yet
+  tried against a real gateway (#124).
 
 ## 0.9.0-beta6 — 2026-11-23
 
