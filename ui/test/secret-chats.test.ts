@@ -128,14 +128,14 @@ describe('the chat list row', () => {
         return { ...w, el, li };
     }
 
-    it("is a row of its own beside the contact's: their picture and name, OTR's green lock after the name, its words the trust", async () => {
+    it("is a row of its own beside the contact's: their picture and name, OTR's green lock before the name, its words the trust", async () => {
         const { li } = await list([contact(), secret(CHAT, 'encrypted', 'untrusted'), secret(`${PEER}/a`, 'encrypted', 'smp'), secret(`${PEER}/b`, 'encrypted', 'manual')]);
         const row = li(CHAT);
         expect(row.dataset.secret).toBe('encrypted');
         expect(row.querySelector('aim-avatar')!.jid).toBe(PEER);
         expect(row.querySelector('.name')!.textContent).toBe('Romeo');
         const lock = row.querySelector('.kind-lock')!;
-        expect(lock.previousElementSibling?.classList.contains('name')).toBe(true);
+        expect(lock.nextElementSibling?.classList.contains('name')).toBe(true);
         expect(lock.classList.contains('kind-lock--otr')).toBe(true);
         expect(lock.classList.contains('kind-lock--off')).toBe(false);
         expect(lock.getAttribute('data-kind')).toBe('otr');
