@@ -583,6 +583,18 @@ describe('a Delta Chat contact’s card and Encryption information', () => {
         expect(info.shadowRoot!.querySelector('.openpgp-key')).toBeNull();
     });
 
+    it('takes the fingerprint <Verified> names, for a contact asked about before', async () => {
+        const { transport, store } = await listed();
+        const info = await shown('aim-encryption-info', store);
+        transport.answer('chatmail', 'contact', { fpr: '', verified: false } as never);
+        await redraw(info);
+        expect(info.shadowRoot!.querySelector('.openpgp-key')).toBeNull();
+        transport.event('chatmail', 'Verified', { acc: ACC, jid: BOB, fpr: FPR });
+        await redraw(info);
+        expect(info.shadowRoot!.querySelector<HTMLElement>('.card.status')!.dataset.pgpTrust).toBe('verified');
+        expect(info.shadowRoot!.querySelector('.openpgp-key aim-fingerprint')).not.toBeNull();
+    });
+
     it('draws the key and the verified shield from chatmail contact', async () => {
         const { transport, store } = await listed();
         const info = await shown('aim-encryption-info', store);

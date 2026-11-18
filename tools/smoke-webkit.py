@@ -537,6 +537,8 @@ CR = sheet('aim-create-room-sheet')
 # or, mostly, inside that element's shadow root.
 # The mock's Delta Chat gateway (mock/deltachat.ts) and the account page's card of it.
 DELTA = "anotherim.backend.notify('mock', 'deltachat', {})"
+# The mock's Delta Chat contact (ui/src/protocol/mock/deltachat.ts DELTA_BOB), as a JS string literal.
+DELTA_BOB_JS = r"'bob\\40example.org@delta.another.im'"
 DELTACARD = f"{OVERLAYS}.querySelector('aim-account-page')?.shadowRoot.querySelector('aim-deltachat-card')?.shadowRoot"
 
 
@@ -3010,6 +3012,31 @@ SCREENS = [
         ('the Delta Chat card is drawn inside the window', f"(() => {{ const c = {DELTACARD}?.querySelector('.card.deltachat'); if (!c) return false; return [...c.querySelectorAll('.row')].every((r) => {{ const b = r.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth + 0.5; }}); }})()"),
         ('the classic email choice is whole', f"[...{DELTACARD}.querySelectorAll('[data-group=dc-classic] button')].every((b) => b.scrollWidth <= b.clientWidth + 1)"),
     ]) for phone, w in (('', 1100), (' phone', 360))
+] + [
+    # A Delta Chat contact's card and Encryption information (review13
+    # APP-2, r13 FIXAPP-3): its OpenPGP state, never the gateway's "Not
+    # encrypted"; verified once SecureJoin verified Bob.
+    screen
+    for phone, w in (('', 1100), (' phone', 360))
+    for screen in (
+        (f'contact info delta chat{phone}', w, 720, [
+            DELTA,
+            f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
+            ('the Encryption tile says no key yet (OpenPGP), not the gateway', f"(() => {{ const t = {CI}.querySelector('.tile.encryption'); return !!t && t.classList.contains('openpgp') && t.classList.contains('none') && t.textContent.includes('No key yet (OpenPGP)') && !{CI}.textContent.includes('Not encrypted'); }})()"),
+        ]),
+        (f'encryption info delta chat{phone}', w, 720, [
+            DELTA,
+            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
+            ('the OpenPGP state, no OMEMO key list', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot; const c = r.querySelector('.card.status.openpgp'); return !!c && c.dataset.pgpTrust === 'none' && c.querySelector('.title').textContent === 'No key yet (OpenPGP)' && !r.querySelector('aim-trust-list') && !/not end-to-end encrypted/i.test(r.textContent); }})()"),
+        ]),
+        (f'encryption info delta chat verified{phone}', w, 720, [
+            DELTA,
+            "void anotherim.store.api.wire.ox.ensure({ acc: 'ann@another.im' }).then(() => anotherim.store.api.wire.chatmail.join({ acc: 'ann@another.im', code: 'OPENPGP4FPR:D3A8C2F1B07E6E44A1F0C9B2E5D7A3C1F8E2B4D6#a=bob%40example.org&n=Bob&i=x&s=y' }))",
+            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
+            ('verified by SecureJoin, with the verified shield', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.card.status.openpgp'); return !!c && c.dataset.pgpTrust === 'verified' && c.querySelector('svg.shield')?.getAttribute('data-trust') === 'verified' && c.querySelector('.title').textContent === 'Verified (OpenPGP)'; }})()"),
+            ('and the key\'s fingerprint under it, named by the mail address', f"!!{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.openpgp-key aim-fingerprint') && {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.openpgp-key h3').textContent === \"bob@example.org's key\""),
+        ]),
+    )
 ] + [
     # At a phone's 360 px nothing is cut at the right edge (the user,
     # 2026-10-27: the Rename button, the fingerprint's columns and the trust

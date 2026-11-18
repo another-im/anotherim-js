@@ -25,7 +25,7 @@ import { reason } from '../state/reason.js';
 import { matrixChats, matrixTrustWord, type MatrixView } from '../state/matrix.js';
 import type { MatrixDevice, MatrixMember, MatrixTrust } from '../protocol/generated/api.js';
 import { fromBase64 } from '../protocol/bytes.js';
-import { deltaChat, pgpWhy, pgpWord, type PgpState } from '../state/deltachat.js';
+import { deltaChat, mailAddressOf, pgpWhy, pgpWord, type PgpState } from '../state/deltachat.js';
 import { matrixShieldFill, matrixShieldTrust, shield, shieldStyles } from './shield.js';
 
 /**
@@ -705,11 +705,18 @@ export class AimEncryptionInfo extends LitElement {
             </section>
             ${fpr
                 ? html`<section class="card keys openpgp-key">
-                      <h3>${t("{name}'s key", { name: this.#name() })}</h3>
+                      <h3>${t("{name}'s key", { name: this.#mailName() })}</h3>
                       <aim-fingerprint compact .value=${fpr} .ui=${this.store.ui}></aim-fingerprint>
                   </section>`
                 : nothing}
         </aim-sheet>`;
+    }
+
+    /** A Delta Chat contact's name: the chat's or the roster's, else their mail address, not the gateway's escaped JID. */
+    #mailName(): string {
+        const s = this.store.state;
+        const named = s.chats.find((c) => sameChat(c, this.acc, this.jid))?.name || s.roster.find((r) => r.jid === this.jid)?.name;
+        return named || mailAddressOf(this.jid) || shortJid(this.jid);
     }
 
     #renderGateway(via: GatewayChat) {

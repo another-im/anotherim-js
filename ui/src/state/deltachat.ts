@@ -197,6 +197,8 @@ export class DeltaChat extends Observable {
             const jid = str(a.jid);
             if (!acc || !jid) return;
             this.#verified.set(key(acc, jid), true);
+            // The verified key's fingerprint, for Encryption information.
+            if (str(a.fpr)) this.#fpr.set(key(acc, jid), str(a.fpr));
             if (this.#joins.has(key(acc, jid))) this.#joins.set(key(acc, jid), 'verified');
             this.changed();
         });

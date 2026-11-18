@@ -36,7 +36,7 @@ function world(ctx: MockContext): DeltaWorld {
 
 function addWorld(ctx: MockContext): void {
     world(ctx).on = true;
-    addMockService({
+    const services = addMockService({
         jid: DELTA_GATEWAY,
         name: 'Delta Chat',
         category: 'gateway',
@@ -44,6 +44,9 @@ function addWorld(ctx: MockContext): void {
         features: ['jabber:iq:gateway', 'urn:tacky:mail:0', 'http://jabber.org/protocol/disco#info'],
         identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }],
     });
+    // As tacky tells the domain's services once discovered (search <Services>): a
+    // world added after sign-in is known to every view, not only to one that asks.
+    if (ctx.acc) ctx.emit('search', 'Services', { acc: ctx.acc, services: services as unknown as JsonValue });
 }
 
 mockStartup((ctx) => {
