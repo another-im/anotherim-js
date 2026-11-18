@@ -15,6 +15,11 @@
     <string name="channel_call">Llamada en curso</string>
     <string name="channel_call_description">La llamada que está en curso</string>
     <string name="channel_missed">Llamadas perdidas</string>
+    <!-- The one-time offer of the full-screen permission (FullScreenOffer, Android 14+). -->
+    <string name="fsi_offer_title">Llamadas en la pantalla de bloqueo</string>
+    <string name="fsi_offer_text">Una llamada entrante ocupará toda la pantalla aunque el teléfono esté bloqueado.</string>
+    <string name="fsi_offer_allow">Permitir</string>
+    <string name="fsi_offer_later">Ahora no</string>
 
     <string name="channel_messages">Mensajes</string>
     <string name="channel_messages_description">Mensajes nuevos y llamadas</string>

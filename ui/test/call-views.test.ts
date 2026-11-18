@@ -194,9 +194,17 @@ describe('the call sheet', () => {
         expect(at('calling')).toBe('Calling…');
         expect(at('ringing')).toBe('Ringing…');
         expect(at('ringing', 'incoming')).toBe('Incoming call');
+        expect(callWindowStatus({ state: 'ringing', direction: 'incoming', startedAt: 0, video: true })).toBe('Incoming video call');
         expect(at('connecting')).toBe('Connecting…');
         expect(at('active')).toBe('Connected');
         expect(at('ended')).toBe('Call ended');
+        // A call that never happened says how it ended (<Ended> -outcome).
+        const over = (outcome: string) => callWindowStatus({ state: 'ended', direction: 'outgoing', startedAt: 0, outcome });
+        expect(over('declined')).toBe('Declined');
+        expect(over('unanswered')).toBe('No answer');
+        expect(over('missed')).toBe('Missed call');
+        expect(over('other_device')).toBe('Answered on another device');
+        expect(over('ended')).toBe('Call ended');
         expect(at('failed')).toBe('Call failed');
         expect(callWindowStatus({ state: 'active', direction: 'outgoing', startedAt: 1000 }, 66_000)).toBe('Connected · 1:05');
     });
@@ -431,11 +439,13 @@ describe('a call ringing at us', () => {
         const el = w.view()!;
         expect(w.sheet()!.getAttribute('heading')).toBe('Call — Pavel');
         // The name the list has for the peer, the JID on hover.
-        expect(text(el)).toContain('Incoming video call from Pavel');
+        // The name, and under it the status line every phase has.
+        expect(el.shadowRoot!.querySelector('.peer')!.textContent).toBe('Pavel');
+        expect(el.shadowRoot!.querySelector('.band .status')!.textContent).toBe('Incoming video call');
         expect(el.shadowRoot!.querySelector('.peer')!.getAttribute('title')).toBe('pavel@example.test');
         expect(text(el)).toContain(`to ${ACC}`);
-        // Nothing to set up before answering: Answer and Decline alone, no device rows.
-        expect([...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action)).toEqual(['accept', 'reject']);
+        // Nothing to set up before answering: Decline and Answer alone (red left, green right, as Android's), no device rows.
+        expect([...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action)).toEqual(['reject', 'accept']);
         expect(el.shadowRoot!.querySelector('aim-audio-level-row')).toBeNull();
     });
 
@@ -509,6 +519,8 @@ describe('the strip', () => {
         expect(at('connecting')).toBe('Connecting…');
         expect(at('active')).toBe('Connected');
         expect(at('ended')).toBe('Call ended');
+        expect(at('ended', { outcome: 'unanswered' })).toBe('No answer');
+        expect(at('ringing', { direction: 'incoming', video: true })).toBe('Incoming video call');
         expect(at('failed')).toBe('Call failed');
         expect(at('failed', { endedReason: 'busy' })).toBe('busy');
         // ice_relay_only with no TURN relay on the server (libtacky 1.2.13).
@@ -1228,12 +1240,13 @@ describe('the call screen', () => {
         const w = await window_();
         vi.useFakeTimers();
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
-        // Ringing out: it says what kind of call.
-        await w.settle();
-        expect(root(w).querySelector('.lead')!.textContent).toBe('Outgoing call');
-        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        // Ringing out: the name and the status line, as in every phase.
         await w.settle();
         expect(root(w).querySelector('.lead')).toBeNull();
+        expect(root(w).querySelector('.band .status')!.textContent).toBe('Calling…');
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        expect(root(w).querySelector('.band .statusline .timer')!.textContent).toBe('0:00');
         await vi.advanceTimersByTimeAsync(65_000);
         w.transport.event('calls', 'Ended', { acc: ACC, sid: 's' });
         await w.settle();
@@ -1246,6 +1259,40 @@ describe('the call screen', () => {
         expect(r.querySelector('.band .status')!.textContent).toBe('Call failed');
         expect(r.querySelector('.why--failed')!.textContent).toBe('The connection could not be made. Check the network and try again.');
         expect(r.querySelector('.why--failed')!.getAttribute('title')).toBe('media path failed (ICE/DTLS)');
+    });
+
+    it('keeps one layout through every phase: the name, one status line, the row of round buttons', async () => {
+        const w = await window_();
+        const phase = () => {
+            const r = root(w);
+            return {
+                name: r.querySelector('.band .peer')!.textContent,
+                lines: r.querySelectorAll('.band .statusline').length,
+                status: r.querySelector('.band .statusline')!.textContent!.replace(/\s+/g, ' ').trim(),
+                buttons: [...r.querySelectorAll<HTMLElement>('.controls .cbtn')].map((b) => b.dataset.action).join(),
+                avatar: !!r.querySelector('.center .ring aim-avatar'),
+            };
+        };
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 's', from: 'pavel@example.test' });
+        await w.settle();
+        expect(phase()).toEqual({ name: 'Pavel', lines: 1, status: 'Incoming call', buttons: 'reject,accept', avatar: true });
+        w.transport.event('calls', 'Ended', { acc: ACC, sid: 's', outcome: 'missed' });
+        await w.settle();
+        expect(phase()).toMatchObject({ name: 'Pavel', lines: 1, status: 'Missed call', avatar: true });
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 'o', to: 'pavel@example.test' });
+        await w.settle();
+        const out = () => [...w.overlays.shadowRoot!.querySelectorAll<AimCallView>('aim-call-view')].find((x) => x.sid === 'o')!.shadowRoot!;
+        expect(out().querySelector('.band .status')!.textContent).toBe('Calling…');
+        expect([...out().querySelectorAll<HTMLElement>('.controls .cbtn')].map((b) => b.dataset.action).at(-1)).toBe('hangup');
+        w.transport.event('calls', 'Ended', { acc: ACC, sid: 'o', outcome: 'unanswered' });
+        await w.settle();
+        expect(out().querySelector('.band .status')!.textContent).toBe('No answer');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 'd', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Ended', { acc: ACC, sid: 'd', outcome: 'declined' });
+        await w.settle();
+        const d = [...w.overlays.shadowRoot!.querySelectorAll<AimCallView>('aim-call-view')].find((x) => x.sid === 'd')!.shadowRoot!;
+        expect(d.querySelector('.band .status')!.textContent).toBe('Declined');
+        expect(d.querySelectorAll('.band .statusline')).toHaveLength(1);
     });
 
     it('our tile takes the camera\'s own shape, and a second camera puts Flip on it', async () => {

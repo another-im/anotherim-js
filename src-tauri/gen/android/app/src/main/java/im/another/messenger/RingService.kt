@@ -1,0 +1,156 @@
+package im.another.messenger
+
+import android.app.Notification
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * The ringing call's foreground service, type `phoneCall` (r14, the user on
+ * 0.8.13: on the lock screen the call was an ordinary collapsed notice under
+ * the others, Answer and Decline only after expanding it). A `CallStyle`
+ * notification counts as a call only when it belongs to a foreground service
+ * or carries a full-screen intent the system lets through; Android 14+
+ * withholds USE_FULL_SCREEN_INTENT from many installs, and CallNotifier
+ * posted the ring with a plain notify, so the system demoted it to a message.
+ * Held by this service the same notification is the system's call notice:
+ * pinned at the top, coloured, its Decline and Answer always showing.
+ *
+ * CallNotifier.showIncoming posts the notification itself first (so it rings
+ * at once, and still rings wherever the system will not start a foreground
+ * service from the background), then [hold]s it here: [onStartCommand]
+ * promotes that same id to the service's. [release] lets go of it once the
+ * call stops ringing here -- answered, declined, over, or the app in front,
+ * where the page draws the ring. The service never is stopped from outside:
+ * one started with startForegroundService and stopped before its
+ * startForeground crashes the app, so it stops itself, after its
+ * startForeground, with the start id it was last given.
+ */
+class RingService : Service() {
+  private var heldKey: String? = null
+  private var lastStart = 0
+
+  override fun onCreate() {
+    super.onCreate()
+    instance = this
+  }
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    lastStart = startId
+    val call = intent?.let { ringingFrom(it) }
+    if (call == null) {
+      // Restarted with no intent: the call is not known any more.
+      stopSelfResult(startId)
+      return START_NOT_STICKY
+    }
+    show(call, CallNotifier(this).incomingNotification(call, CallNotifier.faceFor(call.key)))
+    // Let go at once if it stopped ringing while the service came up.
+    recheck()
+    return START_NOT_STICKY
+  }
+
+  /** The call's notice as this service's own: the system's call notification. */
+  internal fun show(call: CallCoordinator.Ringing, n: Notification) {
+    try {
+      ServiceCompat.startForeground(this, CallNotifier.id(call.key), n, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+      heldKey = call.key
+    } catch (e: Exception) {
+      // phoneCall refused (MANAGE_OWN_CALLS taken away): the plain notice
+      // CallNotifier posted stays, as before.
+      Log.w(NativeCalls.TAG, "the ringing call's foreground service was refused: ${e.message}")
+      heldKey = null
+      stopSelfResult(lastStart)
+    }
+  }
+
+  /** The call held is no longer the one to hold: the notice goes, and the service with it unless a newer start is on its way. */
+  internal fun recheck() {
+    val held = heldKey ?: return
+    if (wanted == held) return
+    heldKey = null
+    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    stopSelfResult(lastStart)
+  }
+
+  /** Whether the service holds `key`'s ring (tests). */
+  internal fun holds(key: String): Boolean = heldKey == key
+
+  override fun onDestroy() {
+    if (instance === this) instance = null
+    super.onDestroy()
+  }
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  companion object {
+    private const val ACTION_RING = "im.another.messenger.RING"
+
+    private val main = Handler(Looper.getMainLooper())
+
+    /** The ring the service should hold: the last shown and not hidden since. */
+    @Volatile
+    internal var wanted: String? = null
+
+    @Volatile
+    internal var instance: RingService? = null
+
+    /**
+     * Hold `call`'s ring in the service. False where the system will not
+     * start it (Android 12+'s rule on foreground services from the
+     * background; a high-priority push or a running foreground service lets
+     * it); the plain notice then rings alone.
+     */
+    fun hold(context: Context, call: CallCoordinator.Ringing): Boolean {
+      wanted = call.key
+      return try {
+        ContextCompat.startForegroundService(context, intent(context, call))
+        true
+      } catch (e: Exception) {
+        Log.w(NativeCalls.TAG, "the ringing call's service could not be started: ${e.message}")
+        false
+      }
+    }
+
+    /** `key` stopped ringing here; the service lets go after the current turn, so a call's own service starts first. */
+    fun release(key: String) {
+      if (wanted == key) wanted = null
+      main.post { instance?.recheck() }
+    }
+
+    /** The holder's notice updated (the caller's picture came): re-posted as the service's. */
+    fun update(call: CallCoordinator.Ringing, n: Notification): Boolean {
+      val s = instance ?: return false
+      if (!s.holds(call.key)) return false
+      s.show(call, n)
+      return true
+    }
+
+    fun intent(context: Context, call: CallCoordinator.Ringing): Intent =
+      Intent(context, RingService::class.java)
+        .setAction(ACTION_RING)
+        .putExtra(CallNotifier.EXTRA_KEY, call.key)
+        .putExtra(CallNotifier.EXTRA_ACC, call.acc)
+        .putExtra(CallNotifier.EXTRA_PEER, call.peer)
+        .putExtra(CallNotifier.EXTRA_VIDEO, call.video)
+        .putExtra(CallNotifier.EXTRA_SID, call.sid)
+
+    fun ringingFrom(intent: Intent): CallCoordinator.Ringing? {
+      if (intent.action != ACTION_RING) return null
+      val key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: return null
+      return CallCoordinator.Ringing(
+        key,
+        intent.getStringExtra(CallNotifier.EXTRA_ACC) ?: "",
+        intent.getStringExtra(CallNotifier.EXTRA_PEER) ?: "",
+        intent.getBooleanExtra(CallNotifier.EXTRA_VIDEO, false),
+        intent.getStringExtra(CallNotifier.EXTRA_SID) ?: "",
+      )
+    }
+  }
+}

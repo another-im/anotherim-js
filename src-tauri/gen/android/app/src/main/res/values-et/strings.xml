@@ -15,6 +15,11 @@
     <string name="channel_call">Käimasolev kõne</string>
     <string name="channel_call_description">Parajasti käiv kõne</string>
     <string name="channel_missed">Vastamata kõned</string>
+    <!-- The one-time offer of the full-screen permission (FullScreenOffer, Android 14+). -->
+    <string name="fsi_offer_title">Kõned lukustuskuval</string>
+    <string name="fsi_offer_text">Sissetulev kõne avaneb täisekraanil ka siis, kui telefon on lukus.</string>
+    <string name="fsi_offer_allow">Luba</string>
+    <string name="fsi_offer_later">Mitte praegu</string>
 
     <string name="channel_messages">Sõnumid</string>
     <string name="channel_messages_description">Uued sõnumid ja kõned</string>
