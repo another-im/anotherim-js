@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { keyOf } from '../src/protocol/message-key.js';
+import { keyOf, replyArgs } from '../src/protocol/message-key.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -239,6 +239,43 @@ describe('the sticker button', () => {
         await p.view.updateComplete;
         expect(composer.querySelector('aim-sticker-picker')).toBeNull();
         expect(p.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'stickers', props: { acc: ACC, jid: PAVEL } });
+        await p.done();
+    });
+
+    it('in a room, sends a tapped sticker as the reply waiting over the composer and draws the answer with its quote (the user, 2026-11-18)', async () => {
+        const p = await chatPage({ jid: ROOM });
+        const target = p.view.messages.find((m) => !m.is_outgoing && !m.retracted && m.content?.type === 'text' && m.server_id === 'sid-tcl9')!;
+        drafts(p.store).replyTo(ACC, ROOM, target);
+        const composer = p.root.querySelector<AimComposer>('aim-composer')!;
+        composer.dispatchEvent(new CustomEvent('stickers', { bubbles: true, composed: true }));
+        await p.view.updateComplete;
+        await settle(50);
+        const picker = composer.querySelector('aim-sticker-picker')!;
+        await (picker as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        picker.shadowRoot!.querySelector<HTMLButtonElement>('.grid button')!.click();
+        await settle(50);
+        const sent = p.transport.calls('stickers', 'send').at(-1)!;
+        expect(sent).toMatchObject({ acc: ACC, jid: ROOM, ...replyArgs(keyOf(target)) });
+        expect(drafts(p.store).get(ACC, ROOM).reply).toBeNull();
+        // The row libtacky stores for it in the room (its reply resolved by
+        // the room's stanza-id) draws the quote above the picture.
+        const row = message(`${ROOM}/ann`, {
+            is_outgoing: true,
+            nick: 'ann',
+            sticker: true,
+            sticker_pack: 'mine',
+            reply_to_ts: target.timestamp,
+            reply_to_id: keyOf(target),
+            reply_id: 'sid-tcl9',
+            reply_to: `${ROOM}/reed`,
+            reply_author_jid: `${ROOM}/reed`,
+            reply_body: 'Anyone got Tcl 9 running under Emscripten yet?',
+            content: { type: 'media', caption: 'lily', attachments: [attachment({ url: 'https://f.example/lily.png', type: 'image', name: 'sticker.png', mime: 'image/png', width: 96, height: 96 })] },
+        });
+        await p.arrive(ROOM, row);
+        const drawn = p.rowOf(row.timestamp).shadowRoot!;
+        expect(drawn.querySelector('.bubble--sticker')).not.toBeNull();
+        expect(drawn.querySelector('.bubble--sticker .quote .what')!.textContent).toBe('Anyone got Tcl 9 running under Emscripten yet?');
         await p.done();
     });
 });
