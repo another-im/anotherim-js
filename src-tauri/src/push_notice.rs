@@ -61,6 +61,11 @@ pub struct Summary {
     /// notice.
     pub call_end: bool,
     pub reason: String,
+    /// mod_apush's `kind: "subscribe"`: someone asks to be a contact
+    /// (anotherim-server feat/r14-subscribe-push), `status` the line the
+    /// request carried. The notice opens their chat, where it is answered.
+    pub subscribe: bool,
+    pub status: String,
 }
 
 /// A JID as notice keys compare it: the local part and the domain
@@ -127,6 +132,12 @@ pub fn mentioned(count: u32) -> String {
     if count <= 1 { "Mentioned you".to_owned() } else { format!("Mentioned you · {}", new_messages(count)) }
 }
 
+/// A contact request's body (ui/src/push/notice.ts `wantsContact`).
+pub fn wants_contact(status: &str) -> String {
+    let text = status.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() { "Wants to be your contact".to_owned() } else { format!("Wants to be your contact: {text}") }
+}
+
 /// The notice a push becomes: (title, body). `kind` is the push body's own
 /// (apushd's `call` for a call), `acc` the account its tag names.
 pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, String) {
@@ -137,6 +148,9 @@ pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, Stri
         let who = named;
         let title = if who.is_empty() { "Incoming call".to_owned() } else { format!("Call from {who}") };
         return (title, "Open another.im to answer.".to_owned());
+    }
+    if let Some(sub) = summary.filter(|s| s.subscribe && !sender.is_empty()) {
+        return (named, wants_contact(&sub.status));
     }
     if sender.is_empty() {
         let text = "New message".to_owned();
@@ -256,6 +270,14 @@ mod tests {
         assert_eq!(notice("message", "", Some(&Summary { mention: false, ..room.clone() })).1, "1 new message");
         // a call is a call, whatever the flag
         assert_eq!(notice("call", "", Some(&room)).1, "Open another.im to answer.");
+    }
+
+    #[test]
+    fn a_contact_request_says_who_asks_and_their_line() {
+        let asks = Summary { subscribe: true, name: "Reed".into(), status: " hi,  from the meetup ".into(), ..s("reed@example.org", 1) };
+        assert_eq!(notice("message", "ann@another.im", Some(&asks)), ("Reed".into(), "Wants to be your contact: hi, from the meetup".into()));
+        let bare = Summary { subscribe: true, ..s("reed@example.org", 1) };
+        assert_eq!(notice("message", "", Some(&bare)), ("reed".into(), "Wants to be your contact".into()));
     }
 
     #[test]

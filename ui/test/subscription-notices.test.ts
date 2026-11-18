@@ -4,6 +4,8 @@ import { cardPreview, isService, messagePreview, subscriptionLine, type Message 
 import { previewParts } from '../src/views/chat-list.js';
 import '../src/views/rows/service-row.js';
 import type { AimServiceRow } from '../src/views/rows/service-row.js';
+import { summaryOf } from '../src/push/envelope.js';
+import { notice as pushNotice, wantsContact } from '../src/push/notice.js';
 
 /*
  * A contact request and its answer as rows of the contact's chat (libtacky
@@ -44,5 +46,21 @@ describe('subscription notices', () => {
         document.body.appendChild(row);
         await row.updateComplete;
         expect(row.shadowRoot!.querySelector('.what')!.textContent).toBe('Added to contacts');
+    });
+});
+
+
+describe('a contact request\'s push (mod_apush kind subscribe)', () => {
+    it('reads the kind and the line, and words the notice under the asker\'s name, opening their chat', () => {
+        const s = summaryOf(JSON.stringify({ v: 2, kind: 'subscribe', account: 'ann@x', chat: 'reed@y', name: 'Reed', status: ' hi,  from the meetup ' }));
+        expect(s).toMatchObject({ kind: 'subscribe', sender: 'reed@y', name: 'Reed', status: ' hi,  from the meetup ' });
+        const n = pushNotice({ v: 2, kind: 'message' }, { acc: 'ann@x' }, s);
+        expect(n.title).toBe('Reed');
+        expect(n.options.body).toBe('Wants to be your contact: hi, from the meetup');
+        expect(n.options.data).toEqual({ acc: 'ann@x', jid: 'reed@y' });
+        expect(pushNotice({ v: 2 }, { acc: 'ann@x' }, summaryOf('{"kind":"subscribe","chat":"reed@y"}')).options.body).toBe('Wants to be your contact');
+        expect(wantsContact('')).toBe('Wants to be your contact');
+        // A status on any other kind is not read.
+        expect(summaryOf('{"kind":"message","chat":"reed@y","status":"x"}').status).toBeUndefined();
     });
 });

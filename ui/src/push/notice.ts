@@ -52,6 +52,12 @@ export function mentioned(count: number): string {
     return n === 1 ? 'Mentioned you' : `Mentioned you · ${newMessages(n)}`;
 }
 
+/** A contact request's body (push_notice.rs `wants_contact`): "Wants to be your contact", with the line it carried. */
+export function wantsContact(status = ''): string {
+    const text = status.replace(/\s+/g, ' ').trim();
+    return text ? `Wants to be your contact: ${text}` : 'Wants to be your contact';
+}
+
 /**
  * What a push's notification says. A push never carries a message's text
  * (mod_apush sends none), only who, how many and what. With a sealed summary
@@ -87,7 +93,12 @@ export function notice(
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
     const count = summary?.count ?? 1;
     const quiet = ended || !!ctx.muted || (!call && summary?.silent === true);
-    const text = ended
+    // A contact request (mod_apush kind `subscribe`): who asks and their
+    // line; opening it opens their chat, where the request is answered.
+    const asks = !call && !ended && summary?.kind === 'subscribe' && !!sender;
+    const text = asks
+        ? wantsContact(summary?.status)
+        : ended
         ? summary?.reason === 'retracted'
             ? 'Missed call'
             : 'Answered on another device'

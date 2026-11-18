@@ -169,6 +169,8 @@ pub fn summary_of(json: &str) -> Summary {
         read: text("kind") == "read" || v.get("count").and_then(|c| c.as_u64()) == Some(0),
         call_end: text("kind") == "callend",
         reason: text("reason"),
+        subscribe: text("kind") == "subscribe",
+        status: if text("kind") == "subscribe" { text("status") } else { String::new() },
     }
 }
 
@@ -241,6 +243,15 @@ mod tests {
             assert!(!summary_of(&format!("{room},\"mention\":{other}}}")).mention, "{other}");
         }
         assert_eq!(summary_of(&format!("{room},\"mention\":true}}")).count, 2);
+    }
+
+    #[test]
+    fn reads_a_contact_request_and_its_line() {
+        let s = summary_of(r#"{"v":2,"kind":"subscribe","account":"ann@example.org","chat":"reed@example.org","name":"Reed","status":"hi"}"#);
+        assert!(s.subscribe && !s.call && !s.read);
+        assert_eq!((s.sender.as_str(), s.name.as_str(), s.status.as_str(), s.count), ("reed@example.org", "Reed", "hi", 1));
+        // a line on any other kind is not read
+        assert_eq!(summary_of(r#"{"kind":"message","chat":"reed@example.org","status":"hi"}"#).status, "");
     }
 
     #[test]
