@@ -46,6 +46,8 @@ function fakeGifs(store: Store, list: SavedGif[] = SAVED) {
             items = items.filter((x) => x.id !== id);
             for (const fn of subs) fn();
         }),
+        saveFromMessage: vi.fn(async () => {}),
+        clear: vi.fn(async () => {}),
     } satisfies GifStore;
     store.feature('gifs', () => g);
     return g;
