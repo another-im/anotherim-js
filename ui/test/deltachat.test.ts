@@ -10,6 +10,7 @@ import {
     mailShaped,
     pgpRowTrust,
 } from '../src/state/deltachat.js';
+import { gateways } from '../src/state/gateways.js';
 import { MucRoom } from '../src/state/muc-room.js';
 import { RoomConfig } from '../src/state/room-config.js';
 import '../src/views/deltachat-card.js';
@@ -88,6 +89,27 @@ describe('the controller', () => {
         expect((await world({ ...STATUS, gateway: '' })).dc.available(ACC)).toBe(false);
         expect((await world({ ...STATUS, built: false })).dc.available(ACC)).toBe(false);
         expect((await world(null)).dc.available(ACC)).toBe(false);
+    });
+
+    // review13 APP-16: a listed gateway is nothing until chatmail status says this build speaks to it.
+    it('offers nothing for a listed gateway until chatmail status answers, and nothing when the build has no OpenPGP', async () => {
+        for (const built of [false, true]) {
+            const { transport, backend } = await fakeBackend();
+            const store = new Store(backend);
+            store.state.activeAccount = ACC;
+            const dc = deltaChat(store);
+            gateways(store).apply(ACC, [
+                { jid: GW, name: 'Delta Chat', category: 'gateway', type: 'smtp', features: ['jabber:iq:gateway', 'urn:tacky:mail:0'], identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }] },
+            ] as never);
+            await flush();
+            const labels = () => menuItems('compose', {}, store).map((i) => i.label);
+            expect(dc.available(ACC)).toBe(false);
+            expect(labels()).not.toContain('Join a Delta Chat invite…');
+            transport.answer('chatmail', 'status', { ...STATUS, built } as never);
+            await flush();
+            expect(dc.available(ACC)).toBe(built);
+            expect(labels().includes('Join a Delta Chat invite…')).toBe(built);
+        }
     });
 
     it('knows the gateway’s contacts and rooms', async () => {

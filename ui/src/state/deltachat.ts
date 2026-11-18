@@ -233,11 +233,13 @@ export class DeltaChat extends Observable {
     }
 
     /**
-     * The gateway's domain, '' for none: as `chatmail status` said, or,
-     * before that was asked, the domain's services as tacky listed them
-     * (`search <Services>`: a gateway advertising urn:tacky:mail:0), so a
-     * chat or a menu knows without asking. A build without OpenPGP, or
-     * with mail_enabled off, has none.
+     * The gateway's domain, '' for none: as `chatmail status` said, else
+     * the domain's services as tacky listed them (`search <Services>`: a
+     * gateway advertising urn:tacky:mail:0). A build without OpenPGP, or
+     * with mail_enabled off, has none -- and only `chatmail status` says
+     * which build this is, so a listed gateway asks it (once) and counts
+     * for nothing until it answered: nothing Delta Chat is offered by a
+     * build that cannot speak to it.
      */
     gateway(acc: string): string {
         this.#watch();
@@ -245,7 +247,12 @@ export class DeltaChat extends Observable {
         if (s && (!s.built || !s.enabled)) return '';
         if (s?.gateway) return s.gateway;
         const g = gateways(this.#store).list(acc).find((x) => (x.features ?? []).includes(MAIL_NS));
-        return g ? g.jid.toLowerCase() : '';
+        if (!g) return '';
+        if (!s) {
+            this.ensure(acc);
+            return '';
+        }
+        return g.jid.toLowerCase();
     }
 
     /** The account's server has a gateway and this build speaks to it. */
