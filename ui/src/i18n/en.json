@@ -766,6 +766,7 @@
   "It sees when messages arrive, not what they say.": "",
   "It went to the other members, but could not be encrypted to these.": "",
   "It will not be sent.": "",
+  "It's {time} for {name}": "",
   "Items": "",
   "Its commands could not be listed: {reason}": "",
   "Its key has not arrived yet, so there is nothing to decide.": "",

@@ -6,9 +6,9 @@ import { errorText } from '../../state/observable.js';
 import { toMs } from '../../state/xml-console.js';
 import { sharedStyles } from '../shared-styles.js';
 import { card, infoRow, noteRow, blockRow, actionRow, settingsStyles } from '../settings-rows.js';
-import { sizeText } from '../format.js';
+import { sizeText, withHourCycle } from '../format.js';
 import { registerDialog } from './registry.js';
-import { t } from '../../i18n/index.js';
+import { formatLocale, t } from '../../i18n/index.js';
 import '../sheet.js';
 
 /**
@@ -71,7 +71,9 @@ function endpointSourceText(source: string): string {
 
 function since(ts: number): string {
     const ms = toMs(ts);
-    return ms ? new Date(ms).toLocaleString() : '';
+    // The system's 12- or 24-hour clock, as every time in the app (format.ts).
+    const opts = withHourCycle({ year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    return ms ? new Date(ms).toLocaleString(formatLocale(), opts) : '';
 }
 
 /** The XEP-0157 contact addresses: the serverinfo form's `*-addresses` fields. */

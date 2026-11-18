@@ -140,6 +140,7 @@ const NAMES = {
     palette: 'palette',
     hardDrive: 'hard-drive',
     moon: 'moon',
+    sun: 'sun',
     wrench: 'wrench',
 };
 

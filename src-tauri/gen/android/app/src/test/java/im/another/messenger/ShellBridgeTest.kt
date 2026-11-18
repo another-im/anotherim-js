@@ -117,6 +117,16 @@ class ShellBridgeTest {
     assertFalse(bridge.networkWatched())
   }
 
+  // -- the clock --------------------------------------------------------------------
+
+  @Test fun thePageIsToldTheSystemsClock() {
+    // Settings' "Use 24-hour format", which every time the page writes follows (views/format.ts).
+    Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, "24")
+    assertEquals("h23", bridge.hourCycle())
+    Settings.System.putString(app.contentResolver, Settings.System.TIME_12_24, "12")
+    assertEquals("h12", bridge.hourCycle())
+  }
+
   // -- push -----------------------------------------------------------------------
 
   @Test fun pushWithNoDistributorSaysSoAndTheKeysMapAndMutesReachTheirPlaces() {

@@ -51,6 +51,12 @@ export interface AndroidShell {
     /** Which build: `free` (UnifiedPush only) or `gms` (FCM too), for the settings' version line. */
     buildKind(): string;
     /**
+     * The system's clock, `h23` or `h12` (Settings' "Use 24-hour format"),
+     * which every time the page writes follows (views/format.ts
+     * `hourCycle`). Absent on an older shell.
+     */
+    hourCycle?(): string;
+    /**
      * Whether the default network is metered now (mobile data, a metered
      * Wi-Fi), for the auto-download's Wi-Fi rule (state/metered.ts). Absent
      * on an older shell.

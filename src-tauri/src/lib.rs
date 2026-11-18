@@ -54,6 +54,11 @@ pub mod call_notice_logic;
 mod portal;
 #[cfg(unix)]
 pub mod portal_logic;
+// The system's 12- or 24-hour clock for the page (clock.rs), read by
+// clock_logic, which is plain `std` (`make test-shell`).
+pub mod clock_logic;
+#[cfg(feature = "desktop")]
+mod clock;
 // Staying in the background and autostart in the Flatpak through the
 // Background portal (Linux).
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]

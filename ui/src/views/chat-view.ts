@@ -99,6 +99,7 @@ import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
 import './e2e-bar.js';
+import './local-time-hint.js';
 import { isMtproto, isMtprotoDirect, mtproto, mtprotoPeer } from '../state/mtproto.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import './chat-search-bar.js';
@@ -2403,6 +2404,9 @@ export class AimChatView extends LitElement {
                         <div class="floatday" aria-hidden="true"></div>
                         ${this.#olderPill()} <div class="latest-slot"></div>
                     </div>
+                    ${this.store && !self && !this.chat.groupchat && !isPm(this.chat) && !isMtproto(this.chat) && !secret
+                        ? html`<aim-local-time-hint .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-local-time-hint>`
+                        : nothing}
                     ${this.#composer(name)}
                 </div>
                 <slot name="column"></slot>

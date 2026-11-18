@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:objc2-user-notifications", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:objc2-user-notifications", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image", "dep:libc"]
 ## The XML log (src/xml_log.rs): with ANOTHERIM_XML_LOG=FILE in the
 ## environment every account's XML console goes to FILE, for interop test
 ## builds (`make <goal> XML_LOG=1`, docs/building.md). No dependency of its
@@ -88,6 +88,10 @@ gtk = { version = "0.18", optional = true }
 # page's own voice and video messages (src/media_permission.rs). The one wry
 # already links.
 webkit2gtk = { version = "2.0", optional = true }
+# The time format of the locale named for times (LC_TIME), for the page's
+# 12- or 24-hour clock (src/clock.rs): newlocale and nl_langinfo_l. The
+# version the rest of the tree already links.
+libc = { version = "0.2", optional = true }
 
 # Desktop only: the plugin and notify-rust do not build for Android, and
 # neither has anything to do there (the activity is one; the system shows
@@ -123,8 +127,9 @@ objc2-app-kit = { version = "0.3", optional = true, default-features = false, fe
 # The screen's lock and unlock (src/device_lock_watch.rs): the distributed
 # notification centre, a block per name. The display kept awake during a
 # call (src/call_window.rs): NSProcessInfo's activities. A start as the
-# login item (src/background.rs): the launch's Apple Event.
-objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSProcessInfo", "NSAppleEventDescriptor", "NSAppleEventManager", "NSBundle", "NSURL", "NSArray", "NSSet", "block2"] }
+# login item (src/background.rs): the launch's Apple Event. The system's
+# 12- or 24-hour clock (src/clock.rs): NSDateFormatter's pattern for `j`.
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSProcessInfo", "NSAppleEventDescriptor", "NSAppleEventManager", "NSBundle", "NSURL", "NSArray", "NSSet", "NSDateFormatter", "NSFormatter", "NSLocale", "block2"] }
 # The presence key's plain fallback (src/presence_keyring.rs): Touch ID, else
 # the login password, through LocalAuthentication.
 objc2-local-authentication = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
@@ -154,7 +159,7 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # section made an icon by UI.WindowsAndMessaging's CreateIconIndirect.
 # The log file (src/log_windows.rs): the process's stderr handle set to a
 # pipe through System.Console, the start's message box in the user's display
-# language through Globalization. Whether Windows Hello's keys are in a TPM
+# language through Globalization, and the 12- or 24-hour clock (src/clock.rs). Whether Windows Hello's keys are in a TPM
 # (src/presence_keyring.rs): TpmBaseServices' Tbsi_GetDeviceInfo. The
 # toasts (src/notify_windows.rs): UI.Notifications with their XML through
 # Data.Xml.Dom and a reply's text through Foundation.Collections; whether

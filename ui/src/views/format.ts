@@ -8,15 +8,64 @@ import { formatLocale, t, tn } from '../i18n/index.js';
  * at import time, since the language is settled by `main.ts` and a test may
  * switch it. `formatLocale()` is the browser's own tag when it speaks the
  * active language, so `en-GB` keeps its 24-hour clock.
+ *
+ * A time with an hour follows the system's clock where the shell says it
+ * (`hourCycle`): the user, 2026-11-18, "respect the system locale -- if my
+ * system is 24h, no need to show AM/PM", where the page's language alone
+ * (en-US) would write AM and PM.
  */
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
+export type HourCycle = 'h23' | 'h12';
+
+/** Not read yet: undefined is "the shell said nothing". */
+let cycle: HourCycle | undefined | null = null;
+
+function cycleOf(v: unknown): HourCycle | undefined {
+    return v === 'h23' || v === 'h12' ? v : undefined;
+}
+
+/**
+ * The system's 12- or 24-hour clock: the desktop shell's
+ * `__ANOTHERIM_HOUR_CYCLE__` (src-tauri clock.rs, set before the page's
+ * first script), Android's `AndroidShell.hourCycle()`; undefined in a
+ * browser, where the language's own clock stands.
+ */
+export function hourCycle(): HourCycle | undefined {
+    if (cycle === null) {
+        const g = globalThis as { __ANOTHERIM_HOUR_CYCLE__?: unknown; AndroidShell?: { hourCycle?: () => unknown } };
+        let v = cycleOf(g.__ANOTHERIM_HOUR_CYCLE__);
+        if (!v) {
+            try {
+                v = cycleOf(g.AndroidShell?.hourCycle?.());
+            } catch {
+                // An older shell, or a bridge that refused: the language's clock.
+            }
+        }
+        cycle = v;
+    }
+    return cycle;
+}
+
+/** Put a clock in force: undefined for the language's own, null to ask the shell again (tests). */
+export function setHourCycle(c: HourCycle | undefined | null): void {
+    cycle = c;
+    formatters.clear();
+}
+
+/** `options` with the system's clock when it has an hour and the clock is known. */
+export function withHourCycle(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions {
+    const c = options.hour ? hourCycle() : undefined;
+    return c ? { ...options, hourCycle: c } : options;
+}
+
 function dateFormat(shape: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
     const locale = formatLocale();
-    const key = `${locale}\u0000${shape}`;
+    const opts = withHourCycle(options);
+    const key = `${locale}\u0000${shape}\u0000${opts.hourCycle ?? ''}`;
     let f = formatters.get(key);
     if (!f) {
-        f = new Intl.DateTimeFormat(locale, options);
+        f = new Intl.DateTimeFormat(locale, opts);
         formatters.set(key, f);
     }
     return f;

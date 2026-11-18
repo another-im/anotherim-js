@@ -148,6 +148,9 @@ mockHandler('vcard.get', (args, ctx) => {
     if (jid && jid !== ctx.acc) {
         const known = PROFILES[jid];
         const base = known ? profile(known) : profile({});
+        // A TZ put in its place: `mock.vcardChanged`'s, else the page's `__ANOTHERIM_MOCK_TZ__` (the smoke's, so a chat is not night by the wall clock).
+        const tz = ctx.state.get(`tz:${jid}`) ?? (globalThis as { __ANOTHERIM_MOCK_TZ__?: Record<string, unknown> }).__ANOTHERIM_MOCK_TZ__?.[jid];
+        if (typeof tz === 'string') (base as Record<string, JsonValue>).tz = tz;
         return (mockBot(ctx, jid) ? { ...base, ...BOT_CARD, urls: [BOT_CARD.url] } : base) as JsonValue;
     }
     const c = card(ctx) ?? {};
@@ -186,8 +189,12 @@ mockHandler('vcard.set_visibility', (args, ctx) => {
     return '';
 });
 
-/** For a test or the console: `anotherim.backend.notify('mock', 'vcardChanged', { jid })`, as a contact's PEP notification would. */
+/**
+ * For a test or the console: `anotherim.backend.notify('mock', 'vcardChanged', { jid })`, as a contact's PEP notification would;
+ * with `tz`, their card says that TZ from now on.
+ */
 mockHandler('mock.vcardChanged', (args, ctx) => {
+    if (typeof args.tz === 'string' && args.jid) ctx.state.set(`tz:${String(args.jid)}`, args.tz);
     ctx.emit('vcard', 'Changed', { acc: ctx.acc, jid: String(args.jid ?? ctx.acc) });
     return null;
 });

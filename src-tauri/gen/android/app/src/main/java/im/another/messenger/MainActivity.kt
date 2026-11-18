@@ -710,6 +710,14 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun buildKind(): String = BuildConfig.FLAVOR_push
 
+    /**
+     * The system's clock, `h23` or `h12` (Settings' "Use 24-hour format",
+     * else the locale's), which every time the page writes follows
+     * (ui/src/views/format.ts `hourCycle`; the user, 2026-11-18).
+     */
+    @JavascriptInterface
+    fun hourCycle(): String = if (android.text.format.DateFormat.is24HourFormat(this@MainActivity)) "h23" else "h12"
+
     /** Whether the default network is metered now, for the auto-download's Wi-Fi rule (state/metered.ts). */
     @JavascriptInterface
     fun metered(): Boolean = NetworkWatch.metered(this@MainActivity)

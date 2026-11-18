@@ -5,7 +5,10 @@ import {
     fieldsOf,
     hasProfile,
     jobLine,
+    isNightThere,
     localTime,
+    minutesThere,
+    msUntilNightThere,
     zoneName,
     mailHref,
     orgLine,
@@ -23,6 +26,7 @@ import '../src/views/profile-editor.js';
 import { calls, overlaysFor, rig, sheetEl, type, until } from './views2-cov-helpers.js';
 import { accountsState } from '../src/state/accounts.js';
 import { profileVisibility } from '../src/state/profile-visibility.js';
+import { setHourCycle } from '../src/views/format.js';
 
 /*
  * Profile cards (state/vcard-profiles.ts): a reply read into a Profile, the
@@ -35,6 +39,7 @@ import { profileVisibility } from '../src/state/profile-visibility.js';
 afterEach(() => {
     document.body.innerHTML = '';
     vi.restoreAllMocks();
+    setHourCycle(undefined);
 });
 
 describe('a reply read into a Profile', () => {
@@ -104,6 +109,54 @@ describe('the lines and links of a card', () => {
         expect(localTime('UTC', noon, 'en-GB')).toBe('12:05');
         expect(localTime('Not/AZone', noon, 'en-GB')).toBe('');
         expect(localTime('', noon)).toBe('');
+    });
+
+    it("writes their time in the system's clock where the shell says it", () => {
+        const evening = Date.UTC(2026, 9, 27, 19, 5);
+        expect(localTime('Europe/Tallinn', evening, 'en-US')).toBe('09:05 PM');
+        setHourCycle('h23');
+        expect(localTime('Europe/Tallinn', evening, 'en-US')).toBe('21:05');
+        expect(localTime('+02:00', evening, 'en-US')).toBe('21:05');
+        setHourCycle('h12');
+        expect(localTime('Europe/Tallinn', evening, 'en-GB')).toMatch(/^09:05\s?pm$/i);
+    });
+
+    it('tells night (21:00-06:59 their time) from day, by zone or offset, through DST', () => {
+        // 18:30 UTC on 1 July: 21:30 EEST in Tallinn (UTC+3), 20:30 CEST in Berlin, 14:30 EDT in New York.
+        const july = Date.UTC(2026, 6, 1, 18, 30);
+        expect(minutesThere('Europe/Tallinn', july)).toBe(21 * 60 + 30);
+        expect(isNightThere('Europe/Tallinn', july)).toBe(true);
+        expect(isNightThere('Europe/Berlin', july)).toBe(false);
+        expect(isNightThere('America/New_York', july)).toBe(false);
+        // The same UTC hour in January: 20:30 EET in Tallinn (UTC+2), no longer night.
+        const january = Date.UTC(2026, 0, 15, 18, 30);
+        expect(minutesThere('Europe/Tallinn', january)).toBe(20 * 60 + 30);
+        expect(isNightThere('Europe/Tallinn', january)).toBe(false);
+        // Offsets, half hours among them: 00:00 UTC is 05:30 in Kolkata (night), 07:00 at +07:00 (day).
+        const midnight = Date.UTC(2026, 10, 18, 0, 0);
+        expect(isNightThere('Asia/Kolkata', midnight)).toBe(true);
+        expect(minutesThere('+05:30', midnight)).toBe(5 * 60 + 30);
+        expect(isNightThere('+07:00', midnight)).toBe(false);
+        expect(isNightThere('UTC-03', midnight)).toBe(true);
+        // The edges: 20:59 day, 21:00 night, 06:59 night, 07:00 day.
+        expect(isNightThere('UTC', Date.UTC(2026, 10, 18, 20, 59))).toBe(false);
+        expect(isNightThere('UTC', Date.UTC(2026, 10, 18, 21, 0))).toBe(true);
+        expect(isNightThere('UTC', Date.UTC(2026, 10, 18, 6, 59))).toBe(true);
+        expect(isNightThere('UTC', Date.UTC(2026, 10, 18, 7, 0))).toBe(false);
+        // A spring-forward night in New York: 01:30 EST, then 03:30 EDT an hour later, night both.
+        expect(isNightThere('America/New_York', Date.UTC(2026, 2, 8, 6, 30))).toBe(true);
+        expect(minutesThere('America/New_York', Date.UTC(2026, 2, 8, 7, 30))).toBe(3 * 60 + 30);
+        // No zone, no night.
+        expect(isNightThere('', july)).toBe(false);
+        expect(isNightThere('Not/AZone', july)).toBe(false);
+        expect(minutesThere('Not/AZone', july)).toBeNull();
+    });
+
+    it('counts the time until their nightfall', () => {
+        expect(msUntilNightThere('UTC', Date.UTC(2026, 10, 18, 20, 0, 30))).toBe(59 * 60_000 + 30_000);
+        expect(msUntilNightThere('+02:00', Date.UTC(2026, 10, 18, 12, 0))).toBe(7 * 3_600_000);
+        expect(msUntilNightThere('UTC', Date.UTC(2026, 10, 18, 22, 0))).toBe(0);
+        expect(msUntilNightThere('', Date.UTC(2026, 10, 18, 22, 0))).toBeNull();
     });
 
     it('names the zone as English abbreviates it, else by its offset from UTC (r14: "01:08 (EEST)")', () => {
@@ -235,6 +288,8 @@ describe("a contact's page", () => {
         expect(value('bday')).toMatch(/1990/);
         expect(q('.vcard-tz .caption')!.textContent).toBe('Local time');
         expect(value('tz')).toMatch(/^\d{1,2}[:.]\d{2}.* \((?:EET|EEST)\)$/);
+        // A moon at night there (21:00-06:59), a sun by day.
+        expect(q('.vcard-tz .local-time svg')!.getAttribute('data-icon')).toBe(isNightThere('Europe/Tallinn') ? 'moon' : 'sun');
         expect(qa('.vcard-impp')).toEqual([]);
         answer(null);
         await r.stop();

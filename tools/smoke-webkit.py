@@ -412,6 +412,9 @@ PAL_JS = ("window.__pal = (() => { "
           "const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }; "
           "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
+# A UTC offset where it is 02:xx now, for a contact whose night a screen shows.
+NIGHT_TZ = ("(() => { let o = (26 - new Date().getUTCHours()) % 24; if (o > 14) o -= 24; "
+            "return (o < 0 ? '-' : '+') + String(Math.abs(o)).padStart(2, '0') + ':00'; })()")
 # The room with three pages of older chatter (mock/fixtures.ts), by name: the
 # list's order is the chats', not the fixture's, so an index is the wrong row.
 OPEN_ROOM = "anotherim.store.openChat('tacky@conference.another.im')"
@@ -2900,6 +2903,7 @@ SCREENS = [
         ('his card: pronouns, About, the place, the organisation and the job', f"{CI}.querySelector('.vcard-pronouns .value').textContent === 'he/him' && {CI}.querySelector('.vcard-place .value').textContent === 'Tartu, Estonia' && {CI}.querySelector('.vcard-org .value').textContent === 'another.im · Apps' && {CI}.querySelector('.vcard-title .value').textContent === 'Developer' && !!{CI}.querySelector('.vcard-desc .about')"),
         ('a phone is a tel: link with a copy tool, an email and a website links', f"{CI}.querySelector('.vcard-tel a.tel').getAttribute('href') === 'tel:+37255550101' && !!{CI}.querySelector('.vcard-tel .copy-tel svg') && {CI}.querySelector('.vcard-email a').getAttribute('href') === 'mailto:pavel@example.org' && {CI}.querySelector('.vcard-url a').getAttribute('href') === 'https://pavel.example.org'"),
         ('his birthday in words and the time it is where he is', f"/1990/.test({CI}.querySelector('.vcard-bday .value').textContent) && /^\\d{{1,2}}[:.]\\d{{2}}.* \\([A-Z][A-Z0-9:+\\u2212]+\\)$/.test({CI}.querySelector('.vcard-tz .value').textContent.trim())"),
+        ('a sun beside his time: it is day where he is (the smoke picks a zone where it is)', f"{CI}.querySelector('.vcard-tz .local-time svg').dataset.icon === 'sun'"),
         f"{CI}.querySelector('.vcard-tz').scrollIntoView()",
         "",
     ]),
@@ -2914,6 +2918,39 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: '100200300@telegram.another.im' })",
         ('a gateway contact: the @username, the bio, the phone, a birthday with no year', f"{CI}.querySelector('.vcard-username .value').textContent === '@marikask' && {CI}.querySelector('.vcard-desc .value').textContent.trim() === 'Photographer in Tallinn.' && !!{CI}.querySelector('.vcard-tel a.tel') && !/\\d{{4}}/.test({CI}.querySelector('.vcard-bday .value').textContent)"),
         f"{CI}.querySelector('.vcard-username').scrollIntoView()",
+        "",
+    ]),
+    # A contact's local time at night (r14, the user 2026-11-18, after
+    # Slack's "The time for ... is 5:17 AM"): his card says a TZ where it
+    # is 02:xx now; his chat says so in one quiet line above the composer,
+    # with a moon and a close that keeps it away for the day, and Contact
+    # info's Local time has the moon too.
+    ('local time hint', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        ('by day there, no hint', f"!{CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint')"),
+        f"anotherim.backend.notify('mock', 'vcardChanged', {{ jid: 'pavel@another.im', tz: {NIGHT_TZ} }})",
+        "",
+        ('at 02:xx there: a moon and "It\'s 2:.. for Pavel" above the composer', f"(() => {{ const h = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint'); const c = {CHAT}.querySelector('aim-local-time-hint').getBoundingClientRect(); const m = {CHAT}.querySelector('aim-composer')?.getBoundingClientRect(); return !!h && h.querySelector('svg').dataset.icon === 'moon' && /^It's 0?2[:.]\\d\\d.* for Pavel/.test(h.querySelector('.text').textContent) && (!m || c.bottom <= m.top + 1); }})()"),
+        ('one line, nothing cut', f"(() => {{ const t = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.text'); return t.scrollWidth <= t.clientWidth + 0.5 && t.getBoundingClientRect().height < 24; }})()"),
+    ]),
+    ('local time hint phone', 380, 720, [
+        OPEN_PAVEL,
+        f"anotherim.backend.notify('mock', 'vcardChanged', {{ jid: 'pavel@another.im', tz: {NIGHT_TZ} }})",
+        "",
+        ('one line on a phone too, nothing cut', f"(() => {{ const t = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.text'); return !!t && t.scrollWidth <= t.clientWidth + 0.5 && t.getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '', None, 'day'),
+    ('local time hint closed', 1100, 720, [
+        OPEN_PAVEL,
+        f"anotherim.backend.notify('mock', 'vcardChanged', {{ jid: 'pavel@another.im', tz: {NIGHT_TZ} }})",
+        "",
+        f"{CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.close').click()",
+        "",
+        ('closed, it stays away for this chat', f"!{CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint')"),
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        "",
+        ('Contact info has the moon beside his time', f"{CI}.querySelector('.vcard-tz .local-time svg').dataset.icon === 'moon'"),
+        f"{CI}.querySelector('.vcard-tz').scrollIntoView()",
         "",
     ]),
     ('my profile editor', 1100, 720, [
@@ -8685,6 +8722,11 @@ def forget_storage():
         GLib.MainContext.default().iteration(True)
 
 
+MOCK_DAY_TZ_JS = ("window.__ANOTHERIM_MOCK_TZ__ = (() => { "
+                  "const day = (z) => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', hourCycle: 'h23' }).format(new Date())); return h >= 8 && h < 20; }; "
+                  "return { 'pavel@another.im': ['Europe/Tallinn', 'America/New_York', 'Asia/Tokyo'].find(day) || 'Europe/Tallinn' }; })();")
+
+
 def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     """Runs one screen in a fresh window and WebView; returns the seconds it
     spent waiting for the page to settle."""
@@ -8715,6 +8757,14 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     # emptied for every screen each would be a first run, where it used to
     # cover only the list's first screen and stand in front of none other
     # (it took the keyboard focus from "list header" when that ran first).
+    # Pavel's card names a zone where it is day by the wall clock now
+    # (Tallinn when it is, else New York or Tokyo, 08:00-19:59 there): at
+    # night there his chat would carry the local-time hint (r14,
+    # views/local-time-hint.ts) and every screen of it would change with
+    # the hour the smoke runs at. The screen that shows the hint says night
+    # itself (mock.vcardChanged's tz).
+    ucm.add_script(WebKit2.UserScript(
+        MOCK_DAY_TZ_JS, WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     ucm.add_script(WebKit2.UserScript(
         f"try {{ localStorage.setItem('anotherim.theme', '{theme or 'night'}'); localStorage.removeItem('anotherim.accent'); localStorage.removeItem('anotherim.accent.custom'); localStorage.setItem('anotherim.delivery.seen', '1') }} catch (e) {{}}",
         WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))

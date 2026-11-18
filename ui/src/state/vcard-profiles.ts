@@ -2,6 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { VcardSetArgs } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
+import { withHourCycle } from '../views/format.js';
 
 /**
  * Profile cards (vCards): what a person says about themselves, read with
@@ -192,7 +193,8 @@ export function tzOffsetMinutes(tz: string): number | null {
 export function localTime(tz: string, now = Date.now(), locale?: string): string {
     const s = tz.trim();
     if (!s) return '';
-    const opts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+    // The system's 12- or 24-hour clock where the shell says it, as every time in the app (views/format.ts).
+    const opts = withHourCycle({ hour: '2-digit', minute: '2-digit' });
     const offset = tzOffsetMinutes(s);
     try {
         if (offset !== null) {
@@ -203,6 +205,56 @@ export function localTime(tz: string, now = Date.now(), locale?: string): string
         // Not a zone this engine knows.
         return '';
     }
+}
+
+/**
+ * The minutes since midnight it is now where they are (0..1439), from TZ
+ * as an IANA zone or an offset; null when TZ is neither.
+ */
+export function minutesThere(tz: string, now = Date.now()): number | null {
+    const s = tz.trim();
+    if (!s) return null;
+    const offset = tzOffsetMinutes(s);
+    if (offset !== null) {
+        const d = new Date(now + offset * 60_000);
+        return d.getUTCHours() * 60 + d.getUTCMinutes();
+    }
+    try {
+        const parts = new Intl.DateTimeFormat('en-GB', { timeZone: s, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now));
+        const h = Number(parts.find((p) => p.type === 'hour')?.value);
+        const m = Number(parts.find((p) => p.type === 'minute')?.value);
+        return Number.isFinite(h) && Number.isFinite(m) ? (h % 24) * 60 + m : null;
+    } catch {
+        // Not a zone this engine knows.
+        return null;
+    }
+}
+
+/** Night where they are begins at 21:00 and ends at 07:00 their time. */
+export const NIGHT_FROM = 21 * 60;
+export const NIGHT_UNTIL = 7 * 60;
+
+/**
+ * Whether it is night where they are: 21:00 to 06:59 their time (the user,
+ * 2026-11-18: a moon beside a contact's local time at night, a sun by day);
+ * false when TZ is neither a zone nor an offset.
+ */
+export function isNightThere(tz: string, now = Date.now()): boolean {
+    const m = minutesThere(tz, now);
+    return m !== null && (m >= NIGHT_FROM || m < NIGHT_UNTIL);
+}
+
+/**
+ * The milliseconds until it is night where they are, from day; 0 while it
+ * is night already, null when TZ is neither a zone nor an offset. Counted
+ * on their clock's minutes, so a DST change on the way moves it by its hour
+ * at most -- a caller reads isNightThere again when it fires.
+ */
+export function msUntilNightThere(tz: string, now = Date.now()): number | null {
+    const m = minutesThere(tz, now);
+    if (m === null) return null;
+    if (m >= NIGHT_FROM || m < NIGHT_UNTIL) return 0;
+    return (NIGHT_FROM - m) * 60_000 - (now % 60_000);
 }
 
 /**

@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A contact's local time: Contact info's "Local time" has a moon at
+  night where they are (21:00 to 06:59), a sun by day; a one-to-one
+  chat says "It's 2:39 AM for Pavel" in one quiet line above the
+  composer while it is night there, with a close for the rest of the day.
+- Times follow your system's 12- or 24-hour clock (Linux, Windows,
+  macOS, Android), not only the language: no AM/PM on a 24-hour system.
+
 ## 0.8.12 — 2026-11-18
 
 Built on libtacky 1.2.20. A patch of the 0.8 line: rooms stay in step
