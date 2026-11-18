@@ -1,6 +1,7 @@
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
-import { isCard, isNotice, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
+import { isCard, isNotice, isReply, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
+import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
@@ -12,7 +13,7 @@ import { selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
 import { modules } from '../build-config.js';
 import type { Store } from '../state/store.js';
-import type { MenuSpec } from '../state/ui.js';
+import type { MenuItem, MenuSpec } from '../state/ui.js';
 import { failure, saveAttachment, shareAttachment } from './file-actions.js';
 import { callText } from './call-log-row.js';
 import { contribute } from './menus.js';
@@ -246,7 +247,51 @@ export async function copyImageOf(store: Store, url: string, mime = ''): Promise
     }
 }
 
-contribute('message', 100, ({ acc, chat, message: m }, store) => {
+/**
+ * The addresses a message's words link, in order, each as the bubble draws
+ * it (linkify.ts: http(s), www., a plain site, mailto:, xmpp:, and the
+ * hidden links of urn:tacky:spans:0): `href` where the link goes, `text`
+ * what "Copy link" puts on the clipboard -- the address as written, or a
+ * hidden link's address (its words are not one). A link preview's address
+ * is one of the body's (link-card.ts `shownPreviews`), so it is here too.
+ * None on a card, a sticker, a withdrawn or unreadable row (`messageBody`
+ * is empty for those) or a file without words.
+ */
+export function messageLinks(m: Message): Array<{ href: string; text: string }> {
+    if (isCard(m) || m.sticker) return [];
+    const body = messageBody(m);
+    if (!body) return [];
+    // A reply's spans count into the body as stored, quote and all
+    // (message-row.ts #spans): moved past the quote the body leaves out.
+    const c = m.content;
+    const stored = (c?.type === 'media' ? c.caption : c?.body) ?? '';
+    const shift = isReply(m) ? [...stored].length - [...body].length : 0;
+    const spans = (m.spans ?? [])
+        .filter((x) => x.kind === 'link')
+        .map((x) => ({ ...x, begin: Number(x.begin) - shift, end: Number(x.end) - shift }))
+        .filter((x) => x.begin >= 0);
+    return overlay(bodyLinks(body), spanRanges(body, spans))
+        .filter((r) => r.kind === 'web' || r.kind === 'mailto' || r.kind === 'xmpp')
+        .map((r) => ({ href: r.href, text: r.hidden ? r.href : body.slice(r.start, r.end) }));
+}
+
+/** "Copy link", right after Copy: null for a message that links nothing. */
+export function copyLinkItem(store: Store, m: Message, at?: string): MenuItem | null {
+    const url = linkToCopy(m, at);
+    return url ? { label: t('Copy link'), icon: 'link', run: () => void store.ui.copy(url, t('Link copied')) } : null;
+}
+
+/**
+ * What "Copy link" copies: the link the menu was opened on (`at`, the
+ * pressed `<a>`'s href) when it is one of the message's, else the first.
+ */
+export function linkToCopy(m: Message, at?: string): string {
+    const links = messageLinks(m);
+    const hit = at ? links.find((l) => l.href === at || l.text === at) : undefined;
+    return (hit ?? links[0])?.text ?? '';
+}
+
+contribute('message', 100, ({ acc, chat, message: m, link: at }, store) => {
     // A logged call (call-log-row.ts) is no stanza anyone sent: nothing to
     // answer, pass on or pick, only its words to copy.
     const call = messageCall(m);
@@ -277,6 +322,8 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
             icon: 'contentCopy',
             run: () => void store.ui.copy(label(m)),
         },
+        // Only the address, not the words around it (the user, 2026-11-18).
+        live && copyLinkItem(store, m, at),
         // The picture itself, as the viewer's Copy does: Copy alone gives
         // the words, which for a picture are its file name (#47).
         live &&

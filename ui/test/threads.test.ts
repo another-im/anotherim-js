@@ -4,6 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { noticeFor } from '../src/state/calls.js';
 import { Store } from '../src/state/store.js';
 import { REPLIERS_PAGE, threads } from '../src/state/threads.js';
@@ -242,6 +243,36 @@ describe('<aim-chat-view> with threads', () => {
         expect(opened).toHaveLength(1);
         expect(opened[0]!.props).toMatchObject({ acc: ACC, room: threads(store).pane!.jid, nick: 'Rosa', occupantId: 'occ-rosa' });
         await done();
+    });
+
+    it('offers Copy link right after Copy in the pane, for a reply with a link only', async () => {
+        const { backend, store, view, done } = await page(ROOM);
+        try {
+            await threads(store).open(TCL9);
+            await settle();
+            backend.notify('mock', 'threadReply', { jid: ROOM, thread: 'sid-tcl9', nick: 'reed', body: 'Notes at https://wiki.example/tcl9 and www.tcl.tk' });
+            await settle();
+            await view.updateComplete;
+            const pane = view.shadowRoot!.querySelector('aim-thread-pane') as AimThreadPane;
+            await pane.updateComplete;
+            const rows = [...pane.shadowRoot!.querySelectorAll('aim-message-row')] as AimMessageRow[];
+            const linked = rows.find((r) => (r.message?.content?.type === 'text' && r.message.content.body) === 'Notes at https://wiki.example/tcl9 and www.tcl.tk')!;
+            const plain = rows.find((r) => r !== linked && r.message?.content?.type === 'text' && !/https?:|www\./.test(r.message.content.body ?? ''))!;
+            const menu = (r: AimMessageRow, link?: string) => {
+                r.dispatchEvent(new CustomEvent('message-menu', { detail: { key: keyOf(r.message!), x: 1, y: 2, long: false, ...(link ? { link } : {}) }, bubbles: true, composed: true }));
+                return store.ui.state.menu!.items;
+            };
+            const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();
+            const l = menu(linked).map((i) => i.label);
+            expect(l.indexOf('Copy link')).toBe(l.indexOf('Copy') + 1);
+            menu(linked).find((i) => i.label === 'Copy link')!.run!();
+            expect(copy).toHaveBeenLastCalledWith('https://wiki.example/tcl9', 'Link copied');
+            menu(linked, 'https://www.tcl.tk/').find((i) => i.label === 'Copy link')!.run!();
+            expect(copy).toHaveBeenLastCalledWith('www.tcl.tk', 'Link copied');
+            expect(menu(plain).map((i) => i.label)).not.toContain('Copy link');
+        } finally {
+            await done();
+        }
     });
 
     it('lists the threads in a sheet and opens one from it', async () => {

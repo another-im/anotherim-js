@@ -2046,7 +2046,7 @@ export class AimMessageRow extends LitElement {
             releaseField(document);
             return;
         }
-        this.#menu(e.clientX, e.clientY, false);
+        this.#menu(e.clientX, e.clientY, false, linkAt(e));
     }
 
     /**
@@ -2062,6 +2062,7 @@ export class AimMessageRow extends LitElement {
     #onPointerDown(e: PointerEvent) {
         if (e.pointerType !== 'touch') return;
         const { clientX: x, clientY: y, pointerId } = e;
+        const link = linkAt(e);
         this.#touching = true;
         this.#cancelPress();
         this.#press = setTimeout(() => {
@@ -2070,12 +2071,12 @@ export class AimMessageRow extends LitElement {
             this.#swipe = null;
             if (!this.message) return;
             const press = new CustomEvent('message-press', {
-                detail: { key: keyOf(this.message), x, y, pointerId },
+                detail: { key: keyOf(this.message), x, y, pointerId, ...(link ? { link } : {}) },
                 bubbles: true,
                 composed: true,
                 cancelable: true,
             });
-            if (this.dispatchEvent(press)) this.#menu(x, y, true);
+            if (this.dispatchEvent(press)) this.#menu(x, y, true, link);
             holdUntilLift();
         }, LONG_PRESS_MS);
         // The right edge's band is the close swipe's at phone width (swipe-close.ts): no reply starts there.
@@ -2181,9 +2182,9 @@ export class AimMessageRow extends LitElement {
         if (!e.repeat) this.#fire('toggle-select', { key: keyOf(this.message) });
     };
 
-    #menu(x: number, y: number, long: boolean) {
+    #menu(x: number, y: number, long: boolean, link?: string) {
         if (!this.message) return;
-        this.#fire('message-menu', { key: keyOf(this.message), x, y, long });
+        this.#fire('message-menu', { key: keyOf(this.message), x, y, long, ...(link ? { link } : {}) });
     }
 
     #gotoReply(e: Event) {
@@ -3612,6 +3613,23 @@ function size(bytes: number): string {
         u++;
     }
     return `${n < 10 && u ? n.toFixed(1) : Math.round(n)} ${units[u]}`;
+}
+
+/**
+ * The link a right-click or a long press landed on, its href as drawn
+ * (linkify.ts `link`, a preview card's too): the message menu's "Copy
+ * link" copies that one rather than the first. Read off the event's path,
+ * which crosses the card's shadow root.
+ */
+export function linkAt(e: Event): string | undefined {
+    for (const n of e.composedPath()) {
+        if (n instanceof HTMLAnchorElement) {
+            const href = n.getAttribute('href') ?? '';
+            return /^(?:https?|mailto|xmpp):/i.test(href) ? href : undefined;
+        }
+        if (n instanceof HTMLElement && n.localName === 'aim-message-row') return undefined;
+    }
+    return undefined;
 }
 
 declare global {

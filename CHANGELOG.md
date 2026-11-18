@@ -10,6 +10,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 - A room's sign in the chat list is two filled figures, as in the iOS and
   Mac app, and on the open chat's row it takes the row's text colour.
+- The message menu has a new "Copy link" item right after "Copy" on a
+  message with a link: it copies only the address, the one pressed when
+  the menu was opened on a link, else the first.
 
 ## 0.8.13 — 2026-11-18
 

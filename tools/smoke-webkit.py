@@ -1097,6 +1097,23 @@ SCREENS = [
         ('the bar inside the menu, nothing cut', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return [...{OVERLAYS}.querySelectorAll('.quick button')].every((b) => {{ const r = b.getBoundingClientRect(); return r.left >= m.left && r.right <= m.right + 0.5; }}); }})()"),
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
+    # "Copy link" right after Copy on a message with a link (the user,
+    # 2026-11-18): a right-click on the second link copies that one, not
+    # the words around it; the menu of a message without one has none.
+    *[(f'message menu copy link{suffix}', w, 720, [
+        OPEN_PAVEL,
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'text', body: 'и если ты написал http://ya.ru или https://example.org/a?b=1 то вот' } } })",
+        "",
+        f"(() => {{ const r = {ROWS}.find((r) => r.message?.content?.body?.includes('http://ya.ru')); const a = r.shadowRoot.querySelectorAll('.body a.link')[1]; const b = a.getBoundingClientRect(); a.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 4, clientY: b.top + 4 }})); }})()",
+        ('Copy link stands right after Copy', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.indexOf('Copy link') > 0 && t.indexOf('Copy link') === t.indexOf('Copy') + 1; }})()"),
+        ('with the link icon', f"!![...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Copy link')?.querySelector('svg')"),
+        ('and copies the link pressed, as written', "(() => { const c = []; const keep = anotherim.store.ui.copy; anotherim.store.ui.copy = (t) => { c.push(t); return Promise.resolve(); }; try { anotherim.store.ui.state.menu.items.find((i) => i.label === 'Copy link').run(); } finally { anotherim.store.ui.copy = keep; } return c.join() === 'https://example.org/a?b=1'; })()"),
+        "anotherim.store.ui.closeMenu()",
+        f"{ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type === 'text' && !/https?:|www\\.|mailto:|xmpp:/.test(r.message.content.body || '')).at(-1).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 700, clientY: 420}}))",
+        ('a message without a link has no Copy link', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy') && !t.includes('Copy link'); }})()"),
+        f"(() => {{ anotherim.store.ui.closeMenu(); const r = {ROWS}.find((r) => r.message?.content?.body?.includes('http://ya.ru')); r.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 700, clientY: 420 }})); }})()",
+        ('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
+    ]) for w, suffix in ((1100, ''), (360, ' phone'))],
     # The last five picked from the picker after the quick six (the user,
     # 2026-11-16, r12 RX): still one row, the whole bar in the menu on a
     # desktop, scrolling sideways under a "+" that stays put on a phone.

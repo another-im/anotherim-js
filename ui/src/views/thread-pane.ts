@@ -14,7 +14,7 @@ import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
-import { react, reactionBar, replyStep, viewXml } from './chat-actions.js';
+import { copyLinkItem, react, reactionBar, replyStep, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
 import { label } from '../state/drafts.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
@@ -399,13 +399,14 @@ export class AimThreadPane extends LitElement {
     }
 
     /** The thread's own menu: what acts inside the thread, and what any row offers. */
-    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; long: boolean }>) {
+    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; long: boolean; link?: string }>) {
         const store = this.store;
         const pane = store ? threads(store).pane : null;
         const m = this.#find(e.detail.key);
         if (!store || !pane || !m) return;
         const th = threads(store);
         const live = !m.retracted;
+        const copyLink = copyLinkItem(store, m, e.detail.link);
         store.ui.menu({
             x: e.detail.x,
             y: e.detail.y,
@@ -426,6 +427,7 @@ export class AimThreadPane extends LitElement {
                                   }),
                           },
                           { label: t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(label(m)) },
+                          ...(copyLink ? [copyLink] : []),
                       ]
                     : []),
                 { label: t('View XML'), icon: 'code' as const, separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },

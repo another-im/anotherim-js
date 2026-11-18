@@ -28,8 +28,11 @@ export interface MenuContexts {
     'chat-row': { acc: string; chat: ChatEntry };
     /** The open chat's header overflow. */
     'chat-header': { acc: string; chat: ChatEntry };
-    /** A message bubble. */
-    message: { acc: string; chat: ChatEntry; message: Message };
+    /**
+     * A message bubble; `link` the href of the link in it the menu was
+     * opened on (a right-click or long press on it), for "Copy link".
+     */
+    message: { acc: string; chat: ChatEntry; message: Message; link?: string };
     /**
      * The composer's paperclip (attach-menu.ts): File, and what a chat can
      * carry besides (a place, a contact); `pickFiles` opens

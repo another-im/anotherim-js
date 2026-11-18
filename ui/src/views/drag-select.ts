@@ -41,7 +41,7 @@ export interface DragSelectHost {
     /** The open chat's selection, or null without a store. */
     readonly selection: Selection | null;
     /** A finger's long press on a message: its menu, where the finger rests. */
-    openMenu(key: MsgKey, x: number, y: number): void;
+    openMenu(key: MsgKey, x: number, y: number, link?: string): void;
     /** A sweep across rows is on or over: the view stops the engine's text selection meanwhile. */
     sweeping(on: boolean): void;
 }
@@ -152,7 +152,7 @@ export class DragSelect {
      * the row does not open its menu itself. The message's menu opens at
      * once, picked or not, and the selection stays as it is.
      */
-    press = (e: CustomEvent<{ key: MsgKey; x: number; y: number; pointerId: number }>) => {
+    press = (e: CustomEvent<{ key: MsgKey; x: number; y: number; pointerId: number; link?: string }>) => {
         const sel = this.#host.selection;
         const m = this.#host.messages.find((x) => keyOf(x) === e.detail.key);
         if (!sel || !m || this.#sweep) return;
@@ -164,7 +164,7 @@ export class DragSelect {
         // The click the release sends, however long the finger stays, is not
         // a tap that picks or unpicks the message under its menu.
         this.#swallowOnRelease(pointerId);
-        this.#host.openMenu(keyOf(m), x, y);
+        this.#host.openMenu(keyOf(m), x, y, e.detail.link);
     };
 
     /** The feed's `click`, in the capture phase: swallowed after a gesture this took. */

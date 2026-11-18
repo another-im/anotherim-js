@@ -1403,7 +1403,7 @@ export class AimChatView extends LitElement {
             get selection() {
                 return view.store && view.chat ? selection(view.store) : null;
             },
-            openMenu: (key, x, y) => view.#openMenu(key, x, y),
+            openMenu: (key, x, y, link) => view.#openMenu(key, x, y, link),
             sweeping: (on) => view.toggleAttribute('sweeping', on),
         });
     })();
@@ -3585,18 +3585,18 @@ export class AimChatView extends LitElement {
      * does (the user, 2026-10-30: "not possible to open context menu
      * (because of selects)"), and a selection already made stays as it is.
      */
-    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number }>) {
-        this.#openMenu(e.detail.key, e.detail.x, e.detail.y);
+    #onMessageMenu(e: CustomEvent<{ key: MsgKey; x: number; y: number; link?: string }>) {
+        this.#openMenu(e.detail.key, e.detail.x, e.detail.y, e.detail.link);
     }
 
-    #openMenu(key: MsgKey, x: number, y: number) {
+    #openMenu(key: MsgKey, x: number, y: number, link?: string) {
         const store = this.store;
         const chat = this.chat;
         const m = this.#find(key);
         if (!store || !chat || !m) return;
         // A call's bubble takes no reaction.
         const call = m.content?.type === 'call';
-        const items = menuItems('message', { acc: this.acc, chat, message: m }, store);
+        const items = menuItems('message', { acc: this.acc, chat, message: m, ...(link ? { link } : {}) }, store);
         // Our room message: how many read it, a tap who (room-views.ts).
         const head = viewsHead(store, this.acc, chat, m, { x, y });
         store.ui.menu({
