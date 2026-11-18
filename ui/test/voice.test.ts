@@ -329,9 +329,9 @@ describe('the composer mic', () => {
     it('records from the keyboard: one press starts, the next sends', async () => {
         stubMedia();
         const el = await composer();
-        el.stickers = true;
+        el.media = true;
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.stickers')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.media')).not.toBeNull();
         const sent = vi.fn();
         el.addEventListener('voice-note', sent);
         const t0 = performance.now();
@@ -345,7 +345,7 @@ describe('the composer mic', () => {
         expect(el.shadowRoot!.querySelector<HTMLTextAreaElement>('textarea')!.hidden).toBe(true);
         expect(el.shadowRoot!.querySelector<HTMLElement>('.words')!.hidden).toBe(true);
         expect(el.shadowRoot!.querySelector('form > .attach + .recording')).not.toBeNull();
-        expect(el.shadowRoot!.querySelector('.stickers')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.media')).toBeNull();
         now.mockReturnValue(t0 + 3000);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.dispatchEvent(new MouseEvent('click', { detail: 0 }));
         await new Promise((r) => setTimeout(r, 0));

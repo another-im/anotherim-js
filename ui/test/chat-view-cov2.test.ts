@@ -195,19 +195,19 @@ describe('the caption banner', () => {
     });
 });
 
-describe('the sticker button', () => {
-    it('opens the picker over the field on a wide window, closes it again, and on a press outside', async () => {
+describe('the Media button', () => {
+    it('opens the Media sheet over the field on a wide window, closes it again, and on a press outside', async () => {
         const p = await chatPage();
         const composer = p.root.querySelector<AimComposer>('aim-composer')!;
-        const picker = () => composer.querySelector('aim-sticker-picker');
-        composer.dispatchEvent(new CustomEvent('stickers', { bubbles: true, composed: true }));
+        const picker = () => composer.querySelector('aim-media-sheet');
+        composer.dispatchEvent(new CustomEvent('media', { bubbles: true, composed: true }));
         await p.view.updateComplete;
         expect(picker()).not.toBeNull();
         // The same button again puts it away.
-        composer.dispatchEvent(new CustomEvent('stickers', { bubbles: true, composed: true }));
+        composer.dispatchEvent(new CustomEvent('media', { bubbles: true, composed: true }));
         await p.view.updateComplete;
         expect(picker()).toBeNull();
-        composer.dispatchEvent(new CustomEvent('stickers', { bubbles: true, composed: true }));
+        composer.dispatchEvent(new CustomEvent('media', { bubbles: true, composed: true }));
         await p.view.updateComplete;
         await settle();
         // A press on the picker keeps it; a press with a menu up keeps it; one elsewhere closes it.
@@ -223,7 +223,7 @@ describe('the sticker button', () => {
         await p.view.updateComplete;
         expect(picker()).toBeNull();
         // Its own dismiss closes it too.
-        composer.dispatchEvent(new CustomEvent('stickers', { bubbles: true, composed: true }));
+        composer.dispatchEvent(new CustomEvent('media', { bubbles: true, composed: true }));
         await p.view.updateComplete;
         picker()!.dispatchEvent(new CustomEvent('dismiss'));
         await p.view.updateComplete;
@@ -231,14 +231,14 @@ describe('the sticker button', () => {
         await p.done();
     });
 
-    it('opens the stickers sheet on a phone', async () => {
+    it('opens the media sheet on a phone', async () => {
         const p = await chatPage();
         vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
         const composer = p.root.querySelector<AimComposer>('aim-composer')!;
-        composer.dispatchEvent(new CustomEvent('stickers', { bubbles: true, composed: true }));
+        composer.dispatchEvent(new CustomEvent('media', { bubbles: true, composed: true }));
         await p.view.updateComplete;
-        expect(composer.querySelector('aim-sticker-picker')).toBeNull();
-        expect(p.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'stickers', props: { acc: ACC, jid: PAVEL } });
+        expect(composer.querySelector('aim-media-sheet')).toBeNull();
+        expect(p.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'media', props: { acc: ACC, jid: PAVEL } });
         await p.done();
     });
 

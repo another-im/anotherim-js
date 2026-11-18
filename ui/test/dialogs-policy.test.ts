@@ -41,7 +41,7 @@ const META: Record<string, DialogMeta> = {
     'xml-console': CONSOLE,
     'contacts (companion)': COMPANION,
 };
-const MODAL_KINDS = ['forward', 'add-contact', 'join-room', 'invite', 'verify-keys', 'profile-edit', 'preferences', 'media-viewer', 'stickers', 'call'];
+const MODAL_KINDS = ['forward', 'add-contact', 'join-room', 'invite', 'verify-keys', 'profile-edit', 'preferences', 'media-viewer', 'media', 'call'];
 
 const ACC = 'ann@another.im';
 const CHAT = 'reed@example.net';

@@ -2617,7 +2617,7 @@ describe('<aim-chat-view> on a Telegram-style secret chat (experimental)', () =>
         const composer = root.querySelector('aim-composer')!;
         await composer.updateComplete;
         expect(composer.shadowRoot!.querySelector('.attach')).toBeNull();
-        expect(composer.shadowRoot!.querySelector('.stickers')).toBeNull();
+        expect(composer.shadowRoot!.querySelector('.media')).toBeNull();
         await done();
     });
 });
@@ -2648,7 +2648,7 @@ describe('<aim-chat-view> on an OTR secret chat', () => {
         const composer = root.querySelector('aim-composer')!;
         await composer.updateComplete;
         expect(composer.shadowRoot!.querySelector('.attach')).toBeNull();
-        expect(composer.shadowRoot!.querySelector('.stickers')).toBeNull();
+        expect(composer.shadowRoot!.querySelector('.media')).toBeNull();
         // SMP verified: the lock stays green, its words and the line under the name say so.
         event('otr', 'State', { acc: ACC, jid: SECRET, state: 'encrypted', trust: 'smp', fingerprint: 'AAAAAAAA BBBBBBBB CCCCCCCC DDDDDDDD EEEEEEEE', emoji: '', ssid: '', ssid_bold: '', by: '', fingerprint_changed: false });
         await view.updateComplete;

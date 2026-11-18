@@ -132,7 +132,7 @@ import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
-import './sticker-picker.js';
+import './media-sheet.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 import { isSecret, isVerified, lockLabel, personOf, secretDevice, secretName } from '../state/secret-chat.js';
@@ -1209,8 +1209,8 @@ export class AimChatView extends LitElement {
      */
     @state() private unseen = 0;
 
-    /** The chat whose sticker picker is up over the field (`acc\njid`), '' for none. */
-    @state() private stickerPicker = '';
+    /** The chat whose Media sheet is up over the field (`acc\njid`), '' for none. */
+    @state() private mediaSheet = '';
 
     @query('.scroll') private scroller?: HTMLElement;
 
@@ -1604,7 +1604,7 @@ export class AimChatView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        document.removeEventListener('pointerdown', this.#outsideStickers, true);
+        document.removeEventListener('pointerdown', this.#outsideMedia, true);
         this.removeEventListener('click', this.#afterButton);
         clearInterval(this.#minute);
         this.#minute = undefined;
@@ -4058,11 +4058,11 @@ export class AimChatView extends LitElement {
             ?emptySends=${d.editing ? !!d.caption : !!d.forward}
             ?doubleEnter=${doubleEnter(store)}
             ?newlineEnter=${newlineEnter(store)}
-            ?stickers=${!secret}
+            ?media=${!secret}
             ?sendMenu=${true}
             ?textOnly=${secret}
             @send-menu=${(e: CustomEvent<SendMenuDetail>) => this.#onSendMenu(e.detail)}
-            @stickers=${() => this.#openStickers()}
+            @media=${() => this.#openMedia()}
             ?attachMenu=${!secret}
             .commands=${chat.groupchat || secret ? [] : botCommands(store).slash(this.acc, chat.jid)}
             @attach-menu=${(e: CustomEvent<{ x: number; y: number }>) =>
@@ -4106,15 +4106,16 @@ export class AimChatView extends LitElement {
                 else if (d.forward) drafts(store).cancelForward(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
-        >${this.stickerPicker === `${this.acc}\n${chat.jid}`
-                ? html`<aim-sticker-picker
+        >${this.mediaSheet === `${this.acc}\n${chat.jid}`
+                ? html`<aim-media-sheet
                       slot="popover"
                       floating
                       .store=${store}
                       .acc=${this.acc}
                       .jid=${chat.jid}
-                      @dismiss=${() => this.#closeStickers()}
-                  ></aim-sticker-picker>`
+                      @dismiss=${() => this.#closeMedia()}
+                      @emoji=${(e: CustomEvent<{ emoji: string }>) => this.composer?.insertText(e.detail.emoji)}
+                  ></aim-media-sheet>`
                 : nothing}</aim-composer>`;
     }
 
@@ -4263,36 +4264,38 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * The composer's sticker button: the picker over the field on a wide
-     * window, again to put it away; the `stickers` sheet on a phone. A press
-     * anywhere but on the picker (or a menu or dialog it opened) closes it.
+     * The composer's Media button (emoji, stickers, GIFs): the sheet over the
+     * field on a wide window, again to put it away; the `media` sheet on a
+     * phone. A press anywhere but on the sheet (or a menu or dialog it
+     * opened) closes it. An emoji picked goes into the field where the caret
+     * was.
      */
-    #openStickers() {
+    #openMedia() {
         const store = this.store;
         const jid = this.chat?.jid ?? '';
         if (!store || !jid) return;
         if (!dialogLayout()) {
-            store.ui.open('stickers', { acc: this.acc, jid });
+            store.ui.open('media', { acc: this.acc, jid, insert: (emoji: string) => this.composer?.insertText(emoji) });
             return;
         }
         const k = `${this.acc}\n${jid}`;
-        if (this.stickerPicker === k) return this.#closeStickers();
-        this.stickerPicker = k;
+        if (this.mediaSheet === k) return this.#closeMedia();
+        this.mediaSheet = k;
         // After this press has gone by, or it would close what it opened.
-        setTimeout(() => document.addEventListener('pointerdown', this.#outsideStickers, true));
+        setTimeout(() => document.addEventListener('pointerdown', this.#outsideMedia, true));
     }
 
-    #closeStickers() {
-        this.stickerPicker = '';
-        document.removeEventListener('pointerdown', this.#outsideStickers, true);
+    #closeMedia() {
+        this.mediaSheet = '';
+        document.removeEventListener('pointerdown', this.#outsideMedia, true);
     }
 
-    #outsideStickers = (e: Event) => {
+    #outsideMedia = (e: Event) => {
         const ui = this.store?.ui.state;
         if (ui?.menu || ui?.dialog) return;
         const path = e.composedPath();
-        if (path.some((n) => n instanceof Element && (n.localName === 'aim-sticker-picker' || n.classList.contains('stickers')))) return;
-        this.#closeStickers();
+        if (path.some((n) => n instanceof Element && (n.localName === 'aim-media-sheet' || (n.localName === 'button' && n.classList.contains('media'))))) return;
+        this.#closeMedia();
     };
 
     /**

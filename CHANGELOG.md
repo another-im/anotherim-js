@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The composer's "Stickers" button is now "Media" (same icon): one
+  sheet with Emoji, Stickers and GIFs tabs, opening on the last one
+  used. GIFs lists the GIFs saved on this device; "Pick a file…" sends a
+  .gif, .webm or .mp4 as a GIF.
+
 ## 0.9.0-beta6 — 2026-11-23
 
 Built on libtacky 1.3.0-beta6.

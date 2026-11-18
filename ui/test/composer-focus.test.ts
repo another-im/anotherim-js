@@ -173,17 +173,17 @@ describe('the caret after a send', () => {
         expect(deepActiveElement()).not.toBe(area(el));
     });
 
-    it('the paperclip, the stickers, the mic, the banner and the tray leave the caret in the field too', async () => {
+    it('the paperclip, Media, the mic, the banner and the tray leave the caret in the field too', async () => {
         const el = await composer({
             voice: true,
-            stickers: true,
+            media: true,
             banner: { title: 'Reply to Pavel', body: 'the line', cancel: 'Cancel reply' },
             tray: [{ id: 'q-1', file: new File(['x'], 'x.txt'), name: 'x.txt', size: 1, mime: 'text/plain', preview: '' }],
         });
         const a = area(el);
         a.focus();
         const root = el.shadowRoot!;
-        for (const sel of ['.attach', '.stickers', '.banner .x', '.tile .x']) {
+        for (const sel of ['.attach', '.media', '.banner .x', '.tile .x']) {
             const down = tap(root.querySelector<HTMLElement>(sel)!);
             expect(down.defaultPrevented, sel).toBe(true);
             expect(deepActiveElement(), sel).toBe(a);
@@ -244,31 +244,33 @@ describe('the bar, in Telegram Desktop\'s arrangement', () => {
             e.matches('.words') ? 'textarea' : e.classList[0],
         );
 
-    it('puts the paperclip, the words, the stickers and the mic in one strip, in that order', async () => {
-        const c = await composer({ voice: true, stickers: true });
-        expect(order(c)).toEqual(['attach', 'textarea', 'stickers', 'mic']);
+    it('puts the paperclip, the words, Media and the mic in one strip, in that order', async () => {
+        const c = await composer({ voice: true, media: true });
+        expect(order(c)).toEqual(['attach', 'textarea', 'media', 'mic']);
         expect(c.shadowRoot!.querySelector('.field')).toBeNull();
         expect(c.shadowRoot!.querySelector('.attach svg')!.getAttribute('data-icon')).toBe('paperclip');
-        expect(c.shadowRoot!.querySelector('.stickers svg')!.getAttribute('data-icon')).toBe('sticker');
-        expect(c.shadowRoot!.querySelector('.stickers')!.getAttribute('title')).toBe('Stickers');
+        // The sticker button became Media (emoji, stickers, GIFs), its glyph kept.
+        expect(c.shadowRoot!.querySelector('.media svg')!.getAttribute('data-icon')).toBe('sticker');
+        expect(c.shadowRoot!.querySelector('.media')!.getAttribute('title')).toBe('Media');
+        expect(c.shadowRoot!.querySelector('.media .sr-only')!.textContent).toBe('Media');
     });
 
     it('turns the mic into Send once there are words, in the same place', async () => {
-        const c = await composer({ voice: true, stickers: true });
+        const c = await composer({ voice: true, media: true });
         type(c, 'hi');
         await c.updateComplete;
-        expect(order(c)).toEqual(['attach', 'textarea', 'stickers', 'send']);
+        expect(order(c)).toEqual(['attach', 'textarea', 'media', 'send']);
         expect(c.shadowRoot!.querySelector('.send svg')!.getAttribute('data-icon')).toBe('send');
     });
 
-    it('has no sticker button where the owner offers none (a thread pane)', async () => {
+    it('has no Media button where the owner offers none (a thread pane)', async () => {
         const c = await composer({ voice: false });
         expect(order(c)).toEqual(['attach', 'textarea', 'send']);
     });
 
     it('greys every button out with the field', async () => {
-        const c = await composer({ voice: false, stickers: true, disabled: true, value: 'x' });
-        for (const sel of ['.attach', '.stickers', '.send']) {
+        const c = await composer({ voice: false, media: true, disabled: true, value: 'x' });
+        for (const sel of ['.attach', '.media', '.send']) {
             expect(c.shadowRoot!.querySelector<HTMLButtonElement>(sel)!.disabled, sel).toBe(true);
         }
         expect(area(c).disabled).toBe(true);
@@ -287,11 +289,11 @@ describe('the bar, in Telegram Desktop\'s arrangement', () => {
         }
     });
 
-    it('opens the sticker picker from the button in the strip', async () => {
-        const c = await composer({ stickers: true });
+    it('asks for the Media sheet from the button in the strip', async () => {
+        const c = await composer({ media: true });
         let asked = 0;
-        c.addEventListener('stickers', () => asked++);
-        c.shadowRoot!.querySelector<HTMLButtonElement>('.stickers')!.click();
+        c.addEventListener('media', () => asked++);
+        c.shadowRoot!.querySelector<HTMLButtonElement>('.media')!.click();
         expect(asked).toBe(1);
     });
 });

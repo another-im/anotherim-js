@@ -552,14 +552,6 @@ export class AimComposer extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* The floating sticker picker opens over the stickers button
-               at the strip's right end, as Telegram's panel does, not at
-               the far side of the bar from it. */
-            ::slotted(aim-sticker-picker[floating]) {
-                left: auto;
-                right: 8px;
-            }
-
             input[type='file'] {
                 display: none;
             }
@@ -915,8 +907,8 @@ export class AimComposer extends LitElement {
     /** The command list while it is up: the lines shown and the one under the keys. */
     @state() private cmdPicker: { entries: SlashCommand[]; active: number } | null = null;
 
-    /** The sticker button, which fires `stickers` for the owner to open its picker (the chat view's; a thread pane has none). */
-    @property({ type: Boolean }) stickers = false;
+    /** The Media button (emoji, stickers, GIFs), which fires `media` for the owner to open its sheet (the chat view's; a thread pane has none). */
+    @property({ type: Boolean }) media = false;
 
     /** Files waiting to go with the next send. */
     @property({ attribute: false }) tray: QueuedFile[] = [];
@@ -1276,17 +1268,18 @@ export class AimComposer extends LitElement {
                       ${icon('slashCommand', 22)}<span class="sr-only">${t('Bot commands')}</span>
                   </button>`
                 : nothing}
-            ${this.stickers && !this.rec
+            ${this.media && !this.rec
                 ? html`<button
-                      class="stickers"
+                      class="media stickers"
                       type="button"
                       ?disabled=${this.disabled}
-                      title=${t('Stickers')}
+                      title=${t('Media')}
+                      aria-haspopup="dialog"
                       @pointerdown=${this.#keepCaret}
                       @mousedown=${this.#keepCaret}
-                      @click=${() => this.#fire('stickers', {})}
+                      @click=${() => this.#fire('media', {})}
                   >
-                      ${icon('sticker', 22)}<span class="sr-only">${t('Stickers')}</span>
+                      ${icon('sticker', 22)}<span class="sr-only">${t('Media')}</span>
                   </button>`
                 : nothing}
             ${mic || this.rec
@@ -2508,6 +2501,28 @@ export class AimComposer extends LitElement {
     /** Open the file picker: the attach menu's File. */
     pickFiles(): void {
         this.#pick();
+    }
+
+    /**
+     * `text` into the field at the caret (an emoji from the Media sheet).
+     * With the caret in the field, as typed (its own undo); with the focus
+     * elsewhere (the sheet's search), set in place without taking the focus
+     * back, so a phone's keyboard is not raised and the sheet keeps its own.
+     */
+    insertText(text: string): void {
+        const el = this.area;
+        if (!el || this.disabled) return;
+        if (this.shadowRoot?.activeElement === el) {
+            this.#insert(text);
+            return;
+        }
+        this.#inserting = true;
+        try {
+            el.setRangeText(text, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end');
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        } finally {
+            this.#inserting = false;
+        }
     }
 
     #onPicked(e: Event) {
