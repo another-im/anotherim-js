@@ -111,7 +111,7 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
  * (`TackyApi.chatSetStyle` and its siblings).
  */
 type ChatsKeepStyle = 'set_style' extends keyof ChatsWire ? true : false;
-export const CHAT_STYLE: boolean = false satisfies ChatsKeepStyle;
+export const CHAT_STYLE: boolean = true satisfies ChatsKeepStyle;
 
 /** What `chats set_style` takes besides the account; no `jid` is the account's default. */
 export interface ChatStyleArgs {

@@ -1618,8 +1618,10 @@ export interface ChatStyleImage {
     width?: number | string;
     height?: number | string;
     hash?: string;
-    /** Where this device keeps the fetched, decrypted picture; absent until then. */
+    /** Where this device keeps the fetched, decrypted picture; absent until fetched, '' when kept encrypted. */
     path?: string;
+    /** Once fetched: true when the file store keeps it encrypted at rest (`path` ''; `file read` by url gives the bytes). */
+    encrypted?: boolean;
 }
 
 /**

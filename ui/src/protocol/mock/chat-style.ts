@@ -17,12 +17,12 @@ import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
  * change from another device: the `<ChatStyles>` list and the row).
  */
 
-type Store = { styles: Map<string, Map<string, ChatStyle>>; pictures: Map<string, Uint8Array>; noStorage: boolean; seq: number };
+type Store = { styles: Map<string, Map<string, ChatStyle>>; pictures: Map<string, Uint8Array>; noStorage: boolean; atRest: boolean; seq: number };
 
 function store(ctx: MockContext): Store {
     let s = ctx.state.get('chatstyle') as Store | undefined;
     if (!s) {
-        s = { styles: new Map(), pictures: new Map(), noStorage: false, seq: 0 };
+        s = { styles: new Map(), pictures: new Map(), noStorage: false, atRest: false, seq: 0 };
         ctx.state.set('chatstyle', s);
     }
     return s;
@@ -63,9 +63,15 @@ function touch(ctx: MockContext, key: string): void {
 function keep(ctx: MockContext, bytes: Uint8Array, type: string): ChatStyle['image'] {
     const s = store(ctx);
     const n = ++s.seq;
+    const url = `aesgcm://storage.another.im/u/${n}#00`;
+    if (s.atRest) {
+        // The file store keeps it encrypted at rest: no path, `file read` by url.
+        s.pictures.set(url, bytes);
+        return { url, type, size: bytes.length, hash: `sha-256:mock${n}`, path: '', encrypted: true };
+    }
     const path = `/files/chatstyle-${n}`;
     s.pictures.set(path, bytes);
-    return { url: `aesgcm://storage.another.im/u/${n}#00`, type, size: bytes.length, hash: `sha-256:mock${n}`, path };
+    return { url, type, size: bytes.length, hash: `sha-256:mock${n}`, path };
 }
 
 function setStyle(args: Args, ctx: MockContext): void {
@@ -112,6 +118,12 @@ mockHandler('chats.clear_style', (args, ctx) => {
 mockHandler('chats.style', (args, ctx) => (styles(ctx).get(String(args.jid ?? '')) ?? null) as unknown as JsonValue);
 mockHandler('chats.styles', (_args, ctx) => list(ctx));
 
+// The file store keeps pictures encrypted at rest (libtacky's default): rows carry `encrypted` and no path.
+mockHandler('mock.chatStyleAtRest', (args, ctx) => {
+    store(ctx).atRest = args.on === undefined ? true : !!Number(args.on) || args.on === true;
+    return null;
+});
+
 mockHandler('mock.chatStyleNoStorage', (args, ctx) => {
     store(ctx).noStorage = args.on === undefined ? true : !!Number(args.on) || args.on === true;
     return null;
@@ -136,7 +148,7 @@ mockHandler('mock.chatStyleRemote', (args, ctx) => {
 // `file read -path` of a kept picture; anything else as before.
 const before = findMockHandler('file.read');
 mockHandler('file.read', (args, ctx) => {
-    const bytes = store(ctx).pictures.get(String(args.path ?? ''));
+    const bytes = store(ctx).pictures.get(String(args.path ?? '')) ?? store(ctx).pictures.get(String(args.url ?? ''));
     if (bytes) return toBase64(bytes);
     if (before) return before(args, ctx);
     throw new Error('file is not on disk');

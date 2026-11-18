@@ -234,4 +234,23 @@ describe('the chat column', () => {
         expect(paper().style.backgroundImage).toMatch(/blob:/);
         expect(view.hasAttribute('own-accent')).toBe(false);
     });
+
+    it('draws a picture the file store keeps encrypted at rest (no path, read by url)', async () => {
+        const { backend, store, acc } = await onMock();
+        await store.openChat(PAVEL);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = acc;
+        view.chat = store.state.chats.find((c) => c.jid === PAVEL) ?? null;
+        store.subscribe(() => {
+            view.chat = store.state.chats.find((c) => c.jid === PAVEL) ?? null;
+        });
+        document.body.appendChild(view);
+        await view.updateComplete;
+        const paper = () => view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!;
+        await backend.request('mock', 'chatStyleAtRest', { on: 1 });
+        await backend.request('mock', 'chatStyleRemote', { jid: PAVEL, picture: 1 });
+        await waitUntil(() => paper()?.dataset.kind === 'image');
+        expect(paper().style.backgroundImage).toMatch(/blob:/);
+    });
 });

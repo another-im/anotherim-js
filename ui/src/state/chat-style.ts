@@ -237,24 +237,32 @@ export class ChatStyles extends Observable {
         };
     }
 
-    /** The picture's object URL once read from `image.path`; null until then (the read starts here). */
+    /**
+     * The picture's object URL once read; null until then (the read starts
+     * here). libtacky says a picture is fetched by giving `image.path`, or
+     * `image.encrypted` with `path` '' when the file store keeps it encrypted
+     * at rest (the default): then `file read` by the url gives the bytes.
+     */
     #picture(acc: string, style: ChatStyle): string | null {
-        const path = style.image?.path;
-        if (!path) return null;
-        const url = this.#pictures.get(path);
+        const image = style.image;
+        const path = String(image?.path ?? '');
+        const source = String(image?.url ?? '');
+        if (!image || (!path && image.encrypted !== true) || !(path || source)) return null;
+        const key = path || source;
+        const url = this.#pictures.get(key);
         if (url !== undefined) return url || null;
-        this.#pictures.set(path, '');
-        void this.#store.api.fileRead(acc, String(style.image?.url ?? ''), path).then(
+        this.#pictures.set(key, '');
+        void this.#store.api.fileRead(acc, source, path).then(
             (bytes) => {
-                if (this.#pictures.get(path) !== '') return;
-                const type = String(style.image?.type ?? '') || 'image/jpeg';
-                this.#pictures.set(path, URL.createObjectURL(new Blob([bytes as BlobPart], { type })));
+                if (this.#pictures.get(key) !== '') return;
+                const type = String(image.type ?? '') || 'image/jpeg';
+                this.#pictures.set(key, URL.createObjectURL(new Blob([bytes as BlobPart], { type })));
                 this.#trim();
                 this.changed();
             },
             () => {
                 // Not readable (gone from the store): asked again at the next change.
-                this.#pictures.delete(path);
+                this.#pictures.delete(key);
             },
         );
         return null;
