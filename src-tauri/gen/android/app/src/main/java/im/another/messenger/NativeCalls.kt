@@ -100,6 +100,8 @@ object NativeCalls {
         Log.w(TAG, "call event $name not understood")
         return@post
       }
+      // A call rings: how long it may is libtacky's offer timeout, read again.
+      if (name == "Incoming") shell.readOfferTimeout()
       event.applyTo(shell.coordinator)
     }
   }

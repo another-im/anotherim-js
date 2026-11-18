@@ -22,9 +22,18 @@ package im.another.messenger
  *   started for the push). It rings at once from the push's sealed summary
  *   and is reconciled with the propose when it arrives: the same key, so
  *   the notification is replaced in place; an Answer or Decline pressed
- *   meanwhile is carried out then. Nothing arriving within [PUSH_RING_MS]
- *   ends it as missed (the caller retracted, or answered elsewhere, or the
- *   app never got to connect).
+ *   meanwhile is carried out then. It ends without a propose when the
+ *   backend's `<Ended>`/`<Failed>` names the push's sid (libtacky reads the
+ *   call's end from the archive when the propose never came live: another
+ *   device of ours took it, or the caller gave up), when a `callend` push
+ *   says so (mod_apush's, [pushEnded]), or after [PUSH_RING_MS] as missed.
+ *   A push for a sid already over here rings nothing: FCM can land after
+ *   the stream brought the propose and another device's answer (the user,
+ *   2026-11-18: "when I accepted the call on the PC, the phone kept ringing
+ *   for quite a long time").
+ *
+ * No call rings here longer than [ringMaxMs], libtacky's offer timeout (the
+ * caller's ring), whatever the backend says or fails to say.
  *
  * Every method runs on one thread (the Android side posts to the main
  * looper); nothing here blocks.
@@ -63,11 +72,13 @@ class CallCoordinator(
 
   private class Call(val sid: String, val acc: String, val peer: String, val video: Boolean, val incoming: Boolean, var phase: Phase) {
     var startedAt = 0L
+    /** When it began ringing here (a push's ring counts), for [RING_MAX_MS]. */
+    var ringFrom = 0L
     val key get() = ringKey(acc, peer)
   }
 
-  /** A push's call, until the propose names its sid. */
-  private class Expected(val acc: String, val peer: String) {
+  /** A push's call, until the propose names its sid; `sid` is the push summary's (`id`), "" from an older server. */
+  private class Expected(val acc: String, val peer: String, val sid: String, val since: Long) {
     var answered = false
     var declined = false
     var cancel: () -> Unit = {}
@@ -75,6 +86,16 @@ class CallCoordinator(
 
   private val calls = LinkedHashMap<String, Call>()
   private val expected = LinkedHashMap<String, Expected>()
+
+  /**
+   * The longest a call rings here: libtacky's `offer_timeout` (setting.tcl
+   * tacky_offer_timeout_ms, the ring calls.tcl's RingMs times), which
+   * CallsShell reads from the backend ([offerMs]); [RING_MAX_MS] until it has.
+   */
+  var ringMaxMs = RING_MAX_MS
+
+  /** The sids the backend or a push said are over, and when: a push for one rings nothing ([OVER_KEPT_MS]). */
+  private val over = LinkedHashMap<String, Long>()
   private val listeners = ArrayList<() -> Unit>()
 
   /**
@@ -110,22 +131,31 @@ class CallCoordinator(
 
   // -- what the push says ----------------------------------------------------
 
-  /** A `voip` push for `acc` from `peer`: ring now, and wake the backend so the propose comes. */
-  fun pushRinging(acc: String, peer: String) {
+  /**
+   * A `voip` push for `acc` from `peer`: ring now, and wake the backend so
+   * the propose comes. `sid` is the summary's call id, "" when it names none:
+   * a call this app already has under it (answered, up), or one already over
+   * here, rings nothing. Whether a ring is up for it now: false for a call
+   * over or already taken here, for which no run need connect.
+   */
+  fun pushRinging(acc: String, peer: String, sid: String = ""): Boolean {
     val key = ringKey(acc, peer)
-    if (calls.values.any { it.key == key && it.incoming && it.phase == Phase.RINGING }) return
-    if (expected.containsKey(key)) return
-    val exp = Expected(acc, peer)
+    if (calls.values.any { it.key == key && it.incoming && it.phase == Phase.RINGING }) return true
+    if (expected.containsKey(key)) return true
+    if (sid.isNotEmpty() && (calls.containsKey(sid) || isOver(sid))) return false
+    val exp = Expected(acc, peer, sid, now())
     expected[key] = exp
     exp.cancel = scheduler.after(PUSH_RING_MS) { expire(key) }
     system.added(key, acc, peer, video = false, incoming = true)
     if (!inFront) ui.showIncoming(Ringing(key, acc, peer, false, ""))
     backend.poke()
     changed()
+    return true
   }
 
   private fun expire(key: String) {
     val exp = expected.remove(key) ?: return
+    noteOver(exp.sid)
     system.ended(key, if (exp.declined) EndCause.REJECTED else if (exp.answered) EndCause.REMOTE else EndCause.MISSED)
     ui.hideIncoming(key)
     // The answered push's screen goes, another live call's stays (or comes back).
@@ -160,7 +190,8 @@ class CallCoordinator(
         ui.showOngoing(ongoingOf(c))
       }
       "Ended", "Failed" -> {
-        val c = calls.remove(sid) ?: return
+        noteOver(sid)
+        val c = calls.remove(sid) ?: return endExpected(sid, outcome)
         val missed = c.incoming && c.phase == Phase.RINGING && outcome == "missed"
         system.ended(c.key, if (missed) EndCause.MISSED else EndCause.REMOTE)
         ui.hideIncoming(c.key)
@@ -176,6 +207,10 @@ class CallCoordinator(
     val c = Call(sid, acc, peer, video, incoming = true, phase = Phase.RINGING)
     calls[sid] = c
     val exp = expected.remove(c.key)
+    c.ringFrom = exp?.since ?: now()
+    // Never longer than the caller's offer: a backend frozen again, or one
+    // whose <Ended> never comes, leaves no phone ringing on.
+    scheduler.after(maxOf(0L, ringMaxMs - (now() - c.ringFrom))) { ringOut(c) }
     if (exp != null) {
       exp.cancel()
       if (exp.declined) {
@@ -193,6 +228,82 @@ class CallCoordinator(
     }
     if (!inFront) ui.showIncoming(ringingOf(c)) else ui.hideIncoming(c.key)
   }
+
+  /** The ring of `c` ran past [ringMaxMs] with the call still ringing here: missed. */
+  private fun ringOut(c: Call) {
+    if (calls[c.sid] !== c || c.phase != Phase.RINGING) return
+    // The offer timeout read since the ring began, and longer: what is left.
+    val left = ringMaxMs - (now() - c.ringFrom)
+    if (left > 0) {
+      scheduler.after(left) { ringOut(c) }
+      return
+    }
+    calls.remove(c.sid)
+    noteOver(c.sid)
+    system.ended(c.key, EndCause.MISSED)
+    ui.hideIncoming(c.key)
+    showOngoingOrNone()
+    ui.showMissed(c.acc, c.peer)
+    changed()
+  }
+
+  /**
+   * The backend ended `sid`, a call it never told of: a push rang for it,
+   * and the archive says another device of ours took or declined it
+   * (`other_device`) or the caller gave up (`missed`). The push's ring
+   * goes; a missed call is shown unless Decline was pressed.
+   */
+  private fun endExpected(sid: String, outcome: String) {
+    val (key, exp) = expected.entries.firstOrNull { it.value.sid == sid }?.toPair() ?: return
+    dropExpected(key, exp, missed = outcome == "missed")
+  }
+
+  private fun dropExpected(key: String, exp: Expected, missed: Boolean) {
+    expected.remove(key)
+    exp.cancel()
+    system.ended(key, if (exp.declined) EndCause.REJECTED else if (missed) EndCause.MISSED else EndCause.REMOTE)
+    ui.hideIncoming(key)
+    if (exp.answered) showOngoingOrNone()
+    if (missed && !exp.declined) ui.showMissed(exp.acc, exp.peer)
+    changed()
+  }
+
+  /**
+   * A `callend` push (mod_apush): the call `sid` from `peer` to `acc` was
+   * answered or declined on another device of the account, or the caller
+   * gave up (`retracted`). Whatever rings here for it stops -- the push's
+   * ring, or the backend's while its stream has not caught up -- and a
+   * call the caller gave up is shown missed. A call answered here is not
+   * touched. `sid` "" (an older summary) means the caller's ringing call.
+   */
+  fun pushEnded(acc: String, peer: String, sid: String, retracted: Boolean) {
+    val key = ringKey(acc, peer)
+    noteOver(sid)
+    val c = if (sid.isNotEmpty()) calls[sid] else ringingCall(key)
+    if (c != null) {
+      if (!c.incoming || c.phase != Phase.RINGING) return
+      calls.remove(c.sid)
+      noteOver(c.sid)
+      system.ended(c.key, if (retracted) EndCause.MISSED else EndCause.REMOTE)
+      ui.hideIncoming(c.key)
+      showOngoingOrNone()
+      if (retracted) ui.showMissed(c.acc, c.peer)
+      changed()
+      return
+    }
+    val exp = expected[key] ?: return
+    if (sid.isNotEmpty() && exp.sid.isNotEmpty() && exp.sid != sid) return
+    dropExpected(key, exp, missed = retracted)
+  }
+
+  private fun noteOver(sid: String) {
+    if (sid.isEmpty()) return
+    val t = now()
+    over.entries.removeAll { t - it.value > OVER_KEPT_MS }
+    over[sid] = t
+  }
+
+  private fun isOver(sid: String): Boolean = over[sid]?.let { now() - it <= OVER_KEPT_MS } ?: false
 
   /**
    * The backend these calls were on is gone (a push's headless run
@@ -423,6 +534,31 @@ class CallCoordinator(
   companion object {
     /** How long a push's call rings with no propose behind it. */
     const val PUSH_RING_MS = 30_000L
+
+    /**
+     * libtacky's default offer timeout (setting.tcl `offer_timeout` unset:
+     * 60 s, the caller's ring), after which the caller has given up whatever
+     * this device heard: [ringMaxMs] until the backend's own is read.
+     */
+    const val RING_MAX_MS = 60_000L
+
+    /** How long a call's sid is remembered as over, for a push arriving late: two of the longest rings. */
+    const val OVER_KEPT_MS = 2 * 600_000L
+
+    /**
+     * `setting get {key: offer_timeout}`'s answer as the ring's length in ms:
+     * whole seconds within 10..600, as setting.tcl takes them, else the
+     * default (unset, or a reply that is an error).
+     */
+    fun offerMs(reply: String): Long {
+      val s = try {
+        org.json.JSONObject(reply).opt("ok")?.toString()?.trim().orEmpty()
+      } catch (_: org.json.JSONException) {
+        ""
+      }
+      val v = s.toLongOrNull() ?: return RING_MAX_MS
+      return if (v in 10..600) v * 1000 else RING_MAX_MS
+    }
 
     /** The notification key of a call from `peer` to `acc`: the push's and the backend's are the same, so one replaces the other. */
     fun ringKey(acc: String, peer: String): String = "ring:$acc\u001f$peer"

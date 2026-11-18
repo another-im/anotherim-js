@@ -50,10 +50,22 @@ class CallSurfaceTest {
   }
 
   /** The requests' thread is the shell's own: wait for `n` of them. */
+  /** The shell's requests but the offer timeout it reads at each incoming call ([OFFER_READ]). */
   private fun requests(n: Int): List<String> {
     val until = System.currentTimeMillis() + 5000
-    while (NativeFake.requests.size < n && System.currentTimeMillis() < until) Thread.sleep(5)
-    return NativeFake.requests.toList()
+    fun asked() = NativeFake.requests.toList().filter { it != OFFER_READ }
+    while (asked().size < n && System.currentTimeMillis() < until) Thread.sleep(5)
+    return asked()
+  }
+
+  private val OFFER_READ = """setting get {"key":"offer_timeout"}"""
+
+  @Test fun anIncomingCallReadsTheOfferTimeoutForItsRingsCap() {
+    CallsShell.get(app)
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    val until = System.currentTimeMillis() + 5000
+    while (OFFER_READ !in NativeFake.requests.toList() && System.currentTimeMillis() < until) Thread.sleep(5)
+    assertTrue(OFFER_READ in NativeFake.requests.toList())
   }
 
   private fun ringing(): Notification? = Robo.notices()[CallNotifier.id(key)]

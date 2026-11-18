@@ -596,6 +596,18 @@ describe('notice (the service worker)', () => {
         expect([k.title, k.options.body]).toEqual(['Call from mira', 'Open another.im to answer.']);
         expect(notice({ kind: 'call' }, undefined, null).title).toBe('Incoming call');
     });
+
+    it('replaces the call notice silently when the call is over elsewhere (callend)', () => {
+        // The user, 2026-11-18: the PC answered, the phone rang on. The call's
+        // notice (tag acc\u001fcaller) is replaced, quiet, not left asking.
+        const call = notice({ kind: 'call' }, { acc: 'ann@another.im' }, { sender: 'mira@example.org', count: 1, kind: 'call' });
+        const ended = notice({ kind: 'callend' }, { acc: 'ann@another.im' }, { sender: 'mira@example.org', count: 1, kind: 'callend', reason: 'elsewhere' });
+        expect(ended.options.tag).toBe(call.options.tag);
+        expect([ended.title, ended.options.body]).toEqual(['mira', 'Answered on another device']);
+        expect([ended.options.silent, ended.options.renotify, ended.options.requireInteraction]).toEqual([true, false, false]);
+        const missed = notice({ kind: 'message' }, { acc: 'ann@another.im' }, { sender: 'mira@example.org', count: 1, kind: 'callend', reason: 'retracted' });
+        expect(missed.options.body).toBe('Missed call');
+    });
 });
 
 class RecordingNotifier implements Notifier {

@@ -297,7 +297,16 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     let mention = summary.as_ref().is_some_and(|s| s.mention);
     // Sent quietly (mod_apush's `silent`): shown, without sound or banner.
     let quiet = !call && summary.as_ref().is_some_and(|s| s.silent);
+    let call_end = !call && summary.as_ref().is_some_and(|s| s.call_end);
     let jid = summary.map(|s| s.sender).unwrap_or_default();
+    // A call over elsewhere (mod_apush's callend push: answered or declined
+    // on another device, or given up by the caller): the call's notice, keyed
+    // as the call push's was, goes, and nothing is shown for it.
+    if call_end {
+        let key = crate::push_notice::notice_key(&acc, &jid);
+        crate::notify::withdraw_where(&app.state::<crate::notify::Notices>(), |keys| keys.iter().filter(|k| **k == key).cloned().collect());
+        return;
+    }
     // A chat the page said is muted (push_mutes.rs): nothing for one muted
     // outright, mention or not; where mentions get through, a push the
     // summary flags as a mention rings and any other is shown silent.

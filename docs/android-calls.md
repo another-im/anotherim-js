@@ -175,6 +175,32 @@ place. From here:
 - nothing is pressed: the notification rings for 30 s, then goes, and
   "Missed call" is shown for the caller.
 
+**Answered on another device** (the user, 2026-11-18: "when I accepted
+the call on the PC, the phone kept ringing for quite a long time"). The
+push's ring carries the summary's call id (`id`, the XEP-0353 sid) and
+stops, wherever the propose is:
+
+- the backend's `<Ended>`/`<Failed>` for that sid ends it, though no
+  `<Incoming>` came: a session that was not on the stream when the call
+  came (the process killed, a resume refused) never gets the propose live,
+  and libtacky (1.2.21) reads the call's end from the archive's catch-up
+  instead -- another device of ours took or declined it (`other_device`:
+  nothing shown) or the caller gave up (`missed`: "Missed call");
+- a `callend` push (anotherim-server's mod_apush, through apushd at FCM
+  high priority) for that sid ends it at once, the backend's own ring too:
+  sent when another resource of the account sends `<proceed/>`,
+  `<accept/>` or `<reject/>` for a call it pushed, or the caller
+  `<retract/>`s (`reason` `retracted`: "Missed call"); nothing is shown or
+  woken for it (`PushServiceImpl`, `PushRoute.isCallEnd`);
+- a push for a sid already over here (FCM landing after the stream brought
+  the propose and the other device's answer) rings nothing and starts no
+  run (`CallCoordinator.pushRinging` answers false).
+
+No call rings here longer than libtacky's offer timeout (`offer_timeout`,
+60 s unset), which `CallsShell.readOfferTimeout` reads at each incoming
+call (`CallCoordinator.ringMaxMs`): a backend frozen again, or one whose
+`<Ended>` never comes, rings out as missed then.
+
 If the run is deferred past the ring (Android's expedited quota spent),
 the propose comes later or not at all, and the call goes as before: a
 decline then reaches nobody until the app is opened.

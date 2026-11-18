@@ -302,6 +302,138 @@ class CallCoordinatorTest {
     assertEquals(listOf("poke"), backend.take())
   }
 
+  // -- a call answered on another device (the user, 2026-11-18: "when I
+  // accepted the call on the PC, the phone kept ringing for quite a long time")
+
+  @Test fun aPushForACallAlreadyOverHereRingsNothing() {
+    // The stream brought the propose and the PC's answer before FCM's push landed.
+    c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
+    c.backendEvent("Ended", ACC, "s1", "", video = false, outcome = "other_device")
+    ui.take()
+    backend.take()
+    c.pushRinging(ACC, PAVEL, "s1")
+    assertTrue(ui.take().isEmpty())
+    assertTrue(backend.take().isEmpty())
+    assertFalse(c.hasCalls())
+    // Answered here and up: its push rings nothing either.
+    c.backendEvent("Incoming", ACC, "s2", PAVEL, video = false)
+    c.answer(KEY)
+    ui.take()
+    c.pushRinging(ACC, PAVEL, "s2")
+    assertNull(c.ringing(KEY))
+    assertTrue(ui.take().isEmpty())
+    // Long after, a sid is forgotten (two rings): only its own push could name it.
+    clock.advance(CallCoordinator.OVER_KEPT_MS + 1)
+    c.pushRinging(ACC, PAVEL, "s1")
+    assertNotNull(c.ringing(KEY))
+  }
+
+  @Test fun aPushsRingEndsWhenTheBackendEndsItsSidWithoutAPropose() {
+    // libtacky read the call's end from the archive: no <Incoming>, an <Ended> for the push's sid.
+    c.pushRinging(ACC, PAVEL, "s3")
+    ui.take()
+    c.backendEvent("Ended", ACC, "s3", "", video = false, outcome = "other_device")
+    assertEquals(listOf("hide-incoming $KEY"), ui.take())
+    assertFalse(c.hasCalls())
+    clock.advance(CallCoordinator.PUSH_RING_MS)
+    assertTrue(ui.take().isEmpty())
+    // The caller gave up: missed.
+    c.pushRinging(ACC, PAVEL, "s4")
+    ui.take()
+    c.backendEvent("Ended", ACC, "s4", "", video = false, outcome = "missed")
+    assertEquals(listOf("hide-incoming $KEY", "missed $PAVEL"), ui.take())
+    // Answer pressed before: the connecting notification goes, nothing missed.
+    c.pushRinging(ACC, PAVEL, "s5")
+    c.answer(KEY)
+    ui.take()
+    c.backendEvent("Ended", ACC, "s5", "", video = false, outcome = "other_device")
+    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing"), ui.take())
+    // Another sid's end leaves the push's ring.
+    c.pushRinging(ACC, PAVEL, "s6")
+    ui.take()
+    c.backendEvent("Ended", ACC, "other", "", video = false, outcome = "other_device")
+    assertNotNull(c.ringing(KEY))
+  }
+
+  @Test fun aCallEndPushStopsThePushsRingAndTheBackendsRing() {
+    c.pushRinging(ACC, PAVEL, "s7")
+    ui.take()
+    c.pushEnded(ACC, PAVEL, "s7", retracted = false)
+    assertEquals(listOf("hide-incoming $KEY"), ui.take())
+    assertFalse(c.hasCalls())
+    // Its push again (FCM's late copy) rings nothing.
+    c.pushRinging(ACC, PAVEL, "s7")
+    assertTrue(ui.take().isEmpty())
+    // The backend's own ring, its stream behind: stopped too, and its late <Ended> changes nothing.
+    c.backendEvent("Incoming", ACC, "s8", PAVEL, video = false)
+    ui.take()
+    c.pushEnded(ACC, PAVEL, "s8", retracted = true)
+    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing", "missed $PAVEL"), ui.take())
+    c.backendEvent("Ended", ACC, "s8", "", video = false, outcome = "missed")
+    assertTrue(ui.take().isEmpty())
+    // A call answered here is not touched by another device's word.
+    c.backendEvent("Incoming", ACC, "s9", PAVEL, video = false)
+    c.answer(KEY)
+    ui.take()
+    c.pushEnded(ACC, PAVEL, "s9", retracted = false)
+    assertTrue(ui.take().isEmpty())
+    assertNotNull(ui.ongoing)
+    // An older summary with no sid: the caller's ringing push.
+    c.pushRinging(ACC, "mira@example.org")
+    ui.take()
+    c.pushEnded(ACC, "mira@example.org", "", retracted = false)
+    assertEquals(listOf("hide-incoming ${CallCoordinator.ringKey(ACC, "mira@example.org")}"), ui.take())
+    // Another call's end leaves a push's ring.
+    c.pushRinging(ACC, "lena@example.org", "s10")
+    ui.take()
+    c.pushEnded(ACC, "lena@example.org", "s11", retracted = false)
+    assertNotNull(c.ringing(CallCoordinator.ringKey(ACC, "lena@example.org")))
+  }
+
+  @Test fun noCallRingsLongerThanTheCallersOffer() {
+    // A push at 0 s, the propose at 10 s, then the backend frozen again: missed at 60 s.
+    c.pushRinging(ACC, PAVEL, "s12")
+    clock.advance(10_000)
+    c.backendEvent("Incoming", ACC, "s12", PAVEL, video = false)
+    ui.take()
+    clock.advance(CallCoordinator.RING_MAX_MS - 10_001)
+    assertTrue(ui.take().isEmpty())
+    clock.advance(1)
+    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing", "missed $PAVEL"), ui.take())
+    assertFalse(c.hasCalls())
+    c.backendEvent("Ended", ACC, "s12", "", video = false, outcome = "missed")
+    assertTrue(ui.take().isEmpty())
+    // The backend's own call rings out the same; one answered meanwhile does not.
+    c.backendEvent("Incoming", ACC, "s13", PAVEL, video = false)
+    c.backendEvent("Incoming", ACC, "s14", "mira@example.org", video = false)
+    c.answer(CallCoordinator.ringKey(ACC, "mira@example.org"))
+    ui.take()
+    clock.advance(CallCoordinator.RING_MAX_MS)
+    assertEquals(listOf("hide-incoming $KEY", "ongoing s14 connected=false started=0", "missed $PAVEL"), ui.take())
+  }
+
+  @Test fun theRingsCapFollowsLibtackysOfferTimeout() {
+    // offer_timeout 90 s read while the call rings (CallsShell.readOfferTimeout): it rings on to 90 s.
+    c.backendEvent("Incoming", ACC, "s20", PAVEL, video = false)
+    ui.take()
+    c.ringMaxMs = CallCoordinator.offerMs("""{"ok":"90"}""")
+    clock.advance(CallCoordinator.RING_MAX_MS)
+    assertTrue(ui.take().isEmpty())
+    clock.advance(30_000)
+    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing", "missed $PAVEL"), ui.take())
+    // Shorter (20 s): the next call rings 20 s.
+    c.ringMaxMs = CallCoordinator.offerMs("""{"ok":20}""")
+    c.backendEvent("Incoming", ACC, "s21", PAVEL, video = false)
+    ui.take()
+    clock.advance(20_000)
+    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing", "missed $PAVEL"), ui.take())
+    // What setting.tcl would not take, unset, or an error: the default.
+    for (r in listOf("""{"ok":""}""", """{"ok":"5"}""", """{"ok":"601"}""", """{"ok":"x"}""", """{"error":"no backend"}""", "not json")) {
+      assertEquals(r, CallCoordinator.RING_MAX_MS, CallCoordinator.offerMs(r))
+    }
+    assertEquals(600_000L, CallCoordinator.offerMs("""{"ok":"600"}"""))
+  }
+
   @Test fun aPushInFrontIsKeptQuietUntilTheAppGoesAway() {
     c.inFront = true
     c.pushRinging(ACC, PAVEL)

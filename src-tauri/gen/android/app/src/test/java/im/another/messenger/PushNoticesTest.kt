@@ -28,6 +28,19 @@ class PushNoticesTest {
     assertFalse(open("acc" to "ann@another.im", "jid" to "alice@example.org").read)
   }
 
+  @Test fun aCallEndIsOneOnlyWithACallerAndSaysWhetherTheCallerGaveUp() {
+    // mod_apush's callend push, as push_android.rs hands it over (kind `callend`, the sid in ids)
+    val p = open("acc" to "ann@another.im", "jid" to "pavel@example.org", "kind" to "callend", "ids" to org.json.JSONArray(listOf("tk-1")), "reason" to "elsewhere")
+    assertTrue(p.callEnd)
+    assertFalse(p.retracted)
+    assertFalse(p.call)
+    assertFalse(p.read)
+    assertEquals(listOf("tk-1"), p.ids)
+    assertTrue(open("acc" to "ann@another.im", "jid" to "pavel@example.org", "kind" to "callend", "reason" to "retracted").retracted)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "", "kind" to "callend").callEnd)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "pavel@example.org", "kind" to "voip", "reason" to "retracted").retracted)
+  }
+
   @Test fun aMentionIsReadOnlyWhenTrueAndSaysSo() {
     val room = arrayOf<Pair<String, Any>>("acc" to "ann@another.im", "jid" to "team@conf.another.im", "kind" to "alert", "title" to "carol · Team", "count" to 1)
     val m = open(*room, "mention" to true)

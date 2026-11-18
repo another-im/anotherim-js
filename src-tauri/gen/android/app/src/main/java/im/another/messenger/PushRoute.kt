@@ -35,7 +35,8 @@ object PushRoute {
   /**
    * An FCM data message (apushd's push/fcm: `apushEncrypted`, and
    * `apushKind` `voip` for a call, `wake` for the server's keepalive, `read`
-   * for a chat read on another device) as the body a UnifiedPush push
+   * for a chat read on another device, `callend` for a call answered or
+   * declined elsewhere or given up by its caller) as the body a UnifiedPush push
    * decrypts to (`{"v":2,"kind","t","enc"}`), which PushCrypto.open reads.
    * The tag is apushd's `apushTag` where the registration gave one (the
    * public App Server's contentless push for an account on another server,
@@ -50,6 +51,7 @@ object PushRoute {
     val word = when (kind) {
       "voip" -> "call"
       "read" -> "read"
+      "callend" -> "callend"
       else -> "message"
     }
     val body = JSONObject().put("v", 2).put("kind", word).put("t", data["apushTag"] ?: "")
@@ -63,9 +65,18 @@ object PushRoute {
    * when its envelope does not open (a key made again) or names no chat,
    * where the summary alone would make it a "New message".
    */
-  fun isRead(content: ByteArray): Boolean =
+  fun isRead(content: ByteArray): Boolean = kindIs(content, "read")
+
+  /**
+   * Whether a push's body is a call's end (`kind: callend` in the clear,
+   * mod_apush's): it never shows anything, even when its envelope does not
+   * open -- a "New message" for it would be a notice for nothing.
+   */
+  fun isCallEnd(content: ByteArray): Boolean = kindIs(content, "callend")
+
+  private fun kindIs(content: ByteArray, kind: String): Boolean =
     try {
-      JSONObject(String(content)).optString("kind") == "read"
+      JSONObject(String(content)).optString("kind") == kind
     } catch (_: org.json.JSONException) {
       false
     }

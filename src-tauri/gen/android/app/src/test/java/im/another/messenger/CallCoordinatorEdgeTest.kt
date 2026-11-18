@@ -272,7 +272,8 @@ class CallCoordinatorEdgeTest {
     c.pushRinging(ACC, PAVEL)
     assertEquals(1, clock.pending)
     c.backendEvent("Incoming", ACC, "p1", PAVEL, video = false)
-    assertEquals(0, clock.pending)
+    // Only the ring's cap (CallCoordinator.ringMaxMs) is left.
+    assertEquals(1, clock.pending)
   }
 
   @Test fun aPushRingingInFrontShowsNothingAndRingsWhenTheAppGoes() {

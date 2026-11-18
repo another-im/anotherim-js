@@ -61,6 +61,17 @@ describe('summaryOf', () => {
         expect(summaryOf("<x xmlns='jabber:x:data'/>")).toEqual({ sender: '', count: 1, kind: 'message' });
     });
 
+    it('reads a call over elsewhere (callend) with its reason, a reason only there', () => {
+        expect(summaryOf('{"v":2,"kind":"callend","chat":"mira@example.org","id":"tk-1","reason":"retracted"}')).toEqual({
+            sender: 'mira@example.org',
+            count: 1,
+            kind: 'callend',
+            reason: 'retracted',
+        });
+        expect(summaryOf('{"v":2,"kind":"callend","chat":"mira@example.org"}').reason).toBeUndefined();
+        expect(summaryOf('{"v":2,"kind":"call","chat":"mira@example.org","reason":"retracted"}').reason).toBeUndefined();
+    });
+
     it('reads a mention only where mod_apush says `mention: true`', () => {
         const room = '{"v":2,"kind":"message","chat":"team@conf.example.org","nick":"carol","count":2';
         expect(summaryOf(`${room},"mention":true}`)).toEqual({ sender: 'team@conf.example.org', count: 2, kind: 'message', nick: 'carol', mention: true });

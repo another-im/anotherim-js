@@ -73,6 +73,18 @@ class PushRouteTest {
     assertFalse(PushRoute.isRead("[]".toByteArray()))
   }
 
+  @Test fun aCallEndIsKindCallEndWithOrWithoutItsEnvelope() {
+    // apushd's callend push (apushKind callend, high priority): the body
+    // says so in the clear, so an envelope that does not open shows nothing.
+    val sealed = PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID", "apushKind" to "callend"))!!
+    assertEquals("callend", JSONObject(String(sealed)).getString("kind"))
+    assertTrue(PushRoute.isCallEnd(sealed))
+    assertFalse(PushRoute.isRead(sealed))
+    assertTrue(PushRoute.isCallEnd("""{"v":2,"kind":"callend","t":"acct1"}""".toByteArray()))
+    assertFalse(PushRoute.isCallEnd(PushRoute.fcmBody(mapOf("apushKind" to "voip"))!!))
+    assertFalse(PushRoute.isCallEnd(byteArrayOf(1)))
+  }
+
   @Test fun noEnvelopeIsABodyWithoutOneAndAWakeUpIsNothing() {
     val body = JSONObject(String(PushRoute.fcmBody(emptyMap())!!))
     assertFalse(body.has("enc"))

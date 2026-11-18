@@ -167,6 +167,8 @@ pub fn summary_of(json: &str) -> Summary {
         id: text("id"),
         archive_id: text("archive_id"),
         read: text("kind") == "read" || v.get("count").and_then(|c| c.as_u64()) == Some(0),
+        call_end: text("kind") == "callend",
+        reason: text("reason"),
     }
 }
 
@@ -288,6 +290,16 @@ mod tests {
         assert_eq!(summary_of("<x/>"), Summary { count: 1, ..Default::default() });
         assert_eq!(summary_of(r#"{"kind":"message","chat":"a@b","count":0}"#).count, 1);
         assert_eq!(summary_of(r#"{"v":2,"kind":"message","account":"ann@example.org","chat":"a@b"}"#).account, "ann@example.org");
+    }
+
+    #[test]
+    fn a_call_end_names_its_call_and_why() {
+        // mod_apush's callend push: the PC answered (elsewhere) or the caller gave up (retracted).
+        let s = summary_of(r#"{"v":2,"kind":"callend","account":"ann@example.org","chat":"mira@example.org","id":"tk-1","reason":"elsewhere"}"#);
+        assert!(s.call_end && !s.call && !s.read);
+        assert_eq!((s.sender.as_str(), s.id.as_str(), s.reason.as_str()), ("mira@example.org", "tk-1", "elsewhere"));
+        assert_eq!(summary_of(r#"{"kind":"callend","chat":"m@x","reason":"retracted"}"#).reason, "retracted");
+        assert!(!summary_of(r#"{"kind":"call","chat":"m@x"}"#).call_end);
     }
 
     #[test]

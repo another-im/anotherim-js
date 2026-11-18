@@ -228,6 +228,16 @@ the pushes:
   expedited job may start there, has the network while it runs, and is
   run again if the process dies. On API 30 WorkManager runs it as a
   foreground service with a quiet "Checking for new messages" notice.
+- **Call over elsewhere.** A call push rings every phone of the account;
+  when another device answers (or declines), or the caller gives up, the
+  server sends a `callend` push for the call (mod_apush; apushd's
+  `apushKind: callend`, FCM at high priority, ttl 60 s; a Web Push body of
+  kind `callend`; never to PushKit) with the sealed summary
+  `{"v":2,"kind":"callend","account","chat","id","reason"}`, `reason`
+  `elsewhere` or `retracted`. Android stops the ring for that sid
+  (docs/android-calls.md, "Answered on another device"); the Linux shell
+  takes down the call's notice; the browser's worker replaces it, silently,
+  with "Answered on another device" or "Missed call".
 - **Read elsewhere.** The user, 2026-11-01: "739 new notifications" on
   the phone for alice's chat, answered all along on the desktop, where
   Conversations and Monal withdraw a chat's notices once it is read or

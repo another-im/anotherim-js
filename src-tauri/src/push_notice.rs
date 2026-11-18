@@ -53,6 +53,14 @@ pub struct Summary {
     /// chat's notice to withdraw (docs/push.md, "Read elsewhere"). A
     /// missing count is still one message.
     pub read: bool,
+    /// mod_apush's `kind: "callend"`: the call `id` names (from `sender`) is
+    /// over -- answered or declined on another device of the account, or
+    /// given up by the caller (`reason` `retracted`, else `elsewhere`).
+    /// Nothing to show: the ring for it stops (Android's
+    /// CallCoordinator.pushEnded), and the desktop takes down the call's
+    /// notice.
+    pub call_end: bool,
+    pub reason: String,
 }
 
 /// A JID as notice keys compare it: the local part and the domain

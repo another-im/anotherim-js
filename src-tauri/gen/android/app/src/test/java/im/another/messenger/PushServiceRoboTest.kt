@@ -258,6 +258,36 @@ class PushServiceRoboTest {
     assertEquals("Incoming call", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
   }
 
+  @Test fun aCallEndPushStopsThePushsRingAndShowsNothing() {
+    // The phone rung by the call's push, the PC answering: mod_apush's callend
+    // push for the same sid stops the ring, posts nothing and starts no run.
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call","ids":["tk-9"]}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
+    val shell = CallsShell.current()!!
+    val key = CallCoordinator.ringKey("ann@x", "bob@x")
+    assertNotNull(shell.coordinator.ringing(key))
+    WorkManager.getInstance(app).cancelAllWork()
+    WorkManager.getInstance(app).pruneWork()
+    val before = Robo.notices().size
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"callend","ids":["tk-9"],"reason":"elsewhere"}""")
+    PushServiceImpl.deliver(app, PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID", "apushKind" to "callend"))!!)
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(shell.coordinator.ringing(key))
+    assertFalse(shell.coordinator.hasCalls())
+    assertTrue(Robo.notices().size <= before)
+    assertTrue(queued().isEmpty())
+    // FCM's late copy of the call's push rings nothing now.
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call","ids":["tk-9"]}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(shell.coordinator.ringing(key))
+    // One whose envelope does not open: nothing at all.
+    open("""{"error":"the envelope does not open with this key"}""")
+    PushServiceImpl.deliver(app, """{"v":2,"kind":"callend","t":""}""".toByteArray())
+    assertTrue(queued().isEmpty())
+  }
+
   @Test fun aCallsPushStartsNoRunWhereABackendRunsAlready() {
     NativeFake.appUp = true
     open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call"}""")

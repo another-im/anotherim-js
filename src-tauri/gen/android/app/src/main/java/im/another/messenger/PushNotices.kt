@@ -24,6 +24,15 @@ object PushNotices {
      * "read"`, push_android.rs): nothing to show, its notice to withdraw.
      */
     val read: Boolean = false,
+    /**
+     * The call this push's summary names (`id`, [ids]' first) is over
+     * (mod_apush's `kind: "callend"`): answered or declined on another device
+     * of the account, or given up by the caller ([retracted]). Nothing to
+     * show; the ring for it stops (CallCoordinator.pushEnded).
+     */
+    val callEnd: Boolean = false,
+    /** A [callEnd] whose caller gave up (`reason: "retracted"`): shown as a missed call. */
+    val retracted: Boolean = false,
   ) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
     val key: String get() = keyOf(acc, jid)
@@ -76,11 +85,13 @@ object PushNotices {
     }
   }
 
-  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention","silent"}`; `kind` `voip`, `read` or `alert`. */
+  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention","silent","ids","reason"}`; `kind` `voip`, `read`, `callend` or `alert`. */
   fun fromOpen(out: JSONObject): Push {
     val count = out.optInt("count", 1).coerceAtLeast(1)
     val jid = out.optString("jid")
     val call = out.optString("kind") == "voip"
+    // A call over elsewhere: only with a caller and its sid to stop.
+    val callEnd = !call && jid.isNotEmpty() && out.optString("kind") == "callend"
     // Read elsewhere: only with a chat to withdraw; one naming none is a message push as before.
     val read = !call && jid.isNotEmpty() && out.optString("kind") == "read"
     // Only a JSON `true` is a mention, as the summary's own flag.
@@ -97,7 +108,8 @@ object PushNotices {
     // A call's push naming no caller is titled "Incoming call" by push_notice.rs.
     val title = out.optString("title").let { if (call && it == "Incoming call") NoticeWords.current.incomingCall() else it }
     val ids = out.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
-    return Push(out.optString("acc"), jid, call, title, body, count, mention, silent, ids, read)
+    return Push(out.optString("acc"), jid, call, title, body, count, mention, silent, ids, read,
+      callEnd, callEnd && out.optString("reason") == "retracted")
   }
 
   /**

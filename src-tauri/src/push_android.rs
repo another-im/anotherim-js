@@ -95,7 +95,8 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
 /// message put in that shape (PushRoute.fcmBody): the notice it becomes,
 /// as JSON `{"acc","jid","kind","title","body","count","mention","silent","ids"}`
-/// (`kind` `voip` for a call, `read` for a chat read elsewhere, else `alert`), or
+/// (`kind` `voip` for a call, `read` for a chat read elsewhere, `callend` for
+/// a call over elsewhere, whose sid is `ids`' first and `reason` why, else `alert`), or
 /// `{"error"}`: `body` is push_notice.rs's "3 new messages" (or "Mentioned
 /// you"), never a message's text; `mention` the summary's flag, which
 /// PushMutes.kt lets ring in a room muted but for mentions; `silent` the
@@ -150,9 +151,13 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             // Read on another device (mod_apush's `kind: "read"`): Kotlin
             // withdraws the chat's notice (ShellNotifications.readElsewhere).
             let read = !call && summary.as_ref().is_some_and(|s| s.read);
+            // A call over elsewhere (mod_apush's `kind: "callend"`): Kotlin
+            // stops its ring (CallCoordinator.pushEnded) by the sid in `ids`.
+            let call_end = !call && summary.as_ref().is_some_and(|s| s.call_end);
+            let reason = summary.as_ref().map(|s| s.reason.clone()).unwrap_or_default();
             let jid = summary.map(|s| s.sender).unwrap_or_default();
-            let kind = if call { "voip" } else if read { "read" } else { "alert" };
-            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids })
+            let kind = if call { "voip" } else if call_end { "callend" } else if read { "read" } else { "alert" };
+            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason })
         }
     };
     ret(&env, out.to_string())

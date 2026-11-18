@@ -91,6 +91,19 @@ class CallsShell private constructor(context: Context) {
     }
   }
 
+  /**
+   * libtacky's offer timeout (`offer_timeout`, the length of a call's ring)
+   * read from the backend, off the main thread, for the coordinator's cap on
+   * a ring here (CallCoordinator.ringMaxMs). Asked at each incoming call; a
+   * backend not up yet answers an error and the default stands.
+   */
+  fun readOfferTimeout() {
+    requests.execute {
+      val ms = CallCoordinator.offerMs(NativeCalls.requestOrError("setting", "get", JSONObject().put("key", "offer_timeout").toString()))
+      onMain { coordinator.ringMaxMs = ms }
+    }
+  }
+
   /** Run on the main thread: now when on it, else posted. */
   fun onMain(run: () -> Unit) {
     if (Looper.myLooper() == Looper.getMainLooper()) run() else main.post { run() }

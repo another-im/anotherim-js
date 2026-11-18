@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Calls: answering on one device stops the others ringing. A phone that
+  was asleep or closed when the call came, and rang from the push alone,
+  rang on for half a minute after you picked up on the desktop; it now
+  stops when the server says the call was taken (a new "call ended" push)
+  or as soon as it reads that from the archive, and a push arriving late
+  for a call already over rings nothing. No call rings longer than the
+  caller's offer (60 s).
+
 - A contact's local time: Contact info's "Local time" has a moon at
   night where they are (21:00 to 06:59), a sun by day; a one-to-one
   chat says "It's 2:39 AM for Pavel" in one quiet line above the

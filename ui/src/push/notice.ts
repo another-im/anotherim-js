@@ -5,7 +5,7 @@ import type { PushRecord } from './keystore.js';
 /** What apushd sends a browser (apushd's README, "What it sends"): `{v: 2, kind, t, enc}`. */
 export interface PushBody {
     v?: number;
-    kind?: 'message' | 'call';
+    kind?: 'message' | 'call' | 'callend';
     t?: string;
     enc?: string;
 }
@@ -67,7 +67,10 @@ export function mentioned(count: number): string {
  * mention where mentions get through, `mentionGetsThrough`): the browser
  * promised a notice for every push (`userVisibleOnly`), so none at all would
  * become its own generic one. A message sent quietly (the summary's
- * `silent`) is shown silent too, a call never.
+ * `silent`) is shown silent too, a call never. A call over elsewhere (a
+ * `callend` push: answered or declined on another device, or given up by
+ * the caller) replaces the call's notice, under its tag, silently: "Answered
+ * on another device" or "Missed call".
  */
 export function notice(
     body: PushBody,
@@ -77,13 +80,24 @@ export function notice(
 ): { title: string; options: NotificationOptions & { renotify?: boolean; silent?: boolean } } {
     const acc = rec?.acc ?? '';
     const sender = summary?.sender ?? '';
-    const call = body.kind === 'call' || summary?.kind === 'call';
+    const ended = body.kind === 'callend' || summary?.kind === 'callend';
+    const call = !ended && (body.kind === 'call' || summary?.kind === 'call');
     const named = ctx.name || summary?.name || sender.split('@')[0] || sender;
     const who = sender ? (summary?.nick && !call ? `${summary.nick} · ${named}` : named) : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
     const count = summary?.count ?? 1;
-    const quiet = !!ctx.muted || (!call && summary?.silent === true);
-    const text = call ? 'Open another.im to answer.' : sender ? (summary?.mention ? mentioned(count) : newMessages(count)) : 'New message';
+    const quiet = ended || !!ctx.muted || (!call && summary?.silent === true);
+    const text = ended
+        ? summary?.reason === 'retracted'
+            ? 'Missed call'
+            : 'Answered on another device'
+        : call
+          ? 'Open another.im to answer.'
+          : sender
+            ? summary?.mention
+                ? mentioned(count)
+                : newMessages(count)
+            : 'New message';
     return {
         title,
         options: {

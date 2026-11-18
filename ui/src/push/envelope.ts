@@ -12,9 +12,10 @@
  * data (mod_apush.erl `seal/2`). WebCrypto has every piece. It wants the tag
  * after the ciphertext, where the envelope puts it before.
  *
- * The plaintext is JSON: `{"v":2,"kind":"message"|"call"|"wake","account",
+ * The plaintext is JSON: `{"v":2,"kind":"message"|"call"|"callend"|"wake","account",
  * "chat","name"?,"nick"?,"count"?,"id"?,"archive_id"?,"media"?,"mention"?,
- * "silent"?}`, `mention` only ever `true`, on a groupchat push that mentions
+ * "silent"?,"reason"?}`, `callend` the end of the call `id` names (answered
+ * or declined on another device, or `reason` `retracted`: the caller gave up), `mention` only ever `true`, on a groupchat push that mentions
  * this user; `silent` only ever `true`, on a message sent quietly
  * (urn:tacky:silent:0).
  */
@@ -30,8 +31,10 @@ export interface Summary {
     sender: string;
     /** `count`: messages from that chat pushed since the user last read or wrote there; 1 when absent. */
     count: number;
-    /** `kind`: `call` for a XEP-0353 propose, otherwise `message` (a wake reads as one with no sender). */
-    kind: 'message' | 'call';
+    /** `kind`: `call` for a XEP-0353 propose, `callend` for its end elsewhere, otherwise `message` (a wake reads as one with no sender). */
+    kind: 'message' | 'call' | 'callend';
+    /** `reason` of a `callend`: `retracted` (the caller gave up) or `elsewhere` (another device of the account took or declined it). */
+    reason?: string;
     /** `name`: the roster's name for the contact, or the room's in the bookmarks. */
     name?: string;
     /** `nick`: in a room, who wrote. */
@@ -81,8 +84,9 @@ export function summaryOf(json: string): Summary {
     const out: Summary = {
         sender: str(f['chat']),
         count: Number.isFinite(count) && count >= 1 ? count : 1,
-        kind: f['kind'] === 'call' ? 'call' : 'message',
+        kind: f['kind'] === 'call' ? 'call' : f['kind'] === 'callend' ? 'callend' : 'message',
     };
+    if (out.kind === 'callend' && str(f['reason'])) out.reason = str(f['reason']);
     if (str(f['name'])) out.name = str(f['name']);
     if (str(f['nick'])) out.nick = str(f['nick']);
     // Only a JSON `true`: mod_apush leaves the field out otherwise.

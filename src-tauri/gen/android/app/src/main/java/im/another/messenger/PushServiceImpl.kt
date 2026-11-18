@@ -102,6 +102,22 @@ class PushServiceImpl : PushService() {
         Log.i(TAG, "push: a read push naming no chat, dropped")
         return
       }
+      // A call over elsewhere (mod_apush's callend push): answered or
+      // declined on another device, or given up by the caller. The ring for
+      // it stops, here and now (the user, 2026-11-18: "when I accepted the
+      // call on the PC, the phone kept ringing for quite a long time");
+      // nothing is shown and nothing wakes for it.
+      if (push != null && push.callEnd) {
+        Log.i(TAG, "push: a call over elsewhere, the ring stopped (${PushLog.chat(push.acc, push.jid)})")
+        val shell = CallsShell.get(context)
+        val sid = push.ids.firstOrNull() ?: ""
+        shell.onMain { shell.coordinator.pushEnded(push.acc, push.jid, sid, push.retracted) }
+        return
+      }
+      if (PushRoute.isCallEnd(content)) {
+        Log.i(TAG, "push: a call's end naming no call, dropped")
+        return
+      }
       // The app's own backend is in this process, out of sight: the push
       // says its session is gone or held (a frozen process, Doze), so it is
       // woken to take what waits (PushWakeWorker), the messages locked or
@@ -129,8 +145,8 @@ class PushServiceImpl : PushService() {
           // once the ring is up, which is what the run checks for.
           val run = PushConnect.callRun(jid, MainActivity.page != null, HeadlessBackend.appUp(), ConnectedService.holding)
           shell.onMain {
-            shell.coordinator.pushRinging(acc, jid)
-            if (run) {
+            val ringing = shell.coordinator.pushRinging(acc, jid, push.ids.firstOrNull() ?: "")
+            if (run && ringing) {
               PushConnectWorker.enqueue(context)
               Log.i(TAG, "push: no backend up, a headless run takes the call ($who)")
             }
