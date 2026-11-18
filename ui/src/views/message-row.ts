@@ -2348,7 +2348,7 @@ export class AimMessageRow extends LitElement {
                 ${icon('attachFile', 18)}
                 <span class="grow">${a.name}</span>
                 <span class="dim">${size(a.size)}</span>
-                <span class="dim">${endedText(ended)}</span>
+                <span class="dim">${endedText(ended, !!this.message && receivedElsewhere(this.message))}</span>
             </div>`;
         }
         // A XEP-0448 share whose encrypted source this device cannot open
@@ -3690,8 +3690,18 @@ export function failReasonText(reason: string | undefined): string {
     }
 }
 
+/**
+ * An incoming direct file's row that is the sender's announcement (it came
+ * as a message, so it has a stanza's ids), not an offer this device holds:
+ * the sender announces only once a device took the file, so another device
+ * of ours received it.
+ */
+function receivedElsewhere(m: Message): boolean {
+    return !m.is_outgoing && !!(m.origin_id || m.server_id);
+}
+
 /** A direct file that is not here: why, or where it is. */
-function endedText(state: string): string {
+function endedText(state: string, received = false): string {
     switch (state) {
         case 'expired':
             return t('Offer expired');
@@ -3702,7 +3712,7 @@ function endedText(state: string): string {
         case 'failed':
             return t('Transfer failed');
         default:
-            return t('Sent directly to another device');
+            return received ? t('Received on another device') : t('Sent directly to another device');
     }
 }
 
