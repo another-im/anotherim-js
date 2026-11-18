@@ -420,6 +420,7 @@
   "Could not read the log.": "Не вдалося прочитати журнал.",
   "Could not read the server info.": "Не вдалося прочитати відомості про сервер.",
   "Could not read {name}": "Не вдалося прочитати {name}",
+  "{name} can no longer be read. Attach it again.": "Файл {name} більше не прочитати. Прикріпіть його знову.",
   "Could not remove the picture": "Не вдалося видалити зображення",
   "Could not remove the sticker: {reason}": "Не вдалося видалити стікер: {reason}",
   "Could not reset the cross-signing keys: {reason}": "Не вдалося скинути ключі перехресного підпису: {reason}",

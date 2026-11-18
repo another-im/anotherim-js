@@ -517,3 +517,74 @@ describe('two different pictures going up', () => {
         });
     }
 });
+
+/*
+ * Two pictures pasted in a row on Android (r14, tester og9jcr2gy, app
+ * 0.8.11: "a message with two pictures inserted by a long tap was not sent
+ * correctly; only one message with the LAST photo went; and Retry does not
+ * work"). Android's WebView hands a pasted picture over as a reference to
+ * the clipboard's content:// item, readable only while that item is on the
+ * clipboard: copying the second picture took the first one's bytes away,
+ * the first failed "Could not read" and the second went as a file of its
+ * own; Retry read the same dead reference and failed the same way.
+ */
+describe('two pictures pasted in a row (r14)', () => {
+    /** The clipboard's loan: a file readable only while `on.held`. */
+    function lent(name: string, byte: number, on: { held: boolean }): File {
+        const gone = () => Promise.reject(new DOMException('The clipboard item is gone', 'NotReadableError'));
+        const f = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, byte, byte, byte, byte])], name, { type: 'image/png' });
+        const arrayBuffer = f.arrayBuffer.bind(f);
+        const slice = f.slice.bind(f);
+        return Object.assign(f, {
+            arrayBuffer: () => (on.held ? arrayBuffer() : gone()),
+            text: () => (on.held ? f.text() : gone()),
+            slice: (...a: Parameters<File['slice']>) => {
+                if (on.held) return slice(...a);
+                return Object.assign(new Blob([]), { arrayBuffer: gone, text: gone, size: f.size });
+            },
+        });
+    }
+
+    async function paste(page: Page, file: File) {
+        const area = page.composer().shadowRoot!.querySelector('textarea')!;
+        const e = new Event('paste', { bubbles: true, cancelable: true, composed: true });
+        Object.defineProperty(e, 'clipboardData', { value: { files: [file], items: [], types: ['Files', 'image/png'], getData: () => '' } });
+        area.dispatchEvent(e);
+    }
+
+    it('both go, as one album, though the clipboard took the first one back', async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        const page = await boot(transport);
+        const first = { held: true };
+        await paste(page, lent('Screenshot_1.png', 1, first));
+        await until(() => page.composer().tray.length === 1);
+        // The second picture copied: the first one's loan ends.
+        first.held = false;
+        await paste(page, lent('Screenshot_2.png', 2, { held: true }));
+        await until(() => page.composer().tray.length === 2);
+        expect(page.composer().tray.map((q) => q.name)).toEqual(['Screenshot_1.png', 'Screenshot_2.png']);
+        await page.composer().updateComplete;
+        page.composer().shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await until(() => fileRow(page.store.state.messages)?.content?.attachments?.length === 2);
+        const atts = fileRow(page.store.state.messages)!.content!.attachments!;
+        expect(atts.map((a) => a.name)).toEqual(['Screenshot_1.png', 'Screenshot_2.png']);
+        expect(page.store.state.uploads.filter((u) => u.error)).toEqual([]);
+        await page.backend.stop();
+    });
+
+    it('Retry of a file whose bytes are gone keeps its row and says so, rather than failing the same way again', async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        const page = await boot(transport);
+        const dead = lent('Screenshot_1.png', 1, { held: false });
+        page.store.sendFile([dead]);
+        await until(() => !!page.store.state.uploads[0]?.error);
+        const id = page.store.state.uploads[0]!.id;
+        expect(page.store.state.uploads[0]!.error).toBe('Could not read Screenshot_1.png');
+        page.store.retryUpload(id);
+        await until(() => page.store.state.uploads[0]?.error === 'Screenshot_1.png can no longer be read. Attach it again.');
+        // The same row, not a new one failing as the first did.
+        expect(page.store.state.uploads.map((u) => u.id)).toEqual([id]);
+        expect(fileRow(page.store.state.messages)).toBeUndefined();
+        await page.backend.stop();
+    });
+});

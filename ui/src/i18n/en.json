@@ -2554,6 +2554,7 @@
   "{name} asks you to verify with a shared secret.": "",
   "{name} asks you to verify:": "",
   "{name} asks:": "",
+  "{name} can no longer be read. Attach it again.": "",
   "{name} cannot receive video": "",
   "{name} changed the chat theme": "",
   "{name} changed the chat theme to {emoji}": "",

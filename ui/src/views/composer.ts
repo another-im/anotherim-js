@@ -2384,7 +2384,24 @@ export class AimComposer extends LitElement {
             return;
         }
         e.preventDefault();
-        this.#attach(files);
+        this.#attachPasted(files);
+    }
+
+    /** The pastes still being copied (`ownCopy`), so they reach the tray in the order they were made. */
+    #pasting: Promise<void> = Promise.resolve();
+
+    /**
+     * Pasted files into the tray as copies of their bytes taken now
+     * (`ownCopy`): Android's WebView hands a pasted picture over as a
+     * reference to the clipboard's `content://` item, readable only while
+     * that item is on the clipboard. Copying the next picture to paste it
+     * took the first one's bytes away, so two pasted in a row went out as
+     * the last alone, the first failing "Could not read" with a Retry that
+     * could only fail the same way (forge report of 2026-11-18, r14).
+     */
+    #attachPasted(files: File[]) {
+        const copies = Promise.all(files.map(ownCopy));
+        this.#pasting = this.#pasting.then(async () => this.#attach(await copies));
     }
 
     async #pasteFromHost(): Promise<void> {
@@ -2454,6 +2471,29 @@ export function pastedFiles(data: DataTransfer): File[] {
         }
     }
     return out.map((f, i) => (f.name ? f : named(f, i)));
+}
+
+/**
+ * Up to this size a pasted file is copied into the page at the paste
+ * (`ownCopy`): a picture or a short clip. A bigger one -- a file copied in a
+ * file manager, which is one on disk -- is kept as the reference it is.
+ */
+export const PASTE_COPY_MAX = 64 * 1024 * 1024;
+
+/**
+ * `f` with its bytes read into the page now, the same name, type and
+ * stamp; `f` itself when it is bigger than `PASTE_COPY_MAX` or cannot be
+ * read (its own read at the send then says why). A paste's file can be a
+ * reference to something the clipboard lends only until it changes
+ * (`#attachPasted`), so the bytes are taken while they are there.
+ */
+export async function ownCopy(f: File): Promise<File> {
+    if (f.size > PASTE_COPY_MAX) return f;
+    try {
+        return new File([await f.arrayBuffer()], f.name, { type: f.type, lastModified: f.lastModified });
+    } catch {
+        return f;
+    }
 }
 
 /** Whether a paste lists an image type, file or not. */

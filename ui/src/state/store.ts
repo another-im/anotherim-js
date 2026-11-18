@@ -1390,8 +1390,22 @@ export class Store {
         const u = this.#state.uploads.find((x) => x.id === id);
         const file = this.#uploadFiles.get(id);
         if (!u || !u.error || !file) return;
-        this.#dropUpload(id);
-        this.#startUpload(this.#state.activeAccount, u.chat, file);
+        const acc = this.#state.activeAccount;
+        // A file whose bytes are gone (a pasted picture Android's clipboard
+        // took back, a picked file removed since) would only fail the same
+        // way again, the row going and coming back with the same words, and
+        // the Retry seemed to do nothing (r14). The row stays and says it.
+        void readable(file).then((ok) => {
+            if (!this.#state.uploads.some((x) => x.id === id && x.error)) return;
+            if (!ok) {
+                const gone = t('{name} can no longer be read. Attach it again.', { name: file.name || 'file' });
+                this.#patchUpload(id, (x) => ({ ...x, error: gone }));
+                this.ui.toast(gone, 5000);
+                return;
+            }
+            this.#dropUpload(id);
+            this.#startUpload(acc, u.chat, file);
+        });
     }
 
     /** Stop fetching an attachment; it goes back to "Tap to load". */
@@ -2440,6 +2454,21 @@ function str(v: JsonValue | undefined): string {
  * or directory could not be found at the time an operation was processed"
  * (#114).
  */
+/**
+ * Whether `file`'s bytes can still be read: its first byte is asked for. A
+ * share the shell holds (held-file.ts) is a stand-in with no bytes in the
+ * page, and is the shell's to find.
+ */
+export async function readable(file: File): Promise<boolean> {
+    if (heldOf(file) || !file.size) return true;
+    try {
+        await file.slice(0, 1).arrayBuffer();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export function uploadError(err: unknown, file: File): string {
     if (err instanceof DOMException && (err.name === 'NotFoundError' || err.name === 'NotReadableError')) return t('Could not read {name}', { name: file.name || 'file' });
     return errorText(err);
