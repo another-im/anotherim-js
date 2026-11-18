@@ -103,11 +103,6 @@ export class AimAvatar extends LitElement {
                 user-select: none;
             }
 
-            /* A room is square-ish, so a list of chats can be read at a glance. */
-            .shape--room {
-                border-radius: 25%;
-            }
-
             /* A mark in place of a face: the picker's "by address" person. */
             .shape--mark {
                 background: var(--accent-fill);
@@ -229,7 +224,7 @@ export class AimAvatar extends LitElement {
         const tint = src ? '' : this.tint();
         const badge = this.acc && badges && !this.nobadge ? badges.badge(this.acc, this.via || this.jid, this.room) : null;
         return html`<div
-            class="shape ${this.room ? 'shape--room' : ''} ${src ? 'shape--picture' : ''}"
+            class="shape ${src ? 'shape--picture' : ''}"
             style=${tint ? `--tint:${tint}` : nothing}
             role="img"
             aria-label=${label}

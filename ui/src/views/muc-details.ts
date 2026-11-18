@@ -291,7 +291,7 @@ export class AimMucDetails extends LitElement {
                 padding: 0;
                 border: 0;
                 background: none;
-                border-radius: var(--radius-card);
+                border-radius: 50%;
             }
 
             .picture .tap:disabled {
