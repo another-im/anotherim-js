@@ -648,6 +648,11 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         el.direct = { ...el.direct, state: 'failed', error: 'declined' };
         await el.updateComplete;
         expect(text(el)).toContain('Declined');
+        // libtacky 1.2.21: the sender gave the offer up (offer_timeout) and
+        // sends the file through the server instead.
+        el.direct = { ...el.direct, state: 'failed', error: 'expired' };
+        await el.updateComplete;
+        expect(text(el)).toContain('Offer expired');
     });
 
     it('a done incoming transfer offers the file by the url the update named', async () => {

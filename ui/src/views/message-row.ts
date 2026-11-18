@@ -2516,7 +2516,7 @@ export class AimMessageRow extends LitElement {
             case 'failed':
                 return html`<div class="attachment attachment--failed">
                     ${name}
-                    <span class="dim">${d.error === 'declined' ? t('Declined') : d.error || t('Transfer failed')}</span>
+                    <span class="dim">${d.error === 'declined' ? t('Declined') : d.error === 'expired' ? t('Offer expired') : d.error || t('Transfer failed')}</span>
                 </div>`;
             default:
                 return html`<div class="attachment attachment--idle">
