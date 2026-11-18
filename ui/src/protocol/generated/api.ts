@@ -11397,7 +11397,7 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'unpin_shared', args);
     }
 
-    /** The newest message on screen in a shown chat. While the chat is looked at it reads up to there: message mark_own_read, and mark_displayed (a 1:1's XEP-0333 marker, a room's XEP-0490 read point), forward only, so a stamp at or behind the watermark changes nothing and the marker goes out once. Call it on every scroll and arrival. A view while the app is inactive is held and read when conn set_active says active again; a view of a chat not shown is dropped. Messages below the fold stay unread, so chatlist's unread counts them until the user scrolls to them. To read a chat that is not shown, call message mark_own_read and mark_displayed directly. */
+    /** The newest message on screen in a shown chat. While the chat is looked at it reads up to there: message mark_own_read, and mark_displayed (a 1:1's XEP-0333 marker; in a room, since 1.2.20, a groupchat XEP-0333 marker beside its XEP-0490 read point), forward only, so a stamp at or behind the watermark changes nothing and the marker goes out once. Call it on every scroll and arrival. A view while the app is inactive is held and read when conn set_active says active again; a view of a chat not shown is dropped. Messages below the fold stay unread, so chatlist's unread counts them until the user scrolls to them. To read a chat that is not shown, call message mark_own_read and mark_displayed directly. */
     view<T = string>(args: ChatsViewArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'view', args);
     }
@@ -12202,7 +12202,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'history', args);
     }
 
-    /** Mark a message read: a XEP-0333 displayed marker to a peer that asked and can see our presence (unless send_chat_markers is "0"), and our read point to our other devices (XEP-0490) whatever that setting says. */
+    /** Mark a message read: a XEP-0333 displayed marker to a peer that asked and can see our presence (unless send_chat_markers is "0"), and our read point to our other devices (XEP-0490) whatever that setting says. In a room (since 1.2.20) the marker is one groupchat displayed naming the room's stanza-id of the newest message read up to our read point that is not ours and asked for markers (<markable/>), sent once per message and never behind the last, a gateway's room included (its gateway takes it as the user's read on its network); none when no such message is there. */
     mark_displayed<T = string>(args: MessageMarkDisplayedArgs): Promise<T> {
         return this.#backend.request<T>('message', 'mark_displayed', args);
     }
@@ -12257,7 +12257,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'react', args);
     }
 
-    /** Who read a room: each occupant whose XEP-0333 displayed marker we hold, with how far it reads (a marker covers every message up to the one it names, so a reader of a later message read this one too). With `timestamp`, only those who read the message there: its count of readers. Newest read first. A reader is one person however many devices or nicks: the room's XEP-0421 occupant id where the room vouches for ids, else the real JID it shows, else the nick held live. Our own markers are not readers. A 1:1 chat or a room PM answers an empty list: its one reader is the row's `remote_status` `read`. Rooms get markers only from clients that send them (Conversations in members-only rooms, for one); libtacky itself sends a room no markers and marks no room message markable. */
+    /** Who read a room: each occupant whose XEP-0333 displayed marker we hold, with how far it reads (a marker covers every message up to the one it names, so a reader of a later message read this one too). With `timestamp`, only those who read the message there: its count of readers. Newest read first. A reader is one person however many devices or nicks: the room's XEP-0421 occupant id where the room vouches for ids, else the real JID it shows, else the nick held live. Our own markers are not readers. A 1:1 chat or a room PM answers an empty list: its one reader is the row's `remote_status` `read`. Rooms get markers only from clients that send them (Conversations in members-only rooms, for one, and since 1.2.20 libtacky: what it sends a room asks for markers with <markable/>, and mark_displayed sends the room one groupchat displayed for the newest such message of someone else it read); `send_chat_markers` "0" stops ours, not the counting of others'. */
     readers<T = MessageReader[]>(args: MessageReadersArgs): Promise<T> {
         return this.#backend.request<T>('message', 'readers', args);
     }
