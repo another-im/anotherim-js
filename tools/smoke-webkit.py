@@ -9124,14 +9124,13 @@ def content_screens(theme, width=1100):
         (f'content poll {theme}{phone}', width, 720, CONTENT_OPEN + [
             SHOW('aim-poll-card'),
             "",
-            ('the poll asks: its question, three options to tick each with its emoji, Vote off until one is', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelector('.question').textContent === 'Lunch?' && c.querySelectorAll('button.option').length === 3 && c.querySelectorAll('button.option .emoji').length === 3 && c.querySelector('button.option .emoji').textContent === '\\u{{1F355}}' && c.querySelector('button.vote').disabled; }})()"),
+            ('the poll asks: its question, three options as bars each with its emoji, share and count, nothing ticked', f"(() => {{ const c = {INNER('aim-poll-card')}; const o = [...c.querySelectorAll('button.option')]; return c.querySelector('.question').textContent === 'Lunch?' && o.length === 3 && o.every((b) => !!b.querySelector('.emoji') && !!b.querySelector('.share') && b.getAttribute('aria-checked') === 'false') && o[0].querySelector('.emoji').textContent === '\\u{{1F355}}' && !c.querySelector('button.vote, button.retract'); }})()"),
             ('the poll is inside its bubble', INSIDE_BUBBLE('aim-poll-card')),
-            ('the open poll says when it ends, dim, between the question and its kind', f"(() => {{ const c = {INNER('aim-poll-card')}; const e = c.querySelector('.question + .ends'); return !!e && /^Ends .+/.test(e.textContent) && e.nextElementSibling.classList.contains('kind') && getComputedStyle(e).color !== getComputedStyle(c.querySelector('.question')).color; }})()"),
+            ('the open poll says when it ends, dim, between the question and its kind', f"(() => {{ const c = {INNER('aim-poll-card')}; const e = c.querySelector('.head + .ends'); return !!e && /^Ends .+/.test(e.textContent) && e.nextElementSibling.classList.contains('kind') && getComputedStyle(e).color !== getComputedStyle(c.querySelector('.question')).color; }})()"),
             f"{INNER('aim-poll-card')}.querySelectorAll('button.option')[1].click()",
-            f"{INNER('aim-poll-card')}.querySelector('button.vote').click()",
             "",
-            ('voted: the results with bars, ours ticked, Retract vote', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelectorAll('.result .bar span').length === 3 && c.querySelector('.result.chosen .label').textContent.includes('Ramen') && !!c.querySelector('button.retract') && c.querySelector('.count').textContent === '4 votes' && /^Ends .+/.test(c.querySelector('.ends')?.textContent ?? ''); }})()"),
-            ('the closed poll: final results, its description, each option with its emoji, no quiz marks', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelectorAll('aim-poll-card')[0]; return c && c.shadowRoot.querySelector('.kind')?.textContent === 'Final results' && !!c.shadowRoot.querySelector('.description') && c.shadowRoot.querySelectorAll('.result .emoji').length === 3 && !c.shadowRoot.querySelector('.correct, .solution') && !c.shadowRoot.querySelector('.ends'); }})"),
+            ('a tap votes: Ramen ticked, its bar and the count moved', f"(() => {{ const c = {INNER('aim-poll-card')}; const on = c.querySelector('button.option.on'); return !!on && on.querySelector('.label').textContent === 'Ramen' && on.querySelector('.share').textContent === '75%' && c.querySelector('.count').textContent.trim() === '4 votes' && /^Ends .+/.test(c.querySelector('.ends')?.textContent ?? ''); }})()"),
+            ('the closed poll: final results, its description, each option with its emoji, no quiz marks', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelectorAll('aim-poll-card')[0]; return c && c.shadowRoot.querySelector('.kind')?.textContent === 'Closed · final results' && !!c.shadowRoot.querySelector('.description') && c.shadowRoot.querySelectorAll('.result .emoji').length === 3 && !c.shadowRoot.querySelector('.correct, .solution') && !c.shadowRoot.querySelector('.ends'); }})"),
         ], '', None, theme),
         (f'content album and lines {theme}{phone}', width, 720, CONTENT_OPEN + [
             f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
@@ -9148,7 +9147,7 @@ def content_screens(theme, width=1100):
         (f'attach menu {theme}{phone}', width, 720, CONTENT_OPEN + [
             f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
             "",
-            ('a right click on the paperclip opens File and Contact, no Poll, no Dice', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return ['File', 'Contact'].every((w) => t.some((x) => x.startsWith(w))) && !t.some((x) => x.startsWith('Poll') || x.startsWith('Dice')); }})()"),
+            ('a right click on the paperclip opens File and Contact; no Poll in a gateway\'s chat, no Dice', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return ['File', 'Contact'].every((w) => t.some((x) => x.startsWith(w))) && !t.some((x) => x.startsWith('Poll') || x.startsWith('Dice')); }})()"),
             ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
         ], '', None, theme),
         (f'bot profile {theme}{phone}', width, 720, CONTENT_OPEN + [
@@ -9180,6 +9179,95 @@ def content_screens(theme, width=1100):
 
 
 SCREENS += content_screens('night') + content_screens('day') + content_screens('night', 380) + content_screens('day', 380)
+
+
+# Polls (urn:fluux:poll:0, Fluux Messenger as the reference; r13 lane PL):
+# "poll sheet" opens the sheet from the paperclip's menu in Pavel's chat,
+# says what is missing in words, and ends filled in for its picture; "chat
+# poll" puts the mock room's four polls in (`mock polls`) and looks at
+# them: bars with shares and counts, hidden results until we vote, a closed
+# tally with ours ticked, a tap that votes, someone's vote redrawing the
+# bars in place (`polls <Updated>`), the count listing who chose what, and
+# a poll of ours sent from the sheet with Close poll. Night and Day, at a
+# desktop's width and a phone's.
+PS = sheet('aim-poll-sheet')
+def PS_TYPE(sel, value, i=0):
+    return f"(() => {{ const e = {PS}.querySelectorAll('{sel}')[{i}]; e.value = '{value}'; e.dispatchEvent(new Event('input')); }})()"
+def POLL_Q(q):
+    return f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-poll-card')).find((c) => c && c.shadowRoot.querySelector('.question')?.textContent === '{q}')"
+def POLL_IN(q):
+    return f"{POLL_Q(q)}.shadowRoot"
+PS_FITS = (f"(() => {{ const r = {PS}; const s = r.querySelector('aim-sheet').getBoundingClientRect(); "
+           "return [...r.querySelectorAll('input, .switch, button.add')].every((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= s.left - 0.5 && b.right <= s.right + 0.5 && b.right <= innerWidth + 0.5; }) && document.documentElement.scrollWidth <= innerWidth; })()")
+POLL_IN_BUBBLE = lambda q: (f"(() => {{ const c = {POLL_Q(q)}; const b = c.closest('.bubble').getBoundingClientRect(); return [...c.shadowRoot.querySelectorAll('.option')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5; }}); }})()")
+
+
+def poll_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    return [
+        (f'poll sheet {theme}{phone}', width, 760, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "",
+            f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+            "",
+            ("the paperclip's menu has Poll in a contact's chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Poll')"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Poll').click()",
+            "",
+            ('Poll opens New poll: a question, two options, Add option, the two switches off, an end to pick, Send', f"(() => {{ const r = {PS}; return r.querySelector('aim-sheet').getAttribute('heading') === 'New poll' && !!r.querySelector('input.question') && r.querySelectorAll('input.option').length === 2 && !!r.querySelector('button.add') && r.querySelector('.switch.multiple').getAttribute('aria-checked') === 'false' && r.querySelector('.switch.hide').getAttribute('aria-checked') === 'false' && r.querySelector('input.deadline').type === 'datetime-local' && !!r.querySelector('button.send'); }})()"),
+            ('the switches are named as Fluux names them', f"(() => {{ const t = {PS}.querySelector('.switches').textContent; return t.includes('Multiple answers') && t.includes('Hide results until voted'); }})()"),
+            ('every field inside the sheet, nothing sideways', PS_FITS),
+            f"{PS}.querySelector('form').requestSubmit()",
+            "",
+            ('Send with nothing typed says what is missing, in words', f"{PS}.querySelector('.error')?.textContent === 'Write a question.'"),
+            PS_TYPE('input.question', 'Where do we eat on Friday?'),
+            PS_TYPE('input.option', 'Pizza', 0),
+            PS_TYPE('input.option', 'Ramen', 1),
+            f"{PS}.querySelector('button.add').click()",
+            "",
+            PS_TYPE('input.option', 'Salad', 2),
+            f"{PS}.querySelector('.switch.multiple').click()",
+            "",
+            ('typing took the error away; a third option with its emoji and a remove button each', f"(() => {{ const r = {PS}; return !r.querySelector('.error') && r.querySelectorAll('input.option').length === 3 && r.querySelectorAll('.options .emoji')[2].textContent === '3\\uFE0F\\u20E3' && r.querySelectorAll('.options button.remove').length === 3 && r.querySelector('.switch.multiple').getAttribute('aria-checked') === 'true'; }})()"),
+            ('still all inside the sheet', PS_FITS),
+        ], '', None, theme),
+        (f'chat poll {theme}{phone}', width, 760, [
+            OPEN_ROOM,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.backend.notify('mock', 'polls', {})",
+            "",
+            f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+            "",
+            ('the four polls are in', f"['Release on Friday?', 'Which talks do we record?', 'New room name?', 'Meetup city'].every((q) => !!{POLL_Q('{q}').replace(chr(39) + '{q}' + chr(39), 'q')})"),
+            ("reed's poll: bars with shares and counts, nothing ticked, 3 votes", f"(() => {{ const c = {POLL_IN('Release on Friday?')}; return [...c.querySelectorAll('button.option .share')].map((e) => e.textContent).join() === '67%,0%,33%' && [...c.querySelectorAll('button.option .n')].map((e) => e.textContent).join() === '2,0,1' && !c.querySelector('button.option.on') && c.querySelector('.count').textContent.trim() === '3 votes'; }})()"),
+            ("mira's poll takes several answers and says when it ends", f"(() => {{ const c = {POLL_IN('Which talks do we record?')}; return c.querySelector('.kind').textContent === 'Public poll · several answers' && /^Ends .+/.test(c.querySelector('.ends')?.textContent ?? '') && c.querySelector('button.option').getAttribute('role') === 'checkbox' && !!c.querySelector('.description'); }})()"),
+            ("pavel's poll hides its results until we vote", f"(() => {{ const c = {POLL_IN('New room name?')}; return c.querySelector('.count').textContent === 'Vote to see results' && !c.querySelector('.share, .fill'); }})()"),
+            ('the closed poll: its final tally, ours ticked, nothing to tap', f"(() => {{ const c = {POLL_IN('Meetup city')}; return c.querySelector('.kind').textContent === 'Closed · final results' && !c.querySelector('button.option') && c.querySelector('.result.chosen .label').textContent === 'Tallinn' && [...c.querySelectorAll('.result .share')].map((e) => e.textContent).join() === '25%,75%'; }})()"),
+            ('every poll inside its bubble', f"['Release on Friday?', 'New room name?', 'Meetup city'].every((q) => {{ const c = {POLL_Q('{q}').replace(chr(39) + '{q}' + chr(39), 'q')}; const b = c.closest('.bubble').getBoundingClientRect(); return [...c.shadowRoot.querySelectorAll('.option')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5; }}); }})"),
+            f"{POLL_IN('New room name?')}.querySelectorAll('button.option')[0].click()",
+            "",
+            ('our vote on the hidden poll shows its results, ours ticked', f"(() => {{ const c = {POLL_IN('New room name?')}; return c.querySelector('button.option.on .label')?.textContent === 'tacky' && c.querySelectorAll('.share').length === 2 && c.querySelector('.count').textContent.trim() === '4 votes'; }})()"),
+            f"anotherim.backend.notify('mock', 'poll_vote', {{ jid: 'tacky@conference.another.im', id: {POLL_Q('Release on Friday?')}.message.content.poll.id, voter: 'lena', choices: [1] }})",
+            "",
+            ("lena's vote redraws reed's bars in place", f"(() => {{ const c = {POLL_IN('Release on Friday?')}; return [...c.querySelectorAll('button.option .n')].map((e) => e.textContent).join() === '2,1,1' && c.querySelector('.count').textContent.trim() === '4 votes'; }})()"),
+            f"{POLL_IN('Release on Friday?')}.querySelector('button.count').click()",
+            "",
+            ('the count lists who chose each option, by nick', f"(() => {{ const v = [...{POLL_IN('Release on Friday?')}.querySelectorAll('.voters')].map((e) => e.textContent); return v.join('|') === 'reed, mira|lena|pavel'; }})()"),
+            "anotherim.store.ui.open('poll', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+            "",
+            PS_TYPE('input.question', 'Pizza tonight?'),
+            PS_TYPE('input.option', 'Yes', 0),
+            PS_TYPE('input.option', 'No', 1),
+            f"{PS}.querySelector('form').requestSubmit()",
+            "",
+            ('our poll went from the sheet into the room, with Close poll and no votes yet', f"(() => {{ const c = {POLL_Q('Pizza tonight?')}; return !!c && anotherim.store.ui.state.sheets.length === 0 && !!c.shadowRoot.querySelector('button.close') && c.shadowRoot.querySelector('.count').textContent === 'No votes yet'; }})()"),
+            f"{POLL_Q('Release on Friday?')}.scrollIntoView({{ block: 'start' }}); {CHAT}.querySelector('.scroll').scrollTop -= 64",
+            ('nothing sideways', "document.documentElement.scrollWidth <= innerWidth"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += poll_screens('night') + poll_screens('day') + poll_screens('night', 380) + poll_screens('day', 380)
 
 
 # App 0.7.9 (x9): disappearing messages (XEP-0466), Block…'s spam box (XEP-0377)
