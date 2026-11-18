@@ -4592,7 +4592,8 @@ export class AimChatView extends LitElement {
         if (store && m.encryption === 'openpgp') {
             return pgpRowTrust(m, isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid));
         }
-        if (!store || m.encryption !== 'omemo') return '';
+        // A row another device handed over was read there, not here: no trust of ours.
+        if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
         if (m.is_outgoing) {
             const send = this.#ownSend(chat, m);
             if (!send) return '';
@@ -4614,7 +4615,7 @@ export class AimChatView extends LitElement {
      */
     #ownSend(chat: ChatEntry, m: Message): { trust: string; weak: { device: OmemoDevice; mine: boolean }[] } | null {
         const store = this.store;
-        if (!store || !m.is_outgoing || m.encryption !== 'omemo') return null;
+        if (!store || !m.is_outgoing || m.encryption !== 'omemo' || m.transferred_from) return null;
         const keys = this.#keys(chat);
         if (!keys) return null;
         const own = omemoDevices(store, this.acc, this.acc);
@@ -4674,7 +4675,7 @@ export class AimChatView extends LitElement {
             const d = matrixChats(store).deviceByKey(this.acc, chat.jid, m.sender_fp ?? '');
             return d ? d.name || d.device_id : '';
         }
-        if (!store || m.encryption !== 'omemo') return '';
+        if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
         const theirs = !m.is_outgoing && m.sender_fp ? this.#keysOf(chat, m.sender_fp) : this.#keys(chat);
         return senderDevice(m, theirs, m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
     }

@@ -122,6 +122,14 @@ export interface Message {
      */
     untrusted_sender?: boolean;
     /**
+     * On a row another device of the account handed over (history
+     * transfer, the history relay): that device's OMEMO device id. This
+     * device did not decrypt it (`sender_fp` is empty), so the row wears
+     * the handed-over mark, never this device's trust (message-row.ts
+     * `#handedMark`). Absent on every other row.
+     */
+    transferred_from?: number;
+    /**
      * The OMEMO versions of an `omemo` row, best first: `v2` (OMEMO 2) and/or
      * `legacy` (OMEMO 0.3) -- the one that decrypted a message received, the
      * ones ours went out in (both for a chat whose devices are mixed). Absent

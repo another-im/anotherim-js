@@ -194,3 +194,30 @@ describe('<aim-message-row> shield device line', () => {
         el.remove();
     });
 });
+
+// R13 review APP-1: a row another device of the account handed over (history transfer, the relay) arrives as omemo with no
+// sender_fp; this device read no key of it, so it wears the handed-over mark, never "Trusted without checking" nor "This device".
+describe('a handed-over row', () => {
+    it('has no device of its own', () => {
+        const mine = list([device({ device: 9, fingerprint: FP_OTHER, label: 'Laptop' })]);
+        expect(senderDevice(row({ transferred_from: 4242 }), theirs, mine)).toBe('');
+        expect(senderDevice(row({ is_outgoing: true, transferred_from: 4242 }), theirs, mine)).toBe('');
+    });
+
+    for (const outgoing of [false, true]) {
+        it(`wears the handed-over mark, no trust shield (${outgoing ? 'ours' : 'theirs'})`, async () => {
+            const el = document.createElement('aim-message-row') as AimMessageRow;
+            el.message = row({ is_outgoing: outgoing, sender_fp: '', transferred_from: 4242 });
+            document.body.appendChild(el);
+            await el.updateComplete;
+            const root = el.shadowRoot!;
+            expect(root.querySelector('button.omemo')).toBeNull();
+            const mark = root.querySelector('.meta .handed')!;
+            expect(mark.getAttribute('aria-label')).toBe('Handed over by your other device');
+            expect(mark.querySelector('svg')!.getAttribute('data-trust')).toBe('handed');
+            expect(root.querySelector('.shield--unchecked, .shield--trusted, .shield--verified')).toBeNull();
+            expect(root.textContent).not.toContain('This device');
+            el.remove();
+        });
+    }
+});

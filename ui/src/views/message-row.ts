@@ -27,7 +27,7 @@ import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { dangerWords, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { dangerWords, handedShield, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
 import { matrixTrustWord } from '../state/matrix.js';
 import { sheetRenderer } from './sheets/registry.js';
@@ -3378,7 +3378,7 @@ export class AimMessageRow extends LitElement {
     #meta(m: Message, own: boolean) {
         return html`<div class="meta">
             ${this.seenCount > 0 ? this.#seenEye(m) : nothing}
-            ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
+            ${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}
             ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
             ${m.encryption === 'openpgp' ? this.#pgpMark() : nothing}
             ${this.sharedPinned
@@ -3449,6 +3449,17 @@ export class AimMessageRow extends LitElement {
         >
             ${shield(trust, shieldFill(m.omemo_profiles), 16)}
         </button>`;
+    }
+
+    /**
+     * A row another device of the account handed over (`transferred_from`):
+     * the handed-over mark, with no trust colour and nothing to open -- this
+     * device read no key of it, so the trust of a row read here would be a
+     * claim it cannot make.
+     */
+    #handedMark() {
+        const label = t('Handed over by your other device');
+        return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(16)}</span>`;
     }
 
     /**
@@ -3528,7 +3539,7 @@ export class AimMessageRow extends LitElement {
      */
     #danger(m: Message): 'refused' | 'changed' | 'plain' | '' {
         if (m.retracted) return '';
-        if (m.encryption === 'omemo') return m.is_outgoing ? '' : keyDanger(this.#senderDetail(m));
+        if (m.encryption === 'omemo') return m.is_outgoing || m.transferred_from ? '' : keyDanger(this.#senderDetail(m));
         if (m.encryption === 'matrix' && this.matrixUi) return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
         return this.exposed ? 'plain' : '';
     }
@@ -3633,7 +3644,7 @@ export class AimMessageRow extends LitElement {
      */
     #shieldMenu(x: number, y: number, any = false) {
         const m = this.message;
-        if (!m || (m.is_outgoing && !any)) return;
+        if (!m || m.transferred_from || (m.is_outgoing && !any)) return;
         const trust = this.#shieldTrust(m);
         const fp = m.sender_fp ?? '';
         const version = omemoVersionLabel(m.omemo_profiles);

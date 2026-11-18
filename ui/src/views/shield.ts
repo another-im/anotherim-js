@@ -254,6 +254,29 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     >${body}</svg>`;
 }
 
+/**
+ * The mark of a row another device of the account handed over (history
+ * transfer, the history relay): the shield's outline with no trust mark in
+ * it, in the meta line's own colour -- this device decrypted nothing and
+ * judged no key, so it shows no trust of its own.
+ */
+export function handedShield(size = 16): SVGTemplateResult {
+    return svg`<svg
+        class="shield shield--handed"
+        data-trust="handed"
+        width=${size}
+        height=${size}
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+        fill="none"
+        stroke="currentColor"
+        stroke-width=${strokeFor(size)}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+    ><path d=${SHIELD}></path></svg>`;
+}
+
 const EYE = (icons.eye[0] as ['path', { d: string }])[1].d;
 
 /**
@@ -306,10 +329,10 @@ export interface DeviceList {
  * Our own row is "This device" when it has no `sender_fp` (sent from
  * here), else looked up in the account's own list (`mine`); an incoming
  * one in the chat's (`theirs`). "" for a row of no OMEMO, or an incoming
- * one with no key named.
+ * one with no key named, or one another device handed over (`transferred_from`).
  */
 export function senderDevice(m: Message, theirs: DeviceList | null, mine: DeviceList | null): string {
-    if (m.encryption !== 'omemo') return '';
+    if (m.encryption !== 'omemo' || m.transferred_from) return '';
     const fp = m.sender_fp ?? '';
     if (m.is_outgoing && !fp) return t('This device');
     if (!fp) return '';
