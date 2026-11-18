@@ -159,7 +159,7 @@ describe('the feed and the read eye', () => {
         view.remove();
     });
 
-    it('draws one in a room too, by the same rule', async () => {
+    it('draws none in a room, whose read rows carry the pair (the user, 2026-11-18: "Let it work like Telegram")', async () => {
         const view = document.createElement('aim-chat-view') as AimChatView;
         view.acc = ACC;
         view.chat = { jid: 'room@muc.another.im', name: 'Room', groupchat: true } as AimChatView['chat'];
@@ -169,7 +169,8 @@ describe('the feed and the read eye', () => {
         await view.updateComplete;
         const rows = [...view.shadowRoot!.querySelectorAll<AimMessageRow>('aim-message-row')];
         await Promise.all(rows.map((r) => r.updateComplete));
-        expect(rows.map((r) => r.shadowRoot!.querySelectorAll('.read-eye').length)).toEqual([0, 1, 0]);
+        expect(rows.map((r) => r.shadowRoot!.querySelectorAll('.read-eye').length)).toEqual([0, 0, 0]);
+        expect(rows.map((r) => r.shadowRoot!.querySelectorAll('.tick--read').length)).toEqual([1, 1, 0]);
         view.remove();
     });
 });

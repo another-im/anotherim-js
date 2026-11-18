@@ -302,6 +302,47 @@ export class AimOverlays extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* Our room message's views, over its items: the read pair in
+               the accent, "N views", a few readers' faces overlapping. */
+            .menu button.views {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                padding: 8px 14px;
+                text-align: left;
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                margin-bottom: 4px;
+            }
+
+            .menu button.views:hover,
+            .menu button.views:focus-visible {
+                background: var(--menu-hover);
+                outline: none;
+            }
+
+            .views .icon-slot {
+                color: var(--accent);
+            }
+
+            .views .label {
+                flex: 1 1 auto;
+            }
+
+            .views .faces {
+                display: inline-flex;
+                --size: 22px;
+            }
+
+            .views .faces aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 2px var(--surface);
+            }
+
+            .views .faces aim-avatar + aim-avatar {
+                margin-inline-start: -7px;
+            }
+
             /* -- dialog ----------------------------------------------- */
 
             .dialog-scrim {
@@ -723,6 +764,25 @@ export class AimOverlays extends LitElement {
                                 </button>`
                               : nothing}
                       </div>`
+                    : nothing}
+                ${m.head
+                    ? html`<button
+                          class="views"
+                          role="menuitem"
+                          aria-label=${m.head.aria}
+                          @click=${() => {
+                              close();
+                              m.head!.run();
+                          }}
+                      >
+                          <span class="icon-slot">${icon('doneAll', 18)}</span>
+                          <span class="label">${m.head.label}</span>
+                          <span class="faces" aria-hidden="true"
+                              >${m.head.faces.map(
+                                  (f) => html`<aim-avatar nobadge .acc=${f.acc} .jid=${f.jid} .name=${f.name}></aim-avatar>`,
+                              )}</span
+                          >
+                      </button>`
                     : nothing}
                 ${m.items.map(
                     (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}

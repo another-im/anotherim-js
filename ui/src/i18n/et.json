@@ -2798,6 +2798,10 @@
     "one": "{n} video",
     "other": "{n} videot"
   },
+  "{n} view": {
+    "one": "{n} vaatamine",
+    "other": "{n} vaatamist"
+  },
   "{n} voice message or audio": {
     "one": "{n} häälsõnum või helifail",
     "other": "{n} häälsõnumit ja helifaili"

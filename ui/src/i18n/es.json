@@ -2880,6 +2880,11 @@
     "many": "{n} vídeos",
     "other": "{n} vídeos"
   },
+  "{n} view": {
+    "one": "{n} vista",
+    "many": "{n} vistas",
+    "other": "{n} vistas"
+  },
   "{n} voice message or audio": {
     "one": "{n} mensaje de voz o audio",
     "many": "{n} mensajes de voz y audios",

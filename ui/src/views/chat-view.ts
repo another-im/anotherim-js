@@ -30,6 +30,7 @@ import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pinKey, pins } from '../state/pins.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
+import { roomReadersOf, viewsHead } from './room-views.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
@@ -2918,9 +2919,12 @@ export class AimChatView extends LitElement {
         // Read receipts off (Settings, Privacy; tacky's send_chat_markers): no
         // eye at all, as no marker of ours goes out (the user, 2026-10-31:
         // "a way to disable read indicator completely").
-        const readKey = this.hist?.atTail === false || (store && !readers(store).counting) ? '' : newestRead(this.messages);
-        const readRow = readKey ? byKey.get(readKey) : undefined;
-        const read = readRow ? this.#readBy(chat, readRow.timestamp) : NO_READERS;
+        // A room has no eye: its read rows of ours carry the pair, and their
+        // menu says who (room-views.ts; the user, 2026-11-18: "Let it work
+        // like Telegram").
+        const counting = !store || readers(store).counting;
+        const readKey = chat.groupchat || this.hist?.atTail === false || !counting ? '' : newestRead(this.messages);
+        const readCount = readKey && store ? 1 : 0;
         // Matrix end-to-end encryption switched on (experimental): its key pill and its shields.
         const matrixOn = !!store && matrixChats(store).enabled;
         for (let i = 0; i < list.length; i++) {
@@ -3108,8 +3112,8 @@ export class AimChatView extends LitElement {
                     ?matrixUi=${matrixOn}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, mk) : false}
                     ?readHere=${!!readKey && mk === readKey}
-                    .readCount=${!!readKey && mk === readKey ? read.count : 0}
-                    .readers=${!!readKey && mk === readKey ? read.names : NO_NAMES}
+                    .readCount=${!!readKey && mk === readKey ? readCount : 0}
+                    .readBy=${chat.groupchat && store && counting && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(store, this.acc, chat, m).length : 0}
                     .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
                     .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
                 ></aim-message-row>`,
@@ -3589,10 +3593,13 @@ export class AimChatView extends LitElement {
         // A call's bubble takes no reaction.
         const call = m.content?.type === 'call';
         const items = menuItems('message', { acc: this.acc, chat, message: m }, store);
+        // Our room message: how many read it, a tap who (room-views.ts).
+        const head = viewsHead(store, this.acc, chat, m, { x, y });
         store.ui.menu({
             x,
             y,
             items,
+            ...(head ? { head } : {}),
             // A Telegram secret chat has no reactions (mtproto refuses them).
             quick: m.retracted || call || isMtproto(chat) || isSecret(chat)
                 ? undefined
@@ -4338,23 +4345,6 @@ export class AimChatView extends LitElement {
     #keysWatched = '';
     #keysOff: (() => void) | undefined;
 
-    /**
-     * How many read the row the eye is on, and who (the user, 2026-10-29:
-     * "(eye) 1 which means "1 person read it". in public chats we can have
-     * "10 persons read it""): a 1:1 chat's one peer, a room's readers of it
-     * (state/readers.ts), by nick, else the address the room showed. None
-     * with read markers off, and none in a room whose readers are not read
-     * yet (the eye alone).
-     */
-    #readBy(chat: ChatEntry, ts: number): { count: number; names: readonly string[] } {
-        const store = this.store;
-        if (!store || !readers(store).counting) return NO_READERS;
-        if (!chat.groupchat) return ONE_READER;
-        const rs = readers(store).of(this.acc, chat.jid, ts);
-        if (!rs.length) return NO_READERS;
-        return { count: rs.length, names: rs.map((r) => r.nick || r.real_jid || r.reader) };
-    }
-
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
         const item = this.store?.state.roster.find((r) => r.jid === jid);
@@ -4936,8 +4926,6 @@ const NO_MARKS: TextRange[] = [];
 const NO_NAMES: readonly string[] = [];
 const NO_NAME_MAP: Readonly<Record<string, string>> = {};
 const NO_AUTHORS: Record<string, string> = {};
-const NO_READERS = { count: 0, names: NO_NAMES };
-const ONE_READER = { count: 1, names: NO_NAMES };
 
 /** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);

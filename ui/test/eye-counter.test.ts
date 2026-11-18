@@ -40,12 +40,11 @@ function msg(over: Partial<Message> = {}): Message {
     };
 }
 
-async function row(count: number, names: string[] = []): Promise<AimMessageRow> {
+async function row(count: number): Promise<AimMessageRow> {
     const el = document.createElement('aim-message-row') as AimMessageRow;
     el.message = msg();
     el.readHere = true;
     el.readCount = count;
-    el.readers = names;
     document.body.appendChild(el);
     await el.updateComplete;
     return el;
@@ -68,77 +67,6 @@ describe('the eye and its count', () => {
         const eye = el.shadowRoot!.querySelector('.meta .read-eye')!;
         expect(eye.querySelector('.read-count')).toBeNull();
         expect(eye.getAttribute('aria-label')).toBe('Read up to here');
-    });
-
-    it('says how many in a room, just the number, and the eye opens who on hover', async () => {
-        const el = await row(3, ['reed', 'mira', 'Kalev']);
-        const eye = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.read-eye')!;
-        expect(eye.querySelector('.read-count')!.textContent).toBe('3');
-        expect(eye.textContent!.trim()).toBe('3');
-        expect(eye.getAttribute('aria-label')).toBe('Read by 3 people');
-        expect(el.shadowRoot!.querySelector('.readers-pop')).toBeNull();
-        eye.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
-        await el.updateComplete;
-        const pop = el.shadowRoot!.querySelector('.readers-pop')!;
-        expect([...pop.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['reed', 'mira', 'Kalev']);
-        expect(pop.querySelector('.readers-head')!.textContent).toBe('Read by 3 people');
-        // Outside the bubble, so its colours and a sticker's hidden meta line are not its own.
-        expect(pop.closest('.bubble')).toBeNull();
-        expect(eye.getAttribute('aria-expanded')).toBe('true');
-        eye.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.readers-pop')).toBeNull();
-    });
-
-    it("names the one reader in a room too (the user, 2026-11-10)", async () => {
-        const el = await row(1, ['mira']);
-        const eye = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.read-eye')!;
-        expect(eye.textContent!.trim()).toBe('1');
-        expect(eye.getAttribute('aria-label')).toBe('Read by 1 person');
-        eye.click();
-        await el.updateComplete;
-        const pop = el.shadowRoot!.querySelector('.readers-pop')!;
-        expect([...pop.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['mira']);
-        expect(pop.querySelector('.readers-head')!.textContent).toBe('Read by 1 person');
-    });
-
-    it('opens the list on a tap, which stays until another tap', async () => {
-        const el = await row(2, ['reed', 'mira']);
-        const eye = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.read-eye')!;
-        // A finger has no hover.
-        eye.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'touch' }));
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.readers-pop')).toBeNull();
-        eye.click();
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelectorAll('.readers-pop li')).toHaveLength(2);
-        eye.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'touch' }));
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.readers-pop')).not.toBeNull();
-        eye.click();
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.readers-pop')).toBeNull();
-    });
-
-    it('closes the list on a tap elsewhere', async () => {
-        const el = await row(2, ['reed', 'mira']);
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.read-eye')!.click();
-        await el.updateComplete;
-        // The tap that opened it is not the one that closes it: the listener comes a turn later.
-        await flush();
-        document.body.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true, composed: true }));
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.readers-pop')).toBeNull();
-    });
-
-    it('closes the list on Escape', async () => {
-        const el = await row(2, ['reed', 'mira']);
-        const eye = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.read-eye')!;
-        eye.click();
-        await el.updateComplete;
-        eye.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.readers-pop')).toBeNull();
     });
 });
 
@@ -230,22 +158,25 @@ async function open(jid: string) {
 }
 
 describe('the eye in the chat view', () => {
-    it("counts a room's readers of our newest read message, and lists them", async () => {
+    it("a room has no eye (the user, 2026-11-18: \"Let it work like Telegram\"): its read rows carry the pair, said as how many read", async () => {
         const room = 'tacky@conference.another.im';
         const p = await open(room);
         p.backend.notify('mock', 'readers', { jid: room, nicks: ['reed', 'mira', 'Kalev'] });
-        await waitUntil(() => p.eye()?.querySelector('.read-count')?.textContent === '3');
-        const eye = p.eye() as HTMLButtonElement;
-        expect(eye.tagName).toBe('BUTTON');
-        eye.click();
-        const host = (eye.getRootNode() as ShadowRoot).host as AimMessageRow;
-        await host.updateComplete;
-        expect([...host.shadowRoot!.querySelectorAll('.readers-pop li')].map((li) => li.textContent)).toEqual(['Kalev', 'mira', 'reed']);
-        // Read receipts off: no eye at all (the user, 2026-10-31: "a way to disable read indicator completely"); on again, it is back with its count.
+        const own = () => [...p.view.shadowRoot!.querySelectorAll<AimMessageRow>('aim-message-row')].filter((r) => r.message?.is_outgoing);
+        await waitUntil(() => own().length > 0 && own().every((r) => r.shadowRoot?.querySelector('.tick--read')?.getAttribute('aria-label') === 'Read by 3 people'));
+        expect(p.eye()).toBeNull();
+        await p.done();
+    });
+
+    it('a 1:1 chat keeps its one eye, read markers off none', async () => {
+        const p = await open('pavel@another.im');
+        await waitUntil(() => p.eye() !== null);
+        expect(p.eye()!.querySelector('.read-count')!.textContent).toBe('1');
+        expect(p.eye()!.tagName).toBe('SPAN');
         p.store.settings.set(SEND_CHAT_MARKERS, '0');
         await waitUntil(() => p.eye() === null);
         p.store.settings.set(SEND_CHAT_MARKERS, '1');
-        await waitUntil(() => p.eye()?.querySelector('.read-count')?.textContent === '3');
+        await waitUntil(() => p.eye() !== null);
         await p.done();
     });
 });

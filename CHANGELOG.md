@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- In a room, your message shows two checks once anyone has read it, and
+  no eye any more. Its menu starts with "N views" and the readers'
+  pictures; tap that line to see who read it. One-to-one chats keep the eye.
 - Every picture is round: a room's or a channel's no longer has square
   corners, in the chat list or anywhere else.
 - A room's notice tapped opens the room, never a one-to-one chat with

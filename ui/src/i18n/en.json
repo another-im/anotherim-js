@@ -2791,6 +2791,10 @@
     "one": "{n} video",
     "other": "{n} videos"
   },
+  "{n} view": {
+    "one": "{n} view",
+    "other": "{n} views"
+  },
   "{n} voice message or audio": {
     "one": "{n} voice message or audio",
     "other": "{n} voice messages and audio"
