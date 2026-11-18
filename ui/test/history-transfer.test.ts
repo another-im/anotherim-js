@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { HistoryTransfer, transferFailure } from '../src/state/history-transfer.js';
+import { androidCallbacks, confirmPresence, type AndroidShell, type PresenceAnswer } from '../src/state/android-shell.js';
 import type { Store } from '../src/state/store.js';
 import '../src/views/history-transfer.js';
 import type { AimHistoryTransfer } from '../src/views/history-transfer.js';
 import { fakeBackend, flush } from './fake-transport.js';
-import { androidCallbacks, confirmPresence, type AndroidShell } from '../src/state/android-shell.js';
 
 /*
  * The encrypted history handed between two devices of an account
@@ -33,7 +33,7 @@ const code = (id: string, extra: Record<string, JsonValue> = {}) => ({
     ...extra,
 });
 
-async function world(presence: (title: string, subtitle: string) => Promise<boolean> = async () => true) {
+async function world(presence: (title: string, subtitle: string) => Promise<PresenceAnswer> = async () => 'yes') {
     const { transport, backend } = await fakeBackend();
     let made: HistoryTransfer | undefined;
     const store = {
@@ -150,6 +150,74 @@ describe('HistoryTransfer, on the device that asks', () => {
     });
 });
 
+describe('HistoryTransfer, what the review found', () => {
+    it('tells the backend when a request is put away before its id is known', async () => {
+        const { transport, transfer } = await world();
+        transfer.open(ACCOUNT);
+        transfer.ask(PEER);
+        transfer.cancel();
+        expect(transfer.view).toBeNull();
+        expect(transport.calls('historytransfer', 'cancel')).toHaveLength(0);
+        transport.answer('historytransfer', 'request', 'S7');
+        await flush();
+        expect(transport.calls('historytransfer', 'cancel')[0]![0]).toEqual({ acc: ACCOUNT, id: 'S7' });
+    });
+
+    it('does not take an abandoned request for the one a new picker is about to make', async () => {
+        const { transport, transfer } = await world();
+        transfer.open(ACCOUNT);
+        transfer.ask(PEER);
+        transfer.cancel();
+        transfer.open(ACCOUNT);
+        // The abandoned request is answered and accepted while the new picker is up.
+        transport.event('historytransfer', 'Accepted', code('S8'));
+        expect(transfer.view).toMatchObject({ stage: 'pick', id: '' });
+        expect(transport.calls('historytransfer', 'cancel').at(-1)![0]).toEqual({ acc: ACCOUNT, id: 'S8' });
+        transport.event('historytransfer', 'Failed', { acc: ACCOUNT, id: 'S8', role: 'receiver', reason: 'cancelled' });
+        expect(transfer.view!.stage).toBe('pick');
+    });
+
+    it('keeps a request that comes during a transfer for when that one is put away', async () => {
+        const OTHER = 'second@example.org';
+        const { transport, transfer } = await world();
+        transfer.open(ACCOUNT);
+        transfer.ask(PEER);
+        transport.event('historytransfer', 'Accepted', code('S9'));
+        // Another account's device asks meanwhile: not refused, not shown yet.
+        transport.event('historytransfer', 'Requested', { ...code('R7', { label: 'Tablet' }), acc: OTHER });
+        expect(transfer.view).toMatchObject({ acc: ACCOUNT, id: 'S9', stage: 'compare' });
+        expect(transport.calls('historytransfer', 'cancel')).toHaveLength(0);
+        // A second one waiting is told no.
+        transport.event('historytransfer', 'Requested', code('R8'));
+        expect(transport.calls('historytransfer', 'cancel')[0]![0]).toEqual({ acc: ACCOUNT, id: 'R8' });
+        transport.event('historytransfer', 'Failed', { acc: ACCOUNT, id: 'S9', role: 'receiver', reason: 'cancelled' });
+        transfer.dismiss();
+        expect(transfer.view).toMatchObject({ acc: OTHER, id: 'R7', role: 'sender', stage: 'compare', label: 'Tablet' });
+    });
+
+    it('forgets a waiting request that ended meanwhile', async () => {
+        const { transport, transfer } = await world();
+        transfer.open(ACCOUNT);
+        transfer.ask(PEER);
+        transport.event('historytransfer', 'Accepted', code('S10'));
+        transport.event('historytransfer', 'Requested', code('R9'));
+        transport.event('historytransfer', 'Failed', { acc: ACCOUNT, id: 'R9', role: 'sender', reason: 'expired' });
+        transport.event('historytransfer', 'Failed', { acc: ACCOUNT, id: 'S10', role: 'receiver', reason: 'cancelled' });
+        transfer.dismiss();
+        expect(transfer.view).toBeNull();
+    });
+
+    it('says a part failed when its bytes do not decode', async () => {
+        const { transport } = await world();
+        transport.event('historytransfer', 'Upload', { acc: ACCOUNT, id: 'U1', index: 0, url: 'https://up.example/put/x', headers: {}, data: '!!not base64!!' });
+        await flush();
+        await flush();
+        const failed = transport.calls('historytransfer', 'part_failed');
+        expect(failed).toHaveLength(1);
+        expect(failed[0]![0]).toMatchObject({ acc: ACCOUNT, id: 'U1', index: 0 });
+    });
+});
+
 describe('HistoryTransfer, closed while it works', () => {
     it('only hides: nothing is cancelled, the sheet comes back on Import and with the end', async () => {
         const { transport, transfer } = await world();
@@ -261,7 +329,7 @@ describe('HistoryTransfer, on the device that is asked', () => {
 
     it('asks who holds the device before it sends, and stays put when they back out', async () => {
         const asked: string[][] = [];
-        let answer = false;
+        let answer: PresenceAnswer = 'no';
         const { transport, transfer } = await world(async (title, subtitle) => {
             asked.push([title, subtitle]);
             return answer;
@@ -272,28 +340,32 @@ describe('HistoryTransfer, on the device that is asked', () => {
         expect(asked).toEqual([['Send encrypted history?', 'To your device Work laptop']]);
         expect(transport.calls('historytransfer', 'confirm')).toHaveLength(0);
         expect(transfer.view!.stage).toBe('compare');
-        answer = true;
+        expect(transfer.view!.notice).toBe('');
+        // A prompt that could not ask says so, and the next try clears it.
+        answer = 'error';
         transfer.confirm();
+        await flush();
+        expect(transfer.view).toMatchObject({ stage: 'compare', notice: 'Could not check that it is you. Try again.' });
+        answer = 'yes';
+        transfer.confirm();
+        expect(transfer.view!.notice).toBe('');
         await flush();
         expect(transport.calls('historytransfer', 'confirm')).toHaveLength(1);
         expect(transfer.view!.stage).toBe('working');
     });
 
     it('a second "They match" while the prompt is up waits for that prompt', async () => {
-        let release: (ok: boolean) => void = () => undefined;
         let asked = 0;
-        const { transport, transfer } = await world(
-            () =>
-                new Promise<boolean>((r) => {
-                    asked++;
-                    release = r;
-                }),
-        );
+        let say: (answer: PresenceAnswer) => void = () => undefined;
+        const { transport, transfer } = await world(() => {
+            asked++;
+            return new Promise<PresenceAnswer>((resolve) => (say = resolve));
+        });
         transport.event('historytransfer', 'Requested', code('R6'));
         transfer.confirm();
         transfer.confirm();
         expect(asked).toBe(1);
-        release(true);
+        say('yes');
         await flush();
         expect(transport.calls('historytransfer', 'confirm')).toHaveLength(1);
         expect(transfer.view!.stage).toBe('working');
@@ -303,7 +375,7 @@ describe('HistoryTransfer, on the device that is asked', () => {
         const asked: string[] = [];
         const { transport, transfer } = await world(async (title) => {
             asked.push(title);
-            return false;
+            return 'no' as const;
         });
         transfer.open(ACCOUNT);
         transfer.ask(PEER);
@@ -313,12 +385,12 @@ describe('HistoryTransfer, on the device that is asked', () => {
         expect(asked).toEqual([]);
     });
 
-    it('refuses a request while a transfer of its own is on screen', async () => {
+    it('leaves a transfer of its own on screen when a request comes', async () => {
         const { transport, transfer } = await world();
         transfer.open(ACCOUNT);
         transfer.ask(PEER);
         transport.event('historytransfer', 'Requested', code('R2'));
-        expect(transport.calls('historytransfer', 'cancel')[0]![0]).toEqual({ acc: ACCOUNT, id: 'R2' });
+        expect(transport.calls('historytransfer', 'cancel')).toHaveLength(0);
         expect(transfer.view).toMatchObject({ stage: 'asking', role: 'receiver' });
     });
 });
@@ -350,21 +422,57 @@ describe('HistoryTransfer, where the page moves the parts', () => {
     });
 });
 
-describe('confirmPresence on Android', () => {
-    it('answers yes, no and no lock, and a second prompt settles the first as backed out', async () => {
+describe('confirmPresence', () => {
+    const shellThat = (ask: (id: string, title: string, subtitle: string) => void) => ({ confirmPresence: ask }) as unknown as AndroidShell;
+    const say = (id: string, error: string) => androidCallbacks().__anotherPresence!(id, error);
+
+    it('is a yes where there is nothing to ask', async () => {
+        expect(await confirmPresence('T', 'S', null)).toBe('yes');
+        expect(await confirmPresence('T', 'S', {} as AndroidShell)).toBe('yes');
+    });
+
+    it('shows one prompt at a time and answers everyone who asked', async () => {
+        const asked: string[][] = [];
+        const shell = shellThat((id, title, subtitle) => void asked.push([id, title, subtitle]));
+        const first = confirmPresence('T', 'S', shell);
+        const second = confirmPresence('T', 'S', shell);
+        expect(asked.map((a) => a.slice(1))).toEqual([['T', 'S']]);
+        say(asked[0]![0]!, '');
+        expect(await Promise.all([first, second])).toEqual(['yes', 'yes']);
+
+        const answers: PresenceAnswer[] = [];
+        for (const error of ['cancelled', 'no-lock', 'busy', 'error:lockout']) {
+            const p = confirmPresence('T', 'S', shell);
+            say(asked.at(-1)![0]!, error);
+            answers.push(await p);
+        }
+        expect(answers).toEqual(['no', 'yes', 'error', 'error']);
+        expect(new Set(asked.map((a) => a[0])).size).toBe(5);
+    });
+
+    it('takes no answer meant for another question', async () => {
         const asked: string[] = [];
-        const shell = { confirmPresence: (title: string) => asked.push(title) } as unknown as AndroidShell;
-        const first = confirmPresence('one', '', shell);
-        const second = confirmPresence('two', '', shell);
-        expect(await first).toBe(false);
-        androidCallbacks().__anotherPresence!('');
-        expect(await second).toBe(true);
-        const third = confirmPresence('three', '', shell);
-        androidCallbacks().__anotherPresence!('no-lock');
-        expect(await third).toBe(true);
-        expect(asked).toEqual(['one', 'two', 'three']);
-        expect(androidCallbacks().__anotherPresence).toBeUndefined();
-        expect(await confirmPresence('x', '', null)).toBe(true);
+        const shell = shellThat((id) => void asked.push(id));
+        const p = confirmPresence('T', 'S', shell);
+        let settled = false;
+        void p.then(() => (settled = true));
+        // A prompt from before a reload answers under its own id: not this question's.
+        say('p0-stale', '');
+        await flush();
+        expect(settled).toBe(false);
+        say(asked[0]!, 'cancelled');
+        expect(await p).toBe('no');
+    });
+
+    it('is an error when the shell cannot ask, and asks again the next time', async () => {
+        let calls = 0;
+        const shell = shellThat(() => {
+            calls++;
+            throw new Error('gone');
+        });
+        expect(await confirmPresence('T', 'S', shell)).toBe('error');
+        expect(await confirmPresence('T', 'S', shell)).toBe('error');
+        expect(calls).toBe(2);
     });
 });
 

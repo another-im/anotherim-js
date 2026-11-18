@@ -3,7 +3,7 @@ import { onStoreOpen, type Store } from './store.js';
 import { reason } from './reason.js';
 import { fromBase64, toBase64 } from '../protocol/bytes.js';
 import { httpGet, httpPut } from '../protocol/http.js';
-import { confirmPresence } from './android-shell.js';
+import { confirmPresence, type PresenceAnswer } from './android-shell.js';
 import { sasOf } from './calls.js';
 
 /** Another device of the account that can hand its history over (`historytransfer devices`). */
@@ -61,6 +61,8 @@ export interface TransferView {
     skipped: number;
     /** `failed`: libtacky's one word, or the backend's sentence for a refused request. */
     reason: string;
+    /** `compare`: why "They match" did nothing (the system's prompt could not ask), '' otherwise. */
+    notice: string;
 }
 
 const EMPTY: Omit<TransferView, 'acc' | 'role' | 'stage'> = {
@@ -82,6 +84,7 @@ const EMPTY: Omit<TransferView, 'acc' | 'role' | 'stage'> = {
     count: 0,
     skipped: 0,
     reason: '',
+    notice: '',
 };
 
 /** Why a transfer ended, for a person. */
@@ -132,11 +135,18 @@ export class HistoryTransfer {
     #store: Store;
     #view: TransferView | null = null;
     #listeners = new Set<() => void>();
-    #presence: (title: string, subtitle: string) => Promise<boolean>;
-    /** The id whose presence prompt is up: a second "They match" waits for it. */
-    #presenceFor = '';
-    /** The request out whose id is not back yet, marked when Cancel came first: its answer cancels it then. */
-    #asking: { cancelled: boolean } | null = null;
+    #presence: (title: string, subtitle: string) => Promise<PresenceAnswer>;
+    /** The `request` whose answer is awaited, 0 for none: its number among this object's asks. */
+    #asking = 0;
+    #asks = 0;
+    /**
+     * A request of another device that came while a transfer was on
+     * screen: it is shown when that one is put away. One waits; a second
+     * is told no.
+     */
+    #waiting: Record<string, unknown> | null = null;
+    /** "They match" was tapped and the system's prompt is up: a second tap asks nothing more. */
+    #confirming = false;
     /** Accounts whose catch-up brought a run of messages this device cannot read. */
     #runs = new Set<string>();
     /** acc -> the offer waiting for such a run. */
@@ -150,31 +160,35 @@ export class HistoryTransfer {
     constructor(
         store: Store,
         http: { put: typeof httpPut; get: typeof httpGet } = { put: httpPut, get: httpGet },
-        presence: (title: string, subtitle: string) => Promise<boolean> = confirmPresence,
+        presence: (title: string, subtitle: string) => Promise<PresenceAnswer> = confirmPresence,
     ) {
         this.#store = store;
         this.#presence = presence;
         const part = (a: Record<string, unknown>) => ({ acc: String(a.acc ?? ''), id: String(a.id ?? ''), index: Number(a.index ?? 0) });
         const failed = (a: Record<string, unknown>) => (err: unknown) =>
             void store.backend.request('historytransfer', 'part_failed', { ...part(a), reason: reason(err) }).catch(() => undefined);
+        // Each in a promise from its first step on: bytes that do not
+        // decode, or a body too large to encode, are a part that failed
+        // like any other, said to libtacky, not a transfer left to run out.
         store.backend.on('historytransfer', 'Upload', (a) => {
-            const headers: Record<string, string> = {};
-            if (a.headers && typeof a.headers === 'object' && !Array.isArray(a.headers)) {
-                for (const [k, v] of Object.entries(a.headers)) headers[k] = String(v);
-            }
-            http.put(String(a.url ?? ''), fromBase64(String(a.data ?? '')), {
-                headers: { ...headers, 'Content-Type': 'application/octet-stream' },
-                acc: String(a.acc ?? ''),
-            }).then(() => store.backend.request('historytransfer', 'part_uploaded', part(a)).catch(() => undefined), failed(a));
+            Promise.resolve()
+                .then(() => {
+                    const headers: Record<string, string> = {};
+                    if (a.headers && typeof a.headers === 'object' && !Array.isArray(a.headers)) {
+                        for (const [k, v] of Object.entries(a.headers)) headers[k] = String(v);
+                    }
+                    return http.put(String(a.url ?? ''), fromBase64(String(a.data ?? '')), {
+                        headers: { ...headers, 'Content-Type': 'application/octet-stream' },
+                        acc: String(a.acc ?? ''),
+                    });
+                })
+                .then(() => store.backend.request('historytransfer', 'part_uploaded', part(a)).catch(() => undefined), failed(a));
         });
         store.backend.on('historytransfer', 'Download', (a) => {
-            http.get(String(a.url ?? ''), { maxBytes: Number(a.max_bytes ?? 0), acc: String(a.acc ?? '') }).then(
-                (body) =>
-                    store.backend
-                        .request('historytransfer', 'part_fetched', { ...part(a), data: toBase64(new Uint8Array(body)) })
-                        .catch(() => undefined),
-                failed(a),
-            );
+            Promise.resolve()
+                .then(() => http.get(String(a.url ?? ''), { maxBytes: Number(a.max_bytes ?? 0), acc: String(a.acc ?? '') }))
+                .then((body) => ({ ...part(a), data: toBase64(new Uint8Array(body)) }))
+                .then((args) => store.backend.request('historytransfer', 'part_fetched', args).catch(() => undefined), failed(a));
         });
         const on = (name: string, fn: (args: Record<string, unknown>) => void) => store.backend.on('historytransfer', name, fn);
         on('Requested', (a) => this.#code('sender', a));
@@ -184,10 +198,12 @@ export class HistoryTransfer {
             this.#patch({ stage: 'working', phase: String(a.phase ?? ''), done: Number(a.done ?? 0), total: Number(a.total ?? 0) });
         });
         on('Done', (a) => {
+            this.#gone(a);
             if (!this.#mine(a)) return;
             this.#patch({ stage: 'done', count: Number(a.count ?? 0), skipped: Number(a.skipped ?? 0), hidden: false });
         });
         on('Failed', (a) => {
+            this.#gone(a);
             if (!this.#mine(a)) return;
             this.#patch({ stage: 'failed', reason: String(a.reason ?? ''), hidden: false });
         });
@@ -221,6 +237,7 @@ export class HistoryTransfer {
     open(acc: string): void {
         if (this.#view?.hidden) return this.#patch({ hidden: false });
         if (this.#view && this.#view.stage !== 'done' && this.#view.stage !== 'failed') return;
+        this.#asking = 0;
         this.#view = { ...EMPTY, acc, role: 'receiver', stage: 'pick' };
         this.#tell();
         this.#store.backend.request<TransferDevice[]>('historytransfer', 'devices', { acc }).then(
@@ -264,22 +281,25 @@ export class HistoryTransfer {
         const v = this.#view;
         if (!v || v.stage !== 'pick') return;
         this.#patch({ stage: 'asking', jid, label: v.devices?.find((d) => d.jid === jid)?.label ?? '' });
-        const asked = { cancelled: false };
-        this.#asking = asked;
+        const ask = ++this.#asks;
+        this.#asking = ask;
         this.#store.backend.request<string>('historytransfer', 'request', { acc: v.acc, jid }).then(
             (id) => {
-                if (this.#asking === asked) this.#asking = null;
-                // Cancelled before its id was back: the request is ended now, so the other device does not ask on.
-                if (asked.cancelled) {
-                    this.#store.backend.request('historytransfer', 'cancel', { acc: v.acc, id: String(id) }).catch(() => undefined);
-                    return;
+                if (this.#asking === ask) {
+                    this.#asking = 0;
+                    // <Accepted> or <Failed> may have come first: they carried the id.
+                    if (this.#view && !this.#view.id) this.#patch({ id: String(id) });
+                } else if (this.#view?.id !== String(id)) {
+                    // Put away before its id was known (Cancel, the sheet
+                    // closed): the transfer it began is told so now, or it
+                    // would wait five minutes and refuse the next request.
+                    this.#drop(v.acc, String(id));
                 }
-                // <Accepted> or <Failed> may have come first: they carried the id.
-                if (this.#view && this.#view.jid === jid && !this.#view.id) this.#patch({ id: String(id) });
             },
             (err: unknown) => {
-                if (this.#asking === asked) this.#asking = null;
-                if (!asked.cancelled && this.#view?.stage === 'asking') this.#patch({ stage: 'failed', reason: reason(err) });
+                if (this.#asking !== ask) return;
+                this.#asking = 0;
+                this.#patch({ stage: 'failed', reason: reason(err) });
             },
         );
     }
@@ -301,14 +321,19 @@ export class HistoryTransfer {
         // of their own. Backed out of, the question stays on screen. A
         // second tap while the prompt is up waits for that prompt.
         if (v.role !== 'sender') return go();
-        if (this.#presenceFor === v.id) return;
-        this.#presenceFor = v.id;
+        if (this.#confirming) return;
+        this.#confirming = true;
+        if (v.notice) this.#patch({ notice: '' });
         void this.#presence(
             t('Send encrypted history?'),
             t('To your device {device}', { device: v.label || v.jid.slice(v.jid.indexOf('/') + 1) }),
-        ).then((ok) => {
-            this.#presenceFor = '';
-            if (ok && this.#view?.id === v.id && this.#view.stage === 'compare') go();
+        ).then((answer) => {
+            this.#confirming = false;
+            if (this.#view?.id !== v.id || this.#view.stage !== 'compare') return;
+            if (answer === 'yes') go();
+            // Backed out of, the question stays as it is. A prompt that
+            // could not ask says so: "They match" would otherwise look dead.
+            else if (answer === 'error') this.#patch({ notice: t('Could not check that it is you. Try again.') });
         });
     }
 
@@ -322,17 +347,31 @@ export class HistoryTransfer {
         const v = this.#view;
         if (!v) return;
         if (v.stage === 'pick' || v.stage === 'done' || v.stage === 'failed' || !v.id) {
-            if (v.stage === 'asking' && !v.id && this.#asking) this.#asking.cancelled = true;
             this.dismiss();
             return;
         }
         this.#store.backend.request('historytransfer', 'cancel', { acc: v.acc, id: v.id }).catch(() => undefined);
     }
 
-    /** Put an ended transfer, or the picker, away. */
+    /** Put an ended transfer, or the picker, away; a request that waited its turn is shown. */
     dismiss(): void {
+        // A request still out is no longer waited for: its answer cancels it.
+        this.#asking = 0;
         this.#view = null;
-        this.#tell();
+        const next = this.#waiting;
+        this.#waiting = null;
+        if (next) this.#code('sender', next);
+        else this.#tell();
+    }
+
+    #drop(acc: string, id: string): void {
+        void this.#store.backend.request('historytransfer', 'cancel', { acc, id }).catch(() => undefined);
+    }
+
+    /** A transfer ended: if it is the request that waited its turn, it waits no more. */
+    #gone(a: Record<string, unknown>): void {
+        const w = this.#waiting;
+        if (w && String(w.acc ?? '') === String(a.acc ?? '') && String(w.id ?? '') === String(a.id ?? '')) this.#waiting = null;
     }
 
     #atPick(acc: string): boolean {
@@ -343,8 +382,10 @@ export class HistoryTransfer {
         const v = this.#view;
         if (!v || String(a.acc ?? '') !== v.acc) return false;
         const id = String(a.id ?? '');
-        // The request's answer may not be in yet: the first event names the id.
-        if (!v.id && v.role === 'receiver' && String(a.role ?? 'receiver') === 'receiver') v.id = id;
+        // The request's answer may not be in yet: the first event names the
+        // id. Only for the request that is out: a picker opened since is
+        // not the transfer an earlier, abandoned request began.
+        if (!v.id && v.stage === 'asking' && this.#asking && String(a.role ?? 'receiver') === 'receiver') v.id = id;
         return v.id === id;
     }
 
@@ -353,12 +394,22 @@ export class HistoryTransfer {
         const id = String(a.id ?? '');
         const v = this.#view;
         if (role === 'receiver') {
-            if (!v || v.acc !== acc || v.role !== 'receiver' || (v.id && v.id !== id)) return;
+            if (v && v.acc === acc && v.id === id && v.stage !== 'asking') return;
+            if (!v || v.acc !== acc || v.stage !== 'asking' || (v.id && v.id !== id)) {
+                // The answer to a request that was put away before its id
+                // was known: nobody is waiting for it.
+                this.#drop(acc, id);
+                return;
+            }
         } else if (v && v.stage !== 'pick' && v.stage !== 'done' && v.stage !== 'failed') {
-            // A transfer of our own is on screen: the request is not ours to show twice.
-            void this.#store.backend.request('historytransfer', 'cancel', { acc, id }).catch(() => undefined);
+            // A transfer is on screen, of this account or another: the
+            // request waits its turn (`dismiss`). It is not refused, which
+            // would count against the device that asked.
+            if (this.#waiting) this.#drop(acc, id);
+            else this.#waiting = a;
             return;
         }
+        this.#asking = 0;
         const indices = Array.isArray(a.sas) ? a.sas.map(Number).filter((n) => Number.isInteger(n)) : [];
         this.#view = {
             ...EMPTY,

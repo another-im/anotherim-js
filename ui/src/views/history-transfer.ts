@@ -204,7 +204,7 @@ export class AimHistoryTransfer extends LitElement {
                     <ul class="emoji" role="img" aria-label=${t('Security emoji: {names}', { names: v.sas.map((e) => e.name || e.emoji).join(', ') })}>
                         ${v.sas.map((e) => html`<li><span class="glyph" aria-hidden="true">${e.emoji}</span><span class="name">${e.name}</span></li>`)}
                     </ul>
-                    ${this.#keys(v)}
+                    ${this.#keys(v)} ${v.notice ? html`<p class="dim notice" role="status">${v.notice}</p>` : nothing}
                     <button slot="actions" type="button" class="btn btn--danger mismatch" @click=${() => tr.cancel()}>${t("They don't match")}</button>
                     <button slot="actions" type="button" class="btn match" ?disabled=${!v.sas.length} @click=${() => tr.confirm()}>${t('They match')}</button>`;
             case 'working':
@@ -281,6 +281,8 @@ export class AimHistoryTransfer extends LitElement {
                 return t('Collecting the messages…');
             case 'upload':
                 return t('Uploading…');
+            case 'wait':
+                return t('Waiting for the other device to finish…');
             case 'download':
                 return t('Downloading…');
             case 'import':
