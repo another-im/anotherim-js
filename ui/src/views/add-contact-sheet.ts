@@ -40,6 +40,12 @@ export class AimAddContactSheet extends LitElement {
                 margin: 6px 0 0;
             }
 
+            .add-form {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+            }
+
             .caption,
             .error {
                 margin: 8px 0 0;
@@ -71,6 +77,9 @@ export class AimAddContactSheet extends LitElement {
     @property({ type: String }) text = '';
 
     @state() private adding!: AddContactState;
+
+    /** An optional line sent with the request (RFC 6121 <status/>), shown on their side. */
+    @state() private note = '';
 
     /** The account's roster when it is not the one in front (the front's is the store's). */
     @state() private otherRoster: RosterItem[] = [];
@@ -129,6 +138,16 @@ export class AimAddContactSheet extends LitElement {
                     aria-label=${t('Address, @username or phone number')}
                     .value=${this.text}
                     @input=${(e: Event) => this.#adder?.set((e.target as HTMLInputElement).value)}
+                />
+                <input
+                    id="add-note"
+                    class="note"
+                    type="text"
+                    maxlength="200"
+                    placeholder=${t('Message (optional)')}
+                    aria-label=${t('Message (optional)')}
+                    .value=${this.note}
+                    @input=${(e: Event) => (this.note = (e.target as HTMLInputElement).value)}
                 />
             </form>
             <p class="caption reach">${reach}</p>
@@ -207,7 +226,7 @@ export class AimAddContactSheet extends LitElement {
         const r = c.resolution;
         if (!r) return;
         const name = c.kind === 'telegram' && c.label.startsWith('@') ? c.label : '';
-        void startResolved(this.store, this.acc, r, { name, add: true }).catch(() => {
+        void startResolved(this.store, this.acc, r, { name, add: true, status: this.note }).catch(() => {
             // The chat is open; a roster refusal shows up on its row.
         });
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));

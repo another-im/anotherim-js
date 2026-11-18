@@ -680,7 +680,7 @@ describe('status sharing switches', () => {
         expect(q('.share')!.closest('.row')!.querySelector('.sub')!.textContent).toBe('They ask to see your status.');
         transport.sent = [];
         q('.share')!.click();
-        expect(transport.sent).toEqual([['roster', 'approve', { acc: ACC, jid: 'reed@example.net' }]]);
+        expect(transport.sent).toEqual([['roster', 'approve', { acc: ACC, jid: 'reed@example.net', reciprocate: false }]]);
         el.remove();
     });
 });

@@ -61,9 +61,11 @@ describe('SubscriptionRequests', () => {
         transport.sent = [];
         transport.event('roster', 'Subscribe', knock({ jid: '100200300@tg.x', nick: 'Mari' }));
         expect(requests.rows(ACC)).toEqual([]);
+        // approve asks back itself: no add beside it, and no roster name of
+        // ours from their nick: "Mom" is theirs to claim, not ours to give.
         expect(transport.calls('roster', 'approve').map(([a]) => a)).toEqual([{ acc: ACC, jid: '100200300@tg.x' }]);
-        // No roster name of ours from their nick: "Mom" is theirs to claim, not ours to give.
-        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: '100200300@tg.x' }]);
+        expect(transport.calls('roster', 'add')).toEqual([]);
+        expect(transport.calls('roster', 'item')).toEqual([]);
         gateways(store).setRegistered(ACC, 'tg.x', false);
         transport.event('roster', 'Subscribe', knock({ jid: '500600700@tg.x', nick: 'Riho' }));
         expect(requests.rows(ACC).map((r) => r.jid)).toEqual(['500600700@tg.x']);
@@ -98,7 +100,7 @@ describe('SubscriptionRequests', () => {
         expect(requests.rows('other@x')).toHaveLength(1);
     });
 
-    it('accepts with approve then add, and declines with deny, both as notifies', async () => {
+    it('accepts in one action: the name as the item, then approve, which asks back itself; declines with deny', async () => {
         const { transport, requests } = await setup();
         transport.event('roster', 'Subscribe', knock());
         transport.event('roster', 'Subscribe', knock({ jid: 'b@x' }));
@@ -106,18 +108,35 @@ describe('SubscriptionRequests', () => {
         requests.accept(ACC, 'lena@example.org', 'Lena Kask');
         requests.decline(ACC, 'b@x');
         expect(transport.sent).toEqual([
+            ['roster', 'item', { acc: ACC, jid: 'lena@example.org', name: 'Lena Kask' }],
             ['roster', 'approve', { acc: ACC, jid: 'lena@example.org' }],
-            ['roster', 'add', { acc: ACC, jid: 'lena@example.org', name: 'Lena Kask' }],
             ['roster', 'deny', { acc: ACC, jid: 'b@x' }],
         ]);
         expect(requests.rows(ACC)).toEqual([]);
     });
 
-    it('leaves the name out of the add when there is none', async () => {
+    it('sends approve alone when there is no name, and never a second subscribe (add)', async () => {
         const { transport, requests } = await setup();
         transport.sent = [];
         requests.accept(ACC, 'z@x');
-        expect(transport.sent[1]).toEqual(['roster', 'add', { acc: ACC, jid: 'z@x' }]);
+        expect(transport.sent).toEqual([['roster', 'approve', { acc: ACC, jid: 'z@x' }]]);
+    });
+
+    it('shares one way with approve reciprocate false', async () => {
+        const { transport, requests } = await setup();
+        transport.event('roster', 'Subscribe', knock());
+        transport.sent = [];
+        requests.share(ACC, 'lena@example.org');
+        expect(transport.sent).toEqual([['roster', 'approve', { acc: ACC, jid: 'lena@example.org', reciprocate: false }]]);
+        expect(requests.rows(ACC)).toEqual([]);
+    });
+
+    it('raises no row for a request libtacky answered itself as asked back (reason asked)', async () => {
+        const { transport, requests } = await setup();
+        transport.sent = [];
+        transport.event('roster', 'Subscribe', knock({ preauth: true, reason: 'asked' }));
+        expect(requests.rows(ACC)).toEqual([]);
+        expect(transport.sent).toEqual([]);
     });
 });
 
@@ -242,7 +261,7 @@ describe('the request bar in the chat', () => {
         return { ...s, v, bar, draw };
     }
 
-    it('sits right under the header while they ask, and Accept sends approve then add', async () => {
+    it('sits right under the header while they ask, and Accept sends approve alone', async () => {
         const { transport, v, bar, draw } = await view();
         expect(bar()).toBeNull();
         transport.event('roster', 'Subscribe', knock({ nick: 'Lena', status: 'from the meetup' }));
@@ -254,10 +273,7 @@ describe('the request bar in the chat', () => {
         transport.sent = [];
         bar()!.querySelector<HTMLButtonElement>('.accept')!.click();
         await draw();
-        expect(transport.sent).toEqual([
-            ['roster', 'approve', { acc: ACC, jid: 'lena@example.org' }],
-            ['roster', 'add', { acc: ACC, jid: 'lena@example.org' }],
-        ]);
+        expect(transport.sent).toEqual([['roster', 'approve', { acc: ACC, jid: 'lena@example.org' }]]);
         expect(bar()).toBeNull();
         v.remove();
     });
@@ -270,10 +286,7 @@ describe('the request bar in the chat', () => {
         expect(bar()!.querySelector('.line')!.textContent).toBe('Mom · eve@evil.example wants to be your contact');
         transport.sent = [];
         bar()!.querySelector<HTMLButtonElement>('.accept')!.click();
-        expect(transport.sent).toEqual([
-            ['roster', 'approve', { acc: ACC, jid: 'eve@evil.example' }],
-            ['roster', 'add', { acc: ACC, jid: 'eve@evil.example' }],
-        ]);
+        expect(transport.sent).toEqual([['roster', 'approve', { acc: ACC, jid: 'eve@evil.example' }]]);
         v.remove();
     });
 
@@ -314,8 +327,8 @@ describe('the request bar in the chat', () => {
         transport.sent = [];
         bar()!.querySelector<HTMLButtonElement>('.accept')!.click();
         expect(transport.sent).toEqual([
+            ['roster', 'item', { acc: ACC, jid: 'telegram.another.im', name: 'Telegram' }],
             ['roster', 'approve', { acc: ACC, jid: 'telegram.another.im' }],
-            ['roster', 'add', { acc: ACC, jid: 'telegram.another.im', name: 'Telegram' }],
         ]);
         v.remove();
     });

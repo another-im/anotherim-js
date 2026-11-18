@@ -32,7 +32,7 @@ export interface Summary {
     /** `count`: messages from that chat pushed since the user last read or wrote there; 1 when absent. */
     count: number;
     /** `kind`: `call` for a XEP-0353 propose, `callend` for its end elsewhere, otherwise `message` (a wake reads as one with no sender). */
-    kind: 'message' | 'call' | 'callend';
+    kind: 'message' | 'call' | 'callend' | 'subscribe';
     /** `reason` of a `callend`: `retracted` (the caller gave up) or `elsewhere` (another device of the account took or declined it). */
     reason?: string;
     /** `name`: the roster's name for the contact, or the room's in the bookmarks. */
@@ -43,6 +43,8 @@ export interface Summary {
     mention?: true;
     /** `silent: true`: the message was sent quietly; shown, without sound or vibration. Absent otherwise. */
     silent?: true;
+    /** `status` of a `subscribe` (anotherim-server feat/r14-subscribe-push): the line the contact request carried. */
+    status?: string;
 }
 
 export async function openEnvelope(b64: string, privateKey: CryptoKey): Promise<string> {
@@ -84,8 +86,9 @@ export function summaryOf(json: string): Summary {
     const out: Summary = {
         sender: str(f['chat']),
         count: Number.isFinite(count) && count >= 1 ? count : 1,
-        kind: f['kind'] === 'call' ? 'call' : f['kind'] === 'callend' ? 'callend' : 'message',
+        kind: f['kind'] === 'call' ? 'call' : f['kind'] === 'callend' ? 'callend' : f['kind'] === 'subscribe' ? 'subscribe' : 'message',
     };
+    if (out.kind === 'subscribe' && str(f['status'])) out.status = str(f['status']);
     if (out.kind === 'callend' && str(f['reason'])) out.reason = str(f['reason']);
     if (str(f['name'])) out.name = str(f['name']);
     if (str(f['nick'])) out.nick = str(f['nick']);

@@ -72,8 +72,8 @@ export class SubscriptionRequests {
                     // word, and a roster name is one we chose, so it is never
                     // taken as ours (the audit of 2026-10-27 final, #19); the
                     // name drawn is then theirs, from their vCard or nick.
+                    // approve asks for theirs back as well (libtacky 1.2.23).
                     this.#store.backend.notify('roster', 'approve', { acc, jid });
-                    this.#store.backend.notify('roster', 'add', { acc, jid });
                     return;
                 }
                 this.#add(acc, jid, String(args.nick ?? ''), String(args.status ?? ''));
@@ -103,11 +103,18 @@ export class SubscriptionRequests {
         return () => this.#listeners.delete(fn);
     }
 
-    /** Mutual: we let them see us, and ask to see them. */
+    /**
+     * Mutual, in one action (the user's report of 2026-11-18): `approve`
+     * lets them see us and asks to see them back unless we already do or
+     * asked (libtacky 1.2.23), and their client, or their server's
+     * pre-approval, answers that without a question. A name the user gave
+     * goes in first as the roster item's; with none the server makes the
+     * item, unnamed. `add` beside it would ask a second time.
+     */
     accept(acc: string, jid: string, name = ''): void {
         if (!jid) return;
+        if (name) this.#store.backend.notify('roster', 'item', { acc, jid, name });
         this.#store.backend.notify('roster', 'approve', { acc, jid });
-        this.#store.backend.notify('roster', 'add', name ? { acc, jid, name } : { acc, jid });
         const r = this.#asking.get(acc)?.get(jid);
         if (r) this.#accepted.set(acc, [...this.accepted(acc).filter((x) => x.jid !== jid), r]);
         this.#remove(acc, jid);
@@ -116,7 +123,7 @@ export class SubscriptionRequests {
     /** One way: we let them see us, and ask nothing back (the contact sheet's "Share my status"). */
     share(acc: string, jid: string): void {
         if (!jid) return;
-        this.#store.backend.notify('roster', 'approve', { acc, jid });
+        this.#store.backend.notify('roster', 'approve', { acc, jid, reciprocate: false });
         this.#remove(acc, jid);
     }
 

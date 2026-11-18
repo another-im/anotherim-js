@@ -1,7 +1,7 @@
 import { keyOf, replyKey } from '../../protocol/message-key.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Message } from '../../protocol/model.js';
+import { isSubscriptionType, subscriptionLine, type Message } from '../../protocol/model.js';
 import { t } from '../../i18n/index.js';
 import { ephemeralLabel } from '../../state/ephemeral.js';
 import { ttlLabel } from '../../state/mtproto.js';
@@ -94,6 +94,7 @@ function serviceIcon(m: Message): IconName {
     const c = m.content;
     if (c?.type === 'mtproto_ttl' || c?.type === 'ephemeral_timer') return 'timer';
     if (c?.type === 'mtproto_screenshot') return 'image';
+    if (isSubscriptionType(c?.type)) return 'personAdd';
     switch (c?.kind) {
         case 'pin':
             return 'pushPin';
@@ -167,6 +168,7 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
             ? t('You set messages to disappear after {time}', { time })
             : t('{name} set messages to disappear after {time}', { name, time });
     }
+    if (isSubscriptionType(c.type)) return subscriptionLine(c);
     if (c.type === 'mtproto_screenshot') {
         return c.by === 'me' ? t('You took a screenshot') : t('{name} took a screenshot', { name });
     }
