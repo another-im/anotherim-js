@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StickerPack } from '../src/protocol/generated/api.js';
 import { messagePreview, type Message, type Transfer } from '../src/protocol/model.js';
 import { share } from '../src/protocol/mock/fixtures.js';
-import { label } from '../src/state/drafts.js';
+import { drafts, label } from '../src/state/drafts.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -126,6 +126,40 @@ describe('the sticker picker', () => {
         store.ui.state.dialog!.resolve(true as never);
         await flush();
         expect(transport.calls('stickers', 'remove_pack').map(([a]) => a)).toEqual([{ acc: ACC, id: 'cats' }]);
+    });
+
+    it('sends a tapped sticker as the reply waiting over the composer, and drops the banner once sent (the user, 2026-11-18)', async () => {
+        const { transport, store, el } = await picker();
+        const target = stickerRow({ id: 'said-1', sticker: false, content: { type: 'text', body: 'send me a duck' } });
+        drafts(store).replyTo(ACC, PAVEL, target);
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        cells(el)[0]!.click();
+        await flush();
+        expect(transport.calls('stickers', 'send').map(([a]) => a)).toEqual([{ acc: ACC, jid: PAVEL, pack_id: 'mine', sticker_id: 'sha-a', reply_to_id: 'said-1' }]);
+        // Waiting for libtacky's answer, the banner stays: a refused send keeps it.
+        expect(drafts(store).get(ACC, PAVEL).reply?.key).toBe('said-1');
+        transport.answer('stickers', 'send', 5000 as never);
+        await flush();
+        expect(drafts(store).get(ACC, PAVEL).reply).toBeNull();
+    });
+
+    it('keeps the reply banner when the sticker is refused, and sends no reply with none waiting', async () => {
+        const { transport, store, el } = await picker();
+        drafts(store).replyTo(ACC, PAVEL, stickerRow({ id: 'said-2', sticker: false, content: { type: 'text', body: 'hi' } }));
+        transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await el.updateComplete;
+        cells(el)[0]!.click();
+        await flush();
+        transport.fail('stickers', 'send', 'stickers send: no sticker pack');
+        await flush();
+        expect(drafts(store).get(ACC, PAVEL).reply?.key).toBe('said-2');
+        drafts(store).cancelReply(ACC, PAVEL);
+        cells(el)[0]!.click();
+        await flush();
+        expect(transport.calls('stickers', 'send').map(([a]) => a).at(-1)).toEqual({ acc: ACC, jid: PAVEL, pack_id: 'mine', sticker_id: 'sha-a' });
     });
 
     it('draws each pack\'s tab as its first sticker\'s picture, named by the pack', async () => {
@@ -261,6 +295,25 @@ describe('a sticker row', () => {
         expect(root.querySelector('img.shot--sticker')).toBeNull();
         expect(root.querySelector('img.shot')).not.toBeNull();
         expect(root.querySelector('.body')!.textContent).toContain('\u{1f986}');
+    });
+
+    it('draws the quote of the message it answers above its picture', async () => {
+        const root = await row(stickerRow({ timestamp: 3000, reply_to_ts: 1000, reply_to_id: 'said-1', reply_body: 'send me a duck', reply_author_jid: PAVEL }));
+        expect(root.querySelector('.bubble--sticker .quote .what')!.textContent).toBe('send me a duck');
+        expect(root.querySelector('img.shot--sticker')).not.toBeNull();
+    });
+
+    it('is quoted as its emoji and "Sticker" by a reply to it, whether the window holds it or not, and so in the reply banner', async () => {
+        const reply = stickerRow({ sticker: false, timestamp: 2000, reply_to_ts: 1000, reply_body: '\u{1f986}', reply_kind: 'sticker', content: { type: 'text', body: 'nice' } });
+        const held = await row(reply, (el) => {
+            el.replySticker = true;
+            el.replyTarget = stickerRow();
+        });
+        expect(held.querySelector('.quote .what')!.textContent).toBe('\u{1f986} Sticker');
+        document.body.innerHTML = '';
+        const away = await row(reply);
+        expect(away.querySelector('.quote .what')!.textContent).toBe('\u{1f986} Sticker');
+        expect(label(stickerRow())).toBe('\u{1f986} Sticker');
     });
 
     it('is quoted as "Sticker" by a reply to it, and in the reply banner', async () => {

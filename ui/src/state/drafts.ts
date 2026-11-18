@@ -1,7 +1,7 @@
 import type { Message } from '../protocol/model.js';
 import { keyArgs, keyOf, keyStamp, type MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
-import { messageAttachments, messageBody, stickerWord } from '../protocol/model.js';
+import { messageAttachments, messageBody, stickerQuote } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
 import type { SendOptions } from '../protocol/api.js';
@@ -461,7 +461,7 @@ export function draftShown(text: string, at: number, lastTs: number, unread = 0)
 
 /** What a message reads as in a banner or on the clipboard: its words, else its file. */
 export function label(m: Message): string {
-    if (m.sticker && !m.retracted) return stickerWord(m);
+    if (m.sticker && !m.retracted) return stickerQuote(m.content?.caption ?? m.content?.body ?? '');
     const body = messageBody(m);
     if (body) return body;
     return messageAttachments(m)[0]?.name ?? '';

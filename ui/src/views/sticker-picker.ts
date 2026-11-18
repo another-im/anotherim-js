@@ -5,6 +5,7 @@ import type { Store } from '../state/store.js';
 import type { Sticker, StickerPack } from '../protocol/generated/api.js';
 import { matchesSticker, stickers, type PackSticker } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
+import { drafts } from '../state/drafts.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -323,8 +324,14 @@ export class AimStickerPicker extends LitElement {
 
     async #send(pack: StickerPack, stickerId: string) {
         this.#dismiss();
+        // The reply waiting over the composer goes with the sticker, and its
+        // banner goes once it is sent, as Send takes it with words (the
+        // user, 2026-11-18: "replies with stickers do not work").
+        const d = drafts(this.store);
+        const replyTo = d.get(this.acc, this.jid).reply?.key ?? '';
         try {
-            await stickers(this.store).send(this.acc, this.jid, pack.id, stickerId);
+            await stickers(this.store).send(this.acc, this.jid, pack.id, stickerId, replyTo);
+            if (replyTo && d.get(this.acc, this.jid).reply?.key === replyTo) d.cancelReply(this.acc, this.jid);
         } catch (err) {
             this.store.ui.toast(errorText(err));
         }

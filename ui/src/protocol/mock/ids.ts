@@ -84,7 +84,7 @@ const BY_ID = new Set([
 /** Those that call it `-message_id`, their `-id` being something else. */
 const BY_MESSAGE_ID = new Set(['message.select_action', 'groupcall.join']);
 /** Sends, whose answered row is `-reply_to_id`. */
-const SENDS = new Set(['message.send', 'message.send_file', 'message.send_album']);
+const SENDS = new Set(['message.send', 'message.send_file', 'message.send_album', 'stickers.send']);
 
 /**
  * Turn a method's row id into the stamp the handlers find rows by, in
@@ -93,7 +93,7 @@ const SENDS = new Set(['message.send', 'message.send_file', 'message.send_album'
  */
 export function idsToStamps(module: string, method: string, args: Args, history: Record<string, Message[]>): void {
     const name = `${module}.${method}`;
-    const chat = String((module === 'chats' ? args.jid : (args.chat ?? args.jid)) ?? '');
+    const chat = String((module === 'chats' ? args.jid : (args.chat ?? args.jid)) ?? '').replace(/\?join$/, '');
     const rows = history[chat] ?? [];
     const stampOf = (id: string): number => {
         const row = rows.find((m) => m.id === id);

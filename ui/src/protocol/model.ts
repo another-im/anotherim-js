@@ -895,6 +895,16 @@ export function stickerWord(m: Message): string {
     return ONE_EMOJI.test(name) ? name : t('Sticker');
 }
 
+/**
+ * A sticker as a reply's quote and the reply banner say it: "Sticker",
+ * after its emoji when that is its name (`name`: the sticker's caption, or
+ * libtacky's `reply_body` for one, which is the same; the user, 2026-11-18).
+ */
+export function stickerQuote(name: string): string {
+    const n = name.trim();
+    return ONE_EMOJI.test(n) ? `${n} ${t('Sticker')}` : t('Sticker');
+}
+
 /** A caption-less attachment list: "Photo", the file's name, or a count. */
 export function attachmentPreview(attachments: Attachment[]): string {
     if (attachments.length === 0) return '';
@@ -983,7 +993,7 @@ export function quoteParts(body: string, target?: Message | null, replyKind = ''
         const words = body.split('\n')[0] ?? '';
         switch (replyKind) {
             case 'sticker':
-                return { kind: '', words: t('Sticker') };
+                return { kind: '', words: stickerQuote(words) };
             case 'voice':
                 return { kind: 'voice', words: words || t('Voice message') };
             case 'video_note':
@@ -999,6 +1009,7 @@ export function quoteParts(body: string, target?: Message | null, replyKind = ''
         }
     }
     if (target && !target.retracted) {
+        if (target.sticker) return { kind: '', words: stickerQuote(target.content?.caption ?? target.content?.body ?? '') };
         const kind = previewKind(target);
         const card = cardPreview(target);
         if (card) return { kind: '', words: card };

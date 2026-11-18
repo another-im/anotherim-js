@@ -2079,7 +2079,8 @@ export class AimMessageRow extends LitElement {
      * the target was sent as (`quoteParts`).
      */
     #quote(m: Message) {
-        const q = this.replySticker ? { kind: '' as const, words: t('Sticker') } : quoteParts(m.reply_body ?? '', this.replyTarget, m.reply_kind, this.replyAuthor || m.reply_author_jid || '');
+        // A sticker's quote is its emoji and "Sticker" (quoteParts), the target known to be one or not.
+        const q = quoteParts(m.reply_body ?? '', this.replyTarget, this.replySticker ? 'sticker' : m.reply_kind, this.replyAuthor || m.reply_author_jid || '');
         return html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
             <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
             <span class="what">${q.kind ? html`<span class="glyph">${icon(KIND_ICON[q.kind], 14)}</span>` : nothing}${q.words}</span>

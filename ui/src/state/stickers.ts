@@ -3,6 +3,7 @@ import type { Sticker, StickerAdded, StickerPack, StickersCreateProgressEvent } 
 import { Observable, errorText } from './observable.js';
 import { httpGet } from '../protocol/http.js';
 import { stickerFromUrl, stickerNameOfUrl, stickerPicture } from './sticker-webp.js';
+import { replyArgs, type MsgKey } from '../protocol/message-key.js';
 
 /**
  * The setting that keeps an account's recently sent stickers, under
@@ -152,10 +153,14 @@ export class Stickers extends Observable {
         return this.#store.api.wire.stickers.fetch_pack({ acc, uri });
     }
 
-    /** Send a sticker to a chat or room, and keep it among the recent ones; answers the row's stamp. */
-    send(acc: string, jid: string, packId: string, stickerId: string): Promise<number> {
+    /**
+     * Send a sticker to a chat or room, and keep it among the recent ones;
+     * answers the row's stamp. `replyTo` (a row's key) makes it a XEP-0461
+     * reply to that row, as `messageSend` does words (libtacky 1.2.22).
+     */
+    send(acc: string, jid: string, packId: string, stickerId: string, replyTo: MsgKey = ''): Promise<number> {
         this.#remember(acc, stickerId);
-        return this.#store.api.wire.stickers.send({ acc, jid, pack_id: packId, sticker_id: stickerId });
+        return this.#store.api.wire.stickers.send({ acc, jid, pack_id: packId, sticker_id: stickerId, ...replyArgs(replyTo) });
     }
 
     /**

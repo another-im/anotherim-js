@@ -7692,6 +7692,10 @@ export type StickersSendArgs = {
     jid: Jid;
     /** The pack's id (StickerPack.id). */
     pack_id: string;
+    /** Since 1.2.22. The id (Message.id) of the message this sticker answers (XEP-0461), as `message send` takes it: a <reply/> naming it goes with the sticker, with no quote in the body (the body is the picture's fallback) and so no reply fallback; the row answers it (reply_to_id, reply_body) as any reply does. */
+    reply_to_id?: string;
+    /** Since 1.2.22. The stamp of the message this sticker answers, for a row with no id; deprecated as `message send`'s is, removed in 1.3: use `reply_to_id`; given with it, the two must name the same message. */
+    reply_to_ts?: TimestampUs;
     /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. An MTProto secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
     silent?: boolean | 0 | 1;
     /** The sticker's id within the pack (Sticker.id). */

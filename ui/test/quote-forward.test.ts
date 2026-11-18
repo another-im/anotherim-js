@@ -66,6 +66,7 @@ describe("a reply's quote", () => {
         expect(quoteParts('', null, 'video_note')).toEqual({ kind: 'video', words: 'Video message' });
         expect(quoteParts('n.pdf', null, 'file')).toEqual({ kind: 'file', words: 'n.pdf' });
         expect(quoteParts('', null, 'sticker')).toEqual({ kind: '', words: 'Sticker' });
+        expect(quoteParts('\u{1f986}', null, 'sticker')).toEqual({ kind: '', words: '\u{1f986} Sticker' });
     });
 
     it('quotes a caption-less picture by reply_kind alone, with no reply_body', async () => {
