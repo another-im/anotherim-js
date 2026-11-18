@@ -4697,6 +4697,19 @@ META_COLOUR = "((x) => getComputedStyle(x.closest('.meta')).color)"
 LIST_CORNER = ("the list's corner: a dim check, a dim pair, the pair in the accent, no eye", f"(() => {{ const ts = [...{LIST}.querySelectorAll('.marks .tick')].filter((x) => /tick--(sent|delivered|read)/.test(x.className)); const tint = (x, v) => {{ const d = document.createElement('span'); d.style.color = `var(${{v}})`; x.parentElement.append(d); const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(x).color; }}; const icon = (x) => x.querySelector('svg').getAttribute('data-icon'); return ts.length > 0 && ts.every((x) => x.classList.contains('tick--read') ? tint(x, '--accent') && icon(x) === 'doneAll' : tint(x, '--text-dim') && icon(x) === (x.classList.contains('tick--delivered') ? 'doneAll' : 'check')); }})()")
 
 
+# The 1:1 eye's checks (a room has none).
+EYE_CHECKS = [
+    ("one eye, on the newest read row, inside its bubble's meta line right before the shield, a gap from it, centred with it", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== '-,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const s = mark.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = rtl ? r.left - s.right : s.left - r.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && gap >= 2 && gap <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 1.5; }})()"),
+    ("the eye drawn as the shield, 16px, at 50 %, in its colour and with its edge and cut, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === sp.stroke && xp.fill === sp.fill && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(s.querySelector('g')).stroke && getComputedStyle(eye).opacity === '0.5' && eye.getAttribute('aria-label') === 'Read by 1 person' && eye.getAttribute('role') === 'img'; }})()"),
+    ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
+    # 2026-10-29: "(eye) 1 which means "1 person read it"": a 1:1's
+    # count is its one peer.
+    ("the eye says 1, right after it, in the eye's colour and strength",
+     f"(() => {{ const eye = {EYES}[1].closest('.read-eye'); const c = eye.querySelector('.read-count'); "
+     + "if (!c || c.textContent !== '1' || eye.tagName !== 'SPAN' || c.previousElementSibling.getAttribute('data-icon') !== 'eye') return false; const a = c.getBoundingClientRect(), b = eye.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye).direction === 'rtl'; const gap = rtl ? b.left - a.right : a.left - b.right; return gap >= 0 && gap <= 4 && getComputedStyle(c).color === getComputedStyle(eye).color && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 2; })()"),
+]
+
+
 def tick_screens(theme):
     return [tick_screen(theme, kind, w, chat) for kind, w, chat in (('', 1100, OPEN_PAVEL), (' phone', 360, OPEN_PAVEL), (' room', 1100, OPEN_ROOM), (' room phone', 360, OPEN_ROOM), (' rtl phone', 360, OPEN_PAVEL))]
 
@@ -4710,56 +4723,46 @@ def tick_screen(theme, kind, w, chat):
         ('read and delivered the pair, sent one check', f"{TICKS}.map((x) => x ? x.querySelectorAll(':scope > path').length : 0).join() === '2,2,2,1'"),
         ('titled Read, Read, Delivered, Sent', f"{TICKS}.map((x) => x.parentElement.title).join() === 'Read,Read,Delivered,Sent'"),
         ("every tick in the meta line's dim colour, no edge, 16x12, the rows one height", f"(() => {{ const t = {TICKS}; const hosts = {TICK_HOSTS}; const rows = hosts.map((r) => Math.round(r.getBoundingClientRect().height)); return t.every((x) => {{ const b = x.getBoundingClientRect(); return getComputedStyle(x).color === {META_COLOUR}(x) && !x.querySelector('.edge') && Math.round(b.width) === 16 && Math.round(b.height) === 12; }}) && new Set(rows).size === 1; }})()"),
-        ("one eye, on the newest read row, inside its bubble's meta line right before the shield, a gap from it, centred with it", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== '-,eye,-,-') return false; const x = e[1]; const eye = x.closest('.read-eye'); const r = eye.getBoundingClientRect(); const root = hosts[1].shadowRoot; const b = root.querySelector('.bubble').getBoundingClientRect(); const mark = root.querySelector('.meta .omemo'); const s = mark.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye.parentElement).direction === 'rtl'; const gap = rtl ? r.left - s.right : s.left - r.right; return !!x.closest('.bubble .meta') && !eye.previousElementSibling && eye.nextElementSibling === mark && gap >= 2 && gap <= 8 && r.left >= b.left && r.right <= b.right && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 1.5; }})()"),
-        ("the eye drawn as the shield, 16px, at 50 %, in its colour and with its edge and cut, labelled", f"(() => {{ const x = {EYES}[1]; const eye = x.closest('.read-eye'); const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === sp.stroke && xp.fill === sp.fill && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(s.querySelector('g')).stroke && getComputedStyle(eye).opacity === '0.5' && eye.getAttribute('aria-label') === ('" + ('Read by 1 person' if chat == OPEN_PAVEL else 'Read up to here') + "') && eye.getAttribute('role') === 'img'; })()"),
-        ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
-        # 2026-10-29: "(eye) 1 which means "1 person read it"": a 1:1's
-        # count is its one peer; a room's readers of these rows are none the
-        # mock knows, so its eye stands alone.
-        (("the eye says 1, right after it, in the eye's colour and strength" if chat == OPEN_PAVEL else 'the eye alone, no count, where no reader is known'),
-         f"(() => {{ const eye = {EYES}[1].closest('.read-eye'); const c = eye.querySelector('.read-count'); "
-         + ("if (!c || c.textContent !== '1' || eye.tagName !== 'SPAN' || c.previousElementSibling.getAttribute('data-icon') !== 'eye') return false; const a = c.getBoundingClientRect(), b = eye.querySelector('svg').getBoundingClientRect(); const rtl = getComputedStyle(eye).direction === 'rtl'; const gap = rtl ? b.left - a.right : a.left - b.right; return gap >= 0 && gap <= 4 && getComputedStyle(c).color === getComputedStyle(eye).color && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 2; })()"
-            if chat == OPEN_PAVEL else "return !c && eye.tagName === 'SPAN'; })()")),
-    ] + ([LIST_CORNER] if chat == OPEN_PAVEL and w > 600 else []), '', None, theme)
+    ] + (EYE_CHECKS if chat == OPEN_PAVEL else [
+        # A room has no eye (the user, 2026-11-18: "Let it work like
+        # Telegram"): its read rows carry the pair, its menu says who.
+        ('no eye in a room', f"{EYES}.filter(Boolean).length === 0"),
+    ]) + ([LIST_CORNER] if chat == OPEN_PAVEL and w > 600 else []), '', None, theme)
 
 
-# Who read it (the user, 2026-10-29: "in public chats we can have "10
-# persons read it". just (eye) 10. and when it is not 1, you can hover the
-# (eye) 10 and watch particpiants (who read it) list"): the room's rows of
-# ours as the tick screens put them, three occupants' displayed markers
-# ahead of them (the mock's `readers`, tacky's <Readers>; told first, so
-# the rows the mock marks read do not redraw the feed over the four).
-# The eye then says 3, a control with no button look; a mouse over it opens
-# the list of the three by nick over the eye, opaque, inside the window and
-# outside the bubble, leaving it closes it. On a phone (no hover) a tap
-# opens it and another tap closes it.
+# Who read it in a room, Telegram's way (the user, 2026-11-18: "Let it work
+# like Telegram"; a tester's screenshots: one check sent, two read by
+# anyone, the message's menu headed by "8 views" and faces, a tap lists
+# them): the room's rows of ours as the tick screens put them, three
+# occupants' displayed markers ahead of them (the mock's `readers`, tacky's
+# <Readers>; told first, so the rows the mock marks read do not redraw the
+# feed over the four). No eye; the read row's menu (a right click, on a
+# phone the long press's same event) starts with the pair, "3 views" and
+# three faces, inside the window; a tap on that line opens "Read by 3
+# people" with the three by nick, newest read first, each with a face.
 READERS = ("anotherim.backend.notify('mock', 'readers', { jid: 'tacky@conference.another.im', nicks: ['reed', 'mira', 'Kalev'], timestamp: Date.now() * 1000 + 600e6 })")
-EYE_HOST = f"{TICK_HOSTS}[1]"
-EYE_BTN = f"{EYE_HOST}.shadowRoot.querySelector('.meta button.read-eye')"
-POP = f"{EYE_HOST}.shadowRoot.querySelector('.readers-pop')"
+VIEWS_ROW = f"{TICK_HOSTS}[1]"
+VIEWS = f"{OVERLAYS}.querySelector('.menu button.views')"
 
 
 def reader_screens(theme):
-    return [reader_screen(theme, kind, w) for kind, w in (('', 1100), (' phone', 360))]
+    return [reader_screen(theme, kind, w) for kind, w in (('', 1100), (' phone', 360), (' list', 1100), (' list phone', 360))]
 
 
 def reader_screen(theme, kind, w):
-    phone = 'phone' in kind
-    return (f'read eye readers{kind} {theme}', w, 720, [
+    # The picture: the menu with its views line, or (' list') the readers' list it opens.
+    listed = 'list' in kind
+    return (f'room views{kind} {theme}', w, 720, [
         OPEN_ROOM,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         READERS,
         TICK_ROWS,
-        ('the eye says 3 on the newer read row, just the number, one eye in the room', f"(() => {{ const b = {EYE_BTN}; return !!b && b.querySelector('.read-count').textContent === '3' && b.textContent.trim() === '3' && {EYES}.filter(Boolean).length === 1; }})()"),
-        ('a control in the eye\'s look: no border, no fill, the meta line\'s colour at half strength', f"(() => {{ const b = {EYE_BTN}; const cs = getComputedStyle(b); return cs.borderTopWidth === '0px' && cs.backgroundColor === 'rgba(0, 0, 0, 0)' && cs.opacity === '0.5' && cs.color === getComputedStyle(b.closest('.meta')).color && b.getAttribute('aria-label') === 'Read by 3 people'; }})()"),
-        ('the row is no taller for it', f"(() => {{ const h = {TICK_HOSTS}.map((r) => Math.round(r.getBoundingClientRect().height)); return h[1] === h[0]; }})()"),
-        ('no list until asked', f"!{POP}"),
-        (f"{EYE_BTN}.click()" if phone else f"{EYE_BTN}.dispatchEvent(new PointerEvent('pointerenter', {{ pointerType: 'mouse' }}))"),
-        ('the list of who read it, newest first, by nick', f"(() => {{ const p = {POP}; return !!p && [...p.querySelectorAll('li')].map((li) => li.textContent).join() === 'Kalev,mira,reed' && p.querySelector('.readers-head').textContent === 'Read by 3 people'; }})()"),
-        ('over the eye, inside the window, outside the bubble, opaque', f"(() => {{ const p = {POP}; const r = p.getBoundingClientRect(); const e = {EYE_BTN}.getBoundingClientRect(); const cs = getComputedStyle(p); return !p.closest('.bubble') && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && (r.bottom <= e.top + 1 || r.top >= e.bottom - 1) && cs.opacity === '1' && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && r.width >= 120; }})()"),
-        ('its names in the text colour on the surface, one a line', f"(() => {{ const li = [...{POP}.querySelectorAll('li')]; const h = li.map((x) => Math.round(x.getBoundingClientRect().top)); return new Set(h).size === 3 && li.every((x) => getComputedStyle(x).color !== getComputedStyle({POP}).backgroundColor); }})()"),
-        (f"{EYE_BTN}.click()" if phone else f"{EYE_BTN}.dispatchEvent(new PointerEvent('pointerleave', {{ pointerType: 'mouse' }}))"),
-        ('closed again', f"!{POP}"),
+        ('no eye in the room; the read rows the pair, said as how many read', f"(() => {{ const t = {TICKS}; return {EYES}.filter(Boolean).length === 0 && t[0].parentElement.getAttribute('aria-label') === 'Read by 3 people' && t[1].parentElement.getAttribute('aria-label') === 'Read by 3 people' && t[1].querySelectorAll(':scope > path').length === 2; }})()"),
+        f"(() => {{ const b = {VIEWS_ROW}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {VIEWS_ROW}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()",
+        ('the menu starts with the pair, "3 views" and three faces, labelled', f"(() => {{ const v = {VIEWS}; return !!v && v.querySelector('svg[data-icon=\"doneAll\"]') && v.querySelector('.label').textContent === '3 views' && v.querySelectorAll('.faces aim-avatar').length === 3 && v.getAttribute('aria-label') === 'Read by 3 people' && v.nextElementSibling?.classList.contains('item'); }})()"),
+        ('inside the window, one line, faces overlapping', f"(() => {{ const v = {VIEWS}; const r = v.getBoundingClientRect(); const f = [...v.querySelectorAll('.faces aim-avatar')].map((a) => a.getBoundingClientRect()); return r.left >= 0 && r.right <= innerWidth && r.height < 48 && f[1].left < f[0].right; }})()"),
+        *([f"{VIEWS}.click()",
+        ('a tap lists who read it, newest first, each with a face', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); return !!m && m.querySelector('.menu-title strong').textContent === 'Read by 3 people' && [...m.querySelectorAll('button.item')].map((b) => b.textContent.trim()).join() === 'Kalev,mira,reed' && m.querySelectorAll('button.item aim-avatar').length === 3 && !m.querySelector('button.views'); }})()")] if listed else []),
     ], '', None, theme)
 
 

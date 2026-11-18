@@ -116,6 +116,18 @@ export interface MenuItem {
     run: () => void;
 }
 
+/**
+ * A line over a menu's items that opens more (the views of our room
+ * message, views/room-views.ts): the read pair, its words, a few faces.
+ */
+export interface MenuHead {
+    label: string;
+    /** What a screen reader hears for it ("Read by 3 people"). */
+    aria: string;
+    faces: Array<{ acc: string; jid: string; name: string }>;
+    run: () => void;
+}
+
 export interface MenuSpec {
     /** Page coordinates the menu opens at (a click's clientX/Y). */
     x: number;
@@ -143,6 +155,8 @@ export interface MenuSpec {
      * when given, ends it with a "+" for any other emoji (the reaction picker).
      */
     quick?: { emoji: string[]; mine: string[]; pick: (emoji: string) => void; more?: () => void };
+    /** A line over the items, under the quick bar: our room message's views. */
+    head?: MenuHead;
 }
 
 export type DialogSpec =

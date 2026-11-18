@@ -41,6 +41,7 @@ import './avatar.js';
 import { modules } from '../build-config.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import type { PlayFrom } from './media-viewer.js';
+import { readTickLabel } from './room-views.js';
 
 /** How long a touch has to rest on a bubble to count as a long press. */
 const LONG_PRESS_MS = 500;
@@ -661,61 +662,6 @@ export class AimMessageRow extends LitElement {
                 font-variant-numeric: tabular-nums;
             }
 
-            /* A count other than 1 is a control: the eye and its number
-               open who read it, with nothing of a button's own look. */
-            .meta button.read-eye {
-                padding: 0;
-                margin: 0;
-                border: 0;
-                background: none;
-                font: inherit;
-                color: inherit;
-                cursor: pointer;
-                border-radius: 4px;
-            }
-            .meta button.read-eye:focus-visible {
-                outline: 2px solid var(--accent);
-                outline-offset: 1px;
-            }
-
-            .readers-pop {
-                position: fixed;
-                inset: auto;
-                margin: 0;
-                z-index: 20;
-                min-width: 140px;
-                max-height: 50vh;
-                overflow-y: auto;
-                padding: 6px 0;
-                border-radius: 8px;
-                background: var(--surface);
-                color: var(--text-primary);
-                /* A hairline, not a shadow: a page's rows carry no blur
-                   (the paint budget, chat-view.ts). */
-                border: 1px solid var(--hairline);
-                opacity: 1;
-                font-size: var(--font-size-small);
-                line-height: 1.4;
-                text-align: start;
-                white-space: normal;
-            }
-            .readers-pop .readers-head {
-                padding: 2px 12px 4px;
-                color: var(--text-dim);
-                font-size: var(--font-size-tiny);
-            }
-            .readers-pop ul {
-                list-style: none;
-                margin: 0;
-                padding: 0;
-            }
-            .readers-pop li {
-                padding: 2px 12px;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
             .row--own .meta .read-eye--verified {
                 color: var(--receipt);
             }
@@ -956,8 +902,7 @@ export class AimMessageRow extends LitElement {
             }
 
             /* The folded pill's whole list: every kind as a pill with its
-               count, a tap toggles ours of it, in the top layer like the
-               readers' list. */
+               count, a tap toggles ours of it, in the top layer. */
             .reactions-pop {
                 position: fixed;
                 inset: auto;
@@ -1573,22 +1518,17 @@ export class AimMessageRow extends LitElement {
 
     /**
      * How many read it, after the eye (the user, 2026-10-29: "(eye) 1 which
-     * means "1 person read it". in public chats we can have "10 persons
-     * read it". just (eye) 10"): 1 in a 1:1 chat, a room's readers of this
-     * row (state/readers.ts); 0 draws the eye alone (a room's readers not
-     * read yet, or read markers turned off).
+     * means "1 person read it""): 1 in a 1:1 chat, 0 draws the eye alone
+     * (read markers turned off). A room has no eye (`readBy`).
      */
     @property({ type: Number }) readCount = 0;
 
     /**
-     * Who read it, by name, for a count other than 1 ("when it is not 1,
-     * you can hover the (eye) 10 and watch particpiants (who read it)
-     * list"): shown on hovering the eye with a mouse, or tapping it.
+     * Our room row's readers (room-views.ts), for its read pair's words:
+     * "Read by 3 people", "Read" while none is known.
      */
-    @property({ attribute: false }) readers: readonly string[] = [];
+    @property({ type: Number }) readBy = 0;
 
-    /** The readers' list is open, and where: the eye's box when it opened. */
-    @state() private readersAt: DOMRect | null = null;
     /** Where the folded reaction pill stands while its list is open. */
     @state() private reactionsAt: DOMRect | null = null;
 
@@ -1676,7 +1616,6 @@ export class AimMessageRow extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        this.#closeReaders();
         this.#closeReactions();
         clearTimeout(this.#tick);
         this.#tick = undefined;
@@ -1689,10 +1628,10 @@ export class AimMessageRow extends LitElement {
         // The list goes when the folded pill does -- every kind but one
         // withdrawn, or all of them -- and its listeners with it (audit R-1).
         if (this.#reactionsPill && reactionKinds(this.message?.reactions).length < 2) this.#closeReactions();
-        // The readers' list in the top layer (the Popover API): a row is
+        // The reactions' list in the top layer (the Popover API): a row is
         // contained (bubble-styles.ts), which would make it the list's
         // frame and paint the rows after it over the list.
-        for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.readers-pop, .reactions-pop')) {
+        for (const pop of this.renderRoot.querySelectorAll<HTMLElement>('.reactions-pop')) {
             if (typeof pop.showPopover !== 'function' || pop.matches(':popover-open')) continue;
             try {
                 pop.showPopover();
@@ -1867,7 +1806,6 @@ export class AimMessageRow extends LitElement {
                     : nothing}
             </div>
             ${own ? gutter : nothing}
-            ${this.readersAt && readHere ? this.#readersList(this.readersAt) : nothing}
             ${this.reactionsAt && reactions ? this.#reactionsList(this.reactionsAt) : nothing}
             ${this.selecting
                 ? html`<span class="pick ${this.selected ? 'on' : ''}" role="checkbox" aria-checked=${this.selected ? 'true' : 'false'} aria-label=${t('Select')}>
@@ -3090,7 +3028,7 @@ export class AimMessageRow extends LitElement {
     /**
      * The folded pill's list: every kind with its count, ours filled, a tap
      * toggling ours of it, over the pill (under it near the window's top)
-     * in the top layer, as the readers' list stands.
+     * in the top layer.
      */
     #reactionsList(at: DOMRect) {
         const above = at.top > window.innerHeight / 2;
@@ -3495,118 +3433,27 @@ export class AimMessageRow extends LitElement {
             return html`<span role="img" aria-label=${words} title=${words}>···</span>`;
         }
         // Read: the pair, as delivered; the chat's one eye says how far (`readHere`).
-        if (remote === 'read') return html`<span class="tick--read" role="img" aria-label=${t('Read')} title=${t('Read')}>${tick(2)}</span>`;
+        if (remote === 'read') {
+            // A room's pair: at least one occupant read it, and how many.
+            const words = readTickLabel(this.readBy);
+            return html`<span class="tick--read" role="img" aria-label=${words} title=${words}>${tick(2)}</span>`;
+        }
         if (remote === 'delivered') return html`<span class="tick--delivered" role="img" aria-label=${t('Delivered')} title=${t('Delivered')}>${tick(2)}</span>`;
         return html`<span class="tick--sent" role="img" aria-label=${t('Sent')} title=${t('Sent')}>${tick(1)}</span>`;
     }
 
     /**
-     * The chat's one eye, in the newest of our messages the other side has
+     * The 1:1 chat's one eye, in the newest of our messages the peer has
      * read; in its shield's colour, at half strength, and right after it
-     * how many read it. In a room any count opens the list of who (a 1:1
-     * chat's 1 has no names and stays a plain eye): on
-     * hovering it with a mouse (a pointer that can hover), on a tap or a
-     * click (touch, the keyboard), closed by leaving it, a tap elsewhere,
-     * Escape or another tap.
+     * the 1 (a room has none: its pair and its menu say who, room-views.ts).
      */
     #readEye(m: Message) {
         const verified = m.encryption === 'omemo' && this.#shieldTrust(m) === 'verified';
         const n = this.readCount;
         const cls = `read-eye ${verified ? 'read-eye--verified' : ''}`;
         const count = n > 0 ? html`<span class="read-count">${n}</span>` : nothing;
-        if (n < 1 || !this.readers.length) {
-            const label = n > 0 ? tn('Read by {n} person', 'Read by {n} people', n, { n }) : t('Read up to here');
-            return html`<span class=${cls} role="img" title=${label} aria-label=${label}>${readEye(16)}${count}</span>`;
-        }
-        const label = tn('Read by {n} person', 'Read by {n} people', n, { n });
-        return html`<button
-                class="${cls} read-eye--list"
-                aria-label=${label}
-                aria-haspopup="true"
-                aria-expanded=${this.readersAt ? 'true' : 'false'}
-                @pointerenter=${this.#readersHover}
-                @pointerleave=${this.#readersLeave}
-                @pointerdown=${(e: Event) => e.stopPropagation()}
-                @click=${this.#readersToggle}
-                @keydown=${(e: KeyboardEvent) => {
-                    if (e.key === 'Escape' && this.readersAt) {
-                        e.stopPropagation();
-                        this.#closeReaders();
-                    }
-                }}
-            >
-                ${readEye(16)}${count}</button
-            >`;
-    }
-
-    /**
-     * The list of who read it, over the eye (under it near the window's
-     * top), in the top layer so neither the feed's scroll nor the rows
-     * after this one cover it.
-     */
-    #readersList(at: DOMRect) {
-        const above = at.top > window.innerHeight / 2;
-        const width = 220;
-        const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
-        const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
-        return html`<div class="readers-pop" popover="manual" role="tooltip" style="${place};left:${Math.round(left)}px;max-width:${width}px">
-            <div class="readers-head">${tn('Read by {n} person', 'Read by {n} people', this.readers.length, { n: this.readers.length })}</div>
-            <ul>
-                ${this.readers.map((name) => html`<li>${name}</li>`)}
-            </ul>
-        </div>`;
-    }
-
-    #readersHover = (e: PointerEvent) => {
-        if (e.pointerType !== 'mouse') return;
-        this.#openReaders(e.currentTarget as HTMLElement);
-    };
-
-    #readersLeave = (e: PointerEvent) => {
-        if (e.pointerType !== 'mouse' || this.#readersPinned) return;
-        this.#closeReaders();
-    };
-
-    /** A tap or a click: the list stays until another tap, one elsewhere or Escape. */
-    #readersToggle = (e: Event) => {
-        e.stopPropagation();
-        if (this.selecting) return;
-        if (this.readersAt && this.#readersPinned) {
-            this.#closeReaders();
-            return;
-        }
-        this.#openReaders(e.currentTarget as HTMLElement);
-        this.#readersPinned = true;
-    };
-
-    #readersPinned = false;
-
-    #openReaders(eye: HTMLElement) {
-        this.readersAt = eye.getBoundingClientRect();
-        if (!this.#readersAway) {
-            this.#readersAway = (ev: Event) => {
-                if (!ev.composedPath().includes(eye)) this.#closeReaders();
-            };
-            // The next turn: the tap that opened it is not the one that closes it.
-            setTimeout(() => {
-                if (!this.#readersAway) return;
-                document.addEventListener('pointerdown', this.#readersAway, true);
-                // The feed's scroll is not composed: a wheel stands for it.
-                document.addEventListener('wheel', this.#readersAway, true);
-            });
-        }
-    }
-
-    #readersAway: ((ev: Event) => void) | null = null;
-
-    #closeReaders() {
-        this.#readersPinned = false;
-        if (this.#readersAway) {
-            document.removeEventListener('pointerdown', this.#readersAway, true);
-            document.removeEventListener('wheel', this.#readersAway, true);
-            this.#readersAway = null;
-        }
-        if (this.readersAt) this.readersAt = null;
+        const label = n > 0 ? tn('Read by {n} person', 'Read by {n} people', n, { n }) : t('Read up to here');
+        return html`<span class=${cls} role="img" title=${label} aria-label=${label}>${readEye(16)}${count}</span>`;
     }
 }
 

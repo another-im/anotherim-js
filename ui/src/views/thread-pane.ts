@@ -1,4 +1,5 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
+import { roomReadersOf, viewsHead } from './room-views.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { selectAction } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
@@ -350,6 +351,7 @@ export class AimThreadPane extends LitElement {
                 ?noStickers=${noStickers}
                 ?noLinkPreviews=${noLinkPreviews}
                 ?highlighted=${!!this.hist?.highlight && this.hist.highlight === keyOf(m)}
+                .readBy=${pane.groupchat && this.store && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(this.store, pane.acc, pane, m).length : 0}
             ></aim-message-row>`;
         });
     }
@@ -429,6 +431,8 @@ export class AimThreadPane extends LitElement {
                 { label: t('View XML'), icon: 'code' as const, separator: true, run: () => viewXml(store, pane.acc, pane.jid, m) },
             ],
             quick: live ? reactionBar(store, pane.acc, pane.jid, m) : undefined,
+            // Our room message: how many read it, a tap who (room-views.ts).
+            head: viewsHead(store, pane.acc, { jid: pane.jid, groupchat: pane.groupchat }, m, { x: e.detail.x, y: e.detail.y }),
         });
     }
 }
