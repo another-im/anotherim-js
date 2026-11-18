@@ -10,7 +10,7 @@ import type { IconNode } from './icon-node.js';
  * three straight runs and three turns, where Lucide's lies at a slant.
  * And the self-destruct timer of a Telegram secret chat (its lock is
  * Lucide's, coloured by protocol: views/secret-lock.ts `kindLock`), and a
- * list (Lucide's `list`).
+ * list (Lucide's `list`), and a poll's bars (Lucide's `chart-bar`).
  */
 export const extraIcons = {
     telegram: [
@@ -56,5 +56,12 @@ export const extraIcons = {
         ['path', { d: 'M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2' }],
         ['path', { d: 'M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8' }],
         ['path', { d: 'M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15' }],
+    ],
+    /* Lucide's `chart-bar`: a poll, in the attach menu. */
+    poll: [
+        ['path', { d: 'M3 3v16a2 2 0 0 0 2 2h16' }],
+        ['path', { d: 'M7 16h8' }],
+        ['path', { d: 'M7 11h12' }],
+        ['path', { d: 'M7 6h3' }],
     ],
 } satisfies Record<string, IconNode>;

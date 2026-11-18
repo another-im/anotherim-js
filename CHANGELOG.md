@@ -13,6 +13,13 @@ new words: the end-to-end tests find controls by their English labels.
   Your own message shows them, and who pressed which under it
   ("Pavel pressed Yes"; a count per button in a room). Chips over the
   composer now go once you answered.
+- Polls: "Poll" in the paperclip's menu (right click or long press) of
+  a chat or a room asks a question with 2 to 20 options, Multiple
+  answers, Hide results until voted and an optional end. A poll draws
+  its options as bars with shares and counts; a tap votes, changes or
+  takes back the vote; the count lists who chose what; its creator has
+  "Close poll" and others in a room "Results" in the message menu. The
+  card's Vote and Retract vote buttons are gone (a tap does both).
 
 ## 0.9.0-beta6 — 2026-11-23
 

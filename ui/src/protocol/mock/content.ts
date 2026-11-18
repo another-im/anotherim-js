@@ -6,7 +6,8 @@ import { stanzaId } from './ids.js';
 
 /*
  * libtacky 1.1.5's richer content in the mock: the sends (send_contact,
- * send_location with a venue, polls send/vote/close,
+ * send_location with a venue, polls send/vote/close/results (and
+ * `mock polls`, a room's four polls, and `mock poll_vote`, someone's vote),
  * set_caption), `roster last_activity` for a gateway's contact, and
  * `mock content`, which puts one of every new row into a chat -- a venue, a
  * live location, a contact card, two polls, a gateway's service
@@ -101,9 +102,25 @@ mockHandler('message.set_caption', (args, ctx) => {
 /** A poll's counts from its votes (the reactions), as libtacky tallies them. */
 function tally(p: Poll): void {
     if (p.results) return;
-    for (const o of p.options) o.count = 0;
-    for (const choices of Object.values(p.votes)) for (const c of choices) if (p.options[c]) p.options[c].count += 1;
+    for (const o of p.options) {
+        o.count = 0;
+        o.voters = [];
+    }
+    for (const [voter, choices] of Object.entries(p.votes)) {
+        for (const c of choices) {
+            const o = p.options[c];
+            if (!o) continue;
+            o.count += 1;
+            o.voters.push(voter);
+        }
+    }
     p.total = Object.keys(p.votes).length;
+}
+
+/** A poll's change told as libtacky tells it: `polls <Updated>` with the whole poll, then the row's `message <Edited>`. */
+function pollUpdated(ctx: MockContext, jid: string, row: Message, p: Poll): void {
+    ctx.emit('polls', 'Updated', { acc: ctx.acc, jid, id: row.id ?? '', poll: p as unknown as JsonValue, timestamp: row.timestamp });
+    edited(ctx, jid, row);
 }
 
 /** The emojis a poll's options vote with unless the sender names its own: 1️⃣ to 9️⃣. */
@@ -126,6 +143,8 @@ mockHandler('polls.send', (args, ctx) => {
     if (emojis.length < labels.length || new Set(emojis).size !== emojis.length) throw new Error('polls send: one emoji per option, all different');
     const description = String(args.description ?? '').trim();
     const allowMultiple = args.allow_multiple === true || args.allow_multiple === 1;
+    const deadline = Number(args.deadline) || 0;
+    if (deadline < 0 || !Number.isInteger(deadline)) throw new Error('polls send: -deadline is a time in microseconds');
     const poll: Poll = {
         id: `poll-${nowUs()}`,
         question,
@@ -133,6 +152,7 @@ mockHandler('polls.send', (args, ctx) => {
         options: labels.map((label, i) => ({ emoji: emojis[i], label, count: 0, voters: [] })),
         allow_multiple: allowMultiple,
         hide_results: args.hide_results === true || args.hide_results === 1,
+        ...(deadline ? { deadline } : {}),
         closed: false,
         results: false,
         total: 0,
@@ -153,12 +173,15 @@ mockHandler('polls.vote', (args, ctx) => {
     const choices = (Array.isArray(args.choices) ? args.choices : []).map(Number);
     if (choices.some((c) => !Number.isInteger(c) || c < 0 || c >= p.options.length)) throw new Error('polls vote: a choice out of range');
     if (choices.length > 1 && !p.allow_multiple) throw new Error('polls vote: one choice only');
-    if (choices.length) p.votes[ctx.acc || ACC] = choices;
-    else delete p.votes[ctx.acc || ACC];
+    // Our vote under the key the tally names us by: our nick in a room, our JID in a 1:1 chat.
+    const me = isRoom(jid) ? 'ann' : ctx.acc || ACC;
+    if (choices.length) p.votes[me] = choices;
+    else delete p.votes[me];
     p.my_choices = choices;
+    // A vote that comes after the creator's answer counts the reactions again.
+    if (!p.closed) p.results = false;
     tally(p);
-    ctx.emit('polls', 'Updated', { acc: ctx.acc, jid, poll: p as unknown as JsonValue, timestamp: row.timestamp });
-    edited(ctx, jid, row);
+    pollUpdated(ctx, jid, row, p);
     return null;
 });
 
@@ -172,8 +195,7 @@ mockHandler('polls.close', (args, ctx) => {
     // closes the poll here at once (ours passes its check).
     p.closed = true;
     p.results = true;
-    ctx.emit('polls', 'Updated', { acc: ctx.acc, jid, poll: p as unknown as JsonValue, timestamp: row.timestamp });
-    edited(ctx, jid, row);
+    pollUpdated(ctx, jid, row, p);
     const close: Poll = {
         ...p,
         id: '',
@@ -185,6 +207,103 @@ mockHandler('polls.close', (args, ctx) => {
     };
     const body = [`\u{1F4CA} Poll closed: ${p.question}`, ...p.options.map((o) => `${o.emoji} ${o.label}: ${o.count}`)].join('\n');
     sendRow(ctx, jid, { type: 'poll', poll: close, body });
+    return null;
+});
+
+/** The rooms of the mock, which `polls results` is for (one-to-one chats hold both ends' votes). */
+function isRoom(jid: string): boolean {
+    return jid.includes('@conference.');
+}
+
+mockHandler('polls.results', (args, ctx) => {
+    const jid = chatOf(args);
+    if (!isRoom(jid)) throw new Error('polls results: for a room\'s poll');
+    const row = pollRow(ctx, jid, String(args.id ?? ''));
+    const p = row?.content?.poll;
+    if (!row || !p) throw new Error('polls results: no such poll');
+    // Ours answers at once; another's creator answers with the tally as it
+    // has it, which the mock's reactions already are.
+    if (!row.is_outgoing) p.results = true;
+    pollUpdated(ctx, jid, row, p);
+    return p as unknown as JsonValue;
+});
+
+/** The room the smoke's polls go to unless told another. */
+export const POLL_ROOM = 'tacky@conference.another.im';
+
+/** A room's poll of someone else's, by nick, and its votes by nick (a room's tally names voters by their nicks). */
+function roomPoll(jid: string, timestamp: number, nick: string, p: Partial<Poll> & Pick<Poll, 'question' | 'options'>): Message {
+    const poll: Poll = {
+        id: `room-poll-${timestamp}`,
+        allow_multiple: false,
+        hide_results: false,
+        closed: false,
+        results: false,
+        total: 0,
+        my_choices: [],
+        votes: {},
+        ...p,
+    };
+    tally(poll);
+    const body = [`\u{1F4CA} Poll: ${poll.question}`, ...(poll.description ? [poll.description] : []), ...poll.options.map((o) => `${o.emoji} ${o.label}`)].join('\n');
+    return base({ timestamp, nick, from_jid: `${jid}/${nick}`, server_id: poll.id, id: poll.id, content: { type: 'poll', poll, body } });
+}
+
+const opts = (...labels: string[]) => labels.map((label, i) => ({ emoji: POLL_EMOJIS[i]!, label, count: 0, voters: [] as string[] }));
+
+/**
+ * The room polls the tests and the WebKit smoke look at (`mock polls`): an
+ * open one-answer poll of reed's that three voted in, a several-answer one
+ * of mira's with a deadline, one of pavel's that hides its results until we
+ * vote, and a closed one with its final tally. Our nick in the room is ann.
+ */
+export function roomPolls(jid: string, start: number): Message[] {
+    const at = (i: number) => start + i * 60_000_000;
+    return [
+        roomPoll(jid, at(1), 'reed', { question: 'Release on Friday?', options: opts('Yes', 'No', 'Next week'), votes: { reed: [0], mira: [0], pavel: [2] } }),
+        roomPoll(jid, at(2), 'mira', {
+            question: 'Which talks do we record?',
+            description: 'Pick all you would watch',
+            options: opts('Tcl 9', 'OMEMO 2', 'Matrix bridge', 'Push'),
+            allow_multiple: true,
+            votes: { mira: [0, 1], reed: [1] },
+            deadline: Date.now() * 1000 + 2 * 86_400_000_000,
+        }),
+        roomPoll(jid, at(3), 'pavel', { question: 'New room name?', options: opts('tacky', 'tacky-dev'), hide_results: true, votes: { pavel: [1], mira: [0], reed: [1] } }),
+        roomPoll(jid, at(4), 'reed', {
+            question: 'Meetup city',
+            options: opts('Tartu', 'Tallinn'),
+            votes: { reed: [0], mira: [1], pavel: [1], ann: [1] },
+            my_choices: [1],
+            closed: true,
+        }),
+    ];
+}
+
+mockHandler('mock.polls', (args, ctx) => {
+    const jid = String(args.jid ?? POLL_ROOM);
+    const list = (ctx.history[jid] ??= []);
+    for (const r of roomPolls(jid, nowUs() - 10 * 60_000_000)) {
+        list.push(r);
+        ctx.emit('message', 'New', { acc: ctx.acc, jid, message: r as unknown as JsonValue });
+    }
+    list.sort((a, b) => a.timestamp - b.timestamp);
+    return null;
+});
+
+/** Someone's vote on a poll (`mock poll_vote`, { jid, id, voter, choices }): their reactions, told as <Updated>. */
+mockHandler('mock.poll_vote', (args, ctx) => {
+    const jid = chatOf(args);
+    const row = pollRow(ctx, jid, String(args.id ?? ''));
+    const p = row?.content?.poll;
+    if (!row || !p) throw new Error('mock poll_vote: no such poll');
+    const choices = (Array.isArray(args.choices) ? args.choices : []).map(Number);
+    const voter = String(args.voter ?? 'mira');
+    if (choices.length) p.votes[voter] = choices;
+    else delete p.votes[voter];
+    p.results = false;
+    tally(p);
+    pollUpdated(ctx, jid, row, p);
     return null;
 });
 

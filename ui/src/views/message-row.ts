@@ -2029,7 +2029,7 @@ export class AimMessageRow extends LitElement {
             case 'contact':
                 return html`<aim-contact-card .message=${m} .acc=${this.avatarAcc} ?known=${this.contactKnown}></aim-contact-card>`;
             case 'poll':
-                return m.content.poll ? html`<aim-poll-card .message=${m}></aim-poll-card>` : null;
+                return m.content.poll ? html`<aim-poll-card .message=${m} .names=${this.reactorNames}></aim-poll-card>` : null;
             default:
                 return null;
         }

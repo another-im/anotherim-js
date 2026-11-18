@@ -10,25 +10,29 @@ import { asDate, clock, sinceDate } from '../format.js';
 
 /**
  * A poll (ProcessOne's urn:fluux:poll:0 since libtacky 1.2.0, its content
- * `poll`): the question, its description, its options each with the emoji
- * a vote reacts with, and the counts as libtacky tallies the reactions --
- * or the creator's (`results`). The protocol has no anonymous polls and no
- * quizzes: a vote is a reaction everyone in the chat sees.
+ * `poll`), drawn as Fluux Messenger draws it: the question, its description,
+ * and its options as bars, each with the emoji a vote reacts with, its share
+ * and its count -- libtacky's tally of the reactions, or the creator's
+ * (`results`). The protocol has no anonymous polls and no quizzes: a vote is
+ * a reaction everyone in the chat sees.
  *
- * Before we voted (and while it is open and its deadline has not passed):
- * a one-answer poll votes with a tap on an option, as Telegram's does; a
- * several-answer one ticks options and votes with Vote. After, or once
- * closed: each option's bar and share, ours ticked; a poll whose creator
- * asked to hide the results (`hide_results`) shows no counts before we
- * voted, which the protocol leaves to the host. "Retract vote" takes ours
- * back; the author has "Close poll". A poll a room has not confirmed yet
- * has no id to vote by, and says so. A <poll-closed/> message (`closes`) is
- * a row of its own, the creator's final tally, marked when libtacky could
- * not yet check it against its poll (`verified` false). An open poll with a
- * deadline says when it ends ("Ends 18:00"), and turns to its final results
- * at that moment by a timer of its own (the user, 2026-11-02). Every tap is a
- * `card-action` for the chat view (state/content.ts), which sends `polls
- * vote` or `polls close`; the row comes back as `message <Edited>`.
+ * A tap on an option votes (`polls vote` with our whole choice): on a
+ * one-answer poll it switches our vote to that option, or takes it back when
+ * it is ours already; on a several-answer poll it adds or drops that option.
+ * Ours are ticked. A poll whose creator asked to hide the results
+ * (`hide_results`, Fluux's "hide results until voted", §7.4) shows no shares
+ * or counts until we voted, our tick only; the protocol leaves that to the
+ * host. The count under the options is a button that lists who chose each
+ * option (the names the tally gives: nicks in a room, the contact in a 1:1
+ * chat, through `names`); hovering an option says them too. The author has
+ * "Close poll". A poll a room has not confirmed yet has no id to vote by, and
+ * says so. A <poll-closed/> message (`closes`) is a row of its own, the
+ * creator's final tally, marked when libtacky could not yet check it against
+ * its poll (`verified` false). An open poll with a deadline says when it ends
+ * ("Ends 18:00"), and turns to its final results at that moment by a timer of
+ * its own (the user, 2026-11-02). Every tap is a `card-action` for the chat
+ * view (state/content.ts), which sends `polls vote` or `polls close`; the row
+ * comes back as `message <Edited>` and `polls <Updated>`.
  */
 @customElement('aim-poll-card')
 export class AimPollCard extends LitElement {
@@ -38,6 +42,18 @@ export class AimPollCard extends LitElement {
         css`
             :host {
                 min-width: min(260px, 100%);
+            }
+
+            .head {
+                display: flex;
+                align-items: flex-start;
+                gap: 6px;
+            }
+
+            .head .icon {
+                flex: none;
+                margin-top: 2px;
+                color: var(--accent);
             }
 
             .question {
@@ -66,28 +82,60 @@ export class AimPollCard extends LitElement {
             }
 
             .option {
-                display: flex;
+                position: relative;
+                display: grid;
+                grid-template-columns: auto auto 1fr auto;
                 align-items: center;
-                gap: 8px;
+                column-gap: 8px;
                 width: 100%;
                 padding: 6px 8px;
                 border-radius: var(--radius-control);
                 border: var(--hairline-width, 1px) solid color-mix(in srgb, var(--accent) 35%, transparent);
-                text-align: left;
+                text-align: start;
+                overflow: hidden;
+                color: inherit;
+                font: inherit;
+                background: transparent;
+            }
+
+            .option.on {
+                border-color: var(--accent);
+            }
+
+            button.option {
+                cursor: pointer;
             }
 
             button.option:hover:not(:disabled),
             button.option:focus-visible {
-                background: color-mix(in srgb, var(--accent) 10%, transparent);
+                background: color-mix(in srgb, var(--accent) 8%, transparent);
             }
 
             button.option:disabled {
                 cursor: default;
+            }
+
+            button.option.waiting {
                 opacity: 0.6;
             }
 
+            /* The share as a fill behind the words, as Fluux draws it. */
+            .fill {
+                position: absolute;
+                inset: 0 auto 0 0;
+                background: color-mix(in srgb, var(--accent) 16%, transparent);
+                pointer-events: none;
+            }
+
+            .option.on .fill {
+                background: color-mix(in srgb, var(--accent) 26%, transparent);
+            }
+
+            .option > :not(.fill) {
+                position: relative;
+            }
+
             .mark {
-                flex: none;
                 display: grid;
                 place-items: center;
                 width: 18px;
@@ -107,62 +155,38 @@ export class AimPollCard extends LitElement {
             }
 
             .label {
-                flex: 1 1 auto;
                 min-width: 0;
                 overflow-wrap: anywhere;
             }
 
-            /* The results: the share, the words, the bar under them. */
-            .result {
-                display: grid;
-                grid-template-columns: 3.2em 1fr auto;
-                align-items: center;
-                column-gap: 6px;
-                row-gap: 3px;
+            .nums {
+                display: inline-flex;
+                align-items: baseline;
+                gap: 6px;
+                font-variant-numeric: tabular-nums;
             }
 
             .share {
                 font-weight: 700;
                 font-size: var(--font-size-small);
-                font-variant-numeric: tabular-nums;
-                text-align: right;
             }
 
-            .result .label {
-                display: flex;
-                align-items: center;
-                gap: 4px;
+            .n {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
             }
 
-            .result .ticks {
-                display: inline-flex;
-                gap: 2px;
-                color: var(--accent);
-            }
-
-            .emoji {
-                flex: none;
+            .voters {
+                margin: 2px 0 0 34px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
             }
 
             .description {
                 overflow-wrap: anywhere;
                 white-space: pre-line;
                 margin-bottom: 4px;
-            }
-
-            .bar {
-                grid-column: 2 / 4;
-                height: 4px;
-                border-radius: 2px;
-                background: color-mix(in srgb, var(--accent) 14%, transparent);
-                overflow: hidden;
-            }
-
-            .bar > span {
-                display: block;
-                height: 100%;
-                border-radius: 2px;
-                background: var(--accent);
             }
 
             .unverified {
@@ -187,50 +211,105 @@ export class AimPollCard extends LitElement {
                 font-size: var(--font-size-small);
                 margin-right: auto;
             }
+
+            button.count {
+                padding: 2px 0;
+                border: none;
+                background: transparent;
+                font: inherit;
+                font-size: var(--font-size-small);
+                text-decoration: underline dotted;
+                text-underline-offset: 3px;
+                cursor: pointer;
+            }
         `,
     ];
 
     @property({ attribute: false }) message: Message | null = null;
 
-    /** The options ticked before Vote, in a several-answer poll. */
-    @state() private picked: number[] = [];
+    /** Outside a room, a voter's name by bare JID (the row's `reactorNames`); a voter missing here is drawn as given. */
+    @property({ attribute: false }) names: Readonly<Record<string, string>> = {};
+
+    /** Who chose each option, shown under it (the count's tap). */
+    @state() private showVoters = false;
 
     override render() {
         const m = this.message;
         const p = m?.content?.type === 'poll' ? m.content.poll : undefined;
         if (!m || !p) return nothing;
         const mine = (p.my_choices ?? []).map(Number);
-        const voted = mine.length > 0;
         // A close's row is the creator's final tally and nothing to vote in.
         const close = !!p.closes;
         // libtacky refuses a vote past the deadline, so the poll reads as over.
         const over = !!p.closed || close || pollPastDeadline(p);
-        const results = voted || over;
-        const hidden = !!p.hide_results && !voted && !over;
+        const hidden = resultsHidden(p);
         const ready = !!p.id;
         const multiple = !!p.allow_multiple;
+        const total = Number(p.total) || 0;
+        const anyVoters = !hidden && p.options.some((o) => (o.voters ?? []).length > 0);
         return html`<div class="poll ${multiple ? 'multiple' : ''}">
-            <div class="question">${p.question}</div>
+            <div class="head">${icon('poll', 16)}<div class="question">${p.question}</div></div>
             ${p.description ? html`<div class="description">${p.description}</div>` : nothing}
             ${over ? nothing : this.#ends(p)}
             <div class="kind">${pollKind(p)}</div>
-            ${results ? this.#results(p, mine) : this.#ballot(m, p, ready)}
+            <ul class="options" role=${over ? 'list' : multiple ? 'group' : 'radiogroup'} aria-label=${p.question}>
+                ${p.options.map((_, i) => this.#option(m, p, i, mine, { over, hidden, ready }))}
+            </ul>
             ${close && p.verified === false
                 ? html`<div class="unverified">${icon('info', 14)}<span>${t('Not checked against its poll')}</span></div>`
                 : nothing}
             <div class="foot">
-                ${hidden ? nothing : html`<span class="count">${tn('{n} vote', '{n} votes', Number(p.total) || 0)}</span>`}
-                ${!results && multiple
-                    ? html`<button class="act vote" type="button" ?disabled=${!ready || !this.picked.length} @click=${() => this.#vote(m, this.picked)}>${t('Vote')}</button>`
-                    : nothing}
-                ${voted && !over
-                    ? html`<button class="act retract" type="button" @click=${() => this.#vote(m, [])}>${t('Retract vote')}</button>`
-                    : nothing}
+                ${hidden
+                    ? html`<span class="count hidden">${t('Vote to see results')}</span>`
+                    : anyVoters
+                      ? html`<button class="count" type="button" aria-expanded=${this.showVoters ? 'true' : 'false'} @click=${() => (this.showVoters = !this.showVoters)}>
+                            ${tn('{n} vote', '{n} votes', total)}
+                        </button>`
+                      : html`<span class="count">${total ? tn('{n} vote', '{n} votes', total) : t('No votes yet')}</span>`}
                 ${m.is_outgoing && !over && ready
                     ? html`<button class="act close" type="button" @click=${() => cardEvent(this, keyOf(m), { action: 'close-poll' })}>${t('Close poll')}</button>`
                     : nothing}
             </div>
         </div>`;
+    }
+
+    /** One option: a button to vote with while the poll is open, its share and count behind and beside it unless hidden. */
+    #option(m: Message, p: Poll, i: number, mine: number[], s: { over: boolean; hidden: boolean; ready: boolean }) {
+        const o = p.options[i]!;
+        const on = mine.includes(i);
+        const n = Number(o.count) || 0;
+        const total = Number(p.total) || 0;
+        const share = total ? Math.round((n / total) * 100) : 0;
+        const who = this.#voterNames(o.voters ?? []);
+        const inner = html`${s.hidden ? nothing : html`<span class="fill" style="width:${share}%"></span>`}
+            <span class="mark">${on ? icon('check', 12) : nothing}</span>
+            ${o.emoji ? html`<span class="emoji">${o.emoji}</span>` : html`<span></span>`}
+            <span class="label">${o.label}</span>
+            ${s.hidden
+                ? html`<span></span>`
+                : html`<span class="nums"><span class="share">${share}%</span><span class="n">${n}</span></span>`}`;
+        const title = s.hidden || !who ? undefined : who;
+        return html`<li>
+            ${s.over
+                ? html`<div class="option result ${on ? 'on chosen' : ''}" title=${title ?? nothing}>${inner}</div>`
+                : html`<button
+                      class="option ${on ? 'on' : ''} ${s.ready ? '' : 'waiting'}"
+                      type="button"
+                      role=${p.allow_multiple ? 'checkbox' : 'radio'}
+                      aria-checked=${on ? 'true' : 'false'}
+                      ?disabled=${!s.ready}
+                      title=${s.ready ? (title ?? nothing) : t('Waiting for the room to take the poll')}
+                      @click=${() => this.#vote(m, nextChoices(p, mine, i))}
+                  >
+                      ${inner}
+                  </button>`}
+            ${this.showVoters && !s.hidden && who ? html`<div class="voters">${who}</div>` : nothing}
+        </li>`;
+    }
+
+    /** The voters as the chat names them: a nick in a room as given, a bare JID by its contact's name. */
+    #voterNames(voters: readonly string[]): string {
+        return voters.map((v) => this.names[v] || v).join(', ');
     }
 
     /**
@@ -270,61 +349,26 @@ export class AimPollCard extends LitElement {
         this.#timer = undefined;
     }
 
-    /** The options to vote on: a tap votes for one answer; for several, a tick, then Vote. */
-    #ballot(m: Message, p: Poll, ready: boolean) {
-        const multiple = !!p.allow_multiple;
-        return html`<ul class="ballot" role=${multiple ? 'group' : 'radiogroup'} aria-label=${p.question}>
-            ${p.options.map((o, i) => {
-                const on = this.picked.includes(i);
-                return html`<li>
-                    <button
-                        class="option ${on ? 'on' : ''}"
-                        type="button"
-                        role=${multiple ? 'checkbox' : 'radio'}
-                        aria-checked=${on ? 'true' : 'false'}
-                        ?disabled=${!ready}
-                        title=${ready ? nothing : t('Waiting for the room to take the poll')}
-                        @click=${() => (multiple ? this.#tick(i) : this.#vote(m, [i]))}
-                    >
-                        <span class="mark">${on ? icon('check', 12) : nothing}</span>
-                        ${o.emoji ? html`<span class="emoji">${o.emoji}</span>` : nothing}
-                        <span class="label">${o.label}</span>
-                    </button>
-                </li>`;
-            })}
-        </ul>`;
-    }
-
-    #results(p: Poll, mine: number[]) {
-        const counts = p.options.map((o) => Number(o.count) || 0);
-        const total = Number(p.total) || counts.reduce((a, b) => a + b, 0);
-        return html`<ul class="results">
-            ${p.options.map((o, i) => {
-                const n = counts[i] ?? 0;
-                const share = total ? Math.round((n / total) * 100) : 0;
-                const chosen = mine.includes(i);
-                return html`<li class="result ${chosen ? 'chosen' : ''}" title=${tn('{n} vote', '{n} votes', n)}>
-                    <span class="share">${share}%</span>
-                    <span class="label"
-                        >${o.emoji ? html`<span class="emoji">${o.emoji}</span>` : nothing}${o.label}<span class="ticks"
-                            >${chosen ? html`<span class="chosen-mark" title=${t('Your vote')}>${icon('check', 14)}</span>` : nothing}</span
-                        ></span
-                    >
-                    <span class="n dim small">${n}</span>
-                    <span class="bar"><span style="width:${share}%"></span></span>
-                </li>`;
-            })}
-        </ul>`;
-    }
-
-    #tick(i: number) {
-        this.picked = this.picked.includes(i) ? this.picked.filter((x) => x !== i) : [...this.picked, i].sort((a, b) => a - b);
-    }
-
     #vote(m: Message, choices: number[]) {
-        this.picked = [];
         cardEvent(this, keyOf(m), { action: 'vote', choices });
     }
+}
+
+/**
+ * Our whole choice after a tap on option `i` (what `polls vote` takes): on a
+ * one-answer poll that option alone, or none when it was ours; on a
+ * several-answer poll ours with it added or dropped, in option order.
+ */
+export function nextChoices(p: Pick<Poll, 'allow_multiple'>, mine: readonly number[], i: number): number[] {
+    const had = mine.includes(i);
+    if (!p.allow_multiple) return had ? [] : [i];
+    return had ? mine.filter((x) => x !== i) : [...mine, i].sort((a, b) => a - b);
+}
+
+/** Whether the counts stay hidden: its creator asked (`hide_results`), we have not voted, and it is still open. */
+export function resultsHidden(p: Poll): boolean {
+    const over = !!p.closed || !!p.closes || pollPastDeadline(p);
+    return !!p.hide_results && !(p.my_choices ?? []).length && !over;
 }
 
 /** Whether the poll's deadline (microseconds) has passed. */
@@ -348,7 +392,9 @@ export function deadlineTime(deadlineUs: number, now = Date.now()): string {
  * poll is public: its votes are reactions the chat sees.
  */
 export function pollKind(p: Poll): string {
-    if (p.closed || p.closes || pollPastDeadline(p)) return t('Final results');
+    if (p.closes) return t('Final results');
+    if (p.closed) return t('Closed · final results');
+    if (pollPastDeadline(p)) return t('Ended · final results');
     const kind = t('Public poll');
     return p.allow_multiple ? t('{kind} · several answers', { kind }) : kind;
 }

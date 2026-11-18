@@ -29,6 +29,7 @@ import './sheets/message-text.js';
 import './sheets/message-xml.js';
 import './sheets/message-history.js';
 import './sheets/reaction-picker.js';
+import './poll-menu.js';
 import { isSecret } from '../state/secret-chat.js';
 import { dismissRootLayer } from '../state/shell.js';
 import { deletableLocally, deleteLocally } from './local-delete.js';

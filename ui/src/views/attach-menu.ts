@@ -8,6 +8,7 @@ import { canLocate } from './sheets/send-location.js';
 import './sheets/share-contact.js';
 import './sheets/send-location.js';
 import './quick-reply-sheet.js';
+import { pollsAllowed } from './sheets/poll-sheet.js';
 
 /**
  * The paperclip's menu (the user, 2026-10-27: "keep it file only (left
@@ -19,8 +20,8 @@ import './quick-reply-sheet.js';
  * none); Contact, a card of someone in the roster. A Telegram secret chat
  * carries files alone, and an encrypted Matrix chat takes no location
  * (libtacky 1.2 refuses one there rather than send it in the clear, {MATRIX
- * REFUSED location}). Polls are drawn, voted on and closed where they
- * arrive, but not started here.
+ * REFUSED location}). Poll opens the poll sheet (urn:fluux:poll:0) in a
+ * one-to-one chat or a room, where `pollsAllowed` says the protocol goes.
  */
 
 /** Whether a chat takes more than files from the attach menu. */
@@ -42,6 +43,11 @@ contribute('attach', 200, ({ acc, chat }, store) => [
         label: t('Contact'),
         icon: 'contactCard',
         run: () => store.ui.open('share-contact', { acc, jid: chat.jid }),
+    },
+    pollsAllowed(store, acc, chat) && {
+        label: t('Poll'),
+        icon: 'poll',
+        run: () => store.ui.open('poll', { acc, jid: chat.jid }),
     },
 ]);
 
