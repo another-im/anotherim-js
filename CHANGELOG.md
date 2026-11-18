@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room's notice tapped opens the room, never a one-to-one chat with
+  the room's address, also before the room is on the chat list; such a
+  chat left by an older version gives way to the room.
+
 ## 0.8.11 — 2026-11-17
 
 Built on libtacky 1.2.18. A patch of the 0.8 line: a hidden password

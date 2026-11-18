@@ -635,9 +635,12 @@ describe('Notifications', () => {
         // A tap waits for the store (a room's row, the account as typed): a
         // store never begun would hold it for good (notifications.test.ts
         // walks the wait itself).
-        const { store } = await seededStore({ 'a@x': [] });
+        const { store, transport } = await seededStore({ 'a@x': [] });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         new Notifications(store, new RecordingNotifier()).activate('a@x', 'b@x');
+        // No row for b@x: the account's bookmarks say it is no room.
+        transport.answer('bookmarks', 'get', []);
+        await flush();
         expect(open).toHaveBeenCalledWith('b@x', 'a@x');
     });
 });
