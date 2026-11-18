@@ -14,6 +14,7 @@ import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
 import { mockScheduleSubmit } from './schedule.js';
+import { quickOf } from './quick-replies.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -900,6 +901,8 @@ export class MockTransport implements Transport {
                     // A reply of ours says its body holds no quote (libtacky 1.2.26 reply_fallback).
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts), reply_fallback: true } : {}),
                     ...silentOf(args),
+                    // XEP-0439 chips and buttons of ours (mock/quick-replies.ts).
+                    ...quickOf(args),
                     // A disappearing-messages timer running (XEP-0466, mock/ephemeral.ts).
                     ...mockExpiry(this.#featureState, jid),
                 });

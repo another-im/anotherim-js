@@ -22,7 +22,7 @@ import './rows/poll-card.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
-import { rowActions } from '../state/quick-responses.js';
+import { ownOffer, rowActions } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
@@ -834,6 +834,28 @@ export class AimMessageRow extends LitElement {
 
             .quick-action:hover {
                 background: color-mix(in srgb, currentColor 16%, transparent);
+            }
+
+            /* Our own offer: shown as sent, not pressed by us. */
+            .quick-action:disabled {
+                cursor: default;
+            }
+
+            .quick-action:disabled:hover {
+                background: color-mix(in srgb, currentColor 8%, transparent);
+            }
+
+            .quick-action.quick-reply {
+                border-radius: 999px;
+                font-weight: 400;
+            }
+
+            /* Who pressed one of our buttons: one quiet line. */
+            .quick-pressed {
+                margin-top: 4px;
+                font-size: var(--font-size-small);
+                opacity: 0.75;
+                overflow-wrap: anywhere;
             }
 
             /* Reactions on the time line (the user, 2026-11-09, of rc9's
@@ -1709,6 +1731,8 @@ export class AimMessageRow extends LitElement {
 
     /** `omemo_left_out`'s members as the chat names them, in its order; its bare JIDs when not given. */
     @property({ attribute: false }) leftOut: readonly string[] = [];
+    /** Under our own row with buttons: who pressed which (state/quick-replies.ts `pressedLine`); '' for none. */
+    @property({ type: String }) pressed = '';
 
     #press: ReturnType<typeof setTimeout> | undefined;
 
@@ -3138,6 +3162,7 @@ export class AimMessageRow extends LitElement {
 
     /** XEP-0439 actions, one button each; a press asks the chat view to send it (`quick-action`). */
     #quickActions(m: Message) {
+        if (m.is_outgoing) return this.#ownOffer(m);
         const actions = rowActions(m, this.showNick);
         if (!actions.length) return nothing;
         return html`<div class="quick-actions">
@@ -3152,6 +3177,23 @@ export class AimMessageRow extends LitElement {
                 </button>`,
             )}
         </div>`;
+    }
+
+    /**
+     * Our own row's buttons and reply chips (state/quick-replies.ts), drawn
+     * as a received row's but disabled, and under them who pressed which
+     * (`pressed`, the chat view's line from `message <ActionSelected>`).
+     */
+    #ownOffer(m: Message) {
+        const { actions, responses } = ownOffer(m);
+        if (!actions.length && !responses.length) return nothing;
+        return html`<div class="quick-actions own">
+                ${actions.map((a) => html`<button type="button" class="quick-action" disabled title=${a.label}>${a.label}</button>`)}
+                ${responses.map(
+                    (r) => html`<button type="button" class="quick-action quick-reply" disabled title=${r.value}>${r.label || r.value}</button>`,
+                )}
+            </div>
+            ${this.pressed ? html`<div class="quick-pressed">${this.pressed}</div>` : nothing}`;
     }
 
     #quickAction(e: Event, id: string) {

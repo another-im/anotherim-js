@@ -7,6 +7,7 @@ import { contribute, menuItems } from './menus.js';
 import { canLocate } from './sheets/send-location.js';
 import './sheets/share-contact.js';
 import './sheets/send-location.js';
+import './quick-reply-sheet.js';
 
 /**
  * The paperclip's menu (the user, 2026-10-27: "keep it file only (left

@@ -79,7 +79,9 @@ describe('which buttons and chips are offered', () => {
         const older = msg({ timestamp: 1, responses: [{ value: 'Old', label: 'Old' }] });
         const newest = msg({ timestamp: 2, responses: SIZES });
         const ours = msg({ timestamp: 3, is_outgoing: true, content: { type: 'text', body: 'Small' } });
-        expect(offeredResponses([older, newest, ours])).toEqual(SIZES);
+        expect(offeredResponses([older, newest])).toEqual(SIZES);
+        // Our answer after it takes them away (XEP-0439: the most recent message's alone).
+        expect(offeredResponses([older, newest, ours])).toEqual([]);
         // A later message without the keyboard takes it away.
         expect(offeredResponses([newest, msg({ timestamp: 4, content: { type: 'text', body: 'Done' } })])).toEqual([]);
         // A message with nothing to show is passed over.

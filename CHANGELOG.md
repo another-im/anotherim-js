@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Quick replies (XEP-0439): "Quick replies" in the paperclip's menu
+  sends your message with reply chips and buttons, up to eight of each.
+  Your own message shows them, and who pressed which under it
+  ("Pavel pressed Yes"; a count per button in a room). Chips over the
+  composer now go once you answered.
+
 ## 0.9.0-beta6 — 2026-11-23
 
 Built on libtacky 1.3.0-beta6.

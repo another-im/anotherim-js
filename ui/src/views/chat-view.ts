@@ -102,6 +102,7 @@ import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { offeredResponses, selectAction, shownValue } from '../state/quick-responses.js';
+import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
@@ -1741,6 +1742,8 @@ export class AimChatView extends LitElement {
             readers(store).subscribe(bump),
             // A room's eyes switched off or on in its details (state/read-eyes.ts).
             readEyes(store).subscribe(bump),
+            // Who pressed our own buttons (XEP-0439, state/quick-replies.ts).
+            quickReplies(store).subscribe(bump),
             // The "N scheduled" chip over the composer.
             schedule(store).subscribe(bump),
             // The header's disappearing-messages mark (ephemeral-actions.ts).
@@ -3302,6 +3305,7 @@ export class AimChatView extends LitElement {
                     .seenBy=${this.#seenBy}
                     .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
                     .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
+                    .pressed=${store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : ''}
                 ></aim-message-row>`,
             );
         }
@@ -4163,6 +4167,14 @@ export class AimChatView extends LitElement {
         splitMessage(body, partLimit(longThreshold(limitFromError(m.error) || learnedLimit(this.acc)))).forEach((p, i) =>
             store.send(p.text, i === 0 ? reply : ''),
         );
+    }
+
+    /** Under our own row with buttons, who pressed which (state/quick-replies.ts). */
+    #pressed(store: Store, chat: ChatEntry, m: Message): string {
+        return pressedLine(quickReplies(store).presses(this.acc, chat.jid, keyOf(m)), m, !!chat.groupchat, chat.name || chat.jid, {
+            one: (name, label) => t('{name} pressed {label}', { name, label }),
+            many: (list) => t('Pressed: {list}', { list }),
+        });
     }
 
     /**
