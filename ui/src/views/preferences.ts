@@ -81,7 +81,7 @@ import { registerDialog } from './sheets/registry.js';
 import { modules } from '../build-config.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
-import { SEND_CHAT_MARKERS } from '../state/readers.js';
+import { ROOM_MARKERS_PUBLIC, SEND_CHAT_MARKERS } from '../state/readers.js';
 import { SEND_IDLE } from '../state/idle.js';
 import { SERVER_MUTE_LISTS } from '../state/push.js';
 import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected } from '../state/screen-protect.js';
@@ -590,7 +590,7 @@ export class AimPreferences extends LitElement {
                 bump();
             }),
             this.store.settings.subscribe(
-                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT || key === ICE_RELAY_ONLY) && bump(),
+                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_CHAT_MARKERS || key === ROOM_MARKERS_PUBLIC || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT || key === ICE_RELAY_ONLY) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),
@@ -1707,6 +1707,23 @@ export class AimPreferences extends LitElement {
     }
 
     /**
+     * libtacky's `room_markers_public` (since 1.2.22, unset "0"; the user's
+     * ruling of 2026-11-18): read receipts go to private rooms (members-only,
+     * non-anonymous) alone, as Conversations does, unless this is on. Held
+     * off while Read receipts is off, which stops them everywhere.
+     */
+    #publicRoomReceiptsRow() {
+        const markers = this.store.settings.get(SEND_CHAT_MARKERS, '1') !== '0';
+        return toggleRow({
+            title: t('Read receipts in public rooms'),
+            checked: markers && this.store.settings.get(ROOM_MARKERS_PUBLIC, '0') === '1',
+            disabled: !markers,
+            cls: 'room-markers-public',
+            onChange: (on) => this.store.settings.set(ROOM_MARKERS_PUBLIC, on ? '1' : '0'),
+        });
+    }
+
+    /**
      * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
      * making it optional"), libtacky's `link_previews`, as one switch (the
      * user, 2026-11-03: "should not be select between none, both and
@@ -1859,6 +1876,7 @@ export class AimPreferences extends LitElement {
             this.#contactsFirst(),
             this.#typingRow(),
             this.#readReceiptsRow(),
+            this.#publicRoomReceiptsRow(),
             this.#idleRow(),
             this.#linkPreviewsRow(),
             this.#relayOnlyRow(),
