@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Looper
-import android.widget.Button
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import org.junit.Assert.assertEquals
@@ -185,12 +184,13 @@ class CallSurfaceTest {
     var image: android.widget.ImageView? = null
     while (System.currentTimeMillis() < until) {
       idle()
-      image = views(c.get().window.decorView).filterIsInstance<android.widget.ImageView>().firstOrNull { it.visibility == android.view.View.VISIBLE }
+      image = views(c.get().window.decorView).filterIsInstance<android.widget.ImageView>().firstOrNull { it.tag == IncomingCallActivity.TAG_FACE && it.visibility == android.view.View.VISIBLE }
       if (image != null) break
       Thread.sleep(5)
     }
     assertNotNull(image)
-    assertEquals(listOf("ann@x bob@x"), asked)
+    // Asked by the screen (and by the ring's notice, for its Person).
+    assertEquals(listOf("ann@x bob@x"), asked.distinct())
     c.destroy()
   }
 
@@ -229,8 +229,9 @@ class CallSurfaceTest {
     shell.coordinator.answer(key)
     assertEquals(listOf("""calls accept {"acc":"ann@x","sid":"s1"}"""), requests(1))
     assertNull(ringing())
-    // The ongoing call: a foreground service started with the call in the intent.
-    val started = shadowOf(app).nextStartedService
+    // The ongoing call: a foreground service started with the call in the intent
+    // (after the ring's own, RingService).
+    val started = generateSequence { shadowOf(app).nextStartedService }.first { it.action == CallService.ACTION_SHOW }
     assertEquals(CallService.ACTION_SHOW, started.action)
     val call = CallService.ongoingFrom(started)!!
     assertEquals(CallCoordinator.Ongoing("s1", "ann@x", "bob@x", false, true, false, 0), call)
@@ -429,8 +430,9 @@ class CallSurfaceTest {
 
   private fun texts(v: android.view.View): List<String> = views(v).filterIsInstance<TextView>().map { it.text.toString() }
 
-  private fun button(v: android.view.View, label: String): Button =
-    views(v).filterIsInstance<Button>().first { it.text.toString() == label }
+  /** The call screen's round button labelled `label` (its disc and the word under it are one clickable view). */
+  private fun button(v: android.view.View, label: String): android.view.View =
+    views(v).first { it.isClickable && it.contentDescription?.toString() == label }
 
   @Test fun theRequestsAnswerIsOnlyLoggedEvenAnError() {
     NativeFake.reply = { _, _, _ -> """{"error":"no such call"}""" }

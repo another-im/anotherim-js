@@ -1304,7 +1304,8 @@ export class MockTransport implements Transport {
                     call.pc.close();
                     this.#emit('calls', 'MediaClose', { acc, sid });
                 }
-                this.#emit('calls', 'Ended', { acc, sid });
+                // calls.tcl Finish's outcome: we declined it, or it was up and is over.
+                this.#emit('calls', 'Ended', { acc, sid, outcome: method === 'reject' ? 'declined' : 'ended' });
                 return null;
             }
             case 'calls.local_description': {

@@ -15,6 +15,11 @@
     <string name="channel_call">Текущий звонок</string>
     <string name="channel_call_description">Звонок, который идёт сейчас</string>
     <string name="channel_missed">Пропущенные звонки</string>
+    <!-- The one-time offer of the full-screen permission (FullScreenOffer, Android 14+). -->
+    <string name="fsi_offer_title">Звонки на экране блокировки</string>
+    <string name="fsi_offer_text">Входящий звонок будет открываться на весь экран, даже когда телефон заблокирован.</string>
+    <string name="fsi_offer_allow">Разрешить</string>
+    <string name="fsi_offer_later">Не сейчас</string>
 
     <string name="channel_messages">Сообщения</string>
     <string name="channel_messages_description">Новые сообщения и звонки</string>

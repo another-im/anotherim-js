@@ -15,6 +15,11 @@
     <string name="channel_call">Дзвінок триває</string>
     <string name="channel_call_description">Дзвінок, що триває зараз</string>
     <string name="channel_missed">Пропущені дзвінки</string>
+    <!-- The one-time offer of the full-screen permission (FullScreenOffer, Android 14+). -->
+    <string name="fsi_offer_title">Дзвінки на екрані блокування</string>
+    <string name="fsi_offer_text">Вхідний дзвінок відкриватиметься на весь екран, навіть коли телефон заблоковано.</string>
+    <string name="fsi_offer_allow">Дозволити</string>
+    <string name="fsi_offer_later">Не зараз</string>
 
     <string name="channel_messages">Повідомлення</string>
     <string name="channel_messages_description">Нові повідомлення та дзвінки</string>

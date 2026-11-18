@@ -8,6 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: a ringing call is the system's own call notice again, also on
+  the lock screen: pinned on top with the caller's name and picture and
+  Decline and Answer always showing, not a collapsed notice among the
+  messages (it is now held by a phone-call service). Where Android 14+
+  does not let the app fill a locked screen, the app offers that setting
+  once after such a call. One call screen for every phase: the name, one
+  status line ("Incoming call", "Calling…", the clock, "Call ended",
+  "No answer", "Declined", "Missed call"), the face in the middle and the
+  round buttons, Decline red on the left and Answer green on the right;
+  the lock-screen screen is drawn the same way.
 - The eye is back, under every message someone read: in a room each
   message, yours or anyone's, shows an eye and how many have read it
   (the writer not counted); in a one-to-one chat each of your messages

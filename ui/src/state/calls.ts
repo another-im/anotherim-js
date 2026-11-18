@@ -79,6 +79,12 @@ export interface Call {
     startedAt: number;
     /** Why it ended, when the backend said. */
     endedReason: string;
+    /**
+     * How it ended, `<Ended>`'s `-outcome` (calls.tcl Finish): `ended`,
+     * `missed`, `unanswered`, `declined`, `other_device`; '' before, or where
+     * the backend did not say. The call screen's status line words it.
+     */
+    outcome?: string;
     /** The last non-fatal thing the backend said about it. */
     warning: string;
     /**
@@ -1106,7 +1112,7 @@ export class Calls {
             case 'Ended':
                 this.#nativePending.delete(key);
                 this.#close(key);
-                this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended' }));
+                this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, ...over(c), state: 'ended', outcome: str(args.outcome) }));
                 return;
             case 'Failed':
                 this.#nativePending.delete(key);

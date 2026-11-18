@@ -271,6 +271,9 @@ class MainActivity : TauriActivity() {
     // came to nothing (the permission dialog in between, the call gone)
     // tells no listener.
     callsChanged()
+    // A call rang while the system withheld the lock screen (Android 14+):
+    // offered once, now that the app is open, unlocked and no call is going.
+    FullScreenOffer.maybeShow(this, calls.coordinator.hasCalls())
     // The backend hears it from Kotlin (NetworkWatch.foreground); the page's
     // hook is the fallback for a process whose network callback could not
     // be registered, and then carries the network flag too.

@@ -384,21 +384,42 @@ export function failureText(reason: string): string {
     return reason;
 }
 
-/** The strip's word for the state; the clock is drawn beside it, not in it. */
-export function stripStatus(c: Pick<Call, 'state' | 'direction' | 'endedReason'>): string {
+/**
+ * The status line's word for the state, the strip's and the call screen's
+ * alike: "Incoming call", "Calling…", "Connecting…", and for a call that is
+ * over how it ended ("Declined", "No answer", "Missed call"); the clock is
+ * drawn beside it, not in it.
+ */
+export function stripStatus(c: Pick<Call, 'state' | 'direction' | 'endedReason'> & Partial<Pick<Call, 'outcome' | 'video'>>): string {
     switch (c.state) {
         case 'calling':
             return t('Calling…');
         case 'ringing':
-            return c.direction === 'incoming' ? t('Incoming call') : t('Ringing…');
+            return c.direction === 'incoming' ? (c.video ? t('Incoming video call') : t('Incoming call')) : t('Ringing…');
         case 'connecting':
             return t('Connecting…');
         case 'active':
             return t('Connected');
         case 'ended':
-            return t('Call ended');
+            return outcomeText(c.outcome ?? '') || t('Call ended');
         case 'failed':
             return failureText(c.endedReason) || t('Call failed');
+    }
+}
+
+/** How a call that did not happen ended, in the call log's words; '' for one that did (or one the backend did not say). */
+export function outcomeText(outcome: string): string {
+    switch (outcome) {
+        case 'declined':
+            return t('Declined');
+        case 'unanswered':
+            return t('No answer');
+        case 'missed':
+            return t('Missed call');
+        case 'other_device':
+            return t('Answered on another device');
+        default:
+            return '';
     }
 }
 

@@ -166,6 +166,13 @@
             android:theme="@style/Theme.anotherim_tauri"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode" />
 
+        <!-- The ringing call (RingService): its CallStyle notice held by a phoneCall
+             foreground service, so the system shows it as a call, Decline and Answer always visible. -->
+        <service
+            android:name=".RingService"
+            android:exported="false"
+            android:foregroundServiceType="phoneCall" />
+
         <!-- The call while it is up (CallService): the foreground service that keeps it and its microphone alive in the background. -->
         <service
             android:name=".CallService"

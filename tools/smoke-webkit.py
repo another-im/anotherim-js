@@ -2869,16 +2869,16 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.im', video: 1 })",
         ('the call opens by itself as a sheet, in the shared chrome', f"!!{CALLSHEET} && {CALLSHEET}.shadowRoot.querySelector('.card[role=dialog]') !== null"),
         ('headed after the peer by name, with Minimize where Close would be', f"{CALLSHEET}.getAttribute('heading') === 'Call — Pavel' && {CALLSHEET}.shadowRoot.querySelector('header button.x').title === 'Minimize'"),
-        ('it names a video call', f"{CALLVIEW}.querySelector('.lead').textContent.includes('video call')"),
+        ('it names a video call on the status line under the name', f"{CALLVIEW}.querySelector('.band .status').textContent === 'Incoming video call' && !{CALLVIEW}.querySelector('.lead')"),
         ('and has the focus, so Esc minimizes', f"{CALLSHEET}.shadowRoot.activeElement === {CALLSHEET}.shadowRoot.querySelector('.card')"),
-        ('Answer and Decline are round and sized', f"[...{CALLVIEW}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 56) && {CALLVIEW}.querySelectorAll('.cbtn').length === 2"),
+        ('Decline and Answer are round and sized, Decline on the left', f"[...{CALLVIEW}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 56) && [...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'reject,accept'"),
         ('no strip while the sheet shows the call', f"{DOCKROOT}.querySelectorAll('.strip').length === 0 && getComputedStyle({DOCK}).display === 'none'"),
     ]),
     ('call view', 1100, 720, [
         "anotherim.store.startCall('pavel@another.im')",
         ('the call opens as a sheet by itself', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
         ('Mute and Hang up along the bottom, labelled, the gear in the corner', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'mute,hangup' && [...{CALLVIEW}.querySelectorAll('.cbtn .label')].map((l) => l.textContent).join() === 'Mute,Hang up' && !!{CALLVIEW}.querySelector('.corner[data-action=settings]')"),
-        ('ringing out, it says what kind of call', f"{CALLVIEW}.querySelector('.lead').textContent === 'Outgoing call'"),
+        ('ringing out, the status line says Calling or Ringing', f"['Calling…', 'Ringing…'].includes({CALLVIEW}.querySelector('.band .status').textContent)"),
         ('and the European ringback loops (state/call-sounds.ts)', "anotherim.store.feature('call-sounds', () => null)?.playing === 'ringback'"),
         f"{CALLVIEW}.querySelector('[data-action=settings]').click()",
         ('the gear opens the device rows', f"{CALLVIEW}.querySelectorAll('.panel--settings aim-audio-level-row').length >= 2"),
@@ -2891,6 +2891,22 @@ SCREENS = [
         f"{CALLVIEW}.querySelector('[data-action=settings]').click()",
         ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
     ]),
+    # One call screen in every phase (r14, the user on 0.8.13: "it's three
+    # different styles"): the name, one status line under it, the avatar in
+    # the middle and the round buttons along the bottom, at a phone's width.
+    # The Android app's IncomingCallActivity draws the incoming one natively
+    # in the same places.
+    *[(f'call phase {name}', 380, 720, [
+        *steps,
+        (f'the name, then the one status line: {status}', f"{CALLVIEW}.querySelector('.band .peer').textContent === 'Pavel' && {CALLVIEW}.querySelectorAll('.band .statusline').length === 1 && {CALLVIEW}.querySelector('.band .statusline').textContent.replace(/\\s+/g, ' ').trim().match(/^({status})/) && !{CALLVIEW}.querySelector('.lead')"),
+        (f'the buttons: {buttons}', f"[...{CALLVIEW}.querySelectorAll('.controls .cbtn')].map((b) => b.dataset.action).join() === '{buttons}'"),
+        ('the avatar in the middle, under the band and over the row', f"(() => {{ const a = {CALLVIEW}.querySelector('.center .ring').getBoundingClientRect(); const b = {CALLVIEW}.querySelector('.band').getBoundingClientRect(); const c = {CALLVIEW}.querySelector('.controls').getBoundingClientRect(); return Math.abs((a.left + a.right) / 2 - innerWidth / 2) < 2 && a.top >= b.bottom - 1 && a.bottom <= c.top + 1; }})()"),
+    ]) for name, steps, status, buttons in (
+        ('incoming', [RING], 'Incoming call', 'reject,accept'),
+        ('calling', ["anotherim.store.startCall('pavel@another.im')"], 'Calling…|Ringing…', 'mute,hangup'),
+        ('active', [RING, ANSWER, CONNECT], '0:\\d\\d', 'mute,hangup'),
+        ('ended', [RING, ANSWER, CONNECT, f"{CALLVIEW}.querySelector('[data-action=hangup]').click()"], 'Call ended', 'again,dismiss'),
+    )],
     # The call's security code, tapped open (call-view.ts #keysPanel): our
     # seven emoji with their names on an XMPP call, and on a call to a
     # Telegram user the gateway's four, no names, in words for their
@@ -6951,7 +6967,8 @@ CALL_CONNECTED = [
 ]
 CALL_CHECKS = [
     ('the stage fills the card', f"(() => {{ const a = {STAGE}.getBoundingClientRect(); const c = {CALLCARD}.getBoundingClientRect(); return a.width > 0 && Math.abs(a.width - c.width) < 3 && a.height > 300; }})()"),
-    ('the clock is large and in tabular figures', f"/^\\d+:\\d\\d$/.test({TIMER}.textContent) && parseFloat(getComputedStyle({TIMER}).fontSize) >= 24 && getComputedStyle({TIMER}).fontVariantNumeric.includes('tabular-nums')"),
+    # r14: the clock is the status line's ("Incoming call", "Calling…", the clock, "Call ended"), not a larger line of its own.
+    ('the clock is on the status line under the name, at its size, in tabular figures', f"/^\\d+:\\d\\d$/.test({TIMER}.textContent) && !!{TIMER}.closest('.statusline') && parseFloat(getComputedStyle({TIMER}).fontSize) < parseFloat(getComputedStyle({TIMER}.closest('.band').querySelector('.peer')).fontSize) && getComputedStyle({TIMER}).fontVariantNumeric.includes('tabular-nums')"),
     ('the band has the seven-emoji security code', f"[...{CALLVIEW}.querySelector('.keys').textContent.trim()].length === 7"),
     ('the round buttons are 56px, inside the stage', f"[...{CALLVIEW}.querySelectorAll('.controls .disc')].every((d) => d.getBoundingClientRect().width === 56) && {inside(STAGE, '.controls .cbtn')}"),
     ('the band keeps the name inside the stage', inside(STAGE, '.band .peer')),

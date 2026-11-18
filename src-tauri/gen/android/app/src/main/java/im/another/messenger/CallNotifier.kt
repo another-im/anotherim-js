@@ -5,20 +5,29 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
+import java.util.concurrent.Executors
 
 /**
  * What the native call surface shows (CallCoordinator's [CallUi]): the
  * incoming-call notification, the ongoing call's, and a missed call's.
  *
- * - **Ringing**: a `CallStyle` notification on the `calls` channel, whose
+ * - **Ringing**: a `CallStyle` notification on the `calls` channel, held by
+ *   [RingService] (a `phoneCall` foreground service) so the system treats it
+ *   as a call -- pinned on top, coloured, Decline and Answer always showing --
+ *   with the caller's name and picture as its Person; whose
  *   sound is the system's call ringtone and which vibrates, both as the
  *   channel's settings and so the system's own rules decide -- silent mode,
  *   Do Not Disturb, the volume -- and the person can change them in the
@@ -76,7 +85,10 @@ class CallNotifier(private val context: Context) : CallUi {
   private fun broadcast(code: Int, intent: Intent): PendingIntent =
     PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
-  private fun person(name: String): Person = Person.Builder().setName(name.ifEmpty { context.getString(R.string.call_unknown) }).setImportant(true).build()
+  private fun person(name: String): Person {
+    val shown = name.ifEmpty { context.getString(R.string.call_unknown) }
+    return Person.Builder().setName(shown).setImportant(true).setIcon(IconCompat.createWithBitmap(CallFaces.initialDisc(shown, FACE_PX))).build()
+  }
 
   override fun showIncoming(call: CallCoordinator.Ringing) {
     if (!ShellNotifications.allowed(context)) {
@@ -94,6 +106,29 @@ class CallNotifier(private val context: Context) : CallUi {
       return
     }
     channels()
+    val n = incomingNotification(call, null)
+    NotificationManagerCompat.from(context).notify(id(call.key), n)
+    shown.add(call.key)
+    // The same notice held by a phoneCall foreground service, which makes it
+    // the system's call notification (RingService); where the system will
+    // not start one from here, the notice above rings alone.
+    RingService.hold(context, call)
+    // Not allowed over the lock screen (Android 14+): the app offers the
+    // system's setting once, the next time it is opened (FullScreenOffer).
+    if (!fullScreenAllowed(context)) FullScreenOffer.due(context)
+    // The caller's picture, for the notice's Person, once the backend gives it.
+    faceOf(call)
+  }
+
+  /**
+   * The ringing call's notice: `CallStyle.forIncomingCall` with the caller
+   * as its Person (name and picture, or their initial in a disc until the
+   * picture comes), Decline and Answer, colourised, on the ringtone channel,
+   * ongoing, `FLAG_INSISTENT`, and the lock-screen activity as its content
+   * and full-screen intent.
+   */
+  fun incomingNotification(call: CallCoordinator.Ringing, face: Bitmap?): Notification {
+    channels()
     val id = id(call.key)
     val answer = activity(id + 1, answerIntent(context, call))
     val decline = broadcast(id + 2, Intent(context, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_DECLINE).putExtra(EXTRA_KEY, call.key))
@@ -102,10 +137,13 @@ class CallNotifier(private val context: Context) : CallUi {
       Intent(context, IncomingCallActivity::class.java).putExtra(EXTRA_KEY, call.key)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     )
-    val who = person(call.peer)
+    val name = call.peer.ifEmpty { context.getString(R.string.call_unknown) }
+    val who = Person.Builder().setName(name).setImportant(true)
+      .setIcon(IconCompat.createWithBitmap(face ?: CallFaces.initialDisc(name, FACE_PX)))
+      .build()
     val n = NotificationCompat.Builder(context, CHANNEL_RINGING)
       .setSmallIcon(R.drawable.ic_stat_notify)
-      .setContentTitle(call.peer)
+      .setContentTitle(name)
       .setContentText(context.getString(if (call.video) R.string.call_incoming_video else R.string.call_incoming))
       .setCategory(NotificationCompat.CATEGORY_CALL)
       .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -113,17 +151,40 @@ class CallNotifier(private val context: Context) : CallUi {
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setAutoCancel(false)
+      .setColorized(true)
+      .setColor(CALL_COLOR)
       .setContentIntent(screen)
       .setFullScreenIntent(screen, true)
+      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
       .addPerson(who)
       .setStyle(NotificationCompat.CallStyle.forIncomingCall(who, decline, answer).setIsVideo(call.video))
       .build()
     n.flags = n.flags or Notification.FLAG_INSISTENT
-    NotificationManagerCompat.from(context).notify(id, n)
+    return n
+  }
+
+  /** The caller's picture asked of the backend off the main thread; the notice re-posted with it while the call still rings. */
+  private fun faceOf(call: CallCoordinator.Ringing) {
+    if (call.acc.isEmpty() || call.peer.isEmpty()) return
+    val loader = IncomingCallActivity.loadAvatar
+    faces.execute {
+      val bytes = runCatching { loader(call.acc, call.peer) }.getOrNull() ?: return@execute
+      val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return@execute
+      val face = CallFaces.circle(bitmap, FACE_PX)
+      main.post {
+        if (call.key !in shown) return@post
+        loadedFaces[call.key] = face
+        val n = incomingNotification(call, face)
+        if (!RingService.update(call, n)) NotificationManagerCompat.from(context).notify(id(call.key), n)
+      }
+    }
   }
 
   override fun hideIncoming(key: String) {
+    shown.remove(key)
+    loadedFaces.remove(key)
     NotificationManagerCompat.from(context).cancel(id(key))
+    RingService.release(key)
   }
 
   /** The ongoing call's notification, for the service to hold up. */
@@ -171,6 +232,8 @@ class CallNotifier(private val context: Context) : CallUi {
       .setWhen(if (call.connected) call.startedAt else System.currentTimeMillis())
       .setUsesChronometer(call.connected)
       .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+      .setColorized(true)
+      .setColor(CALL_COLOR)
       .addPerson(who)
       .setStyle(NotificationCompat.CallStyle.forOngoingCall(who, hangup).setIsVideo(call.video))
       .addAction(muteAction)
@@ -229,6 +292,24 @@ class CallNotifier(private val context: Context) : CallUi {
   }
 
   companion object {
+    /** The call notices' colour, the app's accent (ui/src/styles/theme.css --accent, Day). */
+    const val CALL_COLOR = 0xFF2C6BED.toInt()
+
+    /** The caller's picture in a notice, in pixels. */
+    private const val FACE_PX = 192
+
+    /** The rings shown now, by key: a picture that comes after its ring ended is dropped. */
+    private val shown = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** The callers' pictures come for the rings shown, by key (main thread): a service that comes up after one came uses it. */
+    private val loadedFaces = HashMap<String, Bitmap>()
+
+    /** `key`'s caller's picture, once it came while the call rings. */
+    fun faceFor(key: String): Bitmap? = loadedFaces[key]
+
+    private val main = Handler(Looper.getMainLooper())
+    private val faces = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-call-face") }
+
     const val CHANNEL_RINGING = "calls"
     const val CHANNEL_ONGOING = "call"
     const val CHANNEL_MISSED = "calls_missed"
@@ -262,9 +343,14 @@ class CallNotifier(private val context: Context) : CallUi {
     /** The ringing notification's id for a coordinator key. */
     fun id(key: String): Int = key.hashCode() and 0x3fffffff
 
+    /** The system's answer stood in for (tests: Robolectric has no shadow of canUseFullScreenIntent); null asks the system. */
+    @Volatile
+    internal var fullScreenOverride: Boolean? = null
+
     /** Whether the system lets this app draw over the lock screen for a call (Android 14+ asks; before, always). */
     fun fullScreenAllowed(context: Context): Boolean {
       if (Build.VERSION.SDK_INT < 34) return true
+      fullScreenOverride?.let { return it }
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       return nm.canUseFullScreenIntent()
     }

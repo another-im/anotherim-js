@@ -14,7 +14,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { adoptVideo, parkVideo } from './call-media.js';
-import { failureText, stripStatus } from './call-dock.js';
+import { failureText, outcomeText, stripStatus } from './call-dock.js';
 import { debugRows, debugText } from './call-debug.js';
 import './audio-level-row.js';
 import './avatar.js';
@@ -37,9 +37,12 @@ import type { CallWindowMode } from '../state/call-window.js';
  *  - our camera, while it is on, is a small rounded tile in a corner, which
  *    a drag moves to another corner (mirrored, as people expect to see
  *    themselves);
- *  - a band along the top: the name, the state ("Calling…", "Ringing…",
- *    "Connecting…", "Reconnecting…") and, once connected, the clock, large
- *    and in tabular figures, with the connection's quality as bars beside it
+ *  - a band along the top, the same two lines in every phase (r14, the
+ *    user: "it's three different styles"): the name, and under it one
+ *    status line -- "Incoming call", "Calling…", "Ringing…",
+ *    "Connecting…", once connected the clock in tabular figures, then
+ *    "Call ended · 1:05", "Declined", "No answer", "Missed call" or the
+ *    failure -- with the connection's quality as bars beside the clock
  *    and the call's security code under it -- tacky's seven emoji, from
  *    both DTLS fingerprints, the same other tacky apps show -- which a tap
  *    explains with the OMEMO verdict;
@@ -472,15 +475,10 @@ export class AimCallView extends LitElement {
                 cursor: none;
             }
 
-            .lead {
-                color: var(--call-ink-dim);
-                font-size: var(--font-size-small);
-            }
-
             .peer {
                 display: block;
                 max-width: 100%;
-                font-size: 22px;
+                font-size: 26px;
                 font-weight: 600;
                 line-height: 1.2;
                 white-space: nowrap;
@@ -526,13 +524,13 @@ export class AimCallView extends LitElement {
                 color: var(--negative);
             }
 
-            /* The clock: the one thing read at a glance. */
+            /* The clock: the status line's place and size in every phase
+               ("Incoming call", "Calling…", "0:42", "Call ended"), so the
+               band never changes shape; tabular figures so it does not shimmer. */
             .timer {
-                font-size: 26px;
-                font-weight: 600;
+                color: var(--call-ink-dim);
+                font-size: var(--font-size-large);
                 font-variant-numeric: tabular-nums;
-                letter-spacing: 0.02em;
-                line-height: 1.15;
             }
 
             .bars {
@@ -923,7 +921,7 @@ export class AimCallView extends LitElement {
                 }
 
                 .peer {
-                    font-size: 20px;
+                    font-size: 24px;
                 }
 
                 .controls {
@@ -1307,7 +1305,6 @@ export class AimCallView extends LitElement {
         const why = c.state === 'failed' ? failureText(c.endedReason) : c.warning;
         const name = this.peerName || c.peer;
         const pulse = c.state === 'calling' || c.state === 'ringing';
-        const ringingOut = !terminal && c.direction === 'outgoing' && (c.state === 'calling' || c.state === 'ringing');
         const side = (this.panel === 'settings' || this.panel === 'stats') && !terminal;
         const veil = c.state === 'active' ? (c.peerHeld ? 'held' : c.reconnecting ? 'reconnecting' : '') : '';
         const peerScreen = remote && c.peerScreen;
@@ -1358,8 +1355,6 @@ export class AimCallView extends LitElement {
                   </button>`}
             ${this.windowTools ? this.#windowTools(this.windowTools) : nothing}
             <div class="band">
-                ${ringingIn ? html`<span class="lead">${c.video ? t('Incoming video call from') : t('Incoming call from')}</span>` : nothing}
-                ${ringingOut ? html`<span class="lead">${c.video ? t('Outgoing video call') : t('Outgoing call')}</span>` : nothing}
                 <span class="who"
                     >${strangerGlyph(this.peerHint)}<span class="peer" title=${c.peer}>${name}</span
                     >${c.state === 'active' && c.peerMuted
@@ -1373,7 +1368,7 @@ export class AimCallView extends LitElement {
                     ? html`<bdi class="peer-address" dir=${this.peerHint.address.includes('@') ? 'ltr' : 'auto'}>${this.peerHint.address}</bdi>`
                     : nothing}
                 ${this.several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
-                ${ringingIn ? nothing : html`<div class="statusline">${this.#status(c)}</div>`}
+                <div class="statusline">${this.#status(c)}</div>
                 ${c.state === 'active' && c.sas.length ? this.#keys(c) : nothing}
                 ${why
                     ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}" title=${c.state === 'failed' && why !== c.endedReason ? c.endedReason : nothing}>${why}</div>`
@@ -1433,7 +1428,7 @@ export class AimCallView extends LitElement {
                       ></span>`
                     : nothing}`;
         }
-        if (c.state === 'ended' && c.startedAt && c.endedAt > c.startedAt) {
+        if (c.state === 'ended' && c.startedAt && c.endedAt > c.startedAt && !outcomeText(c.outcome ?? '')) {
             return html`<span class="status" role="status">${t('Call ended · {time}', { time: duration(c.endedAt - c.startedAt) })}</span>`;
         }
         if (c.state === 'failed') return html`<span class="status status--failed" role="status">${t('Call failed')}</span>`;
@@ -1467,16 +1462,18 @@ export class AimCallView extends LitElement {
     }
 
     /**
-     * The round buttons along the bottom. A call ringing at us: Answer and
-     * Decline, as `IncomingCallDialog.qml`. One that is up or ringing out:
+     * The round buttons along the bottom. A call ringing at us: Decline and
+     * Answer, red on the left and green on the right as Android's own call
+     * screen and its CallStyle notification have them (the Android app's
+     * IncomingCallActivity draws this same row over the lock screen). One that is up or ringing out:
      * the camera on a video call, the microphone, the Android app's
      * speaker, the settings, Hang up. One that is over: Call again for a
      * peer who can take one, and Close.
      */
     #buttons(c: Call, terminal: boolean, ringingIn: boolean) {
         if (ringingIn) {
-            return html`${this.#button('accept', 'call', t('Answer'), 'positive', true)}
-            ${this.#button('reject', 'callEnd', t('Decline'), 'negative', true)}`;
+            return html`${this.#button('reject', 'callEnd', t('Decline'), 'negative', true)}
+            ${this.#button('accept', 'call', t('Answer'), 'positive', true)}`;
         }
         if (terminal) {
             return html`${this.callable ? this.#button('again', 'call', t('Call again'), 'positive', true) : nothing}
@@ -1793,7 +1790,7 @@ function routeLabel(route: AudioRoute): string {
  * directions, which the Qt model splits into `ringing` and `incoming`; the
  * direction tells them apart here. A connected call also shows its clock.
  */
-export function callWindowStatus(c: Pick<Call, 'state' | 'direction' | 'startedAt'>, now = Date.now()): string {
+export function callWindowStatus(c: Pick<Call, 'state' | 'direction' | 'startedAt'> & Partial<Pick<Call, 'outcome' | 'video'>>, now = Date.now()): string {
     if (c.state === 'active' && c.startedAt) return t('Connected · {time}', { time: duration(now - c.startedAt) });
     // The strip's words otherwise; a failure's reason is the window's red line, not this one.
     return stripStatus({ ...c, endedReason: '' });
