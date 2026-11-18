@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.15 — 2026-11-18
+
+Built on libtacky 1.2.23.
+
+- Calls ring on a device whose clock is a few minutes off, and messages
+  that arrive while the app catches up keep their order there; the server
+  needs to answer the time (XEP-0202, ejabberd's mod_time).
+- A reply in a room that keeps no archive carries its quote again.
+
 ## 0.8.14 — 2026-11-18
 
 Built on libtacky 1.2.22.

@@ -42,6 +42,15 @@
   </developer>
 
   <releases>
+    <release version="0.8.15" date="2026-11-18" type="stable">
+      <description>
+        <p>
+          another.im 0.8.15, built on libtacky 1.2.23: calls ring and
+          messages keep their order on a device whose clock is off, and a
+          reply in a room without an archive keeps its quote.
+        </p>
+      </description>
+    </release>
     <release version="0.8.14" date="2026-11-18" type="stable">
       <description>
         <p>
