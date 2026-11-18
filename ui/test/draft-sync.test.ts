@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Drafts } from '../src/state/drafts.js';
+import type { Message } from '../src/protocol/model.js';
 import { attachDraftSync, DRAFT_SYNC_MS, stampMs } from '../src/state/draft-sync.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
@@ -196,5 +197,52 @@ describe('a secret chat (U1-1, U1-5)', () => {
             { acc: ANN, jid: OTR, text: 'quiet words' },
             { acc: ANN, jid: TG, text: 'other words' },
         ]);
+    });
+});
+
+describe('an edit (r14: the edited words stayed in the field)', () => {
+    // The tester, 0.8.11: "after editing a message, with some chance the
+    // text being edited also stays in the input field". A pause of
+    // DRAFT_SYNC_MS in an edit published the edited words as the chat's
+    // draft; the edit's Send gave the field back its stash and published
+    // nothing, so libtacky's echo or the row's copy of that draft, newer
+    // than the last keystroke, put the edited words back.
+    const own = { id: 'm1', is_outgoing: true, from_jid: ANN, timestamp: 1, content: { type: 'text', body: 'helo' } } as unknown as Message;
+
+    it('never publishes the edited words, not on a pause, a blur or the Send, and the field is empty after it', async () => {
+        const { transport, d, sync } = await synced();
+        d.edit(ANN, REED, own);
+        d.setText(ANN, REED, 'hello');
+        // The pause that published them, and the window losing focus.
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
+        sync.flushAll();
+        d.send(ANN, REED);
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
+        sync.flush(ANN, REED);
+        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        expect(sync.published(ANN, REED)).toBe('');
+        expect(d.get(ANN, REED)).toMatchObject({ editing: '', text: '' });
+    });
+
+    it('keeps the draft it displaced as the one published, and gives it back after the Send', async () => {
+        const { transport, d, sync } = await synced();
+        d.setText(ANN, REED, 'half a thought');
+        sync.flush(ANN, REED);
+        d.edit(ANN, REED, own);
+        d.setText(ANN, REED, 'hello');
+        await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
+        expect(transport.calls('chats', 'draft').map(([a]) => a.text)).toEqual(['half a thought']);
+        d.send(ANN, REED);
+        expect(d.get(ANN, REED).text).toBe('half a thought');
+    });
+
+    it("takes another device's draft heard during the edit as what the edit gives back, the edit's words untouched", async () => {
+        const { transport, d } = await synced();
+        d.edit(ANN, REED, own);
+        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: 'from the phone', ts: String((Date.now() + 60_000) * 1000) });
+        await heard();
+        expect(d.get(ANN, REED)).toMatchObject({ editing: 'm1', text: 'helo' });
+        d.cancelEdit(ANN, REED);
+        expect(d.get(ANN, REED).text).toBe('from the phone');
     });
 });

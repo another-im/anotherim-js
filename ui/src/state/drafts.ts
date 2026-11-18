@@ -123,6 +123,27 @@ export class Drafts {
     }
 
     /**
+     * The chat's draft proper, as the sync publishes it: during an edit the
+     * words it displaced (the stash), not the edited message's -- those are
+     * a correction on their way, never a draft (r14: published as one, a
+     * pause in an edit sent the edited words to PEP, and once the edit went
+     * the row's or the echo's copy put them back in the emptied field).
+     */
+    words(acc: string, jid: string): string {
+        const k = key(acc, jid);
+        return this.get(acc, jid).editing ? (this.#stash.get(k) ?? '') : this.get(acc, jid).text;
+    }
+
+    /**
+     * Another device's words for a chat (`draft-sync.ts`): into the field,
+     * or, while an edit holds it, into what the edit gives back.
+     */
+    setWords(acc: string, jid: string, text: string, at = Date.now()): void {
+        if (this.get(acc, jid).editing) this.#stash.set(key(acc, jid), text);
+        else this.setText(acc, jid, text, at);
+    }
+
+    /**
      * Run `fn`, telling the listeners once at the end rather than once per
      * draft it changes: the sync applies a whole list's drafts at a start,
      * and each of them redrew the list and the chat (the user: "let's not

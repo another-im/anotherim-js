@@ -21,7 +21,9 @@ import type { Store } from './store.js';
  * away. A row's empty field is never applied - a retraction arrives as its
  * own `<Draft>` - so it cannot blank words typed since the list was asked
  * for. Sending retracts the draft in tacky itself, so a send only resets
- * what this remembers as published.
+ * what this remembers as published. During an edit the draft is the words
+ * the edit displaced (`Drafts.words`), not the edited ones, which are
+ * never published; another device's draft heard then goes to them.
  */
 export const DRAFT_SYNC_MS = 3000;
 
@@ -97,7 +99,8 @@ export class DraftSync {
         const t = this.#timers.get(k);
         if (t) clearTimeout(t);
         this.#timers.delete(k);
-        const text = this.#drafts.get(acc, jid).text;
+        // During an edit, the words it displaced: the edited ones are no draft.
+        const text = this.#drafts.words(acc, jid);
         if (text === (this.#published.get(k) ?? '')) return;
         // A secret chat's (OTR or MTProto) goes to libtacky like any chat's:
         // its `chats draft` saves it on this device and never publishes it
@@ -175,7 +178,7 @@ export class DraftSync {
         const stamp = stampMs(ts);
         if (stamp && stamp < (this.#applied.get(k) ?? 0)) return;
         if (stamp) this.#applied.set(k, stamp);
-        if (text === this.#drafts.get(acc, jid).text) {
+        if (text === this.#drafts.words(acc, jid)) {
             this.#published.set(k, text);
             return;
         }
@@ -188,7 +191,7 @@ export class DraftSync {
         this.#timers.delete(k);
         this.#applying = true;
         try {
-            this.#drafts.setText(acc, jid, text, stamp);
+            this.#drafts.setWords(acc, jid, text, stamp);
         } finally {
             this.#applying = false;
         }
