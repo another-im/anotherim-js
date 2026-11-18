@@ -1067,7 +1067,7 @@ class MainActivity : TauriActivity() {
       Thread({
         val err = try {
           val secure = getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
-          PresenceCheck.confirm(secure, PresenceCheck.SystemAsker(this@MainActivity), title, subtitle)
+          PresenceCheck.confirm(secure, PresenceCheck.askerFor(this@MainActivity), title, subtitle)
         } catch (e: RuntimeException) {
           "error:${e.message ?: e.javaClass.simpleName}"
         } finally {

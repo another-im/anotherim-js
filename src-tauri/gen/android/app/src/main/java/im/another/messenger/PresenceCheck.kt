@@ -32,6 +32,9 @@ object PresenceCheck {
     fun ask(title: String, subtitle: String): String
   }
 
+  /** Who asks, for an activity: the system's prompt; a stand-in in src/test (MainActivity.confirmPresence). */
+  var askerFor: (Activity) -> Asker = { SystemAsker(it) }
+
   /** [secure]: whether the phone has a secure lock screen (KeyguardManager.isDeviceSecure). */
   fun confirm(secure: Boolean, asker: Asker, title: String, subtitle: String): String =
     if (!secure) NO_LOCK else asker.ask(title, subtitle)
