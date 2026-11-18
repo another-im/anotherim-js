@@ -1290,6 +1290,7 @@ pub(crate) fn rise(app: &AppHandle, token: Option<String>, chat: Option<(String,
 /// hidden start, and an app already made is left as it is. On the main
 /// thread, where `RISEN` is decided.
 #[cfg(not(target_os = "android"))]
+#[cfg_attr(target_os = "openbsd", allow(dead_code))] // no single-instance plug-in there
 fn relaunched(app: &AppHandle, argv: Vec<String>) {
     use crate::activation_logic::{second_launch, SecondLaunch};
     let handle = app.clone();
@@ -1546,7 +1547,10 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     // of it is refused by that store's lock rather than focused. An `xmpp:`
     // link opened from elsewhere then reaches whichever instance the desktop
     // launches: the default profile.
-    #[cfg(not(target_os = "android"))]
+    //
+    // Not on OpenBSD, where the plugin does not compile (Cargo.toml): the
+    // store's lock is what refuses a second launch there.
+    #[cfg(not(any(target_os = "android", target_os = "openbsd")))]
     let builder = if crate::profile::own_store() {
         builder
     } else {

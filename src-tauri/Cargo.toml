@@ -93,7 +93,6 @@ webkit2gtk = { version = "2.0", optional = true }
 # neither has anything to do there (the activity is one; the system shows
 # notifications, or nothing does).
 [target.'cfg(not(target_os = "android"))'.dependencies]
-tauri-plugin-single-instance = { version = "2.5.5", optional = true }
 # The platform's save dialog for `file_save` (src/files.rs), called from Rust
 # alone; the page is granted none of its commands. Android keeps no dialog.
 tauri-plugin-dialog = { version = "2.8.4", optional = true }
@@ -106,6 +105,12 @@ keyring = { version = "3", optional = true, features = ["apple-native", "windows
 # The tray icon is the monochrome glyph (icons/tray-template.png), decoded
 # at start: a template on macOS, tinted for the panel elsewhere (tray.rs).
 tauri = { version = "2.12.5", optional = true, features = ["tray-icon", "image-png"] }
+
+# Not on OpenBSD: the plugin has a Linux, a macOS and a Windows half and
+# does not compile anywhere else (2.5.5). A second launch there is refused by
+# the store's lock instead of focusing the first (src/app.rs).
+[target.'cfg(not(any(target_os = "android", target_os = "openbsd")))'.dependencies]
+tauri-plugin-single-instance = { version = "2.5.5", optional = true }
 
 # The overlay's traffic lights, centred in the page's header bars by an
 # empty unified toolbar (src/window_frame.rs), and the media viewer's Copy

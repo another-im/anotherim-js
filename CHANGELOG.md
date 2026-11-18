@@ -19,6 +19,8 @@ new words: the end-to-end tests find controls by their English labels.
 - A chat's signs stand before its name, not after it: a room's,
   channel's or group's two people, a private message's bubble and a
   secret chat's lock, in the chat list and a secret chat's header.
+- The desktop app builds and runs on OpenBSD 8 (PR #128): no calls, no
+  tray icon and no hand-over of a second launch there yet.
 
 ## 0.8.11 — 2026-11-17
 
