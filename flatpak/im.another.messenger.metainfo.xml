@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.8.13" date="2026-11-18" type="stable">
+      <description>
+        <p>
+          another.im 0.8.13, built on libtacky 1.2.21: a call answered on
+          one device stops the others ringing, a contact's local time shows
+          night and its zone, times follow the system's 12- or 24-hour
+          clock, and a file sent directly is one line on every device.
+        </p>
+      </description>
+    </release>
     <release version="0.8.12" date="2026-11-18" type="stable">
       <description>
         <p>

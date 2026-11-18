@@ -8,20 +8,31 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.13 — 2026-11-18
+
+Built on libtacky 1.2.21. A patch of the 0.8 line: a call answered on
+one device stops the others ringing, a contact's local time shows night
+and its zone, and a file sent directly is one line on every device.
+
 - Calls: answering on one device stops the others ringing. A phone that
   was asleep or closed when the call came, and rang from the push alone,
   rang on for half a minute after you picked up on the desktop; it now
   stops when the server says the call was taken (a new "call ended" push)
   or as soon as it reads that from the archive, and a push arriving late
   for a call already over rings nothing. No call rings longer than the
-  caller's offer (60 s).
-
-- A contact's local time: Contact info's "Local time" has a moon at
-  night where they are (21:00 to 06:59), a sun by day; a one-to-one
-  chat says "It's 2:39 AM for Pavel" in one quiet line above the
-  composer while it is night there, with a close for the rest of the day.
+  caller's offer (60 s). The "call ended" push needs a server with
+  anotherim-server master ae9f194 and apushd 0.2.2.
+- A contact's local time: Contact info's "Local time" names the zone,
+  "01:08 (EEST)", and has a moon at night where they are (21:00 to
+  06:59), a sun by day; a one-to-one chat says "It's 2:39 AM for Pavel"
+  in one quiet line above the composer while it is night there, with a
+  close for the rest of the day.
 - Times follow your system's 12- or 24-hour clock (Linux, Windows,
   macOS, Android), not only the language: no AM/PM on a 24-hour system.
+- A file a contact sent directly and another device of yours took is one
+  row, "Received on another device", without the "(file offered
+  directly)" line under it; an offer its sender gave up on says "Offer
+  expired".
 
 ## 0.8.12 — 2026-11-18
 
