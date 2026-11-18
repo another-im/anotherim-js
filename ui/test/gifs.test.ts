@@ -15,6 +15,8 @@ import { savableGif } from '../src/views/gif-actions.js';
 import '../src/views/chat-actions.js';
 import '../src/views/message-row.js';
 import '../src/views/media-viewer.js';
+import '../src/views/media-sheet.js';
+import { MEDIA_TAB_KEY, type AimMediaSheet } from '../src/views/media-sheet.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 import type { AimMediaViewer, ViewerItem } from '../src/views/media-viewer.js';
 import { viewerItem } from '../src/views/media-viewer.js';
@@ -34,7 +36,8 @@ vi.mock('../src/protocol/thumbs.js', async (orig) => ({
 /*
  * Saved GIFs (r13 lane GF): the store (add, list, remove, the bound), the
  * sends (`message send_file` with `animation` once the pin takes it), the
- * message menu's "Save GIF", and the three kinds of GIF drawn alike.
+ * message menu's "Save GIF", the Media sheet's GIFs tab over this store,
+ * and the three kinds of GIF drawn alike.
  */
 
 const ACC = 'ann@another.im';
@@ -205,6 +208,56 @@ describe('a GIF on the wire', () => {
         const row = store.state.messages.find((m) => m.content?.attachments?.[0]?.name === 'dog.webm')!;
         expect(row.content!.attachments![0]!.kind).toBe('animation');
         await expect(g.sendGif(ACC, PAVEL, 'nope')).rejects.toThrow('This GIF is no longer saved.');
+        await backend.stop();
+    });
+});
+
+describe("the Media sheet's GIFs tab on this store", () => {
+    afterEach(() => localStorage.removeItem(MEDIA_TAB_KEY));
+
+    /** The sheet over the open chat, on the GIFs tab. */
+    async function tab(store: Store) {
+        localStorage.setItem(MEDIA_TAB_KEY, 'gifs');
+        const el = document.createElement('aim-media-sheet') as AimMediaSheet;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = PAVEL;
+        el.floating = true;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+    const cells = (el: AimMediaSheet) => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.grid button.gif')];
+
+    it('shows a GIF kept with Save GIF, and a tap on it sends it with animation 1 (the pin takes it)', async () => {
+        const { backend, store, frames } = await onMock();
+        expect(SEND_FILE_ANIMATION).toBe(true);
+        vi.spyOn(store, 'attachmentBytes').mockResolvedValue(new Uint8Array([1, 2, 3, 4]));
+        const g = gifs(store, memoryShelf());
+        const el = await tab(store);
+        expect(cells(el)).toEqual([]);
+        menuItems('message', { acc: ACC, chat: { jid: PAVEL } as never, message: webmGif() }, store)
+            .find((i) => i.label === 'Save GIF')!
+            .run!();
+        await waitUntil(() => g.list().length === 1);
+        await el.updateComplete;
+        expect(cells(el).map((c) => c.getAttribute('aria-label'))).toEqual(['dog.webm']);
+        cells(el)[0]!.click();
+        await waitUntil(() => frames('message', 'send_file').length > 0);
+        expect(frames('message', 'send_file')[0]).toMatchObject({ acc: ACC, chat: PAVEL, mime: 'video/webm', name: 'dog.webm', animation: 1 });
+        await backend.stop();
+    });
+
+    it('Pick a file… sends the picked GIF with animation 1', async () => {
+        const { backend, store, frames } = await onMock();
+        gifs(store, memoryShelf());
+        const el = await tab(store);
+        const input = el.shadowRoot!.querySelector<HTMLInputElement>('input[type="file"]')!;
+        const file = new File(['GIF89a'], 'cat.gif', { type: 'image/gif' });
+        Object.defineProperty(input, 'files', { value: [file], configurable: true });
+        input.dispatchEvent(new Event('change'));
+        await waitUntil(() => frames('message', 'send_file').length > 0);
+        expect(frames('message', 'send_file')[0]).toMatchObject({ acc: ACC, chat: PAVEL, mime: 'image/gif', name: 'cat.gif', animation: 1 });
         await backend.stop();
     });
 });
