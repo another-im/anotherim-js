@@ -648,6 +648,11 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         el.direct = { ...el.direct, state: 'failed', error: 'declined' };
         await el.updateComplete;
         expect(text(el)).toContain('Declined');
+        // libtacky 1.2.21: the sender gave the offer up (offer_timeout) and
+        // sends the file through the server instead.
+        el.direct = { ...el.direct, state: 'failed', error: 'expired' };
+        await el.updateComplete;
+        expect(text(el)).toContain('Offer expired');
     });
 
     it('a done incoming transfer offers the file by the url the update named', async () => {
@@ -678,6 +683,29 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         await el.updateComplete;
         expect(text(el)).toContain('Cancelled');
         expect(text(el)).not.toContain('another device');
+    });
+
+    // r14 DF: the screenshot of 2026-11-18 -- the file row and, under it,
+    // "📎 NAME (file offered directly)", the announcement's fallback body
+    // that libtacky up to 1.2.20 kept under OMEMO 2.
+    it('an announcement of a file another device of ours received is one line: the row, no fallback words', async () => {
+        const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
+        const name = 'Screenshot 2026-11-18 at 01.17.53.png';
+        const m = fileRow({ origin_id: 'o-1', server_id: 's-1' });
+        m.content!.attachments![0]!.name = name;
+        m.content!.caption = `\u{1F4CE} ${name} (file offered directly)`;
+        el.message = m;
+        await el.updateComplete;
+        expect(text(el)).toContain('Received on another device');
+        expect(text(el)).not.toContain('Sent directly to another device');
+        expect(text(el)).not.toContain('file offered directly');
+        expect(el.shadowRoot!.querySelector('.attachment button')).toBeNull();
+        // Words of the sender's own beside the share stay its caption.
+        const said = fileRow({ origin_id: 'o-2' });
+        said.content!.caption = 'the minutes';
+        el.message = said;
+        await el.updateComplete;
+        expect(text(el)).toContain('the minutes');
     });
 
     it('an own row sent directly says to which device, and a declined one says who', async () => {

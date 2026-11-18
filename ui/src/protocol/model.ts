@@ -670,7 +670,28 @@ export function messageBody(m: Message): string {
     // in the fragment, never words to show: such a forward into a plain chat
     // (until 2026-10-25) carried the original's url beside a fresh upload.
     if (c.type === 'media' && /^aes(?:gcm|cbc):\/\/\S+$/i.test(text.trim())) return '';
+    // A direct file's announcement: its words are the file row's stand-in
+    // for a reader without XEP-0447, never a caption. libtacky up to 1.2.20
+    // sealed it under OMEMO 2 with no XEP-0428 fallback, so the rows it
+    // stored on a device the session did not go to keep the words.
+    if (c.type === 'media' && isP2pFallback(c.attachments ?? [], text)) return '';
     return isReply(m) ? withoutQuote(text) : text;
+}
+
+/** libtacky's fallback body of a direct file (message.tcl p2p_fallback_body). */
+export function p2pFallbackBody(name: string): string {
+    return `\u{1F4CE} ${name} (file offered directly)`;
+}
+
+/**
+ * Whether `text` is the fallback body of the one direct file in
+ * `attachments` that has no bytes here: the announcement's own words.
+ */
+export function isP2pFallback(attachments: ReadonlyArray<Attachment>, text: string): boolean {
+    if (attachments.length !== 1) return false;
+    const a = attachments[0]!;
+    if (!(a.p2p === true || a.p2p === 1) || a.url) return false;
+    return text.trim() === p2pFallbackBody(a.name ?? '');
 }
 
 /**
