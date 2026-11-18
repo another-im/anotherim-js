@@ -25,6 +25,7 @@ import { reason } from '../state/reason.js';
 import { matrixChats, matrixTrustWord, type MatrixView } from '../state/matrix.js';
 import type { MatrixDevice, MatrixMember, MatrixTrust } from '../protocol/generated/api.js';
 import { fromBase64 } from '../protocol/bytes.js';
+import { deltaChat, pgpWhy, pgpWord, type PgpState } from '../state/deltachat.js';
 import { matrixShieldFill, matrixShieldTrust, shield, shieldStyles } from './shield.js';
 
 /**
@@ -443,6 +444,7 @@ export class AimEncryptionInfo extends LitElement {
         const bump = () => this.rev++;
         this.#off = [
             matrixChats(this.store).subscribe(bump),
+            deltaChat(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             omemoRooms(this.store).subscribe(bump),
             this.store.subscribe(bump),
@@ -495,6 +497,9 @@ export class AimEncryptionInfo extends LitElement {
         if (this.room) return this.#renderRoom();
         if (this.acc && this.jid === this.acc) return this.#renderOwn();
         const st = omemoChats(this.store).get(this.acc, this.jid);
+        // A Delta Chat contact: OpenPGP on this device, the gateway only passing the mail on.
+        const pgp = deltaChat(this.store).pgpState(this.acc, this.jid);
+        if (pgp) return this.#renderOpenPgp(pgp);
         const via = encryptionGateway(this.store, this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const name = this.#name();
@@ -683,6 +688,30 @@ export class AimEncryptionInfo extends LitElement {
      * and nothing to switch, only why -- the gateway reads what it passes
      * on, so end-to-end encryption is not possible here.
      */
+    /**
+     * A Delta Chat contact (review13 APP-2): what its OpenPGP state is --
+     * verified by SecureJoin, their key known, or none yet -- and their
+     * key's fingerprint once known. No OMEMO keys: the chat has none.
+     */
+    #renderOpenPgp(pgp: PgpState) {
+        const fpr = deltaChat(this.store).fingerprint(this.acc, this.jid).toLowerCase();
+        return html`<aim-sheet data-sheet="encryption-info" heading=${t('Encryption')} ?inline=${this.inline} ?take-focus=${this.inline}>
+            <section class="card status openpgp ${pgp === 'none' ? 'off' : 'on'}" data-reason="openpgp" data-pgp-trust=${pgp}>
+                <span class="glyph">${pgp === 'none' ? icon('lockOpen', 22) : shield(pgp === 'verified' ? 'verified' : 'unchecked', 'solid', 22)}</span>
+                <div>
+                    <h3 class="title">${pgpWord(pgp)}</h3>
+                    <p class="why">${pgpWhy(pgp)}</p>
+                </div>
+            </section>
+            ${fpr
+                ? html`<section class="card keys openpgp-key">
+                      <h3>${t("{name}'s key", { name: this.#name() })}</h3>
+                      <aim-fingerprint compact .value=${fpr} .ui=${this.store.ui}></aim-fingerprint>
+                  </section>`
+                : nothing}
+        </aim-sheet>`;
+    }
+
     #renderGateway(via: GatewayChat) {
         return html`<aim-sheet data-sheet="encryption-info" heading=${this.#heading()} ?inline=${this.inline} ?take-focus=${this.inline}>
             <section class="card status gateway off" data-reason="gateway" data-gateway=${via.jid}>

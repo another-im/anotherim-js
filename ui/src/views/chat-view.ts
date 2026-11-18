@@ -4913,12 +4913,8 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return null;
-        const dc = deltaChat(store);
-        const jid = chat.jid.split('/')[0]!;
-        if (!dc.isGatewayJid(this.acc, jid)) return null;
-        if (chat.groupchat || !isMailContactJid(jid)) return { on: true, verified: false };
-        const verified = dc.verified(this.acc, jid);
-        return { on: verified || dc.keyKnown(this.acc, jid), verified };
+        const pgp = deltaChat(store).pgpState(this.acc, chat.jid, chat.groupchat);
+        return pgp ? { on: pgp !== 'none', verified: pgp === 'verified' } : null;
     }
 
     /** The Matrix chat's line: a 1:1's "Via Matrix, end-to-end encrypted", a room's "This room is encrypted on Matrix". */

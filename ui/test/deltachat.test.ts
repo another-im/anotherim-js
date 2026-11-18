@@ -528,3 +528,81 @@ describe('a Delta Chat group’s members, name and picture', () => {
         expect(transport.calls('chatmail', 'set_group_avatar')).toEqual([]);
     });
 });
+
+// review13 APP-2 / r13 FIXAPP-3: the contact card and Encryption information say a Delta Chat
+// contact's OpenPGP state, never the gateway's "not end-to-end encrypted"; OMEMO stays off for it.
+describe('a Delta Chat contact’s card and Encryption information', () => {
+    async function listed() {
+        const w = await world();
+        gateways(w.store).apply(ACC, [
+            { jid: GW, name: 'Delta Chat', category: 'gateway', type: 'smtp', features: ['jabber:iq:gateway', 'urn:tacky:mail:0'], identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }] },
+        ] as never);
+        await flush();
+        return w;
+    }
+
+    async function shown(tag: 'aim-contact-info' | 'aim-encryption-info', store: Store) {
+        await import('../src/views/contact-info.js');
+        await import('../src/views/encryption-info.js');
+        const el = document.createElement(tag) as HTMLElement & { store: Store; acc: string; jid: string; updateComplete: Promise<unknown> };
+        el.store = store;
+        el.acc = ACC;
+        el.jid = BOB;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    const redraw = async (el: { updateComplete: Promise<unknown> }) => {
+        await flush();
+        await el.updateComplete;
+    };
+
+    it('says no key yet, then the key known, then verified', async () => {
+        const { transport, store } = await listed();
+        // OMEMO stays off for the gateway's chat, as before.
+        const { encryptionGateway } = await import('../src/state/gateway-chat.js');
+        expect(encryptionGateway(store, ACC, BOB)).not.toBeNull();
+
+        const card = await shown('aim-contact-info', store);
+        const tile = () => card.shadowRoot!.querySelector<HTMLElement>('.tile.encryption')!;
+        transport.answer('chatmail', 'contact', { fpr: '', verified: false } as never);
+        await redraw(card);
+        expect(tile().classList.contains('openpgp')).toBe(true);
+        expect(tile().classList.contains('gateway')).toBe(false);
+        expect(tile().textContent).toContain('No key yet (OpenPGP)');
+        expect(tile().title).toBe('Encrypted once their key is known.');
+        expect(card.shadowRoot!.textContent).not.toContain('Not encrypted');
+
+        const info = await shown('aim-encryption-info', store);
+        const status = () => info.shadowRoot!.querySelector<HTMLElement>('.card.status')!;
+        expect(status().dataset.pgpTrust).toBe('none');
+        expect(status().querySelector('.title')!.textContent).toBe('No key yet (OpenPGP)');
+        expect(info.shadowRoot!.textContent).not.toMatch(/not end-to-end encrypted/i);
+        expect(info.shadowRoot!.querySelector('aim-trust-list')).toBeNull();
+        expect(info.shadowRoot!.querySelector('.openpgp-key')).toBeNull();
+    });
+
+    it('draws the key and the verified shield from chatmail contact', async () => {
+        const { transport, store } = await listed();
+        const info = await shown('aim-encryption-info', store);
+        transport.answer('chatmail', 'contact', { fpr: FPR, verified: false } as never);
+        await redraw(info);
+        const status = () => info.shadowRoot!.querySelector<HTMLElement>('.card.status')!;
+        expect(status().dataset.pgpTrust).toBe('key');
+        expect(status().querySelector('.title')!.textContent).toBe('Encrypted, not verified (OpenPGP)');
+        expect(info.shadowRoot!.querySelector('.openpgp-key aim-fingerprint')).not.toBeNull();
+
+        // SecureJoin verified them meanwhile.
+        transport.event('chatmail', 'Verified', { acc: ACC, jid: BOB });
+        await redraw(info);
+        expect(status().dataset.pgpTrust).toBe('verified');
+        expect(status().querySelector('svg.shield')!.getAttribute('data-trust')).toBe('verified');
+
+        const card = await shown('aim-contact-info', store);
+        await redraw(card);
+        const tile = card.shadowRoot!.querySelector<HTMLElement>('.tile.encryption')!;
+        expect(tile.classList.contains('verified')).toBe(true);
+        expect(tile.textContent).toContain('Verified (OpenPGP)');
+    });
+});

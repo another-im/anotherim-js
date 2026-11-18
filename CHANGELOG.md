@@ -24,7 +24,9 @@ new words: the end-to-end tests find controls by their English labels.
   a Delta Chat address (its card on the account page, with key backup
   and restore), invite and join by QR code or link, mail contacts and
   Delta Chat groups; messages are OpenPGP-encrypted on your device, with
-  the lock in the header and on each message. Experimental, not yet
+  the lock in the header, on each message, on the contact's card and
+  in Encryption information (verified, key known or no key yet), never
+  "not end-to-end encrypted" for the gateway. Experimental, not yet
   tried against a real gateway (#124).
 
 ## 0.9.0-beta6 — 2026-11-23

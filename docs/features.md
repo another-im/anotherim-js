@@ -89,7 +89,7 @@ Where the account's server runs a Delta Chat gateway (libtacky 1.3, urn:tacky:ma
 - The account is a Delta Chat address: its card on the account's page (key, backup code, restore, the gateway's three settings)
 - Invite (QR code and link) and Join (camera or paste), with the verification line in the chat
 - A mail address in Add contact; a Delta Chat group in New private group, its members, name and picture
-- The OpenPGP lock on a message and in the chat's header: verified by SecureJoin, or encrypted and not verified
+- The OpenPGP lock on a message, in the chat's header, on the contact's card and in Encryption information: verified by SecureJoin, encrypted and not verified, or no key yet
 
 ## Notifications
 

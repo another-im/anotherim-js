@@ -145,6 +145,23 @@ function key(acc: string, jid: string): string {
     return `${acc}\n${jid.split('/')[0]!.toLowerCase()}`;
 }
 
+/** A Delta Chat chat's OpenPGP state (`DeltaChat.pgpState`), as the padlock, the contact card and Encryption information say it. */
+export type PgpState = 'verified' | 'key' | 'none';
+
+/** The state in a few words: what the chat's padlock says too. */
+export function pgpWord(s: PgpState): string {
+    return s === 'verified' ? t('Verified (OpenPGP)') : s === 'key' ? t('Encrypted, not verified (OpenPGP)') : t('No key yet (OpenPGP)');
+}
+
+/** One line under it: how the state came, or what it waits for. */
+export function pgpWhy(s: PgpState): string {
+    return s === 'verified'
+        ? t('Verified by SecureJoin. Encrypted on this device.')
+        : s === 'key'
+          ? t('Encrypted on this device. Join their invite to verify.')
+          : t('Encrypted once their key is known.');
+}
+
 export class DeltaChat extends Observable {
     #store: Store;
     #status = new Map<string, DeltaStatus>();
@@ -414,6 +431,27 @@ export class DeltaChat extends Observable {
     keyKnown(acc: string, jid: string): boolean {
         if (this.verified(acc, jid)) return true;
         return !!this.#fpr.get(key(acc, jid));
+    }
+
+    /**
+     * A Delta Chat chat's encryption, by its OpenPGP state, null for any
+     * other chat: a group is always encrypted (mail-0.md: never sent in the
+     * clear); a contact `verified` once SecureJoin verified them, `key` once
+     * their key is known (`chatmail contact`), else `none` (the first mail
+     * goes in the clear). The gateway only passes the mail on, so this, not
+     * the gateway's "not end-to-end encrypted", is what is said of the chat.
+     */
+    pgpState(acc: string, jid: string, groupchat = false): PgpState | null {
+        const bare = jid.split('/')[0]!.replace(/\?join$/, '');
+        if (!this.isGatewayJid(acc, bare)) return null;
+        if (groupchat || !isMailContactJid(bare)) return 'key';
+        if (this.verified(acc, bare)) return 'verified';
+        return this.keyKnown(acc, bare) ? 'key' : 'none';
+    }
+
+    /** The contact's OpenPGP fingerprint as `chatmail contact` gave it, '' while not known. */
+    fingerprint(acc: string, jid: string): string {
+        return this.#fpr.get(key(acc, jid.split('/')[0]!)) ?? '';
     }
 
     /** A new Delta Chat group with these members: its room. */
