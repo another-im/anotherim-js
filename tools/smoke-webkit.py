@@ -9270,6 +9270,69 @@ def poll_screens(theme, width=1100):
 SCREENS += poll_screens('night') + poll_screens('day') + poll_screens('night', 380) + poll_screens('day', 380)
 
 
+# XEP-0439's sending side (views/quick-reply-sheet.ts, state/quick-replies.ts):
+# "Quick replies" last in the paperclip's menu (a right click), its sheet with
+# the composer's words, two reply chips and two buttons added; and the chat
+# with such a message of ours sent, its buttons and chips disabled under our
+# bubble and the peer's press as one line under them. The entry waits for
+# libtacky's `message send -responses`, so each screen turns it on first.
+QRS = sheet('aim-quick-reply-sheet')
+QR_ON = [
+    OPEN_PAVEL,
+    "void 0",
+    "anotherim.store.feature('quick-replies', () => null).canSend = true",
+    "anotherim.store.feature('drafts', () => null).setText('ann@another.im', 'pavel@another.im', 'Lunch at noon?')",
+    "void 0",
+]
+def QR_ADD(part, label):
+    return (f"(() => {{ const i = {QRS}.querySelector('.{part} input.new'); i.value = {json.dumps(label)}; i.dispatchEvent(new Event('input')); "
+            f"setTimeout(() => {QRS}.querySelector('.{part} button.add').click(), 0); }})()")
+QR_OWN = f"{ROWS}.find((r) => r.message?.is_outgoing && r.message.actions?.length)"
+
+
+def quick_reply_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    day = '' if theme == 'night' else ' day'
+    return [
+        (f'quick reply sheet{phone}{day}', width, 720, QR_ON + [
+            f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
+            "",
+            ('the paperclip\'s menu ends with Quick replies', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].at(-1)?.textContent.trim() === 'Quick replies'"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].at(-1).click()",
+            "",
+            ('the sheet has the composer\'s words, Send off', f"{QRS}.querySelector('textarea').value === 'Lunch at noon?' && {QRS}.querySelector('button.send').disabled"),
+            QR_ADD('responses', 'Yes'),
+            "",
+            QR_ADD('responses', 'Not today'),
+            "",
+            QR_ADD('actions', 'Book a table'),
+            "",
+            QR_ADD('actions', 'Share the menu'),
+            "",
+            ('two chips and two buttons listed, Send on', f"{QRS}.querySelectorAll('.responses .item').length === 2 && {QRS}.querySelectorAll('.actions .item').length === 2 && !{QRS}.querySelector('button.send').disabled"),
+            ('every item and field inside the sheet', f"(() => {{ const b = {QRS}.querySelector('form').getBoundingClientRect(); return [...{QRS}.querySelectorAll('.item, input, textarea')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5; }}); }})()"),
+            ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+        ], '', None, theme),
+        (f'chat quick replies{phone}{day}', width, 720, QR_ON + [
+            "void anotherim.store.feature('quick-replies', () => null).send('ann@another.im', 'pavel@another.im', 'Lunch at noon?', ['Yes', 'Not today'], ['Book a table', 'Share the menu'])",
+            "",
+            "",
+            ('our row draws its buttons and chips, disabled', f"(() => {{ const b = [...{QR_OWN}.shadowRoot.querySelectorAll('.quick-actions.own button')]; return b.map((x) => x.textContent.trim()).join('|') === 'Book a table|Share the menu|Yes|Not today' && b.every((x) => x.disabled); }})()"),
+            ('the composer is empty again', f"{CMP}.querySelector('textarea').value === ''"),
+            "anotherim.backend.notify('mock', 'actionSelected', { chat: 'pavel@another.im', id: 'a1' })",
+            "",
+            ('the press is one line under them', f"/ pressed Book a table$/.test({QR_OWN}.shadowRoot.querySelector('.quick-pressed')?.textContent ?? '')"),
+            ('the buttons and the line inside the bubble', f"(() => {{ const r = {QR_OWN}.shadowRoot; const b = r.querySelector('.bubble').getBoundingClientRect(); return [...r.querySelectorAll('.quick-actions.own button, .quick-pressed')].every((e) => {{ const x = e.getBoundingClientRect(); return x.width > 0 && x.left >= b.left - 0.5 && x.right <= b.right + 0.5; }}); }})()"),
+            ('no chips over the composer for our own message', f"!{CHAT}.querySelector('.quick-responses')"),
+            f"{QR_OWN}.scrollIntoView({{ block: 'center' }})",
+            ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += quick_reply_screens('night') + quick_reply_screens('day') + quick_reply_screens('night', 380) + quick_reply_screens('day', 380)
+
+
 # App 0.7.9 (x9): disappearing messages (XEP-0466), Block…'s spam box (XEP-0377)
 # and Keep history on the server (XEP-0441), on the mock's `mock ephemeral`
 # rows in Mira's chat.
