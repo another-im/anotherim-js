@@ -20,6 +20,11 @@ new words: the end-to-end tests find controls by their English labels.
   takes back the vote; the count lists who chose what; its creator has
   "Close poll" and others in a room "Results" in the message menu. The
   card's Vote and Retract vote buttons are gone (a tap does both).
+- "Set wallpaper…" in a chat's menu, in contact info's More and in a
+  room's menu: a chat's own wallpaper (Pattern, Plain or a picture),
+  accent colour and dim, or with "Use for all chats" the account's
+  default; synced, sealed, to the account's other devices. A chat
+  without one keeps this device's wallpaper and accent.
 - Delta Chat, where your server runs its gateway: your account becomes
   a Delta Chat address (its card on the account page, with key backup
   and restore), invite and join by QR code or link, mail contacts and

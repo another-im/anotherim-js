@@ -390,6 +390,7 @@ export class MockTransport implements Transport {
             emit: (m, n, a) => this.#emit(m, n, a),
             later: (fn, ms) => this.#later(fn, ms),
             scripted: this.#autoScript,
+            file: (path) => this.#xfer.get(path),
         };
     }
 

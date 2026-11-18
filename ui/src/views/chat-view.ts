@@ -48,7 +48,10 @@ import { selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import type { Store } from '../state/store.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
-import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
+import { onWallpaperChange } from '../state/wallpaper.js';
+import { chatStyles, deviceStyle, type ResolvedStyle } from '../state/chat-style.js';
+import { accentTokens } from '../state/accent.js';
+import { currentTheme } from '../state/theme.js';
 import { TILE, patternTile, tileNow, tileScale } from '../state/wallpaper-tile.js';
 import { peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
@@ -480,6 +483,18 @@ export class AimChatView extends LitElement {
                 background-position: center;
                 background-size: cover;
                 background-repeat: no-repeat;
+            }
+            /* No wallpaper: the chat side's ground. */
+            .wallpaper[data-kind='none'] {
+                background: var(--background);
+            }
+            /* A chat's own dim (state/chat-style.ts) over its wallpaper. */
+            .wallpaper-dim {
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                pointer-events: none;
+                background: #000000;
             }
 
             /* A drop anywhere on the page is an attachment, so the whole of it says so. */
@@ -1716,6 +1731,11 @@ export class AimChatView extends LitElement {
                 if (acc === this.acc && jid === this.chat?.jid) this.#toLatest();
             }),
             store.ui.subscribe(() => this.#onUi()),
+            // A chat's own wallpaper or accent came, changed or went (state/chat-style.ts).
+            chatStyles(store).subscribe(() => {
+                this.rev++;
+                this.#paintStyle();
+            }),
             drafts(store).subscribe(() => this.#onDrafts()),
             // The composer's link preview came, or went (state/link-previews.ts).
             linkPreviews(store).subscribe(bump),
@@ -2110,11 +2130,13 @@ export class AimChatView extends LitElement {
 
     override firstUpdated() {
         // The host's styles are in force from here, the ink's twin with them.
+        this.#paintStyle();
         this.#refreshTile();
     }
 
     override updated() {
         this.#updates++;
+        this.#paintStyle();
         this.#drawLatest();
         const el = this.scroller;
         const switched = this.chat?.jid !== this.#drawnJid;
@@ -2399,16 +2421,58 @@ export class AimChatView extends LitElement {
         this.#onScroll();
     }
 
+    /**
+     * What this chat draws (state/chat-style.ts): its own style, else the
+     * account's default, else this device's pick.
+     */
+    #style(): ResolvedStyle {
+        const store = this.store;
+        if (store && this.chat) return chatStyles(store).styleFor(this.acc, this.chat);
+        return deviceStyle();
+    }
+
     /** What is behind the conversation; a picture, or the pattern's tile, is its background image. */
     #wallpaper() {
-        const kind = wallpaperKind();
-        const image = kind === 'image' ? wallpaperImage() : kind === 'pattern' ? this.tile : null;
+        const st = this.#style();
+        const kind = st.wallpaper;
+        const image = kind === 'image' ? st.image : kind === 'pattern' ? this.tile : null;
         return html`<div
             class="wallpaper"
             data-kind=${kind}
-            style=${image ? `background-image: url("${image}")` : nothing}
-        ></div>`;
+            data-source=${st.source}
+            style=${image ? `background-image: url("${image}")${st.blur && kind === 'image' ? `; filter: blur(${Math.round(st.blur * 24)}px); inset: -${Math.round(st.blur * 48)}px` : ''}` : nothing}
+        ></div>${st.dim ? html`<div class="wallpaper-dim" style="opacity: ${st.dim}"></div>` : nothing}`;
     }
+
+    /** The accent tokens this view wrote on itself for the chat's own accent, to take back. */
+    #styleTokens: string[] = [];
+    #styleKey = '';
+
+    /**
+     * A chat's own accent, on this column only: the chat side's twins
+     * (`--chat-*`, views/chat-side.ts) as `accentTokens` gives them for the
+     * theme in force, written on this element, so the conversation, its
+     * header and composer take it and the rest of the window keeps the
+     * app's. None written for the app's own. The pattern's tile follows.
+     */
+    #paintStyle = () => {
+        const hex = this.chat ? this.#style().accent : null;
+        const theme = currentTheme();
+        const key = hex ? `${hex} ${theme}` : '';
+        if (key === this.#styleKey) return;
+        this.#styleKey = key;
+        for (const k of this.#styleTokens) this.style.removeProperty(k);
+        this.#styleTokens = [];
+        if (hex) {
+            for (const [k, v] of Object.entries(accentTokens(theme, hex))) {
+                if (!k.startsWith('--chat-')) continue;
+                this.style.setProperty(k, v);
+                this.#styleTokens.push(k);
+            }
+        }
+        this.toggleAttribute('own-accent', !!hex);
+        this.#refreshTile();
+    };
 
     /** The pattern's tile in force, an object URL (state/wallpaper-tile.ts); null until it is drawn. */
     @state() private tile: string | null = null;
@@ -2424,7 +2488,7 @@ export class AimChatView extends LitElement {
      * view resolves them, the chat side's twins included.
      */
     #refreshTile = () => {
-        if (!this.isConnected || wallpaperKind() !== 'pattern') return;
+        if (!this.isConnected || this.#style().wallpaper !== 'pattern') return;
         const cs = getComputedStyle(this);
         const ink = cs.getPropertyValue('--wallpaper-ink').trim();
         const fill = cs.getPropertyValue('--wallpaper-fill').trim();
@@ -2444,7 +2508,12 @@ export class AimChatView extends LitElement {
     };
 
     #watchPalette() {
-        this.#palette = new MutationObserver(this.#refreshTile);
+        this.#palette = new MutationObserver(() => {
+            // A theme's change moves the chat's own accent's tokens too.
+            this.#styleKey = '';
+            this.#paintStyle();
+            this.#refreshTile();
+        });
         this.#palette.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
         this.#watchScale();
         // Back on the page: the palette may have changed while it was off.

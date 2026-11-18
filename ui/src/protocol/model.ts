@@ -1579,6 +1579,12 @@ export interface ChatEntry {
      */
     matrix?: MatrixChatEntry;
     /**
+     * The chat's own wallpaper and accent, synced to the account's devices
+     * (libtacky 1.3.0, `chats set_style`, urn:tacky:chatstyle:0): absent
+     * while the chat has no style of its own (state/chat-style.ts).
+     */
+    style?: ChatStyle;
+    /**
      * The account the row is of. The list shows every account's chats at
      * once, so a chat is (account, JID), never the JID alone; the store
      * stamps it on every row it takes in (`chatlist get`, `<Item>`), which
@@ -1587,6 +1593,33 @@ export interface ChatEntry {
      * as the account in front.
      */
     acc?: string;
+}
+
+/**
+ * A chat's synced style (`Chat.style`, `chats styles`, `chats <ChatStyles>`;
+ * libtacky 1.3.0, urn:tacky:chatstyle:0): what is behind the conversation
+ * and the chat column's accent. `wallpaper` pattern | plain | image | none;
+ * `accent` `#rrggbb`, `auto` (from the picture) or absent (the app's own);
+ * `dim` and `blur` 0..1. `image` is the picture's reference, with `path`
+ * once this device has fetched it. Numbers may come as strings.
+ */
+export interface ChatStyle {
+    wallpaper?: string;
+    accent?: string;
+    dim?: number | string;
+    blur?: number | string;
+    image?: ChatStyleImage;
+}
+
+export interface ChatStyleImage {
+    url?: string;
+    type?: string;
+    size?: number | string;
+    width?: number | string;
+    height?: number | string;
+    hash?: string;
+    /** Where this device keeps the fetched, decrypted picture; absent until then. */
+    path?: string;
 }
 
 /**

@@ -31,6 +31,8 @@ export interface MockContext {
      * a test or a smoke screen that turned the script off stays still.
      */
     scripted: boolean;
+    /** The bytes the page left at a transfer path (`files.put`), or undefined. */
+    file?(path: string): Uint8Array | undefined;
 }
 
 export type MockHandler = (args: Args, ctx: MockContext) => JsonValue | void;
