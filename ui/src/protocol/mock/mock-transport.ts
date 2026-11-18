@@ -1816,6 +1816,8 @@ function mockColor(text: string): string {
 function noteOf(args: Args): Partial<Attachment> {
     const out: Partial<Attachment> = {};
     if (args.kind === 'voice' || args.kind === 'video_note') out.kind = args.kind;
+    // `-animation 1` (libtacky 1.3.0): the share read back as a GIF, as a receiver reads urn:tacky:animation:0.
+    else if (args.animation === 1 || args.animation === true) out.kind = 'animation';
     if (Number(args.duration) > 0) out.duration = Number(args.duration);
     if (Number(args.width) > 0) out.width = Number(args.width);
     if (Number(args.height) > 0) out.height = Number(args.height);
