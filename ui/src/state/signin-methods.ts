@@ -54,13 +54,15 @@ export function validServer(server: string): boolean {
     return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(server.trim());
 }
 
-/** What the address field names: an account, a server alone, or nothing usable yet. */
-export type AddressTarget = { kind: 'account'; jid: string; domain: string } | { kind: 'server'; domain: string } | { kind: 'none' };
+/** What the address field names: an account, or nothing usable yet. */
+export type AddressTarget = { kind: 'account'; jid: string; domain: string } | { kind: 'none' };
 
 /**
  * Read the address field against the provider: `ann@example.org` is that
- * account, `ann` is ann at the provider, `example.org` (a dot, no @) is a
- * server alone, and anything else is not yet an address. An account's
+ * account, `ann` and `ann.smith` are names at the provider, as the field's
+ * `@provider` suffix shows them, and anything else is not yet an address.
+ * A dotted name is never a server alone: such a name could not sign in
+ * (the user, 2026-11-19). An account's
  * address comes back normalised (`normJid`): `Ann@Example.org` is the
  * account `ann@example.org`, as the server binds it.
  */
@@ -72,7 +74,6 @@ export function addressTarget(input: string, provider: string): AddressTarget {
         const domain = jid.slice(jid.indexOf('@') + 1);
         return validJid(jid) && validServer(domain) ? { kind: 'account', jid, domain } : { kind: 'none' };
     }
-    if (text.includes('.') && validServer(text)) return { kind: 'server', domain: text.toLowerCase() };
     const domain = provider.trim().toLowerCase();
     if (/[\s/]/.test(text) || !validServer(domain)) return { kind: 'none' };
     return { kind: 'account', jid: normJid(`${text}@${domain}`), domain };

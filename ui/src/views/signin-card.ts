@@ -864,11 +864,7 @@ export class AimSignInCard extends LitElement {
         const provider = this.chosenServer || DEFAULT_SERVER;
         const target = addressTarget(this.address, provider);
         if (target.kind !== 'account') {
-            // oauth_begin takes an account, so a server alone wants the name.
-            this.addressProblem =
-                target.kind === 'server'
-                    ? t('Add your name to the address: name@{server}.', { server: target.domain })
-                    : t('That is not an address. It looks like name@{server}.', { server: provider });
+            this.addressProblem = t('That is not an address. It looks like name@{server}.', { server: provider });
             return;
         }
         this.addressProblem = '';
@@ -1131,10 +1127,7 @@ export class AimSignInCard extends LitElement {
         const provider = this.chosenServer || DEFAULT_SERVER;
         const target = addressTarget(this.address, provider);
         if (target.kind !== 'account') {
-            this.addressProblem =
-                target.kind === 'server'
-                    ? t('Add your name to the address: name@{server}.', { server: target.domain })
-                    : t('That is not an address. It looks like name@{server}.', { server: provider });
+            this.addressProblem = t('That is not an address. It looks like name@{server}.', { server: provider });
             return;
         }
         if (!this.password) return;

@@ -68,10 +68,10 @@ describe('the ways in', () => {
 });
 
 describe('the address field', () => {
-    it('reads an address, a name at the provider, or a server alone', () => {
+    it('reads an address or a name at the provider, a dotted one too', () => {
         expect(addressTarget('ann@Example.ORG', 'another.im')).toEqual({ kind: 'account', jid: 'ann@example.org', domain: 'example.org' });
         expect(addressTarget(' ann ', 'another.im')).toEqual({ kind: 'account', jid: 'ann@another.im', domain: 'another.im' });
-        expect(addressTarget('pond.example', 'another.im')).toEqual({ kind: 'server', domain: 'pond.example' });
+        expect(addressTarget('ann.appstore', 'another.im')).toEqual({ kind: 'account', jid: 'ann.appstore@another.im', domain: 'another.im' });
         expect(addressTarget('', 'another.im')).toEqual({ kind: 'none' });
         expect(addressTarget('a b', 'another.im')).toEqual({ kind: 'none' });
         expect(addressTarget('ann@', 'another.im')).toEqual({ kind: 'none' });
@@ -293,13 +293,11 @@ describe('the sign-in card: OAuth by default', () => {
         await backend.stop();
     });
 
-    it('a server alone asks for the name, and Change provider moves the default', async () => {
+    it('Change provider moves the default', async () => {
         const { backend, store } = await freshStore();
         oauthSignIn(store, fakeHost(() => null));
         const el = await card(store);
-        await continueWith(el, 'pond.example');
         expect(el.stage).toBe('menu');
-        expect(el.shadowRoot!.querySelector('.banner')!.textContent).toContain('name@pond.example');
         el.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
         await el.updateComplete;
         expect(el.stage).toBe('provider');
