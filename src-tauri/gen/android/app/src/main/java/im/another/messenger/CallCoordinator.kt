@@ -208,9 +208,27 @@ class CallCoordinator(
   }
 
   private fun incoming(acc: String, sid: String, peer: String, video: Boolean) {
+    // A propose for a call already over here (a `callend` push ended it, or
+    // the backend's own <Ended>): offline storage handed it to a headless
+    // run that connected after the answer elsewhere. Nothing rings, nothing
+    // reaches Telecom; its late <Ended> finds no call and changes nothing.
+    if (isOver(sid)) return
     val c = Call(sid, acc, peer, video, incoming = true, phase = Phase.RINGING)
     calls[sid] = c
-    val exp = expected.remove(c.key)
+    var exp = expected.remove(c.key)
+    if (exp != null && exp.sid.isNotEmpty() && exp.sid != sid && (exp.answered || exp.declined)) {
+      // Answer or Decline was pressed on the push of another call from the
+      // same peer (the caller rang again): it is not this call's. The push's
+      // call is over here (its declined Telecom entry is gone already), and
+      // this one rings as new.
+      exp.cancel()
+      noteOver(exp.sid)
+      if (exp.answered) {
+        system.ended(c.key, EndCause.REMOTE)
+        showOngoingOrNone()
+      }
+      exp = null
+    }
     c.ringFrom = exp?.since ?: now()
     // Never longer than the caller's offer: a backend frozen again, or one
     // whose <Ended> never comes, leaves no phone ringing on.

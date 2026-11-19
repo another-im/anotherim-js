@@ -108,7 +108,7 @@ class CallNotifier(private val context: Context) : CallUi {
     channels()
     val n = incomingNotification(call, null)
     NotificationManagerCompat.from(context).notify(id(call.key), n)
-    shown.add(call.key)
+    shown[call.key] = call
     // The same notice held by a phoneCall foreground service, which makes it
     // the system's call notification (RingService); where the system will
     // not start one from here, the notice above rings alone.
@@ -172,10 +172,12 @@ class CallNotifier(private val context: Context) : CallUi {
       val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return@execute
       val face = CallFaces.circle(bitmap, FACE_PX)
       main.post {
-        if (call.key !in shown) return@post
+        // The ring as it is shown now, not as it was when the load began: the
+        // backend's <Incoming> may have made a push's ring a video call since.
+        val now = shown[call.key] ?: return@post
         loadedFaces[call.key] = face
-        val n = incomingNotification(call, face)
-        if (!RingService.update(call, n)) NotificationManagerCompat.from(context).notify(id(call.key), n)
+        val n = incomingNotification(now, face)
+        if (!RingService.update(now, n)) NotificationManagerCompat.from(context).notify(id(call.key), n)
       }
     }
   }
@@ -314,8 +316,8 @@ class CallNotifier(private val context: Context) : CallUi {
     /** The caller's picture in a notice, in pixels. */
     private const val FACE_PX = 192
 
-    /** The rings shown now, by key: a picture that comes after its ring ended is dropped. */
-    private val shown = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** The rings shown now, by key, as last shown: a picture that comes after its ring ended is dropped. */
+    private val shown = java.util.Collections.synchronizedMap(HashMap<String, CallCoordinator.Ringing>())
 
     /** The callers' pictures come for the rings shown, by key (main thread): a service that comes up after one came uses it. */
     private val loadedFaces = HashMap<String, Bitmap>()

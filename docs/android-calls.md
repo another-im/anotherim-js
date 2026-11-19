@@ -197,7 +197,13 @@ stops, wherever the propose is:
   woken for it (`PushServiceImpl`, `PushRoute.isCallEnd`);
 - a push for a sid already over here (FCM landing after the stream brought
   the propose and the other device's answer) rings nothing and starts no
-  run (`CallCoordinator.pushRinging` answers false).
+  run (`CallCoordinator.pushRinging` answers false);
+- a propose for a sid already over here (the headless run a push queued
+  connects after the `callend`, and offline storage hands it the propose
+  while it is still inside the offer) rings nothing either and reaches
+  no Telecom entry (`CallCoordinator.incoming`); and Answer or Decline
+  pressed on one call's push is carried out only on the propose of that
+  sid (or of a push that named none), not on the same caller's next call.
 
 No call rings here longer than libtacky's offer timeout (`offer_timeout`,
 60 s unset), which `CallsShell.readOfferTimeout` reads at each incoming

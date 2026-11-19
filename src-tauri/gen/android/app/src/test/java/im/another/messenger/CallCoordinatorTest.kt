@@ -390,6 +390,61 @@ class CallCoordinatorTest {
     assertNotNull(c.ringing(CallCoordinator.ringKey(ACC, "lena@example.org")))
   }
 
+  @Test fun aProposeForACallAlreadyOverHereRingsNothing() {
+    // A push rang, the PC answered, the callend push ended the ring; then the
+    // headless run connected and offline storage handed over the propose.
+    c.pushRinging(ACC, PAVEL, "s20")
+    c.pushEnded(ACC, PAVEL, "s20", retracted = false)
+    ui.take()
+    backend.take()
+    c.backendEvent("Incoming", ACC, "s20", PAVEL, video = false)
+    assertTrue(ui.take().isEmpty())
+    assertTrue(backend.take().isEmpty())
+    assertNull(c.ringing(KEY))
+    assertFalse(c.hasCalls())
+    // Its <Ended> from the archive changes nothing; no ring-out later either.
+    c.backendEvent("Ended", ACC, "s20", "", video = false, outcome = "other_device")
+    clock.advance(CallCoordinator.RING_MAX_MS + 1)
+    assertTrue(ui.take().isEmpty())
+    // Ended by the backend before: its repeat propose rings nothing either.
+    c.backendEvent("Incoming", ACC, "s21", PAVEL, video = false)
+    c.backendEvent("Ended", ACC, "s21", "", video = false, outcome = "other_device")
+    ui.take()
+    c.backendEvent("Incoming", ACC, "s21", PAVEL, video = false)
+    assertTrue(ui.take().isEmpty())
+    assertFalse(c.hasCalls())
+  }
+
+  @Test fun anAnswerOnOneCallsPushIsNotCarriedToAnotherCallFromThePeer() {
+    // Answer pressed on the push of s22; the propose that comes is s23 (the caller rang again).
+    c.pushRinging(ACC, PAVEL, "s22")
+    c.answer(KEY)
+    ui.take()
+    backend.take()
+    c.backendEvent("Incoming", ACC, "s23", PAVEL, video = false)
+    assertTrue(backend.take().isEmpty())
+    assertEquals(listOf("hide-ongoing", "incoming $KEY sid=s23 video=false"), ui.take())
+    assertNotNull(c.ringing(KEY))
+    // Decline on the push of s24, a propose s25: it rings, nothing is rejected.
+    c.decline(KEY)
+    ui.take()
+    backend.take()
+    c.pushRinging(ACC, PAVEL, "s24")
+    c.decline(KEY)
+    ui.take()
+    backend.take()
+    c.backendEvent("Incoming", ACC, "s25", PAVEL, video = false)
+    assertTrue(backend.take().isEmpty())
+    assertEquals(listOf("incoming $KEY sid=s25 video=false"), ui.take())
+    // The push's own sid (or none named) still carries the press.
+    c.decline(KEY)
+    backend.take()
+    c.pushRinging(ACC, PAVEL, "s26")
+    c.decline(KEY)
+    c.backendEvent("Incoming", ACC, "s26", PAVEL, video = false)
+    assertEquals(listOf("poke", "reject $ACC s26"), backend.take())
+  }
+
   @Test fun noCallRingsLongerThanTheCallersOffer() {
     // A push at 0 s, the propose at 10 s, then the backend frozen again: missed at 60 s.
     c.pushRinging(ACC, PAVEL, "s12")

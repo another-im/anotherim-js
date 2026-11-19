@@ -45,7 +45,7 @@ class CallRingTest {
   @Before fun setUp() {
     Robo.reset()
     Robo.grantNotifications()
-    RingService.wanted = null
+    RingService.wanting.clear()
     RingService.instance = null
     RingService.refused = null
     CallNotifier.fullScreenOverride = true
@@ -175,6 +175,34 @@ class CallRingTest {
     assertEquals(key, RingService.wanted)
   }
 
+  @Test fun twoRingsAtOnceKeepBothNoticesAndTheServiceMovesToTheOneLeft() {
+    shell
+    val eve = CallCoordinator.ringKey("ann@x", "eve@x")
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    val c = ringService(started().single { it.component?.className == RingService::class.java.name })
+    val s = c.get()
+    assertTrue(s.holds(key))
+    // A second call rings: the service takes its notice, the first is posted again beside it.
+    event("Incoming", """{"acc":"ann@x","sid":"s2","from":"eve@x"}""")
+    c.withIntent(started().single { it.component?.className == RingService::class.java.name }).startCommand(0, 2)
+    assertTrue(s.holds(eve))
+    assertEquals(CallNotifier.id(eve), shadowOf(s).lastForegroundNotificationId)
+    assertNotNull(Robo.notices()[CallNotifier.id(key)])
+    assertNotNull(Robo.notices()[CallNotifier.id(eve)])
+    // The second is declined: the service holds the first again, it does not stop.
+    shell.coordinator.decline(eve)
+    idle()
+    assertTrue(s.holds(key))
+    assertEquals(CallNotifier.id(key), shadowOf(s).lastForegroundNotificationId)
+    assertFalse(stopped(s))
+    assertNotNull(Robo.notices()[CallNotifier.id(key)])
+    assertNull(Robo.notices()[CallNotifier.id(eve)])
+    // The first ends too: now the service lets go and stops.
+    event("Ended", """{"acc":"ann@x","sid":"s1","outcome":"missed"}""")
+    assertFalse(s.holds(key))
+    assertTrue(stopped(s))
+  }
+
   @Test fun whereTheSystemWillNotStartTheServiceThePlainNoticeRingsAlone() {
     val refusing = object : ContextWrapper(app) {
       override fun startForegroundService(service: Intent?) = throw IllegalStateException("ForegroundServiceStartNotAllowedException")
@@ -224,7 +252,7 @@ class CallRingTest {
   @Test fun theShellRetriesTheRingWhenTelecomSaysTheCallIsReady() {
     shell
     RingService.refused = CallCoordinator.Ringing(key, "ann@x", "bob@x", false, "")
-    RingService.wanted = key
+    RingService.wanting[key] = RingService.refused!!
     started()
     // SystemCalls' ready, as Telecom's addCall block tells it.
     shell.system.onReady(key)
@@ -274,6 +302,26 @@ class CallRingTest {
     val who = shadowOf(s).lastForegroundNotification.extras.getParcelable(Notification.EXTRA_CALL_PERSON, android.app.Person::class.java)!!
     // The plain notice carried it already, and the service's starts with it.
     assertEquals(face.width, (who.icon!!.loadDrawable(app) as android.graphics.drawable.BitmapDrawable).bitmap.width)
+  }
+
+  @Test fun aPictureThatComesLateDoesNotTurnAVideoRingBackIntoAVoiceOne() {
+    // The push's ring (a voice call as far as it knows) asks for the picture;
+    // the propose then says video, and that ring's own load finds nothing.
+    val gate = java.util.concurrent.CountDownLatch(1)
+    val loads = java.util.concurrent.atomic.AtomicInteger()
+    IncomingCallActivity.loadAvatar = { _, _ ->
+      if (loads.incrementAndGet() == 1) { gate.await(5, java.util.concurrent.TimeUnit.SECONDS); png } else null
+    }
+    shell.coordinator.pushRinging("ann@x", "bob@x", "s1")
+    idle()
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x","video":true}""")
+    assertTrue(Robo.notices()[CallNotifier.id(key)]!!.extras.getBoolean("android.callIsVideo"))
+    gate.countDown()
+    until { CallNotifier.faceFor(key) != null }
+    idle()
+    val n = Robo.notices()[CallNotifier.id(key)]!!
+    assertTrue(n.extras.getBoolean("android.callIsVideo"))
+    assertEquals("s1", RingService.wanting[key]?.sid)
   }
 
   @Test fun theFacesAreDiscs() {

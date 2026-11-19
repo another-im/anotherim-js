@@ -32,6 +32,12 @@ import androidx.core.content.ContextCompat
  * one started with startForegroundService and stopped before its
  * startForeground crashes the app, so it stops itself, after its
  * startForeground, with the start id it was last given.
+ *
+ * Two calls can ring at once (two accounts, two callers): the service holds
+ * one notice, the newest, and the system takes the previous foreground
+ * notice down when its id changes, so the others still ringing are posted
+ * again as plain notices; when the held one stops ringing the service moves
+ * to the newest that still rings instead of stopping.
  */
 class RingService : Service() {
   private var heldKey: String? = null
@@ -50,7 +56,7 @@ class RingService : Service() {
       stopSelfResult(startId)
       return START_NOT_STICKY
     }
-    show(call, CallNotifier(this).incomingNotification(call, CallNotifier.faceFor(call.key)))
+    show(call, notice(call))
     // Let go at once if it stopped ringing while the service came up.
     recheck()
     return START_NOT_STICKY
@@ -59,8 +65,12 @@ class RingService : Service() {
   /** The call's notice as this service's own: the system's call notification. */
   internal fun show(call: CallCoordinator.Ringing, n: Notification) {
     try {
+      val before = heldKey
       ServiceCompat.startForeground(this, CallNotifier.id(call.key), n, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
       heldKey = call.key
+      // The previous foreground notice went with the switch: a ring that
+      // still rings is posted again, as the plain notice it was.
+      if (before != null && before != call.key) wanting[before]?.let { repost(it) }
     } catch (e: Exception) {
       // phoneCall refused (MANAGE_OWN_CALLS taken away): the plain notice
       // CallNotifier posted stays, as before.
@@ -73,10 +83,23 @@ class RingService : Service() {
   /** The call held is no longer the one to hold: the notice goes, and the service with it unless a newer start is on its way. */
   internal fun recheck() {
     val held = heldKey ?: return
-    if (wanted == held) return
+    if (wanting.containsKey(held)) return
+    // Another call still rings: the service holds that one now.
+    wanting.values.lastOrNull()?.let { return show(it, notice(it)) }
     heldKey = null
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     stopSelfResult(lastStart)
+  }
+
+  private fun notice(call: CallCoordinator.Ringing): Notification =
+    CallNotifier(this).incomingNotification(call, CallNotifier.faceFor(call.key))
+
+  private fun repost(call: CallCoordinator.Ringing) {
+    try {
+      androidx.core.app.NotificationManagerCompat.from(this).notify(CallNotifier.id(call.key), notice(call))
+    } catch (e: SecurityException) {
+      Log.w(NativeCalls.TAG, "the other ringing call's notice could not be posted again: ${e.message}")
+    }
   }
 
   /** Whether the service holds `key`'s ring (tests). */
@@ -94,9 +117,15 @@ class RingService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
 
-    /** The ring the service should hold: the last shown and not hidden since. */
-    @Volatile
-    internal var wanted: String? = null
+    /**
+     * The rings the service should hold, oldest first (main thread): the
+     * ones shown and not hidden since. It holds the newest; the others ring
+     * as plain notices until the held one ends.
+     */
+    internal val wanting = LinkedHashMap<String, CallCoordinator.Ringing>()
+
+    /** The ring the service should hold now: the newest still ringing. */
+    internal val wanted: String? get() = wanting.keys.lastOrNull()
 
     @Volatile
     internal var instance: RingService? = null
@@ -108,7 +137,8 @@ class RingService : Service() {
      * it); the plain notice then rings alone.
      */
     fun hold(context: Context, call: CallCoordinator.Ringing): Boolean {
-      wanted = call.key
+      wanting.remove(call.key)
+      wanting[call.key] = call
       return try {
         ContextCompat.startForegroundService(context, intent(context, call))
         refused = null
@@ -139,7 +169,7 @@ class RingService : Service() {
      */
     fun retry(context: Context, key: String) {
       val call = refused ?: return
-      if (call.key != key || wanted != key) return
+      if (call.key != key || !wanting.containsKey(key)) return
       if (instance?.holds(key) == true) return
       refused = null
       try {
@@ -151,13 +181,14 @@ class RingService : Service() {
 
     /** `key` stopped ringing here; the service lets go after the current turn, so a call's own service starts first. */
     fun release(key: String) {
-      if (wanted == key) wanted = null
+      wanting.remove(key)
       if (refused?.key == key) refused = null
       main.post { instance?.recheck() }
     }
 
     /** The holder's notice updated (the caller's picture came): re-posted as the service's. */
     fun update(call: CallCoordinator.Ringing, n: Notification): Boolean {
+      if (wanting.containsKey(call.key)) wanting[call.key] = call
       val s = instance ?: return false
       if (!s.holds(call.key)) return false
       s.show(call, n)
