@@ -837,6 +837,25 @@ describe('the attachment menu', () => {
         return { store, items, labels: items.map((i) => i.label) };
     }
 
+    it("Copy of a sticker copies its emoji alone, as 0.8.11 did, not the banner's \"Sticker\" (review FR-JS L3)", async () => {
+        const { store } = await seeded();
+        const chat = CHATS.find((c) => c.jid === PAVEL)!;
+        const copied: string[] = [];
+        vi.spyOn(store.ui, 'copy').mockImplementation(async (text) => void copied.push(text));
+        const sticker = (caption: string): Message => ({
+            ...HISTORY[PAVEL]![0]!,
+            sticker: true,
+            content: { type: 'media', caption, attachments: [attachment({ type: 'image', name: 'sticker.webp', mime: 'image/webp', url: 'https://x/s.webp' })] },
+        });
+        for (const caption of ['\u{1f986}', 'duck']) {
+            menuItems('message', { acc: ACC, chat, message: sticker(caption) }, store).find((i) => i.label === 'Copy')!.run();
+        }
+        expect(copied).toEqual(['\u{1f986}', 'Sticker']);
+        // The reply banner keeps its words.
+        drafts(store).replyTo(ACC, PAVEL, sticker('\u{1f986}'));
+        expect(drafts(store).get(ACC, PAVEL).reply?.body).toBe('\u{1f986} Sticker');
+    });
+
     it('offers Open, Save…, Copy URL and the cache for a fetched file, in that order', async () => {
         const { items, labels } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
         expect(labels).toEqual(['Open', 'Save…', 'Copy URL', 'Delete from cache']);

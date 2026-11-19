@@ -1,7 +1,7 @@
 import type { Message } from '../protocol/model.js';
 import { keyArgs, keyOf, keyStamp, type MsgKey } from '../protocol/message-key.js';
 import type { Mention } from '../protocol/generated/api.js';
-import { messageAttachments, messageBody, stickerQuote } from '../protocol/model.js';
+import { messageAttachments, messageBody, stickerQuote, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
 import type { SendOptions } from '../protocol/api.js';
@@ -459,9 +459,19 @@ export function draftShown(text: string, at: number, lastTs: number, unread = 0)
     return !lastTs || at >= lastTs / 1000;
 }
 
-/** What a message reads as in a banner or on the clipboard: its words, else its file. */
+/** What a message reads as in a banner (a reply's, a thread's head): its words, else its file; a sticker "😀 Sticker". */
 export function label(m: Message): string {
     if (m.sticker && !m.retracted) return stickerQuote(m.content?.caption ?? m.content?.body ?? '');
+    return copyText(m);
+}
+
+/**
+ * What a message puts on the clipboard (the menu's Copy, a selection's):
+ * its words, else its file; a sticker its emoji alone (or "Sticker" when
+ * its name is none), as 0.8.11 copied it -- not the banner's "😀 Sticker".
+ */
+export function copyText(m: Message): string {
+    if (m.sticker && !m.retracted) return stickerWord(m);
     const body = messageBody(m);
     if (body) return body;
     return messageAttachments(m)[0]?.name ?? '';

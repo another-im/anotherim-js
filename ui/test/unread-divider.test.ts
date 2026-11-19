@@ -291,6 +291,33 @@ describe('the "New messages" divider', () => {
         }
     });
 
+    it('reads what shows once a catch-up has held the chat back for long enough (review FR-JS L1)', async () => {
+        const p = await page();
+        try {
+            const views = vi.spyOn(p.store.api, 'chatView');
+            // A long first walk covers the chat as it opens, and goes on.
+            p.transport.event('message', 'CatchupStarted', { acc: ACC, jid: PAVEL });
+            await p.open(PAVEL);
+            expect(p.store.history.state.catchupBusy).toBe(true);
+            p.scroller().dispatchEvent(new Event('scroll'));
+            await settle();
+            expect(views).not.toHaveBeenCalled();
+            // Fifteen seconds on, still walking: the reader's next look is read.
+            const real = Date.now();
+            const clock = vi.spyOn(Date, 'now').mockReturnValue(real + 15_001);
+            try {
+                p.scroller().dispatchEvent(new Event('scroll'));
+                await settle();
+            } finally {
+                clock.mockRestore();
+            }
+            expect(p.store.history.state.catchupBusy).toBe(true);
+            expect(views).toHaveBeenCalled();
+        } finally {
+            await p.done();
+        }
+    });
+
     it('pages back for a first unread message older than the first page', async () => {
         const p = await page();
         try {

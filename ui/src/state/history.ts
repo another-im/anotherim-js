@@ -433,6 +433,10 @@ export class ChatHistory {
                 if (this.#inflight.get('goto') !== gen) return;
                 this.#finish('goto');
                 console.warn('anotherim: jump failed:', err instanceof Error ? err.message : String(err));
+                // Landed nowhere, as a jump with no target: a view waiting on
+                // it (the reader's place put back after the lock) lets go and
+                // keeps the window as it is, at its newest rows.
+                this.#announce('', false);
             },
         );
     }
@@ -539,6 +543,14 @@ export class ChatHistory {
         const down = name === 'State' ? str(args.state) !== 'connected' : name === 'Disconnected' || name === 'ConnError' || name === 'AuthError';
         if (down) for (const k of [...this.#brackets]) if (k.startsWith(`${str(args.acc)}\n`)) this.#brackets.delete(k);
         if (str(args.acc) !== this.#state.acc || !this.#state.acc) return;
+        // Nor does a bracket the drop left open hold this chat's reading
+        // back: libtacky settles it only on the next stream, and the reader
+        // reads on meanwhile, offline (review FR-JS L1).
+        if (down) {
+            this.#afterCatchup = false;
+            this.#chatDone = false;
+            if (this.#state.catchupBusy || this.#state.settling) this.#patch({ catchupBusy: false, settling: false });
+        }
         if (name === 'State') {
             const up = str(args.state) === 'connected';
             if (up !== this.#state.online) this.#patch({ online: up });

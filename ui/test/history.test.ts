@@ -127,6 +127,22 @@ describe('ChatHistory live events', () => {
         expect(ts(history)).toEqual([100, 200, 300, 400, 500]);
     });
 
+    it("lets go of a catch-up bracket its stream's loss left open, for the chat open and any opened after (review FR-JS L1)", async () => {
+        const { transport, history } = await opened();
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        expect(history.state.catchupBusy).toBe(true);
+        transport.event('conn', 'Disconnected', { acc: ACC });
+        expect(history.state.catchupBusy).toBe(false);
+        expect(history.state.settling).toBe(false);
+        // Another account's drop leaves this one's bracket.
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        transport.event('conn', 'Disconnected', { acc: 'mira@example.org' });
+        expect(history.state.catchupBusy).toBe(true);
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(history.state.catchupBusy).toBe(false);
+    });
+
     it('takes a <New> in a thread with no root here onto the timeline, and leaves one in a rooted thread to its pane', async () => {
         const { transport, history } = await opened(true);
         // Cheogram's reply in a room: a thread of a new id, which no row here is the root of.
@@ -589,6 +605,18 @@ describe('ChatHistory jumps', () => {
         expect(history.state.atTail).toBe(true);
         history.gotoReply('@300');
         expect(transport.calls('message', 'goto_reply')).toHaveLength(0);
+    });
+
+    it('says a jump that failed landed nowhere, so a view waiting on it lets go (review FR-JS L2)', async () => {
+        const { transport, history } = await opened();
+        const landed: string[] = [];
+        history.onAnchored((k) => landed.push(k));
+        history.gotoTimestamp(250, 'local', false);
+        transport.fail('message', 'goto', 'busy');
+        await flush();
+        expect(landed).toEqual(['']);
+        expect(ts(history)).toEqual([100, 200, 300]);
+        expect(history.state.highlight).toBe('');
     });
 
     it('goes back to the newest page from a jump', async () => {

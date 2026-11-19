@@ -1,5 +1,5 @@
 import { isNotice, type Message } from '../protocol/model.js';
-import { label } from './drafts.js';
+import { copyText } from './drafts.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Store } from './store.js';
 
@@ -145,7 +145,7 @@ export class Selection {
      */
     text(): string {
         const acc = this.#store.state.activeAccount;
-        return this.rows.map((m) => `${sender(m, acc)}, [${exportStamp(m.timestamp)}]\n${label(m)}`).join('\n\n');
+        return this.rows.map((m) => `${sender(m, acc)}, [${exportStamp(m.timestamp)}]\n${copyText(m)}`).join('\n\n');
     }
 
     /** Copy (the header's, and Ctrl+C on the picked rows): `text()` onto the clipboard, and selection mode left. */

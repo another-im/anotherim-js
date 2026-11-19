@@ -11,6 +11,27 @@ new words: the end-to-end tests find controls by their English labels.
 - Android: Answer on a Bluetooth headset, in a car or on a watch opens
   the call screen as the notification's Answer does, over the lock screen
   too, also for a call that rang from its push before the app had it.
+- Android: a call answered on another device no longer rings the phone
+  again when the app catches up afterwards; Answer or Decline pressed on
+  one call's push is not carried over to the caller's next call.
+- Android: two calls ringing at once both keep their notification with
+  Answer and Decline; a caller's picture arriving late no longer turns a
+  video call's ring into a voice call's.
+- Android: a contact request's push says "Wants to be your contact" (with
+  the line it carried) instead of "New message".
+- Android: a call answered elsewhere stops ringing on a watch or in a car
+  while the app is open too.
+- Linux: on GNOME the clock follows Settings' 24-hour/AM-PM switch even
+  where a Formats region is set.
+- Linux: a call's end on another device takes down only the call's
+  notice, not a message from the caller that came after it, and an
+  unreadable one shows nothing.
+- Reading a chat while a long first sync runs, or after the connection
+  dropped during one, marks it read after a few seconds instead of only
+  once the sync ends.
+- A chat whose place could not be put back after unlocking opens at its
+  newest messages instead of stopping where the first page left it.
+- Copy on a sticker copies its emoji alone again, as before 0.8.14.
 
 ## 0.8.15 — 2026-11-18
 

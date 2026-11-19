@@ -3,7 +3,7 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isNotice, isReply, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
-import { drafts, label } from '../state/drafts.js';
+import { copyText, drafts } from '../state/drafts.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
@@ -320,7 +320,7 @@ contribute('message', 100, ({ acc, chat, message: m, link: at }, store) => {
         live && {
             label: picked ? t('Copy message') : t('Copy'),
             icon: 'contentCopy',
-            run: () => void store.ui.copy(label(m)),
+            run: () => void store.ui.copy(copyText(m)),
         },
         // Only the address, not the words around it (the user, 2026-11-18).
         live && copyLinkItem(store, m, at),

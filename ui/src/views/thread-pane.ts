@@ -18,7 +18,7 @@ import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
 import { copyLinkItem, react, reactionBar, replyStep, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
-import { label } from '../state/drafts.js';
+import { copyText, label } from '../state/drafts.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
@@ -455,7 +455,7 @@ export class AimThreadPane extends LitElement {
                                       preview: forwardPreview(store, pane.acc, pane.jid, [m]),
                                   }),
                           },
-                          { label: t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(label(m)) },
+                          { label: t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(copyText(m)) },
                           ...(copyLink ? [copyLink] : []),
                       ]
                     : []),

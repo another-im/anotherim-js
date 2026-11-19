@@ -1244,6 +1244,14 @@ export class AimChatView extends LitElement {
     #openedAt = 0;
 
     /**
+     * Since when a catch-up covering the open chat has held back its read
+     * point (`#reading`), 0 while none does; and the one look again at
+     * [CATCHUP_WAIT_MS], so a reader who sits still is read then too.
+     */
+    #gateSince = 0;
+    #gateLook: ReturnType<typeof setTimeout> | undefined;
+
+    /**
      * The reader has moved the feed since the chat opened (a wheel, a
      * finger, a key, a scrollbar): a divider that moves up as a catch-up
      * fills the rows above it is then not scrolled to (`#moveNewMark`).
@@ -1569,6 +1577,7 @@ export class AimChatView extends LitElement {
         clearInterval(this.#minute);
         this.#minute = undefined;
         clearTimeout(this.#dayIdle);
+        clearTimeout(this.#gateLook);
         this.#sweep.cancel();
         this.#resize?.disconnect();
         this.#resize = undefined;
@@ -1879,6 +1888,8 @@ export class AimChatView extends LitElement {
             // not the divider nor the newest row (state/chat-viewport.ts).
             this.#hold = null;
             this.#openedAt = Date.now();
+            this.#gateSince = 0;
+            clearTimeout(this.#gateLook);
             this.#movedSinceOpen = false;
             const kept = this.chat ? takeViewport(this.acc, this.chat.jid) : null;
             this.#restore = kept ? { ...kept, asked: false, since: Date.now() } : null;
@@ -3766,7 +3777,21 @@ export class AimChatView extends LitElement {
         // stretch it has yet to fill, and a read point past it would read
         // the rows that land there unseen (HANDBOOK, `history`). The chat
         // is read again at its `<CatchupDone>`, and read once that page is in.
-        if ((this.hist?.catchupBusy || this.hist?.settling) && this.hist.chat === chat.jid) return;
+        // Not for ever either: a long first walk (or one a drop leaves open)
+        // keeps going while the reader reads, and what they see is read
+        // after CATCHUP_WAIT_MS of it (review FR-JS L1).
+        if ((this.hist?.catchupBusy || this.hist?.settling) && this.hist.chat === chat.jid) {
+            const now = Date.now();
+            if (!this.#gateSince) {
+                this.#gateSince = now;
+                clearTimeout(this.#gateLook);
+                this.#gateLook = setTimeout(this.#reading, CATCHUP_WAIT_MS);
+            }
+            if (now - this.#gateSince < CATCHUP_WAIT_MS) return;
+        } else {
+            this.#gateSince = 0;
+            clearTimeout(this.#gateLook);
+        }
         const newest = this.#newestOnScreen(el);
         // Rows still the last chat's, a switch not drawn yet, are not this one's to read.
         const h = this.hist;
@@ -5190,6 +5215,14 @@ const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
 
 /** How long the reader's place kept over the lock's reload, or the divider still to be placed, may hold back the read point (`#reading`). */
 const RESTORE_WAIT_MS = 10_000;
+
+/**
+ * How long a catch-up covering the open chat may hold back its read point
+ * (`#reading`): its rows usually land in a second or two; a walk through a
+ * big archive, or a bracket a lost stream left open, does not stop the
+ * reader's reading for longer than this.
+ */
+const CATCHUP_WAIT_MS = 15_000;
 
 /** How long a placement up in the feed is held against the layout settling under it (`#hold`). */
 const HOLD_MS = 3_000;
