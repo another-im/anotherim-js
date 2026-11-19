@@ -8,10 +8,21 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- The Contacts window follows the account in use: switching accounts
-  while it is open lists the new account's contacts, not the old ones.
+## 0.8.17 — 2026-11-20
+
+Built on libtacky 1.2.25. A patch of the 0.8 line.
+
+- Encrypted chats: no more "[OMEMO] Message not encrypted for this
+  device" rows that look sent by you, and no "N encrypted messages can't
+  be read" for them: they were delivery and read receipts from your own
+  device that had an old list of your devices.
+- Your devices see a newly installed device of yours sooner, and a
+  device that has stayed silent for a long time is left out of sends
+  until it writes again.
 - Sign-in: a name with a dot (ann.smith) signs in as that name at the
   provider.
+- The Contacts window follows the account in use; a bookmark being
+  edited stays with its own account.
 
 ## 0.8.16 — 2026-11-19
 

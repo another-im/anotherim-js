@@ -42,6 +42,15 @@
   </developer>
 
   <releases>
+    <release version="0.8.17" date="2026-11-20" type="stable">
+      <description>
+        <p>
+          another.im 0.8.17, built on libtacky 1.2.25: no more phantom
+          "Message not encrypted for this device" rows, new own devices are
+          seen sooner, and a name with a dot signs in.
+        </p>
+      </description>
+    </release>
     <release version="0.8.16" date="2026-11-19" type="stable">
       <description>
         <p>
