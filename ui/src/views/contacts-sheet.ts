@@ -371,8 +371,10 @@ export class AimContactsSheet extends LitElement {
     #pickedRooms = new Set<string>();
     /** Sections folded away: group names, '' for No group, ROOMS. */
     #folded = new Set<string>();
-    /** Groups made here that no item carries yet. */
+    /** Groups made here that no item carries yet, of the account listed. */
     #fresh: string[] = [];
+    /** The other accounts' groups made here, kept for when they are listed again. */
+    #freshOf = new Map<string, string[]>();
     /** Changes sent and not seen in the roster yet: JID to the groups asked for (none: removed), and the batch it went in. */
     #pending = new Map<string, { groups?: string[]; batch: number }>();
     #batch = 0;
@@ -398,14 +400,7 @@ export class AimContactsSheet extends LitElement {
         this.#off = [
             this.store.subscribe(() => {
                 bump();
-                // Another account brought to the front while the window is
-                // up lists that one (the user, 2026-11-18: with the Contacts
-                // window open, switching the account in use left the old
-                // account's list). The window's own selector moves only it.
-                const front = this.store.state.activeAccount;
-                if (front === this.#front) return;
-                this.#front = front;
-                if (front) this.switchAccount(front);
+                this.#follow();
             }),
             marks.subscribe(bump),
             dirs.subscribe(bump),
@@ -450,6 +445,7 @@ export class AimContactsSheet extends LitElement {
             top.dispose();
             this.pages = this.pages.slice(0, -1);
             this.#focus = this.pages.length ? '.back' : '#contacts-search';
+            this.#follow();
             return true;
         }
         if (this.selecting) {
@@ -463,19 +459,40 @@ export class AimContactsSheet extends LitElement {
      * Another account listed (the account selector in the header, the user,
      * 2026-10-31: "the 'Contacts' window ... is looking just great (but still
      * missing account)"): its roster, bookmarks and people directory, the
-     * selection and the changes in flight left behind with the old one.
+     * selection and the changes in flight left behind with the old one, the
+     * empty groups made here kept with it for when it is listed again.
      */
     switchAccount(acc: string): void {
         if (!acc || acc === this.acc) return;
+        // A pick of the window's own, or the follow: the front as it is now is seen.
+        this.#front = this.store.state.activeAccount;
+        this.#freshOf.set(this.acc, this.#fresh);
+        this.#fresh = this.#freshOf.get(acc) ?? [];
+        this.#freshOf.delete(acc);
         this.acc = acc;
         this.#leave();
         this.#pending.clear();
-        this.#fresh = [];
         this.error = '';
         this.roster = acc === this.store.state.activeAccount ? this.store.state.roster : [];
         void bookmarks(this.store).refresh(acc);
         directories(this.store).ensure(acc);
         void this.#read();
+    }
+
+    /**
+     * Another account brought to the front while the window is up lists that
+     * one (the user, 2026-11-18: with the Contacts window open, switching the
+     * account in use left the old account's list). The window's own selector
+     * moves only it. A page open or a selection in hand finishes on the
+     * account it was started for first: the follow comes once the last page
+     * is closed or the selection ends.
+     */
+    #follow(): void {
+        if (this.pages.length || this.selecting) return;
+        const front = this.store.state.activeAccount;
+        if (front === this.#front) return;
+        this.#front = front;
+        if (front) this.switchAccount(front);
     }
 
     #page(spec: ContactsPageSpec): ContactsPage {
@@ -599,6 +616,7 @@ export class AimContactsSheet extends LitElement {
         this.#picked.clear();
         this.#pickedRooms.clear();
         this.requestUpdate();
+        this.#follow();
     }
 
     // -- drawing --------------------------------------------------------------

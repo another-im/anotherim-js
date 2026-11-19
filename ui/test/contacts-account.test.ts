@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { RosterItem } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
-import { bookmarks } from '../src/state/bookmarks.js';
+import { bookmarks, type RoomBookmark } from '../src/state/bookmarks.js';
 import { directories } from '../src/state/people.js';
 import '../src/views/contacts-sheet.js';
 import type { AimContactsSheet } from '../src/views/contacts-sheet.js';
@@ -47,6 +47,8 @@ async function window_(accounts: string[]) {
 
 afterEach(() => {
     document.body.replaceChildren();
+    // The account in front is remembered; each window starts with ann in front.
+    localStorage.clear();
 });
 
 describe('the Contacts window\'s account (the user, 2026-10-31: "looking just great (but still missing account)")', () => {
@@ -118,5 +120,111 @@ describe('the Contacts window\'s account (the user, 2026-10-31: "looking just gr
         await settle(el);
         expect(el.selecting).toBe(false);
         expect(root.querySelector('.batch')).toBeNull();
+    });
+});
+
+describe('the Contacts window follows the front account only once the work in hand is done (review of #129, H2/M2)', () => {
+    const ROOM: RoomBookmark = { jid: 'pond@conference.another.im', name: 'The duck pond', nick: 'ann', password: 'quack', autojoin: true, state: 'idle', reason: '', notification: 'unspecified', pinned: false };
+
+    const fillAndSave = async (el: AimContactsSheet, root: ShadowRoot) => {
+        const field = (id: string) => root.querySelector<HTMLInputElement>(`#${id}`)!;
+        for (const [id, v] of [
+            ['bookmark-jid', 'pond@conference.another.im'],
+            ['bookmark-nick', 'ann'],
+            ['bookmark-password', 'quack'],
+        ]) {
+            const f = field(id!);
+            f.value = v!;
+            f.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        }
+        root.querySelector<HTMLFormElement>('#bookmark-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settle(el);
+    };
+
+    it('a bookmark editor opened for one account saves there after the front moved, and the window follows once it is closed', async () => {
+        const { store, el, root, names } = await window_([ACC, BOB]);
+        const save = vi.spyOn(bookmarks(store), 'save').mockImplementation(() => {});
+        el.push({ kind: 'bookmark', jid: '' });
+        await settle(el);
+        store.selectAccount(BOB);
+        await settle(el);
+        expect(el.page).toBe('bookmark');
+        expect(el.acc).toBe(ACC);
+        await fillAndSave(el, root);
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(save.mock.calls[0]![0]).toBe(ACC);
+        expect(el.page).toBe('contacts');
+        expect(el.acc).toBe(BOB);
+        expect(names()).toEqual(['Igor', 'Olga']);
+    });
+
+    it("a bookmark editor's Remove goes to the account it was opened for, whatever is in front", async () => {
+        const { store, el, root } = await window_([ACC, BOB]);
+        vi.spyOn(bookmarks(store), 'find').mockImplementation((acc, jid) => (acc === ACC && jid === ROOM.jid ? ROOM : undefined));
+        const remove = vi.spyOn(bookmarks(store), 'remove').mockImplementation(() => {});
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        el.push({ kind: 'bookmark', jid: ROOM.jid });
+        await settle(el);
+        store.selectAccount(BOB);
+        await settle(el);
+        expect(el.acc).toBe(ACC);
+        root.querySelector<HTMLButtonElement>('.bookmark-remove')!.click();
+        await settle(el);
+        expect(remove).toHaveBeenCalledWith(ACC, ROOM.jid);
+        expect(el.page).toBe('contacts');
+        expect(el.acc).toBe(BOB);
+    });
+
+    it('a selection in hand is kept across a switch of the front, and the window follows when it ends', async () => {
+        const { store, el, root, names } = await window_([ACC, BOB]);
+        el.selecting = true;
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.contact-list .entry:not(.room) [aria-pressed]')!.click();
+        await el.updateComplete;
+        expect(el.selected().map((r) => r.jid)).toEqual(['mira@example.org']);
+        store.selectAccount(BOB);
+        await settle(el);
+        expect(el.acc).toBe(ACC);
+        expect(el.selecting).toBe(true);
+        expect(el.selected().map((r) => r.jid)).toEqual(['mira@example.org']);
+        expect(names()).toEqual(['Mira']);
+        root.querySelector<HTMLButtonElement>('[slot=actions].cancel')!.click();
+        await settle(el);
+        expect(el.selecting).toBe(false);
+        expect(el.acc).toBe(BOB);
+        expect(names()).toEqual(['Igor', 'Olga']);
+    });
+
+    it('a front that moved and came back while a page was open is no switch at all', async () => {
+        const { store, el } = await window_([ACC, BOB]);
+        el.push({ kind: 'bookmark', jid: '' });
+        await settle(el);
+        const moved = vi.spyOn(el, 'switchAccount');
+        store.selectAccount(BOB);
+        store.selectAccount(ACC);
+        await settle(el);
+        el.back();
+        await settle(el);
+        expect(el.acc).toBe(ACC);
+        expect(moved).not.toHaveBeenCalled();
+    });
+
+    it('an empty group made in the window stays with its account across a switch, and is there again when it is listed', async () => {
+        const { store, el } = await window_([ACC, BOB]);
+        const menu = vi.spyOn(store.ui, 'menu').mockImplementation(() => {});
+        vi.spyOn(store.ui, 'prompt').mockResolvedValue('Pond');
+        el.groupsMenu(ROSTERS[ACC]![0]!, { x: 0, y: 0 });
+        const items = menu.mock.calls.at(-1)![0].items as Array<{ label: string; run: () => void }>;
+        items.find((i) => i.label === 'New group…')!.run();
+        await settle(el);
+        expect(el.groups()).toContain('Pond');
+        store.selectAccount(BOB);
+        await settle(el);
+        expect(el.acc).toBe(BOB);
+        expect(el.groups()).not.toContain('Pond');
+        el.switchAccount(ACC);
+        await settle(el);
+        expect(el.groups()).toContain('Pond');
     });
 });

@@ -10,6 +10,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 - The Contacts window follows the account in use: switching accounts
   while it is open lists the new account's contacts, not the old ones.
+- Sign-in: a name with a dot (ann.smith) signs in as that name at the
+  provider.
 
 ## 0.8.16 — 2026-11-19
 

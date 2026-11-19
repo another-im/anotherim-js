@@ -61,39 +61,43 @@ async function type(el: AimSignInCard, selector: string, value: string) {
 const submit = (el: AimSignInCard) => root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
 
 describe('an address that is no account', () => {
-    it("on the server's page: asks for the name to a server alone, and says what an address looks like", async () => {
+    it("on the server's page: says what an address looks like, and a dotted name is a name at the provider", async () => {
         const { backend, store } = await freshStore();
         buildConfig.auth = { ...buildConfig.auth, password: true };
         oauthSignIn(store, { prepare: async () => 'http://127.0.0.1:1/cb', expect: async () => undefined, open: async () => null, show: async () => undefined, cancel: () => undefined });
         const el = await mount(store);
-        await type(el, '#address', 'pond.example');
-        submit(el);
-        await el.updateComplete;
-        expect(root(el).textContent).toContain('Add your name to the address: name@pond.example.');
-        expect(el.stage).toBe('menu');
         await type(el, '#address', 'a@b@c');
         submit(el);
         await el.updateComplete;
         expect(root(el).textContent).toContain('That is not an address. It looks like name@another.im.');
+        expect(el.stage).toBe('menu');
+        await type(el, '#address', 'pond.example');
+        submit(el);
+        await el.updateComplete;
+        expect(root(el).textContent).not.toContain('That is not an address');
+        await until(() => oauthSignIn(store).account === 'pond.example@another.im');
+        expect(oauthSignIn(store).account).toBe('pond.example@another.im');
         await backend.stop();
     });
 
-    it('for the password: the same words, and nothing is signed in', async () => {
+    it('for the password: a broken address is refused and nothing is signed in; a dotted name signs in at the provider', async () => {
         const { backend, store } = await freshStore();
         const signIn = vi.spyOn(store, 'signIn');
         const el = await mount(store);
         root(el).querySelector<HTMLButtonElement>('.use-password')!.click();
         await el.updateComplete;
-        await type(el, '#address', 'pond.example');
-        await type(el, '#pw', 'hoot');
-        submit(el);
-        await el.updateComplete;
-        expect(root(el).textContent).toContain('Add your name to the address: name@pond.example.');
         await type(el, '#address', 'a@b@c');
+        await type(el, '#pw', 'hoot');
         submit(el);
         await el.updateComplete;
         expect(root(el).textContent).toContain('That is not an address.');
         expect(signIn).not.toHaveBeenCalled();
+        await type(el, '#address', 'pond.example');
+        submit(el);
+        await el.updateComplete;
+        expect(signIn).toHaveBeenCalledTimes(1);
+        expect(signIn.mock.calls[0]![0]).toBe('pond.example@another.im');
+        expect(signIn.mock.calls[0]![1]).toBe('hoot');
         await backend.stop();
     });
 });

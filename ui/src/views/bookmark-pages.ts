@@ -58,6 +58,8 @@ export const bookmarkPageStyles = css`
 export class BookmarkEditor implements ContactsPage {
     readonly kind = 'bookmark';
     #nav: ContactsNav;
+    /** The account the page was opened for: saved and removed there, whatever the window lists later. */
+    readonly #acc: string;
     /** The room's JID when editing; '' adds one. */
     #jid: string;
     room = '';
@@ -74,6 +76,7 @@ export class BookmarkEditor implements ContactsPage {
         this.#nav = nav;
         this.#jid = jid;
         const { store, acc } = nav;
+        this.#acc = acc;
         const list = bookmarks(store);
         this.#fill(jid ? list.find(acc, jid) : undefined);
         // Opened before the bookmarks were read (a link, a fresh start): filled once they are.
@@ -202,11 +205,11 @@ export class BookmarkEditor implements ContactsPage {
         const jid = bareJid(this.room);
         const nick = this.nick.trim();
         if (!plausibleJid(jid) || !nick) return;
-        bookmarks(this.#nav.store).save(this.#nav.acc, { jid, name: this.name.trim(), nick, password: this.password, autojoin: this.autojoin }, this.#was);
+        bookmarks(this.#nav.store).save(this.#acc, { jid, name: this.name.trim(), nick, password: this.password, autojoin: this.autojoin }, this.#was);
         this.#nav.back();
     };
 
     #remove = async () => {
-        if (this.#was && (await removeBookmark(this.#nav.store, this.#nav.acc, this.#was)) && !this.#gone) this.#nav.back();
+        if (this.#was && (await removeBookmark(this.#nav.store, this.#acc, this.#was)) && !this.#gone) this.#nav.back();
     };
 }
