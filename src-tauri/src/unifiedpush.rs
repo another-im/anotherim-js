@@ -291,20 +291,30 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
         .as_deref()
         .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
         .map(|json| summary_of(&json));
+    let kind = crate::push_notice::push_kind(&body.kind, summary.as_ref());
+    // A call's end whose envelope did not open: no call to name, and a
+    // "New message" for it would be a notice for nothing (as Android's
+    // PushRoute.isCallEnd).
+    if kind == crate::push_notice::PushKind::Nothing {
+        return;
+    }
     // Who and how many, never what was said (push_notice.rs).
     let (title, text) = notice(&body.kind, &acc, summary.as_ref());
-    let call = body.kind == "call" || summary.as_ref().is_some_and(|s| s.call);
+    let call = kind == crate::push_notice::PushKind::Call;
     let mention = summary.as_ref().is_some_and(|s| s.mention);
     // Sent quietly (mod_apush's `silent`): shown, without sound or banner.
     let quiet = !call && summary.as_ref().is_some_and(|s| s.silent);
-    let call_end = !call && summary.as_ref().is_some_and(|s| s.call_end);
     let jid = summary.map(|s| s.sender).unwrap_or_default();
     // A call over elsewhere (mod_apush's callend push: answered or declined
     // on another device, or given up by the caller): the call's notice, keyed
-    // as the call push's was, goes, and nothing is shown for it.
-    if call_end {
+    // as the call push's was, goes -- only while it is the call's, not a
+    // message's from the caller that replaced it -- and nothing is shown.
+    if kind == crate::push_notice::PushKind::CallEnd {
         let key = crate::push_notice::notice_key(&acc, &jid);
-        crate::notify::withdraw_where(&app.state::<crate::notify::Notices>(), |keys| keys.iter().filter(|k| **k == key).cloned().collect());
+        let notices = app.state::<crate::notify::Notices>();
+        if notices.call_ended(&key) {
+            crate::notify::withdraw_where(&notices, |keys| keys.iter().filter(|k| **k == key).cloned().collect());
+        }
         return;
     }
     // A chat the page said is muted (push_mutes.rs): nothing for one muted
@@ -321,7 +331,10 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     // A repeat inside the window (notify.rs, REPEAT_WINDOW_MS) replaces the
     // notice without a second sound: one message pushed three times rings once.
     let repeat = !notices.push_rings(&key, now_ms());
-    let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent || quiet || repeat);
+    let shown = crate::notify::show_for(&notices, key.clone(), &title, &text, decision == Decision::Silent || quiet || repeat);
+    if call && shown.is_ok() {
+        notices.call_shown(&key);
+    }
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]

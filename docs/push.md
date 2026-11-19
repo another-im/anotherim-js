@@ -235,8 +235,11 @@ the pushes:
   kind `callend`; never to PushKit) with the sealed summary
   `{"v":2,"kind":"callend","account","chat","id","reason"}`, `reason`
   `elsewhere` or `retracted`. Android stops the ring for that sid
-  (docs/android-calls.md, "Answered on another device"); the Linux shell
-  takes down the call's notice; the browser's worker replaces it, silently,
+  (docs/android-calls.md, "Answered on another device"), with the app in
+  front too (a push-only ring stays in Telecom); the Linux shell takes
+  down the call's notice while it is the call's (not a message's that
+  replaced it), and shows nothing for one whose envelope does not open;
+  the browser's worker replaces it, silently,
   with "Answered on another device" or "Missed call".
 - **Contact request.** The user, 2026-11-18: a subscription request made
   no push, since a presence goes to no session without a priority and is
@@ -246,10 +249,12 @@ the pushes:
   `{"v":2,"kind":"subscribe","account","chat","name","status"}` (`status`
   the request's line, 200 characters at most; no count, no id, nothing in
   the clear, so apushd sends it as a message alert). The browser's worker
-  (`push/notice.ts`), the Linux shell and Android (`push_notice.rs`, through
-  `push_android.rs` as an ordinary `alert`) show it under the asker's name
-  as "Wants to be your contact[: line]", keyed to their chat, which opens
-  on the request bar; the iOS NSE does the same.
+  (`push/notice.ts`), the Linux shell (`push_notice.rs`) and Android
+  (`push_android.rs` hands it over as `kind: "subscribe"` with the line in
+  `status`; PushNotices.kt words it in the app's language and starts no
+  connect run, there being no message to fetch) show it under the asker's
+  name as "Wants to be your contact[: line]", keyed to their chat, which
+  opens on the request bar; the iOS NSE does the same.
 - **Read elsewhere.** The user, 2026-11-01: "739 new notifications" on
   the phone for alice's chat, answered all along on the desktop, where
   Conversations and Monal withdraw a chat's notices once it is read or

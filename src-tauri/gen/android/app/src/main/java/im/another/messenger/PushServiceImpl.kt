@@ -79,8 +79,10 @@ class PushServiceImpl : PushService() {
      */
     fun deliver(context: Context, content: ByteArray) {
       // The live session announces its own messages while the page is in
-      // front, as the desktop connector defers to a focused window.
-      if (MainActivity.inFront) {
+      // front, as the desktop connector defers to a focused window. A call's
+      // end is not one of them: the push-only ring in Telecom (a watch's, a
+      // car's) has to stop whatever is in front, so it is opened first.
+      if (MainActivity.inFront && !PushRoute.isCallEnd(content)) {
         Log.i(TAG, "push: the app is in front, its live session tells of it")
         return
       }
@@ -185,7 +187,8 @@ class PushServiceImpl : PushService() {
       // The summary is kept for the run, marked shown: it is what the run
       // waits for, and never shown a second time. A call's push without a
       // caller is a summary, as before.
-      if (!push.call && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+      // A contact request is all there is: no message to fetch.
+      if (!push.call && !push.subscribe && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
         PushConnect.remember(context, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis(), shown = true)
         PushConnectWorker.enqueue(context)
         Log.i(TAG, "push: no app up, a headless run connects for it ($who)")

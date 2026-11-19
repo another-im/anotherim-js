@@ -33,6 +33,12 @@ object PushNotices {
     val callEnd: Boolean = false,
     /** A [callEnd] whose caller gave up (`reason: "retracted"`): shown as a missed call. */
     val retracted: Boolean = false,
+    /**
+     * Someone asks to be a contact (mod_apush's `kind: "subscribe"`,
+     * push_android.rs): "Wants to be your contact[: line]", and no connect
+     * run waits for a message that is not coming.
+     */
+    val subscribe: Boolean = false,
   ) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
     val key: String get() = keyOf(acc, jid)
@@ -85,7 +91,7 @@ object PushNotices {
     }
   }
 
-  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention","silent","ids","reason"}`; `kind` `voip`, `read`, `callend` or `alert`. */
+  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention","silent","ids","reason","status"}`; `kind` `voip`, `read`, `callend`, `subscribe` or `alert`. */
   fun fromOpen(out: JSONObject): Push {
     val count = out.optInt("count", 1).coerceAtLeast(1)
     val jid = out.optString("jid")
@@ -94,6 +100,8 @@ object PushNotices {
     val callEnd = !call && jid.isNotEmpty() && out.optString("kind") == "callend"
     // Read elsewhere: only with a chat to withdraw; one naming none is a message push as before.
     val read = !call && jid.isNotEmpty() && out.optString("kind") == "read"
+    // A contact request: only from someone, as push_notice.rs words it.
+    val subscribe = !call && jid.isNotEmpty() && out.optString("kind") == "subscribe"
     // Only a JSON `true` is a mention, as the summary's own flag.
     val mention = !call && out.opt("mention") == true
     // Sent quietly: only a JSON `true` again, and never a call, which rings.
@@ -102,6 +110,8 @@ object PushNotices {
     // anything else is not trusted to be: with a sender it is the count again.
     val body = when {
       call -> generic(out.optString("body"))
+      // The line the request carried, its whitespace collapsed (push_notice.rs wants_contact).
+      subscribe -> NoticeWords.current.wantsContact(out.optString("status").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" "))
       jid.isNotEmpty() -> if (mention) mentioned(count) else newMessages(count)
       else -> generic(out.optString("body"))
     }
@@ -109,7 +119,7 @@ object PushNotices {
     val title = out.optString("title").let { if (call && it == "Incoming call") NoticeWords.current.incomingCall() else it }
     val ids = out.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
     return Push(out.optString("acc"), jid, call, title, body, count, mention, silent, ids, read,
-      callEnd, callEnd && out.optString("reason") == "retracted")
+      callEnd, callEnd && out.optString("reason") == "retracted", subscribe)
   }
 
   /**

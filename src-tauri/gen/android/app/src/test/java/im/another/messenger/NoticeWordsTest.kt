@@ -45,6 +45,8 @@ class NoticeWordsTest {
     assertEquals(en.newMessage(), res.newMessage())
     assertEquals(en.incomingCall(), res.incomingCall())
     assertEquals(en.openToAnswer(), res.openToAnswer())
+    assertEquals(en.wantsContact(""), res.wantsContact(""))
+    assertEquals(en.wantsContact("hi"), res.wantsContact("hi"))
   }
 
   @Config(qualifiers = "ru")

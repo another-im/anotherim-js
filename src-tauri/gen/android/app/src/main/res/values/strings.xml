@@ -43,6 +43,8 @@
     <string name="notice_mentioned_count">Mentioned you · %1$s</string>
     <string name="notice_messages_from">%1$s from %2$s</string>
     <string name="notice_open_to_answer">Open another.im to answer.</string>
+    <string name="notice_wants_contact">Wants to be your contact</string>
+    <string name="notice_wants_contact_line">Wants to be your contact: %1$s</string>
     <string name="notice_reply">Reply</string>
     <string name="notice_mark_read">Mark as read</string>
     <string name="notice_not_sent">Not sent: %1$s</string>

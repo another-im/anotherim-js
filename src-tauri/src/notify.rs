@@ -40,6 +40,10 @@ pub struct Notices {
     /// Read by `push_rings` only, on the Linux connector's pushes.
     #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
     rang: Mutex<HashMap<String, i64>>,
+    /// The UI keys whose notice up is a call push's: what a `callend` push
+    /// takes down, and not a message's notice that replaced it since.
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    calls: Mutex<crate::push_notice::CallNotices>,
 }
 
 impl Notices {
@@ -64,6 +68,20 @@ impl Notices {
 
     fn key_for(&self, id: u32) -> Option<String> {
         self.ids.lock().ok()?.iter().find(|(_, v)| **v == id).map(|(k, _)| k.clone())
+    }
+
+    /// `key`'s notice now up is a call push's (after its `show_for`).
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    pub fn call_shown(&self, key: &str) {
+        if let Ok(mut c) = self.calls.lock() {
+            c.shown(&crate::push_notice::norm_key(key), true);
+        }
+    }
+
+    /// A call's end for `key`: whether its notice up is the call's, to withdraw.
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    pub fn call_ended(&self, key: &str) -> bool {
+        self.calls.lock().map(|mut c| c.ended(&crate::push_notice::norm_key(key))).unwrap_or(false)
     }
 
     /// Whether a push for `key` arriving at `now` rings (and, when it does,
@@ -254,6 +272,10 @@ fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bo
         let _ = (reply, popup);
         platform::show(ids.get(&key).copied(), title, body, silent, image)?
     };
+    // Whatever it is now, it is no call push's (that one says so after).
+    if let Ok(mut c) = notices.calls.lock() {
+        c.shown(&key, false);
+    }
     if let Some(id) = shown {
         ids.insert(key, id);
     }

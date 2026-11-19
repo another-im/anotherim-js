@@ -94,9 +94,10 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
 /// message put in that shape (PushRoute.fcmBody): the notice it becomes,
-/// as JSON `{"acc","jid","kind","title","body","count","mention","silent","ids"}`
+/// as JSON `{"acc","jid","kind","title","body","count","mention","silent","ids","reason","status"}`
 /// (`kind` `voip` for a call, `read` for a chat read elsewhere, `callend` for
-/// a call over elsewhere, whose sid is `ids`' first and `reason` why, else `alert`), or
+/// a call over elsewhere, whose sid is `ids`' first and `reason` why,
+/// `subscribe` for a contact request, `status` the line it carried, else `alert`), or
 /// `{"error"}`: `body` is push_notice.rs's "3 new messages" (or "Mentioned
 /// you"), never a message's text; `mention` the summary's flag, which
 /// PushMutes.kt lets ring in a room muted but for mentions; `silent` the
@@ -148,16 +149,20 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             // The message's ids (PushNotices.Push.ids): a notice the live
             // session posted for the same message is not posted again.
             let ids: Vec<String> = summary.as_ref().map(|s| [s.id.clone(), s.archive_id.clone()].into_iter().filter(|i| !i.is_empty()).collect()).unwrap_or_default();
-            // Read on another device (mod_apush's `kind: "read"`): Kotlin
-            // withdraws the chat's notice (ShellNotifications.readElsewhere).
-            let read = !call && summary.as_ref().is_some_and(|s| s.read);
-            // A call over elsewhere (mod_apush's `kind: "callend"`): Kotlin
-            // stops its ring (CallCoordinator.pushEnded) by the sid in `ids`.
-            let call_end = !call && summary.as_ref().is_some_and(|s| s.call_end);
+            // `kind` below (push_notice.rs push_kind): `voip` rings; `read`
+            // (read on another device) has Kotlin withdraw the chat's notice
+            // (ShellNotifications.readElsewhere); `callend` (a call over
+            // elsewhere) stops its ring (CallCoordinator.pushEnded) by the
+            // sid in `ids`.
             let reason = summary.as_ref().map(|s| s.reason.clone()).unwrap_or_default();
+            // A contact request (mod_apush's `kind: "subscribe"`): its own
+            // word, so PushNotices.kt says "Wants to be your contact" in the
+            // app's language with the line it carried (`status`), and no
+            // connect run waits for a message.
+            let status = summary.as_ref().filter(|s| s.subscribe).map(|s| s.status.clone()).unwrap_or_default();
+            let kind = crate::push_notice::push_kind(&body.kind, summary.as_ref()).android_word();
             let jid = summary.map(|s| s.sender).unwrap_or_default();
-            let kind = if call { "voip" } else if call_end { "callend" } else if read { "read" } else { "alert" };
-            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason })
+            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent, "ids": ids, "reason": reason, "status": status })
         }
     };
     ret(&env, out.to_string())

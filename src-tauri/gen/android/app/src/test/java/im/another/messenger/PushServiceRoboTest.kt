@@ -288,6 +288,40 @@ class PushServiceRoboTest {
     assertTrue(queued().isEmpty())
   }
 
+  @Test fun aCallEndPushStopsThePushsRingWithTheAppInFront() {
+    // Rung by the call's push, then the app came up in front (the ring stays
+    // in Telecom: a watch, a car); the PC answers: the callend still stops it.
+    open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call","ids":["tk-7"]}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    shadowOf(Looper.getMainLooper()).idle()
+    val shell = CallsShell.current()!!
+    val key = CallCoordinator.ringKey("ann@x", "bob@x")
+    assertNotNull(shell.coordinator.ringing(key))
+    MainActivity.inFront = true
+    try {
+      open("""{"acc":"ann@x","jid":"bob@x","kind":"callend","ids":["tk-7"],"reason":"elsewhere"}""")
+      PushServiceImpl.deliver(app, PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID", "apushKind" to "callend"))!!)
+      shadowOf(Looper.getMainLooper()).idle()
+      assertNull(shell.coordinator.ringing(key))
+      assertFalse(shell.coordinator.hasCalls())
+      // Any other push in front is still the live session's.
+      open("""{"acc":"ann@x","jid":"bob@x","count":1}""")
+      PushServiceImpl.deliver(app, byteArrayOf(1))
+      assertNull(chat("ann@x", "bob@x"))
+    } finally {
+      MainActivity.inFront = false
+    }
+  }
+
+  @Test fun aContactRequestPushSaysSoAndStartsNoRun() {
+    open("""{"acc":"ann@x","jid":"reed@x","kind":"subscribe","title":"Reed","body":"Wants to be your contact: hi","count":1,"status":"  hi,   from the meetup "}""")
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    val n = chat("ann@x", "reed@x")!!
+    assertEquals("Wants to be your contact: hi, from the meetup", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertTrue(PushConnect.pending(app).isEmpty())
+    assertTrue(queued().isEmpty())
+  }
+
   @Test fun aCallsPushStartsNoRunWhereABackendRunsAlready() {
     NativeFake.appUp = true
     open("""{"acc":"ann@x","jid":"bob@x","kind":"voip","body":"Incoming call"}""")

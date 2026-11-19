@@ -164,6 +164,79 @@ pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, Stri
     (who, if summary.is_some_and(|s| s.mention) { mentioned(count) } else { new_messages(count) })
 }
 
+/// What a push is to the shells that act on it (the Linux connector,
+/// push_android.rs for Android's PushNotices.kt).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PushKind {
+    /// A call's propose: it rings.
+    Call,
+    /// A call over elsewhere (mod_apush's `callend`): its ring stops, nothing shown.
+    CallEnd,
+    /// Read or written on another device: the chat's notice goes.
+    Read,
+    /// Someone asks to be a contact: "Wants to be your contact[: line]", and
+    /// no connect run waits for a message that is not coming.
+    Subscribe,
+    /// A message (or a push whose envelope did not open): "N new messages".
+    Message,
+    /// A `callend` body whose envelope did not open: no call to stop and
+    /// nothing to show -- a "New message" for it would be a notice for nothing.
+    Nothing,
+}
+
+impl PushKind {
+    /// The word push_android.rs hands PushNotices.kt (`kind`); a [PushKind::Nothing]
+    /// goes as `alert`, which PushServiceImpl drops by the body's own kind
+    /// (PushRoute.isCallEnd).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn android_word(self) -> &'static str {
+        match self {
+            PushKind::Call => "voip",
+            PushKind::CallEnd => "callend",
+            PushKind::Read => "read",
+            PushKind::Subscribe => "subscribe",
+            PushKind::Message | PushKind::Nothing => "alert",
+        }
+    }
+}
+
+/// A push's kind from its body's `kind` (apushd's, in the clear) and its
+/// summary, when the envelope opened.
+pub fn push_kind(body_kind: &str, summary: Option<&Summary>) -> PushKind {
+    if body_kind == "call" || summary.is_some_and(|s| s.call) {
+        return PushKind::Call;
+    }
+    match summary {
+        Some(s) if s.call_end => PushKind::CallEnd,
+        Some(s) if s.read => PushKind::Read,
+        Some(s) if s.subscribe && !s.sender.is_empty() => PushKind::Subscribe,
+        _ if body_kind == "callend" => PushKind::Nothing,
+        _ => PushKind::Message,
+    }
+}
+
+/// The chats whose notice on screen is a call push's, by notice key: a
+/// `callend` push takes down that notice, and not a message's that replaced
+/// it since (the Linux connector, notify.rs `Notices`).
+#[derive(Debug, Default)]
+pub struct CallNotices(std::collections::HashSet<String>);
+
+impl CallNotices {
+    /// `key`'s notice was (re)shown: a call push's (`call`), or anything else's.
+    pub fn shown(&mut self, key: &str, call: bool) {
+        if call {
+            self.0.insert(key.to_owned());
+        } else {
+            self.0.remove(key);
+        }
+    }
+
+    /// A call's end for `key`: whether the notice up is the call's, to withdraw.
+    pub fn ended(&mut self, key: &str) -> bool {
+        self.0.remove(key)
+    }
+}
+
 /// How long after a chat's push notice rang another push for that chat only
 /// replaces it, silently. The server can push one message several times in a
 /// burst -- an announcement from the server itself reached each of an
@@ -241,6 +314,48 @@ mod tests {
 
     fn s(sender: &str, count: u32) -> Summary {
         Summary { sender: sender.into(), count, ..Default::default() }
+    }
+
+    #[test]
+    fn a_push_is_one_kind() {
+        let call = Summary { call: true, ..s("bob@example.org", 1) };
+        assert_eq!(push_kind("call", None), PushKind::Call);
+        assert_eq!(push_kind("message", Some(&call)), PushKind::Call);
+        let end = Summary { call_end: true, ..s("bob@example.org", 1) };
+        assert_eq!(push_kind("callend", Some(&end)), PushKind::CallEnd);
+        let read = Summary { read: true, ..s("bob@example.org", 0) };
+        assert_eq!(push_kind("read", Some(&read)), PushKind::Read);
+        // A contact request: its own kind, for Android's words and no connect run.
+        let asks = Summary { subscribe: true, status: "hi".into(), ..s("reed@example.org", 1) };
+        assert_eq!(push_kind("message", Some(&asks)), PushKind::Subscribe);
+        assert_eq!(PushKind::Subscribe.android_word(), "subscribe");
+        // One naming nobody is worded as a message, as notice() does.
+        let nobody = Summary { subscribe: true, ..Default::default() };
+        assert_eq!(push_kind("message", Some(&nobody)), PushKind::Message);
+        assert_eq!(push_kind("message", Some(&s("bob@example.org", 2))), PushKind::Message);
+        assert_eq!(push_kind("message", None), PushKind::Message);
+        // A callend whose envelope did not open: nothing to show (Linux), and
+        // Android drops it by the body's kind.
+        assert_eq!(push_kind("callend", None), PushKind::Nothing);
+        assert_eq!(PushKind::Nothing.android_word(), "alert");
+        assert_eq!(PushKind::Call.android_word(), "voip");
+        assert_eq!(PushKind::CallEnd.android_word(), "callend");
+        assert_eq!(PushKind::Read.android_word(), "read");
+        assert_eq!(PushKind::Message.android_word(), "alert");
+    }
+
+    #[test]
+    fn a_calls_end_takes_down_only_the_calls_notice() {
+        let key = notice_key("ann@another.im", "bob@example.org");
+        let mut c = CallNotices::default();
+        c.shown(&key, true);
+        assert!(c.ended(&key));
+        assert!(!c.ended(&key), "once");
+        // The call's notice replaced by a message's: the callend leaves it.
+        c.shown(&key, true);
+        c.shown(&key, false);
+        assert!(!c.ended(&key));
+        assert!(!CallNotices::default().ended(&key));
     }
 
     #[test]

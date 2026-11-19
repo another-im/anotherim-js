@@ -38,6 +38,8 @@
     <string name="notice_mentioned_count">Вас згадали · %1$s</string>
     <string name="notice_messages_from">%1$s від %2$s</string>
     <string name="notice_open_to_answer">Відкрийте another.im, щоб відповісти.</string>
+    <string name="notice_wants_contact">Хоче додати вас у контакти</string>
+    <string name="notice_wants_contact_line">Хоче додати вас у контакти: %1$s</string>
     <string name="notice_reply">Відповісти</string>
     <string name="notice_mark_read">Прочитано</string>
     <string name="notice_not_sent">Не надіслано: %1$s</string>

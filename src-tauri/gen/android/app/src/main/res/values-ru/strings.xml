@@ -38,6 +38,8 @@
     <string name="notice_mentioned_count">Упомянули вас · %1$s</string>
     <string name="notice_messages_from">%1$s от %2$s</string>
     <string name="notice_open_to_answer">Откройте another.im, чтобы ответить.</string>
+    <string name="notice_wants_contact">Хочет добавить вас в контакты</string>
+    <string name="notice_wants_contact_line">Хочет добавить вас в контакты: %1$s</string>
     <string name="notice_reply">Ответить</string>
     <string name="notice_mark_read">Прочитано</string>
     <string name="notice_not_sent">Не отправлено: %1$s</string>

@@ -31,6 +31,8 @@ interface NoticeWords {
   /** A call's push that names no caller: its title and words. */
   fun incomingCall(): String
   fun openToAnswer(): String
+  /** A contact request's body (push_notice.rs wants_contact): "Wants to be your contact", with the line it carried. */
+  fun wantsContact(line: String): String
   /** A message notice's actions (NoticeActions): "Reply", "Mark as read". */
   fun reply(): String
   fun markRead(): String
@@ -49,6 +51,7 @@ interface NoticeWords {
     override fun you() = "You"
     override fun incomingCall() = "Incoming call"
     override fun openToAnswer() = "Open another.im to answer."
+    override fun wantsContact(line: String) = if (line.isEmpty()) "Wants to be your contact" else "Wants to be your contact: $line"
     override fun reply() = "Reply"
     override fun markRead() = "Mark as read"
     override fun notSent(text: String) = "Not sent: $text"
@@ -68,6 +71,8 @@ interface NoticeWords {
     override fun you() = res.getString(R.string.notice_you)
     override fun incomingCall() = res.getString(R.string.call_incoming)
     override fun openToAnswer() = res.getString(R.string.notice_open_to_answer)
+    override fun wantsContact(line: String) =
+      if (line.isEmpty()) res.getString(R.string.notice_wants_contact) else res.getString(R.string.notice_wants_contact_line, line)
     override fun reply() = res.getString(R.string.notice_reply)
     override fun markRead() = res.getString(R.string.notice_mark_read)
     override fun notSent(text: String) = res.getString(R.string.notice_not_sent, text)

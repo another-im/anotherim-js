@@ -41,6 +41,20 @@ class PushNoticesTest {
     assertFalse(open("acc" to "ann@another.im", "jid" to "pavel@example.org", "kind" to "voip", "reason" to "retracted").retracted)
   }
 
+  @Test fun aContactRequestSaysSoWithItsLineAndOnlyFromSomeone() {
+    // mod_apush's subscribe push, as push_android.rs hands it over (kind `subscribe`, the line in `status`)
+    val p = open("acc" to "ann@another.im", "jid" to "reed@example.org", "kind" to "subscribe", "title" to "Reed", "body" to "Wants to be your contact", "status" to " hi,\n from  the meetup ")
+    assertTrue(p.subscribe)
+    assertEquals("Reed", p.title)
+    assertEquals("Wants to be your contact: hi, from the meetup", p.body)
+    assertFalse(p.call || p.read || p.callEnd)
+    assertEquals("Wants to be your contact", open("acc" to "ann@another.im", "jid" to "reed@example.org", "kind" to "subscribe").body)
+    assertEquals("Wants to be your contact", open("acc" to "ann@another.im", "jid" to "reed@example.org", "kind" to "subscribe", "status" to "  ").body)
+    // From nobody: a generic message push, as push_notice.rs words it.
+    assertFalse(open("acc" to "ann@another.im", "jid" to "", "kind" to "subscribe").subscribe)
+    assertFalse(open("acc" to "ann@another.im", "jid" to "reed@example.org", "kind" to "alert").subscribe)
+  }
+
   @Test fun aMentionIsReadOnlyWhenTrueAndSaysSo() {
     val room = arrayOf<Pair<String, Any>>("acc" to "ann@another.im", "jid" to "team@conf.another.im", "kind" to "alert", "title" to "carol · Team", "count" to 1)
     val m = open(*room, "mention" to true)
