@@ -5,10 +5,12 @@
 //! alone knows only its language (en-US: AM/PM), not the clock the system
 //! was set to. The reading of each answer is clock_logic.rs.
 //!
-//! - Linux: the locale named for times (`LC_ALL`, else `LC_TIME`: Plasma's
-//!   Formats and GNOME's Formats both set it) by its `T_FMT`, else GNOME's
-//!   `clock-format` through the settings portal (in the Flatpak too), else
-//!   `gsettings` outside it.
+//! - Linux: on GNOME (`XDG_CURRENT_DESKTOP`) its `clock-format` through the
+//!   settings portal (in the Flatpak too), else `gsettings` outside it, and
+//!   the locale named for times only when neither answers: GNOME's Formats
+//!   writes `LC_TIME` too, its Time Format toggle only `clock-format`.
+//!   Elsewhere the locale named for times (`LC_ALL`, else `LC_TIME`:
+//!   Plasma's Formats) by its `T_FMT` first, then the portal as above.
 //! - Windows: the user's `LOCALE_STIMEFORMAT`.
 //! - macOS: the current locale's pattern for `j`, which follows System
 //!   Settings' "24-hour time".
@@ -59,10 +61,17 @@ mod linux {
     const PORTAL_WAIT: Duration = Duration::from_millis(250);
 
     pub fn cycle() -> Option<Cycle> {
-        let named = clock_logic::named_time_locale(std::env::var("LC_ALL").ok().as_deref(), std::env::var("LC_TIME").ok().as_deref());
-        if let Some(c) = named.as_deref().and_then(locale_cycle) {
-            return Some(c);
-        }
+        let named = || {
+            clock_logic::named_time_locale(std::env::var("LC_ALL").ok().as_deref(), std::env::var("LC_TIME").ok().as_deref())
+                .as_deref()
+                .and_then(locale_cycle)
+        };
+        let gnome = clock_logic::is_gnome(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref());
+        clock_logic::choose(gnome, named, desktop)
+    }
+
+    /// The desktop's `clock-format`, waited on for [PORTAL_WAIT] at most.
+    fn desktop() -> Option<Cycle> {
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("clock-format".into())
