@@ -1,7 +1,7 @@
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { AndroidShell } from './android-shell.js';
 import { secretChat } from './link-previews.js';
-import { plainName } from './stranger-name.js';
+import { chatTitle } from './stranger-name.js';
 import type { Store } from './store.js';
 
 /**
@@ -92,7 +92,7 @@ export class ShellShortcutSync {
         const rows = shortcutRows(
             chats.filter((c) => known(chatAcc(c, activeAccount))),
             activeAccount,
-            (acc, c) => plainName(this.#store, acc, c),
+            (acc, c) => chatTitle(this.#store, acc, c),
             (acc, jid) => this.#store.avatars?.src(acc, jid) ?? '',
         );
         const json = JSON.stringify(rows);

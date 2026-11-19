@@ -283,10 +283,20 @@ object ShellNotifications {
   }
 
   private fun post(
-    context: Context, n: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>,
+    context: Context, notice: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>,
     quietChannel: Boolean = false,
   ) {
     channel(context)
+    // A readable notice is the chat's conversation (its shortcut), and
+    // the shade titles a conversation by the shortcut's label, not by the
+    // notice: SystemUI sets MessagingStyle's conversation title to it, and
+    // a 1:1's sender whose name differs from that title is drawn as a line
+    // of its own above the messages (the user's Android notice of
+    // 2026-11-19: "tlasol@another.im" over "tlasol (tlasol@another.im)"
+    // over the messages). The notice takes the name its shortcut has
+    // (ChatNotices.titled), so the chat is named once.
+    val shortcut = if (notice.readable) ChatShortcuts.ensure(context, notice) else null
+    val n = ChatNotices.titled(notice, shortcut?.let { ChatShortcuts.labelOf(it) })
     val tap = PendingIntent.getActivity(
       context, id(n.key), openIntent(context, n.acc, n.jid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
@@ -314,7 +324,7 @@ object ShellNotifications {
     if (n.readable) {
       b.setStyle(messaging(n))
       // The chat as a conversation: its shortcut, and what can be done from here.
-      ChatShortcuts.ensure(context, n)?.let { b.setShortcutId(it).setLocusId(LocusIdCompat(it)) }
+      shortcut?.let { b.setShortcutId(it).setLocusId(LocusIdCompat(it)) }
       NoticeActions.actions(context, n).forEach { b.addAction(it) }
     } else {
       b.setStyle(NotificationCompat.BigTextStyle().bigText(n.body))

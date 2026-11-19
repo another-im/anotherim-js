@@ -198,6 +198,14 @@ object ChatShortcuts {
   }
 
   /**
+   * The name a published shortcut (`id`, [idOf]) carries as its label, or
+   * null when it is not up: what the shade titles the chat's conversation
+   * by (ShellNotifications.post, ChatNotices.titled).
+   */
+  @Synchronized
+  fun labelOf(id: String): String? = live[id]?.entry?.name?.ifEmpty { null }
+
+  /**
    * The chat a direct share names (MainActivity.receiveShare): the account
    * and the JID as the page knows it, or null. Only an id this app
    * published counts (the shell audit of 2026-11-03, A-5): any app can put

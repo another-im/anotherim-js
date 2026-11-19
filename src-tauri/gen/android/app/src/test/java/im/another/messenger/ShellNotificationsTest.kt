@@ -387,6 +387,32 @@ class ShellNotificationsTest {
     assertTrue(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(room)!!)!!.isGroupConversation)
   }
 
+  // The user's Android notice of 2026-11-19: "tlasol@another.im" (the
+  // shade's title: SystemUI titles a conversation by its shortcut's label)
+  // over "tlasol (tlasol@another.im)" (the 1:1's sender, drawn as a line
+  // because it differs from that title) over the messages. The notice takes
+  // its shortcut's name: one name, as title and as the sender.
+  @Test fun aOneToOneNoticeIsNamedAsItsShortcutSoTheShadeNamesTheChatOnce() {
+    val tlasol = "ann@x\u001ftlasol@x"
+    ChatShortcuts.publish(app, """[{"acc":"ann@x","jid":"tlasol@x","name":"tlasol@x","avatar":""}]""")
+    ShellNotifications.showMessage(app, tlasol, "tlasol (tlasol@x)", "one", "ann@x", "tlasol@x", unread = 1)
+    ShellNotifications.showMessage(app, tlasol, "tlasol (tlasol@x)", "two", "ann@x", "tlasol@x", unread = 2)
+    val n = chat(tlasol)!!
+    val label = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).single { it.id == n.shortcutId }.shortLabel.toString()
+    assertEquals("tlasol@x", label)
+    assertEquals(label, n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!
+    assertFalse(style.isGroupConversation)
+    assertEquals(listOf(label to "one", label to "two"), style.messages.map { it.person!!.name.toString() to it.text.toString() })
+    // Read back by that name too (SealedNotices titles a locked message by it).
+    assertEquals(label, ShellNotifications.titleOf(app, tlasol))
+    // A chat the page has not listed gets a shortcut of the notice's own name: the two agree again.
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    val b = chat(bob)!!
+    assertEquals("Bob", androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app).single { it.id == b.shortcutId }.shortLabel.toString())
+    assertEquals("Bob", NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(b)!!.messages.single().person!!.name.toString())
+  }
+
   @Test fun aSealedNoticeNamesNoShortcutAndTheLockTakesThemAll() {
     ShellNotifications.showSealed(app, "ann@x\u001fcid@x", "cid@x", "2 new messages", "ann@x", "cid@x", 2)
     assertNull(chat("ann@x\u001fcid@x")!!.shortcutId)

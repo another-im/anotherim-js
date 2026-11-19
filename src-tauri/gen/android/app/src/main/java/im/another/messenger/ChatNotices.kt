@@ -247,6 +247,16 @@ object ChatNotices {
     return Post(Notice(key, acc, jid, title, emptyList(), prev?.read ?: 0, n, PushNotices.newMessages(n), now, rung = n, rungAt = now), true)
   }
 
+  /**
+   * The notice under the name its conversation's shortcut carries
+   * (`label`, ChatShortcuts.labelOf; null or "": none): the shade titles a
+   * conversation by its shortcut's label, and in a 1:1 draws the chat's
+   * name again above the messages wherever the two differ, so the notice
+   * takes the label (the user's Android notice of 2026-11-19, the chat
+   * named three times).
+   */
+  fun titled(n: Notice, label: String?): Notice = if (label.isNullOrEmpty() || label == n.title) n else n.copy(title = label)
+
   /** "2 more new messages": the line under a readable notice for what a push counted beyond it. */
   fun moreText(more: Int): String = NoticeWords.current.moreNewMessages(more)
 

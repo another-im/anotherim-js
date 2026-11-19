@@ -52,6 +52,18 @@ class ChatNoticesTest {
     fun summary() = ChatNotices.summary(notices.values)
   }
 
+  // The user's Android notice of 2026-11-19: the shade titled a 1:1 by
+  // its shortcut and drew the notice's other name again as a line.
+  @Test fun aNoticeTakesTheNameItsShortcutCarries() {
+    val n = ChatNotices.readable(null, k("tlasol@x"), acc, "tlasol@x", "tlasol (tlasol@x)", "", "hi", 1, 1_000L).notice
+    assertEquals("tlasol@x", ChatNotices.titled(n, "tlasol@x").title)
+    assertEquals(n.copy(title = "tlasol@x"), ChatNotices.titled(n, "tlasol@x"))
+    // No shortcut, or one of no name: the notice's own.
+    assertTrue(ChatNotices.titled(n, null) === n)
+    assertTrue(ChatNotices.titled(n, "") === n)
+    assertTrue(ChatNotices.titled(n, n.title) === n)
+  }
+
   @Test fun aBatchFromFourSendersReadByTheLiveSessionIsFourChatsOfMessagesAndASummaryThatCountsThem() {
     val s = Shade()
     val t0 = 1_000_000L

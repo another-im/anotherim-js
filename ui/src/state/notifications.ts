@@ -8,7 +8,7 @@ import { androidCallbacks } from './android-shell.js';
 import { noticeContext } from './notice-context.js';
 import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './preferences.js';
 import { t, tn } from '../i18n/index.js';
-import { addressText, plainName, withAddress } from './stranger-name.js';
+import { addressText, chatTitle, plainName, withAddress } from './stranger-name.js';
 import { gatewayFor } from './gateway-chat.js';
 import { bareJid as bareOf } from './secret-chat.js';
 import { drafts } from './drafts.js';
@@ -421,9 +421,12 @@ export class Notifications {
             // A name its person chose and nobody vouched for comes with the
             // address: "Alice (alice@evil.example)" (state/stranger-name.ts)
             // -- the row's, else, with no row yet, the nick a 1:1 message
-            // carried, which nobody vouched for either.
-            const chatName = row?.name
-                ? plainName(this.#store, acc, row)
+            // carried, which nobody vouched for either. A row names the chat
+            // as its Android shortcut does (chatTitle): the shade titles the
+            // conversation by the shortcut, and a 1:1 notice under another
+            // name drew that name again above the messages (2026-11-19).
+            const chatName = row
+                ? chatTitle(this.#store, acc, row)
                 : !room && nick
                   ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
                   : jid;
@@ -722,7 +725,7 @@ export class Notifications {
         if (this.#notifier.ready())
             void this.#notifier.show(
                 keyFor(acc, jid),
-                { acc, jid, title: row?.name ? plainName(this.#store, acc, row) : jid, body: t('Not sent: {text}', { text: words }), unread: 0, mention: false },
+                { acc, jid, title: row ? chatTitle(this.#store, acc, row) : roomOf(jid), body: t('Not sent: {text}', { text: words }), unread: 0, mention: false },
                 true,
             );
         this.#store.ui.toast(t('Your reply was not sent ({why}). It is back in the chat’s message field.', { why }), 8000);

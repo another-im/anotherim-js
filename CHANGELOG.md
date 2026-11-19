@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: a message's notification names the chat once: no second line
+  like "tlasol (tlasol@another.im)" above the messages under a title of
+  another name; a contact without a name is titled by their address.
 - Android: Answer on a Bluetooth headset, in a car or on a watch opens
   the call screen as the notification's Answer does, over the lock screen
   too, also for a call that rang from its push before the app had it.

@@ -1,4 +1,4 @@
-import { sameChat, type ChatEntry } from '../protocol/model.js';
+import { roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
@@ -156,4 +156,18 @@ export function withAddress(name: string, address: string): string {
 export function plainName(store: Store | null | undefined, acc: string, c: Named): string {
     const name = c.name || c.jid;
     return withAddress(name, strangerAddress(store, acc, c));
+}
+
+/**
+ * A chat's name where the system shows it, one name for each place: a
+ * notice's title and the Android shortcut the shade titles the chat's
+ * conversation by (state/shell-shortcuts.ts). `plainName`, a nameless row
+ * by its address, a room's without its `?join`. The two differing drew the
+ * chat three times in a 1:1's notice (the user's Android notice of
+ * 2026-11-19: "tlasol@another.im" over "tlasol (tlasol@another.im)" over
+ * the messages): the shade's title from the shortcut, the sender's line
+ * from the notice.
+ */
+export function chatTitle(store: Store | null | undefined, acc: string, c: Named): string {
+    return c.name ? plainName(store, acc, c) : roomOf(c.jid);
 }

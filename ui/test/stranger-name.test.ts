@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
-import { addressHint, addressText, hinted, matrixUserId, plainName, strangerAddress, strangerHint, unvouchedName, withAddress } from '../src/state/stranger-name.js';
+import { addressHint, addressText, chatTitle, hinted, matrixUserId, plainName, strangerAddress, strangerHint, unvouchedName, withAddress } from '../src/state/stranger-name.js';
 import { Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { gateText } from '../src/state/presence-gate.js';
+import { shortcutRows } from '../src/state/shell-shortcuts.js';
 import { splitAddress } from '../src/views/address-tag.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
@@ -300,6 +301,29 @@ describe('notifications', () => {
         new Notifications(store, n, () => false);
         transport.event('notify', 'Notify', { acc: ACC, jid: EVIL, nick: 'Mom', body: 'hi', unread: 1 });
         expect(n.shown.map((a) => a.title)).toEqual([`Mom (${EVIL})`]);
+    });
+
+    // The user's Android notice of 2026-11-19: "tlasol@another.im" over
+    // "tlasol (tlasol@another.im)" over the messages. The shade titles a
+    // chat's conversation by its shortcut (shell-shortcuts.ts), and a 1:1's
+    // notice under another name drew that name again as a line: a chat
+    // with a row is named by the row in both, the nick a message carried
+    // only standing in where there is no row.
+    it('title a 1:1 with a nameless row as its shortcut names it, never by the nick its message carried', async () => {
+        const nameless = chatRow({ jid: 'tlasol@another.im', name: '', source: 'roster', subscription: 'both' });
+        const room = chatRow({ jid: 'team@conference.another.im?join', name: '', groupchat: true });
+        const { transport, store } = await seededStore({ [ACC]: [nameless, impostor, mom, room] });
+        const n = new Recorder();
+        new Notifications(store, n, () => false);
+        transport.event('notify', 'Notify', { acc: ACC, jid: 'tlasol@another.im', nick: 'tlasol', body: 'hi', unread: 1 });
+        transport.event('notify', 'Notify', { acc: ACC, jid: EVIL, nick: 'Mom', body: 'send money', unread: 1 });
+        transport.event('notify', 'Notify', { acc: ACC, jid: MOM, nick: 'Mom', body: 'dinner?', unread: 1 });
+        transport.event('notify', 'Notify', { acc: ACC, jid: 'team@conference.another.im?join', nick: 'carol', body: 'yo', unread: 1 });
+        expect(n.shown.map((a) => a.title)).toEqual(['tlasol@another.im', `Mom (${EVIL})`, 'Mom', 'team@conference.another.im']);
+        const names = new Map(shortcutRows(store.state.chats, ACC, (acc, c) => chatTitle(store, acc, c), () => '').map((r) => [r.jid, r.name]));
+        expect([names.get('tlasol@another.im'), names.get(EVIL), names.get(MOM), names.get('team@conference.another.im?join')]).toEqual(
+            n.shown.map((a) => a.title),
+        );
     });
 
     it('keep the address with the name for the locked time and the push worker', async () => {
