@@ -26,7 +26,7 @@ import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
 import { directoryListing } from '../state/directory-listing.js';
 import { profileVisibility, visibilityNote, visibilityOptions, type Visibility } from '../state/profile-visibility.js';
-import { hasProfile, isNightThere, jobLine, localTime, mailHref, orgLine, placeLine, telHref, vcardProfiles, webHref, zoneName, type Profile } from '../state/vcard-profiles.js';
+import { hasProfile, jobLine, localTime, mailHref, minutesAhead, orgLine, placeLine, telHref, vcardProfiles, webHref, zoneName, type Profile } from '../state/vcard-profiles.js';
 import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
@@ -379,15 +379,8 @@ export class AimContactInfo extends LitElement {
                 color: var(--negative);
             }
 
-            /* A moon at night where they are, a sun by day (the user, 2026-11-18). */
-            .local-time {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-            }
-
-            .local-time svg {
-                flex: none;
+            /* "(2 hr ahead)" after their time, as quiet as a caption. */
+            .local-time .diff {
                 color: var(--text-dim);
             }
 
@@ -1548,15 +1541,29 @@ export class AimContactInfo extends LitElement {
         ${job ? this.#fact(job, t('Job title'), 'vcard vcard-title') : nothing}
         ${place ? this.#fact(place, t('Location'), 'vcard vcard-place') : nothing}
         ${v.bday ? this.#fact(birthday(v.bday), t('Birthday'), 'vcard vcard-bday') : nothing}
-        ${time
-            ? this.#fact(
-                  html`<span class="local-time" title=${v.tz}
-                      >${icon(isNightThere(v.tz) ? 'moon' : 'sun', 16)}<span>${time} (${zoneName(v.tz)})</span></span
-                  >`,
-                  t('Local time'),
-                  'vcard vcard-tz',
-              )
-            : nothing}`;
+        ${time ? this.#localTimeFact(v.tz, time) : nothing}`;
+    }
+
+    /**
+     * Their local time, one plain row as Mattermost's profile popover has
+     * it (the user, 2026-11-19): "Local time (EEST)" over "10:51 PM (2 hr
+     * ahead)", the difference left out when the clocks agree; no row at all
+     * while their time is unknown.
+     */
+    #localTimeFact(tz: string, time: string) {
+        const now = Date.now();
+        const zone = zoneName(tz, now);
+        const ahead = minutesAhead(tz, now);
+        let diff = '';
+        if (ahead) {
+            const hours = new Intl.NumberFormat(formatLocale(), { style: 'unit', unit: 'hour', unitDisplay: 'short', maximumFractionDigits: 2 }).format(Math.abs(ahead) / 60);
+            diff = ahead > 0 ? t('({hours} ahead)', { hours }) : t('({hours} behind)', { hours });
+        }
+        return this.#fact(
+            html`<span class="local-time">${time}${diff ? html` <span class="diff">${diff}</span>` : nothing}</span>`,
+            zone ? t('Local time ({zone})', { zone }) : t('Local time'),
+            'vcard vcard-tz',
+        );
     }
 
     #devicesFact() {

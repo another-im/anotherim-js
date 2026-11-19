@@ -2963,8 +2963,8 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('his card: pronouns, About, the place, the organisation and the job', f"{CI}.querySelector('.vcard-pronouns .value').textContent === 'he/him' && {CI}.querySelector('.vcard-place .value').textContent === 'Tartu, Estonia' && {CI}.querySelector('.vcard-org .value').textContent === 'another.im · Apps' && {CI}.querySelector('.vcard-title .value').textContent === 'Developer' && !!{CI}.querySelector('.vcard-desc .about')"),
         ('a phone is a tel: link with a copy tool, an email and a website links', f"{CI}.querySelector('.vcard-tel a.tel').getAttribute('href') === 'tel:+37255550101' && !!{CI}.querySelector('.vcard-tel .copy-tel svg') && {CI}.querySelector('.vcard-email a').getAttribute('href') === 'mailto:pavel@example.org' && {CI}.querySelector('.vcard-url a').getAttribute('href') === 'https://pavel.example.org'"),
-        ('his birthday in words and the time it is where he is', f"/1990/.test({CI}.querySelector('.vcard-bday .value').textContent) && /^\\d{{1,2}}[:.]\\d{{2}}.* \\([A-Z][A-Z0-9:+\\u2212]+\\)$/.test({CI}.querySelector('.vcard-tz .value').textContent.trim())"),
-        ('a sun beside his time: it is day where he is (the smoke picks a zone where it is)', f"{CI}.querySelector('.vcard-tz .local-time svg').dataset.icon === 'sun'"),
+        ('his birthday in words and the time it is where he is, as Mattermost writes it: "Local time (EEST)" over "10:51 PM (2 hr ahead)"', f"/1990/.test({CI}.querySelector('.vcard-bday .value').textContent) && /^Local time \\([A-Z][A-Z0-9:+\\u2212]+\\)$/.test({CI}.querySelector('.vcard-tz .caption').textContent) && /^\\d{{1,2}}[:.]\\d{{2}}(\\s?[AP]M)?( \\([\\d.]+ hr (ahead|behind)\\))?$/.test({CI}.querySelector('.vcard-tz .value').textContent.trim())"),
+        ('a plain row: no icon, no tooltip', f"!{CI}.querySelector('.vcard-tz svg, .vcard-tz [title]')"),
         f"{CI}.querySelector('.vcard-tz').scrollIntoView()",
         "",
     ]),
@@ -2981,39 +2981,45 @@ SCREENS = [
         f"{CI}.querySelector('.vcard-username').scrollIntoView()",
         "",
     ]),
-    # A contact's local time at night (r14, the user 2026-11-18, after
-    # Slack's "The time for ... is 5:17 AM"): his card says a TZ where it
-    # is 02:xx now; his chat says so in one quiet line above the composer,
-    # with a moon and a close that keeps it away for the day, and Contact
-    # info's Local time has the moon too.
+    # A contact's local time at night (r14, the user 2026-11-18; quiet and
+    # off by default since 2026-11-19): his card says a TZ where it is 02:xx
+    # now. With Appearance's "Show contact's time in chat" off (the default)
+    # his chat says nothing; on, one plain line above the composer, worded
+    # as Mattermost's "The time for Pavel is 2:.." -- no icon, no close.
+    # Contact info's Local time row stays one plain row, night or day.
     ('local time hint', 1100, 720, [
         OPEN_PAVEL,
-        "",
-        ('by day there, no hint', f"!{CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint')"),
         f"anotherim.backend.notify('mock', 'vcardChanged', {{ jid: 'pavel@another.im', tz: {NIGHT_TZ} }})",
         "",
-        ('at 02:xx there: a moon and "It\'s 2:.. for Pavel" above the composer', f"(() => {{ const h = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint'); const c = {CHAT}.querySelector('aim-local-time-hint').getBoundingClientRect(); const m = {CHAT}.querySelector('aim-composer')?.getBoundingClientRect(); return !!h && h.querySelector('svg').dataset.icon === 'moon' && /^It's 0?2[:.]\\d\\d.* for Pavel/.test(h.querySelector('.text').textContent) && (!m || c.bottom <= m.top + 1); }})()"),
-        ('one line, nothing cut', f"(() => {{ const t = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.text'); return t.scrollWidth <= t.clientWidth + 0.5 && t.getBoundingClientRect().height < 24; }})()"),
+        ('off by default: nothing in the chat at night there', f"!{CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint')"),
+        "anotherim.store.settings.set('contact_time_in_chat', '1')",
+        "",
+        ('on: "The time for Pavel is 2:.." above the composer, no icon, no button', f"(() => {{ const h = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint'); const c = {CHAT}.querySelector('aim-local-time-hint').getBoundingClientRect(); const m = {CHAT}.querySelector('aim-composer')?.getBoundingClientRect(); return !!h && !h.querySelector('svg, button') && /^The time for Pavel is 0?2[:.]\\d\\d/.test(h.textContent) && (!m || c.bottom <= m.top + 1); }})()"),
+        ('one line, nothing cut', f"(() => {{ const t = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint'); return t.scrollWidth <= t.clientWidth + 0.5 && t.getBoundingClientRect().height < 24; }})()"),
     ]),
     ('local time hint phone', 380, 720, [
         OPEN_PAVEL,
+        "anotherim.store.settings.set('contact_time_in_chat', '1')",
         f"anotherim.backend.notify('mock', 'vcardChanged', {{ jid: 'pavel@another.im', tz: {NIGHT_TZ} }})",
         "",
-        ('one line on a phone too, nothing cut', f"(() => {{ const t = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.text'); return !!t && t.scrollWidth <= t.clientWidth + 0.5 && t.getBoundingClientRect().right <= innerWidth; }})()"),
+        ('one line on a phone too, nothing cut', f"(() => {{ const t = {CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint'); return !!t && t.scrollWidth <= t.clientWidth + 0.5 && t.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, 'day'),
-    ('local time hint closed', 1100, 720, [
-        OPEN_PAVEL,
+    ('local time contact info', 1100, 720, [
         f"anotherim.backend.notify('mock', 'vcardChanged', {{ jid: 'pavel@another.im', tz: {NIGHT_TZ} }})",
-        "",
-        f"{CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.close').click()",
-        "",
-        ('closed, it stays away for this chat', f"!{CHAT}.querySelector('aim-local-time-hint').shadowRoot.querySelector('.hint')"),
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         "",
-        ('Contact info has the moon beside his time', f"{CI}.querySelector('.vcard-tz .local-time svg').dataset.icon === 'moon'"),
+        ('at night there too a plain row: "Local time (..)" and his time, no moon', f"/^Local time \\(.+\\)$/.test({CI}.querySelector('.vcard-tz .caption').textContent) && /^0?2[:.]\\d\\d/.test({CI}.querySelector('.vcard-tz .value').textContent.trim()) && !{CI}.querySelector('.vcard-tz svg')"),
         f"{CI}.querySelector('.vcard-tz').scrollIntoView()",
         "",
     ]),
+    ('local time contact info phone', 360, 720, [
+        f"anotherim.backend.notify('mock', 'vcardChanged', {{ jid: 'pavel@another.im', tz: {NIGHT_TZ} }})",
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        "",
+        f"{CI}.querySelector('.vcard-tz').scrollIntoView()",
+        "",
+        ('the row fits a phone', f"(() => {{ const f = {CI}.querySelector('.vcard-tz'); return !!f && f.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
+    ], '', None, 'day'),
     ('my profile editor', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         ('My profile has a Profile card with Edit profile', f"!!{CI}.querySelector('.card.profile .edit-profile') && !!{CI}.querySelector('.card.profile .profile-empty')"),

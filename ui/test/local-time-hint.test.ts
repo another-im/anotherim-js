@@ -2,13 +2,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { vcardProfiles } from '../src/state/vcard-profiles.js';
 import { clock, hourCycle, setHourCycle } from '../src/views/format.js';
-import { closeLocalTimeHint, localTimeHintClosed, resetLocalTimeHints, type AimLocalTimeHint } from '../src/views/local-time-hint.js';
+import { CONTACT_TIME_IN_CHAT, showContactTimeInChat } from '../src/state/preferences.js';
+import type { AimLocalTimeHint } from '../src/views/local-time-hint.js';
 import '../src/views/local-time-hint.js';
 import { calls, rig, until, type Rig } from './views2-cov-helpers.js';
 
 /*
  * A 1:1 chat's line while it is night where the contact is (r14, the user
- * 2026-11-18): views/local-time-hint.ts over the vCard cache, and the
+ * 2026-11-18; off by default since 2026-11-19, Appearance's "Show contact's
+ * time in chat"): views/local-time-hint.ts over the vCard cache, and the
  * system's 12- or 24-hour clock every time follows (views/format.ts).
  */
 
@@ -36,36 +38,48 @@ const line = (el: AimLocalTimeHint) => el.shadowRoot!.querySelector<HTMLElement>
 
 afterEach(() => {
     document.body.innerHTML = '';
-    resetLocalTimeHints();
     setHourCycle(undefined);
 });
 
 describe('the local-time hint', () => {
-    it('is a moon and their time while it is night there, asked of the card once, and closed for the day', async () => {
+    it('is off by default: nothing in the chat at night there, and the card is not asked', async () => {
         const r = await rig();
+        r.answer('vcard', 'get', () => ({ fn: 'Pavel Tamm', tz: offsetAt(2) }));
+        expect(showContactTimeInChat(r.store)).toBe(false);
+        const el = await hint(r);
+        await new Promise((res) => setTimeout(res, 20));
+        await el.updateComplete;
+        expect(line(el)).toBeNull();
+        expect(el.hasAttribute('shown')).toBe(false);
+        expect(calls(r, 'vcard', 'get')).toHaveLength(0);
+        await r.stop();
+    });
+
+    it('with "Show contact\'s time in chat" on: one plain line, worded as Mattermost\'s, asked of the card once', async () => {
+        const r = await rig();
+        r.store.settings.set(CONTACT_TIME_IN_CHAT, '1');
         r.answer('vcard', 'get', () => ({ fn: 'Pavel Tamm', tz: offsetAt(2) }));
         setHourCycle('h23');
         const el = await hint(r);
         await until(() => !!line(el));
-        expect(line(el)!.querySelector('svg')!.getAttribute('data-icon')).toBe('moon');
-        expect(line(el)!.querySelector('.text')!.textContent).toMatch(/^It's 02:\d\d for Pavel$/);
+        expect(line(el)!.textContent).toMatch(/^The time for Pavel is 02:\d\d$/);
+        // Quiet: no icon, no close, no tooltip, nothing that opens.
+        expect(line(el)!.querySelector('svg, button, [title]')).toBeNull();
         expect(calls(r, 'vcard', 'get')).toHaveLength(1);
         // Opened again: the cache answers.
         el.remove();
         const again = await hint(r);
         expect(line(again)).not.toBeNull();
         expect(calls(r, 'vcard', 'get')).toHaveLength(1);
-        line(again)!.querySelector<HTMLButtonElement>('.close')!.click();
-        await again.updateComplete;
-        expect(line(again)).toBeNull();
-        expect(localTimeHintClosed(r.acc, PAVEL)).toBe(true);
-        // Only that chat's.
-        expect(localTimeHintClosed(r.acc, 'mira@example.org')).toBe(false);
+        // Turned off: gone at once.
+        r.store.settings.set(CONTACT_TIME_IN_CHAT, '0');
+        await until(() => !line(again));
         await r.stop();
     });
 
     it('says nothing by day, or without a TZ, or for a TZ that is no zone', async () => {
         const r = await rig();
+        r.store.settings.set(CONTACT_TIME_IN_CHAT, '1');
         for (const tz of [offsetAt(13), '', 'Not/AZone']) {
             r.answer('vcard', 'get', () => ({ fn: 'Pavel Tamm', tz }));
             vcardProfiles(r.store).ensure(r.acc, PAVEL, true);
@@ -79,6 +93,7 @@ describe('the local-time hint', () => {
 
     it('comes up when their card changes to a night TZ while the chat is open', async () => {
         const r = await rig();
+        r.store.settings.set(CONTACT_TIME_IN_CHAT, '1');
         r.answer('vcard', 'get', () => ({ fn: 'Pavel Tamm', tz: offsetAt(12) }));
         const el = await hint(r);
         await until(() => !!vcardProfiles(r.store).get(r.acc, PAVEL));
@@ -87,15 +102,40 @@ describe('the local-time hint', () => {
         r.answer('vcard', 'get', () => ({ fn: 'Pavel Tamm', tz: offsetAt(23) }));
         r.backend.notify('mock', 'vcardChanged', { jid: PAVEL });
         await until(() => !!line(el));
-        expect(line(el)!.querySelector('.text')!.textContent).toMatch(/for Pavel$/);
+        expect(line(el)!.textContent).toMatch(/^The time for Pavel is /);
         await r.stop();
     });
 
-    it('a close lasts the day it was made on', () => {
-        const day = Date.UTC(2026, 10, 18, 12);
-        closeLocalTimeHint('ann@another.im', PAVEL, day);
-        expect(localTimeHintClosed('ann@another.im', PAVEL, day + 3_600_000)).toBe(true);
-        expect(localTimeHintClosed('ann@another.im', PAVEL, day + 2 * 86_400_000)).toBe(false);
+    it('turned on while the chat is open, it asks the card and shows', async () => {
+        const r = await rig();
+        r.answer('vcard', 'get', () => ({ fn: 'Pavel Tamm', tz: offsetAt(3) }));
+        const el = await hint(r);
+        expect(calls(r, 'vcard', 'get')).toHaveLength(0);
+        r.store.settings.set(CONTACT_TIME_IN_CHAT, '1');
+        await until(() => !!line(el));
+        expect(calls(r, 'vcard', 'get')).toHaveLength(1);
+        await r.stop();
+    });
+});
+
+describe("Appearance's switch", () => {
+    it('"Show contact\'s time in chat": off by default, no subtitle, and on writes `1`', async () => {
+        const r = await rig();
+        await import('../src/views/preferences.js');
+        const el = document.createElement('aim-preferences') as HTMLElement & { store: typeof r.store; section: string; updateComplete: Promise<unknown> };
+        el.store = r.store;
+        el.section = 'appearance';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.contact-time-in-chat')!;
+        expect(sw.closest('.row')!.querySelector('.title')!.textContent).toBe("Show contact's time in chat");
+        expect(sw.closest('.row')!.querySelector('.sub')).toBeNull();
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        sw.click();
+        await el.updateComplete;
+        expect(r.store.settings.get(CONTACT_TIME_IN_CHAT)).toBe('1');
+        expect(showContactTimeInChat(r.store)).toBe(true);
+        await r.stop();
     });
 });
 

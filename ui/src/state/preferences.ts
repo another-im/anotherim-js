@@ -218,6 +218,13 @@ export const STATUS_DOTS = 'status_dots';
  */
 export const NETWORK_BADGES = 'network_badges';
 /**
+ * A contact's local time in their 1:1 chat while it is night there
+ * (views/local-time-hint.ts): `0` (the default) keeps it in Contact info
+ * only, `1` shows the quiet line above the composer too (the user,
+ * 2026-11-19: "disable local time show in chat by default").
+ */
+export const CONTACT_TIME_IN_CHAT = 'contact_time_in_chat';
+/**
  * The tags as tabs over the chat list (the user, 2026-11-03: "Remove "tag"
  * button - add "Use tags" to Appearance in Settings"): `1` (the default)
  * draws the tabs, `0` leaves them out and the list shows every chat.
@@ -371,6 +378,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [USE_THREADS]: '0',
     [STATUS_DOTS]: '1',
     [NETWORK_BADGES]: '1',
+    [CONTACT_TIME_IN_CHAT]: '0',
     [USE_TAGS]: '1',
     [CHATLIST_SORT]: 'activity',
     [NOTIFY_SOUND]: '1',
@@ -556,6 +564,11 @@ export function mobileEnter(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'>
 }
 
 /** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */
+/** Whether a 1:1 chat shows the contact's time at night (CONTACT_TIME_IN_CHAT, off unless `1`). */
+export function showContactTimeInChat(store: Store | undefined | null): boolean {
+    return !!store && store.settings.get(CONTACT_TIME_IN_CHAT, DEFAULTS[CONTACT_TIME_IN_CHAT]!) === '1';
+}
+
 export function showStatusDots(store: Store | undefined | null): boolean {
     return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
 }

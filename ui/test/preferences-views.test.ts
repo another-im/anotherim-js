@@ -1607,6 +1607,7 @@ describe('the settings categories', () => {
             'chat-avatars': 'appearance',
             'status-dots': 'appearance',
             'network-badges': 'appearance',
+            'contact-time-in-chat': 'appearance',
             'use-threads': 'chats',
             '[data-group="dialog-mode"]': 'appearance',
             'double-enter': 'chats',

@@ -1,6 +1,8 @@
 {
   "(name unconfirmed)": "",
   "(you)": "",
+  "({hours} ahead)": "",
+  "({hours} behind)": "",
   "+{n} more": {
     "one": "+{n} more",
     "other": "+{n} more"
@@ -770,7 +772,6 @@
   "It sees when messages arrive, not what they say.": "",
   "It went to the other members, but could not be encrypted to these.": "",
   "It will not be sent.": "",
-  "It's {time} for {name}": "",
   "Items": "",
   "Its commands could not be listed: {reason}": "",
   "Its key has not arrived yet, so there is nothing to decide.": "",
@@ -904,6 +905,7 @@
   "Local candidate": "",
   "Local storage will be written back out as plaintext.": "",
   "Local time": "",
+  "Local time ({zone})": "",
   "Location": "",
   "Location is turned off for this app.": "",
   "Location: {name}": "",
@@ -1651,6 +1653,7 @@
   "Sharing their screen": "",
   "Show": "",
   "Show avatars in chats": "",
+  "Show contact's time in chat": "",
   "Show fewer": "",
   "Show history": "",
   "Show icon in the tray": "",
@@ -1963,6 +1966,7 @@
   "The sticker is not the picture its pack names.": "",
   "The system's own frame instead of the app's.": "",
   "The system's own frame instead of the app's. From the next start.": "",
+  "The time for {name} is {time}": "",
   "The two do not match yet.": "",
   "The upload stalled. Try again": "",
   "The upload was cut off when the app closed": "",

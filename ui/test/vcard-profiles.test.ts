@@ -7,6 +7,7 @@ import {
     jobLine,
     isNightThere,
     localTime,
+    minutesAhead,
     minutesThere,
     msUntilNightThere,
     zoneName,
@@ -16,6 +17,7 @@ import {
     profileFrom,
     telHref,
     tzOffsetMinutes,
+    utcOffsetThere,
     vcardProfiles,
     webHref,
 } from '../src/state/vcard-profiles.js';
@@ -175,6 +177,28 @@ describe('the lines and links of a card', () => {
         expect(zoneName('', summer)).toBe('');
     });
 
+    it("reads a zone's offset from UTC at that moment, and how far it is ahead of the reader", () => {
+        const summer = Date.UTC(2026, 6, 1, 22, 8);
+        const winter = Date.UTC(2026, 0, 15, 12, 0);
+        expect(utcOffsetThere('Europe/Tallinn', summer)).toBe(180);
+        expect(utcOffsetThere('Europe/Tallinn', winter)).toBe(120);
+        expect(utcOffsetThere('America/New_York', summer)).toBe(-240);
+        expect(utcOffsetThere('Asia/Kolkata', winter)).toBe(330);
+        expect(utcOffsetThere('-03:30', winter)).toBe(-210);
+        expect(utcOffsetThere('Not/AZone', winter)).toBeNull();
+        expect(utcOffsetThere('', winter)).toBeNull();
+        // A reader in UTC+1 (getTimezoneOffset -60).
+        const spy = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-60);
+        try {
+            expect(minutesAhead('Europe/Tallinn', winter)).toBe(60);
+            expect(minutesAhead('America/New_York', winter)).toBe(-360);
+            expect(minutesAhead('+01:00', winter)).toBe(0);
+            expect(minutesAhead('Not/AZone', winter)).toBeNull();
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
     it('makes tel:, mailto: and web links only of what looks like one', () => {
         expect(telHref('+372 5555-0101')).toBe('tel:+37255550101');
         expect(telHref('(01) 234')).toBe('tel:01234');
@@ -286,13 +310,54 @@ describe("a contact's page", () => {
         expect(value('title')).toBe('Developer');
         expect(value('place')).toBe('Tartu, Estonia');
         expect(value('bday')).toMatch(/1990/);
-        expect(q('.vcard-tz .caption')!.textContent).toBe('Local time');
-        expect(value('tz')).toMatch(/^\d{1,2}[:.]\d{2}.* \((?:EET|EEST)\)$/);
-        // A moon at night there (21:00-06:59), a sun by day.
-        expect(q('.vcard-tz .local-time svg')!.getAttribute('data-icon')).toBe(isNightThere('Europe/Tallinn') ? 'moon' : 'sun');
+        // One plain row, as Mattermost's: "Local time (EEST)" over "10:51 PM (2 hr ahead)" (the user, 2026-11-19).
+        expect(q('.vcard-tz .caption')!.textContent).toMatch(/^Local time \((?:EET|EEST)\)$/);
+        const ahead = minutesAhead('Europe/Tallinn')!;
+        const hours = `${Math.abs(ahead) / 60} hr`;
+        expect(value('tz')).toMatch(new RegExp(`^\\d{1,2}[:.]\\d{2}(?:\\s?[AP]M)?${ahead ? ` \\(${hours} ${ahead > 0 ? 'ahead' : 'behind'}\\)` : ''}$`));
+        expect(q('.vcard-tz .diff')?.textContent ?? '').toBe(ahead ? `(${hours} ${ahead > 0 ? 'ahead' : 'behind'})` : '');
+        // No icon, no tooltip: nothing marks it out from the other rows.
+        expect(q('.vcard-tz svg')).toBeNull();
+        expect(q('.vcard-tz [title]')).toBeNull();
         expect(qa('.vcard-impp')).toEqual([]);
         answer(null);
         await r.stop();
+    });
+
+    it('says their time as Mattermost does: "Local time (UTC+2)" over the time and "(2 hr ahead)", and nothing while it is unknown', async () => {
+        const spy = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(0);
+        try {
+            for (const [tz, caption, diff] of [
+                ['+02:00', 'Local time (UTC+2)', '(2 hr ahead)'],
+                ['-05:30', 'Local time (UTC\u22125:30)', '(5.5 hr behind)'],
+                ['UTC', 'Local time (UTC)', ''],
+            ] as const) {
+                const { r, el, q } = await page('pavel@another.im');
+                r.answer('vcard', 'get', () => ({ fn: 'Pavel Tamm', tz }));
+                vcardProfiles(r.store).ensure(r.acc, 'pavel@another.im', true);
+                await until(() => vcardProfiles(r.store).get(r.acc, 'pavel@another.im')?.tz === tz);
+                await el.updateComplete;
+                expect(q('.vcard-tz .caption')!.textContent).toBe(caption);
+                expect(q('.vcard-tz .diff')?.textContent ?? '').toBe(diff);
+                expect(q('.vcard-tz .value')!.textContent!.trim()).toBe(`${localTime(tz)}${diff ? ` ${diff}` : ''}`);
+                el.remove();
+                await r.stop();
+            }
+            for (const tz of ['', 'Not/AZone']) {
+                const { r, el, q } = await page('pavel@another.im');
+                r.answer('vcard', 'get', () => ({ fn: 'Pavel Tamm', tz }));
+                vcardProfiles(r.store).ensure(r.acc, 'pavel@another.im', true);
+                await until(() => vcardProfiles(r.store).get(r.acc, 'pavel@another.im')?.tz === tz);
+                await el.updateComplete;
+                // No row, no placeholder.
+                expect(q('.vcard-tz')).toBeNull();
+                expect(el.shadowRoot!.textContent).not.toMatch(/Local time/);
+                el.remove();
+                await r.stop();
+            }
+        } finally {
+            spy.mockRestore();
+        }
     });
 
     it("a gateway contact's card: the @username, the bio, the phone and a birthday with no year", async () => {

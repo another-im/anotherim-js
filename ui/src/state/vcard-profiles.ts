@@ -235,8 +235,8 @@ export const NIGHT_FROM = 21 * 60;
 export const NIGHT_UNTIL = 7 * 60;
 
 /**
- * Whether it is night where they are: 21:00 to 06:59 their time (the user,
- * 2026-11-18: a moon beside a contact's local time at night, a sun by day);
+ * Whether it is night where they are: 21:00 to 06:59 their time, when the
+ * chat's "The time for ... is" line shows (views/local-time-hint.ts);
  * false when TZ is neither a zone nor an offset.
  */
 export function isNightThere(tz: string, now = Date.now()): boolean {
@@ -255,6 +255,44 @@ export function msUntilNightThere(tz: string, now = Date.now()): number | null {
     if (m === null) return null;
     if (m >= NIGHT_FROM || m < NIGHT_UNTIL) return 0;
     return (NIGHT_FROM - m) * 60_000 - (now % 60_000);
+}
+
+/**
+ * The minutes east of UTC TZ is at that moment, from an IANA zone or an
+ * offset; null when TZ is neither.
+ */
+export function utcOffsetThere(tz: string, now = Date.now()): number | null {
+    const s = tz.trim();
+    if (!s) return null;
+    const offset = tzOffsetMinutes(s);
+    if (offset !== null) return offset;
+    try {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+            timeZone: s,
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23',
+        }).formatToParts(new Date(now));
+        const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+        const wall = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour') % 24, n('minute'));
+        if (!Number.isFinite(wall)) return null;
+        return Math.round((wall - (now - (now % 60_000))) / 60_000);
+    } catch {
+        // Not a zone this engine knows.
+        return null;
+    }
+}
+
+/**
+ * How many minutes their clock is ahead of the reader's at that moment
+ * (behind when negative); null when TZ is neither a zone nor an offset.
+ */
+export function minutesAhead(tz: string, now = Date.now()): number | null {
+    const there = utcOffsetThere(tz, now);
+    return there === null ? null : there + new Date(now).getTimezoneOffset();
 }
 
 /**

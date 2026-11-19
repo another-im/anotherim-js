@@ -11,6 +11,11 @@ new words: the end-to-end tests find controls by their English labels.
 - Android: a message's notification names the chat once: no second line
   like "tlasol (tlasol@another.im)" above the messages under a title of
   another name; a contact without a name is titled by their address.
+- A contact's local time is one plain row in Contact info, as Mattermost
+  shows it: "Local time (EEST)" over "10:51 PM (2 hr ahead)", no moon or
+  sun. In the chat it is off by default; Appearance's new "Show contact's
+  time in chat" brings back the night line, now "The time for Pavel is
+  2:31 AM" (was "It's 2:31 AM for Pavel") with no icon and no close.
 - Android: Answer on a Bluetooth headset, in a car or on a watch opens
   the call screen as the notification's Answer does, over the lock screen
   too, also for a call that rang from its push before the app had it.

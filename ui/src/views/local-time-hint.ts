@@ -1,49 +1,25 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { formatLocale, t } from '../i18n/index.js';
+import { CONTACT_TIME_IN_CHAT, showContactTimeInChat } from '../state/preferences.js';
 import type { Store } from '../state/store.js';
 import { isNightThere, localTime, msUntilNightThere, vcardProfiles } from '../state/vcard-profiles.js';
-import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-
-/*
- * The chats whose hint was closed, as `acc jid` -> the reader's day it was
- * closed on (`Date.toDateString`): it stays closed for that chat for the
- * rest of the day. Kept in memory only, so a restart shows it again.
- */
-const closed = new Map<string, string>();
-
-function today(now: number): string {
-    return new Date(now).toDateString();
-}
-
-/** Whether the hint was closed for this chat today. */
-export function localTimeHintClosed(acc: string, jid: string, now = Date.now()): boolean {
-    return closed.get(`${acc} ${jid}`) === today(now);
-}
-
-/** Close the hint for this chat until the reader's day ends. */
-export function closeLocalTimeHint(acc: string, jid: string, now = Date.now()): void {
-    closed.set(`${acc} ${jid}`, today(now));
-}
-
-/** Forget every closed hint (tests). */
-export function resetLocalTimeHints(): void {
-    closed.clear();
-}
 
 /** The longest one wait for nightfall is let run: a new look then, should the clock have moved. */
 const LONGEST_WAIT = 6 * 3_600_000;
 
 /**
- * "It's 5:17 AM for asemeniv": one quiet line above a 1:1 chat's composer
- * while it is night where the contact is (21:00-06:59 in the TZ of their
- * vCard, state/vcard-profiles.ts `isNightThere`; the user, 2026-11-18,
- * after Slack's "The time for ... is 5:17 AM"). Nothing by day, nothing
- * without a TZ. The card is the one Contact info reads, asked once when the
- * chat opens and then from the cache. While shown it follows the minute;
- * by day one timer waits for their nightfall. Its close keeps it away
- * from this chat for the rest of the day.
+ * "The time for asemeniv is 5:17 AM": one quiet line above a 1:1 chat's
+ * composer while it is night where the contact is (21:00-06:59 in the TZ of
+ * their vCard, state/vcard-profiles.ts `isNightThere`), worded as
+ * Mattermost's. Off unless Appearance's "Show contact's time in chat" is on
+ * (CONTACT_TIME_IN_CHAT; the user, 2026-11-19: "keep it in contact info
+ * only" by default): plain dim text, no icon, nothing to close. Nothing by
+ * day, nothing without a TZ. The card is the one Contact info reads, asked
+ * once when the chat opens with the switch on and then from the cache.
+ * While shown it follows the minute; by day one timer waits for their
+ * nightfall.
  */
 @customElement('aim-local-time-hint')
 export class AimLocalTimeHint extends LitElement {
@@ -60,30 +36,13 @@ export class AimLocalTimeHint extends LitElement {
             }
 
             .hint {
-                display: flex;
-                align-items: center;
-                gap: 8px;
                 padding: 2px 4px 2px var(--gutter);
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
                 background: var(--surface);
-                border-top: var(--hairline-width) solid var(--hairline);
-            }
-
-            .hint > svg {
-                flex: none;
-            }
-
-            .text {
-                flex: 1;
-                min-width: 0;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
-            }
-
-            .tool {
-                --tool-button: 28px;
             }
         `,
     ];
@@ -95,17 +54,37 @@ export class AimLocalTimeHint extends LitElement {
     @property() name = '';
 
     #off: (() => void) | null = null;
+    #offSetting: (() => void) | null = null;
     #timer: ReturnType<typeof setTimeout> | null = null;
+    /** The chat whose card was asked for, `acc jid`. */
+    #asked = '';
 
     override connectedCallback(): void {
         super.connectedCallback();
         if (this.store && !this.#off) this.#off = vcardProfiles(this.store).subscribe(() => this.requestUpdate());
+        this.#watchSetting();
+    }
+
+    #watchSetting(): void {
+        this.#offSetting?.();
+        this.#offSetting = null;
+        if (!this.store || !this.isConnected) return;
+        this.#offSetting = this.store.settings.subscribe((key) => {
+            if (key === CONTACT_TIME_IN_CHAT) this.requestUpdate();
+        });
+        void this.store.settings.read(CONTACT_TIME_IN_CHAT).catch(() => '');
+    }
+
+    #on(): boolean {
+        return showContactTimeInChat(this.store);
     }
 
     override disconnectedCallback(): void {
         super.disconnectedCallback();
         this.#off?.();
         this.#off = null;
+        this.#offSetting?.();
+        this.#offSetting = null;
         this.#stop();
     }
 
@@ -114,9 +93,14 @@ export class AimLocalTimeHint extends LitElement {
         if (changed.has('store')) {
             this.#off?.();
             this.#off = this.isConnected ? vcardProfiles(this.store).subscribe(() => this.requestUpdate()) : null;
+            this.#watchSetting();
         }
-        // Asked once per chat: the cache answers the rest (no network on a known card).
-        if (changed.has('acc') || changed.has('jid') || changed.has('store')) vcardProfiles(this.store).ensure(this.acc, this.jid);
+        // Asked once per chat while the switch is on: the cache answers the rest (no network on a known card).
+        const key = `${this.acc} ${this.jid}`;
+        if (this.#on() && this.acc && this.jid && (this.#asked !== key || changed.has('store'))) {
+            this.#asked = key;
+            vcardProfiles(this.store).ensure(this.acc, this.jid);
+        }
     }
 
     #tz(): string {
@@ -126,20 +110,17 @@ export class AimLocalTimeHint extends LitElement {
     override render() {
         const tz = this.#tz();
         const now = Date.now();
-        if (!tz || localTimeHintClosed(this.acc, this.jid, now) || !isNightThere(tz, now)) return nothing;
+        if (!this.#on() || !tz || !isNightThere(tz, now)) return nothing;
         const time = localTime(tz, now, formatLocale());
         if (!time) return nothing;
-        return html`<div class="hint" role="note">
-            ${icon('moon', 16)}<span class="text" title=${tz}>${t("It's {time} for {name}", { time, name: this.name })}</span>
-            <button type="button" class="tool close" title=${t('Dismiss')} aria-label=${t('Dismiss')} @click=${this.#close}>${icon('close', 16)}</button>
-        </div>`;
+        return html`<div class="hint" role="note">${t('The time for {name} is {time}', { time, name: this.name })}</div>`;
     }
 
     protected override updated(): void {
         this.toggleAttribute('shown', !!this.shadowRoot?.querySelector('.hint'));
         this.#stop();
         const tz = this.#tz();
-        if (!tz || localTimeHintClosed(this.acc, this.jid)) return;
+        if (!this.#on() || !tz) return;
         const now = Date.now();
         // Shown: the next minute; by day: their nightfall. Neither for a TZ that is no zone.
         const wait = isNightThere(tz, now) ? 60_000 - (now % 60_000) + 50 : msUntilNightThere(tz, now);
@@ -154,11 +135,6 @@ export class AimLocalTimeHint extends LitElement {
         if (this.#timer !== null) clearTimeout(this.#timer);
         this.#timer = null;
     }
-
-    #close = (): void => {
-        closeLocalTimeHint(this.acc, this.jid);
-        this.requestUpdate();
-    };
 }
 
 declare global {

@@ -18,6 +18,7 @@ import {
     preservesHistory,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
+    CONTACT_TIME_IN_CHAT,
     DIALOG_MODE,
     LOG_LEVEL,
     LOG_NATIVE,
@@ -1243,6 +1244,13 @@ export class AimPreferences extends LitElement {
                 checked: p.get(NETWORK_BADGES) !== '0',
                 cls: 'network-badges',
                 onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
+            }),
+            // Off by default: their time lives in Contact info (the user, 2026-11-19).
+            toggleRow({
+                title: t("Show contact's time in chat"),
+                checked: p.get(CONTACT_TIME_IN_CHAT) === '1',
+                cls: 'contact-time-in-chat',
+                onChange: (on) => p.set(CONTACT_TIME_IN_CHAT, on ? '1' : '0'),
             }),
             // Where the dialogs that can sit beside the chat open
             // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on
