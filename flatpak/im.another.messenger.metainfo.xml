@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.8.16" date="2026-11-19" type="stable">
+      <description>
+        <p>
+          another.im 0.8.16, built on libtacky 1.2.24: a call answered on
+          another device stops ringing everywhere and leaves one call row,
+          a directly offered file that expired still arrives, and the clock
+          follows GNOME's 24-hour switch; a contact's local time is a quiet row in their info.
+        </p>
+      </description>
+    </release>
     <release version="0.8.15" date="2026-11-18" type="stable">
       <description>
         <p>

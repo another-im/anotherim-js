@@ -8,38 +8,43 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Android: a message's notification names the chat once: no second line
-  like "tlasol (tlasol@another.im)" above the messages under a title of
-  another name; a contact without a name is titled by their address.
-- A contact's local time is one plain row in Contact info, as Mattermost
-  shows it: "Local time (EEST)" over "10:51 PM (2 hr ahead)", no moon or
-  sun. In the chat it is off by default; Appearance's new "Show contact's
-  time in chat" brings back the night line, now "The time for Pavel is
-  2:31 AM" (was "It's 2:31 AM for Pavel") with no icon and no close.
+## 0.8.16 — 2026-11-19
+
+Built on libtacky 1.2.24. A patch of the 0.8 line: calls, push and catch-up fixes from the review of 0.8.12–0.8.15.
+
 - Android: Answer on a Bluetooth headset, in a car or on a watch opens
   the call screen as the notification's Answer does, over the lock screen
   too, also for a call that rang from its push before the app had it.
-- Android: a call answered on another device no longer rings the phone
-  again when the app catches up afterwards; Answer or Decline pressed on
-  one call's push is not carried over to the caller's next call.
-- Android: two calls ringing at once both keep their notification with
-  Answer and Decline; a caller's picture arriving late no longer turns a
+- A call answered on another device no longer rings the phone again when
+  the app catches up afterwards, and leaves one call row, not two.
+- Android: Answer or Decline pressed on one call's push is not carried
+  over to the caller's next call; two calls ringing at once both keep
+  their notification; a caller's picture arriving late no longer turns a
   video call's ring into a voice call's.
 - Android: a contact request's push says "Wants to be your contact" (with
   the line it carried) instead of "New message".
 - Android: a call answered elsewhere stops ringing on a watch or in a car
   while the app is open too.
+- A file offered directly that the other side let expire still arrives,
+  by upload.
+- A room that asks for a CAPTCHA is not joined again behind your back
+  while the question waits for you.
 - Linux: on GNOME the clock follows Settings' 24-hour/AM-PM switch even
   where a Formats region is set.
 - Linux: a call's end on another device takes down only the call's
-  notice, not a message from the caller that came after it, and an
-  unreadable one shows nothing.
+  notice, not a message from the caller that came after it.
 - Reading a chat while a long first sync runs, or after the connection
   dropped during one, marks it read after a few seconds instead of only
   once the sync ends.
 - A chat whose place could not be put back after unlocking opens at its
-  newest messages instead of stopping where the first page left it.
+  newest messages.
 - Copy on a sticker copies its emoji alone again, as before 0.8.14.
+- Android: a message's notification names the chat once, not a second
+  time as "name (address)" above the messages.
+- A contact's local time is one plain row in Contact info, worded as
+  Mattermost does: "Local time (EEST)" over "10:51 PM (2 hr ahead)". In
+  the chat it is off by default; Appearance has "Show contact's time in
+  chat" for the night line "The time for Pavel is 2:31 AM".
 
 ## 0.8.15 — 2026-11-18
 
