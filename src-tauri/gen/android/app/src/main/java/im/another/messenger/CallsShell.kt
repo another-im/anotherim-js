@@ -52,13 +52,16 @@ class CallsShell private constructor(context: Context) {
     audio.onFocus = { lost -> coordinator.audioFocus(lost) }
     // What Telecom asks goes to the coordinator; while it holds the call that is up, it routes the audio.
     system.actions = object : SystemActions {
-      override fun answer(key: String) = coordinator.answer(key)
+      // A headset's, a car's or a watch's Answer: as the notification's, the call screen with it.
+      override fun answer(key: String) = coordinator.systemAnswer(key)
       override fun systemDisconnect(key: String) = coordinator.systemDisconnect(key)
       override fun systemHold(key: String, on: Boolean) = coordinator.systemHold(key, on)
       override fun systemMuted(on: Boolean) = coordinator.systemMuted(on)
     }
     audio.router = system
     system.onAudio = { audio.ownerChanged() }
+    // In Telecom now: the ring's foreground service, if the system refused it before, may start.
+    system.onReady = { key -> RingService.retry(app, key) }
   }
 
   /**

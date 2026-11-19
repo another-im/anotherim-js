@@ -382,6 +382,53 @@ class CallSurfaceTest {
     c.destroy()
   }
 
+  @Test fun aHeadsetsAnswerWithTheLockScreenUpStartsTheAppOnTheCallFromThere() {
+    shell
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x","video":true}""")
+    val c = Robolectric.buildActivity(IncomingCallActivity::class.java, Intent(app, IncomingCallActivity::class.java).putExtra(CallNotifier.EXTRA_KEY, key)).setup()
+    val a = c.get()
+    // Telecom's onAnswer, as SystemCalls hands it over.
+    shell.coordinator.systemAnswer(key)
+    idle()
+    val next = shadowOf(a).nextStartedActivity
+    assertNotNull(next)
+    assertEquals(CallNotifier.ACTION_ANSWER, next.action)
+    assertEquals(key, next.getStringExtra(CallNotifier.EXTRA_KEY))
+    assertTrue(next.getBooleanExtra(CallNotifier.EXTRA_VIDEO, false))
+    assertTrue(ShellIntents.trusted(app, next))
+    assertTrue(a.isFinishing)
+    // The screen took it: the application starts nothing more.
+    assertNull(shadowOf(app).nextStartedActivity)
+    assertTrue(requests(1).any { it.startsWith("calls accept") })
+    c.destroy()
+  }
+
+  @Test fun aHeadsetsAnswerWithNoScreenUpStartsTheAppOnTheCallFromTheApplication() {
+    shell
+    event("Incoming", """{"acc":"ann@x","sid":"s1","from":"bob@x"}""")
+    shell.coordinator.systemAnswer(key)
+    idle()
+    val next = shadowOf(app).nextStartedActivity
+    assertNotNull(next)
+    assertEquals(MainActivity::class.java.name, next.component!!.className)
+    assertEquals(CallNotifier.ACTION_ANSWER, next.action)
+    assertEquals(key, next.getStringExtra(CallNotifier.EXTRA_KEY))
+    assertTrue(next.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    assertTrue(ShellIntents.trusted(app, next))
+  }
+
+  @Test fun aHeadsetsAnswerToAPushsRingStartsTheAppToo() {
+    shell
+    shell.coordinator.pushRinging("ann@x", "bob@x", "s1")
+    idle()
+    while (shadowOf(app).nextStartedActivity != null) Unit
+    shell.coordinator.systemAnswer(key)
+    idle()
+    val next = shadowOf(app).nextStartedActivity
+    assertEquals(CallNotifier.ACTION_ANSWER, next?.action)
+    assertTrue(shell.coordinator.answeredHere(key))
+  }
+
   @Test fun theLockScreenActivityDeclinesAndGoesWhenTheRingingEnds() {
     shell
     event("Incoming", """{"acc":"ann@x","sid":"s1","from":""}""")

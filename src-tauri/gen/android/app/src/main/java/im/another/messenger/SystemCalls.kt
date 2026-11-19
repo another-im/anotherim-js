@@ -26,6 +26,14 @@ class SystemCalls(private val telecom: Telecom) : CallSystem, AudioRouter {
   /** Told when who owns the audio may have changed, and when the routes changed: CallAudio re-reads them. */
   var onAudio: () -> Unit = {}
 
+  /**
+   * Told with the call's key once the system holds it (its session is up and
+   * not ended): CallsShell retries the ringing call's foreground service
+   * there (RingService.retry), which a call in Telecom may start from the
+   * background where the push alone could not (docs/android-calls.md).
+   */
+  var onReady: (String) -> Unit = {}
+
   private class Entry(val key: String, val incoming: Boolean, val video: Boolean) {
     var control: SystemCallControl? = null
     /** Answered, here or by the system: never answered twice. */
@@ -90,6 +98,7 @@ class SystemCalls(private val telecom: Telecom) : CallSystem, AudioRouter {
       e.waiting.clear()
       for (op in ops) op(control)
       onAudio()
+      onReady(e.key)
     }
 
     override fun failed() = gone()

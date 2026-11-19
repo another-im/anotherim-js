@@ -19,7 +19,8 @@ package im.another.messenger
  * - **A call a push announced**, keyed by account and caller, with no sid
  *   yet: a `voip` push reaches the app before its backend has connected and
  *   received the XEP-0353 propose (or at all, in a process the distributor
- *   started for the push). It rings at once from the push's sealed summary
+ *   started for the push). It rings at once from the push's sealed summary,
+ *   in Telecom too (a headset's, a car's or a watch's Answer works from then),
  *   and is reconciled with the propose when it arrives: the same key, so
  *   the notification is replaced in place; an Answer or Decline pressed
  *   meanwhile is carried out then. It ends without a propose when the
@@ -86,6 +87,9 @@ class CallCoordinator(
 
   private val calls = LinkedHashMap<String, Call>()
   private val expected = LinkedHashMap<String, Expected>()
+
+  /** The key of the call the system is answering now, until its screen is handed to the app ([systemAnswer]). */
+  private var handOff: String? = null
 
   /**
    * The longest a call rings here: libtacky's `offer_timeout` (setting.tcl
@@ -353,6 +357,42 @@ class CallCoordinator(
     ui.openCall(c.sid)
   }
 
+  /**
+   * The system answered the call ringing under `key` (Telecom's onAnswer: a
+   * Bluetooth headset, a car, a watch): answered as the notification's
+   * Answer is, and then handed to the app's call screen the same way
+   * ([CallUi.handOff]: MainActivity's ACTION_ANSWER, over the lock screen),
+   * unless a listener took the hand-off first ([takeHandOff]: the lock-screen
+   * call screen, which is up and may start the activity where the app in
+   * the background may not). A push's call (no propose yet) is handed off
+   * too: the page opens on it when the propose comes.
+   */
+  fun systemAnswer(key: String) {
+    val r = ringing(key) ?: return answer(key)
+    handOff = key
+    answer(key)
+    if (handOff != key) return
+    handOff = null
+    if (answeredHere(key)) ui.handOff(r)
+  }
+
+  /** The call under `key` was answered by the system and its screen is still to be shown: true once, for whoever shows it. */
+  fun takeHandOff(key: String): Boolean {
+    if (handOff != key) return false
+    handOff = null
+    return true
+  }
+
+  /** Whether the incoming call under `key` was answered here and is not over: the backend's being set up or up, or a push's waiting for its propose. */
+  fun answeredHere(key: String): Boolean =
+    calls.values.any { it.key == key && it.incoming && it.phase != Phase.RINGING } || expected[key]?.answered == true
+
+  /** The app came up for the call answered under `key` (ACTION_ANSWER after the system's answer): the page shows it, if the backend has it yet. */
+  fun reopen(key: String) {
+    val c = calls.values.lastOrNull { it.key == key && it.incoming && it.phase != Phase.RINGING } ?: return
+    ui.openCall(c.sid)
+  }
+
   /** Decline the call ringing under `key`; a push's is declined when its propose arrives. */
   fun decline(key: String) {
     val c = ringingCall(key)
@@ -574,6 +614,12 @@ interface CallUi {
   fun showMissed(acc: String, peer: String)
   /** The call was answered here: the app shows its call screen. */
   fun openCall(sid: String)
+  /**
+   * The system answered `call` (a headset, a car, a watch): the app's call
+   * screen comes up as from the notification's Answer (CallNotifier:
+   * MainActivity's ACTION_ANSWER, over the lock screen).
+   */
+  fun handOff(call: CallCoordinator.Ringing) {}
 }
 
 /** The backend, past the page (NativeCalls → native_calls.rs). Nothing here waits for an answer. */

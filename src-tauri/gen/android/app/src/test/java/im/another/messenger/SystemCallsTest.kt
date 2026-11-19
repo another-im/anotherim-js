@@ -84,17 +84,38 @@ class SystemCallsTest {
     override fun openCall(sid: String) {}
   }
 
-  private class Rig {
+  /** The hand-offs to the app's call screen, and the calls opened on the page. */
+  private class HandOffUi : CallUi {
+    val log = ArrayList<String>()
+    override fun showIncoming(call: CallCoordinator.Ringing) {}
+    override fun hideIncoming(key: String) {}
+    override fun showOngoing(call: CallCoordinator.Ongoing) {}
+    override fun hideOngoing() {}
+    override fun showMissed(acc: String, peer: String) {
+      log.add("missed $peer")
+    }
+    override fun openCall(sid: String) {
+      log.add("open $sid")
+    }
+    override fun handOff(call: CallCoordinator.Ringing) {
+      log.add("handoff ${call.key} sid=${call.sid} video=${call.video}")
+    }
+    fun take(): List<String> = log.toList().also { log.clear() }
+  }
+
+  private class Rig(val ui: CallUi = QuietUi) {
     val telecom = FakeTelecom()
     val system = SystemCalls(telecom)
     val backend = Backend()
     val pending = ArrayList<() -> Unit>()
-    val coordinator = CallCoordinator(QuietUi, backend, { _, run -> pending.add(run); { pending.remove(run) } }, system) { 5L }
+    val coordinator = CallCoordinator(ui, backend, { _, run -> pending.add(run); { pending.remove(run) } }, system) { 5L }
     var audioTold = 0
+    val ready = ArrayList<String>()
 
     init {
+      system.onReady = { ready.add(it) }
       system.actions = object : SystemActions {
-        override fun answer(key: String) = coordinator.answer(key)
+        override fun answer(key: String) = coordinator.systemAnswer(key)
         override fun systemDisconnect(key: String) = coordinator.systemDisconnect(key)
         override fun systemHold(key: String, on: Boolean) = coordinator.systemHold(key, on)
         override fun systemMuted(on: Boolean) = coordinator.systemMuted(on)
@@ -267,5 +288,124 @@ class SystemCallsTest {
     assertFalse(r.system.owns())
     r.coordinator.hangup("s1")
     assertEquals(listOf("add $key in video=false"), r.telecom.take())
+  }
+
+  // -- r14 FU3: the push's ring in Telecom, the system's answer handed to the call screen --
+
+  @Test fun aHeadsetsAnswerHandsTheCallToTheAppsCallScreenAsTheNotificationsAnswerDoes() {
+    val ui = HandOffUi()
+    val r = Rig(ui)
+    r.coordinator.backendEvent("Incoming", acc, "s1", bob, true)
+    val t = r.telecom.taken[key]!!
+    t.ready()
+    t.events.answer()
+    assertEquals(listOf("accept s1"), r.backend.take())
+    assertEquals(listOf("open s1", "handoff $key sid=s1 video=true"), ui.take())
+    // Handed off once: nobody takes it again.
+    assertFalse(r.coordinator.takeHandOff(key))
+    assertTrue(r.coordinator.answeredHere(key))
+    // The activity it starts shows the call again, without a second accept.
+    r.coordinator.reopen(key)
+    assertEquals(listOf("open s1"), ui.take())
+    assertEquals(emptyList<String>(), r.backend.take())
+  }
+
+  @Test fun theNotificationsOwnAnswerHandsNothingOff() {
+    val ui = HandOffUi()
+    val r = Rig(ui)
+    r.coordinator.backendEvent("Incoming", acc, "s1", bob, false)
+    r.coordinator.answer(key)
+    assertEquals(listOf("open s1"), ui.take())
+  }
+
+  @Test fun theLockScreenCallScreenTakesTheHandOffFirst() {
+    val ui = HandOffUi()
+    val r = Rig(ui)
+    r.coordinator.backendEvent("Incoming", acc, "s1", bob, false)
+    var took = false
+    r.coordinator.addListener { if (r.coordinator.ringing(key) == null && r.coordinator.takeHandOff(key)) took = true }
+    r.telecom.taken[key]!!.ready()
+    r.telecom.taken[key]!!.events.answer()
+    assertTrue(took)
+    assertEquals(listOf("open s1"), ui.take())
+  }
+
+  @Test fun aWatchsAnswerToAPushsRingHandsOffAndTheProposeOpensTheCall() {
+    val ui = HandOffUi()
+    val r = Rig(ui)
+    r.coordinator.pushRinging(acc, bob, "s1")
+    assertEquals(listOf("add $key in video=false"), r.telecom.take())
+    val t = r.telecom.taken[key]!!
+    t.ready()
+    assertEquals(listOf(key), r.ready)
+    t.events.answer()
+    assertEquals(listOf("handoff $key sid= video=false"), ui.take())
+    assertTrue(r.coordinator.answeredHere(key))
+    // Nothing to open before the propose; it opens when the propose comes, in the same Telecom call.
+    r.coordinator.reopen(key)
+    assertEquals(emptyList<String>(), ui.take())
+    r.coordinator.backendEvent("Incoming", acc, "s1", bob, false)
+    assertEquals(listOf("accept s1"), r.backend.take())
+    assertEquals(listOf("open s1"), ui.take())
+    assertEquals(emptyList<String>(), r.telecom.take())
+    r.coordinator.backendEvent("Active", acc, "s1", bob, false)
+    assertEquals(emptyList<String>(), r.telecom.take())
+  }
+
+  @Test fun aPushsRingTakenOnAnotherDeviceIsDisconnectedInTelecomAsRemote() {
+    val r = Rig()
+    r.coordinator.pushRinging(acc, bob, "s1")
+    r.telecom.taken[key]!!.ready()
+    r.telecom.take()
+    r.coordinator.backendEvent("Ended", acc, "s1", bob, false, "other_device")
+    assertEquals(listOf("disconnect $key REMOTE"), r.telecom.take())
+    // A push for it again rings nothing, in Telecom too.
+    r.coordinator.pushRinging(acc, bob, "s1")
+    assertEquals(emptyList<String>(), r.telecom.take())
+  }
+
+  @Test fun aPushsRingTheCallerGaveUpIsMissedInTelecomByTheArchiveOrByCallend() {
+    val r = Rig()
+    r.coordinator.pushRinging(acc, bob, "s1")
+    r.telecom.taken[key]!!.ready()
+    r.telecom.take()
+    r.coordinator.backendEvent("Ended", acc, "s1", bob, false, "missed")
+    assertEquals(listOf("disconnect $key MISSED"), r.telecom.take())
+    r.coordinator.pushRinging(acc, bob, "s2")
+    r.telecom.taken[key]!!.ready()
+    r.telecom.take()
+    r.coordinator.pushEnded(acc, bob, "s2", retracted = true)
+    assertEquals(listOf("disconnect $key MISSED"), r.telecom.take())
+    r.coordinator.pushRinging(acc, bob, "s3")
+    r.telecom.taken[key]!!.ready()
+    r.telecom.take()
+    r.coordinator.pushEnded(acc, bob, "s3", retracted = false)
+    assertEquals(listOf("disconnect $key REMOTE"), r.telecom.take())
+    r.coordinator.pushRinging(acc, bob, "s4")
+    r.telecom.taken[key]!!.ready()
+    r.telecom.take()
+    r.coordinator.decline(key)
+    assertEquals(listOf("disconnect $key REJECTED"), r.telecom.take())
+  }
+
+  @Test fun aPushsRingTelecomRefusedRingsAndIsAnsweredAsBefore() {
+    val ui = HandOffUi()
+    val r = Rig(ui)
+    r.telecom.refuse = true
+    r.coordinator.pushRinging(acc, bob, "s1")
+    assertTrue(r.coordinator.ringing(key) != null)
+    assertEquals(emptyList<String>(), r.ready)
+    r.coordinator.answer(key)
+    r.coordinator.backendEvent("Incoming", acc, "s1", bob, false)
+    assertEquals(listOf("accept s1"), r.backend.take())
+    assertEquals(listOf("open s1"), ui.take())
+  }
+
+  @Test fun aCallEndedBeforeTelecomHadItIsNotReady() {
+    val r = Rig()
+    r.coordinator.pushRinging(acc, bob, "s1")
+    r.coordinator.decline(key)
+    r.telecom.taken[key]!!.ready()
+    assertEquals(emptyList<String>(), r.ready)
   }
 }

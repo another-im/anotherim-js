@@ -291,6 +291,22 @@ class CallNotifier(private val context: Context) : CallUi {
     MainActivity.page?.openCall(sid)
   }
 
+  /**
+   * The system answered `call` (a headset, a car, a watch) and no lock-screen
+   * call screen took it (IncomingCallActivity starts it itself, being up):
+   * MainActivity on the call as the notification's Answer opens it
+   * ([ACTION_ANSWER]: over the lock screen, the microphone asked for, the
+   * page on the call). The system lets an app in the background start an
+   * activity while Telecom is bound to its ConnectionService (before
+   * Android 14, BIND_ALLOW_BACKGROUND_ACTIVITY_STARTS); elsewhere it may
+   * drop the start, and the ongoing call's notification opens the call as
+   * before.
+   */
+  override fun handOff(call: CallCoordinator.Ringing) {
+    runCatching { context.startActivity(answerIntent(context, call)) }
+      .onFailure { Log.w(NativeCalls.TAG, "the call screen could not be started for the system's answer: ${it.message}") }
+  }
+
   companion object {
     /** The call notices' colour, the app's accent (ui/src/styles/theme.css --accent, Day). */
     const val CALL_COLOR = 0xFF2C6BED.toInt()

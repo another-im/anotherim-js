@@ -290,6 +290,8 @@ out once they end.
 | propose arrives | same | (answered) `calls accept`, call view; (not answered) ringing notification with the sid | as noted |
 | Decline pressed before the propose | same | nothing | `calls reject` when the propose arrives |
 | 30 s with no propose | same | "Missed call" (nothing if declined) | nothing |
+| Answer from Telecom (a headset, a car, a watch) | same | as Answer pressed, and `MainActivity` (`ACTION_ANSWER`) shows the call | as Answer pressed |
+| `<Ended>`/`<Failed>` for the push's sid, or a `callend` push | same | the ring down; "Missed call" when the caller gave up | nothing |
 | `<Ended>` outcome `missed` | | "Missed call" | |
 | `<Ended>` any other outcome, `<Failed>` | | everything down | |
 
@@ -313,33 +315,64 @@ ring volume all apply as to any notification -- and the person can change
 the sound in the app's notification settings. The ongoing channel (`call`)
 is silent and low; missed calls (`calls_missed`) default.
 
-## Telecom: deferred, by design
+## Telecom
 
-A self-managed `ConnectionService` (`PhoneAccount` with
-`CAPABILITY_SELF_MANAGED`, `TelecomManager.addNewIncomingCall` /
-`placeCall`, `CallAudioState` for the routes, interruption by a cellular
-call, car and watch surfaces) is **not** in this pass. Two reasons: the
-`phoneCall` foreground-service type and the audio focus and mode that
-matter most are had without it, and Telecom's failure modes -- a
-`PhoneAccount` the system refuses, `addNewIncomingCall` that never calls
-back, a Connection the system ends on its own -- cannot be tried without a
-phone, and a call that silently never rings is worse than one routed by
-`AudioManager`.
+Every call the coordinator has is in Telecom through core-telecom's
+`CallsManager` (`SystemCalls`, `TelecomCalls`; the shell audit of
+2026-11-02, android-7): a self-managed call, so a Bluetooth headset's, a
+car's or a watch's buttons answer and hang up, and a cellular call puts
+ours on hold. A push's ring is added the moment the push rings
+(`pushRinging`), under the ring key, before the backend has the propose;
+the propose's `<Incoming>` continues that same Telecom call (no second
+one), and the push's ring ending without one -- `<Ended>`/`<Failed>` for
+its sid, a `callend` push, the 30 s deadline -- disconnects it: `MISSED`
+for a caller who gave up or a ring that ran out, `REMOTE` for one taken
+on another device, `REJECTED` after Decline. Where Telecom refuses the
+call (registering, `addCall`), nothing changes: the notification rings and
+CallAudio routes as before.
 
-The design when it is done: a `CallConnectionService` whose
-`onCreateIncomingConnection` and `onCreateOutgoingConnection` hand back a
-`Connection` tied to the coordinator's call (by the extras' sid or ring
-key); the coordinator's `CallUi` gains `telecomIncoming`/`telecomOutgoing`
-hooks that register the call with Telecom before the notification is
-shown (Telecom then draws nothing itself for a self-managed account, our
-notification stays); `Connection.onAnswer`/`onReject`/`onDisconnect` call
-`answer`/`decline`/`hangup`; `onCallAudioStateChanged` replaces
-`CallAudio.route()` and `setSpeaker` becomes `Connection.setAudioRoute`;
-`Connection.setActive` on `<Active>` and `setDisconnected` on `<Ended>`.
-`MANAGE_OWN_CALLS` is already declared. Until then `CallAudio` does the
-routing: `setCommunicationDevice` on Android 12+ for the route picked
-(a Bluetooth headset among them), `isSpeakerphoneOn` and Bluetooth SCO
-before.
+A Telecom answer (onAnswer: a headset, a car, a watch) is the
+notification's Answer (`CallCoordinator.systemAnswer`): the call is
+accepted at once (or, a push's, when its propose comes), and the app's
+call screen is handed off the same way, `MainActivity` with
+`ACTION_ANSWER` (over the lock screen, the microphone asked for, the page
+opened on the call; `MainActivity.answerCall` only shows a call answered
+already, `CallCoordinator.reopen`). `IncomingCallActivity`, when it is up
+over the lock screen, takes the hand-off (`takeHandOff`) and starts the
+activity itself; otherwise `CallNotifier.handOff` starts it from the
+application.
+
+### Telecom and the background
+
+Read in AOSP (frameworks/base ActiveServices, OomAdjuster; Telecomm
+ServiceBinder, callsequencing/voip/VoipCallMonitor), 2026-11-19:
+
+- **Before Android 14** core-telecom adds the call through its
+  `JetpackConnectionService`, which Telecom binds (`ServiceBinder`) with
+  `BIND_AUTO_CREATE | BIND_FOREGROUND_SERVICE |
+  BIND_ALLOW_BACKGROUND_ACTIVITY_STARTS` for as long as it holds the call.
+  The binding gives the app the bound-foreground-service process state
+  with system_server's background-FGS-start capability (BFSL), which
+  `ActiveServices` accepts for a foreground-service start from the
+  background, and background-activity-start rights. So while the call is
+  in Telecom, `RingService` may start, and `ACTION_ANSWER`'s activity may
+  start, where the push alone (UnifiedPush's broadcast, an FCM push whose
+  allowance ran out) may not.
+- **Android 14 and later** core-telecom uses the platform's transactional
+  `addCall`; Telecom binds nothing of the app but delegates a foreground
+  service to it (`VoipCallMonitor.startFGSDelegation`, types
+  `phoneCall|microphone|camera|connectedDevice`), dropped when no
+  `CallStyle` notification of the app is posted within 5 s or when it is
+  removed. `startForegroundServiceDelegateLocked` grants it only where
+  the app could start a foreground service at that moment itself; once
+  granted, the process is in the foreground-service state with BFSL, so a
+  later start (the propose's ring, `CallService` on Answer) is allowed.
+  It gives no background-activity right: the hand-off's activity starts
+  from `IncomingCallActivity` when that is up, otherwise the system may
+  drop it and the ongoing notification opens the call.
+
+Used: a ring whose `RingService` the system refused is tried again once
+the call is in Telecom (`SystemCalls.onReady` → `RingService.retry`).
 
 ## Tests
 
@@ -397,6 +430,13 @@ tried on one before this ships:
   backend (the server's offline storage of the XEP-0353 message);
 - the whole push-woken path end to end, including a Decline before the
   backend ever connects.
+- Telecom (r14): a push's ring shows on a headset, a car and a watch
+  before the propose, their Answer opens the call screen over the lock
+  screen (`IncomingCallActivity` up, and not: the start from the
+  application may be dropped on Android 14+), the propose continues the
+  same Telecom call, and `RingService.retry` starts the ring's service once
+  the call is in Telecom where the push alone could not (UnifiedPush on
+  Android 13 and older).
 
 ## libtacky
 

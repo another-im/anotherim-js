@@ -519,6 +519,26 @@ class MainActivityTest {
     assertTrue(NativeFake.requests.none { it == "storage status {}" })
   }
 
+  @Test fun answerAfterTheSystemAnsweredShowsTheCallOverTheLockScreenWithoutASecondAccept() {
+    // r14: a headset's, a car's or a watch's Answer (Telecom's onAnswer) hands
+    // the call to MainActivity as the notification's Answer does.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+    val s = Shell()
+    ring()
+    CallsShell.get(app).coordinator.systemAnswer(key)
+    Shell.waitFor("the accept") { NativeFake.requests.any { it.startsWith("calls accept") } }
+    s.page.calls("__anotherCallOpen")
+    s.bridge.takeCallOpen()
+    s.intent(answerIntent())
+    assertTrue(shadowOf(s.activity).showWhenLocked)
+    assertTrue(shadowOf(s.activity).turnScreenOn)
+    assertEquals(1, s.page.calls("__anotherOverLockScreen").size)
+    assertEquals("s1", s.bridge.takeCallOpen())
+    Thread.sleep(50)
+    assertEquals(1, NativeFake.requests.count { it.startsWith("calls accept") })
+  }
+
   @Test fun answerForACallNoLongerRingingOrWithoutAKeyDoesNothing() {
     val s = Shell()
     s.intent(answerIntent())

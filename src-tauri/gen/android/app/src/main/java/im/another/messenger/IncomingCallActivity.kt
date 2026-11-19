@@ -55,9 +55,19 @@ import java.util.concurrent.Executors
 class IncomingCallActivity : AppCompatActivity() {
   private lateinit var key: String
   private lateinit var shell: CallsShell
-  private val onChange: () -> Unit = { if (shell.coordinator.ringing(key) == null) finish() }
+  private val onChange: () -> Unit = {
+    if (shell.coordinator.ringing(key) == null) {
+      // Answered by the system (a headset, a car, a watch): this screen is
+      // up, so it may start the app's where the app in the background may
+      // not -- the same hand-off as its own Answer.
+      if (shell.coordinator.takeHandOff(key)) shown?.let { startActivity(CallNotifier.answerIntent(this, it)) }
+      finish()
+    }
+  }
   private var ringtone: Ringtone? = null
   private var vibrating = false
+  /** The ringing call on the screen, for the hand-off of a system's answer. */
+  private var shown: CallCoordinator.Ringing? = null
   /** The view showing the picture of `avatarFor`, while the activity shows that call. */
   private var avatarView: ImageView? = null
   private var avatarFor = ""
@@ -76,6 +86,7 @@ class IncomingCallActivity : AppCompatActivity() {
       finish()
       return
     }
+    shown = ringing
     setContentView(view(ringing))
     shell.coordinator.addListener(onChange)
     if (!ShellNotifications.allowed(this)) ring()
@@ -87,6 +98,7 @@ class IncomingCallActivity : AppCompatActivity() {
     key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: key
     val ringing = shell.coordinator.ringing(key)
     ripple?.cancel()
+    shown = ringing
     if (ringing == null) finish() else setContentView(view(ringing))
   }
 

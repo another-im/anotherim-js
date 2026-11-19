@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Android: Answer on a Bluetooth headset, in a car or on a watch opens
+  the call screen as the notification's Answer does, over the lock screen
+  too, also for a call that rang from its push before the app had it.
+
 ## 0.8.15 — 2026-11-18
 
 Built on libtacky 1.2.23.

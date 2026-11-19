@@ -47,6 +47,7 @@ class CallRingTest {
     Robo.grantNotifications()
     RingService.wanted = null
     RingService.instance = null
+    RingService.refused = null
     CallNotifier.fullScreenOverride = true
     IncomingCallActivity.loadAvatar = { _, _ -> null }
   }
@@ -188,6 +189,46 @@ class CallRingTest {
     // And one restarted with no intent stops.
     val bare = Robolectric.buildService(RingService::class.java, null).create().startCommand(0, 2).get()
     assertTrue(stopped(bare))
+  }
+
+  @Test fun aRingWhoseServiceWasRefusedIsHeldAgainOnceTheCallIsInTelecom() {
+    val refusing = object : ContextWrapper(app) {
+      override fun startForegroundService(service: Intent?) = throw IllegalStateException("ForegroundServiceStartNotAllowedException")
+    }
+    val ring = CallCoordinator.Ringing(key, "ann@x", "bob@x", false, "")
+    assertFalse(RingService.hold(refusing, ring))
+    started()
+    // Another call's Telecom session: nothing.
+    RingService.retry(app, CallCoordinator.ringKey("ann@x", "eve@x"))
+    assertTrue(started().none { it.component?.className == RingService::class.java.name })
+    // This one's: the service is asked for again, with the ring.
+    RingService.retry(app, key)
+    val again = started().single { it.component?.className == RingService::class.java.name }
+    assertEquals(ring, RingService.ringingFrom(again))
+    // Once.
+    RingService.retry(app, key)
+    assertTrue(started().none { it.component?.className == RingService::class.java.name })
+  }
+
+  @Test fun aRingOverBeforeTelecomHadItIsNotHeldAgain() {
+    val refusing = object : ContextWrapper(app) {
+      override fun startForegroundService(service: Intent?) = throw IllegalStateException("ForegroundServiceStartNotAllowedException")
+    }
+    assertFalse(RingService.hold(refusing, CallCoordinator.Ringing(key, "ann@x", "bob@x", false, "")))
+    RingService.release(key)
+    started()
+    RingService.retry(app, key)
+    assertTrue(started().none { it.component?.className == RingService::class.java.name })
+  }
+
+  @Test fun theShellRetriesTheRingWhenTelecomSaysTheCallIsReady() {
+    shell
+    RingService.refused = CallCoordinator.Ringing(key, "ann@x", "bob@x", false, "")
+    RingService.wanted = key
+    started()
+    // SystemCalls' ready, as Telecom's addCall block tells it.
+    shell.system.onReady(key)
+    assertTrue(started().any { it.component?.className == RingService::class.java.name })
   }
 
   private val png = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).let { b ->

@@ -111,16 +111,48 @@ class RingService : Service() {
       wanted = call.key
       return try {
         ContextCompat.startForegroundService(context, intent(context, call))
+        refused = null
         true
       } catch (e: Exception) {
         Log.w(NativeCalls.TAG, "the ringing call's service could not be started: ${e.message}")
+        refused = call
         false
+      }
+    }
+
+    /** The ring [hold] could not start the service for, to try again once the call is in Telecom ([retry]). */
+    @Volatile
+    internal var refused: CallCoordinator.Ringing? = null
+
+    /**
+     * The call `key` is in Telecom now (SystemCalls.onReady): a ring whose
+     * service the system refused is held again, once. A self-managed call in
+     * Telecom lets the app start a foreground service from the background
+     * where the push alone may not (docs/android-calls.md, "Telecom and the
+     * background"): before Android 14 Telecom binds the app's
+     * ConnectionService with BIND_FOREGROUND_SERVICE, whose state and
+     * background-start capability the app then has; on 14 and later Telecom
+     * delegates a phoneCall foreground service to the app while a CallStyle
+     * notification of its shows -- granted only where the app could start one
+     * at that moment itself, so there the retry rarely finds a new right. A
+     * refusal again leaves the plain notice ringing, as before.
+     */
+    fun retry(context: Context, key: String) {
+      val call = refused ?: return
+      if (call.key != key || wanted != key) return
+      if (instance?.holds(key) == true) return
+      refused = null
+      try {
+        ContextCompat.startForegroundService(context, intent(context, call))
+      } catch (e: Exception) {
+        Log.w(NativeCalls.TAG, "the ringing call's service could not be started from Telecom either: ${e.message}")
       }
     }
 
     /** `key` stopped ringing here; the service lets go after the current turn, so a call's own service starts first. */
     fun release(key: String) {
       if (wanted == key) wanted = null
+      if (refused?.key == key) refused = null
       main.post { instance?.recheck() }
     }
 

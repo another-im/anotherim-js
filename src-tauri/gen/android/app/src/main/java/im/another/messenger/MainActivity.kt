@@ -479,7 +479,11 @@ class MainActivity : TauriActivity() {
   private fun answerCall(intent: Intent) {
     val key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: return
     val video = intent.getBooleanExtra(CallNotifier.EXTRA_VIDEO, false)
-    if (calls.coordinator.ringing(key) == null) return
+    // Ringing: answered here, after the microphone is asked for. Answered
+    // already by the system (a headset, a car, a watch: CallCoordinator
+    // .systemAnswer hands it here): only shown, over the lock screen as well.
+    val ringing = calls.coordinator.ringing(key) != null
+    if (!ringing && !calls.coordinator.answeredHere(key)) return
     // Over the lock screen the storage gate prompts for nothing (the
     // presence key needs an unlocked phone): an older shell's page learns
     // it from here, a newer one asks deviceLocked.
@@ -489,7 +493,7 @@ class MainActivity : TauriActivity() {
     // Up over a locked phone at once (the permission dialog too), then as
     // the store's tier says.
     overLockForCall(first = true)
-    ensureCallPermissions(video) { calls.coordinator.answer(key) }
+    ensureCallPermissions(video) { if (ringing) calls.coordinator.answer(key) else calls.coordinator.reopen(key) }
   }
 
   /** RECORD_AUDIO, and CAMERA for video, asked for where missing; then `then(all granted)`. On the UI thread. */
