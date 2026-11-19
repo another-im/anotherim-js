@@ -247,10 +247,16 @@ describe('the Media button', () => {
         const target = p.view.messages.find((m) => !m.is_outgoing && !m.retracted && m.content?.type === 'text' && m.server_id === 'sid-tcl9')!;
         drafts(p.store).replyTo(ACC, ROOM, target);
         const composer = p.root.querySelector<AimComposer>('aim-composer')!;
-        composer.dispatchEvent(new CustomEvent('stickers', { bubbles: true, composed: true }));
+        // 0.9: the sticker picker is the Media sheet's Stickers tab.
+        composer.dispatchEvent(new CustomEvent('media', { bubbles: true, composed: true }));
         await p.view.updateComplete;
         await settle(50);
-        const picker = composer.querySelector('aim-sticker-picker')!;
+        const sheet = composer.querySelector('aim-media-sheet')! as HTMLElement & { updateComplete: Promise<unknown> };
+        await sheet.updateComplete;
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('.bar [role="tab"][data-tab="stickers"]')!.click();
+        await sheet.updateComplete;
+        await settle(50);
+        const picker = sheet.shadowRoot!.querySelector('aim-sticker-picker')!;
         await (picker as unknown as { updateComplete: Promise<unknown> }).updateComplete;
         picker.shadowRoot!.querySelector<HTMLButtonElement>('.grid button')!.click();
         await settle(50);
