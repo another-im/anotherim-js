@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The Contacts window follows the account in use: switching accounts
+  while it is open lists the new account's contacts, not the old ones.
+
 ## 0.8.15 — 2026-11-18
 
 Built on libtacky 1.2.23.

@@ -382,6 +382,8 @@ export class AimContactsSheet extends LitElement {
     #again = false;
     /** The page in front moved: where the focus goes once it is drawn. */
     #focus: string | null = null;
+    /** The app's account in front when last seen: a change of it lists the new one. */
+    #front = '';
 
     /** What the pages ask of the sheet. */
     readonly #nav: ContactsNav = navOf(this);
@@ -389,11 +391,22 @@ export class AimContactsSheet extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.roster = this.acc === this.store.state.activeAccount ? this.store.state.roster : [];
+        this.#front = this.store.state.activeAccount;
         const bump = () => this.rev++;
         const marks = bookmarks(this.store);
         const dirs = directories(this.store);
         this.#off = [
-            this.store.subscribe(bump),
+            this.store.subscribe(() => {
+                bump();
+                // Another account brought to the front while the window is
+                // up lists that one (the user, 2026-11-18: with the Contacts
+                // window open, switching the account in use left the old
+                // account's list). The window's own selector moves only it.
+                const front = this.store.state.activeAccount;
+                if (front === this.#front) return;
+                this.#front = front;
+                if (front) this.switchAccount(front);
+            }),
             marks.subscribe(bump),
             dirs.subscribe(bump),
             // The badges or the dots switched: what the rows' pictures wear.

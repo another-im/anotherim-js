@@ -83,6 +83,30 @@ describe('the Contacts window\'s account (the user, 2026-10-31: "looking just gr
         expect(open).toHaveBeenCalledWith('add-contact', { acc: BOB });
     });
 
+    it('lists the account brought to the front while it is open, and its own pick moves only the window (the user, 2026-11-18)', async () => {
+        const { store, el, names, select, rosterGet } = await window_([ACC, BOB]);
+        expect(store.state.activeAccount).toBe(ACC);
+        expect(names()).toEqual(['Mira']);
+        store.selectAccount(BOB);
+        await settle(el);
+        expect(el.acc).toBe(BOB);
+        expect(rosterGet).toHaveBeenLastCalledWith(BOB);
+        expect((await select())!.querySelector('.name')!.textContent).toBe('bob');
+        expect(names()).toEqual(['Igor', 'Olga']);
+        // The window's own selector leaves the app's account where it is.
+        const menu = vi.spyOn(store.ui, 'menu').mockImplementation(() => {});
+        (await select())!.click();
+        (menu.mock.calls.at(-1)![0].items[0] as { run: () => void }).run();
+        await settle(el);
+        expect(el.acc).toBe(ACC);
+        expect(store.state.activeAccount).toBe(BOB);
+        expect(names()).toEqual(['Mira']);
+        // A store change that is not a switch keeps the window's pick.
+        store.ui.toast('hello');
+        await settle(el);
+        expect(el.acc).toBe(ACC);
+    });
+
     it('leaves a selection behind with the account it was made in', async () => {
         const { el, root, store, select } = await window_([ACC, BOB]);
         el.selecting = true;
