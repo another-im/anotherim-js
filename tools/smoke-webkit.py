@@ -1674,7 +1674,7 @@ SCREENS = [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         "",
         ('Offline after the roles, open, with its count', f"(() => {{ const r = {sheet('aim-muc-details')}; const s = [...r.querySelectorAll('.section')].map((x) => x.dataset.section); const h = r.querySelector('[data-section=offline] button.group'); return s.join() === 'moderator,participant,visitor,offline' && h.getAttribute('aria-expanded') === 'true' && h.querySelector('.label').textContent === 'Offline' && h.querySelector('.n').textContent === '3'; }})()"),
-        ('the absent by name, dimmed, no presence dot, an address under a nick', f"(() => {{ const r = {sheet('aim-muc-details')}; const a = [...r.querySelectorAll('.occupant.absent')]; return a.map((o) => o.querySelector('strong').textContent).join() === 'ilmar,oskar,Tiiu' && a.every((o) => getComputedStyle(o).opacity === '0.6' && !o.querySelector('.dot')) && r.querySelector('.occupant.absent[data-nick=ilmar] .l2').textContent === 'ilmar@another.im'; }})()"),
+        ('the absent by name, the face dimmed and the words in the dim colour at 4.5:1 (RV18 M5), no presence dot, an address under a nick', f"(() => {{ const r = {sheet('aim-muc-details')}; const a = [...r.querySelectorAll('.occupant.absent')]; return a.map((o) => o.querySelector('strong').textContent).join() === 'ilmar,oskar,Tiiu' && a.every((o) => getComputedStyle(o).opacity === '1' && getComputedStyle(o.querySelector('.pic')).opacity === '0.5' && !o.querySelector('.dot') && __pal.cr(__pal.css(o.querySelector('strong'), 'color'), __pal.px(HAT_GROUND(o))) >= 4.5 && (!o.querySelector('.l2') || __pal.cr(__pal.css(o.querySelector('.l2'), 'color'), __pal.px(HAT_GROUND(o))) >= 4.5)) && r.querySelector('.occupant.absent[data-nick=ilmar] .l2').textContent === 'ilmar@another.im'; }})()"),
         ('hats after the name, inside the row, readable on their wash', f"(() => {{ const r = {sheet('aim-muc-details')}; const p = __pal; const hats = [...r.querySelectorAll('.occupant .hat')]; const ok = hats.every((h) => {{ const o = h.closest('.occupant').getBoundingClientRect(); const q = h.getBoundingClientRect(); return q.width > 10 && q.right <= o.right && p.cr(p.css(h, 'color'), p.px(getComputedStyle(h).backgroundColor, HAT_GROUND(h.parentElement))) >= 3; }}); return hats.map((h) => h.textContent).join() === 'Release captain,Docs' && ok; }})()"),
         ('the count beside Members stays those in the room', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2 .heading-count').textContent === '6'"),
         ('a nick beside its hats is never cut (pavel whole)', f"(() => {{ const n = {sheet('aim-muc-details')}.querySelector('[data-nick=pavel] .nickline strong'); return n.scrollWidth <= n.clientWidth + 1; }})()"),
@@ -1700,6 +1700,7 @@ SCREENS = [
         "",
         ('the picker: those here first, then the absent marked Offline', f"(() => {{ const l = [...{COMPOSER}.querySelectorAll('#mention-picker li')]; const nicks = l.map((x) => x.querySelector('.nick').textContent); const away = l.filter((x) => x.classList.contains('away')).map((x) => x.querySelector('.nick').textContent); const firstAway = l.findIndex((x) => x.classList.contains('away')); return away.join() === 'ilmar,oskar,Tiiu' && firstAway > 0 && l.slice(firstAway).every((x) => x.classList.contains('away') || x.querySelector('.all')) && l.filter((x) => x.classList.contains('away')).every((x) => x.querySelector('.hint').textContent === 'Offline') && nicks.includes('pavel'); }})()"),
         ('the picker inside the window, nothing sideways', f"(() => {{ const p = {COMPOSER}.querySelector('#mention-picker').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth && p.top >= 0; }})()"),
+        ('an absent nick in the dim colour at 4.5:1, not faded (RV18 M5)', f"[...{COMPOSER}.querySelectorAll('#mention-picker li.away .nick')].every((n) => getComputedStyle(n).opacity === '1' && __pal.cr(__pal.css(n, 'color'), __pal.px(HAT_GROUND(n))) >= 4.5)"),
         f"[...{COMPOSER}.querySelectorAll('#mention-picker li')].find((x) => x.querySelector('.nick').textContent === 'ilmar').scrollIntoView({{ block: 'nearest' }})",
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     *[(f'mention pick offline and author hats{suffix}', width, 720, [
@@ -4198,6 +4199,7 @@ def sessions_keys():
     return [
         ('this device: the first two groups of its own key, each in its colour, and no trust', f"(() => {{ const r = {row}[0]; const g = [...r.querySelectorAll('.key-peek .groups span')]; return g.length === 2 && g[0].textContent === '05c0ffee' && getComputedStyle(g[0]).color !== getComputedStyle(g[1]).color && !r.querySelector('.trust'); }})()"),
         ('the phone: its device\'s key and its trust, the Encryption window\'s button', f"(() => {{ const r = {row}[1]; const b = r.querySelector('button.trust'); return r.querySelector('.key-peek .groups').textContent.includes('05b7e41c') && !!b && b.textContent.trim() === 'Accepted' && b.getAttribute('aria-haspopup') === 'menu'; }})()"),
+        ('the phone names the encryption device it is, as the Encryption window does, and so does its trust button (RV18 L1)', f"(() => {{ const r = {row}[1]; const b = r.querySelector('button.trust'); return r.querySelector('.key-of')?.textContent === 'another.im (Js) #771003' && b.getAttribute('aria-label') === 'Trust for device another.im (Js) #771003: Accepted'; }})()"),
         ('no device answers to the tablet, Gajim or the push registration: nothing more', f"[...{SESS}.querySelectorAll('.signed-in li.session')].every((r) => !r.querySelector('.omemo'))"),
         ('the key line fits its row', f"[...{SESS}.querySelectorAll('.omemo')].every((o) => o.getBoundingClientRect().right <= o.closest('li').getBoundingClientRect().right + 0.5)"),
     ]
@@ -5780,6 +5782,29 @@ SCREENS += [
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
 ]
 
+# Another session kept taking this one's place: libtacky stops with an
+# <AuthError> whose words follow the stream error's own (RV18 M1); the
+# corner says "Another session took over", not "Sign-in failed", with a
+# Reconnect that connects again. Desktop and phone, Night and Day.
+REPLACED_WHY = 'stream error: conflict: Replaced by new connection; replaced by another session 3 times within 5 minutes: not reconnecting'
+SCREENS += [
+    *[(f'connection notice replaced {_w} {_t}', _w, 720, [
+        f"anotherim.backend.notify('mock', 'emit', {{ module: 'conn', name: 'AuthError', args: {{ acc: 'ann@another.im', message: '{REPLACED_WHY}' }} }})",
+        "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'disconnected' } })",
+        "", "",
+        ('the corner says another session took over, with Reconnect', f"(() => {{ const n = {NOTICE}; const r = n.shadowRoot; return !n.hidden && r.querySelector('.line').textContent.trim() === 'Another session took over' && r.querySelector('button.reconnect')?.textContent.trim() === 'Reconnect'; }})()"),
+        ('the bubble inside the window, nothing sideways', f"(() => {{ const b = {NOTICE}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; }})()"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    (f'connection notice replaced reconnects', 1100, 720, [
+        f"anotherim.backend.notify('mock', 'emit', {{ module: 'conn', name: 'AuthError', args: {{ acc: 'ann@another.im', message: '{REPLACED_WHY}' }} }})",
+        "anotherim.backend.notify('mock', 'emit', { module: 'conn', name: 'State', args: { acc: 'ann@another.im', state: 'disconnected' } })",
+        "", "",
+        f"{NOTICE}.shadowRoot.querySelector('button.reconnect').click()",
+        "", "", "",
+        ('Reconnect connects again and the corner goes', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && {NOTICE}.hidden"),
+    ], '&quiet', None, 'night'),
+]
+
 # The chat header's call button while we are offline or reconnecting (the
 # user, 2026-10-31: "if we're offline and reconnecting we may show call
 # button but inactive"): drawn greyed, its title saying why, and the old rule
@@ -5792,13 +5817,15 @@ SCREENS += [
         ('connected: the call button for Pavel, enabled', f"!!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Call'"),
         "anotherim.store.api.accountDisable('ann@another.im')",
         "",
-        ('offline: still there, greyed, titled Offline', f"anotherim.store.state.connState['ann@another.im'] === 'disconnected' && !!{HEADER_CALL} && {HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Offline'"),
+        ('offline: still there, greyed, titled Offline, focusable with its reason as its description (RV18 M4)', f"anotherim.store.state.connState['ann@another.im'] === 'disconnected' && !!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.getAttribute('aria-disabled') === 'true' && {HEADER_CALL}.title === 'Offline' && {CHAT}.getElementById({HEADER_CALL}.getAttribute('aria-describedby'))?.textContent === 'Offline' && Math.abs(parseFloat(getComputedStyle({HEADER_CALL}).opacity) - 0.4) < 0.05"),
+        f"{HEADER_CALL}.click()",
+        ('a press says why and opens no menu', f"anotherim.store.ui.state.toast === 'Offline' && !{MENU}"),
         ('inside the header', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const r = {HEADER_CALL}.getBoundingClientRect(); return r.width > 0 && r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
         CONN_EMIT.format(state='waiting'),
-        ('reconnecting: greyed, titled Reconnecting…', f"{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Reconnecting…'"),
+        ('reconnecting: greyed, titled Reconnecting…', f"{HEADER_CALL}.getAttribute('aria-disabled') === 'true' && {HEADER_CALL}.title === 'Reconnecting…'"),
         "anotherim.store.api.accountEnable('ann@another.im')",
         "", "",
-        ('back up: enabled again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && !{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Call'"),
+        ('back up: enabled again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && !{HEADER_CALL}.disabled && !{HEADER_CALL}.hasAttribute('aria-disabled') && {HEADER_CALL}.title === 'Call'"),
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
 ]
 
@@ -5815,11 +5842,12 @@ OFFLINE_ASK = f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return 
 CI_CALL = f"{CI}.querySelector('.tile.call')"
 SCREENS += [
     (f'call offline contact {_w} {_t}', _w, 720, [
+        PAL_JS,
         OPEN_PAVEL,
         ('connected: the call button for Pavel, enabled', f"!!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Call'"),
         PAVEL_GONE,
         "",
-        ('he appears offline: the button is there, pressable, drawn as an inactive one', f"!!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.classList.contains('call--away') && {HEADER_CALL}.title === 'Pavel appears to be offline' && Math.abs(parseFloat(getComputedStyle({HEADER_CALL}).opacity) - 0.4) < 0.05"),
+        ('he appears offline: the button is there, pressable, dimmer, its reason its description (RV18 M4)', f"!!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.classList.contains('call--away') && {HEADER_CALL}.title === 'Pavel appears to be offline' && Math.abs(parseFloat(getComputedStyle({HEADER_CALL}).opacity) - 0.72) < 0.05 && {CHAT}.getElementById({HEADER_CALL}.getAttribute('aria-describedby'))?.textContent === 'Pavel appears to be offline'"),
         ('inside the header', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const r = {HEADER_CALL}.getBoundingClientRect(); return r.width > 0 && r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
         f"{HEADER_CALL}.click()",
         ('a press opens Audio call and Video call', f"!!{MENU} && !!{MENU_ITEM('Audio call')} && !!{MENU_ITEM('Video call')}"),
@@ -5833,7 +5861,7 @@ SCREENS += [
         ('Video call asks the same, where the engine has video', f"window.__smokeNoVideo === true || {OFFLINE_ASK}"),
         f"{OVERLAYS}.querySelector('.dialog button.cancel')?.click()",
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-        ('contact info: Call drawn as an inactive tile, yet pressable, its title saying why', f"!!{CI_CALL} && !{CI_CALL}.disabled && {CI_CALL}.classList.contains('away') && {CI_CALL}.title === 'Pavel appears to be offline' && Math.abs(parseFloat(getComputedStyle({CI_CALL}).opacity) - 0.5) < 0.05"),
+        ('contact info: Call in the dim colour at 4.5:1 rather than faded, pressable, its reason its description (RV18 M4)', f"!!{CI_CALL} && !{CI_CALL}.disabled && {CI_CALL}.classList.contains('away') && {CI_CALL}.title === 'Pavel appears to be offline' && getComputedStyle({CI_CALL}).opacity === '1' && __pal.same(__pal.css({CI_CALL}.querySelector('svg'), 'color'), __pal.css({CI_CALL}.querySelector('.word'), 'color')) && __pal.cr(__pal.css({CI_CALL}.querySelector('.word'), 'color'), __pal.css({CI_CALL}, 'background-color')) >= 4.5 && {CI}.getElementById({CI_CALL}.getAttribute('aria-describedby'))?.textContent === 'Pavel appears to be offline'"),
         ('four tiles, every word whole in its tile', f"{CI}.querySelectorAll('.tiles .tile').length === 4 && {TILE_WORDS_WHOLE}"),
         f"{CI_CALL}.click()",
         ('the tile asks the same question', OFFLINE_ASK),

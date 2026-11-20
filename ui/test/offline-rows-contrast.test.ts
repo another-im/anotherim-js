@@ -14,6 +14,7 @@ import { THEMES, type Theme } from '../src/state/theme.js';
 const src = join(import.meta.dirname, '..', 'src');
 const css = readFileSync(join(src, 'styles/theme.css'), 'utf8');
 const details = readFileSync(join(src, 'views/muc-details.ts'), 'utf8');
+const composer = readFileSync(join(src, 'views/composer.ts'), 'utf8');
 
 function tokens(theme: Theme): Record<string, string> {
     const all: Record<string, string> = {};
@@ -41,6 +42,12 @@ describe("a room's Offline rows (RV18 M5)", () => {
             expect(rules.some((r) => r.includes(`${sel} .nickline strong`) && r.includes('color: var(--text-dim)'))).toBe(true);
             expect(rules.some((r) => r.includes(`${sel} .two`) && r.includes('color: var(--text-dim)'))).toBe(true);
         }
+    });
+
+    it("and the @ picker's absent: the face fades, the nick is dim", () => {
+        const nick = composer.slice(composer.indexOf('.picker li.away .nick {'));
+        expect(nick.slice(0, nick.indexOf('}'))).toContain('color: var(--text-dim)');
+        expect(nick.slice(0, nick.indexOf('}'))).not.toContain('opacity');
     });
 
     for (const theme of THEMES) {

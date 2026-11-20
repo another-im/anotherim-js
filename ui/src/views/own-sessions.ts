@@ -349,7 +349,7 @@ export class AimOwnSessions extends LitElement {
                     <span class="chevron">${icon('keyboardArrowDown', 14)}</span>
                 </button>
                 ${row && !x.here
-                    ? html`<span class="key-of">${deviceName(row)}</span>${trustControl(this.store, o, row)}`
+                    ? html`<span class="key-of">${deviceName(row)}</span>${trustControl(this.store, o, row, true)}`
                     : nothing}
             </span>
             ${open ? html`<aim-fingerprint class="key-full" compact colored .value=${fp} .ui=${this.store.ui}></aim-fingerprint>` : nothing}`;

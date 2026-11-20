@@ -751,9 +751,13 @@ export class AimComposer extends LitElement {
             }
 
             /* Someone not in the room, offered after those who are. */
-            .picker li.away aim-avatar,
-            .picker li.away .nick {
+            /* The face fades; the nick takes the dim colour, which keeps 4.5:1 (RV18 M5). */
+            .picker li.away aim-avatar {
                 opacity: 0.6;
+            }
+
+            .picker li.away .nick {
+                color: var(--text-dim);
             }
 
             .picker aim-avatar {

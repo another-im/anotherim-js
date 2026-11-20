@@ -135,10 +135,11 @@ export function deviceName(row: Pick<OmemoDevice, 'label' | 'device'>): string {
 
 /**
  * A key's trust menu, the trust picked going out unless it is the key's
- * already; titled with the key's name and id, so the reader knows which
- * entry of the OMEMO keys window it marks (RV18 L1).
+ * already. `named`: titled with the key's name and id, where the row it
+ * opens from does not show them (My profile's Sessions), so the reader knows
+ * which entry of the OMEMO keys window it marks (RV18 L1).
  */
-export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, from: HTMLElement) {
+export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, from: HTMLElement, named = false) {
     const current = trustLevel(row);
     openMenu(
         store,
@@ -146,7 +147,7 @@ export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, f
         trustMenuItems(current, (level) => {
             if (level !== current) d.setLevel(row.device, level);
         }),
-        deviceName(row),
+        named ? deviceName(row) : undefined,
     );
 }
 
@@ -157,7 +158,7 @@ export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, f
  * an inactive one as "Unused" unless it was refused. Wants
  * `trustControlStyles`.
  */
-export function trustControl(store: Store, d: OmemoDevices, row: OmemoDevice) {
+export function trustControl(store: Store, d: OmemoDevices, row: OmemoDevice, named = false) {
     if (!row.active) {
         const refused = row.trust === 'untrusted' || row.trust === 'compromised';
         const word = row.trust === 'untrusted' ? t('Not trusted') : refused ? trustWord(row.trust) : t('Unused');
@@ -173,7 +174,7 @@ export function trustControl(store: Store, d: OmemoDevices, row: OmemoDevice) {
         class="trust ${tone}"
         aria-haspopup="menu"
         aria-label=${t('Trust for device {device}: {trust}', { device: deviceName(row), trust: word })}
-        @click=${(e: Event) => openTrustMenu(store, d, row, e.currentTarget as HTMLElement)}
+        @click=${(e: Event) => openTrustMenu(store, d, row, e.currentTarget as HTMLElement, named)}
     >
         ${word}${glyph}
     </button>`;
