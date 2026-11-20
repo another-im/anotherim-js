@@ -684,7 +684,8 @@ describe('the main tier’s words while it is closed', () => {
         expect(main()).toEqual([]);
         transport.answer('storage', 'status', 'call');
         await flush();
-        expect(store.backend.mainTier).toBe('closed');
+        // Under the open chats the tier is on its way, not shut for good: the words wait on (unsure).
+        expect(store.backend.mainTier).toBe('unsure');
         expect(main()).toEqual([]);
     });
 
@@ -701,6 +702,69 @@ describe('the main tier’s words while it is closed', () => {
         expect(main()).toEqual(['chats show', 'avatar visible']);
         store.avatars.src(ANN, LOUD);
         expect(main()).toEqual(['chats show', 'avatar visible']);
+    });
+
+    // The user, 2026-11-20 (Android, /tmp/bug2.png): the phone unlocked
+    // while suspended in a chat showed "the main tier is closed (storage
+    // `call`): this accoun…" with Retry, and "No messages here yet." over a
+    // chat with messages; Retry fixed it. The chat's history was asked as
+    // the page woke, refused for want of the tier the relock had closed,
+    // and never asked again once the unlock opened it.
+    it('the phone unlocked in an open chat: the history refused for want of the tier is asked again once it opens, with no error and no Retry', async () => {
+        visibility = 'visible';
+        Object.defineProperty(document, 'visibilityState', { get: () => visibility, configurable: true });
+        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '{}' };
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        new DeviceLock(store, () => undefined);
+        // Out of sight behind the lock, and back as the phone is unlocked.
+        see('hidden');
+        see('visible');
+        expect(store.backend.mainTier).toBe('unsure');
+        // The chat on screen asks for its history now (it waits for the tier).
+        void store.openChat(MIRA, ANN);
+        await flush();
+        expect(transport.calls('message', 'history')).toHaveLength(0);
+        // The status read finds the tier still closed: the relock's reopen is not done yet.
+        transport.answer('storage', 'status', 'call');
+        await flush();
+        expect(store.backend.mainTier).toBe('unsure');
+        expect(store.history.state.loadError).toBe('');
+        expect(store.history.state.loadingOlder).toBe(true);
+        // The reopen: libtacky's `<Unlocked>`, the status read again, the history out.
+        transport.event('storage', 'Unlocked', { tier: 'main' });
+        await flush();
+        transport.answer('storage', 'status', 'unlocked');
+        await flush();
+        expect(store.backend.mainTier).toBe('open');
+        const asked = transport.calls('message', 'history');
+        expect(asked).toHaveLength(1);
+        expect(asked[0]![0]).toMatchObject({ acc: ANN, chat: MIRA });
+        transport.deliver(['result', asked[0]![1]!, [{ id: 'm1', from: MIRA, body: 'hi', timestamp: 5, is_outgoing: false }] as never]);
+        await flush();
+        expect(store.history.state.loadError).toBe('');
+        expect(store.history.state.messages.map((m) => m.timestamp)).toEqual([5]);
+    });
+
+    it('a word sent as the page took the tier to be open and refused by libtacky waits for it, the status read again', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        void store.openChat(MIRA, ANN);
+        await flush();
+        const asked = transport.calls('message', 'history');
+        expect(asked.length).toBeGreaterThan(0);
+        const token = asked.at(-1)![1]!;
+        transport.deliver(['error', token, "message history: the main tier is closed (storage `call`): this account's client has no message module until it opens"]);
+        await flush();
+        expect(store.history.state.loadError).toBe('');
+        expect(store.backend.mainTier).toBe('unsure');
+        expect(transport.calls('storage', 'status')).toHaveLength(1);
+        transport.answer('storage', 'status', 'unlocked');
+        await flush();
+        expect(store.backend.mainTier).toBe('open');
+        expect(transport.calls('message', 'history').filter(([, t]) => t === token)).toHaveLength(2);
+        transport.deliver(['result', token, [{ id: 'm1', from: MIRA, body: 'hi', timestamp: 5, is_outgoing: false }] as never]);
+        await flush();
+        expect(store.history.state.loadError).toBe('');
+        expect(store.history.state.messages.map((m) => m.timestamp)).toEqual([5]);
     });
 
     it('a close held back for a call: the tier read again after the lock’s settle opens it, and the chat on screen is shown again once', async () => {
@@ -727,7 +791,7 @@ describe('the main tier’s words while it is closed', () => {
         vi.advanceTimersByTime(LOCK_SETTLE_MS);
         transport.answer('storage', 'status', 'call');
         await vi.runAllTimersAsync();
-        expect(store.backend.mainTier).toBe('closed');
+        expect(store.backend.mainTier).toBe('unsure');
         expect(main()).toEqual([]);
     });
 });

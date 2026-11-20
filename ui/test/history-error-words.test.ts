@@ -43,6 +43,12 @@ describe('the history pill’s words', () => {
         expect(historyErrorText('')).toBe('Could not load');
     });
 
+    // The user, 2026-11-20: never the backend's word that its main tier is closed.
+    it('never says the main tier is closed, libtacky’s words or the page’s', () => {
+        expect(historyErrorText("message history: the main tier is closed (storage `call`): this account's client has no message module until it opens")).toBe('Could not load');
+        expect(historyErrorText('message.history: the main tier is closed (storage `call`): this account has no such module until it opens')).toBe('Could not load');
+    });
+
     it('draws the pill in the interface’s language, beside Retry', async () => {
         const transport = new MockTransport({ autoScript: false });
         const backend = new Backend(transport, { timeoutMs: 2000 });

@@ -1121,6 +1121,11 @@ export function historyErrorText(why: string): string {
         case "Couldn't reach the message archive":
             return t("Couldn't reach the message archive");
         default:
-            return why || t('Could not load');
+            // Never the backend's word that its main tier is closed (the
+            // user, 2026-11-20): a page's own, not the person's business,
+            // and a request that met it waits for the tier now
+            // (Backend.onTierRefused); should one still end so, it is a
+            // load that failed.
+            return why && !why.includes('the main tier is closed') ? why : t('Could not load');
     }
 }

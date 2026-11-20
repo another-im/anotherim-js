@@ -394,6 +394,49 @@ describe('Backend and the main tier', () => {
         expect(backend.pendingCount).toBe(0);
     });
 
+    // The user, 2026-11-20 (Android, the phone unlocked in an open chat): a
+    // banner "the main tier is closed (storage `call`): this accoun…" with
+    // Retry, "No messages here yet." over a chat with messages. A request
+    // libtacky refused for want of its main tier is not an error to show:
+    // it waits for the tier and goes again once it is open.
+    it('says a request libtacky refused as closed again once the tier opens, and tells who listens', async () => {
+        const { transport, backend } = await started();
+        let told = 0;
+        backend.onTierRefused(() => told++);
+        const history = backend.request('message', 'history', { ...ACC, jid: 'a@x' });
+        expect(sentWords(transport)).toEqual(['message history']);
+        transport.deliver(['error', transport.token(0), "message history: the main tier is closed (storage `call`): this account's client has no message module until it opens"]);
+        await Promise.resolve();
+        expect(told).toBe(1);
+        expect(backend.mainTier).toBe('unsure');
+        expect(backend.pendingCount).toBe(1);
+        // Nothing more goes while unsure; a new word for the tier waits too.
+        const roster = backend.request('roster', 'get', ACC);
+        expect(sentWords(transport)).toEqual(['message history']);
+        backend.setMainTier('open');
+        expect(sentWords(transport)).toEqual(['message history', 'message history', 'roster get']);
+        transport.deliver(['result', transport.token(1), [{ id: 1 }]]);
+        transport.deliver(['result', transport.token(2), []]);
+        await expect(history).resolves.toEqual([{ id: 1 }]);
+        await expect(roster).resolves.toEqual([]);
+    });
+
+    it('fails a request refused as closed past TIER_RETRIES, and never one the call tier has or names no account', async () => {
+        const { transport, backend } = await started();
+        const why = 'chats list: the main tier is closed (storage `call`): this account\'s client has no chats module until it opens';
+        const list = backend.request('chats', 'list', ACC);
+        for (let i = 0; i < Backend.TIER_RETRIES; i++) {
+            transport.deliver(['error', transport.token(i), why]);
+            backend.setMainTier('open');
+        }
+        transport.deliver(['error', transport.token(Backend.TIER_RETRIES), why]);
+        await expect(list).rejects.toThrow('the main tier is closed');
+        // A word with no account (the storage module's) is answered as it comes.
+        const status = backend.request('storage', 'status');
+        transport.deliver(['error', transport.token(Backend.TIER_RETRIES + 1), 'the main tier is closed']);
+        await expect(status).rejects.toThrow('the main tier is closed');
+    });
+
     it('closes on libtacky’s `storage <Locked> -reason main`, before the subscribers hear it, and not on another lock', async () => {
         const { transport, backend } = await started();
         transport.deliver(['event', 'storage', 'Locked', { reason: 'manual' }]);

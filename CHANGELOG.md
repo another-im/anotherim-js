@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Unlocking the phone in an open chat no longer leaves the chat empty
+  under "the main tier is closed (storage `call`)…" with Retry: what the
+  chat asks for while the messages are reopening waits for them and
+  arrives by itself.
 - Voice messages: the Play button on your own messages is drawn in
   the bubble's text colour, as its time is; in Night it was blue on the
   blue bubble (#134).

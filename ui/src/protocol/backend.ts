@@ -33,6 +33,10 @@ interface Pending {
     resolve: (value: JsonValue) => void;
     reject: (reason: Error) => void;
     timer: ReturnType<typeof setTimeout> | undefined;
+    /** The frame as sent, kept for a request that needs the main tier: one libtacky refuses as closed is sent again once it opens (`#onFrame`). */
+    frame?: OutboundFrame;
+    /** How many times libtacky refused it as closed (`Backend.TIER_RETRIES` at most). */
+    refused?: number;
 }
 
 /**
@@ -158,6 +162,8 @@ export class Backend {
     #held = new Map<string, OutboundFrame>();
     /** Requests held while unsure, by token, sent once the tier opens. */
     #deferred = new Map<number, OutboundFrame>();
+    /** Told when libtacky refused a request because its main tier is closed (`onTierRefused`). */
+    #refusedHandlers = new Set<() => void>();
 
     /**
      * `firstToken`: where this page's request tokens start, 1 unless it is
@@ -299,6 +305,28 @@ export class Backend {
         for (const [token, frame] of deferred) if (this.#pending.has(token)) this.#transport.send(frame);
     }
 
+    /**
+     * Be told when libtacky refused a request because its main tier is
+     * closed while the page took it to be open (the phone unlocked in an
+     * open chat, the page's words out before the store's status was read
+     * again): the request waits for the tier now (`setMainTier` unsure), and
+     * the store reads the status again (`Store.checkMainTier`).
+     *
+     * @returns an unsubscribe function.
+     */
+    onTierRefused(fn: () => void): () => void {
+        this.#refusedHandlers.add(fn);
+        return () => this.#refusedHandlers.delete(fn);
+    }
+
+    /** Whether `why` is a refusal for want of the main tier: libtacky's (since 1.2.6, client.tcl) or this page's own (`TIER_CLOSED`). */
+    static tierRefusal(why: unknown): boolean {
+        return typeof why === 'string' && why.includes('the main tier is closed');
+    }
+
+    /** How many times one request is said again after libtacky refused it as closed: a status that reads open while the clients are not rebuilt yet must not send it round for ever. */
+    static readonly TIER_RETRIES = 3;
+
     /** What a request for the main tier fails with while it is closed. */
     static readonly TIER_CLOSED = 'the main tier is closed (storage `call`): this account has no such module until it opens';
 
@@ -359,6 +387,7 @@ export class Backend {
                 timer,
             });
             const frame: OutboundFrame = [module, method, this.#spellArgs(args), token];
+            if (Backend.needsMain(module, args)) this.#pending.get(token)!.frame = frame;
             if (gated) this.#deferred.set(token, frame);
             else this.#transport.send(frame);
         });
@@ -454,6 +483,26 @@ export class Backend {
             // A reply to a token we never sent, or a second reply to one we
             // did. Either is a backend bug; drop it rather than guess.
             console.warn('anotherim: reply for unknown token', token, frame);
+            return;
+        }
+        // libtacky's main tier closed under a request the page sent while it
+        // took the tier to be open (the phone unlocked in an open chat, the
+        // relock's reopen not done yet): not an error to show, but a word to
+        // say again once the tier is open -- the open chat's history, its
+        // calls, its blocked state came back empty before, with Retry the
+        // only way out (the user, 2026-11-20). It waits as a request asked
+        // while unsure does, and the store reads the status again.
+        if (isError(frame) && pending.frame && Backend.tierRefusal(frame[2]) && !this.#stopped && (pending.refused ?? 0) < Backend.TIER_RETRIES) {
+            pending.refused = (pending.refused ?? 0) + 1;
+            this.#deferred.set(token, pending.frame);
+            if (this.#tier === 'open') this.setMainTier('unsure');
+            for (const fn of [...this.#refusedHandlers]) {
+                try {
+                    fn();
+                } catch (err) {
+                    console.error('anotherim: a tier-refused handler threw', err);
+                }
+            }
             return;
         }
         this.#pending.delete(token);

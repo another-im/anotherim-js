@@ -198,6 +198,10 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
  */
 export const CANNOT_CALL = t('This contact cannot take a call right now.');
 
+/** How often, and how many times, the store's status is read again while the main tier is on its way under the open chats (`Store.checkMainTier`). */
+export const TIER_POLL_MS = 1_000;
+export const TIER_POLLS = 30;
+
 /** The TCP endpoint and the route the sign-in sheet may name beside the JID (see `Store.signIn`). */
 /**
  * A scheduled send the backend refused at once (`message send`, `send_file`
@@ -2224,6 +2228,11 @@ export class Store {
         // 1.2.9): asked, or said, once (state/upload-fallback.ts).
         this.#backend.on('message', 'Status', (args) => onUploadStatus(this, args));
 
+        // libtacky refused a word for want of its main tier while the page
+        // took it to be open: the word waits (Backend.onTierRefused), and
+        // the status is read again to learn when it may go.
+        this.#backend.onTierRefused(() => detach(this.checkMainTier(), 'storage.status'));
+
         // A backend error with no token behind it is the only way a module
         // reports a failure it was not asked about; surface it rather than
         // letting it vanish into the console.
@@ -2250,11 +2259,47 @@ export class Store {
      * for good; libtacky refuses what its call tier cannot take anyway.
      */
     async checkMainTier(): Promise<void> {
+        let raw: unknown;
         try {
-            this.#tierOf(await this.api.storageStatus());
+            raw = await this.api.storageStatus();
         } catch {
             this.#backend.setMainTier('open');
+            return;
         }
+        // Closed under a page that shows the chats: the tier is on its way
+        // -- closing (its `storage <Locked>` reloads the page) or opening
+        // again (the phone's unlock reopens it, and its `<Unlocked>` reads
+        // the status again, #recheckStorage). The words for it wait rather
+        // than fail: failed, the open chat's history, calls and blocked
+        // state stayed empty under a raw "the main tier is closed" with
+        // Retry the only way out (the user, 2026-11-20, unlocking the
+        // phone in a chat).
+        // And it is read again a little later while it stays so, in case
+        // neither event reaches this page (a WebView that ran no script
+        // meanwhile).
+        if ((raw === 'call' || raw === 'locked') && !this.#state.storageBlocked) {
+            this.#backend.setMainTier('unsure');
+            this.#pollTier();
+        } else {
+            this.#tierPolls = 0;
+            this.#tierOf(raw);
+        }
+    }
+
+    /** How many status reads `#pollTier` has left for this wait. */
+    #tierPolls = 0;
+    #tierTimer: ReturnType<typeof setTimeout> | undefined;
+
+    /** Read the status again in TIER_POLL_MS while the tier is unsure under the open chats, TIER_POLLS times at most. */
+    #pollTier(): void {
+        if (this.#tierTimer !== undefined) return;
+        if (this.#tierPolls === 0) this.#tierPolls = TIER_POLLS;
+        else if (--this.#tierPolls === 0) return;
+        this.#tierTimer = setTimeout(() => {
+            this.#tierTimer = undefined;
+            if (this.#backend.mainTier === 'unsure' && !this.#state.storageBlocked) void this.checkMainTier();
+            else this.#tierPolls = 0;
+        }, TIER_POLL_MS);
     }
 
     /** Re-read the gate, and load once it is open. */
