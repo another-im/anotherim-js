@@ -49,6 +49,8 @@ export interface MentionSpan {
     nick?: string;
     occupantId?: string;
     everyone?: boolean;
+    /** A group mention's who (`mentionGroup`): the chip's title. */
+    group?: string;
 }
 
 /**
@@ -75,6 +77,7 @@ export function mentionRanges(body: string, spans: readonly MentionSpan[]): Link
             kind: 'mention',
             ...(s.nick ? { nick: s.nick, occupantId: s.occupantId ?? '' } : {}),
             ...(s.everyone ? { everyone: true } : {}),
+            ...(s.group ? { group: s.group } : {}),
         });
     }
     return out;

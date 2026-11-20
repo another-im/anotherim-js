@@ -243,9 +243,11 @@ export class AimOwnSessions extends LitElement {
             this.store.backend.on('conn', 'Bound', (args) => {
                 if (String(args.acc ?? '') === this.acc && String(args.jid ?? '')) void this.refresh(true);
             }),
-            // One of our devices coming or going: read again.
+            // One of our devices coming or going, or every presence wiped (a
+            // disconnect; since libtacky 1.2.26 a fresh session too): read again.
             this.store.backend.on('presence', 'Changed', (args) => {
-                if (String(args.acc ?? '') === this.acc && String(args.jid ?? '') === this.acc) void this.refresh();
+                if (String(args.acc ?? '') !== this.acc) return;
+                if (String(args.action ?? '') === 'clear' || String(args.jid ?? '') === this.acc) void this.refresh();
             }),
         ];
         if (this.acc) {

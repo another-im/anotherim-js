@@ -15,6 +15,18 @@ export function mockId(ts: number): string {
     return `m${ts}`;
 }
 
+/**
+ * A stanza id (`own_id`, `origin_id`) as libtacky makes one since 1.2.26: a
+ * random UUID (RFC 9562 v4, XEP-0359 §2.1), which says nothing of when the
+ * message was sent, so nothing may read a stamp or an order out of it. Not
+ * `crypto.randomUUID`, which an insecure dev origin lacks.
+ */
+export function stanzaId(): string {
+    const hex = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const variant = ((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 /** The row's id, given now if it has none. */
 export function rowId(m: Message): string {
     if (!m.id) m.id = mockId(m.timestamp);

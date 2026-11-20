@@ -76,6 +76,9 @@ describe('who is typing', () => {
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'composing' });
         transport.event('message', 'New', { acc: ACC, jid: PAVEL, message: { is_outgoing: true } });
         expect(typer.who(ACC, PAVEL)).toEqual(['']);
+        // An archive's tombstone of an old message of theirs (libtacky 1.2.26, a retracted <New>) is nothing they just sent.
+        transport.event('message', 'New', { acc: ACC, jid: PAVEL, message: { is_outgoing: false, retracted: true } });
+        expect(typer.who(ACC, PAVEL)).toEqual(['']);
         transport.event('message', 'New', { acc: ACC, jid: PAVEL, message: { is_outgoing: false } });
         expect(typer.who(ACC, PAVEL)).toEqual([]);
         transport.event('message', 'ChatState', { acc: ACC, jid: ROOM, nick: 'mira', state: 'composing' });

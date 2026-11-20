@@ -1,4 +1,4 @@
-import { css, html, type TemplateResult } from 'lit';
+import { css, html, nothing, type TemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
 
 /**
@@ -48,6 +48,8 @@ export interface LinkRange {
     nick?: string;
     occupantId?: string;
     everyone?: boolean;
+    /** A group mention (the room, a role, an affiliation, a hat): whom it names, the chip's title. */
+    group?: string;
     /**
      * A hidden link (urn:tacky:spans:0, libtacky 1.1.5): words standing for
      * an address that is not them, so the address is the title and the
@@ -375,8 +377,8 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
  * xmpp: address to a chat, and a tap here opens the occupant's card.
  */
 function mentionChip(text: string | TemplateResult, r: Partial<LinkRange>): TemplateResult {
-    const cls = `mention${r.everyone ? ' mention--all' : ''}`;
-    if (!r.nick) return html`<span class=${cls}>${text}</span>`;
+    const cls = `mention${r.everyone || r.group ? ' mention--all' : ''}`;
+    if (!r.nick) return html`<span class=${cls} title=${r.group || nothing}>${text}</span>`;
     return html`<span class=${cls} role="button" tabindex="0" data-nick=${r.nick} data-occupant=${r.occupantId ?? ''}>${text}</span>`;
 }
 

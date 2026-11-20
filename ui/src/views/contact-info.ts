@@ -750,9 +750,13 @@ export class AimContactInfo extends LitElement {
             this.store.backend.on('nick', 'Changed', (args) => {
                 if (String(args.acc ?? '') === this.acc && String(args.jid ?? '') === this.jid) void this.#readNick(false);
             }),
-            // A device coming, going or changing its show redraws its line.
+            // A device coming, going or changing its show redraws its line;
+            // every presence wiped (a disconnect, and since libtacky 1.2.26 a
+            // fresh session that could not resume) takes the devices with it,
+            // each back as its presence comes.
             this.store.backend.on('presence', 'Changed', (args) => {
-                if (String(args.acc ?? '') === this.acc && String(args.jid ?? '') === this.jid) void this.#readDevices();
+                if (String(args.acc ?? '') !== this.acc) return;
+                if (String(args.action ?? '') === 'clear' || String(args.jid ?? '') === this.jid) void this.#readDevices();
             }),
         ];
         const narrow = typeof matchMedia === 'function' ? matchMedia(NARROW) : null;

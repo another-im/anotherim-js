@@ -2,6 +2,7 @@ import type { JsonValue } from '../frames.js';
 import type { Message, MessageContent, Poll } from '../model.js';
 import { attachment, nowUs, TELEGRAM_PEER } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { stanzaId } from './ids.js';
 
 /*
  * libtacky 1.1.5's richer content in the mock: the sends (send_contact,
@@ -31,7 +32,7 @@ function base(over: Partial<Message> & Pick<Message, 'content'>): Message {
 
 /** An outgoing row stored and told, as libtacky's sends answer: its stamp. */
 function sendRow(ctx: MockContext, jid: string, content: MessageContent, extra: Partial<Message> = {}): number {
-    const row = base({ is_outgoing: true, server_status: '', own_id: `own-${nowUs()}`, from_jid: ctx.acc || ACC, content, ...extra });
+    const row = base({ is_outgoing: true, server_status: '', own_id: stanzaId(), from_jid: ctx.acc || ACC, content, ...extra });
     (ctx.history[jid] ??= []).push(row);
     ctx.emit('message', 'New', { acc: ctx.acc, jid, message: row as unknown as JsonValue });
     return row.timestamp;

@@ -18,7 +18,7 @@ import { isAnimation, isAudio, isVideo, messageAttachments, roomOf, sameChat, st
 import { TackyApi, type AlbumShare, type SendOptions } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
-import { t } from '../i18n/index.js';
+import { language, t } from '../i18n/index.js';
 import { Attachments, tickSchedule } from './attachments.js';
 import { routeFields, routeOf } from './route.js';
 import { saveToDevice } from './backup.js';
@@ -143,6 +143,9 @@ export interface AppState {
 }
 
 type Listener = (state: AppState) => void;
+
+/** The installation setting libtacky takes the stream's xml:lang from (`#tellLanguage`). */
+export const STREAM_LANGUAGE = 'language';
 
 const openHooks = new Set<(store: Store) => void>();
 
@@ -2254,8 +2257,9 @@ export class Store {
         });
         // A direct transfer that could not be made: the page uploads for the row.
         this.#backend.on('message', 'UploadNeeded', (args) => {
-            const own = Number(args.own_id ?? 0) || 0;
-            this.#uploadNeeded(str(args.acc), str(args.chat), eventKey(args) || (own ? `@${own}` : ''), str(args.path));
+            // The row by its id, else its stamp (`eventKey`); never by a stanza
+            // id, which since libtacky 1.2.26 is a UUID and no stamp.
+            this.#uploadNeeded(str(args.acc), str(args.chat), eventKey(args), str(args.path));
         });
 
         // A correction of ours refused after it went (libtacky 1.2.9): the
@@ -2374,9 +2378,28 @@ export class Store {
 
     #opened(): void {
         openStores.add(this);
+        this.#tellLanguage();
         this.avatars.seed(this.#keptAvatars);
         this.#keptAvatars = null;
         for (const fn of [...openHooks]) runOpenHook(fn, this);
+    }
+
+    /**
+     * The language the page speaks, as the installation setting `language`
+     * (a BCP 47 tag): libtacky puts it on every stream it opens as xml:lang
+     * (RFC 6120 §4.7.4, since 1.2.26), so a server's error texts, a
+     * gateway's words and an outage notice come in it. Written when it
+     * differs; a change of language reloads the page (Preferences), which
+     * writes the new one, and the next connect carries it.
+     */
+    #tellLanguage(): void {
+        const lang = language();
+        this.settings.read(STREAM_LANGUAGE).then(
+            (stored) => {
+                if (stored !== lang) this.settings.set(STREAM_LANGUAGE, lang);
+            },
+            () => undefined,
+        );
     }
 
     async #loadAccounts(): Promise<void> {

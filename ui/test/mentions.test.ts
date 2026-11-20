@@ -8,6 +8,7 @@ import {
     everyoneMatches,
     filterCandidates,
     fitMentions,
+    mentionGroup,
     mentionQuery,
     mentionsIn,
     mentionTarget,
@@ -128,8 +129,28 @@ describe('a mention chip\'s target', () => {
     it('opens the occupant a chip names, and nobody for the whole room', () => {
         expect(mentionTarget({ begin: 0, end: 1, uri: `xmpp:${ROOM}/Ann Lee`, occupant_id: 'o' })).toEqual({ nick: 'Ann Lee', occupantId: 'o' });
         expect(mentionTarget({ begin: 0, end: 1, uri: `xmpp:${ROOM}`, kind: 'everyone' })).toBeNull();
+        // A group of libtacky 1.2.26's (XEP-0513 0.1.1) is nobody to open, whatever its uri.
+        expect(mentionTarget({ begin: 0, end: 1, uri: `xmpp:${ROOM}/admins`, kind: 'affiliation', affiliation: 'admin' })).toBeNull();
+        expect(mentionTarget({ begin: 0, end: 1, uri: `xmpp:${ROOM}/hat`, kind: 'hat', hat: 'urn:uuid:h' })).toBeNull();
         expect(mentionTarget({ begin: 0, end: 1, uri: 'xmpp:ann@example.net' })).toBeNull();
         expect(mentionTarget({ begin: 0, end: 1, uri: '', occupant_id: 'occ-x' })).toBeNull();
+    });
+});
+
+describe("a group mention's words", () => {
+    it('name the room, a role, an affiliation or a hat, and nothing for a person', () => {
+        expect(mentionGroup({ kind: 'everyone' })).toBe('Everyone in the room');
+        expect(['moderator', 'participant', 'visitor'].map((role) => mentionGroup({ kind: 'role', role }))).toEqual(['Moderators', 'Participants', 'Visitors']);
+        expect(['owner', 'admin', 'member', 'none'].map((affiliation) => mentionGroup({ kind: 'affiliation', affiliation }))).toEqual([
+            'Owners',
+            'Admins',
+            'Members',
+            'Non-members',
+        ]);
+        expect(mentionGroup({ kind: 'hat' })).toBe('Everyone with this hat');
+        expect(mentionGroup({ kind: 'user' })).toBe('');
+        expect(mentionGroup({})).toBe('');
+        expect(mentionGroup({ kind: 'affiliation', affiliation: 'outcast' })).toBe('');
     });
 });
 
@@ -233,6 +254,36 @@ describe('<aim-message-row> mentions', () => {
         expect(chip.textContent).toBe('@Rosa');
         expect(chip.hasAttribute('role')).toBe(false);
         expect(chip.dataset.nick).toBeUndefined();
+    });
+
+    it("draws a group mention -- a role, an affiliation, a hat (XEP-0513 0.1.1) -- as the room's chip, titled with whom it names, opening nobody", async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        document.body.appendChild(el);
+        el.message = {
+            timestamp: 1,
+            is_outgoing: false,
+            edited: false,
+            edited_ts: 0,
+            retracted: false,
+            reply_to_ts: 0,
+            reactions: {},
+            content: { type: 'text', body: '@admins @Release @mods @all' },
+            mentions: [
+                { begin: 0, end: 7, uri: `xmpp:${ROOM}`, kind: 'affiliation', affiliation: 'admin' },
+                { begin: 8, end: 16, uri: `xmpp:${ROOM}`, kind: 'hat', hat: 'urn:uuid:hat-release' },
+                { begin: 17, end: 22, uri: `xmpp:${ROOM}`, kind: 'role', role: 'moderator' },
+                { begin: 23, end: 27, uri: `xmpp:${ROOM}`, kind: 'everyone' },
+            ],
+            mentions_me: true,
+        };
+        await el.updateComplete;
+        const chips = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.body .mention')];
+        expect(chips.map((c) => [c.textContent, c.title, c.classList.contains('mention--all'), c.hasAttribute('role')])).toEqual([
+            ['@admins', 'Admins', true, false],
+            ['@Release', 'Everyone with this hat', true, false],
+            ['@mods', 'Moderators', true, false],
+            ['@all', 'Everyone in the room', true, false],
+        ]);
     });
 
     it('does not tint a row libtacky says does not mention us, nor our own', async () => {

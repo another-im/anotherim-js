@@ -2,6 +2,7 @@ import type { Args, JsonValue } from '../frames.js';
 import type { Message, MessageContent } from '../model.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { nowUs } from './fixtures.js';
+import { stanzaId } from './ids.js';
 
 /*
  * Scheduled messages (urn:tacky:schedule:0) as libtacky 1.1.4 answers them:
@@ -48,6 +49,7 @@ function seed(h: Held, acc: string): void {
 }
 
 function row(timestamp: number, at: number, content: MessageContent, silent: boolean): Message {
+    const id = stanzaId();
     return {
         timestamp,
         is_outgoing: true,
@@ -57,8 +59,8 @@ function row(timestamp: number, at: number, content: MessageContent, silent: boo
         reply_to_ts: 0,
         reactions: {},
         server_status: 'scheduled',
-        own_id: `own-${timestamp}`,
-        origin_id: `own-${timestamp}`,
+        own_id: id,
+        origin_id: id,
         schedule_id: `S${timestamp}`,
         scheduled_at: at,
         ...(silent ? { silent: true } : {}),

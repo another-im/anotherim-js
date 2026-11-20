@@ -91,13 +91,14 @@ export class Typing extends Observable {
         // it carried a state of its own.
         store.backend.on('message', 'New', (args) => {
             const m = args.message as
-                | { is_outgoing?: boolean; nick?: string; from_jid?: string; unreadable?: string; content?: { type?: string } }
+                | { is_outgoing?: boolean; nick?: string; from_jid?: string; unreadable?: string; retracted?: unknown; content?: { type?: string } }
                 | undefined;
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? args.chat ?? '');
             // A day's run of unreadable messages is nobody's message, nor is
-            // a notice libtacky wrote (an OMEMO 0.3 session begun).
-            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m)) return;
+            // a notice libtacky wrote (an OMEMO 0.3 session begun), nor an
+            // archive's tombstone of an old one (a retracted <New>).
+            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m) || m.retracted === true || m.retracted === 1) return;
             if (!this.#in.has(key(acc, jid))) return;
             // A 1:1 or a PM keys its typer as '', a room by nick: a room's
             // chat JID need not carry the chat list's `?join`, so both go --

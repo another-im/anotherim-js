@@ -99,6 +99,8 @@ describe('a message sent quietly', () => {
             });
         arrive({ silent: 1 });
         arrive({ silent: true });
+        // Nor does an archive's tombstone stored as a row of its own (libtacky 1.2.26, a retracted <New>).
+        arrive({ retracted: true, content: { type: 'text', body: '' } });
         expect(pops()).toBe(0);
         arrive({});
         expect(pops()).toBe(1);

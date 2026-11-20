@@ -2051,7 +2051,9 @@ export class AimChatView extends LitElement {
         for (let i = this.messages.length - 1; i >= 0; i--) {
             const m = this.messages[i]!;
             if (m.timestamp <= last) break;
-            if (!m.is_outgoing && !isNotice(m)) arrived++;
+            // An archive's tombstone stored as a row of its own (a retracted
+            // <New>, libtacky 1.2.26) is no news: libtacky counts it nowhere.
+            if (!m.is_outgoing && !m.retracted && !isNotice(m)) arrived++;
         }
         if (arrived) this.unseen += arrived;
     }

@@ -20,7 +20,7 @@ import './rows/location-card.js';
 import './rows/contact-card.js';
 import './rows/poll-card.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
-import { mentionTarget } from '../state/mentions.js';
+import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
 import { rowActions } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
@@ -2050,12 +2050,14 @@ export class AimMessageRow extends LitElement {
         return list
             .map((x) => {
                 const to = mentionTarget(x);
+                const group = mentionGroup(x);
                 return {
                     begin: Number(x.begin) - cut,
                     end: Number(x.end) - cut,
                     uri: x.uri,
                     ...(to ? { nick: to.nick, occupantId: to.occupantId } : {}),
                     ...(x.kind === 'everyone' ? { everyone: true } : {}),
+                    ...(group ? { group } : {}),
                 };
             })
             .filter((x) => x.begin >= 0);

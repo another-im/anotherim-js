@@ -1,4 +1,5 @@
 import type { Mention } from '../protocol/generated/api.js';
+import { t } from '../i18n/index.js';
 import type { ChatEntry, Occupant, OccupantHat } from '../protocol/model.js';
 import { roomOf } from '../protocol/model.js';
 import { MucRoom } from './muc-room.js';
@@ -170,13 +171,42 @@ function resource(jid: string): string {
 
 /**
  * The occupant a mention chip opens: its nick (from a room@service/nick
- * URI) and occupant id; null for the whole room, a role, or a URI libtacky
- * left empty because the occupant id named nobody it knows.
+ * URI) and occupant id; null for a group (the whole room, a role, and since
+ * libtacky 1.2.26 an affiliation or a hat), or a URI libtacky left empty
+ * because the occupant id named nobody it knows.
  */
 export function mentionTarget(m: Mention): { nick: string; occupantId: string } | null {
-    if (m.kind === 'everyone' || m.kind === 'role') return null;
+    if (m.kind && m.kind !== 'user') return null;
     const nick = resource(uriJid(m.uri));
     return nick ? { nick, occupantId: m.occupant_id ?? '' } : null;
+}
+
+/**
+ * Whom a group mention names, for its chip's title: the whole room, a role's
+ * holders, and (XEP-0513 0.1.1, libtacky 1.2.26, read only) an affiliation's
+ * (#owners, #admins, #members, #none) or a hat's wearers (#hats); '' for a
+ * person. The chip's words are the sender's own (`@admins`).
+ */
+export function mentionGroup(m: Pick<Mention, 'kind' | 'role' | 'affiliation'>): string {
+    switch (m.kind) {
+        case 'everyone':
+            return t('Everyone in the room');
+        case 'role':
+            if (m.role === 'moderator') return t('Moderators');
+            if (m.role === 'participant') return t('Participants');
+            if (m.role === 'visitor') return t('Visitors');
+            return '';
+        case 'affiliation':
+            if (m.affiliation === 'owner') return t('Owners');
+            if (m.affiliation === 'admin') return t('Admins');
+            if (m.affiliation === 'member') return t('Members');
+            if (m.affiliation === 'none') return t('Non-members');
+            return '';
+        case 'hat':
+            return t('Everyone with this hat');
+        default:
+            return '';
+    }
 }
 
 // -- the picker's people ---------------------------------------------------

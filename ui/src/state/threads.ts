@@ -340,6 +340,11 @@ export class Threads {
         if (!acc || String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
         const m = args.message as unknown as Message | undefined;
         if (!m?.thread || !this.enabled) return;
+        // An archive's tombstone (a retracted <New>) moves no replier; the count comes with the list.
+        if (m.retracted) {
+            void this.refresh();
+            return;
+        }
         // Its author is the newest replier now; the count comes with the list.
         const have = this.#repliers.get(m.thread);
         const who = replier(m, acc);

@@ -284,6 +284,24 @@ describe('the chat feed follows, holds and counts', () => {
         await p.done();
     });
 
+    it("does not count an archive's tombstone that lands as a row of its own, and draws it as a removed message", async () => {
+        const p = await page();
+        await p.up();
+        // libtacky 1.2.26: a XEP-0424/0425 tombstone met in the archive, whose
+        // message was never stored here, is a <New> row already retracted.
+        const tomb = incoming({ retracted: true, moderated_by: `${ROOM}/Mod`, retract_reason: 'spam', content: { type: 'text', body: '' } });
+        await p.arrive(tomb);
+        expect(p.badge()).toBe('');
+        const row = [...p.el.querySelectorAll<HTMLElement>('[data-ts]')].find((r) => r.dataset.ts === String(tomb.timestamp));
+        expect(row).toBeDefined();
+        const drawn = row!.matches('aim-message-row') ? row! : row!.querySelector('aim-message-row')!;
+        await (drawn as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+        expect(drawn.shadowRoot!.textContent).toContain('Removed by Mod: spam');
+        await p.arrive();
+        expect(p.badge()).toBe('1');
+        await p.done();
+    });
+
     it('keeps the reader on the nearest row by time when the row at the top leaves the window (review 2026-11-08 J2)', async () => {
         const p = await page();
         await p.up();

@@ -4,6 +4,7 @@ import type { Message } from '../model.js';
 import { attachment, nowUs } from './fixtures.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { CACHE } from '../../state/attachments.js';
+import { stanzaId } from './ids.js';
 
 /*
  * XEP-0449 stickers as libtacky's `stickers` module keeps them: the
@@ -248,9 +249,10 @@ mockHandler('stickers.send', (args, ctx) => {
         retracted: false,
         // A reply (libtacky 1.2.22): the answered row's stamp, its id made one by mock/ids.ts.
         reply_to_ts: Number(args.reply_to_ts ?? 0) || 0,
+        ...(Number(args.reply_to_ts ?? 0) ? { reply_fallback: true } : {}),
         reactions: {},
         server_status: '',
-        own_id: `own-${timestamp}`,
+        own_id: stanzaId(),
         // The mock's chats are OMEMO ones, and a sticker rides inside the envelope there.
         encryption: 'omemo',
         omemo_profiles: ['v2'],

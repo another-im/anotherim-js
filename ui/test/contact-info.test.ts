@@ -390,6 +390,14 @@ describe('<aim-contact-info> about a contact', () => {
         transport.answer('presence', 'resources', { zz: { show: 'away', status: '', priority: 0, idle_since: 0, client_form: '', client: {} } });
         await redraw();
         expect(el.shadowRoot!.querySelectorAll('ul.devices > li.res')).toHaveLength(1);
+        // Every presence wiped (libtacky 1.2.26 says so at a fresh session that
+        // could not resume): read again, so a device gone meanwhile goes too.
+        transport.sent = [];
+        transport.event('presence', 'Changed', { acc: ACC, action: 'clear' });
+        expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        transport.answer('presence', 'resources', {});
+        await redraw();
+        expect(el.shadowRoot!.querySelectorAll('ul.devices > li.res')).toHaveLength(0);
         el.remove();
     });
 

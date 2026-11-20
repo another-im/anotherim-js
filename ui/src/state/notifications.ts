@@ -471,13 +471,15 @@ export class Notifications {
             // the notice's sound, says so instead (`onNotify`).
             if (mediaOver(this.#store.ui)) return;
             const m = args.message as
-                | { is_outgoing?: boolean; timestamp?: number; unreadable?: string; silent?: unknown; content?: { type?: string } }
+                | { is_outgoing?: boolean; timestamp?: number; unreadable?: string; silent?: unknown; retracted?: unknown; content?: { type?: string } }
                 | undefined;
             const acc = str(args.acc);
             const jid = str(args.jid ?? args.chat);
             // A day's run of unreadable messages is nobody's message, nor is
-            // a notice libtacky wrote (an OMEMO 0.3 session begun).
-            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m)) return;
+            // a notice libtacky wrote (an OMEMO 0.3 session begun), nor an
+            // archive's tombstone stored as a row of its own (libtacky
+            // 1.2.26: a retracted <New>, which libtacky counts nowhere).
+            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m) || flag(m.retracted)) return;
             // Sent quietly: no pop either.
             if (flag(m.silent)) return;
             const st = this.#store.state;

@@ -3,6 +3,7 @@ import type { MtprotoChatInfo, MtprotoDevice, MtprotoKey, MtprotoState } from '.
 import type { ChatEntry, Message } from '../model.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, TELEGRAM_PEER, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { stanzaId } from './ids.js';
 
 /*
  * Telegram secret chats as libtacky's `mtproto` module keeps them (the
@@ -72,7 +73,7 @@ function row(body: string, outgoing: boolean, ago: number, extra: Partial<Messag
         encryption: 'mtproto',
         server_status: '',
         remote_status: outgoing ? 'read' : '',
-        ...(outgoing ? { own_id: `own-${timestamp}` } : { nick: 'Mari Kask', from_jid: SECRET_CHAT }),
+        ...(outgoing ? { own_id: stanzaId() } : { nick: 'Mari Kask', from_jid: SECRET_CHAT }),
         content: { type: 'text', body },
         ...extra,
     } as Message;

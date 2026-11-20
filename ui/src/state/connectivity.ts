@@ -52,7 +52,17 @@ export interface Trouble {
      * `relink`).
      */
     relink: boolean;
+    /**
+     * For `auth-error`: no refusal of the credential, but libtacky giving up
+     * after another session replaced this one three times within five
+     * minutes (since 1.2.26, `<AuthError>` "replaced by another session …:
+     * not reconnecting"); it connects again only when asked to.
+     */
+    replaced: boolean;
 }
+
+/** The words libtacky's `<AuthError>` starts with when it stopped over sessions replacing this one. */
+const REPLACED = 'replaced by another session';
 
 /**
  * `conn <AuthError>` as the backend sends it after the FAST-only re-link
@@ -194,6 +204,7 @@ export class Connectivity extends Observable {
             attempt: this.#attempt.get(acc) ?? 0,
             error: this.#error.get(acc) ?? '',
             relink: kind === 'auth-error' && this.#relink.has(acc),
+            replaced: kind === 'auth-error' && (this.#error.get(acc) ?? '').startsWith(REPLACED),
         });
         if (waiting) return pick('reconnecting', waiting.acc, waiting.at);
         if (connecting) return pick('connecting', connecting);

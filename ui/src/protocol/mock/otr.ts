@@ -3,6 +3,7 @@ import type { OtrStateReply } from '../generated/api.js';
 import type { ChatEntry, Message } from '../model.js';
 import { CHATS, HISTORY, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { stanzaId } from './ids.js';
 
 /*
  * OTR secret chats as libtacky's `otr` module keeps them (libtacky 1.1.0),
@@ -119,7 +120,7 @@ function row(body: string, outgoing: boolean, ago: number): Message {
         sender_fp: fingerprintFor(MIRA_SECRET).replace(/ /g, ''),
         server_status: '',
         remote_status: '',
-        ...(outgoing ? { own_id: `own-${timestamp}` } : { nick: 'Mira', from_jid: MIRA_SECRET }),
+        ...(outgoing ? { own_id: stanzaId() } : { nick: 'Mira', from_jid: MIRA_SECRET }),
         content: { type: 'text', body },
     } as Message;
 }

@@ -155,7 +155,8 @@ export class AimConnectionNotice extends LitElement {
             case 'offline':
                 return t('No network');
             case 'auth-error':
-                return trouble.relink ? t('This device needs to be linked again') : t('Sign-in failed');
+                if (trouble.relink) return t('This device needs to be linked again');
+                return trouble.replaced ? t('Another session took over') : t('Sign-in failed');
         }
     }
 

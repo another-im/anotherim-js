@@ -112,6 +112,12 @@ describe('Change password (#94)', () => {
         await flush();
         await redraw();
         expect(errorText()).toContain('not-allowed');
+        // libtacky 1.2.26's own refusal over a stream it will not send a password on: its words as they are.
+        await change();
+        transport.fail('account', 'change_password', 'The password is not changed: the connection is not encrypted');
+        await flush();
+        await redraw();
+        expect(errorText()).toBe('The password is not changed: the connection is not encrypted');
         expect(root.querySelector<HTMLInputElement>('#password-new')!.value).toBe('new secret');
         expect(root.querySelector<HTMLInputElement>('#password')!.value).toBe('old secret');
         root.querySelector<HTMLButtonElement>('.change-password .cancel')!.click();

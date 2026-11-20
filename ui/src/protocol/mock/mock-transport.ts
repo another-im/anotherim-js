@@ -1,4 +1,4 @@
-import { eventIds, giveIds, idsToStamps } from './ids.js';
+import { eventIds, giveIds, idsToStamps, stanzaId } from './ids.js';
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import { mockExpiry } from './ephemeral.js';
 import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
@@ -858,7 +858,8 @@ export class MockTransport implements Transport {
                     ...(args.thread ? { thread: String(args.thread) } : {}),
                     ...(root ? { thread_root_ts: root.timestamp } : {}),
                     ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
-                    ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {}),
+                    // A reply of ours says its body holds no quote (libtacky 1.2.26 reply_fallback).
+                    ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts), reply_fallback: true } : {}),
                     ...silentOf(args),
                     // A disappearing-messages timer running (XEP-0466, mock/ephemeral.ts).
                     ...mockExpiry(this.#featureState, jid),
@@ -986,7 +987,7 @@ export class MockTransport implements Transport {
                 const files = (Array.isArray(args.files) ? args.files : []) as Array<Record<string, JsonValue>>;
                 if (files.length < 2) throw new Error('send_album: an album is two files or more');
                 const byPath = this.hostUploads && files.some((f) => !!f.path && !f.url);
-                const reply = args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {};
+                const reply = args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts), reply_fallback: true } : {};
                 const captionTs = String(args.caption ?? '').trim() ? { caption_ts: nowUs() + 1 } : {};
                 const attachments = files.map((f) => {
                     const name = String(f.name ?? f.path ?? 'file');
@@ -1431,7 +1432,7 @@ export class MockTransport implements Transport {
             reply_to_ts: 0,
             reactions: {},
             server_status: 'pending',
-            own_id: `own-${timestamp}`,
+            own_id: stanzaId(),
             content,
             ...extra,
         };
@@ -1747,7 +1748,10 @@ function captioned(row: Message, args: Record<string, unknown>): void {
         row.content.caption = caption;
         row.caption_ts = row.timestamp + 1;
     }
-    if (args.reply_to_ts) row.reply_to_ts = Number(args.reply_to_ts);
+    if (args.reply_to_ts) {
+        row.reply_to_ts = Number(args.reply_to_ts);
+        row.reply_fallback = true;
+    }
 }
 
 /** A setting's place in the mock's map: the installation's by its key, an account's (`acc`) apart. */

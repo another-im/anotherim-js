@@ -149,6 +149,10 @@ describe('<aim-own-sessions>', () => {
         transport.event('presence', 'Changed', { acc: ACC, jid: 'reed@example.net', show: 'away', status: '' });
         await flush();
         expect(transport.calls('clients', 'supported')).toHaveLength(1);
+        // Every presence wiped (a fresh session, libtacky 1.2.26): read again, our other devices with it.
+        transport.event('presence', 'Changed', { acc: ACC, action: 'clear' });
+        await flush();
+        expect(transport.calls('clients', 'supported')).toHaveLength(2);
         transport.event('conn', 'Bound', { acc: ACC, jid: `${ACC}/another.im.NEW` });
         await flush();
         expect(transport.calls('conn', 'bound_jid')).toHaveLength(1);

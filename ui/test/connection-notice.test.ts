@@ -216,6 +216,22 @@ describe('<aim-connection-notice>', () => {
         expect(text(el)).toBe('Connecting…');
     });
 
+    it('says another session took over, not that sign-in failed, when libtacky stopped over sessions replacing this one', async () => {
+        const { transport, store, conn } = await setup();
+        // libtacky 1.2.26: the third <conflict/> within five minutes ends in an <AuthError> that is no refusal of the password.
+        const why = 'replaced by another session 3 times within 5 minutes: not reconnecting';
+        transport.event('conn', 'AuthError', { acc: ACC, message: why });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: ACC, replaced: true, relink: false, error: why });
+        const el = await mount(store);
+        expect(text(el)).toBe('Another session took over');
+        expect(el.shadowRoot!.querySelector('.bubble')!.getAttribute('title')).toBe(why);
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
+        await el.updateComplete;
+        expect(text(el)).toBe('Sign-in failed');
+        expect(conn.trouble?.replaced).toBe(false);
+    });
+
     it('says a device linked by a code must be linked again, and offers it, when the backend says relink', async () => {
         const { transport, store, conn } = await setup();
         transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized', relink: true });

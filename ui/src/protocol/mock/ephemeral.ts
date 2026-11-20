@@ -3,6 +3,7 @@ import type { Message } from '../model.js';
 import { keepRevision } from './chat.js';
 import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { stanzaId } from './ids.js';
 
 /*
  * XEP-0466 disappearing messages as libtacky's `ephemeral` module keeps
@@ -91,7 +92,7 @@ mockHandler('mock.ephemeral', (args, ctx) => {
             reactions: {},
             server_status: '',
             remote_status: 'read',
-            own_id: `eph-${now}`,
+            own_id: stanzaId(),
             expires_at: now + 5 * 60_000_000,
             content: { type: 'text', body: 'And mine in five minutes.' },
         },

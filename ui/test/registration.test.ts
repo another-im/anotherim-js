@@ -82,6 +82,9 @@ describe('Registration', () => {
         expect(reg.state).toBe('submitting');
         transport.event('register', 'Error', { token: reg.token, message: 'conflict' });
         expect([reg.state, reg.error]).toEqual(['failed', 'conflict']);
+        // libtacky 1.2.26 refuses to send a password over a plain stream itself, in words of its own.
+        transport.event('register', 'Error', { token: reg.token, message: 'Registration refused: the connection is not encrypted' });
+        expect([reg.state, reg.error]).toEqual(['failed', 'Registration refused: the connection is not encrypted']);
         // A retry reconnects with the same token; tacky replaces the session.
         reg.retry();
         expect(transport.calls('register', 'connect').map(([a]) => a.token)).toEqual([reg.token, reg.token]);

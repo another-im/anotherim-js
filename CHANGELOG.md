@@ -36,8 +36,10 @@ new words: the end-to-end tests find controls by their English labels.
 - My profile, Sessions: a session that is one of your encryption
   devices shows its key (the first groups, the whole on a tap) and its
   trust, with the same Verified / Accepted / Not trusted menu as the
-  Encryption window; this device shows its own key. A session is matched
-  to a device by the device's name, only where no other shares it.
+  Encryption window; this device shows its own key. A session gets the
+  device last seen writing from it, else the one named like it, only
+  where no other shares it, so several another.im installs, which all
+  name themselves alike, each get their own key.
 - Replying from a notification (Android, Windows) now also reads the
   chat there: the sender sees it read, and your other devices clear it,
   as Mark as read does and the Mac's Reply did already.
@@ -49,10 +51,29 @@ new words: the end-to-end tests find controls by their English labels.
   (it said "Not sent" with a Retry that could not go).
 - A contact request carries your nick (XEP-0172), so the other side's
   app can name you before accepting.
-  Encryption window; this device shows its own key. A session gets the
-  device last seen writing from it, else the one named like it, only
-  where no other shares it, so several another.im installs, which all
-  name themselves alike, each get their own key.
+- On libtacky develop c91a8f35 (the protocol audit's fixes): a message
+  you write on another device no longer marks the chat read here; a
+  file's caption no longer repeats its link; passwords with accented or
+  special characters sign in (SASLprep); a passing sign-in hiccup at the
+  server is retried instead of ending in "Sign-in failed"; a password
+  change or a sign-up over a connection that is not encrypted is refused
+  with a reason.
+- Rooms: a mention of a group (@admins, owners, members, everyone
+  wearing a hat; XEP-0513 0.1.1) is drawn as a chip as @all is, and a
+  group chip's tooltip says whom it names.
+- A message the archive shows as removed, met while catching up, appears
+  as "Message retracted" (or "Removed by …") and does not count as new,
+  ring, or move the chat.
+- After a reconnect that could not pick up where it left off, contacts'
+  online state starts over and fills in as they answer, in Contact
+  info's Devices and My profile's Sessions too: someone who went offline
+  meanwhile no longer shows online.
+- The app tells the server the language it speaks, so the server's
+  messages to you can come in it.
+- When other sessions keep taking this one's place (three times within
+  five minutes) the app stops reconnecting, and the corner says "Another
+  session took over" (it said "Sign-in failed"); Disconnect, then
+  Reconnect in the account menu, connects again.
 
 ## 0.8.17 — 2026-11-20
 
