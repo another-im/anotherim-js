@@ -7,6 +7,7 @@ import { Store } from '../src/state/store.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
 import '../src/views/muc-details.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { peopleAnswer } from './people-answer.js';
 
 /*
  * The room's details page, the verbs that ask first: the subject and our
@@ -39,7 +40,7 @@ async function mounted(people: Occupant[], opts: { joined?: boolean; page?: bool
     el.jid = ROOM;
     document.body.appendChild(el);
     await el.updateComplete;
-    transport.answer('muc', 'occupants', people as unknown as JsonValue);
+    transport.answer('muc', 'people', peopleAnswer(people));
     transport.answer('muc', 'get_subject', 'Stage 5');
     transport.answer('muc', 'my_nick', 'ann');
     transport.answer('muc', 'is_joined', opts.joined ?? true);

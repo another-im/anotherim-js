@@ -11,6 +11,7 @@ import type { AimDataForm } from '../src/views/data-form.js';
 import '../src/views/muc-details.js';
 import '../src/views/sheets/room-settings.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { peopleAnswer } from './people-answer.js';
 
 /*
  * Room settings (XEP-0045 §10.2): the owner form split into the app's own
@@ -335,7 +336,7 @@ describe("the room's details offer Room settings to its owner", () => {
         document.body.appendChild(el);
         await el.updateComplete;
         const me: Occupant = { nick: 'ann', jid: ACC, role: 'moderator', affiliation, show: '', status: '', caps: { ...NONE } };
-        transport.answer('muc', 'occupants', [me] as unknown as JsonValue);
+        transport.answer('muc', 'people', peopleAnswer([me]));
         transport.answer('muc', 'get_subject', '');
         transport.answer('muc', 'my_nick', 'ann');
         transport.answer('muc', 'is_joined', true);

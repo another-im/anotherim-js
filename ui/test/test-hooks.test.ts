@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
-import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry, Message, Occupant } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -20,6 +19,7 @@ import '../src/views/message-row.js';
 import '../src/views/muc-details.js';
 import { callWindow } from './views1-cov-call-helpers.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { peopleAnswer } from './people-answer.js';
 
 /*
  * The stable hooks the QA team's Playwright tests find things by (issue
@@ -197,7 +197,7 @@ describe('the room pages and the call screen', () => {
         el.jid = ROOM;
         document.body.appendChild(el);
         await el.updateComplete;
-        transport.answer('muc', 'occupants', [occ('ann'), occ('reed')] as unknown as JsonValue);
+        transport.answer('muc', 'people', peopleAnswer([occ('ann'), occ('reed')]));
         transport.answer('muc', 'get_subject', '');
         transport.answer('muc', 'my_nick', 'ann');
         transport.answer('muc', 'is_joined', true);

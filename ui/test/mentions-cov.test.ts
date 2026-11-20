@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mentionSource, uriJid } from '../src/state/mentions.js';
 import { seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
+import { peopleAnswer } from './people-answer.js';
 
 /*
  * The @-picker's people for a room: the occupants the room lists (asked
@@ -18,20 +19,55 @@ describe('the room people the picker offers', () => {
         const src = mentionSource(store, ACC, room(1))!;
         expect(src.room).toBe('room1@muc.example.net');
         expect(src.people()).toEqual([]);
-        expect(transport.calls('muc', 'occupants')).toHaveLength(1);
+        expect(transport.calls('muc', 'people')).toHaveLength(1);
         let told = 0;
         src.subscribe(() => told++);
         transport.answer('muc', 'my_nick', 'me');
-        transport.answer('muc', 'occupants', [
+        transport.answer('muc', 'people', peopleAnswer([
             { nick: 'me', role: 'participant' },
             { nick: 'Ann Lee', jid: 'ann@example.net/phone', occupant_id: 'occ-ann', role: 'moderator' },
             { nick: 'Bob' },
             { nick: '' },
-        ] as never);
+        ]));
         await flush();
         expect(told).toBeGreaterThan(0);
         expect(src.people()).toEqual([{ nick: 'Ann Lee', jid: 'ann@example.net', occupant_id: 'occ-ann', role: 'moderator' }, { nick: 'Bob' }]);
-        expect(transport.calls('muc', 'occupants')).toHaveLength(1);
+        expect(transport.calls('muc', 'people')).toHaveLength(1);
+    });
+
+    it('asks for the recent senders too, and offers the absent after those here, by occupant id and address where known (the user, 2026-11-20)', async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const src = mentionSource(store, ACC, room(7))!;
+        src.people();
+        expect(transport.calls('muc', 'people')[0]![0]).toMatchObject({ jid: 'room7@muc.example.net', senders: true });
+        transport.answer('muc', 'my_nick', 'me');
+        transport.answer('muc', 'people', peopleAnswer([
+            { nick: 'me', role: 'participant', self: true },
+            { nick: 'Zed', role: 'participant' },
+            { nick: 'Ann', present: false, occupant_id: 'occ-ann', jid: 'ann@example.net' },
+            { nick: 'Zed', present: false },
+            { nick: '', present: false, jid: 'tiiu@example.net' },
+        ]));
+        await flush();
+        expect(src.people()).toEqual([
+            { nick: 'Zed', role: 'participant' },
+            { nick: 'Ann', occupant_id: 'occ-ann', jid: 'ann@example.net', absent: true },
+            { nick: 'tiiu', jid: 'tiiu@example.net', absent: true },
+        ]);
+    });
+
+    it("gives the hats of whoever wrote under a nick, here or away, for the room's author lines", async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const src = mentionSource(store, ACC, room(8))!;
+        expect(src.hatsOf!('Ann')).toBeUndefined();
+        transport.answer('muc', 'people', peopleAnswer([
+            { nick: 'Ann', also: ['Ann-phone'], hats: [{ uri: 'urn:h', title: 'Host' }] },
+            { nick: 'Bob', present: false, hats: [{ uri: 'urn:d', title: 'Docs' }] },
+        ]));
+        await flush();
+        expect(src.hatsOf!('Ann-phone')!.map((h) => h.title)).toEqual(['Host']);
+        expect(src.hatsOf!('Bob')!.map((h) => h.title)).toEqual(['Docs']);
+        expect(src.hatsOf!('Nobody')).toBeUndefined();
     });
 
     it('keeps one source per room for the next composer, and lets the oldest of five go', async () => {
@@ -52,7 +88,7 @@ describe('the room people the picker offers', () => {
         transport.sent = [];
         const three = mentionSource(store, ACC, room(3))!;
         three.people();
-        expect(transport.calls('muc', 'occupants').map(([a]) => a.jid)).toEqual(['room3@muc.example.net']);
+        expect(transport.calls('muc', 'people').map(([a]) => a.jid)).toEqual(['room3@muc.example.net']);
     });
 
     it('has no picker outside a room or without an account', async () => {

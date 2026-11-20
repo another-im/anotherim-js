@@ -4,6 +4,7 @@ import type { JsonValue } from '../src/protocol/frames.js';
 import { roomHeadcount, roomSubtitle } from '../src/state/room-headcount.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { peopleAnswer } from './people-answer.js';
 
 /*
  * The line under a room's name (the user, 2026-10-25: "In room we may show
@@ -54,7 +55,7 @@ describe('RoomHeadcount.about', () => {
         await flush();
         // Not joined yet: the room's own count stands in.
         expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'The lobby', count: 9 });
-        transport.answer('muc', 'occupants', [person('ann', ACC), person('bob', 'bob@x')] as unknown as JsonValue);
+        transport.answer('muc', 'people', peopleAnswer([person('ann', ACC), person('bob', 'bob@x')]));
         transport.answer('muc', 'get_subject', 'Stage 5');
         await flush();
         expect(rc.about(ACC, ROOM)).toEqual({ subject: 'Stage 5', description: 'The lobby', count: 2 });

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { JsonValue } from '../src/protocol/frames.js';
 import type { Occupant } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { roomPicture } from '../src/state/room-picture.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
 import '../src/views/muc-details.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { peopleAnswer } from './people-answer.js';
 
 /*
  * The room's picture (XEP-0486, B2 item 12): its owner sets, changes and
@@ -48,7 +48,7 @@ async function mounted(affiliation: string) {
     el.jid = ROOM;
     document.body.appendChild(el);
     await el.updateComplete;
-    transport.answer('muc', 'occupants', [occ('ann', { jid: ACC, affiliation, role: 'moderator' }), occ('reed')] as unknown as JsonValue);
+    transport.answer('muc', 'people', peopleAnswer([occ('ann', { jid: ACC, affiliation, role: 'moderator' }), occ('reed')]));
     transport.answer('muc', 'get_subject', '');
     transport.answer('muc', 'my_nick', 'ann');
     transport.answer('muc', 'is_joined', true);

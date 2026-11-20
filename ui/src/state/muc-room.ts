@@ -56,17 +56,19 @@ export function canModerate(caps: Partial<OccupantCaps> | undefined): boolean {
 
 /**
  * The members pane's sections, in its order (the user, 2026-10-20, after
- * Fluux's: "i do like this members list design"): the roles, then the
- * people this account blocks, dimmed at the bottom whatever their role.
+ * Fluux's: "i do like this members list design"): the roles, then those who
+ * belong to the room and are not in it (Fluux's "Offline members", the user
+ * 2026-11-20), then the people this account blocks, dimmed at the bottom
+ * whatever their role.
  */
-export type MemberSection = OccupantGroup | 'ignored';
+export type MemberSection = OccupantGroup | 'offline' | 'ignored';
 
 export interface MemberSectionRows {
     section: MemberSection;
     occupants: Occupant[];
 }
 
-const SECTION_ORDER: MemberSection[] = ['moderator', 'participant', 'visitor', 'other', 'ignored'];
+const SECTION_ORDER: MemberSection[] = ['moderator', 'participant', 'visitor', 'other', 'offline', 'ignored'];
 
 /**
  * Whether an occupant is someone this account blocks (XEP-0191): by the
@@ -81,14 +83,19 @@ export function occupantIgnored(o: Occupant, room: string, blocked: readonly str
 }
 
 /**
- * The occupants (already in page order, `compareOccupants`) cut into the
- * pane's sections: only the non-empty ones, each keeping that order, so our
- * own row sits among the others by nick as the design has "You".
+ * The occupants (already in page order, `compareOccupants`) and the absent
+ * (in libtacky's order, by name) cut into the pane's sections: only the
+ * non-empty ones, each keeping that order, so our own row sits among the
+ * others by nick as the design has "You".
  */
-export function memberSections(occupants: readonly Occupant[], ignored: (o: Occupant) => boolean): MemberSectionRows[] {
+export function memberSections(
+    occupants: readonly Occupant[],
+    ignored: (o: Occupant) => boolean,
+    absent: readonly Occupant[] = [],
+): MemberSectionRows[] {
     const by = new Map<MemberSection, Occupant[]>();
-    for (const o of occupants) {
-        const key: MemberSection = ignored(o) ? 'ignored' : groupOf(o.role);
+    for (const o of [...occupants, ...absent]) {
+        const key: MemberSection = ignored(o) ? 'ignored' : o.present === false ? 'offline' : groupOf(o.role);
         const rows = by.get(key);
         if (rows) rows.push(o);
         else by.set(key, [o]);
@@ -177,11 +184,32 @@ export function watchInviteRefusals(store: Store): void {
 }
 
 export interface RoomState {
-    /** Everyone, in page order (`compareOccupants`). */
+    /** Everyone in the room, in page order (`compareOccupants`), one row per person. */
     occupants: Occupant[];
+    /** Who belongs to the room and is not in it (`muc people`'s absent), by name. */
+    absent: Occupant[];
     subject: string;
     myNick: string;
     joined: boolean;
+}
+
+/**
+ * How long a `PeopleChanged` waits for the next before the list is read
+ * again: a join's burst, or a reconnect's, is one read.
+ */
+export const PEOPLE_READ_MS = 150;
+
+/** `muc people`'s answer split: those here in page order, the absent as given. */
+export function splitPeople(answer: unknown): { occupants: Occupant[]; absent: Occupant[] } {
+    const people = (answer && typeof answer === 'object' ? (answer as { people?: unknown }).people : null) ?? [];
+    const occupants: Occupant[] = [];
+    const absent: Occupant[] = [];
+    for (const p of Array.isArray(people) ? (people as Occupant[]) : []) {
+        if (!p || typeof p !== 'object') continue;
+        if (p.present === false) absent.push(p);
+        else occupants.push(p);
+    }
+    return { occupants: occupants.sort(compareOccupants), absent };
 }
 
 /**
@@ -190,8 +218,14 @@ export interface RoomState {
  *
  * Everything is keyed by the room's bare JID -- the chat list's `?join` is
  * its mark for a room, and the muc module would find nothing under it. Four
- * reads fill it; presence keeps it current; `Joined` means ask again (tacky
- * records the join before it says so), `Left` and `Destroyed` empty it.
+ * reads fill it, `muc people` the people: those here, one row per person,
+ * and the absent (members, subscribers, recent senders). `PeopleChanged`
+ * means read the people again, once per burst (`PEOPLE_READ_MS`); a
+ * presence moves its row at once. A read keeps what is shown until its
+ * answer replaces it, so a reconnect's leave and rejoin never empties the
+ * list (the user, 2026-11-20: "why the members list in the conferences is
+ * not stable?"): libtacky holds a plain leave a few seconds and keeps a
+ * lost stay's people until we are back. `Destroyed` empties it.
  *
  * Moderation goes out as requests, because the room answers by presence and
  * an error reply is the only word of a refusal; room-wide chores are
@@ -201,17 +235,22 @@ export class MucRoom {
     readonly room: string;
     #store: Store;
     #acc: string;
-    #state: RoomState = { occupants: [], subject: '', myNick: '', joined: false };
+    #state: RoomState = { occupants: [], absent: [], subject: '', myNick: '', joined: false };
     #listeners = new Set<(s: RoomState) => void>();
     #off: Array<() => void> = [];
     #gen = 0;
+    #peopleGen = 0;
+    #peopleTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Ask for the archive's recent senders too (the @ picker's room). */
+    readonly #senders: boolean;
     /** Told about a moderation action the room refused: (what, why). */
     onActionFailed: (action: string, message: string) => void = () => {};
 
-    constructor(store: Store, acc: string, jid: string) {
+    constructor(store: Store, acc: string, jid: string, opts: { senders?: boolean } = {}) {
         this.#store = store;
         this.#acc = acc;
         this.room = roomOf(jid);
+        this.#senders = opts.senders === true;
         const mine = (args: Record<string, JsonValue>) =>
             String(args.acc ?? '') === this.#acc && String(args.jid ?? '') === this.room;
         const on = (name: string, fn: (args: Record<string, JsonValue>) => void) =>
@@ -220,7 +259,9 @@ export class MucRoom {
             const occ = (a.occupant ?? {}) as unknown as Occupant;
             this.#upsert({ ...occ, nick: occ.nick || String(a.nick ?? '') });
         });
-        on('Unavailable', (a) => this.#drop(String(a.nick ?? '')));
+        // A leave is libtacky's to time (a plain one waits out a flap): the
+        // row goes with the next read, which PeopleChanged asks for.
+        on('PeopleChanged', () => this.#readPeopleSoon());
         on('NickChanged', (a) => {
             // The new nick arrives as its own presence; this only retires the
             // old row, and takes our own nick with it when the change was ours.
@@ -228,7 +269,10 @@ export class MucRoom {
             this.#drop(String(a.oldNick ?? ''));
         });
         on('Joined', () => this.refresh());
-        on('Left', () => this.#clear());
+        on('Left', () => {
+            this.#patch({ joined: false });
+            this.#readPeopleSoon();
+        });
         on('Destroyed', () => this.#clear());
         on('Subject', (a) => this.#patch({ subject: String(a.subject ?? '') }));
         this.#off.push(store.onConnected((acc) => acc === this.#acc && this.refresh()));
@@ -265,10 +309,18 @@ export class MucRoom {
         this.#off = [];
         this.#listeners.clear();
         this.#gen++;
+        clearTimeout(this.#peopleTimer);
+        this.#peopleTimer = undefined;
     }
 
+    /**
+     * Read the room afresh. What is shown stays until the answers replace
+     * it: an older read's answer that comes after is dropped.
+     */
     refresh(): void {
-        this.#clear();
+        this.#gen++;
+        clearTimeout(this.#peopleTimer);
+        this.#peopleTimer = undefined;
         if (!this.#acc || !this.room) return;
         const gen = this.#gen;
         const args = { acc: this.#acc, jid: this.room };
@@ -277,9 +329,7 @@ export class MucRoom {
                 (v) => gen === this.#gen && apply(v),
                 () => undefined,
             );
-        void ask<Occupant[]>('occupants', (v) =>
-            this.#patch({ occupants: [...(Array.isArray(v) ? v : [])].sort(compareOccupants) }),
-        );
+        this.#readPeople();
         void ask<string>('get_subject', (v) => this.#patch({ subject: String(v ?? '') }));
         void ask<string>('my_nick', (v) => this.#patch({ myNick: String(v ?? '') }));
         void ask<boolean>('is_joined', (v) => this.#patch({ joined: v === true || (v as unknown) === 1 }));
@@ -404,11 +454,46 @@ export class MucRoom {
         this.#store.backend.notify(module, method, { acc: this.#acc, jid: this.room, ...extra });
     }
 
-    /** A role change moves a row between groups, so it is dropped by nick and placed afresh. */
+    /** `muc people` once the burst is over: one read for a join's presences. */
+    #readPeopleSoon(): void {
+        if (this.#peopleTimer !== undefined || !this.#acc || !this.room) return;
+        this.#peopleTimer = setTimeout(() => {
+            this.#peopleTimer = undefined;
+            this.#readPeople();
+        }, PEOPLE_READ_MS);
+    }
+
+    #readPeople(): void {
+        const gen = this.#gen;
+        const asked = ++this.#peopleGen;
+        const args = { acc: this.#acc, jid: this.room, ...(this.#senders ? { senders: true } : {}) };
+        this.#store.backend.request<unknown>('muc', 'people', args).then(
+            (v) => gen === this.#gen && asked === this.#peopleGen && this.#patch(splitPeople(v)),
+            () => undefined,
+        );
+    }
+
+    /**
+     * A presence moves its row at once (a role change between groups, a new
+     * show), keeping what `people` gave it (its key, other nicks); the read
+     * that follows settles who is who.
+     */
     #upsert(o: Occupant): void {
         if (!o.nick) return;
+        const had = this.#state.occupants.find((x) => x.nick === o.nick || x.also?.includes(o.nick));
+        if (had && had.nick !== o.nick) return;
         const rest = this.#state.occupants.filter((x) => x.nick !== o.nick);
-        this.#patch({ occupants: [...rest, o].sort(compareOccupants) });
+        const row: Occupant = had ? { ...had, ...o, present: true } : { ...o, present: true };
+        // Back in: no longer among the absent.
+        const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
+        const absent = this.#state.absent.filter(
+            (a) =>
+                !(a.nick && a.nick === o.nick) &&
+                !(real && (a.jid ?? '').toLowerCase() === real) &&
+                !(a.occupant_id && a.occupant_id === o.occupant_id),
+        );
+        this.#patch({ occupants: [...rest, row].sort(compareOccupants), absent });
+        this.#readPeopleSoon();
     }
 
     #drop(nick: string): void {
@@ -418,7 +503,9 @@ export class MucRoom {
 
     #clear(): void {
         this.#gen++;
-        this.#patch({ occupants: [], subject: '', myNick: '', joined: false });
+        clearTimeout(this.#peopleTimer);
+        this.#peopleTimer = undefined;
+        this.#patch({ occupants: [], absent: [], subject: '', myNick: '', joined: false });
     }
 
     #patch(part: Partial<RoomState>): void {

@@ -42,6 +42,8 @@ import { modules } from '../build-config.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import type { PlayFrom } from './media-viewer.js';
 import { readTickLabel, type SeenFace } from './room-views.js';
+import { hatPills, hatStyles } from './hats.js';
+import type { OccupantHat } from '../protocol/model.js';
 
 /** The faces a room eye's hover card shows at most, then "+N more". */
 export const SEEN_FACES = 5;
@@ -201,6 +203,7 @@ function past<T extends { begin: number; end: number }>(list: T[], cut: number):
 export class AimMessageRow extends LitElement {
     static override styles = [
         sharedStyles,
+        hatStyles,
         markupStyles,
         styledStyles,
         linkStyles,
@@ -292,6 +295,21 @@ export class AimMessageRow extends LitElement {
                 .nick.hued {
                     color: oklch(var(--nick-l) var(--nick-c) var(--tint-h));
                 }
+            }
+
+            /* The name and the hats after it on one line; the name gives way first. */
+            .nick--hats {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
+            }
+
+            .nick--hats .who {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .body {
@@ -1491,6 +1509,9 @@ export class AimMessageRow extends LitElement {
     /** The sender's name, as `author get` resolves it; the nick stands in until then. */
     @property({ type: String }) author = '';
 
+    /** The XEP-0317 hats the sender wears in the room, after the name as Fluux has them. */
+    @property({ attribute: false }) hats: readonly OccupantHat[] = [];
+
     /** Who wrote the quoted target: "You", or their name. */
     @property({ type: String }) replyAuthor = '';
 
@@ -1800,7 +1821,10 @@ export class AimMessageRow extends LitElement {
      */
     #nickLine(m: Message, author: string) {
         const style = nickStyle(tintOfNick(nickOf(m.from_jid ?? '') || m.nick || author));
-        return html`<div class="nick ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>${author}</div>`;
+        if (!this.hats.length) return html`<div class="nick ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>${author}</div>`;
+        return html`<div class="nick nick--hats ${style.includes('--tint-h') ? 'hued' : ''}" style=${style || nothing}>
+            <span class="who">${author}</span>${hatPills(this.hats)}
+        </div>`;
     }
 
     override render() {

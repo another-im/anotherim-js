@@ -11,6 +11,18 @@ new words: the end-to-end tests find controls by their English labels.
 - Voice messages: the Play button on your own messages is drawn in
   the bubble's text colour, as its time is; in Night it was blue on the
   blue bubble (#134).
+- Rooms: Members lists who belongs to the room and is not in it, under a
+  new Offline section after the roles (dimmed, folded away past ten), as
+  Fluux does: members, followers of the room and, where the room shows
+  no list, those who wrote lately. The list no longer empties on a
+  reconnect, and someone whose phone drops for a moment stays put.
+  One person with two devices is one row (×2).
+- @-mentions offer people who are offline too, after those in the room,
+  marked Offline.
+- Hats (XEP-0317): a room's hats show as small badges after the name in
+  Members and over messages. Owners and admins get Hats… in the room
+  menu (New hat…, Destroy hat) and Give hat … / Take off … on a
+  member's menu.
 
 ## 0.8.17 — 2026-11-20
 

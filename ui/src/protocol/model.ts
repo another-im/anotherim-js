@@ -1608,6 +1608,28 @@ export interface Occupant {
     /** XEP-0421: stable across nick changes; '' unless the room vouches for occupant ids. */
     occupant_id?: string;
     caps: OccupantCaps;
+    /** XEP-0317: the hats they wear (libtacky 1.2.0), for the absent the ones they last wore (`muc people`, 1.2.26). */
+    hats?: OccupantHat[];
+    /** `muc people`: the same person for every read (their bare JID, `occ:<id>` or `nick:<nick>`). */
+    key?: string;
+    /** `muc people`: false for someone not in the room (the absent: members, subscribers, recent senders). */
+    present?: boolean;
+    /** `muc people`: the other nicks of the same person here (another device), merged into this row. */
+    also?: string[];
+    /** `muc people`, the absent: subscribed to the room (MUC/Sub). */
+    subscribed?: boolean;
+    /** `muc people`, the absent: known from their messages alone. */
+    sender?: boolean;
+    /** `muc people`: this row is us. */
+    self?: boolean;
+}
+
+/** A XEP-0317 hat: a named role a room puts on someone, shown as a badge (libtacky's `Hat`). */
+export interface OccupantHat {
+    uri: string;
+    title: string;
+    /** XEP-0392 hue angle, 0 to 360; absent when the room gives none. */
+    hue?: number;
 }
 
 export interface OccupantCaps {

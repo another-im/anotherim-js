@@ -32,12 +32,46 @@ describe('discovery', () => {
     });
 
     it('says what a room is: its own members-only and non-anonymous, any other unknown', async () => {
-        await expect(rig.call('muc', 'room_info', { acc, jid: ROOM })).resolves.toEqual({ jid: ROOM, fetched: true, members_only: true, non_anonymous: true, features: [] });
+        await expect(rig.call('muc', 'room_info', { acc, jid: ROOM })).resolves.toEqual({ jid: ROOM, fetched: true, members_only: true, non_anonymous: true, features: ['urn:xmpp:hats:0'] });
         await expect(rig.call('muc', 'room_info', { acc, jid: 'pond@conference.another.im' })).resolves.toMatchObject({ fetched: false, members_only: false });
     });
 });
 
 describe('a joined room', () => {
+    it("gives its people as libtacky's `people` does: those here by group and nick, then the absent by name, with their hats", async () => {
+        type P = { key: string; nick: string; present: boolean; group: string; hats?: Array<{ title: string }>; subscribed?: boolean };
+        const answer = await rig.call<{ people: P[] }>('muc', 'people', { acc, jid: ROOM });
+        const rows = answer.people.map((p) => [p.nick, p.group, p.present]);
+        expect(rows).toEqual([
+            ['ann', 'moderator', true],
+            ['pavel', 'moderator', true],
+            ['bot', 'participant', true],
+            ['Kalev', 'participant', true],
+            ['mira', 'participant', true],
+            ['reed', 'visitor', true],
+            ['ilmar', 'absent', false],
+            ['oskar', 'absent', false],
+            ['Tiiu', 'absent', false],
+        ]);
+        expect(answer.people.find((p) => p.nick === 'pavel')!.hats!.map((h) => h.title)).toEqual(['Release captain']);
+        expect(answer.people.find((p) => p.nick === 'oskar')).toMatchObject({ key: 'nick:oskar', subscribed: true });
+    });
+
+    it('runs the hats commands: list, put on, take off, make, destroy', async () => {
+        type H = { uri: string; title: string; jid?: string };
+        const hats = await rig.call<H[]>('muc', 'hats', { acc, jid: ROOM });
+        expect(hats.map((h) => h.title)).toEqual(['Release captain', 'Docs']);
+        await rig.call('muc', 'assign_hat', { acc, jid: ROOM, user: 'mira@example.org', uri: hats[1]!.uri });
+        let worn = await rig.call<H[]>('muc', 'assigned_hats', { acc, jid: ROOM });
+        expect(worn.map((w) => [w.jid, w.title])).toContainEqual(['mira@example.org', 'Docs']);
+        await rig.call('muc', 'unassign_hat', { acc, jid: ROOM, user: 'mira@example.org', uri: hats[1]!.uri });
+        worn = await rig.call<H[]>('muc', 'assigned_hats', { acc, jid: ROOM });
+        expect(worn.map((w) => w.jid)).not.toContain('mira@example.org');
+        await rig.call('muc', 'create_hat', { acc, jid: ROOM, uri: 'urn:uuid:x', title: 'Host' });
+        await rig.call('muc', 'destroy_hat', { acc, jid: ROOM, uri: hats[0]!.uri });
+        expect((await rig.call<H[]>('muc', 'hats', { acc, jid: ROOM })).map((h) => h.title)).toEqual(['Docs', 'Host']);
+    });
+
     it('gives our nick, the subject and who is in, with what an owner may do to each', async () => {
         await expect(rig.call('muc', 'is_joined', { acc, jid: ROOM })).resolves.toBe(true);
         await expect(rig.call('muc', 'my_nick', { acc, jid: ROOM })).resolves.toBe('ann');

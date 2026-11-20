@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { Occupant } from '../src/protocol/model.js';
 import {
     MucRoom,
+    PEOPLE_READ_MS,
     canModerate,
     compareOccupants,
     groupOf,
@@ -22,6 +23,7 @@ import '../src/views/muc-details.js';
 import { bookmarks } from '../src/state/bookmarks.js';
 import { readEyes } from '../src/state/read-eyes.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { peopleAnswer } from './people-answer.js';
 
 const ACC = 'ann@another.im';
 const ROOM = 'tacky@conference.another.im';
@@ -58,7 +60,7 @@ async function setup() {
 
 /** Answer the four reads a room's page makes. */
 async function answerReads(transport: Awaited<ReturnType<typeof setup>>['transport'], joined = true, people: Occupant[] = PEOPLE) {
-    transport.answer('muc', 'occupants', people as unknown as JsonValue);
+    transport.answer('muc', 'people', peopleAnswer(people));
     transport.answer('muc', 'get_subject', 'Stage 5');
     transport.answer('muc', 'my_nick', 'ann');
     transport.answer('muc', 'is_joined', joined);
@@ -104,7 +106,7 @@ describe('MucRoom', () => {
         const room = new MucRoom(store, ACC, `${ROOM}?join`);
         room.refresh();
         expect(transport.sent.map((f) => [f[1], f[2]])).toEqual([
-            ['occupants', { acc: ACC, jid: ROOM }],
+            ['people', { acc: ACC, jid: ROOM }],
             ['get_subject', { acc: ACC, jid: ROOM }],
             ['my_nick', { acc: ACC, jid: ROOM }],
             ['is_joined', { acc: ACC, jid: ROOM }],
@@ -118,26 +120,61 @@ describe('MucRoom', () => {
         expect(room.occupantJid('')).toBe('');
     });
 
-    it('follows presence: upsert by nick, regroup on a role change, drop on unavailable', async () => {
+    it('follows presence at once, and leaves a departure to the next people read, once per burst', async () => {
         const { transport, store } = await setup();
         const room = new MucRoom(store, ACC, ROOM);
         room.refresh();
         await answerReads(transport);
+        vi.useFakeTimers();
+        try {
+            transport.event('muc', 'Presence', {
+                acc: ACC,
+                jid: ROOM,
+                nick: 'reed',
+                occupant: occ('reed', { role: 'participant' }) as unknown as JsonValue,
+            });
+            expect(room.state.occupants.map((o) => o.nick)).toEqual(['ann', 'alice', 'Bob', 'reed']);
+            expect(room.state.occupants.find((o) => o.nick === 'reed')!.role).toBe('participant');
+            // A leave is libtacky's to time (a flap is no change): the row stays.
+            transport.event('muc', 'Unavailable', { acc: ACC, jid: ROOM, nick: 'Bob' });
+            expect(room.state.occupants.map((o) => o.nick)).toContain('Bob');
+            const before = transport.calls('muc', 'people').length;
+            transport.event('muc', 'PeopleChanged', { acc: ACC, jid: ROOM });
+            transport.event('muc', 'PeopleChanged', { acc: ACC, jid: ROOM });
+            transport.event('muc', 'PeopleChanged', { acc: 'other@x', jid: ROOM });
+            await vi.advanceTimersByTimeAsync(PEOPLE_READ_MS + 10);
+            expect(transport.calls('muc', 'people')).toHaveLength(before + 1);
+            transport.answer('muc', 'people', peopleAnswer(PEOPLE.filter((o) => o.nick !== 'Bob')));
+            await vi.advanceTimersByTimeAsync(1);
+            expect(room.state.occupants.map((o) => o.nick)).not.toContain('Bob');
+            transport.event('muc', 'Subject', { acc: ACC, jid: ROOM, subject: 'New' });
+            expect(room.state.subject).toBe('New');
+            room.dispose();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps the absent apart, and someone coming back in leaves them at once', async () => {
+        const { transport, store } = await setup();
+        const room = new MucRoom(store, ACC, ROOM);
+        room.refresh();
+        await answerReads(transport, true, [
+            ...PEOPLE,
+            occ('ilmar', { present: false, role: 'none', affiliation: 'member', jid: 'ilmar@x', key: 'ilmar@x' }),
+            occ('oskar', { present: false, role: 'none', subscribed: true, key: 'nick:oskar' }),
+        ]);
+        expect(room.state.occupants.map((o) => o.nick)).toEqual(['ann', 'alice', 'Bob', 'reed']);
+        expect(room.state.absent.map((o) => o.nick)).toEqual(['ilmar', 'oskar']);
         transport.event('muc', 'Presence', {
             acc: ACC,
             jid: ROOM,
-            nick: 'reed',
-            occupant: occ('reed', { role: 'participant' }) as unknown as JsonValue,
+            nick: 'ilmar',
+            occupant: occ('ilmar', { jid: 'ilmar@x/phone' }) as unknown as JsonValue,
         });
-        expect(room.state.occupants.map((o) => o.nick)).toEqual(['ann', 'alice', 'Bob', 'reed']);
-        expect(room.state.occupants.find((o) => o.nick === 'reed')!.role).toBe('participant');
-        transport.event('muc', 'Unavailable', { acc: ACC, jid: ROOM, nick: 'Bob' });
-        expect(room.state.occupants.map((o) => o.nick)).not.toContain('Bob');
-        // Another room's presence is not this room's.
-        transport.event('muc', 'Unavailable', { acc: ACC, jid: 'other@muc', nick: 'alice' });
-        expect(room.state.occupants.map((o) => o.nick)).toContain('alice');
-        transport.event('muc', 'Subject', { acc: ACC, jid: ROOM, subject: 'New' });
-        expect(room.state.subject).toBe('New');
+        expect(room.state.absent.map((o) => o.nick)).toEqual(['oskar']);
+        expect(room.state.occupants.map((o) => o.nick)).toContain('ilmar');
+        room.dispose();
     });
 
     it('retires the old nick on a change, and takes ours along when it was ours', async () => {
@@ -150,27 +187,33 @@ describe('MucRoom', () => {
         expect(room.state.occupants.map((o) => o.nick)).not.toContain('ann');
     });
 
-    it('re-reads on Joined and on connect, and empties on Left and Destroyed', async () => {
+    it('re-reads on Joined and on connect keeping what it shows until the answer, keeps the people on Left, and empties on Destroyed', async () => {
         const { transport, store } = await setup();
         const room = new MucRoom(store, ACC, ROOM);
         room.refresh();
         await answerReads(transport);
+        // A reconnect's leave: libtacky still lists who was here, so the page does.
         transport.event('muc', 'Left', { acc: ACC, jid: ROOM });
-        expect(room.state).toMatchObject({ occupants: [], subject: '', myNick: '', joined: false });
+        expect(room.state.joined).toBe(false);
+        expect(room.state.occupants).toHaveLength(4);
         transport.event('muc', 'Joined', { acc: ACC, jid: ROOM, nick: 'ann' });
-        expect(transport.calls('muc', 'occupants')).toHaveLength(2);
+        // Asked again, nothing emptied while the answer is on its way.
+        expect(transport.calls('muc', 'people').length).toBeGreaterThanOrEqual(2);
+        expect(room.state.occupants).toHaveLength(4);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        expect(transport.calls('muc', 'occupants')).toHaveLength(3);
+        const asked = transport.calls('muc', 'people').length;
+        transport.event('muc', 'Destroyed', { acc: ACC, jid: ROOM });
+        expect(room.state).toMatchObject({ occupants: [], absent: [], subject: '', myNick: '', joined: false });
         room.dispose();
         transport.event('muc', 'Joined', { acc: ACC, jid: ROOM, nick: 'ann' });
-        expect(transport.calls('muc', 'occupants')).toHaveLength(3);
+        expect(transport.calls('muc', 'people')).toHaveLength(asked);
     });
 
     it('drops a read answered after the room was re-asked', async () => {
         const { transport, store } = await setup();
         const room = new MucRoom(store, ACC, ROOM);
         room.refresh();
-        const [, stale] = transport.calls('muc', 'occupants')[0]!;
+        const [, stale] = transport.calls('muc', 'people')[0]!;
         room.refresh();
         transport.deliver(['result', stale!, PEOPLE as unknown as JsonValue]);
         await flush();
@@ -356,6 +399,101 @@ describe('<aim-muc-details>', () => {
         expect(root.querySelector('[data-nick=alice] .occupant-menu')).toBeTruthy();
         const avatar = root.querySelector('[data-nick=alice] aim-avatar') as HTMLElement & { jid: string };
         expect(avatar.jid).toBe(`${ROOM}/alice`);
+        el.remove();
+    });
+
+    // The user, 2026-11-20: "i cant @tag member of our chat which is currently
+    // offline, nor it shows in the participants".
+    const AWAY: Occupant[] = [
+        occ('ilmar', { present: false, role: 'none', affiliation: 'member', jid: 'ilmar@x', occupant_id: 'occ-ilmar', key: 'ilmar@x' }),
+        occ('oskar', { present: false, role: 'none', subscribed: true, key: 'nick:oskar' }),
+        occ('', { present: false, role: 'none', affiliation: 'admin', jid: 'tiiu@x', key: 'tiiu@x' }),
+    ];
+
+    it('lists who belongs to the room and is not in it under Offline, dimmed, after the roles and before the ignored; the count stays those here', async () => {
+        const { el, root } = await mounted(true, [...PEOPLE, ...AWAY]);
+        expect([...root.querySelectorAll('.group .label')].map((g) => g.textContent)).toEqual(['Moderators', 'Participants', 'Visitors', 'Offline']);
+        const offline = root.querySelector('[data-section=offline]')!;
+        expect(offline.querySelector('button.group')!.getAttribute('aria-expanded')).toBe('true');
+        expect([...offline.querySelectorAll('.occupant.absent strong')].map((n) => n.textContent)).toEqual(['ilmar', 'oskar', 'tiiu@x']);
+        // The address under a nick; a member named by address alone shows it once; an admin's shield.
+        expect(offline.querySelector('[data-nick=ilmar] .l2')!.textContent).toBe('ilmar@x');
+        expect(offline.querySelector('[data-key="tiiu@x"] .l2')).toBeNull();
+        expect(offline.querySelector('[data-key="tiiu@x"] .rank svg')!.getAttribute('data-icon')).toBe('shield');
+        // No presence dot for someone away.
+        expect(offline.querySelector('.dot')).toBeNull();
+        const sheet = root.querySelector('aim-sheet') as HTMLElement & { count: number | null };
+        expect(sheet.count).toBe(4);
+        el.remove();
+    });
+
+    it('closes Offline from its heading, and starts it closed past ten, as Fluux does', async () => {
+        const many = Array.from({ length: 11 }, (_, i) => occ(`gone${i}`, { present: false, role: 'none', affiliation: 'member', key: `nick:gone${i}` }));
+        const { el, root } = await mounted(true, [...PEOPLE, ...many]);
+        const head = () => root.querySelector<HTMLButtonElement>('[data-section=offline] button.group')!;
+        expect(head().getAttribute('aria-expanded')).toBe('false');
+        expect(head().querySelector('.n')!.textContent).toBe('11');
+        expect(root.querySelectorAll('.occupant.absent')).toHaveLength(0);
+        head().click();
+        await el.updateComplete;
+        expect(root.querySelectorAll('.occupant.absent')).toHaveLength(11);
+        el.remove();
+    });
+
+    it("mentions someone away by their occupant id and address, the room's composer taking it as a pick", async () => {
+        const { store, el, root } = await mounted(true, [...PEOPLE, ...AWAY]);
+        store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
+        root.querySelector<HTMLButtonElement>('[data-nick=ilmar] .occupant-menu')!.click();
+        const labels = store.ui.state.menu!.items.filter(Boolean).map((i) => (i as { label: string }).label);
+        expect(labels).toContain('Mention');
+        expect(labels).not.toContain('Private message');
+        store.ui.state.menu!.items.find((i) => i && i.label === 'Mention')!.run();
+        expect(mentionAsks(store).take(ACC, ROOM)).toMatchObject({ nick: 'ilmar', occupant_id: 'occ-ilmar', jid: 'ilmar@x' });
+        el.remove();
+    });
+
+    it("draws an occupant's hats after the name, three at most and the rest as +N, and one person's other devices as a count", async () => {
+        const hat = (title: string, hue?: number) => ({ uri: `urn:h:${title}`, title, ...(hue === undefined ? {} : { hue }) });
+        const people = [
+            ...PEOPLE.filter((o) => o.nick !== 'Bob'),
+            occ('Bob', { jid: 'bob@x', hats: [hat('Host', 120), hat('Docs', 40), hat('Ops', 300), hat('QA')], also: ['bob-phone'] }),
+            ...AWAY.map((o) => (o.nick === 'oskar' ? { ...o, hats: [hat('Guest', 200)] } : o)),
+        ];
+        const { el, root } = await mounted(true, people);
+        const bob = root.querySelector('[data-nick=Bob]')!;
+        expect([...bob.querySelectorAll('.hat')].map((h) => h.textContent)).toEqual(['Host', 'Docs', 'Ops', '+1']);
+        expect(bob.querySelector('.hat.more')!.getAttribute('title')).toBe('QA');
+        expect(bob.querySelector('.hat.hued')!.getAttribute('style')).toMatch(/--hat-h:/);
+        expect(bob.querySelector('.you')!.textContent).toBe('×2');
+        expect([...root.querySelectorAll('[data-nick=oskar] .hat')].map((h) => h.textContent)).toEqual(['Guest']);
+        el.remove();
+    });
+
+    it("lets an owner put a room's hat on someone and take it off from their menu, by real JID, and offers Hats… on the room menu", async () => {
+        const { transport, store, el, root } = await mounted(true);
+        root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
+        // The hats are read the first time a menu needs them.
+        transport.answer('muc', 'hats', [{ uri: 'urn:h', title: 'Host' }]);
+        transport.answer('muc', 'assigned_hats', [{ uri: 'urn:h', title: 'Host', jid: 'alice@x' }]);
+        await flush();
+        root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
+        const give = store.ui.state.menu!.items.find((i) => i && i.label === 'Give hat Host');
+        expect(give).toBeTruthy();
+        give!.run();
+        expect(transport.calls('muc', 'assign_hat')[0]![0]).toEqual({ acc: ACC, jid: ROOM, user: 'bob@x', uri: 'urn:h' });
+        root.querySelector<HTMLButtonElement>('[data-nick=alice] .occupant-menu')!.click();
+        expect(store.ui.state.menu!.items.some((i) => i && i.label === 'Take off Host')).toBe(true);
+        // A room whose disco#info names hats: the room menu has Hats….
+        el.people = false;
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.room-menu')!.click();
+        expect(store.ui.state.menu!.items.some((i) => i && i.label === 'Hats…')).toBe(false);
+        transport.answer('muc', 'room_info', { features: ['urn:xmpp:hats:0'] });
+        await flush();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.room-menu')!.click();
+        const hatsItem = store.ui.state.menu!.items.find((i) => i && i.label === 'Hats…');
+        expect(hatsItem).toBeTruthy();
         el.remove();
     });
 
@@ -560,7 +698,7 @@ describe('<aim-muc-details>', () => {
         el.acc = ACC;
         el.jid = ROOM;
         document.body.appendChild(el);
-        transport.answer('muc', 'occupants', []);
+        transport.answer('muc', 'people', peopleAnswer([]));
         transport.answer('muc', 'get_subject', '');
         transport.answer('muc', 'my_nick', '');
         transport.answer('muc', 'is_joined', false);
@@ -589,7 +727,7 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         const { transport, store } = await setup();
         const room = new MucRoom(store, ACC, `${ROOM}?join`);
         room.refresh();
-        transport.answer('muc', 'occupants', people as unknown as JsonValue);
+        transport.answer('muc', 'people', peopleAnswer(people));
         transport.answer('muc', 'my_nick', 'ann');
         await flush();
         transport.sent = [];

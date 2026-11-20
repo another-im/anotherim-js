@@ -1688,29 +1688,33 @@ export type MucPeople = {
     list: string;
     /** What we may do about the room itself. */
     me: MucRoomCaps;
-    /** Everyone in the room, by group (moderator, participant, visitor, other) and by nick within it, then every member who is not, by JID. */
+    /** Everyone in the room, by group (moderator, participant, visitor, other) and by nick within it, then everyone who is not, by nick (else JID) without case. */
     people: MucPerson[];
 };
 
-/** Someone to show for a room (muc people, muc person): an occupant, as `occupants` gives one, or someone not in the room -- a member, or (muc person) a sender who left. Modules may add fields; OMEMO adds `keys`. Other fields may arrive, as strings. */
+/** Someone to show for a room (muc people, muc person): an occupant, as `occupants` gives one, or someone not in the room -- a member, a subscriber, a recent sender, or (muc person) a sender who left. Modules may add fields; OMEMO adds `keys`. Other fields may arrive, as strings. */
 export type MucPerson = {
     /** owner, admin, member, none (or "" where the room said none). */
     affiliation: string;
+    /** Since 1.2.26. The other nicks the same person is in the room under (another device: the same real JID, or the same occupant id where the room vouches for ids), merged into this entry, the first of them by group and nick (ours: our own nick); absent when none. */
+    also?: string[];
     /** What we may do to them, as for an occupant; all false for ourselves and the absent. */
     caps: OccupantCaps;
-    /** `moderator`, `participant`, `visitor`, `other` (no role yet) or `absent` (a member not in the room). */
+    /** `moderator`, `participant`, `visitor`, `other` (no role yet) or `absent` (someone not in the room). */
     group: string;
+    /** Since 1.2.26. The XEP-0317 hats they wear, as Occupant.hats; for the absent, the hats they wore when last seen here. Absent when none. */
+    hats?: Hat[];
     /** Their bare real JID, "" where the room shows none. */
     jid: Jid;
-    /** The same for one person across reads: their bare real JID, or `nick:<nick>` where the room shows none (or another of their nicks has it already; for an absent sender of muc person, the nick they wrote under). */
+    /** The same for one person across reads: their bare real JID, else (since 1.2.26) `occ:<id>`, the occupant id the room vouches for, else `nick:<nick>` (for an absent sender of muc person, the nick they wrote under). */
     key: string;
     /** Their OMEMO keys as room_status counts them, for a member of a room that can use OMEMO; {} for anyone else, ourselves included. */
     keys?: OmemoMemberKeys;
-    /** Their nick; "" for the absent of `people`, the nick they wrote under for an absent sender of `person`. */
+    /** Their nick; for the absent (since 1.2.26) the nick a list, their last stay or their messages give, "" when none does (a member the lists name without one; before 1.2.26 always ""); for an absent sender of `person`, the nick they wrote under. */
     nick: string;
     /** room/nick, "" for the absent. */
     occupant: Jid;
-    /** As Occupant.occupant_id; "" for the absent. */
+    /** As Occupant.occupant_id; for the absent (since 1.2.26) the id they last had here or wrote under, only where the room vouches for occupant ids, else "". */
     occupant_id?: string;
     /** Whether they are in the room. */
     present: boolean;
@@ -1718,10 +1722,14 @@ export type MucPerson = {
     role: string;
     /** Whether this is us. */
     self: boolean;
+    /** Since 1.2.26, the absent only: known from their messages in the local archive alone (`senders`, or no list readable); absent otherwise. */
+    sender?: boolean;
     /** As Occupant.show; "" for the absent. */
     show?: string;
     /** As Occupant.status; "" for the absent. */
     status?: string;
+    /** Since 1.2.26, the absent only: subscribed to the room (MUC/Sub), so its messages still reach them. */
+    subscribed?: boolean;
 };
 
 /** What we may do about a room itself (MucPeople.me), as OccupantCaps is about one occupant. */
@@ -6211,6 +6219,8 @@ export type MucPeopleArgs = {
     acc: Jid;
     /** The room's bare JID. */
     jid: Jid;
+    /** Since 1.2.26. List the room's recent senders in the local archive among the absent even where its lists were read (for a mention picker): the last 2000 rows, at most 200 senders; our own rows are not. */
+    senders?: boolean | 0 | 1;
 };
 
 export type MucPersonArgs = {
@@ -9711,7 +9721,7 @@ export type MucNickChangedEvent = {
     self?: boolean;
 };
 
-/** What `people` answers for the room changed (someone came, left, changed nick, role or affiliation, a member's keys or the member list moved): read it again. Once per burst, so a join is one event. */
+/** What `people` answers for the room changed (someone came, left once their grace was over, changed nick, role or affiliation, a member's keys, the member or subscriber lists moved): read it again. Once per burst, so a join is one event. */
 export type MucPeopleChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9925,7 +9935,7 @@ export type OmemoChatStateEvent = {
     state?: OmemoChatState;
 };
 
-/** A message could not be decrypted, or was refused; the chat gets a row with `text` as its body in its place. Told for live messages; for an archived one (the catch-up) only an `sce` refusal is told (since 1.2.9), its other failures being the row alone. */
+/** A message could not be decrypted, or was refused; the chat gets a row with `text` as its body in its place. Told for live messages; for an archived one (the catch-up) only an `sce` refusal is told (since 1.2.9), its other failures being the row alone. A stanza with no `<body/>` beside its ciphertext (a sealed receipt, marker, reaction or retraction: every message carries XEP-0384's fallback body) is no message: when it does not open it is neither told nor a row, live, carbon or archived, but for `untrusted`. */
 export type OmemoDecryptFailedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12817,7 +12827,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'occupants', args);
     }
 
-    /** Who to show for a room: everyone in it, then every member (owner, admin, member) who is not, already ordered and grouped. An occupant is matched to a member by the real JID its presence carries. The members are those a members-only, non-anonymous room lists once we are in (the same list as omemo room_status's member_list); elsewhere only those present are listed. A room we are not in answers `list` none and no people. <PeopleChanged> says when to read it again. */
+    /** Who to show for a room: everyone in it, then everyone who belongs to it and is not, each person once, already ordered and grouped. An occupant is matched to the others by the real JID its presence carries, else by the occupant id the room vouches for; several occupants of one person (their devices under other nicks) are one entry, the others in `also` (since 1.2.26). The absent are a members-only, non-anonymous room's members (the same list as omemo room_status's member_list, asked once we are in), and since 1.2.26 in any room: the members of the affiliation lists where the room lets us read them (an owner or admin, or a member of a non-anonymous room), its MUC/Sub subscribers where we are subscribed or moderate (urn:xmpp:mucsub:0; by nick alone where the room shows no real JID), kept current by the room's subscribers node, and the members and subscribers seen leaving, with the nick, occupant id and hats they last had; where no list could be read, or `senders` asks, the room's recent senders in the local archive (by the nick they wrote under). These are kept in the account's store, so they are listed across a reconnect and a restart, and for a room we are not in. Nothing is a real JID the room did not give us: a semi-anonymous room names its subscribers by nick to a non-moderator. Since 1.2.26 someone who leaves with no status code (not a kick, ban or nick change) is still listed as present for 5 seconds, and nothing changes when they are back by then; after a stay that the stream or the room ended unasked, those who were in the room stay listed as present until we are in again, for at most a minute; so a flap or a reconnect moves no one. A room we have no one for answers `list` none and no people. <PeopleChanged> says when to read it again. */
     people<T = MucPeople>(args: MucPeopleArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'people', args);
     }

@@ -9,6 +9,7 @@ import { AimAvatar, useNetworkBadges } from '../src/views/avatar.js';
 import '../src/views/chat-list.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { answerLists, chatRow, seededStore } from './seeded-store.js';
+import { peopleAnswer } from './people-answer.js';
 
 /*
  * The network's mark on the picture of a contact on another network (the
@@ -476,7 +477,7 @@ describe('the badge beside the dot beyond the chat list', () => {
             Object.assign(el, { store, acc: ACC, jid: room, people: true });
             document.body.appendChild(el);
             await el.updateComplete;
-            transport.answer('muc', 'occupants', people as never);
+            transport.answer('muc', 'people', peopleAnswer(people));
             transport.answer('muc', 'get_subject', '');
             transport.answer('muc', 'my_nick', 'ann');
             transport.answer('muc', 'is_joined', true);

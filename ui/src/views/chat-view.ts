@@ -4,7 +4,7 @@ import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
-import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
+import type { ChatEntry, Message, OccupantHat, TextRange, Transfer } from '../protocol/model.js';
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally, deleteLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
@@ -116,7 +116,7 @@ import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../build-config.js';
 import { typing, typingText } from '../state/typing.js';
-import { mentionAsks, mentionSource, type MentionsDetail } from '../state/mentions.js';
+import { mentionAsks, mentionRooms, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
 import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
@@ -1682,6 +1682,8 @@ export class AimChatView extends LitElement {
             lastActivity(store).subscribe(bump),
             botCommands(store).subscribe(bump),
             authors(store).subscribe(bump),
+            // A room's people moved: its authors' hats (XEP-0317) with them.
+            mentionRooms(store).subscribe(bump),
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
             // Who read a room, the count after the eye (state/readers.ts).
@@ -2988,6 +2990,8 @@ export class AimChatView extends LitElement {
         // Link previews `never`: the ones rows carry are not drawn either.
         const noLinkPreviews = linkPreviewMode(store?.settings) === 'never';
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => keyOf(m)));
+        // The room's people, for the hats on its authors' lines (XEP-0317).
+        const people = store && chat.groupchat ? mentionSource(store, this.acc, chat) : null;
         // What a reply answers, where this page holds it: its quote reads a file from the row.
         const byKey = rowsByKey(this.messages);
         const marks = this.hist?.marks ?? { key: '', ranges: [] };
@@ -3203,6 +3207,7 @@ export class AimChatView extends LitElement {
                     ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
                     .local=${localShotsOf(this.localShots, m)}
                     ?showNick=${chat.groupchat}
+                    .hats=${people && !m.is_outgoing ? (people.hatsOf?.(nickOf(from) || m.nick || '') ?? NO_HATS) : NO_HATS}
                     .author=${rowAuthor(names, m, chat.groupchat, ownName)}
                     .replyAuthor=${this.#replyAuthor(m, names)}
                     .forwardAuthor=${this.#forwardAuthor(m, names)}
@@ -5209,6 +5214,8 @@ const NO_NAMES: readonly string[] = [];
 const NO_READER_ROWS: readonly MessageReader[] = [];
 const NO_NAME_MAP: Readonly<Record<string, string>> = {};
 const NO_AUTHORS: Record<string, string> = {};
+/** A row with no hats: one array, so an unchanged row is not drawn again. */
+const NO_HATS: OccupantHat[] = [];
 
 /** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);

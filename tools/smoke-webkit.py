@@ -412,6 +412,11 @@ PAL_JS = ("window.__pal = (() => { "
           "const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }; "
           "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
+# The first opaque ground behind an element, across shadow roots: what a hat's
+# translucent wash is drawn over.
+HAT_GROUND_JS = ("window.HAT_GROUND = (el) => { let e = el; while (e) { const c = getComputedStyle(e).backgroundColor; "
+                 "if (c && c !== 'transparent' && !/rgba\\(.*,\\s*0(\\.\\d+)?\\)$/.test(c) && !/\\/\\s*0?\\.\\d+\\)$/.test(c)) return c; "
+                 "e = e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host) || null; } return getComputedStyle(document.body).backgroundColor; }")
 # A UTC offset where it is 02:xx now, for a contact whose night a screen shows.
 NIGHT_TZ = ("(() => { let o = (26 - new Date().getUTCHours()) % 24; if (o > 14) o -= 24; "
             "return (o < 0 ? '-' : '+') + String(Math.abs(o)).padStart(2, '0') + ':00'; })()")
@@ -1621,8 +1626,8 @@ SCREENS = [
     ]),
     ('room people', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
-        ('everyone in the room is listed', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 6"),
-        ('grouped by role, each section with its count', f"[...{sheet('aim-muc-details')}.querySelectorAll('.group .n')].map((n) => n.textContent).join() === '2,3,1'"),
+        ('everyone in the room is listed, those away after them', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant:not(.absent)').length === 6 && {sheet('aim-muc-details')}.querySelectorAll('.occupant.absent').length === 3"),
+        ('grouped by role, each section with its count, Offline last', f"[...{sheet('aim-muc-details')}.querySelectorAll('.group .n')].map((n) => n.textContent).join() === '2,3,1,3'"),
         ('the slim field to find someone at the top', f"!!{sheet('aim-muc-details')}.querySelector('.filter #occupant-filter') && {sheet('aim-muc-details')}.querySelector('#occupant-filter').getBoundingClientRect().height <= 32"),
         ('compact rows (the user, 2026-10-20: too much empty space)', f"[...{sheet('aim-muc-details')}.querySelectorAll('.occupant')].every((o) => o.getBoundingClientRect().height <= 52)"),
         ('each picture carries its presence dot', f"[...{sheet('aim-muc-details')}.querySelectorAll('.dot')].every((d) => d.getBoundingClientRect().width === 12)"),
@@ -1644,7 +1649,7 @@ SCREENS = [
         ('the column is the narrow one', f"{SHELL}.querySelector('aside.details.members').getBoundingClientRect().width === 264"),
         # The user, 2026-11-12: the column takes the chat's room, not the header's.
         ('the header keeps the whole width over the column, down to the window\'s bottom under it', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details.members').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); return Math.abs(h.right - c.right) <= 1 && Math.abs(a.top - h.bottom) <= 1 && Math.abs(a.right - h.right) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && Math.abs(m.right - a.left) <= 1; }})()"),
-        ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant').length === 6"),
+        ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant:not(.absent)').length === 6"),
         ('Invite… in the column\'s bar too', f"(() => {{ const b = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('.action.invite').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); return b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
         ('the button is pressed, with no count beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && !{CHAT}.querySelector('header .tool.people .people-count') && {CHAT}.querySelector('header .tool.people').getBoundingClientRect().width <= 40"),
         ('the count beside the column\'s heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); const c = h.querySelector('.heading-count'); const w = h.querySelector('.heading-text').getBoundingClientRect(); const r = c && c.getBoundingClientRect(); return h.querySelector('.heading-text').textContent === 'Members' && c.textContent === '6' && r.left >= w.right && r.left - w.right <= 12 && Math.abs((r.top + r.bottom) / 2 - (w.top + w.bottom) / 2) <= 3; }})()"),
@@ -1656,6 +1661,62 @@ SCREENS = [
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
     ]),
+    # Who belongs to the room and is not in it (the user, 2026-11-20: "i cant
+    # @tag member of our chat which is currently offline, nor it shows in the
+    # participants"; "backport the behaviour from fluux messenger"): Fluux's
+    # Offline section after the roles, dimmed, no dot, the address under a
+    # nick, and XEP-0317 hats as pills after the name ("if fluux already
+    # supports hats - backport it too"), 3:1 at the least off their wash, in
+    # Night and Day, the column and a phone's sheet.
+    *[(f'room people offline{suffix}', width, 720, [
+        PAL_JS,
+        HAT_GROUND_JS,
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        ('Offline after the roles, open, with its count', f"(() => {{ const r = {sheet('aim-muc-details')}; const s = [...r.querySelectorAll('.section')].map((x) => x.dataset.section); const h = r.querySelector('[data-section=offline] button.group'); return s.join() === 'moderator,participant,visitor,offline' && h.getAttribute('aria-expanded') === 'true' && h.querySelector('.label').textContent === 'Offline' && h.querySelector('.n').textContent === '3'; }})()"),
+        ('the absent by name, dimmed, no presence dot, an address under a nick', f"(() => {{ const r = {sheet('aim-muc-details')}; const a = [...r.querySelectorAll('.occupant.absent')]; return a.map((o) => o.querySelector('strong').textContent).join() === 'ilmar,oskar,Tiiu' && a.every((o) => getComputedStyle(o).opacity === '0.6' && !o.querySelector('.dot')) && r.querySelector('.occupant.absent[data-nick=ilmar] .l2').textContent === 'ilmar@another.im'; }})()"),
+        ('hats after the name, inside the row, readable on their wash', f"(() => {{ const r = {sheet('aim-muc-details')}; const p = __pal; const hats = [...r.querySelectorAll('.occupant .hat')]; const ok = hats.every((h) => {{ const o = h.closest('.occupant').getBoundingClientRect(); const q = h.getBoundingClientRect(); return q.width > 10 && q.right <= o.right && p.cr(p.css(h, 'color'), p.px(getComputedStyle(h).backgroundColor, HAT_GROUND(h.parentElement))) >= 3; }}); return hats.map((h) => h.textContent).join() === 'Release captain,Docs' && ok; }})()"),
+        ('the count beside Members stays those in the room', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2 .heading-count').textContent === '6'"),
+        ('a nick beside its hats is never cut (pavel whole)', f"(() => {{ const n = {sheet('aim-muc-details')}.querySelector('[data-nick=pavel] .nickline strong'); return n.scrollWidth <= n.clientWidth + 1; }})()"),
+        ('nothing sideways', SIDEWAYS_NOT),
+        f"{sheet('aim-muc-details')}.querySelector('[data-section=offline] button.group').click()",
+        "",
+        ('a tap on Offline closes it, the heading staying', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant.absent').length === 0 && {sheet('aim-muc-details')}.querySelector('[data-section=offline] button.group').getAttribute('aria-expanded') === 'false'"),
+        f"{sheet('aim-muc-details')}.querySelector('[data-section=offline] button.group').click()",
+        "",
+        f"{sheet('aim-muc-details')}.querySelector('.occupant.absent[data-nick=ilmar] .occupant-menu').click()",
+        ('an absent member\'s menu mentions them and copies the address, no private message', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Mention') && t.includes('Copy address') && !t.includes('Private message'); }})()"),
+        "anotherim.store.ui.closeMenu()",
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # The @ picker offers the absent too, after those in the room, marked
+    # Offline, and a pick puts the nick in the field; the room's author line
+    # carries the sender's hats (Fluux's RoomView).
+    *[(f'mention picker offline{suffix}', width, 720, [
+        PAL_JS,
+        HAT_GROUND_JS,
+        OPEN_ROOM,
+        "",
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = '@'; a.setSelectionRange(1, 1); a.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the picker: those here first, then the absent marked Offline', f"(() => {{ const l = [...{COMPOSER}.querySelectorAll('#mention-picker li')]; const nicks = l.map((x) => x.querySelector('.nick').textContent); const away = l.filter((x) => x.classList.contains('away')).map((x) => x.querySelector('.nick').textContent); const firstAway = l.findIndex((x) => x.classList.contains('away')); return away.join() === 'ilmar,oskar,Tiiu' && firstAway > 0 && l.slice(firstAway).every((x) => x.classList.contains('away') || x.querySelector('.all')) && l.filter((x) => x.classList.contains('away')).every((x) => x.querySelector('.hint').textContent === 'Offline') && nicks.includes('pavel'); }})()"),
+        ('the picker inside the window, nothing sideways', f"(() => {{ const p = {COMPOSER}.querySelector('#mention-picker').getBoundingClientRect(); return p.left >= 0 && p.right <= innerWidth && p.top >= 0; }})()"),
+        f"[...{COMPOSER}.querySelectorAll('#mention-picker li')].find((x) => x.querySelector('.nick').textContent === 'ilmar').scrollIntoView({{ block: 'nearest' }})",
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'mention pick offline and author hats{suffix}', width, 720, [
+        PAL_JS,
+        HAT_GROUND_JS,
+        OPEN_ROOM,
+        "",
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = '@il'; a.setSelectionRange(3, 3); a.dispatchEvent(new Event('input')); }})()",
+        "",
+        f"[...{COMPOSER}.querySelectorAll('#mention-picker li')].find((x) => x.querySelector('.nick').textContent === 'ilmar').click()",
+        "",
+        ('a pick of someone away puts @ilmar in the field', f"{COMPOSER}.querySelector('textarea').value === '@ilmar '"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.value = ''; a.dispatchEvent(new Event('input')); }})()",
+        f"{PAL_ROW}('Asyncify is the fallback').scrollIntoView({{ block: 'center' }})",
+        "",
+        ("pavel's author line carries his hat after the name, 3:1 off its wash on the bubble", f"(() => {{ const r = {PAL_ROW}('Asyncify is the fallback').shadowRoot; const n = r.querySelector('.nick.nick--hats'); const h = n && n.querySelector('.hat'); const p = __pal; return !!h && h.textContent === 'Release captain' && h.getBoundingClientRect().left >= n.querySelector('.who').getBoundingClientRect().right && p.cr(p.css(h, 'color'), p.px(getComputedStyle(h).backgroundColor, HAT_GROUND(h.parentElement))) >= 3; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('occupant menu', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",

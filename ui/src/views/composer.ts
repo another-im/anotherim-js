@@ -747,6 +747,12 @@ export class AimComposer extends LitElement {
                 background: var(--menu-hover);
             }
 
+            /* Someone not in the room, offered after those who are. */
+            .picker li.away aim-avatar,
+            .picker li.away .nick {
+                opacity: 0.6;
+            }
+
             .picker aim-avatar {
                 --size: 28px;
             }
@@ -1955,6 +1961,7 @@ export class AimComposer extends LitElement {
         return html`<ul id="mention-picker" class="picker" role="listbox" aria-label=${t('Mention someone')}>
             ${p.entries.map(
                 (e, i) => html`<li
+                    class=${e.who?.absent ? 'away' : nothing}
                     id=${`mention-${i}`}
                     role="option"
                     aria-selected=${i === p.active ? 'true' : 'false'}
@@ -1965,8 +1972,11 @@ export class AimComposer extends LitElement {
                     ${e.everyone
                         ? html`<span class="all">${icon('group', 18)}</span><span class="nick">${t('Everyone in the room')}</span
                               ><span class="hint">@${EVERYONE_TOKEN}</span>`
-                        : html`<aim-avatar .acc=${acc} .jid=${`${room}/${e.nick}`} .nick=${e.nick} .name=${e.nick}></aim-avatar
-                              ><span class="nick">${e.nick}</span><span class="hint">${roleHint(e.who?.role)}</span>`}
+                        : e.who?.absent
+                          ? html`<aim-avatar .acc=${acc} .jid=${e.who.jid ?? ''} .nick=${e.nick} .name=${e.nick}></aim-avatar
+                                ><span class="nick">${e.nick}</span><span class="hint">${t('Offline')}</span>`
+                          : html`<aim-avatar .acc=${acc} .jid=${`${room}/${e.nick}`} .nick=${e.nick} .name=${e.nick}></aim-avatar
+                                ><span class="nick">${e.nick}</span><span class="hint">${roleHint(e.who?.role)}</span>`}
                 </li>`,
             )}
         </ul>`;

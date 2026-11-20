@@ -1,5 +1,5 @@
 import type { Mention } from '../protocol/generated/api.js';
-import type { ChatEntry, Occupant } from '../protocol/model.js';
+import type { ChatEntry, Occupant, OccupantHat } from '../protocol/model.js';
 import { roomOf } from '../protocol/model.js';
 import { MucRoom } from './muc-room.js';
 import { Observable } from './observable.js';
@@ -187,6 +187,8 @@ export interface MentionCandidate {
     jid?: string;
     occupant_id?: string;
     role?: string;
+    /** Not in the room now: a member, a subscriber, a recent sender (offered after those here). */
+    absent?: boolean;
 }
 
 /** Where the composer reads a room's people from: `mentionSource`. */
@@ -194,27 +196,35 @@ export interface MentionSource {
     acc: string;
     /** The room's bare JID. */
     room: string;
-    /** Everyone in the room but us, in the people panel's order. */
+    /** Everyone in the room but us, in the people panel's order, then the absent. */
     people(): MentionCandidate[];
     /** Told when the list moves; returns the unsubscribe. */
     subscribe(fn: () => void): () => void;
+    /** The XEP-0317 hats of whoever is (or was) here as `nick`: a message's author line. */
+    hatsOf?(nick: string): OccupantHat[] | undefined;
 }
 
 /**
- * The picker's list, filtered caseless by the query: nicks that start with
- * it first, then those that hold it, each in the order given.
+ * The picker's list, filtered caseless by the query: those in the room
+ * first, then the absent; within each, nicks that start with it first, then
+ * those that hold it, each in the order given.
  */
 export function filterCandidates(list: readonly MentionCandidate[], query: string): MentionCandidate[] {
     const q = query.toLowerCase();
-    if (!q) return [...list];
-    const starts: MentionCandidate[] = [];
-    const holds: MentionCandidate[] = [];
-    for (const c of list) {
-        const n = c.nick.toLowerCase();
-        if (n.startsWith(q)) starts.push(c);
-        else if (n.includes(q)) holds.push(c);
-    }
-    return [...starts, ...holds];
+    const here = list.filter((c) => !c.absent);
+    const away = list.filter((c) => c.absent);
+    if (!q) return [...here, ...away];
+    const pick = (part: MentionCandidate[]) => {
+        const starts: MentionCandidate[] = [];
+        const holds: MentionCandidate[] = [];
+        for (const c of part) {
+            const n = c.nick.toLowerCase();
+            if (n.startsWith(q)) starts.push(c);
+            else if (n.includes(q)) holds.push(c);
+        }
+        return [...starts, ...holds];
+    };
+    return [...pick(here), ...pick(away)];
 }
 
 /** Whether the "Everyone" entry stays offered for the query: `all`, or its label, starting with it. */
@@ -229,11 +239,12 @@ export function everyoneMatches(query: string, label: string): boolean {
  * then, kept current by presence after) and dropped, oldest first, past
  * the last few.
  */
-class MentionRooms {
+class MentionRooms extends Observable {
     #store: Store;
     #rooms = new Map<string, { room: MucRoom; asked: boolean; source: MentionSource }>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
     }
 
@@ -247,24 +258,48 @@ class MentionRooms {
             this.#rooms.set(key, had);
             return had.source;
         }
-        const r = new MucRoom(this.#store, acc, room);
+        // The archive's recent senders too: someone who wrote here lately can
+        // be named while away (the user, 2026-11-20).
+        const r = new MucRoom(this.#store, acc, room, { senders: true });
+        const ask = () => {
+            if (!entry.asked) {
+                entry.asked = true;
+                r.refresh();
+            }
+        };
         const entry = {
             room: r,
             asked: false,
             source: {
                 acc,
                 room,
+                hatsOf: (nick: string): OccupantHat[] | undefined => {
+                    ask();
+                    const { occupants, absent } = r.state;
+                    const o = occupants.find((x) => x.nick === nick || x.also?.includes(nick)) ?? absent.find((x) => x.nick === nick);
+                    return o?.hats;
+                },
                 people: (): MentionCandidate[] => {
-                    if (!entry.asked) {
-                        entry.asked = true;
-                        r.refresh();
+                    ask();
+                    const { occupants, absent, myNick } = r.state;
+                    const here = occupants.filter((o) => o.nick && o.nick !== myNick && o.self !== true).map(candidateOf);
+                    const seen = new Set(here.map((c) => c.nick));
+                    const away: MentionCandidate[] = [];
+                    for (const o of absent) {
+                        const c = candidateOf(o);
+                        // A member the lists name without a nick goes by their address's name.
+                        if (!c.nick) c.nick = (o.jid ?? '').split('@')[0] ?? '';
+                        if (!c.nick || seen.has(c.nick)) continue;
+                        seen.add(c.nick);
+                        away.push({ ...c, absent: true });
                     }
-                    const { occupants, myNick } = r.state;
-                    return occupants.filter((o) => o.nick && o.nick !== myNick).map(candidateOf);
+                    return [...here, ...away];
                 },
                 subscribe: (fn: () => void) => r.subscribe(() => fn()),
             } satisfies MentionSource,
         };
+        // A room's people moved: the chats drawing its authors' hats look again.
+        r.subscribe(() => this.changed());
         this.#rooms.set(key, entry);
         while (this.#rooms.size > 4) {
             const [oldest, e] = this.#rooms.entries().next().value!;
@@ -277,17 +312,22 @@ class MentionRooms {
 
 function candidateOf(o: Occupant): MentionCandidate {
     return {
-        nick: o.nick,
+        nick: o.nick ?? '',
         ...(o.jid ? { jid: o.jid.split('/')[0] } : {}),
         ...(o.occupant_id ? { occupant_id: o.occupant_id } : {}),
         ...(o.role ? { role: o.role } : {}),
     };
 }
 
+/** The rooms the composers and the feeds read people of; told when any of them moves. */
+export function mentionRooms(store: Store): MentionRooms {
+    return store.feature('mention-rooms', (s) => new MentionRooms(s));
+}
+
 /** The picker's people for a room chat; null for anything else (no picker there). */
 export function mentionSource(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'> | null | undefined): MentionSource | null {
     if (!chat?.groupchat || !acc) return null;
-    return store.feature('mention-rooms', (s) => new MentionRooms(s)).source(acc, chat.jid);
+    return mentionRooms(store).source(acc, chat.jid);
 }
 
 /** Whom a "Mention" verb named, for the room's composer: the room's bare JID and the occupant. */

@@ -64,6 +64,10 @@ describe('the @ being typed', () => {
         const people: MentionCandidate[] = [{ nick: 'Joanna' }, { nick: 'ann' }, { nick: 'Bob' }, { nick: 'Anneli' }];
         expect(filterCandidates(people, 'AN').map((c) => c.nick)).toEqual(['ann', 'Anneli', 'Joanna']);
         expect(filterCandidates(people, '').map((c) => c.nick)).toEqual(['Joanna', 'ann', 'Bob', 'Anneli']);
+        // Those away come after everyone here, whatever the match.
+        const withAway = [{ nick: 'Annika', absent: true }, ...people, { nick: 'Jan', absent: true }];
+        expect(filterCandidates(withAway, 'an').map((c) => c.nick)).toEqual(['ann', 'Anneli', 'Joanna', 'Annika', 'Jan']);
+        expect(filterCandidates(withAway, '').map((c) => c.nick)).toEqual(['Joanna', 'ann', 'Bob', 'Anneli', 'Annika', 'Jan']);
         expect(everyoneMatches('', 'Everyone in the room')).toBe(true);
         expect(everyoneMatches('al', 'Everyone in the room')).toBe(true);
         expect(everyoneMatches('ever', 'Everyone in the room')).toBe(true);

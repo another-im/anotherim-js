@@ -38,17 +38,47 @@ const ME = 'ann';
 
 type Row = Omit<Occupant, 'caps'>;
 
+/** A room of the mock: its subject, who is in it, and who belongs to it and is not (`away`, `muc people`'s absent). */
+export interface MockRoom {
+    subject: string;
+    occupants: Row[];
+    away?: Row[];
+}
+
 /** The rooms' members by room; showcase.ts puts its own rooms here. */
-export const MOCK_ROOMS: Record<string, { subject: string; occupants: Row[] }> = {
+export const MOCK_ROOMS: Record<string, MockRoom> = {
     'tacky@conference.another.im': {
         subject: 'Tacky in the browser -- stage 5 is the crux',
         occupants: [
             { nick: 'ann', jid: 'ann@another.im', role: 'moderator', affiliation: 'owner', show: '', status: '' },
-            { nick: 'pavel', jid: 'pavel@another.im', role: 'moderator', affiliation: 'admin', show: '', status: 'Reviewing the storage crate' },
+            {
+                nick: 'pavel',
+                jid: 'pavel@another.im',
+                role: 'moderator',
+                affiliation: 'admin',
+                show: '',
+                status: 'Reviewing the storage crate',
+                hats: [{ uri: 'urn:uuid:5b0e1c6e-hat-release', title: 'Release captain', hue: 210 }],
+            },
             { nick: 'mira', jid: 'mira@example.org', role: 'participant', affiliation: 'member', show: 'away', status: 'At the pond' },
             { nick: 'Kalev', role: 'participant', affiliation: 'none', show: 'dnd', status: '' },
             { nick: 'reed', jid: 'reed@example.net', role: 'visitor', affiliation: 'none', show: 'xa', status: 'lurking' },
             { nick: 'bot', role: 'participant', affiliation: 'none', show: 'chat', status: '' },
+        ],
+        // Members and subscribers not in the room now (the user, 2026-11-20:
+        // "i cant @tag member of our chat which is currently offline").
+        away: [
+            { nick: 'ilmar', jid: 'ilmar@another.im', role: 'none', affiliation: 'member', show: '', status: '', occupant_id: 'occ-ilmar' },
+            {
+                nick: 'Tiiu',
+                jid: 'tiiu@example.org',
+                role: 'none',
+                affiliation: 'admin',
+                show: '',
+                status: '',
+                hats: [{ uri: 'urn:uuid:5b0e1c6e-hat-docs', title: 'Docs', hue: 40 }],
+            },
+            { nick: 'oskar', role: 'none', affiliation: 'none', show: '', status: '', subscribed: true },
         ],
     },
     '-1001234567@telegram.another.im': {
@@ -114,8 +144,8 @@ export function mockRoomMembers(room: string): string[] | null {
         .sort();
 }
 
-function roomsOf(ctx: MockContext): Record<string, { subject: string; occupants: Row[] }> {
-    let rooms = ctx.state.get('rooms') as Record<string, { subject: string; occupants: Row[] }> | undefined;
+function roomsOf(ctx: MockContext): Record<string, MockRoom> {
+    let rooms = ctx.state.get('rooms') as Record<string, MockRoom> | undefined;
     if (!rooms) {
         rooms = structuredClone(MOCK_ROOMS);
         ctx.state.set('rooms', rooms);
@@ -158,9 +188,54 @@ mockHandler('muc.occupants', (_args, ctx) =>
     joined(ctx, ctx.jid) ? ((room(ctx, ctx.jid)?.occupants ?? []).map(withCaps) as unknown as JsonValue) : [],
 );
 
-/** Tell the page about one row, as a presence would. */
+const GROUP_RANK: Record<string, number> = { moderator: 0, participant: 1, visitor: 2, other: 3 };
+
+/**
+ * `muc people` as libtacky answers it: those here by group and nick, each
+ * with key, occupant, present, self and group; then the absent (the room's
+ * `away`, and those given an affiliation while out of it) by name.
+ */
+mockHandler('muc.people', (_args, ctx) => {
+    const bare = bareRoom(ctx.jid);
+    const r = room(ctx, bare);
+    if (!r || !joined(ctx, bare)) return { list: 'none', groups: {}, me: { request_voice: false, destroy: false }, people: [] } as unknown as JsonValue;
+    const here = r.occupants.map((o) => {
+        const role = o.role ?? '';
+        const group = ['moderator', 'participant', 'visitor'].includes(role) ? role : 'other';
+        return { ...withCaps(o), jid: o.jid ?? '', key: o.jid || `nick:${o.nick}`, occupant: `${bare}/${o.nick}`, present: true, self: o.nick === ME, group };
+    });
+    here.sort((a, b) => GROUP_RANK[a.group]! - GROUP_RANK[b.group]! || a.nick.toLowerCase().localeCompare(b.nick.toLowerCase()));
+    const seen = new Set(here.map((p) => p.jid).filter(Boolean));
+    const away: Row[] = [...(r.away ?? [])];
+    for (const [jid, affiliation] of absent(ctx, bare)) {
+        if (!seen.has(jid) && !away.some((a) => a.jid === jid) && ['owner', 'admin', 'member'].includes(affiliation)) {
+            away.push({ nick: '', jid, role: 'none', affiliation, show: '', status: '' });
+        }
+    }
+    const gone = away
+        .filter((a) => !(a.jid && seen.has(a.jid)) && !here.some((p) => p.nick === a.nick && !a.jid))
+        .map((a) => ({
+            ...a,
+            jid: a.jid ?? '',
+            caps: withCaps({ ...a, nick: ME }).caps,
+            key: a.jid || (a.occupant_id ? `occ:${a.occupant_id}` : `nick:${a.nick}`),
+            occupant: '',
+            present: false,
+            self: false,
+            group: 'absent',
+            role: 'none',
+        }))
+        .sort((a, b) => (a.nick || a.jid).toLowerCase().localeCompare((b.nick || b.jid).toLowerCase()));
+    const people = [...here, ...gone];
+    const groups: Record<string, number> = {};
+    for (const p of people) groups[p.group] = (groups[p.group] ?? 0) + 1;
+    return { list: 'complete', groups, me: { request_voice: false, destroy: true }, people } as unknown as JsonValue;
+});
+
+/** Tell the page about one row, as a presence would, and that the people moved. */
 function presence(ctx: MockContext, jid: string, o: Row): void {
     ctx.emit('muc', 'Presence', { acc: ctx.acc, jid, nick: o.nick, occupant: withCaps(o) as unknown as JsonValue });
+    ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid });
 }
 
 function gone(ctx: MockContext, jid: string, nick: string): void {
@@ -168,7 +243,94 @@ function gone(ctx: MockContext, jid: string, nick: string): void {
     if (!r) return;
     r.occupants = r.occupants.filter((o) => o.nick !== nick);
     ctx.emit('muc', 'Unavailable', { acc: ctx.acc, jid, nick, reason: '', codes: [] });
+    ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid });
 }
+
+/*
+ * XEP-0317 hats (libtacky's `muc hats` and the rest): the tacky room has
+ * them; ann owns it, so every command is hers to run.
+ */
+interface MockHats {
+    defined: Array<{ uri: string; title: string; hue?: number }>;
+}
+
+function hatsOf(ctx: MockContext, jid: string): MockHats {
+    const key = `hats:${bareRoom(jid)}`;
+    let h = ctx.state.get(key) as MockHats | undefined;
+    if (!h) {
+        h = {
+            defined: [
+                { uri: 'urn:uuid:5b0e1c6e-hat-release', title: 'Release captain', hue: 210 },
+                { uri: 'urn:uuid:5b0e1c6e-hat-docs', title: 'Docs', hue: 40 },
+            ],
+        };
+        ctx.state.set(key, h);
+    }
+    return h;
+}
+
+function hatRoom(ctx: MockContext): MockRoom {
+    const r = room(ctx, ctx.jid);
+    if (!r) throw new Error('item-not-found');
+    return r;
+}
+
+mockHandler('muc.hats', (_args, ctx) => {
+    hatRoom(ctx);
+    return hatsOf(ctx, ctx.jid).defined as unknown as JsonValue;
+});
+
+mockHandler('muc.assigned_hats', (_args, ctx) => {
+    const r = hatRoom(ctx);
+    const out: Array<{ jid: string; uri: string; title: string; hue?: number }> = [];
+    for (const o of [...r.occupants, ...(r.away ?? [])]) {
+        if (!o.jid) continue;
+        for (const h of o.hats ?? []) out.push({ jid: o.jid, ...h });
+    }
+    return out as unknown as JsonValue;
+});
+
+mockHandler('muc.create_hat', (args, ctx) => {
+    hatRoom(ctx);
+    const h = hatsOf(ctx, ctx.jid);
+    const uri = String(args.uri ?? '');
+    const title = String(args.title ?? '');
+    if (!uri || !title) throw new Error('bad-request');
+    h.defined = [...h.defined.filter((x) => x.uri !== uri), { uri, title, ...(typeof args.hue === 'number' ? { hue: args.hue } : {}) }];
+    return '';
+});
+
+mockHandler('muc.destroy_hat', (args, ctx) => {
+    const r = hatRoom(ctx);
+    const uri = String(args.uri ?? '');
+    const h = hatsOf(ctx, ctx.jid);
+    h.defined = h.defined.filter((x) => x.uri !== uri);
+    for (const o of [...r.occupants, ...(r.away ?? [])]) {
+        if (o.hats?.some((x) => x.uri === uri)) {
+            o.hats = o.hats.filter((x) => x.uri !== uri);
+            if (r.occupants.includes(o)) ctx.later(() => presence(ctx, bareRoom(ctx.jid), o), 100);
+        }
+    }
+    return '';
+});
+
+function wearHat(ctx: MockContext, args: Record<string, unknown>, on: boolean): string {
+    const r = hatRoom(ctx);
+    const user = String(args.user ?? '').split('/')[0]!;
+    const uri = String(args.uri ?? '');
+    const hat = hatsOf(ctx, ctx.jid).defined.find((x) => x.uri === uri);
+    if (!hat) throw new Error('item-not-found');
+    const o = [...r.occupants, ...(r.away ?? [])].find((x) => x.jid === user);
+    if (!o) throw new Error('item-not-found');
+    const rest = (o.hats ?? []).filter((x) => x.uri !== uri);
+    o.hats = on ? [...rest, hat] : rest;
+    if (r.occupants.includes(o)) ctx.later(() => presence(ctx, bareRoom(ctx.jid), o), 100);
+    else ctx.later(() => ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid: bareRoom(ctx.jid) }), 100);
+    return '';
+}
+
+mockHandler('muc.assign_hat', (args, ctx) => wearHat(ctx, args, true));
+mockHandler('muc.unassign_hat', (args, ctx) => wearHat(ctx, args, false));
 
 function find(ctx: MockContext, args: Record<string, unknown>): Row {
     const o = room(ctx, ctx.jid)?.occupants.find((x) => x.nick === args.nick || (!!args.target && x.jid === args.target));
@@ -210,7 +372,8 @@ mockHandler('muc.room_info', (_args, ctx) => {
     const cfg = r ? configs(ctx).get(bareRoom(ctx.jid)) : undefined;
     const members_only = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_membersonly') === '1' : true);
     const non_anonymous = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_whois') === 'anyone' : true);
-    return { jid: ctx.jid, fetched: !!r, members_only, non_anonymous, features: [] } as unknown as JsonValue;
+    const features = bareRoom(ctx.jid) === 'tacky@conference.another.im' ? ['urn:xmpp:hats:0'] : [];
+    return { jid: ctx.jid, fetched: !!r, members_only, non_anonymous, features } as unknown as JsonValue;
 });
 
 /*
