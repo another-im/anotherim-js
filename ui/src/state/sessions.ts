@@ -2,6 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { isThisClient, isThisDevice, type ThisDevice } from './this-device.js';
+import type { OmemoDevice } from './omemo.js';
 
 /**
  * Our account's sessions, for My profile (the user, 2026-10-27: "in App it
@@ -264,4 +265,62 @@ export async function readSessions(store: Store, acc: string, me: ThisDevice): P
         }
     }
     return buildSessions(clients, resources, me);
+}
+
+/** A name as the matching below compares it: trimmed, spaces collapsed, case folded; '' for none. */
+function nameKey(s: string): string {
+    return s.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * The names a session may have published as its OMEMO device label, most
+ * telling first: its device name and its resource; then its software's
+ * name, alone or with the platform or the device in brackets.
+ */
+function sessionKeys(s: Session): [string[], string[]] {
+    const named = (a: string, b: string) => (a && b ? `${a} (${b})` : '');
+    const strong = [s.device, s.resource].map(nameKey).filter(Boolean);
+    const weak = [s.name, named(s.name, s.platform), named(s.name, s.device)].map(nameKey).filter(Boolean);
+    return [strong, weak];
+}
+
+/**
+ * Which of our other OMEMO devices each session is (the user, 2026-11-20:
+ * "in 'sessions', when viewing my profile, the devices should have its
+ * omemo fprint ... and trust lock itself"). Neither XEP links the two: an
+ * XMPP session says its resource and software, an OMEMO device its id and
+ * the label it publishes (XEP-0384 0.9). So a session gets a device only
+ * where one of its names (its device name or resource first, then its
+ * software's) is that device's label, and that pairing is the only one
+ * either side has at that step: two sessions named alike, or two devices
+ * labelled alike, get none, nor at the next step -- a key shown beside the wrong device, with a
+ * Verified a tap away, is worse than no key. Only active devices whose key
+ * has arrived; this device is the caller's (`ownFingerprint`), never here.
+ * Keyed by the session object.
+ */
+export function omemoForSessions(sessions: readonly Session[], devices: readonly OmemoDevice[]): Map<Session, OmemoDevice> {
+    const out = new Map<Session, OmemoDevice>();
+    let free = devices.filter((d) => d.active && d.fingerprint && nameKey(d.label));
+    let open = sessions.filter((s) => !s.here);
+    for (const tier of [0, 1] as const) {
+        const bySession = new Map<Session, OmemoDevice[]>();
+        const byDevice = new Map<OmemoDevice, Session[]>();
+        for (const s of open) {
+            const keys = new Set(sessionKeys(s)[tier]);
+            for (const d of free) {
+                if (!keys.has(nameKey(d.label))) continue;
+                bySession.set(s, [...(bySession.get(s) ?? []), d]);
+                byDevice.set(d, [...(byDevice.get(d) ?? []), s]);
+            }
+        }
+        for (const [s, ds] of bySession) {
+            const d = ds.length === 1 ? ds[0] : undefined;
+            if (d && byDevice.get(d)?.length === 1) out.set(s, d);
+        }
+        // Taken, or contested at this step: out of the next one too.
+        const taken = new Set(out.values());
+        free = free.filter((d) => !taken.has(d) && !byDevice.has(d));
+        open = open.filter((s) => !out.has(s) && !bySession.has(s));
+    }
+    return out;
 }

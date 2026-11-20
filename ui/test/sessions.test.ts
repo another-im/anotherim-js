@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
-import { buildSessions, guessPlatform, isoMs, ownResources } from '../src/state/sessions.js';
+import { buildSessions, guessPlatform, isoMs, omemoForSessions, ownResources, type Session } from '../src/state/sessions.js';
+import type { OmemoDevice } from '../src/state/omemo.js';
 
 const ME = { resource: 'web', uaId: 'ua-1' };
 const now = Date.UTC(2026, 9, 27, 12, 0, 0);
@@ -125,5 +126,41 @@ describe('sessions', () => {
         expect(guessPlatform('Dino Linux')).toEqual({ form: 'pc', platform: 'Linux' });
         expect(guessPlatform('converse.js Firefox')).toEqual({ form: 'web', platform: '' });
         expect(guessPlatform('REST client')).toEqual({ form: '', platform: '' });
+    });
+});
+
+describe('omemoForSessions', () => {
+    const session = (over: Partial<Session>): Session => ({
+        id: '', name: '', device: '', form: '', platform: '', ip: '', resource: '', connected: true, hibernated: false, since: 0,
+        push: false, firstSeen: 0, lastSeen: 0, auth: [], show: '', idleSince: 0, here: false, ...over,
+    });
+    const dev = (device: number, label: string, over: Partial<OmemoDevice> = {}): OmemoDevice => ({
+        device, trust: 'undecided', fingerprint: `05${device}`, active: true, label, profiles: [], lastActive: 0, verified: false, newFingerprint: '', ...over,
+    });
+
+    it('pairs a session with the device labelled with its device name or resource, then its software, case and spaces aside', () => {
+        const phone = session({ id: 'p', name: 'another.im', device: 'Pixel 8' });
+        const laptop = session({ id: 'l', name: 'Dino', platform: 'Linux', resource: 'dino.x1' });
+        const tab = session({ id: 't', name: 'Monal' });
+        const got = omemoForSessions([phone, laptop, tab], [dev(1, ' pixel  8 '), dev(2, 'Dino (Linux)'), dev(3, 'monal')]);
+        expect([got.get(phone)?.device, got.get(laptop)?.device, got.get(tab)?.device]).toEqual([1, 2, 3]);
+        expect(omemoForSessions([laptop], [dev(4, 'dino.x1')]).get(laptop)?.device).toBe(4);
+    });
+
+    it('gives none where two sessions or two devices share the name, nor this device, an inactive or keyless or unlabelled device', () => {
+        const a = session({ id: 'a', name: 'another.im (Js)' });
+        const b = session({ id: 'b', name: 'another.im (Js)' });
+        expect(omemoForSessions([a, b], [dev(1, 'another.im (Js)')]).size).toBe(0);
+        expect(omemoForSessions([a], [dev(1, 'another.im (Js)'), dev(2, 'another.im (Js)')]).size).toBe(0);
+        // Contested by device name: not paired by the software's name either.
+        const p1 = session({ id: 'p1', name: 'X', device: 'Pixel' });
+        const p2 = session({ id: 'p2', name: 'Y', device: 'Pixel' });
+        expect(omemoForSessions([p1, p2], [dev(1, 'Pixel'), dev(2, 'X')]).get(p1)).toBeUndefined();
+        const here = session({ id: 'h', name: 'Gajim', here: true });
+        expect(omemoForSessions([here], [dev(1, 'Gajim')]).size).toBe(0);
+        const g = session({ id: 'g', name: 'Gajim' });
+        expect(omemoForSessions([g], [dev(1, 'Gajim', { active: false })]).size).toBe(0);
+        expect(omemoForSessions([g], [dev(1, 'Gajim', { fingerprint: '' })]).size).toBe(0);
+        expect(omemoForSessions([session({ id: 'n' })], [dev(1, '')]).size).toBe(0);
     });
 });

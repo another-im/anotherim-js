@@ -41,14 +41,14 @@ describe('this device and the account\'s others', () => {
             device: OWN,
             results: [{ device: 771001, profile: 'legacy', list: 'removed', bundle: 'deleted' }],
         });
-        expect(lastList()!.trustList.map((r) => r.device)).toEqual([OWN, 771002]);
+        expect(lastList()!.trustList.map((r) => r.device)).toEqual([OWN, 771003, 771002]);
         await expect(rig.refused('omemo', 'wipe_own_device', { acc, device: OWN })).resolves.toBe('this device is renewed, not wiped, from here');
         await expect(rig.refused('omemo', 'wipe_own_device', { acc, device: 1 })).resolves.toBe('no device 1 on our lists');
     });
 
     it('clears the account\'s inactive devices, keeping this one, and a contact\'s', async () => {
         await expect(rig.call('omemo', 'forget_inactive', { acc, jid: acc })).resolves.toBe(1);
-        expect(lastList()!.trustList.map((r) => r.device)).toEqual([OWN, 771001]);
+        expect(lastList()!.trustList.map((r) => r.device)).toEqual([OWN, 771001, 771003]);
         await expect(rig.call('omemo', 'forget_inactive', { acc, jid: PAVEL })).resolves.toBe(1);
         expect(lastList()).toMatchObject({ jid: PAVEL });
         expect(lastList()!.trustList.every((r) => r.active)).toBe(true);

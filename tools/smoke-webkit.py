@@ -2245,7 +2245,7 @@ SCREENS = [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
         ('the window is OMEMO keys', f"{sheet('aim-encryption-info')}.querySelector('aim-sheet').getAttribute('heading') === 'OMEMO keys'"),
         ('this device apart, with its name', f"!!{TRUST}.querySelector('.own .own-label')"),
-        ('this device apart, the other active one listed, the inactive one folded', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 1 && {TRUST}.querySelector('.fold').getAttribute('aria-expanded') === 'false'"),
+        ('this device apart, the other two active ones listed, the inactive one folded', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 2 && {TRUST}.querySelector('.fold').getAttribute('aria-expanded') === 'false'"),
         ('our other devices have a bin beside the trust word', f"{TRUST}.querySelectorAll('.device .controls .remove').length > 0 && !!{TRUST}.querySelector('.device .controls button.trust')"),
         ('Remove unused keys…, quiet, at the foot', f"(() => {{ const b = {TRUST}.querySelector('.foot .clear-inactive'); return !!b && b.textContent.trim() === 'Remove unused keys…' && b.classList.contains('btn--quiet'); }})()"),
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
@@ -4187,17 +4187,39 @@ SCREENS += saved_status_screens('night') + saved_status_screens('day')
 # online from our presence, and a line saying so. Desktop and phone, Night
 # and Day.
 SESS_SHOW = f"{CI}.querySelector('aim-own-sessions').scrollIntoView({{ block: 'start' }})"
+# Each session that is one of our OMEMO devices shows its key and its trust
+# (the user, 2026-11-20: "the devices should have its omemo fprint (elegant
+# way) and trust lock itself"): the mock's own device 771003 is labelled as
+# the phone's session, so the phone shows its first two groups and Accepted,
+# this tab its own key and no trust, and the rest nothing.
+def sessions_keys():
+    row = f"{SESS}.querySelectorAll('.online li.session')"
+    return [
+        ('this device: the first two groups of its own key, each in its colour, and no trust', f"(() => {{ const r = {row}[0]; const g = [...r.querySelectorAll('.key-peek .groups span')]; return g.length === 2 && g[0].textContent === '05c0ffee' && getComputedStyle(g[0]).color !== getComputedStyle(g[1]).color && !r.querySelector('.trust'); }})()"),
+        ('the phone: its device\'s key and its trust, the Encryption window\'s button', f"(() => {{ const r = {row}[1]; const b = r.querySelector('button.trust'); return r.querySelector('.key-peek .groups').textContent.includes('05b7e41c') && !!b && b.textContent.trim() === 'Accepted' && b.getAttribute('aria-haspopup') === 'menu'; }})()"),
+        ('no device answers to the tablet, Gajim or the push registration: nothing more', f"[...{SESS}.querySelectorAll('.signed-in li.session')].every((r) => !r.querySelector('.omemo'))"),
+        ('the key line fits its row', f"[...{SESS}.querySelectorAll('.omemo')].every((o) => o.getBoundingClientRect().right <= o.closest('li').getBoundingClientRect().right + 0.5)"),
+    ]
 def sessions_screens(theme):
+    keys = sessions_keys()
     listed = [
         ('this device first among the online ones, marked', f"(() => {{ const d = [...{SESS}.querySelectorAll('.online li.session')]; return d.length === 2 && d[0].classList.contains('here') && !d[1].classList.contains('here'); }})()"),
         ('the tablet waiting to reconnect, Gajim and a push registration signed in apart', f"(() => {{ const d = [...{SESS}.querySelectorAll('.signed-in li.session')]; return d.length === 3 && d[0].classList.contains('hibernated'); }})()"),
         ('the phone says its platform and address', f"{SESS}.querySelectorAll('.online li.session')[1].querySelector('.details').textContent.includes('203.0.113.7')"),
-        ('read only: no button in the card', f"!{SESS}.querySelector('button') && !{SESS}.querySelector('.unmanaged')"),
+        ('nothing to end a session: the only buttons are the keys and their trust', f"[...{SESS}.querySelectorAll('button')].every((b) => b.matches('.key-peek, .trust')) && !{SESS}.querySelector('.unmanaged')"),
+        *keys,
         ('every session line fits', f"[...{SESS}.querySelectorAll('li.session')].every((l) => l.getBoundingClientRect().right <= innerWidth + 0.5)"),
+    ]
+    unfold = f"{SESS}.querySelectorAll('.online li.session')[1].querySelector('.key-peek').click()"
+    unfolded = [
+        ('a tap shows the whole key, in its colours, in the row', f"(() => {{ const r = {SESS}.querySelectorAll('.online li.session')[1]; const f = r.querySelector('aim-fingerprint'); return !!f && f.colored && f.shadowRoot.querySelectorAll('.groups span').length === 8 && r.querySelector('.key-peek').getAttribute('aria-expanded') === 'true'; }})()"),
+        ('the whole key fits the row', f"(() => {{ const r = {SESS}.querySelectorAll('.online li.session')[1]; const f = r.querySelector('aim-fingerprint'); return [...f.shadowRoot.querySelectorAll('.groups span')].every((g) => g.getBoundingClientRect().right <= r.getBoundingClientRect().right + 0.5); }})()"),
     ]
     return [
         (f'sessions {theme}', 1100, 720, [MY_PROFILE, "", "", *listed, SESS_SHOW, ""], '', None, theme),
         (f'sessions phone {theme}', 360, 720, [MY_PROFILE, "", "", *listed, SESS_SHOW, ""], '', None, theme),
+        (f'sessions key open {theme}', 1100, 720, [MY_PROFILE, "", "", unfold, "", *unfolded, SESS_SHOW, ""], '', None, theme),
+        (f'sessions key open phone {theme}', 360, 720, [MY_PROFILE, "", "", unfold, "", *unfolded, SESS_SHOW, ""], '', None, theme),
         (f'sessions unmanaged {theme}', 1100, 720, [
             "anotherim.backend.notify('mock', 'clientAccess', { on: 0 })", "",
             MY_PROFILE, "", "",
@@ -4435,7 +4457,7 @@ def own_shield_screens(theme):
         out.append((f'own devices by activity{kind} {theme}', w, 720, [
             MANY_DEVICES,
             "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
-            ('the live ones first: used today, then silent for days', f"(() => {{ const s = [...{TRUST}.querySelectorAll('.device .seen')].map((x) => x.textContent); return s.length === 14 && s[0].includes('Used today') && s[1].includes('Silent for 1 day') && s.at(-1).includes('Not seen yet'); }})()"),
+            ('the live ones first: used today, then silent for days', f"(() => {{ const s = [...{TRUST}.querySelectorAll('.device .seen')].map((x) => x.textContent); return s.length === 15 && s[0].includes('Used today') && s[1].includes('Used today') && s[2].includes('Silent for 1 day') && s.at(-1).includes('Not seen yet'); }})()"),
             ('Remove unused devices… under this device', f"!!{TRUST}.querySelector('.remove-unused')"),
             ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         ], '', None, theme))

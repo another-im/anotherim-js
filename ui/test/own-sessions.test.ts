@@ -4,6 +4,7 @@ import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
 import type { AimOwnSessions } from '../src/views/own-sessions.js';
+import type { MenuItem } from '../src/state/ui.js';
 import '../src/views/own-sessions.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -154,6 +155,69 @@ describe('<aim-own-sessions>', () => {
         transport.event('conn', 'Bound', { acc: ACC, jid: '' });
         await flush();
         expect(transport.calls('conn', 'bound_jid')).toHaveLength(1);
+        el.remove();
+    });
+
+    it('shows a session its OMEMO device key and trust, this device its own key alone, a session no device answers to nothing', async () => {
+        const { transport, store, q, qa, el, redraw } = await mounted();
+        const OWN = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
+        const PHONE = '05b7e41c9d20a6f3385c71e0d94a2b6f1e8c03d75a9f4b2c6e1d8a0f37b5c9e2';
+        transport.answer('omemo', 'device_id', 4242);
+        transport.answer('omemo', 'own_fingerprint', OWN);
+        transport.answer('omemo', 'trust_list', [
+            { device: 4242, active: true, trust: 'trusted', fingerprint: OWN, label: '' },
+            // The phone's label is its session's device name.
+            { device: 771003, active: true, trust: 'trusted', verified: false, fingerprint: PHONE, label: 'Pixel 8' },
+            // Labelled as no session is named: stays in the Encryption window.
+            { device: 771001, active: true, trust: 'undecided', fingerprint: '05aa11bb22cc33dd44ee55ff66007711882299aa33bb44cc55dd66ee77ff8800', label: 'another.im (Qt)' },
+        ] as never);
+        await answer(transport, clients(), redraw);
+        const [here, phone] = qa('.online li.session');
+        // This device: the first two groups of its key, folded, and no trust to set.
+        expect([...here!.querySelectorAll('.key-peek .groups span')].map((g) => g.textContent)).toEqual(['05c0ffee', '00deadbe']);
+        expect(here!.querySelector('.trust')).toBeNull();
+        // The phone: its device's key and its trust, the Encryption window's button.
+        expect(phone!.querySelector('.key-peek .groups')!.textContent).toContain('05b7e41c');
+        const trust = phone!.querySelector<HTMLButtonElement>('button.trust')!;
+        expect(trust.textContent!.trim()).toBe('Accepted');
+        expect(trust.classList.contains('accepted')).toBe(true);
+        // Gajim (no device so labelled) and the grant: nothing more.
+        expect(qa('.signed-in li.session').map((r) => r.querySelector('.omemo'))).toEqual([null, null]);
+        // A tap unfolds the whole key, another folds it.
+        const peek = phone!.querySelector<HTMLButtonElement>('.key-peek')!;
+        expect(peek.getAttribute('aria-expanded')).toBe('false');
+        expect(phone!.querySelector('aim-fingerprint')).toBeNull();
+        peek.click();
+        await redraw();
+        expect(peek.getAttribute('aria-expanded')).toBe('true');
+        expect(phone!.querySelector('aim-fingerprint')!.value).toBe(PHONE);
+        expect(peek.querySelector('.groups')).toBeNull();
+        peek.click();
+        await redraw();
+        expect(phone!.querySelector('aim-fingerprint')).toBeNull();
+        // The trust menu is the Encryption window's: Verified goes out as `omemo trust`.
+        const specs: Array<{ items: MenuItem[] }> = [];
+        store.ui.menu = (spec) => void specs.push({ items: spec.items.filter((i): i is MenuItem => !!i) });
+        trust.click();
+        expect(specs.at(-1)!.items.map((i) => [i.label, !!i.checked])).toEqual([
+            ['Verified', false],
+            ['Accepted', true],
+            ['Not trusted', false],
+        ]);
+        transport.sent = [];
+        specs.at(-1)!.items[0]!.run!();
+        expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc: ACC, jid: ACC, device: 771003, state: 'trusted' }]);
+        // The new list lands: the row follows.
+        transport.event('omemo', 'TrustList', {
+            acc: ACC,
+            jid: ACC,
+            trustList: [
+                { device: 4242, active: true, trust: 'trusted', fingerprint: OWN, label: '' },
+                { device: 771003, active: true, trust: 'trusted', verified: true, fingerprint: PHONE, label: 'Pixel 8' },
+            ],
+        });
+        await redraw();
+        expect(q('.online li.session:nth-child(2) .trust')!.textContent!.trim()).toBe('Verified');
         el.remove();
     });
 });

@@ -23,6 +23,11 @@ new words: the end-to-end tests find controls by their English labels.
   Members and over messages. Owners and admins get Hats… in the room
   menu (New hat…, Destroy hat) and Give hat … / Take off … on a
   member's menu.
+- My profile, Sessions: a session that is one of your encryption
+  devices shows its key (the first groups, the whole on a tap) and its
+  trust, with the same Verified / Accepted / Not trusted menu as the
+  Encryption window; this device shows its own key. A session is matched
+  to a device by the device's name, only where no other shares it.
 
 ## 0.8.17 — 2026-11-20
 

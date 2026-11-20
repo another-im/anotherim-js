@@ -62,6 +62,16 @@ function seed(acc: string, jid: string): OmemoTrust[] {
                 last_active: ago(3 * 3600),
                 profiles: ['v2', 'legacy'],
             },
+            // The phone My profile's sessions list (mock/sessions.ts): its label is that session's device name.
+            {
+                device: 771003,
+                active: true,
+                trust: 'trusted',
+                fingerprint: '05b7e41c9d20a6f3385c71e0d94a2b6f1e8c03d75a9f4b2c6e1d8a0f37b5c9e2',
+                label: 'Pixel 8 (Android)',
+                last_active: ago(1800),
+                profiles: ['v2', 'legacy'],
+            },
             {
                 device: 771002,
                 active: false,

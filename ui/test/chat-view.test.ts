@@ -2153,7 +2153,9 @@ describe('the header\'s encryption button', () => {
         expect(menu.items.at(-1)!.label).toBe('Encryption information');
         trust.run();
         expect(frames('omemo', 'trust').at(-1)).toMatchObject({ acc: ACC, jid: ACC, device: 771001 });
-        // Every device it went to is verified now: Pavel's phone and our Qt.
+        // Our phone, Accepted in the mock, verified too (as My profile's sessions would).
+        store.api.omemoTrust(ACC, ACC, 771003, 'trusted');
+        // Every device it went to is verified now: Pavel's phone, our Qt and our phone.
         expect(await look()).toEqual(['verified', 'Their devices · Verified (OMEMO 2)']);
         button().click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information']);

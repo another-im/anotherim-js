@@ -73,6 +73,102 @@ export function trustMenuItems(current: TrustLevel | '', pick: (level: TrustLeve
     ];
 }
 
+/**
+ * A key's trust as the OMEMO keys window's rows end in it, shared with My
+ * profile's sessions (own-sessions.ts): the word and its shield, in the
+ * trust's colour.
+ */
+export const trustControlStyles = css`
+    .trust {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 2px 0 4px;
+        border-radius: var(--radius-control);
+        font-weight: 600;
+        color: var(--text-primary);
+        white-space: nowrap;
+    }
+
+    .trust svg {
+        color: var(--text-dim);
+    }
+
+    button.trust:hover {
+        background: var(--menu-hover);
+    }
+
+    .trust.verified {
+        color: var(--positive);
+    }
+
+    .trust.undecided {
+        color: var(--warning);
+    }
+
+    .trust.untrusted,
+    .trust.compromised {
+        color: var(--negative);
+    }
+
+    .trust.plain {
+        font-weight: 400;
+        color: var(--text-dim);
+    }
+`;
+
+/**
+ * The app's menu, under `from` and its right edge at `from`'s, or above
+ * it for a row near the window's bottom edge (the overlays keep it on
+ * screen; interop: a menu pushed up over its own button).
+ */
+function openMenu(store: Store, from: HTMLElement, items: MenuItem[]) {
+    const r = from.getBoundingClientRect();
+    store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, items });
+}
+
+/** A key's trust menu, the trust picked going out unless it is the key's already. */
+export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, from: HTMLElement) {
+    const current = trustLevel(row);
+    openMenu(
+        store,
+        from,
+        trustMenuItems(current, (level) => {
+            if (level !== current) d.setLevel(row.device, level);
+        }),
+    );
+}
+
+/**
+ * The trust at a key's row's end: on an active key that can be set, the
+ * word and its shield as a button opening the trust menu; a compromised
+ * key, one whose key has not arrived and an inactive one show it plainly --
+ * an inactive one as "Unused" unless it was refused. Wants
+ * `trustControlStyles`.
+ */
+export function trustControl(store: Store, d: OmemoDevices, row: OmemoDevice) {
+    if (!row.active) {
+        const refused = row.trust === 'untrusted' || row.trust === 'compromised';
+        const word = row.trust === 'untrusted' ? t('Not trusted') : refused ? trustWord(row.trust) : t('Unused');
+        return html`<span class="trust plain ${refused ? 'refused' : 'unused'}">${word}${icon(refused ? 'shieldCross' : 'schedule', 18)}</span>`;
+    }
+    const level = trustLevel(row);
+    const word = trustWord(row.trust, row.verified);
+    const glyph = icon(shieldFor(row.trust, row.verified), 18);
+    const tone = level || row.trust;
+    if (!settable(row)) return html`<span class="trust ${tone} ${row.fingerprint ? '' : 'plain'}">${word}${glyph}</span>`;
+    return html`<button
+        type="button"
+        class="trust ${tone}"
+        aria-haspopup="menu"
+        aria-label=${t('Trust for device {device}: {trust}', { device: row.device, trust: word })}
+        @click=${(e: Event) => openTrustMenu(store, d, row, e.currentTarget as HTMLElement)}
+    >
+        ${word}${glyph}
+    </button>`;
+}
+
 /** Days of silence after which "Remove unused devices…" offers one of our devices. */
 export const UNUSED_DAYS = 7;
 
@@ -104,6 +200,7 @@ export function byActivity(rows: readonly OmemoDevice[]): OmemoDevice[] {
 export class AimTrustList extends LitElement {
     static override styles = [
         sharedStyles,
+        trustControlStyles,
         css`
             :host {
                 display: grid;
@@ -215,45 +312,6 @@ export class AimTrustList extends LitElement {
                 align-items: center;
                 gap: 2px;
                 justify-self: end;
-            }
-
-            .trust {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                height: 30px;
-                padding: 0 2px 0 4px;
-                border-radius: var(--radius-control);
-                font-weight: 600;
-                color: var(--text-primary);
-                white-space: nowrap;
-            }
-
-            .trust svg {
-                color: var(--text-dim);
-            }
-
-            button.trust:hover {
-                background: var(--menu-hover);
-            }
-
-            .trust.verified {
-                color: var(--positive);
-            }
-
-            .trust.undecided {
-                color: var(--warning);
-            }
-
-            .trust.untrusted,
-            .trust.compromised {
-                color: var(--negative);
-            }
-
-
-            .trust.plain {
-                font-weight: 400;
-                color: var(--text-dim);
             }
 
             .device .remove {
@@ -621,7 +679,7 @@ export class AimTrustList extends LitElement {
         const levels = new Set(d.rows.filter((r) => r.active && settable(r)).map((r) => trustLevel(r)));
         const [only] = levels;
         const current = levels.size === 1 && only ? only : '';
-        this.#openMenu(from, trustMenuItems(current, (level) => void this.#setAll(d, level)));
+        openMenu(this.store, from, trustMenuItems(current, (level) => void this.#setAll(d, level)));
     }
 
     /**
@@ -653,55 +711,6 @@ export class AimTrustList extends LitElement {
         d.setAllLevel(level, withRefused);
     }
 
-    /** A key's trust menu, the trust picked going out unless it is the key's already. */
-    #trustMenu(d: OmemoDevices, row: OmemoDevice, from: HTMLElement) {
-        const current = trustLevel(row);
-        this.#openMenu(
-            from,
-            trustMenuItems(current, (level) => {
-                if (level !== current) d.setLevel(row.device, level);
-            }),
-        );
-    }
-
-    /**
-     * The app's menu, under `from` and its right edge at `from`'s, or above
-     * it for a row near the window's bottom edge (the overlays keep it on
-     * screen; interop: a menu pushed up over its own button).
-     */
-    #openMenu(from: HTMLElement, items: MenuItem[]) {
-        const r = from.getBoundingClientRect();
-        this.store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, items });
-    }
-
-    /**
-     * The trust at a row's end: on an active key that can be set, the word
-     * and its shield as a button opening the trust menu; a compromised key,
-     * one whose key has not arrived and an inactive one show it plainly --
-     * an inactive one as "Unused" unless it was refused.
-     */
-    #trust(d: OmemoDevices, row: OmemoDevice) {
-        if (!row.active) {
-            const refused = row.trust === 'untrusted' || row.trust === 'compromised';
-            const word = row.trust === 'untrusted' ? t('Not trusted') : refused ? trustWord(row.trust) : t('Unused');
-            return html`<span class="trust plain ${refused ? 'refused' : 'unused'}">${word}${icon(refused ? 'shieldCross' : 'schedule', 18)}</span>`;
-        }
-        const level = trustLevel(row);
-        const word = trustWord(row.trust, row.verified);
-        const glyph = icon(shieldFor(row.trust, row.verified), 18);
-        const tone = level || row.trust;
-        if (!settable(row)) return html`<span class="trust ${tone} ${row.fingerprint ? '' : 'plain'}">${word}${glyph}</span>`;
-        return html`<button
-            type="button"
-            class="trust ${tone}"
-            aria-haspopup="menu"
-            aria-label=${t('Trust for device {device}: {trust}', { device: row.device, trust: word })}
-            @click=${(e: Event) => this.#trustMenu(d, row, e.currentTarget as HTMLElement)}
-        >
-            ${word}${glyph}
-        </button>`;
-    }
-
     #row(d: OmemoDevices, row: OmemoDevice) {
         const blind = row.trust === 'trusted' && !row.verified;
         const mode = modeWord(row.profiles);
@@ -718,7 +727,7 @@ export class AimTrustList extends LitElement {
                 ? html`<aim-fingerprint compact colored .value=${row.fingerprint} .ui=${this.store.ui}></aim-fingerprint>`
                 : html`<p class="no-key">${t('Its key has not arrived yet, so there is nothing to decide.')}</p>`}
             <div class="controls">
-                ${this.#trust(d, row)}
+                ${trustControl(this.store, d, row)}
                 ${this.own && this.removable
                     ? html`<button
                           type="button"
