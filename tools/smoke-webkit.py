@@ -743,19 +743,41 @@ SCREENS = [
         "",
         ('Ctrl+F away from the chat brings the row out, caret in the field, for this search only', f"!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
     ]),
-    # A chat list row dragged to the left by touch closes its chat (the
-    # user, 2026-11-04: "swipe from right to the left should close the chat
-    # just like telegram"): the row follows the finger over a red "Close"
-    # stripe, springs back short of the threshold, slides out past it.
-    ('chat row swipe', 380, 760, [
-        "window.__rowDrag = (jid, x0, x1, end) => { const b = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot.querySelector(`li[data-jid=\"${jid}\"] button.row`); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); if (end) p('pointerup', x1); }",
-        "window.__rowDrag('pavel@another.im', 320, 270, false)",
-        ('the row follows the finger over the red Close stripe', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const s = li.querySelector('.close-stripe'); const b = li.querySelector('button.row'); return !!s && s.textContent.trim() === 'Close' && !!s.querySelector('svg[data-icon=close]') && getComputedStyle(s).backgroundColor !== getComputedStyle(b).backgroundColor && b.getBoundingClientRect().left <= s.getBoundingClientRect().left - 40 && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
-        f"{LIST}.querySelector('li[data-jid=\"pavel@another.im\"] button.row').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: 270, clientY: 0, bubbles: true, composed: true }}))",
-        ('let go short, it springs back and the stripe goes', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return !li.querySelector('.close-stripe') && li.querySelector('button.row').style.transform === ''; }})()"),
-        ('the chat is still on the list', f"!!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
-        "window.__rowDrag('pavel@another.im', 340, 40, true)",
-        ('let go past the threshold, the row slides out of sight', f"(() => {{ const b = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"] button.row'); return !b || b.getBoundingClientRect().right <= 1; }})()"),
+    # A chat list row's close takes two steps by touch (the user,
+    # 2026-11-21: "make the close gesture two actions: first from right to
+    # left to fix the 'close' button and then close. So when you swipe 'in
+    # the middle of nowhere' we intended to change tags"): a swipe from the
+    # middle of the list switches the tags' tabs; one from a row's right
+    # part slides the row over a red Close button and it stays so, nothing
+    # closed; a tap on Close closes the chat (the "swipe close" screen).
+    *[(f'chat list swipe reveal{suffix}', 380, 760, [
+        "window.__listDrag = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); p('pointerup', x1); }",
+        ('the tags\' tabs are out, All in front', f"{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelector('.tab[aria-selected=\"true\"]')?.dataset.tag === 'all'"),
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 200, 20)",
+        "",
+        ('a swipe to the left from the middle of a row is the next tab, the row untouched, nothing revealed', f"{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelector('.tab[aria-selected=\"true\"]')?.dataset.tag === 'unread' && !{LIST}.querySelector('li.revealed, li.swiping')"),
+        "window.__listDrag('.scroll', 120, 320)",
+        "",
+        ('a swipe to the right is the tab before', f"{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelector('.tab[aria-selected=\"true\"]')?.dataset.tag === 'all' && !!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 340, 230)",
+        "",
+        ('a swipe from the row\'s right part reveals its Close and it stays; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST}.querySelector('aim-tag-bar').shadowRoot.querySelector('.tab[aria-selected=\"true\"]')?.dataset.tag === 'all'; }})()"),
+        ('the Close is a red button with its glyph and word at the row\'s end, the row drawn off it', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const c = li.querySelector('button.row-close'); const b = li.querySelector('button.row'); if (!c) return false; const cr = c.getBoundingClientRect(), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); return c.textContent.trim() === 'Close' && c.getAttribute('aria-label') === 'Close chat' && !!c.querySelector('svg[data-icon=close]') && getComputedStyle(c).backgroundColor !== getComputedStyle(b).backgroundColor && Math.abs(cr.right - lr.right) <= 1 && cr.width >= 80 && Math.abs(br.right - cr.left) <= 2 && cr.height >= br.height - 1 && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
+        ('the Close\'s word is legible on its red', f"(() => {{ const c = {LIST}.querySelector('button.row-close'); return getComputedStyle(c).color !== getComputedStyle(c).backgroundColor; }})()"),
+    ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
+    ('chat list swipe close', 380, 760, [
+        "window.__listDrag = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); p('pointerup', x1); }",
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 340, 40)",
+        "",
+        ('a long swipe only reveals: the chat is still on the list', f"!!{LIST}.querySelector('li.revealed[data-jid=\"pavel@another.im\"]')"),
+        f"(() => {{ const b = {LIST}.querySelector('ul.chats li:not([data-jid=\"pavel@another.im\"]) button.row'); for (const t of ['pointerdown', 'pointerup']) b.dispatchEvent(new PointerEvent(t, {{ pointerType: 'touch', pointerId: 8, isPrimary: true, clientX: 190, clientY: 0, bubbles: true, composed: true }})); }})()",
+        "",
+        ('a press elsewhere puts it away', f"!{LIST}.querySelector('li.revealed') && !!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 340, 230)",
+        "",
+        f"{LIST}.querySelector('li.revealed button.row-close').click()",
+        "",
+        ('a tap on Close closes the chat', f"!{LIST}.querySelector('li[data-jid=\"pavel@another.im\"]')"),
     ]),
     # Pinned chats put in another order by Ctrl+drag on a desktop (the user,
     # 2026-11-08: "re-arrange pinned chats - at least on desktop - using

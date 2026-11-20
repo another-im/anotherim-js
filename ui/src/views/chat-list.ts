@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { cardPreview, chatAcc, chatKey, meLine, messageCall, mediaWord, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
@@ -56,7 +56,7 @@ import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js'
 import { secretChats } from '../state/otr.js';
 import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
-import { RowSwipe, type RowTarget } from './row-swipe.js';
+import { ListSwipe, REVEAL_PX, type RowTarget } from './row-swipe.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
 
@@ -519,6 +519,7 @@ export class AimChatList extends LitElement {
                so one flick carries them all (ConversationsPage.qml's
                header and footer). */
             .scroll {
+                --reveal-w: ${unsafeCSS(REVEAL_PX)}px;
                 flex: 1;
                 min-height: 0;
                 overflow-y: auto;
@@ -540,18 +541,31 @@ export class AimChatList extends LitElement {
                 background: var(--selection);
             }
 
-            /* A row dragged to the left closes its chat (row-swipe.ts): the
-               sideways drag is the page's, the list scrolls up and down as
-               ever; the row slides over a red "Close" stripe. */
+            /* The list's sideways touch drags are the page's (row-swipe.ts):
+               a row dragged toward its end slides over its red Close button
+               and stays so; elsewhere they switch the tags' tabs. The list
+               scrolls up and down as ever. */
+            .scroll,
             ul.chats button.row {
                 touch-action: pan-y;
+            }
+
+            ul.chats button.row {
+                transition: transform 200ms cubic-bezier(0.33, 1, 0.68, 1);
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                ul.chats button.row {
+                    transition: none;
+                }
             }
 
             ul.chats li {
                 position: relative;
             }
 
-            ul.chats li.swiping {
+            ul.chats li.swiping,
+            ul.chats li.revealed {
                 overflow: hidden;
             }
 
@@ -582,27 +596,47 @@ export class AimChatList extends LitElement {
             }
 
             li.swiping button.row,
-            li.swiping .secret-offer {
+            li.revealed button.row,
+            li.swiping .secret-offer,
+            li.revealed .secret-offer {
                 position: relative;
+                z-index: 1;
                 background: var(--surface);
             }
 
-            li.swiping[aria-current='true'] button.row {
+            li.swiping[aria-current='true'] button.row,
+            li.revealed[aria-current='true'] button.row {
                 background: linear-gradient(var(--selection), var(--selection)), var(--surface);
             }
 
-            .close-stripe {
+            ul.chats li.revealed button.row {
+                transform: translateX(calc(-1 * var(--reveal-w)));
+            }
+
+            :host(:dir(rtl)) ul.chats li.revealed button.row {
+                transform: translateX(var(--reveal-w));
+            }
+
+            /* The row's Close, under its end, out once the row is dragged off it. */
+            .row-close {
                 position: absolute;
-                inset: 0;
+                inset-block: 0;
+                inset-inline-end: 0;
+                width: var(--reveal-w);
                 display: flex;
+                flex-direction: column;
                 align-items: center;
-                justify-content: flex-end;
-                gap: 6px;
-                padding-inline-end: calc(var(--list-gutter) + 8px);
+                justify-content: center;
+                gap: 4px;
+                padding: 0;
+                border: 0;
+                border-radius: 0;
                 background: var(--negative);
                 color: var(--text-on-negative);
+                font: inherit;
+                font-size: 13px;
                 font-weight: 600;
-                pointer-events: none;
+                cursor: pointer;
             }
 
             .empty {
@@ -795,8 +829,10 @@ export class AimChatList extends LitElement {
     /** The search row's place, as this browser remembers it (`SEARCH_BAR_KEY`): away unless the glass brought it out. */
     @state() private barShown = readSearchBar();
 
-    /** The row being dragged to the left (row-swipe.ts), by its key: its "Close" stripe is drawn. */
+    /** The row being dragged or settling (row-swipe.ts), by its key: its Close button is drawn under it. */
     @state() private swipeKey = '';
+    /** The row whose Close is out (row-swipe.ts), by its key: one at a time. */
+    @state() private revealKey = '';
 
     /** The pinned row being Ctrl+dragged to another place (pin-drag.ts), by its key, and where its line is. */
     @state() private pinDragKey = '';
@@ -817,16 +853,21 @@ export class AimChatList extends LitElement {
         },
     });
 
-    /** The touch drag that closes a row's chat. */
-    #rowSwipe = new RowSwipe(
-        {
-            sliding: (key, on) => {
-                if (on) this.swipeKey = key;
-                else if (this.swipeKey === key) this.swipeKey = '';
-            },
+    /** The list's sideways touch drags: a row's Close revealed, the tags' tabs switched. */
+    #rowSwipe = new ListSwipe({
+        sliding: (key, on) => {
+            if (on) this.swipeKey = key;
+            else if (this.swipeKey === key) this.swipeKey = '';
         },
-        { android: () => !!androidShell() },
-    );
+        revealed: () => this.revealKey,
+        reveal: (key) => {
+            this.revealKey = key;
+        },
+        tabs: () => this.#tagsShown,
+        step: (by) => this.#stepTab(by),
+        rtl: () => getComputedStyle(this).direction === 'rtl' || document.documentElement.getAttribute('dir') === 'rtl',
+        android: () => !!androidShell(),
+    });
 
     /** The search as a step back's last layer (state/shell.ts `onRootLayer`). */
     #offRootLayer: (() => void) | undefined;
@@ -860,7 +901,11 @@ export class AimChatList extends LitElement {
 
     /** The scroller moved or changed size: the windows' runs follow it, at most once a frame. */
     #onScroll = {
-        handleEvent: () => this.#viewMoved(),
+        handleEvent: () => {
+            // Scrolling puts a revealed Close away.
+            this.#rowSwipe.hide();
+            this.#viewMoved();
+        },
         passive: true,
     };
 
@@ -902,7 +947,16 @@ export class AimChatList extends LitElement {
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
         this.#offListSearch ??= addListSearch(this);
         this.#offRootLayer ??= onRootLayer(this.#searchBack, () => this.#searchOpen);
+        this.addEventListener('pointerdown', this.#pressOutside);
     }
+
+    /** A press on the header or the tag bar puts a revealed Close away too (the list's own presses are row-swipe.ts's). */
+    #pressOutside = (e: PointerEvent) => {
+        if (!this.revealKey) return;
+        const scroller = this.renderRoot.querySelector('.scroll');
+        if (scroller && e.composedPath().includes(scroller)) return;
+        this.#rowSwipe.hide();
+    };
 
     override willUpdate(changed: Map<string, unknown>) {
         // Another account in front: a search typed for the one before is put
@@ -963,6 +1017,7 @@ export class AimChatList extends LitElement {
         this.#offListSearch = undefined;
         this.#offRootLayer?.();
         this.#offRootLayer = undefined;
+        this.removeEventListener('pointerdown', this.#pressOutside);
         this.#rowSwipe.cancel();
         this.#pinDrag.cancel();
         this.#unsubscribe?.();
@@ -1237,7 +1292,15 @@ export class AimChatList extends LitElement {
                     ? html`<aim-tag-bar .store=${this.store!} .acc=${this.acc} .rows=${chatActions(this.store!).untagged(this.chats, this.acc)}></aim-tag-bar>`
                     : nothing}
             </header>
-            <div class="scroll" @scroll=${this.#onScroll}>
+            <div
+                class="scroll"
+                @scroll=${this.#onScroll}
+                @pointerdown=${(e: PointerEvent) => this.#rowSwipe.down(e)}
+                @pointermove=${this.#rowSwipe.move}
+                @pointerup=${this.#rowSwipe.up}
+                @pointercancel=${this.#rowSwipe.up}
+                @touchmove=${this.#rowSwipe.touchmove}
+            >
                 ${this.store ? html`<aim-delivery-banner .store=${this.store} .acc=${this.acc}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
                 ${this.store ? html`<aim-blocked-strangers-card .store=${this.store} .acc=${this.acc}></aim-blocked-strangers-card>` : nothing}
@@ -1293,7 +1356,7 @@ export class AimChatList extends LitElement {
     #row(c: ChatEntry, many: boolean, pos: [number, number] | null = null, closable = false) {
         const acc = chatAcc(c, this.acc);
         const key = this.#key(c);
-        // The row's swipe closes it as its menu's last item does (row-swipe.ts).
+        // The row's revealed Close closes it as its menu's last item does (row-swipe.ts).
         const swipe = closable ? this.#swipeTarget(acc, c, key) : null;
         const self = isSelfChat(c, acc);
         const pm = isPm(c);
@@ -1377,7 +1440,7 @@ export class AimChatList extends LitElement {
         const place = closable && c.pinned ? c.pinned : 0;
         const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
         return html`<li
-            class="${this.swipeKey === key ? 'swiping' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
             aria-current=${open ? 'true' : 'false'}
@@ -1389,8 +1452,18 @@ export class AimChatList extends LitElement {
             ?data-muted=${muted}
             data-unread=${c.unread ?? 0}
         >
-            ${this.swipeKey === key
-                ? html`<span class="close-stripe" aria-hidden="true">${icon('close', 20)}${t('Close')}</span>`
+            ${swipe && (this.swipeKey === key || this.revealKey === key)
+                ? html`<button
+                      class="row-close"
+                      aria-label=${swipe.label}
+                      tabindex=${this.revealKey === key ? '0' : '-1'}
+                      @click=${() => {
+                          this.#rowSwipe.hide();
+                          swipe.close();
+                      }}
+                  >
+                      ${icon('close', 20)}<span aria-hidden="true">${t('Close')}</span>
+                  </button>`
                 : nothing}
             <button
                 class="row"
@@ -1411,27 +1484,23 @@ export class AimChatList extends LitElement {
                 @pointerdown=${(e: PointerEvent) => {
                     if (this.store && this.#pinDrag.down(e, { acc, jid: c.jid, key, pinned: place }, e.currentTarget as Element)) return;
                     this.#pressStart(c, e);
-                    this.#rowSwipe.down(e, swipe);
+                    this.#rowSwipe.down(e, swipe, e.currentTarget as HTMLElement);
                 }}
                 @pointermove=${(e: PointerEvent) => {
                     this.#pinDrag.move(e);
                     this.#pressMove(e);
-                    this.#rowSwipe.move(e);
                 }}
                 @pointerup=${(e: PointerEvent) => {
                     this.#pinDrag.up(e);
                     this.#cancelPress();
-                    this.#rowSwipe.up(e);
                 }}
-                @pointercancel=${(e: PointerEvent) => {
+                @pointercancel=${() => {
                     this.#pinDrag.cancel();
                     this.#cancelPress();
-                    this.#rowSwipe.up(e);
                 }}
                 @dragstart=${(e: DragEvent) => {
                     if (this.#pinDrag.pressed) e.preventDefault();
                 }}
-                @touchmove=${this.#rowSwipe.touchmove}
             >
                 <span class="face">
                     <aim-avatar
@@ -1638,12 +1707,23 @@ export class AimChatList extends LitElement {
         return out;
     }
 
-    /** A row's close for its swipe: none for the self chat; a room we are in asks first. */
-    #swipeTarget(acc: string, c: ChatEntry, key: string): RowTarget | null {
+    /** A row's close for its revealed Close button: none for the self chat; a room we are in asks first ("Leave and close…"). */
+    #swipeTarget(acc: string, c: ChatEntry, key: string): (RowTarget & { label: string; close(): void }) | null {
         const store = this.store;
         const item = store ? chatActions(store).closeEntry(acc, c) : null;
         if (!item) return null;
-        return { key, asks: c.groupchat === true && inRoom(c), close: () => item.run() };
+        return { key, label: item.label, close: () => item.run() };
+    }
+
+    /** A tab swipe: the tab next to the one in front (`by` +1 the next, -1 the one before), none past either end. */
+    #stepTab(by: 1 | -1) {
+        if (!this.store) return;
+        const ctl = tags(this.store);
+        const tabs = ctl.tabs;
+        const at = tabs.findIndex((tag) => tag.id === ctl.active);
+        const to = tabs[at + by];
+        if (at < 0 || !to) return;
+        ctl.select(to.id);
     }
 
     /**

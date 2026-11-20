@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Chat list on a touchscreen: a swipe no longer closes a chat by
+  itself. A row swiped to the left from its right part shows a red
+  Close button and stays so; a tap on Close closes the chat (a room
+  you are in still asks first), and a tap elsewhere, a scroll or a
+  swipe back puts it away. Any other sideways swipe in the list
+  switches the tags' tabs (All, Unread, Groups, your own): to the
+  left the next one, to the right the one before; with the tag bar
+  away a swipe to the left shows Close from anywhere on the row.
+  Mirrored in right-to-left languages.
 - Calls: a contact who appears offline can be called. Call in Contact
   info and the call button in the chat header are drawn inactive but
   can be pressed; the app asks "<name> appears to be offline. Call
