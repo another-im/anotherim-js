@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Voice messages: the Play button on your own messages is drawn in
+  the bubble's text colour, as its time is; in Night it was blue on the
+  blue bubble (#134).
+
 ## 0.8.17 — 2026-11-20
 
 Built on libtacky 1.2.25. A patch of the 0.8 line.

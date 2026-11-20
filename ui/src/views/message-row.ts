@@ -498,6 +498,7 @@ export class AimMessageRow extends LitElement {
                 --accent: inherit;
                 --accent-deep: inherit;
                 --accent-strong: inherit;
+                --accent-fill: inherit;
                 --text-on-accent: inherit;
             }
 

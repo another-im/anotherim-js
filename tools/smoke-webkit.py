@@ -771,15 +771,6 @@ SCREENS = [
         "window.__pinDrag('nadia@example.org', 'pavel@another.im', true)",
         ('the drop moves it to the top, the rows renumbered, no line left', f"!{LIST}.querySelector('.pin-drop-before, .pin-drop-after, .pin-dragging') && [...{LIST}.querySelectorAll('ul.chats > li[data-place]')].map((li) => li.dataset.jid + ':' + li.dataset.place).join(' ') === 'nadia@example.org:1 pavel@another.im:2 mira@example.org:3'"),
     ]),
-    # Our own voice note's play button: the glyph in the bubble's colour on
-    # the white disc, not white on white (the user's screenshot, 2026-10-05).
-    ('own voice note', 1100, 720, [
-        OPEN_PAVEL,
-        f"{ROWS}.find((r) => r.shadowRoot.querySelector('aim-voice-note')).scrollIntoView({{ block: 'center' }})",
-        # Flipped to our own and read in one go: the feed redraws a row from
-        # the store when anything moves, which would put Pavel's back.
-        ('the play glyph is not the colour of its disc', f"(() => {{ const r = {ROWS}.find((r) => r.shadowRoot.querySelector('aim-voice-note')); r.message = {{ ...r.message, is_outgoing: true }}; r.performUpdate(); const p = getComputedStyle(r.shadowRoot.querySelector('aim-voice-note').shadowRoot.querySelector('.play')); return r.shadowRoot.querySelector('.row--own') && p.color !== p.backgroundColor; }})()"),
-    ]),
     # The link warning with a long URL (the user's screenshot, 2026-10-05):
     # the text wraps, and the ✕ and the buttons stay inside the dialog.
     ('link dialog', 1100, 720, [
@@ -3683,6 +3674,28 @@ for _theme in ('night', 'day'):
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
         ('Settings: notifications allowed and greyed, push its own switch, off', f"(() => {{ const r = {PREFS}; const a = r.querySelector('.notices .notify-permission'); const v = r.querySelector('.notices .vendor-push'); return a?.getAttribute('aria-checked') === 'true' && v?.getAttribute('aria-checked') === 'false'; }})()"),
     ], '', None, _theme))
+
+# Our own voice note's play button: a disc in the bubble's words colour that
+# stands off the bubble, its glyph in the bubble's colour on it, as the bar
+# and the time read (#134: Night's disc was the bubble's own blue; the
+# user's screenshot of 2026-10-05 was white on white), playing too, in Day
+# and in Night, on a desktop and a phone. Flipped to our own and read in one
+# go: the feed redraws a row from the store when anything moves.
+OWN_VOICE = f"{ROWS}.find((r) => r.shadowRoot.querySelector('aim-voice-note'))"
+OWN_VOICE_READS = ("(() => {{ const r = " + OWN_VOICE + "; r.message = {{ ...r.message, is_outgoing: true }}; r.performUpdate(); "
+                   "const v = r.shadowRoot.querySelector('aim-voice-note'); v.playing = {playing}; v.performUpdate(); "
+                   "const p = v.shadowRoot.querySelector('.play'); const P = window.__pal; const disc = P.css(p, 'background-color'); "
+                   "const bubble = P.css(r.shadowRoot.querySelector('.bubble'), 'background-color'); "
+                   "return !!r.shadowRoot.querySelector('.row--own') && p.querySelector('svg') && P.cr(disc, bubble) >= 3 && P.cr(P.css(p, 'color'), disc) >= 3; }})()")
+for _theme in ('day', 'night'):
+    for _phone, _w in (('', 1100), (' phone', 380)):
+        SCREENS.append((f'own voice note{_phone} {_theme}', _w, 720, [
+            PAL_JS,
+            OPEN_PAVEL,
+            f"{OWN_VOICE}.scrollIntoView({{ block: 'center' }})",
+            ('playing, the pause stands off its disc and the disc off the bubble', OWN_VOICE_READS.format(playing='true')),
+            ('stopped, the play does too', OWN_VOICE_READS.format(playing='false')),
+        ], '', None, _theme))
 
 # Every select is drawn in the page's colours, not the GTK theme's (which put
 # light words on a white box in Night): the Calls page holds several, some in

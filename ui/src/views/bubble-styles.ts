@@ -70,6 +70,10 @@ export const bubbleStyles = css`
         --accent: var(--bubble-out-text);
         --accent-deep: var(--bubble-out-text);
         --accent-strong: var(--bubble-out-text);
+        /* The accent as a fill too (a voice note's play disc, a poll's
+           picked mark): the theme's fill is the bubble's own colour on
+           an accent-filled bubble, so a disc on it vanished (#134). */
+        --accent-fill: var(--bubble-out-text);
         /* What sits on that accent -- a voice note's play glyph in
            its disc -- in the bubble's own colour, not the palette's
            white on what is now white (the user, 2026-10-05: "the
