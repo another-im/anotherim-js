@@ -417,6 +417,12 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.failed-line .unblock-send')).toBeNull();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.failed-line .retry-send')!.click();
         expect(asked).toEqual(['unblock', 'retry']);
+        // The retry goes out and is refused as blocked again: Unblock again, not a plain "Not sent" (RV18 L2).
+        el.message = row({ timestamp: 14, is_outgoing: true, server_status: '' });
+        await el.updateComplete;
+        el.message = row({ timestamp: 14, is_outgoing: true, server_status: 'failed', fail_reason: 'blocked' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.failed-line .unblock-send')).not.toBeNull();
         // Another row drawn in the element: its own Unblock again.
         el.message = row({ timestamp: 15, is_outgoing: true, server_status: 'failed', fail_reason: 'blocked' });
         await el.updateComplete;
@@ -2266,6 +2272,12 @@ describe('<aim-chat-view> presence dot on the name line', () => {
 describe('<aim-chat-view> call button while our account is offline', () => {
     const NADIA = 'nadia@example.org';
     const callButton = (view: AimChatView) => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools button.call');
+    /** Drawn inactive yet focusable, its reason its description (RV18 M4). */
+    const inactive = (b: HTMLButtonElement | null | undefined) => {
+        if (!b) return undefined;
+        const why = b.getAttribute('aria-describedby');
+        return !b.disabled && b.getAttribute('aria-disabled') === 'true' && !!why && b.getRootNode() instanceof ShadowRoot && (b.getRootNode() as ShadowRoot).getElementById(why)?.textContent === b.title;
+    };
     const up = async (store: Store) => vi.waitFor(() => expect(store.state.connState[ACC]).toBe('connected'), WAIT);
     const conn = async (view: AimChatView, event: (m: string, n: string, a: Record<string, JsonValue>) => void, state: string) => {
         event('conn', 'State', { acc: ACC, state });
@@ -2291,7 +2303,7 @@ describe('<aim-chat-view> call button while our account is offline', () => {
         expect(store.state.chats.find((c) => c.jid === NADIA)?.callable).toBe(false);
         const button = callButton(view);
         expect(button).not.toBeNull();
-        expect(button!.disabled).toBe(true);
+        expect(inactive(button)).toBe(true);
         expect(button!.classList.contains('call--away')).toBe(false);
         expect(button!.title).toBe('This contact cannot take a call right now.');
         await done();
@@ -2316,8 +2328,11 @@ describe('<aim-chat-view> call button while our account is offline', () => {
         });
         const button = callButton(view)!;
         expect(button.disabled).toBe(false);
+        expect(button.getAttribute('aria-disabled')).toBeNull();
         expect(button.classList.contains('call--away')).toBe(true);
         expect(button.title).toBe('Nadia appears to be offline');
+        // The reason is read as its description, not only a title (RV18 M4).
+        expect(view.shadowRoot!.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toBe('Nadia appears to be offline');
         const starts = () => (store.backend.request as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => c[0] === 'calls' && c[1] === 'start');
         for (const [label, video] of [['Audio call', false], ['Video call', true]] as const) {
             button.click();
@@ -2360,10 +2375,12 @@ describe('<aim-chat-view> call button while our account is offline', () => {
             await conn(view, event, 'disconnected');
             const button = callButton(view);
             expect(button).not.toBeNull();
-            expect(button!.disabled).toBe(true);
+            expect(inactive(button)).toBe(true);
             expect(button!.title).toBe('Offline');
             button!.click();
             expect(store.ui.state.menu).toBeNull();
+            // Pressed, it says why.
+            expect(store.ui.state.toast).toBe('Offline');
             await done();
         }
     });
@@ -2372,11 +2389,11 @@ describe('<aim-chat-view> call button while our account is offline', () => {
         const { store, view, event, done } = await page(NADIA);
         await up(store);
         await conn(view, event, 'waiting');
-        expect(callButton(view)?.disabled).toBe(true);
+        expect(inactive(callButton(view))).toBe(true);
         expect(callButton(view)?.title).toBe('Reconnecting…');
         for (const state of ['connecting', 'authenticating', 'binding']) {
             await conn(view, event, state);
-            expect(callButton(view)?.disabled).toBe(true);
+            expect(inactive(callButton(view))).toBe(true);
             expect(callButton(view)?.title).toBe('Connecting…');
         }
         await done();
@@ -2386,16 +2403,16 @@ describe('<aim-chat-view> call button while our account is offline', () => {
         const nadia = await page(NADIA);
         await up(nadia.store);
         await conn(nadia.view, nadia.event, 'disconnected');
-        expect(callButton(nadia.view)?.disabled).toBe(true);
+        expect(inactive(callButton(nadia.view))).toBe(true);
         await conn(nadia.view, nadia.event, 'connected');
-        expect(callButton(nadia.view)?.disabled).toBe(true);
+        expect(inactive(callButton(nadia.view))).toBe(true);
         expect(callButton(nadia.view)?.title).toBe('This contact cannot take a call right now.');
         await nadia.done();
 
         const pavel = await page();
         await up(pavel.store);
         await conn(pavel.view, pavel.event, 'disconnected');
-        expect(callButton(pavel.view)?.disabled).toBe(true);
+        expect(inactive(callButton(pavel.view))).toBe(true);
         await conn(pavel.view, pavel.event, 'connected');
         expect(callButton(pavel.view)?.disabled).toBe(false);
         expect(callButton(pavel.view)?.title).toBe('Call');

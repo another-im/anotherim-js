@@ -27,6 +27,9 @@ import {
 import './avatar.js';
 
 /** One line of the @-picker: someone in the room, or the whole room. */
+/** How many of the room's absent the @ picker lists for one query. */
+export const PICKER_ABSENT_MAX = 20;
+
 interface PickerEntry {
     nick: string;
     who?: MentionCandidate;
@@ -1830,8 +1833,15 @@ export class AimComposer extends LitElement {
         const src = this.mentionSource;
         if (!src || !q) return;
         const everyone = t('Everyone in the room');
-        const entries: PickerEntry[] = filterCandidates(src.people(), q.query).map((who) => ({ nick: who.nick, who }));
+        const found = filterCandidates(src.people(), q.query);
+        const here = found.filter((who) => !who.absent);
+        // The absent after Everyone, a few at a time: a bare `@` in a big
+        // room would list its whole membership and recent senders, each
+        // asking for a face (RV18 L8); typing narrows it.
+        const away = found.filter((who) => who.absent).slice(0, PICKER_ABSENT_MAX);
+        const entries: PickerEntry[] = here.map((who) => ({ nick: who.nick, who }));
         if (everyoneMatches(q.query, everyone)) entries.push({ nick: EVERYONE_TOKEN, everyone: true });
+        for (const who of away) entries.push({ nick: who.nick, who });
         // A nick may hold spaces, so a space does not close the picker; a
         // query that has stopped matching anyone does.
         if (!entries.length && /\s/u.test(q.query)) return this.#closePicker();
@@ -1855,7 +1865,7 @@ export class AimComposer extends LitElement {
      * or at the end of the text), kept for the send as a pick from the
      * list is: the members pane's "Mention" on someone in the room.
      */
-    mention(who: { nick: string; occupant_id?: string; jid?: string }): void {
+    mention(who: { nick: string; occupant_id?: string; jid?: string; byJid?: boolean }): void {
         const src = this.mentionSource;
         if (!src) return;
         const el = this.area;
@@ -1871,6 +1881,7 @@ export class AimComposer extends LitElement {
             room: src.room,
             ...(who.occupant_id ? { occupant_id: who.occupant_id } : {}),
             ...(who.jid ? { jid: who.jid } : {}),
+            ...(who.byJid && who.jid ? { byJid: true } : {}),
         });
         this.#closePicker();
         const next = head + after;
@@ -1903,6 +1914,7 @@ export class AimComposer extends LitElement {
                       room: src.room,
                       ...(e.who?.occupant_id ? { occupant_id: e.who.occupant_id } : {}),
                       ...(e.who?.jid ? { jid: e.who.jid } : {}),
+                      ...(e.who?.byJid && e.who.jid ? { byJid: true } : {}),
                   },
         );
         this.#closePicker();

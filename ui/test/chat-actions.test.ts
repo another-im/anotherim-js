@@ -58,6 +58,18 @@ async function seeded(chats: ChatEntry[] = CHATS, roster: RosterItem[] = []) {
 }
 
 describe('ChatActions', () => {
+    it("with no PEP nick sends the vCard's NICKNAME before its full name, as libtacky's own default (RV18 L5)", async () => {
+        const { transport, store } = await seeded();
+        ownPresence(store).of(ACC);
+        transport.answer('nick', 'get', '' as never);
+        await flush();
+        transport.answer('vcard', 'fetch', { fn: 'Ann Lee', nickname: 'annie' } as never);
+        await flush();
+        transport.sent = [];
+        chatActions(store).addContact(ACC, 'reed@example.net', 'Reed');
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'reed@example.net', name: 'Reed', nick: 'annie' }]]);
+    });
+
     it("sends our nick with a contact request, as XEP-0172 asks (PA2 M8)", async () => {
         const { transport, store } = await seeded();
         const me = ownPresence(store);
@@ -209,6 +221,18 @@ describe('the row menu', () => {
         expect(transport.calls('notify', 'set')[0]![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '0' });
     });
 
+    it("opens and rings under the row's own account, not the active one (RV18 L4)", async () => {
+        const { store } = await seeded();
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
+        const other = 'two@another.im';
+        const items = menuItems('chat-row', { acc: other, chat: chat({ jid: 'p@x', acc: other, source: 'roster', callable: true }) }, store);
+        items.find((i) => i.label === 'Open chat')!.run!();
+        items.find((i) => i.label === 'Start call')!.run!();
+        expect(open).toHaveBeenCalledWith('p@x', other);
+        expect(call).toHaveBeenCalledWith('p@x', false, other);
+    });
+
     // A peer none of whose online resources can take a call -- a text-only
     // client, nothing online, an older backend that sends no `callable` -- is
     // not offered one that would ring out unanswered.
@@ -307,8 +331,8 @@ describe('the row menu', () => {
         const items = menuItems('chat-row', { acc: ACC, chat: chat({ jid: 'p@x', source: 'roster', callable: true }) }, store);
         items.find((i) => i.label === 'Start call')!.run();
         items.find((i) => i.label === 'Open chat')!.run();
-        expect(call).toHaveBeenCalledWith('p@x');
-        expect(open).toHaveBeenCalledWith('p@x');
+        expect(call).toHaveBeenCalledWith('p@x', false, ACC);
+        expect(open).toHaveBeenCalledWith('p@x', ACC);
     });
 });
 

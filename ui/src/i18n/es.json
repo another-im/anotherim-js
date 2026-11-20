@@ -2964,6 +2964,6 @@
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» no es una dirección",
-  "{name} appears to be offline": "{name} parece estar desconectado",
-  "{name} appears to be offline. Call anyway?": "{name} parece estar desconectado. ¿Llamar de todos modos?"
+  "{name} appears to be offline": "{name} parece no estar en línea",
+  "{name} appears to be offline. Call anyway?": "{name} parece no estar en línea. ¿Llamar de todos modos?"
 }

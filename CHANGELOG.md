@@ -72,8 +72,38 @@ new words: the end-to-end tests find controls by their English labels.
   messages to you can come in it.
 - When other sessions keep taking this one's place (three times within
   five minutes) the app stops reconnecting, and the corner says "Another
-  session took over" (it said "Sign-in failed"); Disconnect, then
-  Reconnect in the account menu, connects again.
+  session took over" (it said "Sign-in failed") with a new Reconnect
+  button that connects again.
+- Calls: the inactive call button (in the chat header and Call in
+  Contact info) says why to screen readers, and a press on one that
+  cannot ring tells why in a note; the call button of a contact who
+  appears offline is drawn a little brighter, easier to see.
+- Rooms: offline members in Members are dimmed by a softer colour for
+  their name and address rather than by fading the whole row, so they
+  stay readable; so are people you block.
+- @-mentions: an offline member the room lists without a nick is
+  mentioned by address, not by a guessed nick that could be someone
+  else's; two people with the same name both appear. The list shows the
+  first twenty offline people, after "Everyone in the room".
+- Hats on message author lines: a room no longer re-reads its recent
+  writers and redraws the chat on every join and leave; an old message
+  keeps the hats of whoever wrote it, not of whoever has that nick now;
+  a hat taken off is gone at once.
+- My profile, Sessions: a session's key names the encryption device it
+  is (its name and #id, as the Encryption window lists it), and so does
+  its trust menu.
+- Unblock and Retry on a message refused in a thread work in the thread
+  view too, and Unblock comes back if the retry is refused again.
+- Calls from a chat's menu ring from the account that chat is under.
+- A contact request carries your vCard nickname before your full name
+  when you have no nick set.
+- The chats no longer wait for good when the messages stay closed after
+  unlocking: what waited fails with a reason and can be retried.
+- Voice messages in a red (unencrypted) bubble: the Play button is drawn
+  in the bubble's text colour.
+- Ukrainian: "Participants" (the role) differs from "Members"; Spanish:
+  "appears to be offline" no longer assumes a gender; Russian and
+  Ukrainian: clearer "Another session took over".
 
 ## 0.8.17 — 2026-11-20
 

@@ -16,7 +16,8 @@ import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
-import { copyLinkItem, react, reactionBar, replyStep, viewXml } from './chat-actions.js';
+import { copyLinkItem, react, reactionBar, replyStep, retry, viewXml } from './chat-actions.js';
+import { blocking } from '../state/blocking.js';
 import type { ComposerBanner } from './composer.js';
 import { copyText, label } from '../state/drafts.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
@@ -282,6 +283,12 @@ export class AimThreadPane extends LitElement {
                     react(store, pane.acc, pane.jid, e.detail.key, e.detail.emoji)}
                 @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) =>
                     void selectAction(store, pane.acc, pane.jid, e.detail.key, e.detail.id)}
+                @unblock-sender=${() => blocking(store).unblock(pane.acc, pane.jid)}
+                @retry-message=${(e: CustomEvent<{ key: MsgKey }>) => {
+                    // A failed reply in the thread goes again, as in the chat (RV18 L2).
+                    const m = this.#find(e.detail.key);
+                    if (m) retry(store, pane.acc, pane.jid, m);
+                }}
                 @open-encryption=${() =>
                     store.ui.open(
                         'encryption-info',

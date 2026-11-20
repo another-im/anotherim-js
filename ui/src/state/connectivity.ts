@@ -55,22 +55,41 @@ export interface Trouble {
     /**
      * For `auth-error`: no refusal of the credential, but libtacky giving up
      * after another session replaced this one three times within five
-     * minutes (since 1.2.26, `<AuthError>` "replaced by another session …:
-     * not reconnecting"); it connects again only when asked to.
+     * minutes (since 1.2.26, `<AuthError>` "stream error: conflict: …;
+     * replaced by another session 3 times within 5 minutes: not
+     * reconnecting", and `replaced` once libtacky sends the flag); it
+     * connects again only when asked to (`reconnect`).
      */
     replaced: boolean;
 }
 
-/** The words libtacky's `<AuthError>` starts with when it stopped over sessions replacing this one. */
+/**
+ * The words libtacky's `<AuthError>` carries when it stopped over sessions
+ * replacing this one; they follow the stream error's own words, so they are
+ * looked for anywhere in the message, not at its start.
+ */
 const REPLACED = 'replaced by another session';
 
 /**
  * `conn <AuthError>` as the backend sends it after the FAST-only re-link
  * change: `relink` is true when the account holds no password or OAuth
- * token and its one token was refused. Typed here until the generated API
- * (`ConnAuthErrorEvent`) carries it after the backend bump.
+ * token and its one token was refused; `replaced` (libtacky after 1.2.26)
+ * when it stopped over sessions replacing this one. Typed here until the
+ * generated API (`ConnAuthErrorEvent`) carries them after the backend bump.
  */
-export type AuthErrorWithRelink = { acc?: string; message?: string; relink?: boolean | 0 | 1 };
+export type AuthErrorWithRelink = {
+    acc?: string;
+    message?: string;
+    relink?: boolean | 0 | 1;
+    replaced?: boolean | 0 | 1 | '0' | '1';
+};
+
+/** Whether an `<AuthError>` says sessions replacing this one, not a refusal: the flag when sent, else its words. */
+export function isReplacedAuthError(a: AuthErrorWithRelink & { reason?: unknown }): boolean {
+    // A Tcl backend's boolean may come as 1 or 0.
+    if (a.replaced !== undefined && a.replaced !== null && String(a.replaced) !== '') return !!Number(a.replaced);
+    return String(a.message ?? a.reason ?? '').toLowerCase().includes(REPLACED);
+}
 
 /** How long `connecting` must last before it is worth a bubble. */
 export const CONNECTING_GRACE_MS = 2000;
@@ -96,6 +115,8 @@ export class Connectivity extends Observable {
     #refused = new Set<string>();
     /** Those of them that can only be linked again (`relink`). */
     #relink = new Set<string>();
+    /** Those of them where libtacky stopped over sessions replacing this one. */
+    #replaced = new Set<string>();
     #timer: ReturnType<typeof setInterval> | undefined;
 
     constructor(store: Store) {
@@ -121,6 +142,7 @@ export class Connectivity extends Observable {
             if (state !== 'disconnected' && state !== 'suspended') {
                 this.#refused.delete(acc);
                 this.#relink.delete(acc);
+                this.#replaced.delete(acc);
             }
             if (state === 'waiting') {
                 this.#retryAt.set(acc, now + num(a.retry_in));
@@ -145,6 +167,8 @@ export class Connectivity extends Observable {
                     const relink = (a as AuthErrorWithRelink).relink;
                     if (relink !== undefined && !!Number(relink)) this.#relink.add(acc);
                     else this.#relink.delete(acc);
+                    if (isReplacedAuthError(a as AuthErrorWithRelink)) this.#replaced.add(acc);
+                    else this.#replaced.delete(acc);
                     this.#since.set(acc, Date.now());
                 }
                 this.#recompute();
@@ -155,6 +179,7 @@ export class Connectivity extends Observable {
             for (const m of [this.#retryAt, this.#attempt, this.#error, this.#since, this.#lastState]) m.delete(acc);
             this.#refused.delete(acc);
             this.#relink.delete(acc);
+            this.#replaced.delete(acc);
             this.#recompute();
         });
     }
@@ -204,7 +229,7 @@ export class Connectivity extends Observable {
             attempt: this.#attempt.get(acc) ?? 0,
             error: this.#error.get(acc) ?? '',
             relink: kind === 'auth-error' && this.#relink.has(acc),
-            replaced: kind === 'auth-error' && (this.#error.get(acc) ?? '').startsWith(REPLACED),
+            replaced: kind === 'auth-error' && this.#replaced.has(acc),
         });
         if (waiting) return pick('reconnecting', waiting.acc, waiting.at);
         if (connecting) return pick('connecting', connecting);
@@ -221,6 +246,16 @@ export class Connectivity extends Observable {
      */
     retryNow(acc: string): void {
         this.#store.api.connNetworkChanged(acc);
+    }
+
+    /**
+     * Connect again after libtacky stopped over sessions replacing this one:
+     * it does so only when asked, and `account enable` is that ask (the
+     * account's settings again, then a connect). The stop is forgotten with
+     * the attempt's first state.
+     */
+    reconnect(acc: string): void {
+        this.#store.api.accountEnable(acc);
     }
 
     /** Whether the account's last refusal said it can only be linked again. */

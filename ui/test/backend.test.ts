@@ -437,6 +437,21 @@ describe('Backend and the main tier', () => {
         await expect(status).rejects.toThrow('the main tier is closed');
     });
 
+    it('fails at once a request libtacky refused as closed while the tier is known closed, rather than by its timer or never (RV18 L3)', async () => {
+        const { transport, backend } = await started();
+        const history = backend.request('message', 'history', { ...ACC, jid: 'a@x' });
+        let failed: unknown = null;
+        history.catch((e: unknown) => (failed = e));
+        backend.setMainTier('closed');
+        transport.deliver(['error', transport.token(0), "message history: the main tier is closed (storage `call`): this account's client has no message module until it opens"]);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(String(failed)).toContain(Backend.TIER_CLOSED);
+        expect(backend.pendingCount).toBe(0);
+        backend.setMainTier('open');
+        expect(transport.sent).toHaveLength(1);
+    });
+
     it('closes on libtacky’s `storage <Locked> -reason main`, before the subscribers hear it, and not on another lock', async () => {
         const { transport, backend } = await started();
         transport.deliver(['event', 'storage', 'Locked', { reason: 'manual' }]);

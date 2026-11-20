@@ -576,6 +576,8 @@ export class AimMessageRow extends LitElement {
                 --accent: var(--bubble-danger-text);
                 --accent-deep: var(--bubble-danger-text);
                 --accent-strong: var(--bubble-danger-text);
+                /* A solid fill (a voice note's play disc) too, as #134 did for our own bubble (RV18 L12). */
+                --accent-fill: var(--bubble-danger-text);
                 --text-on-accent: var(--bubble-danger);
                 --field: rgb(0 0 0 / 12%);
                 --receipt: var(--bubble-danger-text);
@@ -1720,8 +1722,10 @@ export class AimMessageRow extends LitElement {
     }
 
     override willUpdate(changed: Map<PropertyKey, unknown>) {
-        // Another row drawn here: its Unblock not pressed yet.
-        if (changed.has('message') && keyOf(changed.get('message') as Message | undefined) !== keyOf(this.message)) this.unblocked = false;
+        // Another row drawn here, or this one's send refused again (a second `blocked`
+        // after the Unblock): Unblock is offered again (RV18 L2).
+        const was = changed.get('message') as Message | undefined;
+        if (changed.has('message') && (keyOf(was) !== keyOf(this.message) || (was && was.fail_reason !== this.message?.fail_reason))) this.unblocked = false;
     }
 
     override updated() {

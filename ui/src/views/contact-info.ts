@@ -457,14 +457,22 @@ export class AimContactInfo extends LitElement {
                 cursor: default;
             }
 
-            /* Call to a contact who appears offline: looks as a disabled
-               tile does, yet is pressed (the confirm follows). */
-            .tile.away {
-                opacity: 0.5;
+            /* Call to a contact who appears offline: the glyph and word in
+               the dim colour rather than faded, so both keep their contrast
+               (RV18 M4), yet pressed (the confirm follows). */
+            .tile.away,
+            .tile.away > svg {
+                color: var(--text-dim);
             }
 
-            .tile.away:hover {
-                opacity: 0.75;
+            .tile.away:hover > svg {
+                color: var(--accent);
+            }
+
+            /* Nothing can ring them: drawn as a disabled tile, still focusable for its reason. */
+            .tile[aria-disabled='true'] {
+                opacity: 0.5;
+                cursor: default;
             }
 
             .tile .word {
@@ -1304,20 +1312,34 @@ export class AimContactInfo extends LitElement {
      */
     #callTile(name: string) {
         const reach = this.store.peerReach(this.acc, this.jid);
-        if (reach === 'offline') return this.#tile('call away', 'call', t('Call'), () => this.#call(), { title: offlineCallTitle(name) });
-        return this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: reach === 'no' });
+        if (reach === 'offline') return this.#tile('call away', 'call', t('Call'), () => this.#call(), { title: offlineCallTitle(name), described: true });
+        if (reach === 'no') {
+            // Inactive, yet focusable: the reason is its description and a press says it (RV18 M4).
+            const why = t('This contact cannot take a call right now.');
+            return this.#tile('call', 'call', t('Call'), () => this.store.ui.toast(why), { inactive: true, title: why, described: true });
+        }
+        return this.#tile('call', 'call', t('Call'), () => this.#call());
     }
 
-    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string; long?: boolean } = {}) {
+    #tile(
+        cls: string,
+        glyph: IconName,
+        word: string,
+        run: (e: Event) => void,
+        o: { disabled?: boolean; inactive?: boolean; off?: boolean; title?: string; long?: boolean; described?: boolean } = {},
+    ) {
+        const id = o.described && o.title ? `tile-why-${cls.split(' ')[0]}` : '';
         return html`<button
-            type="button"
-            class="tile ${cls} ${o.off ? 'off' : ''}"
-            title=${o.title ?? nothing}
-            ?disabled=${o.disabled}
-            @click=${run}
-        >
-            ${icon(glyph, 22)}<span class="word ${o.long ? 'long wrap' : ''}">${word}</span>
-        </button>`;
+                type="button"
+                class="tile ${cls} ${o.off ? 'off' : ''}"
+                title=${o.title ?? nothing}
+                aria-disabled=${o.inactive ? 'true' : nothing}
+                aria-describedby=${id || nothing}
+                ?disabled=${o.disabled}
+                @click=${run}
+            >
+                ${icon(glyph, 22)}<span class="word ${o.long ? 'long wrap' : ''}">${word}</span></button
+            >${id ? html`<span id=${id} class="sr-only">${o.title}</span>` : nothing}`;
     }
 
     /**

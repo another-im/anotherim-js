@@ -201,6 +201,11 @@ export class AimConnectionNotice extends LitElement {
                       ${t('Link this device again')}
                   </button>`
                 : nothing}
+            ${trouble.kind === 'auth-error' && trouble.replaced && !trouble.relink
+                ? html`<button type="button" class="retry reconnect" @click=${() => this.#conn?.reconnect(trouble.acc)}>
+                      ${t('Reconnect')}
+                  </button>`
+                : nothing}
         </div>`;
     }
 }

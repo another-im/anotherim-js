@@ -185,11 +185,15 @@ describe('<aim-own-sessions>', () => {
         const trust = phone!.querySelector<HTMLButtonElement>('button.trust')!;
         expect(trust.textContent!.trim()).toBe('Accepted');
         expect(trust.classList.contains('accepted')).toBe(true);
+        // Which key of the Encryption window it marks: its name and id, on the line and in the button's name (RV18 L1).
+        expect(phone!.querySelector('.key-of')!.textContent).toBe('Pixel 8 #771003');
+        expect(trust.getAttribute('aria-label')).toBe('Trust for device Pixel 8 #771003: Accepted');
         // Gajim (no device so labelled) and the grant: nothing more.
         expect(qa('.signed-in li.session').map((r) => r.querySelector('.omemo'))).toEqual([null, null]);
         // A tap unfolds the whole key, another folds it.
         const peek = phone!.querySelector<HTMLButtonElement>('.key-peek')!;
         expect(peek.getAttribute('aria-expanded')).toBe('false');
+        expect(peek.getAttribute('aria-label')).toMatch(/^Show the fingerprint: \S/);
         expect(phone!.querySelector('aim-fingerprint')).toBeNull();
         peek.click();
         await redraw();
@@ -200,9 +204,10 @@ describe('<aim-own-sessions>', () => {
         await redraw();
         expect(phone!.querySelector('aim-fingerprint')).toBeNull();
         // The trust menu is the Encryption window's: Verified goes out as `omemo trust`.
-        const specs: Array<{ items: MenuItem[] }> = [];
-        store.ui.menu = (spec) => void specs.push({ items: spec.items.filter((i): i is MenuItem => !!i) });
+        const specs: Array<{ items: MenuItem[]; title?: string | undefined }> = [];
+        store.ui.menu = (spec) => void specs.push({ items: spec.items.filter((i): i is MenuItem => !!i), title: spec.title });
         trust.click();
+        expect(specs.at(-1)!.title).toBe('Pixel 8 #771003');
         expect(specs.at(-1)!.items.map((i) => [i.label, !!i.checked])).toEqual([
             ['Verified', false],
             ['Accepted', true],

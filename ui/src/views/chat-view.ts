@@ -548,16 +548,27 @@ export class AimChatView extends LitElement {
                 color: var(--warning);
             }
 
-            /* A contact who appears offline: the call button looks as a
-               disabled tool does but is still pressed, the call placed after
-               a confirm (store.startCall). Hovered, it lights a little. */
+            /* A contact who appears offline: the call button dimmer than a
+               live tool, yet still pressed, the call placed after a confirm
+               (store.startCall); at .72 the dim glyph keeps 3:1 on the header
+               in Day and Night (WCAG 1.4.11, RV18 M4). Hovered, it lights. */
             .tool.call--away {
-                opacity: 0.4;
+                opacity: 0.72;
             }
 
             .tool.call--away:hover,
             .tool.call--away:focus-visible {
-                opacity: 0.7;
+                opacity: 1;
+            }
+
+            /* Nothing can ring them: drawn as a disabled tool, still focusable for its reason. */
+            .tool.call[aria-disabled='true'] {
+                opacity: 0.4;
+                cursor: default;
+            }
+
+            .tool.call[aria-disabled='true']:hover {
+                background: none;
             }
 
             /* People, while the room's people are up beside the chat. */
@@ -1696,8 +1707,12 @@ export class AimChatView extends LitElement {
             lastActivity(store).subscribe(bump),
             botCommands(store).subscribe(bump),
             authors(store).subscribe(bump),
-            // A room's people moved: its authors' hats (XEP-0317) with them.
-            mentionRooms(store).subscribe(bump),
+            // This room's authors' hats (XEP-0317) moved; another room's, or a
+            // presence that moved no hats, redraws nothing here (RV18 M3).
+            mentionRooms(store).onHats((acc, room) => {
+                const c = this.chat;
+                if (acc === this.acc && c?.groupchat && roomOf(c.jid) === room) bump();
+            }),
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
             // Who read a room, the count after the eye (state/readers.ts).
@@ -1894,6 +1909,8 @@ export class AimChatView extends LitElement {
         const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
         if (switched) {
             this.unseen = 0;
+            // The @ picker reads the room's recent senders again, once.
+            if (this.store && this.chat?.groupchat) mentionRooms(this.store).opened(this.acc, this.chat.jid);
             this.#sweep.cancel();
             const unread = this.chat?.unread ?? 0;
             // No backend to ask (a view on its own): the count alone.
@@ -3226,7 +3243,7 @@ export class AimChatView extends LitElement {
                     ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
                     .local=${localShotsOf(this.localShots, m)}
                     ?showNick=${chat.groupchat}
-                    .hats=${people && !m.is_outgoing ? (people.hatsOf?.(nickOf(from) || m.nick || '') ?? NO_HATS) : NO_HATS}
+                    .hats=${people && !m.is_outgoing ? (people.hatsOf?.(nickOf(from) || m.nick || '', m.occupant_id) ?? NO_HATS) : NO_HATS}
                     .author=${rowAuthor(names, m, chat.groupchat, ownName)}
                     .replyAuthor=${this.#replyAuthor(m, names)}
                     .forwardAuthor=${this.#forwardAuthor(m, names)}
@@ -5146,19 +5163,25 @@ export class AimChatView extends LitElement {
         const reach = offline ? 'no' : callReach(this.chat, this.acc);
         if (offline ? this.chat.source !== 'roster' : reach === 'no' && !roster) return nothing;
         const busy = this.#busy();
-        // They appear offline: drawn as inactive, still pressed -- the call is
-        // placed after a confirm (store.startCall).
+        // They appear offline: drawn dimmer, still pressed -- the call is
+        // placed after a confirm that says why (store.startCall).
         const away = reach === 'offline';
-        const title = offline || (away ? offlineCallTitle(this.chat.name || shortJid(this.chat.jid)) : reach === 'no' ? t('This contact cannot take a call right now.') : t('Call'));
+        // Nothing can ring them (or our own account is down): inactive, yet
+        // focusable (aria-disabled, not disabled) so the reason is read as
+        // its description and comes up in a toast on a press (RV18 M4).
+        const dead = !!offline || reach === 'no';
+        const why = offline || (away ? offlineCallTitle(this.chat.name || shortJid(this.chat.jid)) : reach === 'no' ? t('This contact cannot take a call right now.') : '');
         return html`<button
-            class="tool call ${away ? 'call--away' : ''}"
-            title=${title}
-            aria-haspopup="menu"
-            ?disabled=${busy || !!offline || reach === 'no'}
-            @click=${(e: MouseEvent) => this.#callMenu(e.currentTarget as Element)}
-        >
-            ${icon('call', 18)}<span class="sr-only">${t('Call')}</span>
-        </button>`;
+                class="tool call ${away ? 'call--away' : ''}"
+                title=${why || t('Call')}
+                aria-haspopup=${dead ? nothing : 'menu'}
+                aria-disabled=${dead ? 'true' : nothing}
+                aria-describedby=${why ? 'call-why' : nothing}
+                ?disabled=${busy}
+                @click=${(e: MouseEvent) => (dead ? this.store?.ui.toast(why) : this.#callMenu(e.currentTarget as Element))}
+            >
+                ${icon('call', 18)}<span class="sr-only">${t('Call')}</span></button
+            >${why ? html`<span id="call-why" class="sr-only">${why}</span>` : nothing}`;
     }
 
     #callMenu(button: Element) {

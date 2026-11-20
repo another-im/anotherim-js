@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { mockId } from '../src/protocol/mock/ids.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { USE_THREADS } from '../src/state/preferences.js';
@@ -164,6 +165,22 @@ describe("the pane's rows", () => {
         fire(rows()[0]!, 'card-action', { key: mockId(IN_THREAD[0]!.timestamp), action: 'vote', choices: [0] });
         await until(() => r.store.ui.state.toast !== '');
         expect(r.store.ui.state.toast).toBe('This poll cannot be voted in yet');
+        await r.stop();
+    });
+
+    it('Unblock and Retry on a refused reply act in the thread pane too (RV18 L2)', async () => {
+        const { r, rows, fire } = await paneOn();
+        const row = rows()[0]!;
+        fire(row, 'unblock-sender', { key: keyOf(row.message!) });
+        await tick();
+        expect(calls(r, 'blocking', 'unblock').length).toBe(1);
+        fire(row, 'retry-message', { key: keyOf(row.message!) });
+        await tick();
+        expect(calls(r, 'message', 'resend').length + calls(r, 'message', 'retry_upload').length).toBe(1);
+        // A row not in the thread: nothing.
+        fire(row, 'retry-message', { key: '@1' });
+        await tick();
+        expect(calls(r, 'message', 'resend').length + calls(r, 'message', 'retry_upload').length).toBe(1);
         await r.stop();
     });
 

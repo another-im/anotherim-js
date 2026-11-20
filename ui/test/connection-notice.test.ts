@@ -216,19 +216,38 @@ describe('<aim-connection-notice>', () => {
         expect(text(el)).toBe('Connecting…');
     });
 
-    it('says another session took over, not that sign-in failed, when libtacky stopped over sessions replacing this one', async () => {
+    it('says another session took over, not that sign-in failed, when libtacky stopped over sessions replacing this one (RV18 M1)', async () => {
         const { transport, store, conn } = await setup();
-        // libtacky 1.2.26: the third <conflict/> within five minutes ends in an <AuthError> that is no refusal of the password.
-        const why = 'replaced by another session 3 times within 5 minutes: not reconnecting';
+        // libtacky 1.2.26: the third <conflict/> within five minutes ends in an
+        // <AuthError> that is no refusal of the password; its words follow the
+        // stream error's own (session.tcl), so they are not at the start.
+        const why =
+            'stream error: conflict: Replaced by new connection; replaced by another session 3 times within 5 minutes: not reconnecting';
         transport.event('conn', 'AuthError', { acc: ACC, message: why });
         transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
         expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: ACC, replaced: true, relink: false, error: why });
         const el = await mount(store);
-        expect(text(el)).toBe('Another session took over');
+        expect(text(el)).toBe('Another session took over Reconnect');
         expect(el.shadowRoot!.querySelector('.bubble')!.getAttribute('title')).toBe(why);
+        // libtacky connects again only when asked: the button asks.
+        el.shadowRoot!.querySelector<HTMLButtonElement>('button.reconnect')!.click();
+        expect(transport.calls('account', 'enable').map(([a]) => a)).toEqual([{ acc: ACC }]);
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        await el.updateComplete;
+        expect(conn.trouble?.replaced ?? false).toBe(false);
         transport.event('conn', 'AuthError', { acc: ACC, message: 'not-authorized' });
         await el.updateComplete;
         expect(text(el)).toBe('Sign-in failed');
+        expect(el.shadowRoot!.querySelector('button.reconnect')).toBeNull();
+        expect(conn.trouble?.replaced).toBe(false);
+    });
+
+    it('reads the replaced flag of a libtacky that sends it, over the words (RV18 M1)', async () => {
+        const { transport, conn } = await setup();
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'stream error: conflict', replaced: 1 });
+        transport.event('conn', 'State', { acc: ACC, state: 'disconnected' });
+        expect(conn.trouble?.replaced).toBe(true);
+        transport.event('conn', 'AuthError', { acc: ACC, message: 'replaced by another session (words only)', replaced: 0 });
         expect(conn.trouble?.replaced).toBe(false);
     });
 

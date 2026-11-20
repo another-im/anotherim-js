@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { Store } from '../src/state/store.js';
+import { Store, TIER_POLLS, TIER_POLL_MS } from '../src/state/store.js';
 import { DeviceLock, LOCK_SETTLE_MS, reloadOnMainClose, LOCKED_NOW, SCREEN_LOCKED, LOCK_CHAT, NO_RELOCK, OLD_LOCK_KEYS, canLockNow, dropOldLockSettings, reopenLockChat, takeLockChat, takeLockedNow, takeNoRelock } from '../src/state/device-lock.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
 import { drafts } from '../src/state/drafts.js';
@@ -793,5 +793,37 @@ describe('the main tier’s words while it is closed', () => {
         await vi.runAllTimersAsync();
         expect(store.backend.mainTier).toBe('unsure');
         expect(main()).toEqual([]);
+    });
+
+    it('past the last status read still closed, the tier is taken as closed and what waited fails, a request with no timer too (RV18 L3)', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            void store.checkMainTier();
+            transport.answer('storage', 'status', 'call');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(store.backend.mainTier).toBe('unsure');
+            // A client-module request with no timer of its own waits for the tier.
+            let failed: unknown = null;
+            store.backend.request('chats', 'pinned_messages', { acc: ANN, jid: MIRA }).catch((e: unknown) => (failed = e));
+            for (let i = 0; i < TIER_POLLS + 2; i++) {
+                await vi.advanceTimersByTimeAsync(TIER_POLL_MS);
+                const asked = transport.calls('storage', 'status');
+                if (asked.length && store.backend.mainTier === 'unsure') transport.answer('storage', 'status', 'call');
+                await vi.advanceTimersByTimeAsync(0);
+            }
+            expect(store.backend.mainTier).toBe('closed');
+            expect(String(failed)).toContain('the main tier is closed');
+            // Back in sight, the status read again: polled anew.
+            const before = transport.calls('storage', 'status').length;
+            store.backend.setMainTier('unsure');
+            void store.checkMainTier();
+            transport.answer('storage', 'status', 'unlocked');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(transport.calls('storage', 'status').length).toBe(before + 1);
+            expect(store.backend.mainTier).toBe('open');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

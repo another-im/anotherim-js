@@ -34,12 +34,13 @@ export { rename, remove };
  * `groupchat` picks between them, exactly as the Tk list's pair of menus do.
  */
 
-contribute('chat-row', 100, ({ chat }, store) => [
-    { label: t('Open chat'), icon: 'openInNew', run: () => void store.openChat(chat.jid) },
+contribute('chat-row', 100, ({ acc, chat }, store) => [
+    // Under the row's own account, not the active one (RV18 L4).
+    { label: t('Open chat'), icon: 'openInNew', run: () => void store.openChat(chat.jid, acc || chat.acc || undefined) },
     // A room's calls are its occupants', not the room's; a contact whose
     // devices take no call is not offered one, and one who appears offline is
     // rung after a confirm (store.startCall, state/call-reach.ts).
-    !chat.groupchat && store.reachOf(chat, chat.acc || store.state.activeAccount) !== 'no' && { label: t('Start call'), icon: 'call', run: () => store.startCall(chat.jid) },
+    !chat.groupchat && store.reachOf(chat, acc || chat.acc || store.state.activeAccount) !== 'no' && { label: t('Start call'), icon: 'call', run: () => store.startCall(chat.jid, false, acc || chat.acc || undefined) },
 ]);
 
 /*

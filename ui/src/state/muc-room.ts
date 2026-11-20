@@ -199,6 +199,31 @@ export interface RoomState {
  */
 export const PEOPLE_READ_MS = 150;
 
+function isFlag(v: unknown): boolean {
+    return v === true || v === 1 || v === '1';
+}
+
+/**
+ * A read without the senders, with the senders an earlier read found put
+ * back: each one no longer here nor among the absent by address, occupant
+ * id or (with neither) nick.
+ */
+function withSenders(got: { occupants: readonly Occupant[]; absent: Occupant[] }, kept: readonly Occupant[]): Occupant[] {
+    const ids = new Set<string>();
+    for (const o of [...got.occupants, ...got.absent]) {
+        const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
+        if (real) ids.add(`j:${real}`);
+        if (o.occupant_id) ids.add(`o:${o.occupant_id}`);
+        if (o.nick) ids.add(`n:${o.nick}`);
+        for (const n of o.also ?? []) ids.add(`n:${n}`);
+    }
+    const back = kept.filter((o) => {
+        const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
+        return !(real && ids.has(`j:${real}`)) && !(o.occupant_id && ids.has(`o:${o.occupant_id}`)) && !(o.nick && ids.has(`n:${o.nick}`));
+    });
+    return back.length ? [...got.absent, ...back] : got.absent;
+}
+
 /** `muc people`'s answer split: those here in page order, the absent as given. */
 export function splitPeople(answer: unknown): { occupants: Occupant[]; absent: Occupant[] } {
     const people = (answer && typeof answer === 'object' ? (answer as { people?: unknown }).people : null) ?? [];
@@ -241,16 +266,21 @@ export class MucRoom {
     #gen = 0;
     #peopleGen = 0;
     #peopleTimer: ReturnType<typeof setTimeout> | undefined;
-    /** Ask for the archive's recent senders too (the @ picker's room). */
-    readonly #senders: boolean;
+    /**
+     * The archive's recent senders, which libtacky finds by scanning the
+     * room's last rows (the @ picker's room): asked once when `readSenders`
+     * says so, not with every burst's read, which keeps the rows that read
+     * gave (RV18 M3).
+     */
+    #sendersDue = false;
+    #senderRows: Occupant[] = [];
     /** Told about a moderation action the room refused: (what, why). */
     onActionFailed: (action: string, message: string) => void = () => {};
 
-    constructor(store: Store, acc: string, jid: string, opts: { senders?: boolean } = {}) {
+    constructor(store: Store, acc: string, jid: string) {
         this.#store = store;
         this.#acc = acc;
         this.room = roomOf(jid);
-        this.#senders = opts.senders === true;
         const mine = (args: Record<string, JsonValue>) =>
             String(args.acc ?? '') === this.#acc && String(args.jid ?? '') === this.room;
         const on = (name: string, fn: (args: Record<string, JsonValue>) => void) =>
@@ -317,7 +347,8 @@ export class MucRoom {
      * Read the room afresh. What is shown stays until the answers replace
      * it: an older read's answer that comes after is dropped.
      */
-    refresh(): void {
+    refresh(opts: { senders?: boolean } = {}): void {
+        if (opts.senders) this.#sendersDue = true;
         this.#gen++;
         clearTimeout(this.#peopleTimer);
         this.#peopleTimer = undefined;
@@ -333,6 +364,19 @@ export class MucRoom {
         void ask<string>('get_subject', (v) => this.#patch({ subject: String(v ?? '') }));
         void ask<string>('my_nick', (v) => this.#patch({ myNick: String(v ?? '') }));
         void ask<boolean>('is_joined', (v) => this.#patch({ joined: v === true || (v as unknown) === 1 }));
+    }
+
+    /**
+     * Read the people with the archive's recent senders now (the @ picker
+     * opened): one scan of the room's archive; the reads after it keep the
+     * senders it found until the next ask.
+     */
+    readSenders(): void {
+        if (!this.#acc || !this.room) return;
+        this.#sendersDue = true;
+        clearTimeout(this.#peopleTimer);
+        this.#peopleTimer = undefined;
+        this.#readPeople();
     }
 
     // -- moderation: requests, refused by an error reply -----------------
@@ -466,10 +510,21 @@ export class MucRoom {
     #readPeople(): void {
         const gen = this.#gen;
         const asked = ++this.#peopleGen;
-        const args = { acc: this.#acc, jid: this.room, ...(this.#senders ? { senders: true } : {}) };
+        const senders = this.#sendersDue;
+        this.#sendersDue = false;
+        const args = { acc: this.#acc, jid: this.room, ...(senders ? { senders: true } : {}) };
         this.#store.backend.request<unknown>('muc', 'people', args).then(
-            (v) => gen === this.#gen && asked === this.#peopleGen && this.#patch(splitPeople(v)),
-            () => undefined,
+            (v) => {
+                if (gen !== this.#gen || asked !== this.#peopleGen) return;
+                const got = splitPeople(v);
+                if (senders) this.#senderRows = got.absent.filter((o) => isFlag(o.sender));
+                else if (this.#senderRows.length) got.absent = withSenders(got, this.#senderRows);
+                this.#patch(got);
+            },
+            () => {
+                // Not read: asked again with the next read.
+                if (senders) this.#sendersDue = true;
+            },
         );
     }
 
@@ -483,7 +538,9 @@ export class MucRoom {
         const had = this.#state.occupants.find((x) => x.nick === o.nick || x.also?.includes(o.nick));
         if (had && had.nick !== o.nick) return;
         const rest = this.#state.occupants.filter((x) => x.nick !== o.nick);
-        const row: Occupant = had ? { ...had, ...o, present: true } : { ...o, present: true };
+        // A presence carries all the hats its occupant wears (none: no
+        // <hats/>), so one without takes them off (RV18 L6).
+        const row: Occupant = had ? { ...had, ...o, hats: o.hats ?? [], present: true } : { ...o, present: true };
         // Back in: no longer among the absent.
         const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
         const absent = this.#state.absent.filter(
@@ -505,6 +562,7 @@ export class MucRoom {
         this.#gen++;
         clearTimeout(this.#peopleTimer);
         this.#peopleTimer = undefined;
+        this.#senderRows = [];
         this.#patch({ occupants: [], absent: [], subject: '', myNick: '', joined: false });
     }
 

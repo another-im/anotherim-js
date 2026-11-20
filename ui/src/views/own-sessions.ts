@@ -8,7 +8,7 @@ import { NO_DEVICE, readThisDevice, type ThisDevice } from '../state/this-device
 import { omemoForSessions, readSessions, type Session, type Sessions } from '../state/sessions.js';
 import { omemoDevices, type OmemoDevice, type OmemoDevices } from '../state/omemo.js';
 import { fingerprintGroups, groupHue } from './fingerprint.js';
-import { trustControl, trustControlStyles } from './trust-list.js';
+import { deviceName, trustControl, trustControlStyles } from './trust-list.js';
 import { sharedStyles } from './shared-styles.js';
 import { card, noteRow, settingsStyles } from './settings-rows.js';
 import { icon } from './icon.js';
@@ -198,6 +198,15 @@ export class AimOwnSessions extends LitElement {
                 transform: rotate(180deg);
             }
 
+            /* Which key of the OMEMO keys window the trust is for (RV18 L1). */
+            .omemo .key-of {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-variant-numeric: tabular-nums;
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
             .omemo .trust {
                 height: 26px;
                 font-size: var(--font-size-small);
@@ -328,7 +337,7 @@ export class AimOwnSessions extends LitElement {
                     class="key-peek"
                     aria-expanded=${open ? 'true' : 'false'}
                     title=${open ? t('Hide the fingerprint') : t('Show the fingerprint')}
-                    aria-label=${open ? t('Hide the fingerprint') : t('Show the fingerprint')}
+                    aria-label=${`${open ? t('Hide the fingerprint') : t('Show the fingerprint')}: ${x.name}`}
                     @click=${toggle}
                 >
                     ${icon('fingerprint', 14)}
@@ -339,7 +348,9 @@ export class AimOwnSessions extends LitElement {
                               >`}
                     <span class="chevron">${icon('keyboardArrowDown', 14)}</span>
                 </button>
-                ${row && !x.here ? trustControl(this.store, o, row) : nothing}
+                ${row && !x.here
+                    ? html`<span class="key-of">${deviceName(row)}</span>${trustControl(this.store, o, row)}`
+                    : nothing}
             </span>
             ${open ? html`<aim-fingerprint class="key-full" compact colored .value=${fp} .ui=${this.store.ui}></aim-fingerprint>` : nothing}`;
     }

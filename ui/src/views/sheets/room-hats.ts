@@ -106,7 +106,7 @@ export class AimRoomHats extends LitElement {
                                         type="button"
                                         class="head-button destroy"
                                         title=${t('Destroy hat')}
-                                        aria-label=${t('Destroy hat')}
+                                        aria-label=${`${t('Destroy hat')}: ${h.title}`}
                                         @click=${() => void this.#destroy(h.uri, h.title)}
                                     >
                                         ${icon('trash', 18)}
@@ -121,7 +121,7 @@ export class AimRoomHats extends LitElement {
                                                       type="button"
                                                       class="head-button unassign"
                                                       title=${t('Take off')}
-                                                      aria-label=${t('Take off')}
+                                                      aria-label=${`${t('Take off')}: ${h.title}, ${w.jid}`}
                                                       @click=${() => void hats.toggle(this.acc, this.jid, w.jid, h.uri, false)}
                                                   >
                                                       ${icon('close', 16)}

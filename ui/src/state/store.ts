@@ -1645,8 +1645,9 @@ export class Store {
      * offline"); every button that leads here, voice and video, goes
      * through this one gate.
      */
-    startCall(jid: string, video = false): void {
-        const acc = this.#state.activeAccount;
+    startCall(jid: string, video = false, account?: string): void {
+        // The account the asking row is under (a chat row's menu), else the active one (RV18 L4).
+        const acc = account || this.#state.activeAccount;
         if (!acc || !jid) return;
         const reach = this.peerReach(acc, jid);
         if (reach === 'no') {
@@ -2336,11 +2337,21 @@ export class Store {
     #tierPolls = 0;
     #tierTimer: ReturnType<typeof setTimeout> | undefined;
 
-    /** Read the status again in TIER_POLL_MS while the tier is unsure under the open chats, TIER_POLLS times at most. */
+    /**
+     * Read the status again in TIER_POLL_MS while the tier is unsure under
+     * the open chats, TIER_POLLS times at most. Past the last read it still
+     * said closed: the tier is taken as closed, so what waited for it fails
+     * with the tier's words rather than hanging -- a request with no timer
+     * of its own would wait for good (RV18 L3); the page's return to sight
+     * or the store's next event read it again.
+     */
     #pollTier(): void {
         if (this.#tierTimer !== undefined) return;
         if (this.#tierPolls === 0) this.#tierPolls = TIER_POLLS;
-        else if (--this.#tierPolls === 0) return;
+        else if (--this.#tierPolls === 0) {
+            if (this.#backend.mainTier === 'unsure') this.#backend.setMainTier('closed');
+            return;
+        }
         this.#tierTimer = setTimeout(() => {
             this.#tierTimer = undefined;
             if (this.#backend.mainTier === 'unsure' && !this.#state.storageBlocked) void this.checkMainTier();

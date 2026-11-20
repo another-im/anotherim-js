@@ -30,6 +30,12 @@ export interface PendingMention {
     jid?: string;
     /** The "Everyone" entry: `@all`, a mention of the whole room. */
     everyone?: boolean;
+    /**
+     * Someone the room's lists name without a nick (an absent member): the
+     * typed word is their address's name, no nick of the room, so the
+     * reference names them by `jid` rather than as `room/<that word>`.
+     */
+    byJid?: boolean;
 }
 
 /** The `@` being typed before the caret: where it stands and what follows it so far. */
@@ -118,6 +124,16 @@ export function mentionsIn(body: string, pending: readonly PendingMention[]): Me
         const end = cps(i + token.length);
         if (p.everyone) {
             out.push({ begin, end, uri: `xmpp:${p.room}`, kind: 'everyone' });
+        } else if (p.byJid && p.jid) {
+            // No nick in the room to name: a guessed `room/<localpart>` would
+            // be nobody, or whoever takes that nick later (RV18 M2).
+            out.push({
+                begin,
+                end,
+                uri: `xmpp:${p.jid}`,
+                ...(p.occupant_id ? { occupant_id: p.occupant_id } : {}),
+                jid: p.jid,
+            });
         } else {
             out.push({
                 begin,
@@ -219,6 +235,15 @@ export interface MentionCandidate {
     role?: string;
     /** Not in the room now: a member, a subscriber, a recent sender (offered after those here). */
     absent?: boolean;
+    /** No nick known: `nick` is the address's name, and a mention names `jid` (PendingMention.byJid). */
+    byJid?: boolean;
+}
+
+/** Who a person of the room is, for telling two apart: their address, else their occupant id, else their nick. */
+function personKey(c: Pick<MentionCandidate, 'nick' | 'jid' | 'occupant_id'>): string {
+    if (c.jid) return `j:${c.jid.toLowerCase()}`;
+    if (c.occupant_id) return `o:${c.occupant_id}`;
+    return `n:${c.nick}`;
 }
 
 /** Where the composer reads a room's people from: `mentionSource`. */
@@ -230,8 +255,12 @@ export interface MentionSource {
     people(): MentionCandidate[];
     /** Told when the list moves; returns the unsubscribe. */
     subscribe(fn: () => void): () => void;
-    /** The XEP-0317 hats of whoever is (or was) here as `nick`: a message's author line. */
-    hatsOf?(nick: string): OccupantHat[] | undefined;
+    /**
+     * The XEP-0317 hats of whoever is (or was) here as `nick`: a message's
+     * author line; by the row's occupant id first where it has one, so an
+     * old row does not wear the hats of whoever holds its nick now (RV18 L7).
+     */
+    hatsOf?(nick: string, occupantId?: string): OccupantHat[] | undefined;
 }
 
 /**
@@ -264,18 +293,36 @@ export function everyoneMatches(query: string, label: string): boolean {
 }
 
 /**
- * The rooms whose people the composers have asked for, a few at a time: a
- * `MucRoom` each, made when a picker first opens in the room (its four reads
+ * The rooms whose people the composers and the feeds' author lines have
+ * asked for, a few at a time: a `MucRoom` each, made when a picker first
+ * opens in the room or its author lines first want hats (the cheap read
  * then, kept current by presence after) and dropped, oldest first, past
- * the last few.
+ * the last few. The archive's recent senders are read only when a picker
+ * opens, once per opening of the room's chat (RV18 M3).
  */
 class MentionRooms extends Observable {
     #store: Store;
-    #rooms = new Map<string, { room: MucRoom; asked: boolean; source: MentionSource }>();
+    #rooms = new Map<string, MentionRoom>();
+    #hatsListeners = new Set<(acc: string, room: string) => void>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
+    }
+
+    /**
+     * Told with the room's account and bare JID when the hats it gives its
+     * author lines moved -- not for every presence, and only for that room.
+     */
+    onHats(fn: (acc: string, room: string) => void): () => void {
+        this.#hatsListeners.add(fn);
+        return () => this.#hatsListeners.delete(fn);
+    }
+
+    /** The room's chat was opened: the next picker there reads the recent senders again. */
+    opened(acc: string, jid: string): void {
+        const e = this.#rooms.get(`${acc}\u001f${roomOf(jid)}`);
+        if (e) e.sendersRead = false;
     }
 
     source(acc: string, jid: string): MentionSource {
@@ -288,39 +335,87 @@ class MentionRooms extends Observable {
             this.#rooms.set(key, had);
             return had.source;
         }
-        // The archive's recent senders too: someone who wrote here lately can
-        // be named while away (the user, 2026-11-20).
-        const r = new MucRoom(this.#store, acc, room, { senders: true });
+        const r = new MucRoom(this.#store, acc, room);
         const ask = () => {
             if (!entry.asked) {
                 entry.asked = true;
                 r.refresh();
             }
         };
-        const entry = {
+        /**
+         * Nick (`n:`) and occupant id (`o:`) -> hats of whoever is (or was)
+         * here so, made again when the people move. An id with no hats maps
+         * to none, so its row does not fall back to the nick's holder.
+         */
+        let hatsBy: Map<string, OccupantHat[]> | null = null;
+        let hatsSig = '';
+        /** The occupant id of whoever wears hats under a nick, where the room gave one. */
+        const idOfNick = new Map<string, string>();
+        const hatsMap = (): Map<string, OccupantHat[]> => {
+            if (hatsBy) return hatsBy;
+            const m = new Map<string, OccupantHat[]>();
+            idOfNick.clear();
+            const { occupants, absent } = r.state;
+            for (const o of [...occupants, ...absent]) {
+                const hats = o.hats ?? [];
+                if (o.occupant_id && !m.has(`o:${o.occupant_id}`)) m.set(`o:${o.occupant_id}`, hats);
+                if (!hats.length) continue;
+                const nicks = o.present === false ? [o.nick] : [o.nick, ...(o.also ?? [])];
+                for (const n of nicks) {
+                    if (!n || m.has(`n:${n}`)) continue;
+                    m.set(`n:${n}`, hats);
+                    if (o.occupant_id) idOfNick.set(n, o.occupant_id);
+                }
+            }
+            return (hatsBy = m);
+        };
+        const entry: MentionRoom = {
             room: r,
             asked: false,
+            sendersRead: false,
             source: {
                 acc,
                 room,
-                hatsOf: (nick: string): OccupantHat[] | undefined => {
+                hatsOf: (nick: string, occupantId?: string): OccupantHat[] | undefined => {
                     ask();
-                    const { occupants, absent } = r.state;
-                    const o = occupants.find((x) => x.nick === nick || x.also?.includes(nick)) ?? absent.find((x) => x.nick === nick);
-                    return o?.hats;
+                    const m = hatsMap();
+                    const byId = occupantId ? m.get(`o:${occupantId}`) : undefined;
+                    if (byId) return byId.length ? byId : undefined;
+                    // The nick's wearer is someone else by id: not this row's author.
+                    const holder = idOfNick.get(nick);
+                    if (occupantId && holder && holder !== occupantId) return undefined;
+                    return m.get(`n:${nick}`);
                 },
                 people: (): MentionCandidate[] => {
-                    ask();
+                    // The archive's senders once per opening (the user,
+                    // 2026-11-20: someone who wrote here lately can be
+                    // named while away); the people read is in it.
+                    if (!entry.sendersRead) {
+                        entry.sendersRead = true;
+                        if (entry.asked) r.readSenders();
+                        else {
+                            entry.asked = true;
+                            r.refresh({ senders: true });
+                        }
+                    } else ask();
                     const { occupants, absent, myNick } = r.state;
                     const here = occupants.filter((o) => o.nick && o.nick !== myNick && o.self !== true).map(candidateOf);
-                    const seen = new Set(here.map((c) => c.nick));
+                    // One person once; two people sharing a nick (or an
+                    // address's name) are still two (RV18 M2).
+                    const seen = new Set(here.flatMap((c) => [personKey(c), ...(c.occupant_id ? [`o:${c.occupant_id}`] : [])]));
                     const away: MentionCandidate[] = [];
                     for (const o of absent) {
                         const c = candidateOf(o);
-                        // A member the lists name without a nick goes by their address's name.
-                        if (!c.nick) c.nick = (o.jid ?? '').split('@')[0] ?? '';
-                        if (!c.nick || seen.has(c.nick)) continue;
-                        seen.add(c.nick);
+                        // A member the lists name without a nick goes by their
+                        // address's name, and is mentioned by address.
+                        if (!c.nick && c.jid) {
+                            c.nick = c.jid.split('@')[0] ?? '';
+                            c.byJid = true;
+                        }
+                        if (!c.nick) continue;
+                        const key = personKey(c);
+                        if (seen.has(key) || (c.occupant_id && seen.has(`o:${c.occupant_id}`))) continue;
+                        seen.add(key);
                         away.push({ ...c, absent: true });
                     }
                     return [...here, ...away];
@@ -328,8 +423,23 @@ class MentionRooms extends Observable {
                 subscribe: (fn: () => void) => r.subscribe(() => fn()),
             } satisfies MentionSource,
         };
-        // A room's people moved: the chats drawing its authors' hats look again.
-        r.subscribe(() => this.changed());
+        // A room's people moved: the chats drawing its authors' hats look
+        // again, when the hats did move -- a presence that changed nobody's
+        // hats redraws no chat.
+        r.subscribe(() => {
+            hatsBy = null;
+            const sig = hatsSignature(hatsMap());
+            if (sig === hatsSig) return;
+            hatsSig = sig;
+            for (const fn of [...this.#hatsListeners]) {
+                try {
+                    fn(acc, room);
+                } catch (err) {
+                    console.error('anotherim: a listener threw', err);
+                }
+            }
+            this.changed();
+        });
         this.#rooms.set(key, entry);
         while (this.#rooms.size > 4) {
             const [oldest, e] = this.#rooms.entries().next().value!;
@@ -338,6 +448,21 @@ class MentionRooms extends Observable {
         }
         return entry.source;
     }
+}
+
+interface MentionRoom {
+    room: MucRoom;
+    /** The people read once (the cheap one, no archive scan). */
+    asked: boolean;
+    /** The recent senders read since the chat was last opened. */
+    sendersRead: boolean;
+    source: MentionSource;
+}
+
+function hatsSignature(m: Map<string, OccupantHat[]>): string {
+    const parts: string[] = [];
+    for (const [nick, hats] of m) if (hats.length) parts.push(`${nick}\u001e${hats.map((h) => `${h.uri}\u001d${h.title}\u001d${h.hue ?? ''}`).join('\u001c')}`);
+    return parts.sort().join('\u001f');
 }
 
 function candidateOf(o: Occupant): MentionCandidate {
@@ -367,6 +492,8 @@ export interface MentionAsk {
     nick: string;
     occupant_id?: string;
     jid?: string;
+    /** No nick known: `nick` is the address's name and the mention names `jid`. */
+    byJid?: boolean;
 }
 
 /**

@@ -177,6 +177,17 @@ describe('MucRoom', () => {
         room.dispose();
     });
 
+    it('takes the hats off a row whose presence wears none (RV18 L6)', async () => {
+        const { transport, store } = await setup();
+        const room = new MucRoom(store, ACC, ROOM);
+        room.refresh();
+        await answerReads(transport, true, [...PEOPLE.filter((o) => o.nick !== 'reed'), occ('reed', { hats: [{ uri: 'urn:h', title: 'Host' }] })]);
+        expect(room.state.occupants.find((o) => o.nick === 'reed')!.hats).toHaveLength(1);
+        transport.event('muc', 'Presence', { acc: ACC, jid: ROOM, nick: 'reed', occupant: occ('reed', { show: 'away' }) as unknown as JsonValue });
+        expect(room.state.occupants.find((o) => o.nick === 'reed')!.hats).toEqual([]);
+        room.dispose();
+    });
+
     it('retires the old nick on a change, and takes ours along when it was ours', async () => {
         const { transport, store } = await setup();
         const room = new MucRoom(store, ACC, ROOM);

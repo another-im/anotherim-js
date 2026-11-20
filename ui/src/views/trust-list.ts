@@ -123,12 +123,21 @@ export const trustControlStyles = css`
  * it for a row near the window's bottom edge (the overlays keep it on
  * screen; interop: a menu pushed up over its own button).
  */
-function openMenu(store: Store, from: HTMLElement, items: MenuItem[]) {
+function openMenu(store: Store, from: HTMLElement, items: MenuItem[], title?: string) {
     const r = from.getBoundingClientRect();
-    store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, items });
+    store.ui.menu({ x: Math.max(0, r.right - 240), y: r.bottom + 4, above: r.top - 4, items, ...(title ? { title } : {}) });
 }
 
-/** A key's trust menu, the trust picked going out unless it is the key's already. */
+/** A key as the OMEMO keys window names it: its published name and its id. */
+export function deviceName(row: Pick<OmemoDevice, 'label' | 'device'>): string {
+    return `${row.label || t('Unnamed device')} #${row.device}`;
+}
+
+/**
+ * A key's trust menu, the trust picked going out unless it is the key's
+ * already; titled with the key's name and id, so the reader knows which
+ * entry of the OMEMO keys window it marks (RV18 L1).
+ */
 export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, from: HTMLElement) {
     const current = trustLevel(row);
     openMenu(
@@ -137,6 +146,7 @@ export function openTrustMenu(store: Store, d: OmemoDevices, row: OmemoDevice, f
         trustMenuItems(current, (level) => {
             if (level !== current) d.setLevel(row.device, level);
         }),
+        deviceName(row),
     );
 }
 
@@ -162,7 +172,7 @@ export function trustControl(store: Store, d: OmemoDevices, row: OmemoDevice) {
         type="button"
         class="trust ${tone}"
         aria-haspopup="menu"
-        aria-label=${t('Trust for device {device}: {trust}', { device: row.device, trust: word })}
+        aria-label=${t('Trust for device {device}: {trust}', { device: deviceName(row), trust: word })}
         @click=${(e: Event) => openTrustMenu(store, d, row, e.currentTarget as HTMLElement)}
     >
         ${word}${glyph}

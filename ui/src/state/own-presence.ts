@@ -19,6 +19,8 @@ export interface OwnIdentity {
     nick: string;
     /** Our vCard's full name or nickname, '' until known or when none is published. */
     vcardName: string;
+    /** Our vCard's NICKNAME alone, '' until known or when it has none. */
+    vcardNick?: string;
     show: Show;
     status: string;
 }
@@ -188,7 +190,7 @@ export class OwnPresence {
     async #readVcard(acc: string): Promise<void> {
         try {
             const v = await this.#store.api.vcardFetch(acc, acc);
-            this.#set(acc, { ...this.of(acc), vcardName: v.fn || v.nickname || '' });
+            this.#set(acc, { ...this.of(acc), vcardName: v.fn || v.nickname || '', vcardNick: v.nickname || '' });
         } catch {
             // No vCard published, or the module missing: the JID stands.
         }
@@ -218,10 +220,12 @@ export function ownPresence(store: Store): OwnPresence {
  * subscription request carry the preferred nickname, which the other side
  * cannot read from our PEP before it approves (the protocol audit PA2 M8:
  * Conversations, Gajim, Dino and Monal showed a bare address on the card).
- * The nick, else the vCard's name; nothing while neither is known.
+ * The nick, else the vCard's NICKNAME, as libtacky's own default has it
+ * (roster.tcl), else the vCard's full name; nothing while none is known
+ * (RV18 L5: the full name came before the NICKNAME).
  */
 export function requestNick(store: Store, acc: string): { nick: string } | Record<string, never> {
     const me = ownPresence(store).known(acc);
-    const nick = (me.nick || me.vcardName).trim();
+    const nick = (me.nick || me.vcardNick || me.vcardName).trim();
     return nick ? { nick } : {};
 }

@@ -65,6 +65,19 @@ describe("a fill in our own bubble (#134)", () => {
         }
     }
 
+    for (const theme of THEMES) {
+        it(`a danger bubble's fill is its words' colour, its glyph the bubble's, in ${theme} (RV18 L12)`, () => {
+            const body = rule(row, '            .row .bubble.bubble--danger');
+            const t = chatTokens(theme, null);
+            const scope: Record<string, string> = { ...t };
+            for (const d of body.matchAll(/(--[\w-]+):\s*var\((--[\w-]+)\);/g)) scope[d[1]!] = t[d[2]!]!;
+            const disc = scope['--accent-fill']!;
+            expect(disc).toBe(t['--bubble-danger-text']);
+            expect(contrast(disc, t['--bubble-danger']!)).toBeGreaterThanOrEqual(3);
+            expect(contrast(scope['--text-on-accent']!, disc)).toBeGreaterThanOrEqual(3);
+        });
+    }
+
     it("a sticker, which has no bubble, keeps the chat's own fill for its time pill", () => {
         expect(rule(row, '.row .bubble.bubble--sticker')).toContain('--accent-fill: inherit;');
     });

@@ -508,14 +508,20 @@ export class AimMucDetails extends LitElement {
                 background: var(--menu-hover);
             }
 
-            /* Someone this account blocks: there, and out of the way. */
-            .occupant.ignored {
+            /* Someone this account blocks: there, and out of the way; someone
+               who belongs to the room and is not in it: dimmed, as Fluux has
+               them. The face fades; the words take the dim colour instead,
+               which keeps 4.5:1 on the pane in Day and Night (RV18 M5). */
+            .occupant.ignored .pic,
+            .occupant.absent .pic {
                 opacity: 0.5;
             }
 
-            /* Someone who belongs to the room and is not in it: dimmed, as Fluux has them. */
-            .occupant.absent {
-                opacity: 0.6;
+            .occupant.ignored .two,
+            .occupant.absent .two,
+            .occupant.ignored .nickline strong,
+            .occupant.absent .nickline strong {
+                color: var(--text-dim);
             }
 
             /* The Offline heading opens and closes its section. */
@@ -1216,6 +1222,8 @@ export class AimMucDetails extends LitElement {
                         nick,
                         ...(o.occupant_id ? { occupant_id: o.occupant_id } : {}),
                         ...(real ? { jid: real } : {}),
+                        // No nick of the room: named by address (RV18 M2).
+                        ...(!o.nick && real ? { byJid: true } : {}),
                     });
                 },
             },

@@ -22,7 +22,7 @@ import { mentionRangesIn, styled } from '../src/views/styled.js';
 import '../src/views/features.js';
 import '../src/views/composer.js';
 import '../src/views/message-row.js';
-import type { AimComposer } from '../src/views/composer.js';
+import { PICKER_ABSENT_MAX, type AimComposer } from '../src/views/composer.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
 /*
@@ -400,6 +400,25 @@ describe('<aim-composer> @-picker', () => {
         await type(c, '@all and @Bobby x');
         await key(c, 'Enter');
         expect(sent[0]!.mentions).toEqual([{ begin: 0, end: 4, uri: `xmpp:${ROOM}`, kind: 'everyone' }]);
+    });
+
+    it('lists the absent after Everyone, twenty at most for a query, and a nick-less one is sent by address (RV18 L8, M2)', async () => {
+        const away: MentionCandidate[] = Array.from({ length: 40 }, (_, i) => ({ nick: `m${String(i).padStart(2, '0')}`, jid: `m${i}@example.net`, absent: true }));
+        away.push({ nick: 'tiiu', jid: 'tiiu@example.net', absent: true, byJid: true });
+        const c = await composer(source([...PEOPLE, ...away]));
+        const sent: Array<{ body: string; mentions: Mention[] }> = [];
+        c.addEventListener('compose', (e) => sent.push((e as CustomEvent).detail));
+        await type(c, '@');
+        const nicks = options(c).map((o) => o.querySelector('.nick')!.textContent);
+        expect(nicks.slice(0, 4)).toEqual(['Ann Lee', 'Bob', 'Joanna', 'Everyone in the room']);
+        expect(nicks).toHaveLength(4 + PICKER_ABSENT_MAX);
+        // Typing narrows to whoever it names.
+        await type(c, '@tii');
+        expect(options(c).map((o) => o.querySelector('.nick')!.textContent)).toEqual(['tiiu']);
+        await key(c, 'Enter');
+        await type(c, '@tiiu hi');
+        await key(c, 'Enter');
+        expect(sent[0]!.mentions).toEqual([{ begin: 0, end: 5, uri: 'xmpp:tiiu@example.net', jid: 'tiiu@example.net' }]);
     });
 
     it('stays shut outside a room, and after an address', async () => {

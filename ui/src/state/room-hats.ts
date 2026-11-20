@@ -16,6 +16,8 @@ interface RoomHatState {
     /** Who wears which (`muc assigned_hats`), null until read or when refused. */
     worn: WornHat[] | null;
     asking: boolean;
+    /** A room_info read in flight (`supported`). */
+    infoAsking?: boolean;
 }
 
 /** A hat URI of our own making for a new hat: unique, and any client takes it. */
@@ -57,23 +59,28 @@ export class RoomHats extends Observable {
         return s;
     }
 
-    /** Whether the room has hats; false until its disco#info says so (asked once). */
+    /**
+     * Whether the room has hats; false until its disco#info says so. Asked
+     * once, and again while the answer was a cache not yet filled from the
+     * room (`fetched` 0) or a failure, rather than taken as no for good
+     * (RV18 L6).
+     */
     supported(acc: string, room: string): boolean {
         const s = this.#state(acc, room);
-        if (s.supported === undefined) {
-            s.supported = false;
+        if (s.supported === undefined && !s.infoAsking) {
+            s.infoAsking = true;
             this.#store.backend
-                .request<{ features?: string[] }>('muc', 'room_info', { acc, jid: roomOf(room) })
+                .request<{ features?: string[]; fetched?: boolean | number }>('muc', 'room_info', { acc, jid: roomOf(room) })
                 .then((info) => {
                     const yes = Array.isArray(info?.features) && info.features.includes('urn:xmpp:hats:0');
-                    if (yes !== s.supported) {
-                        s.supported = yes;
-                        this.changed();
-                    }
+                    const known = yes || info?.fetched === undefined || !!Number(info.fetched);
+                    if (known) s.supported = yes;
+                    if (yes) this.changed();
                 })
-                .catch(() => undefined);
+                .catch(() => undefined)
+                .finally(() => (s.infoAsking = false));
         }
-        return s.supported;
+        return s.supported ?? false;
     }
 
     /** The room's hats, read when first asked; null while unknown. */

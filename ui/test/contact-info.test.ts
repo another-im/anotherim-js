@@ -165,7 +165,7 @@ describe('<aim-contact-info> about a contact', () => {
         expect(call).toHaveBeenCalledWith('reed@example.net');
         el.remove();
         const off = await mounted(entry({ callable: false }));
-        expect((off.q('.tile.call') as HTMLButtonElement).disabled).toBe(true);
+        expect(off.q('.tile.call')!.getAttribute('aria-disabled')).toBe('true');
         off.el.remove();
     });
 
@@ -175,13 +175,15 @@ describe('<aim-contact-info> about a contact', () => {
     it('keeps Call pressable for a contact who appears offline, drawn inactive; dead only where their devices take no call', async () => {
         const { transport, store, q, el, redraw } = await mounted(entry({ callable: false }));
         // Our account down: nothing can be placed.
-        expect((q('.tile.call') as HTMLButtonElement).disabled).toBe(true);
+        expect(q('.tile.call')!.getAttribute('aria-disabled')).toBe('true');
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         await redraw();
         const tile = q('.tile.call') as HTMLButtonElement;
         expect(tile.disabled).toBe(false);
         expect(tile.classList.contains('away')).toBe(true);
         expect(tile.title).toBe('Reed appears to be offline');
+        // The reason read as its description, not only a title (RV18 M4).
+        expect((tile.getRootNode() as ShadowRoot).getElementById(tile.getAttribute('aria-describedby')!)?.textContent).toBe('Reed appears to be offline');
         const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
         tile.click();
         expect(call).toHaveBeenCalledWith('reed@example.net');
@@ -190,8 +192,16 @@ describe('<aim-contact-info> about a contact', () => {
         const online = await mounted(entry({ callable: false, presence: 'available' }));
         online.transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         await online.redraw();
-        expect((online.q('.tile.call') as HTMLButtonElement).disabled).toBe(true);
-        expect(online.q('.tile.call')!.classList.contains('away')).toBe(false);
+        // Dead, yet focusable: the reason is its description and a press says it (RV18 M4).
+        const dead = online.q('.tile.call') as HTMLButtonElement;
+        expect(dead.disabled).toBe(false);
+        expect(dead.getAttribute('aria-disabled')).toBe('true');
+        expect(dead.classList.contains('away')).toBe(false);
+        expect((dead.getRootNode() as ShadowRoot).getElementById(dead.getAttribute('aria-describedby')!)?.textContent).toBe('This contact cannot take a call right now.');
+        const rang = vi.spyOn(online.store, 'startCall').mockImplementation(() => {});
+        dead.click();
+        expect(rang).not.toHaveBeenCalled();
+        expect(online.store.ui.state.toast).toBe('This contact cannot take a call right now.');
         online.el.remove();
     });
 

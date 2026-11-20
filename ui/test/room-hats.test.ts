@@ -117,6 +117,23 @@ describe("the room's hats", () => {
         expect(transport.calls('muc', 'room_info')).toHaveLength(1);
     });
 
+    it('asks again after a room_info not yet fetched from the room, or a failed one, rather than saying no for good (RV18 L6)', async () => {
+        const { transport, store } = await setup();
+        const hats = roomHats(store);
+        expect(hats.supported(ACC, ROOM)).toBe(false);
+        // In flight: not asked twice.
+        expect(hats.supported(ACC, ROOM)).toBe(false);
+        expect(transport.calls('muc', 'room_info')).toHaveLength(1);
+        transport.answer('muc', 'room_info', { features: [], fetched: 0 });
+        await flush();
+        expect(hats.supported(ACC, ROOM)).toBe(false);
+        expect(transport.calls('muc', 'room_info')).toHaveLength(2);
+        transport.answer('muc', 'room_info', { features: ['urn:xmpp:hats:0'], fetched: 1 });
+        await flush();
+        expect(hats.supported(ACC, ROOM)).toBe(true);
+        expect(transport.calls('muc', 'room_info')).toHaveLength(2);
+    });
+
     it('draws each hat with its wearers, makes one from a name and destroys one after asking', async () => {
         const { transport, store } = await setup();
         const el = document.createElement('aim-room-hats') as AimRoomHats;
@@ -142,6 +159,9 @@ describe("the room's hats", () => {
         const made = transport.calls('muc', 'create_hat')[0]![0] as Record<string, unknown>;
         expect(made).toMatchObject({ acc: ACC, jid: ROOM, title: 'Ops' });
         expect(String(made.uri)).toMatch(/^urn:uuid:/);
+        // Each row's buttons name their hat, and the wearer (RV18 L9).
+        expect(root.querySelector('[data-uri="urn:d"] .destroy')!.getAttribute('aria-label')).toBe('Destroy hat: Docs');
+        expect(root.querySelector('[data-uri="urn:h"] .unassign')!.getAttribute('aria-label')).toBe('Take off: Host, mira@x');
         root.querySelector<HTMLButtonElement>('[data-uri="urn:d"] .destroy')!.click();
         await flush();
         const ask = store.ui.state.dialog!;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mentionSource, uriJid } from '../src/state/mentions.js';
+import { mentionRooms, mentionSource, mentionsIn, uriJid } from '../src/state/mentions.js';
+import { PEOPLE_READ_MS } from '../src/state/muc-room.js';
 import { seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
 import { peopleAnswer } from './people-answer.js';
@@ -52,14 +53,42 @@ describe('the room people the picker offers', () => {
         expect(src.people()).toEqual([
             { nick: 'Zed', role: 'participant' },
             { nick: 'Ann', occupant_id: 'occ-ann', jid: 'ann@example.net', absent: true },
-            { nick: 'tiiu', jid: 'tiiu@example.net', absent: true },
+            { nick: 'tiiu', jid: 'tiiu@example.net', absent: true, byJid: true },
         ]);
+    });
+
+    it('names a nick-less absent member by address, and keeps two people who share a name apart (RV18 M2)', async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const src = mentionSource(store, ACC, room(9))!;
+        src.people();
+        transport.answer('muc', 'my_nick', 'me');
+        transport.answer('muc', 'people', peopleAnswer([
+            { nick: 'ann', jid: 'ann@other.example/pc', role: 'participant' },
+            // Another Ann: her address's name is a nick someone here has.
+            { nick: '', present: false, jid: 'ann@example.net', occupant_id: 'occ-ann' },
+            // The same person as one here, by address: offered once.
+            { nick: '', present: false, jid: 'ann@other.example' },
+        ]));
+        await flush();
+        const people = src.people();
+        expect(people).toEqual([
+            { nick: 'ann', jid: 'ann@other.example', role: 'participant' },
+            { nick: 'ann', jid: 'ann@example.net', occupant_id: 'occ-ann', absent: true, byJid: true },
+        ]);
+        // The pick sends her address, never the guessed `room/ann` (someone else's nick here).
+        const away = people[1]!;
+        const sent = mentionsIn('@ann hi', [{ nick: away.nick, room: src.room, jid: away.jid!, occupant_id: away.occupant_id!, byJid: true }]);
+        expect(sent).toEqual([{ begin: 0, end: 4, uri: 'xmpp:ann@example.net', occupant_id: 'occ-ann', jid: 'ann@example.net' }]);
+        // Someone here is still named as the room names them.
+        expect(mentionsIn('@ann hi', [{ nick: 'ann', room: src.room, jid: 'ann@other.example' }])[0]!.uri).toBe(`xmpp:${src.room}/ann`);
     });
 
     it("gives the hats of whoever wrote under a nick, here or away, for the room's author lines", async () => {
         const { transport, store } = await seededStore({ [ACC]: [] });
         const src = mentionSource(store, ACC, room(8))!;
         expect(src.hatsOf!('Ann')).toBeUndefined();
+        // The author lines' read is the cheap one: no scan of the archive (RV18 M3).
+        expect(transport.calls('muc', 'people').map(([a]) => a.senders)).toEqual([undefined]);
         transport.answer('muc', 'people', peopleAnswer([
             { nick: 'Ann', also: ['Ann-phone'], hats: [{ uri: 'urn:h', title: 'Host' }] },
             { nick: 'Bob', present: false, hats: [{ uri: 'urn:d', title: 'Docs' }] },
@@ -104,5 +133,79 @@ describe('uriJid', () => {
         expect(uriJid('xmpp:room@muc.x/Ann%20Lee?join')).toBe('room@muc.x/Ann Lee');
         expect(uriJid('xmpp:room@muc.x/100%')).toBe('room@muc.x/100%');
         expect(uriJid('https://x')).toBe('');
+    });
+});
+
+describe('the hats of a room\'s author lines (RV18 M3)', () => {
+    it('reads the recent senders once per opening of the chat, not with each burst, and keeps those it found', async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const src = mentionSource(store, ACC, room(11))!;
+        const people = () => transport.calls('muc', 'people').map(([a]) => a.senders === true);
+        src.hatsOf!('Ann');
+        transport.answer('muc', 'people', peopleAnswer([{ nick: 'Ann', role: 'participant' }]));
+        await flush();
+        expect(people()).toEqual([false]);
+        // The picker opens: one read with the senders, however often it refills.
+        src.people();
+        src.people();
+        expect(people()).toEqual([false, true]);
+        transport.answer('muc', 'people', peopleAnswer([
+            { nick: 'Ann', role: 'participant' },
+            { nick: 'Old', present: false, sender: true },
+        ]));
+        await flush();
+        expect(src.people().map((c) => c.nick)).toEqual(['Ann', 'Old']);
+        // A burst of presences: one read, without the senders, and Old stays offered.
+        for (const nick of ['Bob', 'Cy', 'Dee']) {
+            transport.event('muc', 'Presence', { acc: ACC, jid: src.room, nick, occupant: { nick, role: 'participant' } });
+        }
+        await new Promise((r) => setTimeout(r, PEOPLE_READ_MS + 20));
+        expect(people()).toEqual([false, true, false]);
+        transport.answer('muc', 'people', peopleAnswer(['Ann', 'Bob', 'Cy', 'Dee'].map((nick) => ({ nick, role: 'participant' }))));
+        await flush();
+        expect(src.people().map((c) => c.nick)).toEqual(['Ann', 'Bob', 'Cy', 'Dee', 'Old']);
+        expect(people()).toEqual([false, true, false]);
+        // The chat opened again: the next picker reads them afresh.
+        mentionRooms(store).opened(ACC, `${src.room}?join`);
+        src.people();
+        expect(people()).toEqual([false, true, false, true]);
+    });
+
+    it("tells the chats about a room only when its hats moved, naming the room", async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const told: string[] = [];
+        mentionRooms(store).onHats((acc, r) => told.push(`${acc} ${r}`));
+        const a = mentionSource(store, ACC, room(12))!;
+        a.hatsOf!('Ann');
+        transport.answer('muc', 'people', peopleAnswer([{ nick: 'Ann', role: 'participant', hats: [{ uri: 'urn:h', title: 'Host' }] }]));
+        await flush();
+        expect(told).toEqual([`${ACC} ${a.room}`]);
+        // Presences that move no hats: nothing to redraw.
+        transport.event('muc', 'Presence', { acc: ACC, jid: a.room, nick: 'Bob', occupant: { nick: 'Bob', role: 'participant' } });
+        // Ann away, her presence carrying her hats as ever.
+        transport.event('muc', 'Presence', { acc: ACC, jid: a.room, nick: 'Ann', occupant: { nick: 'Ann', role: 'participant', show: 'away', hats: [{ uri: 'urn:h', title: 'Host' }] } });
+        expect(told).toHaveLength(1);
+        expect(a.hatsOf!('Ann')!.map((h) => h.title)).toEqual(['Host']);
+        // Ann's hats changed: told again.
+        transport.event('muc', 'Presence', { acc: ACC, jid: a.room, nick: 'Ann', occupant: { nick: 'Ann', role: 'participant', hats: [{ uri: 'urn:d', title: 'Docs' }] } });
+        expect(told).toEqual([`${ACC} ${a.room}`, `${ACC} ${a.room}`]);
+    });
+
+    it("finds a row's author by occupant id first: an old row does not wear the hats of whoever holds its nick now (RV18 L7)", async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const src = mentionSource(store, ACC, room(13))!;
+        src.hatsOf!('Ann');
+        transport.answer('muc', 'people', peopleAnswer([
+            { nick: 'Ann', occupant_id: 'occ-new', hats: [{ uri: 'urn:h', title: 'Host' }] },
+            { nick: 'Old', present: false, occupant_id: 'occ-old', hats: [{ uri: 'urn:d', title: 'Docs' }] },
+        ]));
+        await flush();
+        expect(src.hatsOf!('Ann', 'occ-new')!.map((h) => h.title)).toEqual(['Host']);
+        // The Ann who wrote this row was someone else.
+        expect(src.hatsOf!('Ann', 'occ-gone')).toBeUndefined();
+        // Found by id under the nick they had then.
+        expect(src.hatsOf!('Ann', 'occ-old')!.map((h) => h.title)).toEqual(['Docs']);
+        // No id on the row: by nick, as before.
+        expect(src.hatsOf!('Ann')!.map((h) => h.title)).toEqual(['Host']);
     });
 });

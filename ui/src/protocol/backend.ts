@@ -492,6 +492,15 @@ export class Backend {
         // calls, its blocked state came back empty before, with Retry the
         // only way out (the user, 2026-11-20). It waits as a request asked
         // while unsure does, and the store reads the status again.
+        // Refused while the tier is already known closed: no open to wait
+        // for here, so it fails at once with the tier's words rather than
+        // by its timer, or never for one with none (RV18 L3).
+        if (isError(frame) && Backend.tierRefusal(frame[2]) && this.#tier === 'closed') {
+            this.#pending.delete(token);
+            if (pending.timer !== undefined) clearTimeout(pending.timer);
+            pending.reject(new BackendError(pending.module, pending.method, Backend.TIER_CLOSED));
+            return;
+        }
         if (isError(frame) && pending.frame && Backend.tierRefusal(frame[2]) && !this.#stopped && (pending.refused ?? 0) < Backend.TIER_RETRIES) {
             pending.refused = (pending.refused ?? 0) + 1;
             this.#deferred.set(token, pending.frame);
