@@ -1140,31 +1140,35 @@ export type Meeting = {
     url: string;
 };
 
-/** A mention in a message's body: who is named, and where. A XEP-0372 reference gives begin, end and uri; since 1.0.5 a XEP-0513 explicit mention (urn:xmpp:mentions:0) is read and sent as well, and sets kind with jid, occupant_id or role. A reference and an explicit mention of the same person over the same span are one Mention. `message send` sends a person (kind `user` or unset) as a reference and, where it knows who that is, a <mention/> by occupant id or bare JID beside it; a group (`everyone`, `role`) as a <mention/> alone. Other fields may arrive, as strings. */
+/** A mention in a message's body: who is named, and where. A XEP-0372 reference gives begin, end and uri; since 1.0.5 a XEP-0513 explicit mention (urn:xmpp:mentions:0) is read and sent as well, and sets kind with jid, occupant_id or role. A reference and an explicit mention of the same person over the same span are one Mention. Since 1.2.26 XEP-0513 0.1.1 is read (its <mention type target/> in a XEP-0394 <markup/> span, with the #owners, #admins, #members, #none and #hats groups) beside 0.1.0, and sent: `message send` sends a person (kind `user` or unset) as a reference and, where it knows their occupant id, a #occupant <mention/> over the same span (0.1.1 names nobody by JID, so a person known by JID alone gets the reference alone; before 1.2.26 a 0.1.0 <mention/> by occupant id or bare JID went beside it); a group (`everyone`, `role`) as a <mention/> alone, in its span, or as 0.1.0's <mention mentions/> when it marks none. Other fields may arrive, as strings. */
 export type Mention = {
-    /** Since 1.0.5. Read only: the sender marked the mention <active/>, alert only if the person is active now. tacky counts it as any mention (mentions_me); what active means is the host's to judge. Absent otherwise; `message send` does not send it. */
+    /** Since 1.0.5. Read only: the sender marked the mention <active/> (0.1.0) or, since 1.2.26, active='true' (0.1.1), alert only if the person is active now. tacky counts it as any mention (mentions_me); what active means is the host's to judge. Absent otherwise; `message send` does not send it. */
     active?: boolean;
+    /** Since 1.2.26 (XEP-0513 0.1.1, read only): for kind `affiliation`, the room affiliation named: `owner`, `admin`, `member` or `none` (#owners, #admins, #members, #none). */
+    affiliation?: string;
     /** Where the mention starts in the body, in code points from 0. 0 with `end` 0 when it marks no span: a group, or an explicit mention whose sender gave no offsets. */
     begin: number;
     /** Where it ends, in code points, exclusive. */
     end: number;
+    /** Since 1.2.26 (XEP-0513 0.1.1, read only): for kind `hat`, the XEP-0317 hat's uri; it names us when the room shows us wearing that hat. */
+    hat?: string;
     /** Since 1.0.5 (XEP-0513): the bare JID of the person named, where it is known: a contact, or a room member in a room that shows real JIDs and does not vouch for occupant ids. On `message send` the caller's own, else worked out (see `uri`). */
     jid?: Jid;
-    /** Since 1.0.5 (XEP-0513): `user` names one person (jid or occupant_id), `everyone` the whole room (#channel), `role` everyone holding `role`. Unset on a reference that came (or went) without an explicit mention, which means `user`. */
+    /** Since 1.0.5 (XEP-0513): `user` names one person (jid or occupant_id), `everyone` the whole room (#channel), `role` everyone holding `role`; since 1.2.26, read only, `affiliation` everyone with `affiliation` and `hat` everyone wearing `hat`. Unset on a reference that came (or went) without an explicit mention, which means `user`. */
     kind?: MentionKind;
     /** Since 1.0.5. Read only: the sender marked the mention <noping/>, asking that the person not be alerted; such a mention never sets mentions_me (nor does our nick in the text beside one that names us). Absent otherwise; `message send` does not send it. */
     noping?: boolean;
     /** Since 1.0.5 (XEP-0513, XEP-0421): the room occupant named, by the stable id a nick change does not move. It names us only in a room that vouches for occupant ids (MucRoomInfo.occupant_id). On `message send` the caller's own, else the occupant id of whoever is in the room under the uri's nick, where the room vouches for ids. */
     occupant_id?: string;
-    /** Since 1.0.5 (XEP-0513): for kind `role`, the room role named: `moderator`, `participant` or `visitor` (#moderators, #participants, #visitors). Affiliation, hat, space and server groups are not read. */
+    /** Since 1.0.5 (XEP-0513): for kind `role`, the room role named: `moderator`, `participant` or `visitor` (#moderators, #participants, #visitors). Since 1.2.26 affiliations and hats are kinds of their own; space and server groups are not read. */
     role?: string;
     /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick; for a group, the room's xmpp:room@service. On an explicit mention received it is the occupant the occupant id or JID names where that occupant is in the room, else the JID; "" when neither is known (an occupant id of someone not in the room). `message send` takes it required for a person, optional for a group. The uri is xmpp: and the JID as it is, a nick's spaces, '#', '%' and letters unencoded; since 1.2.0 a reference goes out percent-encoded as RFC 5122 says and one received is decoded (an undecodable one taken as it is; one decoding to a '?', which a JID here cannot hold, is left out). */
     uri: string;
 };
 
-/** Who a XEP-0513 explicit mention names (since 1.0.5): one person, everyone in the room, or everyone holding a room role. */
-export type MentionKind = 'user' | 'everyone' | 'role';
-export const MentionKindValues = ['user', 'everyone', 'role'] as const;
+/** Who a XEP-0513 explicit mention names (since 1.0.5): one person, everyone in the room, or everyone holding a room role; since 1.2.26 (read only, XEP-0513 0.1.1) everyone with a room affiliation, or everyone wearing a XEP-0317 hat. */
+export type MentionKind = 'user' | 'everyone' | 'role' | 'affiliation' | 'hat';
+export const MentionKindValues = ['user', 'everyone', 'role', 'affiliation', 'hat'] as const;
 
 /** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Since 1.2.0 a row is named by its `id`: opaque, unique within the account, given when the row is stored and the same for as long as it lives. Its `timestamp` is when it was said and the chat's order, but not its identity: the store moves it a microsecond to keep two rows of a chat apart, a send of ours moves to the server's stamp when it is confirmed, and an archive copy settles onto the row it duplicates. Every method that names a message takes `-id` (the older `-timestamp` is deprecated and goes in 1.3), and every event that names one carries its `id`, so a host keys its rows by `id` and never has to follow a stamp. Other fields may arrive, as strings. */
 export type Message = {
@@ -1235,6 +1239,8 @@ export type Message = {
     reply_author_jid?: Jid;
     /** The XEP-0461 target, as tacky resolved it from its own row: one line of the quoted body and who wrote it (`""` for a reply to ourselves). */
     reply_body?: string;
+    /** Since 1.2.26. True on a reply whose body holds no compatibility quote: the sender marked its quote with XEP-0428 <fallback for='urn:xmpp:reply:0'/> and tacky took exactly that range out of the body, or the reply is a send of ours, whose quote the body never held. A host then strips no leading `>` lines of its own: what is left is the sender's words, a quote they wrote included. Absent otherwise (no reply, a reply with no marked quote, one whose marked range would have left nothing and was kept whole, a tombstone). */
+    reply_fallback?: boolean;
     /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
     /** Set when the XEP-0461 target is a file, which `reply_body` then never quotes by its URL: `sticker`, since 1.1.5 `album` (two attachments or more that are all pictures or clips), or the first attachment's `voice`, `video_note`, `image`, `video`, `audio` or `file`; `reply_body` is its caption, else a `file`'s or an `audio`'s name, else absent. Absent for a target of words, a retracted one, or one not stored here. Documented since 1.1.0-rc3. */
@@ -5250,7 +5256,7 @@ export type MessageSendArgs = {
     chat: Jid;
     /** Since 1.1.6 (XEP-0511, module `linkmeta`). Default true: with the setting `link_previews` `always`, a preview of the body's first https link is attached (from `linkmeta preview`'s cache, else fetched now; the row is stored and drawn at once, and the stanza goes once the preview is there or after 5 s without it; a scheduled send or a reply takes only a cached one). False: no preview, as when the composer's preview was removed. Ignored under any other setting. */
     link_preview?: boolean | 0 | 1;
-    /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/>: by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (a non-anonymous room alone) of whoever is in the room under the uri's nick; since 1.1.5 a room that neither vouches for ids nor says it is non-anonymous (or has not answered its disco#info) is never sent a real JID a moderator sees there, and a jid given beside a room/nick uri is dropped, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
+    /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/> (since 1.2.26 0.1.1's #occupant in a <markup/> span, by occupant id alone: one known by jid alone gets the reference alone): by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (a non-anonymous room alone) of whoever is in the room under the uri's nick; since 1.1.5 a room that neither vouches for ids nor says it is non-anonymous (or has not answered its disco#info) is never sent a real JID a moderator sees there, and a jid given beside a room/nick uri is dropped, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
     mentions?: Mention[];
     /** Since 1.2.0. The id (Message.id) of the message this one answers (XEP-0461). */
     reply_to_id?: string;
@@ -8591,7 +8597,7 @@ export type ChatsDraftEvent = {
     ts?: string;
 };
 
-/** The chat's pinned messages changed, here or on another of our devices. */
+/** The chat's pinned messages changed, here or on another of our devices, or a message a pin names was stored here after the pin (live, a catch-up, a history page, the archive asked for it by id since 1.2.26): its pin's timestamp is no longer 0. */
 export type ChatsPinnedMessagesEvent = {
     /** The account the event is about. */
     acc: Jid;
