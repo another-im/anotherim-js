@@ -6,6 +6,7 @@ import { bareJid, plausibleJid } from '../views/jid.js';
 import { reason } from './reason.js';
 import { openRoom } from './bookmarks.js';
 import { probeRoom } from './room-discovery.js';
+import { requestNick } from './own-presence.js';
 
 export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
 /** XEP-0100 jabber:iq:gateway: the gateway translates what its network goes by into a JID. */
@@ -645,7 +646,7 @@ export async function startResolved(
         const name = (o.name ?? '').trim();
         // A line to go with the request (RFC 6121 <status/>), when given.
         const status = (o.status ?? '').trim();
-        store.backend.notify('roster', 'add', { acc, jid: r.jid, ...(name ? { name } : {}), ...(status ? { status } : {}) });
+        store.backend.notify('roster', 'add', { acc, jid: r.jid, ...(name ? { name } : {}), ...(status ? { status } : {}), ...requestNick(store, acc) });
     }
     await store.openChat(r.jid, acc);
     return r.jid;

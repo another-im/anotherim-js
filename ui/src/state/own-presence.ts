@@ -84,6 +84,11 @@ export class OwnPresence {
         return this.#byAcc.get(acc) ?? NONE;
     }
 
+    /** What is known for an account, without asking (the header asked already). */
+    known(acc: string): OwnIdentity {
+        return this.#byAcc.get(acc) ?? NONE;
+    }
+
     /** The header's second line while connected: the status, else the show in words. */
     line(acc: string): string {
         const me = this.of(acc);
@@ -206,4 +211,17 @@ export class OwnPresence {
 
 export function ownPresence(store: Store): OwnPresence {
     return store.feature('own-presence', (s) => new OwnPresence(s));
+}
+
+/**
+ * Our nick for a contact request (`roster add` `nick`): XEP-0172 §4.1 has a
+ * subscription request carry the preferred nickname, which the other side
+ * cannot read from our PEP before it approves (the protocol audit PA2 M8:
+ * Conversations, Gajim, Dino and Monal showed a bare address on the card).
+ * The nick, else the vCard's name; nothing while neither is known.
+ */
+export function requestNick(store: Store, acc: string): { nick: string } | Record<string, never> {
+    const me = ownPresence(store).known(acc);
+    const nick = (me.nick || me.vcardName).trim();
+    return nick ? { nick } : {};
 }

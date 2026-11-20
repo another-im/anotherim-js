@@ -677,6 +677,8 @@ class PushConnectWorkerTest {
     run()
     val send = framesOf("message", "send").single()
     assertEquals("""{"acc":"ann@x","chat":"bob@x","body":"on my way"}""", send.getJSONObject(2).toString())
+    // Then the chat read up to the notice's message (PA1 M6).
+    assertEquals(42L, framesOf("message", "mark_displayed").single().getJSONObject(2).getLong("timestamp"))
     // After the account list, before the chat lists' events.
     assertTrue(b.asked.indexOf("account list") < NativeFake.sent.indexOfFirst { it.contains("\"send\"") })
     assertFalse(NoticeActions.waiting(app))
@@ -731,7 +733,7 @@ class PushConnectWorkerTest {
     NativeFake.appUp = true
     run()
     assertEquals(0, NativeFake.attached)
-    assertEquals(listOf("message send"), NativeFake.requests.map { it.substringBefore(" {") })
+    assertEquals(listOf("message send", "message mark_own_read", "message mark_displayed"), NativeFake.requests.map { it.substringBefore(" {") })
     assertFalse(NoticeActions.waiting(app))
     assertEquals(listOf("hi", "here"), lines(chat("ann@x", "bob@x")!!))
   }

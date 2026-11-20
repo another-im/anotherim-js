@@ -4,7 +4,7 @@ import { closeEdgeTakes } from './swipe-close.js';
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAnimation, isAudio, isCard, isReply, isVideo, meRest, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAnimation, isAudio, isCard, isReply, isVideo, meRest, messageAttachments, messageBody, quoteLeft, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -1621,6 +1621,8 @@ export class AimMessageRow extends LitElement {
 
     /** The eye's hover card is up, and where: the eye's box when it opened. */
     @state() private seenAt: DOMRect | null = null;
+    /** Unblock pressed on a send the block refused: Retry now can go (`#failedLine`). */
+    @state() private unblocked = false;
 
     /** Where the folded reaction pill stands while its list is open. */
     @state() private reactionsAt: DOMRect | null = null;
@@ -1715,6 +1717,11 @@ export class AimMessageRow extends LitElement {
         this.#tick = undefined;
         unwatchTints(this);
         if (intent?.owner === this) giveUp();
+    }
+
+    override willUpdate(changed: Map<PropertyKey, unknown>) {
+        // Another row drawn here: its Unblock not pressed yet.
+        if (changed.has('message') && keyOf(changed.get('message') as Message | undefined) !== keyOf(this.message)) this.unblocked = false;
     }
 
     override updated() {
@@ -1989,7 +1996,7 @@ export class AimMessageRow extends LitElement {
         const cls = `${caption ? 'body body--caption' : 'body'}${rest === null ? '' : ' body--me'}`;
         if (!this.plain && !this.marks.length && m.styled?.length) {
             // A reply's quote is its banner's, not its body's (messageBody).
-            const blocks = isReply(m) ? withoutQuoteBlocks(m.styled) : m.styled;
+            const blocks = quoteLeft(m) ? withoutQuoteBlocks(m.styled) : m.styled;
             // On one line: the body keeps its white space, so none may lie
             // around what is drawn in it.
             const drawn = styled(blocks, [...this.#styledMentions(text, mentions), ...styledSpans(text, spans)]);
@@ -2337,6 +2344,13 @@ export class AimMessageRow extends LitElement {
         if (this.message) this.#fire('long-resend', { key: keyOf(this.message), way });
     }
 
+    #unblockSend = (e: Event) => {
+        e.stopPropagation();
+        if (!this.message) return;
+        this.unblocked = true;
+        this.#fire('unblock-sender', { key: keyOf(this.message) });
+    };
+
     #retrySend = (e: Event) => {
         e.stopPropagation();
         if (this.message) this.#fire('retry-message', { key: keyOf(this.message) });
@@ -2375,7 +2389,17 @@ export class AimMessageRow extends LitElement {
                     : nothing}
             </div>`;
         }
+        // XEP-0191 §3.5: refused because we block the contact. Retry cannot
+        // go until they are unblocked, so Unblock is offered first (the
+        // protocol audit PA2 L11), then Retry.
+        if (m.fail_reason === 'blocked' && !this.unblocked) {
+            return html`<div class="failed-line">
+                <span class="why">${t('Not sent: you blocked this contact')}</span>
+                <button class="retry-send unblock-send" @click=${this.#unblockSend}>${t('Unblock')}</button>
+            </div>`;
+        }
         const why =
+            (m.fail_reason === 'blocked' ? t('Not sent') : '') ||
             (m.error ? sendErrorText(m.error) : '') ||
             (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
             (m.fail_reason ? failReasonText(m.fail_reason) : '') ||
@@ -3820,6 +3844,9 @@ export function failReasonText(reason: string | undefined): string {
             return t('Too long for your server');
         case 'delivery':
             return t('Could not deliver');
+        case 'blocked':
+            // XEP-0191 §3.5: the server refused it, as we block the contact.
+            return t('Not sent: you blocked this contact');
         case 'declined':
             // The contact refused the file itself, not the transport: nothing
             // falls back to an upload.

@@ -147,10 +147,10 @@ describe('TauriNotifier: the Reply box and the answer', () => {
     });
 
     it('hands a reply to the chat whose notice it came from, and nothing for one withdrawn or unknown', async () => {
-        const replies: Array<[string, string, string]> = [];
-        const tauri = new TauriNotifier(() => undefined, (acc, jid, text) => void replies.push([acc, jid, text]));
+        const replies: Array<[string, string, string, number | undefined]> = [];
+        const tauri = new TauriNotifier(() => undefined, (acc, jid, text, stamp) => void replies.push([acc, jid, text, stamp]));
         await vi.waitFor(() => expect(shell.on.has('notification://reply')).toBe(true), WAIT);
-        await tauri.show(keyFor(ANN, MIRA), alert());
+        await tauri.show(keyFor(ANN, MIRA), alert({ stamp: 1761900000123456 }));
         const room = 'lobby@rooms.example.net';
         await tauri.show(keyFor(ANN, room), alert({ jid: room }));
         tauri.withdraw(keyFor(ANN, room));
@@ -159,7 +159,7 @@ describe('TauriNotifier: the Reply box and the answer', () => {
         reply({ payload: { key: keyFor(ANN, room), text: 'late' } });
         reply({ payload: { key: 'never shown', text: 'x' } });
         reply({ payload: { key: keyFor(ANN, MIRA), text: '' } });
-        expect(replies).toEqual([[ANN, MIRA, 'soon']]);
+        expect(replies).toEqual([[ANN, MIRA, 'soon', 1761900000123456]]);
         await vi.waitFor(() => expect(invoke.mock.calls.some(([c]) => c === 'notify_withdraw')).toBe(true), WAIT);
     });
 });

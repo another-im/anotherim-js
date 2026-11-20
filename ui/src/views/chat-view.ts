@@ -15,6 +15,7 @@ import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen, mediaOver } from '../state/chat-screen.js';
 import { drafts, type Draft, type LongWay } from '../state/drafts.js';
+import { blocking } from '../state/blocking.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
 import { droppedFiles, onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
@@ -2505,6 +2506,9 @@ export class AimChatView extends LitElement {
                             @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                             @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
                                 if (this.store && this.chat) this.#resendLong(this.store, e.detail.key, e.detail.way);
+                            }}
+                            @unblock-sender=${() => {
+                                if (this.store && this.chat) blocking(this.store).unblock(this.acc, this.chat.jid);
                             }}
                             @retry-message=${(e: CustomEvent<{ key: MsgKey }>) => {
                                 const m = this.#find(e.detail.key);

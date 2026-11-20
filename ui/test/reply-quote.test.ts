@@ -69,6 +69,25 @@ describe('a reply without its quote', () => {
         expect(previewParts(msg({ reply_to_ts: 5 }), false).words).toBe('дада');
     });
 
+    it("keeps the sender's own leading quote once tacky cut the marked fallback (PA1 L15)", async () => {
+        // XEP-0428: only the marked range is the fallback; tacky cut it and
+        // says so, so a `>` quote left at the start is Bob's own words.
+        const own = '> quoting Carol\nand my answer';
+        expect(messageBody(msg({ reply_to_ts: 5, reply_fallback: true, content: { type: 'text', body: own } }))).toBe(own);
+        expect(messageBody(msg({ reply_id: 'm1', reply_fallback: 1, content: { type: 'text', body: own } }))).toBe(own);
+        // Not said (older rows, an unmarked sender): the quote is still the banner's.
+        expect(messageBody(msg({ reply_to_ts: 5, reply_fallback: false, content: { type: 'text', body: own } }))).toBe('and my answer');
+        const quote: StyledBlock = { kind: 'quote', depth: 1, blocks: [{ kind: 'plain', runs: [{ text: 'quoting Carol', styles: [], marker: false }] }] };
+        const styledRow: StyledBlock[] = [quote, { kind: 'plain', runs: [{ text: 'and my answer', styles: [], marker: false }] }];
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = msg({ reply_to_ts: 5, reply_body: 'x', reply_fallback: true, content: { type: 'text', body: own }, styled: styledRow });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.body blockquote')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.body')!.textContent).toContain('and my answer');
+        el.remove();
+    });
+
     it('in the chat list for any message opening with a quote, the bubble keeping it', async () => {
         // A client's "Quote" action (no XEP-0461): the preview is still the
         // words written, not what they quote (the user, 2026-10-31); a

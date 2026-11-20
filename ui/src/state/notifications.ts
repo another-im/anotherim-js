@@ -701,11 +701,21 @@ export class Notifications {
 
     /**
      * A reply typed into a chat's notice (Windows' toast, notify.rs): sent
-     * to that chat as a message from the composer would be.
+     * to that chat as a message from the composer would be, and once sent
+     * the chat read up to the notice's message (`stamp`), as the Mac
+     * shell's Reply and Android's do: the person read what they answered,
+     * so the sender gets its XEP-0333 `displayed` and our other devices the
+     * XEP-0490 read point (the protocol audit PA1 M6: the send alone moved
+     * only this device's read point, with no marker and no MDS item).
      */
-    reply(acc: string, jid: string, text: string): void {
+    reply(acc: string, jid: string, text: string, stamp?: number): void {
         if (!acc || !jid || !text.trim()) return;
-        this.#store.api.messageSend(acc, jid, text).catch((err: unknown) => this.unsent(acc, jid, text, errorText(err)));
+        this.#store.api.messageSend(acc, jid, text).then(
+            () => {
+                if (stamp && stamp > 0) this.#store.api.chatMarkRead(acc, jid, `@${Math.floor(stamp)}`);
+            },
+            (err: unknown) => this.unsent(acc, jid, text, errorText(err)),
+        );
     }
 
     /**
@@ -972,7 +982,7 @@ export class TauriNotifier implements Notifier {
 
     constructor(
         onClick: (acc: string, jid: string) => void,
-        onReply?: (acc: string, jid: string, text: string) => void,
+        onReply?: (acc: string, jid: string, text: string, stamp?: number) => void,
         onUnsent?: (acc: string, jid: string, text: string, why: string) => void,
     ) {
         this.#replies = !!onReply;
@@ -992,7 +1002,7 @@ export class TauriNotifier implements Notifier {
             if (onReply)
                 void listen<{ key: string; text: string }>('notification://reply', (e) => {
                     const a = this.#alerts.get(e.payload.key);
-                    if (a && e.payload.text) onReply(a.acc, a.jid, e.payload.text);
+                    if (a && e.payload.text) onReply(a.acc, a.jid, e.payload.text, a.stamp);
                 });
             // A reply the Mac shell sent from a notice and the backend
             // refused (notify.rs `picked`): named by its chat, as the shell

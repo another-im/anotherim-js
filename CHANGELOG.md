@@ -38,6 +38,17 @@ new words: the end-to-end tests find controls by their English labels.
   trust, with the same Verified / Accepted / Not trusted menu as the
   Encryption window; this device shows its own key. A session is matched
   to a device by the device's name, only where no other shares it.
+- Replying from a notification (Android, Windows) now also reads the
+  chat there: the sender sees it read, and your other devices clear it,
+  as Mark as read does and the Mac's Reply did already.
+- A reply that quotes something itself keeps that quote once libtacky
+  has cut the reply's marked fallback; only the marked part is the
+  fallback (XEP-0428).
+- A message the server refused because you block the contact says
+  "Not sent: you blocked this contact" and offers Unblock, then Retry
+  (it said "Not sent" with a Retry that could not go).
+- A contact request carries your nick (XEP-0172), so the other side's
+  app can name you before accepting.
 
 ## 0.8.17 — 2026-11-20
 

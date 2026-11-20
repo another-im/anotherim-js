@@ -1180,6 +1180,7 @@
   "Not sent: the file is no longer on this device": "",
   "Not sent: the secret chat is not encrypted": "",
   "Not sent: their key changed": "",
+  "Not sent: you blocked this contact": "",
   "Not sent: {text}": "",
   "Not set": "",
   "Not something this server can reach.": "",

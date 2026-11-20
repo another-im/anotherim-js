@@ -11,6 +11,7 @@ import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
+import { requestNick } from './own-presence.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
@@ -164,7 +165,7 @@ export class ChatActions {
      * than sent blank, which would clear one the roster already holds.
      */
     addContact(acc: string, jid: string, name = ''): void {
-        this.#edit('roster', 'add', acc, name ? { jid, name } : { jid });
+        this.#edit('roster', 'add', acc, { jid, ...(name ? { name } : {}), ...requestNick(this.#store, acc) });
     }
 
     renameContact(acc: string, jid: string, name: string): void {

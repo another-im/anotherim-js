@@ -58,6 +58,21 @@ async function seeded(chats: ChatEntry[] = CHATS, roster: RosterItem[] = []) {
 }
 
 describe('ChatActions', () => {
+    it("sends our nick with a contact request, as XEP-0172 asks (PA2 M8)", async () => {
+        const { transport, store } = await seeded();
+        const me = ownPresence(store);
+        me.of(ACC);
+        transport.answer('nick', 'get', 'Ann' as never);
+        await flush();
+        transport.sent = [];
+        chatActions(store).addContact(ACC, 'reed@example.net', 'Reed');
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'reed@example.net', name: 'Reed', nick: 'Ann' }]]);
+        // Nothing known for another account: no nick, and nothing asked for it.
+        transport.sent = [];
+        chatActions(store).addContact('other@another.im', 'reed@example.net');
+        expect(transport.sent).toEqual([['roster', 'add', { acc: 'other@another.im', jid: 'reed@example.net' }]]);
+    });
+
     it('sends every edit as a notify, byte for byte as ChatListModel does', async () => {
         const { transport, store } = await seeded();
         const a = chatActions(store);

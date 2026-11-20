@@ -400,6 +400,30 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();
     });
 
+    it('offers Unblock for a send refused as we block the contact, then Retry (PA2 L11)', async () => {
+        expect(failReasonText('blocked')).toBe('Not sent: you blocked this contact');
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 14, is_outgoing: true, server_status: 'failed', fail_reason: 'blocked', error: 'not-acceptable' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.failed-line .why')?.textContent).toBe('Not sent: you blocked this contact');
+        expect(el.shadowRoot!.querySelector('.failed-line .retry-send')?.textContent?.trim()).toBe('Unblock');
+        const asked: string[] = [];
+        el.addEventListener('unblock-sender', () => asked.push('unblock'));
+        el.addEventListener('retry-message', () => asked.push('retry'));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.failed-line .unblock-send')!.click();
+        await el.updateComplete;
+        expect(asked).toEqual(['unblock']);
+        // Unblocked: Retry can go now.
+        expect(el.shadowRoot!.querySelector('.failed-line .unblock-send')).toBeNull();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.failed-line .retry-send')!.click();
+        expect(asked).toEqual(['unblock', 'retry']);
+        // Another row drawn in the element: its own Unblock again.
+        el.message = row({ timestamp: 15, is_outgoing: true, server_status: 'failed', fail_reason: 'blocked' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.failed-line .unblock-send')).not.toBeNull();
+        el.remove();
+    });
+
     it('draws the search marks over the body as sent', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ content: { type: 'text', body: '*say* it loud' } });

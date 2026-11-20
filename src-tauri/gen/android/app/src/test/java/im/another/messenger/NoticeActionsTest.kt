@@ -45,6 +45,7 @@ class NoticeActionsTest {
 
   @Test fun aPressBecomesAnErrandOnlyWithItsChatAndSomethingToDo() {
     assertEquals(NoticeActions.Errand(NoticeActions.Kind.REPLY, bob, "ann@x", "bob@x", text = "yes"), NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "  yes ", 0))
+    assertEquals(stamp, NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "yes", stamp)!!.stamp)
     assertNull(NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "  ", 0))
     assertNull(NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", null, 0))
     assertEquals(stamp, NoticeActions.errandOf(NoticeActions.ACTION_MARK_READ, bob, "ann@x", "bob@x", null, stamp)!!.stamp)
@@ -57,6 +58,10 @@ class NoticeActionsTest {
     val reply = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.REPLY, "k", "ann@x", "room@muc.x?join", text = "hi"))
     assertEquals(listOf("message send"), reply.map { "${it.first} ${it.second}" })
     assertEquals("""{"acc":"ann@x","chat":"room@muc.x?join","body":"hi"}""", reply[0].third.toString())
+    // With the notice's stamp the reply reads the chat there after the send (PA1 M6).
+    val read = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.REPLY, "k", "ann@x", "bob@x", text = "hi", stamp = 7))
+    assertEquals(listOf("message send", "message mark_own_read", "message mark_displayed"), read.map { "${it.first} ${it.second}" })
+    assertEquals(7L, read[2].third.getLong("timestamp"))
     val mark = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.MARK_READ, "k", "ann@x", "bob@x", stamp = 7))
     assertEquals(listOf("message mark_own_read", "message mark_displayed"), mark.map { "${it.first} ${it.second}" })
     assertEquals(7L, mark[1].third.getLong("timestamp"))
@@ -109,7 +114,10 @@ class NoticeActionsTest {
   @Test fun aReplyGoesToTheBackendAndShowsUnderTheMessagesAsTheirsQuietly() {
     bobSaid()
     NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "on my way"))
-    assertEquals(listOf("message send {\"acc\":\"ann@x\",\"chat\":\"bob@x\",\"body\":\"on my way\"}"), NativeFake.requests)
+    assertEquals("message send {\"acc\":\"ann@x\",\"chat\":\"bob@x\",\"body\":\"on my way\"}", NativeFake.requests[0])
+    // Then read up to the notice's message: the sender's marker, our devices' read point (PA1 M6).
+    assertEquals(listOf("message send", "message mark_own_read", "message mark_displayed"), NativeFake.requests.map { it.substringBefore(" {") })
+    assertEquals(stamp, JSONObject(NativeFake.requests[2].substringAfter(" mark_displayed ")).getLong("timestamp"))
     val n = chat(bob)!!
     val msgs = lines(n)
     assertEquals(listOf("hi", "on my way"), msgs.map { it.text.toString() })
@@ -125,6 +133,14 @@ class NoticeActionsTest {
     NativeFake.reply = { _, _, _ -> """{"error":"{OTR NOT_ENCRYPTED}"}""" }
     NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "secret"))
     assertEquals("Not sent: secret", lines(chat(bob)!!).last().text.toString())
+    assertFalse(NoticeActions.waiting(app))
+  }
+
+  @Test fun aReplyWhoseReadIsRefusedStillWent() {
+    bobSaid()
+    NativeFake.reply = { _, method, _ -> if (method == "send") """{"ok":"1"}""" else """{"error":"no such row"}""" }
+    NoticeActions.handle(app, errand(NoticeActions.Kind.REPLY, "on my way"))
+    assertEquals(listOf("hi", "on my way"), lines(chat(bob)!!).map { it.text.toString() })
     assertFalse(NoticeActions.waiting(app))
   }
 
@@ -163,7 +179,7 @@ class NoticeActionsTest {
     // What a new process reads: the preferences' text, nothing in memory.
     val kept = app.getSharedPreferences("notice_errands", android.content.Context.MODE_PRIVATE).getString("waiting", null)
     val back = NoticeActions.decode(kept)
-    assertEquals(listOf(NoticeActions.Errand(NoticeActions.Kind.REPLY, bob, "ann@x", "bob@x", "later \u001f \"q\" ]"), errand(NoticeActions.Kind.MARK_READ)), back)
+    assertEquals(listOf(errand(NoticeActions.Kind.REPLY, "later \u001f \"q\" ]"), errand(NoticeActions.Kind.MARK_READ)), back)
     assertEquals(back, NoticeActions.take(app))
     assertTrue(NoticeActions.take(app).isEmpty())
     // Junk, a kind not known or an empty reply: nothing, never a crash.

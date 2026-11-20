@@ -183,6 +183,31 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(n.shown[0]![1].icon).toBeUndefined();
     });
 
+    it("reads the chat up to the notice's message once a reply from it is sent, so the sender gets a marker (PA1 M6)", async () => {
+        const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
+        const send = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
+        const read = vi.spyOn(store.api, 'chatMarkRead').mockImplementation(() => undefined);
+        notifications.reply(ANN, MIRA, 'on my way', 1761900000123456);
+        await vi.waitFor(() => expect(read).toHaveBeenCalledWith(ANN, MIRA, '@1761900000123456'), WAIT);
+        expect(send).toHaveBeenCalledWith(ANN, MIRA, 'on my way');
+        // No stamp (a notice that named none): sent, nothing more to read.
+        read.mockClear();
+        notifications.reply(ANN, MIRA, 'again');
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2), WAIT);
+        await Promise.resolve();
+        expect(read).not.toHaveBeenCalled();
+    });
+
+    it("does not read the chat when a reply from its notice is refused", async () => {
+        const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
+        vi.spyOn(store.api, 'messageSend').mockRejectedValue(new Error('storage is locked'));
+        const read = vi.spyOn(store.api, 'chatMarkRead').mockImplementation(() => undefined);
+        const unsent = vi.spyOn(notifications, 'unsent').mockImplementation(() => undefined);
+        notifications.reply(ANN, MIRA, 'on my way', 1761900000123456);
+        await vi.waitFor(() => expect(unsent).toHaveBeenCalled(), WAIT);
+        expect(read).not.toHaveBeenCalled();
+    });
+
     it("gives a reply from a notice the backend refused back to the chat's composer, and says so (D-4)", async () => {
         const { store, n, notifications } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
         const { drafts } = await import('../src/state/drafts.js');

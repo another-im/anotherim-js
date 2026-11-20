@@ -76,13 +76,23 @@ object NoticeActions {
   /** `message mark_own_read`'s and `mark_displayed`'s arguments: the chat read up to `stamp`. */
   fun markArgs(acc: String, jid: String, stamp: Long): JSONObject = JSONObject().put("acc", acc).put("chat", jid).put("timestamp", stamp)
 
-  /** The frames (module, method, args) an errand sends the backend, in order. */
+  /** `message mark_own_read` and `mark_displayed` up to the errand's stamp: the chat read there. */
+  private fun marks(e: Errand): List<Triple<String, String, JSONObject>> = listOf(
+    Triple("message", "mark_own_read", markArgs(e.acc, e.jid, e.stamp)),
+    Triple("message", "mark_displayed", markArgs(e.acc, e.jid, e.stamp)),
+  )
+
+  /**
+   * The frames (module, method, args) an errand sends the backend, in order.
+   * A reply is the person's read of what they answered, as the Mac shell's
+   * Reply is (notify.rs `picked`): sent, then the chat read up to the
+   * notice's message, so the sender gets its XEP-0333 `displayed` and our
+   * other devices the XEP-0490 read point (the protocol audit PA1 M6: the
+   * send alone moved only this device's read point).
+   */
   fun requests(e: Errand): List<Triple<String, String, JSONObject>> = when (e.kind) {
-    Kind.REPLY -> listOf(Triple("message", "send", sendArgs(e.acc, e.jid, e.text)))
-    Kind.MARK_READ -> listOf(
-      Triple("message", "mark_own_read", markArgs(e.acc, e.jid, e.stamp)),
-      Triple("message", "mark_displayed", markArgs(e.acc, e.jid, e.stamp)),
-    )
+    Kind.REPLY -> listOf(Triple("message", "send", sendArgs(e.acc, e.jid, e.text))) + (if (e.stamp > 0) marks(e) else emptyList())
+    Kind.MARK_READ -> marks(e)
   }
 
   /**
@@ -107,7 +117,7 @@ object NoticeActions {
   fun errandOf(action: String?, key: String, acc: String, jid: String, reply: String?, stamp: Long): Errand? {
     if (key.isEmpty() || acc.isEmpty() || jid.isEmpty()) return null
     return when (action) {
-      ACTION_REPLY -> reply?.trim()?.takeIf { it.isNotEmpty() }?.let { Errand(Kind.REPLY, key, acc, jid, text = it) }
+      ACTION_REPLY -> reply?.trim()?.takeIf { it.isNotEmpty() }?.let { Errand(Kind.REPLY, key, acc, jid, text = it, stamp = maxOf(stamp, 0)) }
       ACTION_MARK_READ -> if (stamp > 0) Errand(Kind.MARK_READ, key, acc, jid, stamp = stamp) else null
       else -> null
     }
@@ -164,12 +174,19 @@ object NoticeActions {
 
   /**
    * Send `e` through whichever backend runs: the outcome of the first frame
-   * that was not done (a reply's one frame; a mark's two).
+   * that was not done. A reply's is its send's: the read after it is only
+   * logged when refused, as the reply went.
    */
   fun send(e: Errand, request: (String, String, String) -> String = NativeCalls::requestOrError): Outcome {
-    for ((module, method, args) in requests(e)) {
+    for ((i, frame) in requests(e).withIndex()) {
+      val (module, method, args) = frame
       val out = outcome(request(module, method, args.toString()))
-      if (out != Outcome.Done) return out
+      if (out == Outcome.Done) continue
+      if (e.kind == Kind.REPLY && i > 0) {
+        Log.w(TAG, "the read after a reply: $method: $out")
+        continue
+      }
+      return out
     }
     return Outcome.Done
   }

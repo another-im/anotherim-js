@@ -182,6 +182,14 @@ export interface Message {
     reply_kind?: string;
     /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
+    /**
+     * Set when the reply carried an XEP-0428 fallback for
+     * urn:xmpp:reply:0, which tacky cut from the body: what is left is the
+     * sender's own words, a leading `>` quote of theirs included (the
+     * protocol audit PA1 L15). Absent on rows stored before tacky said so
+     * and on senders that quote unmarked, which `withoutQuote` is for.
+     */
+    reply_fallback?: boolean | number;
     reply_to?: string;
     /**
      * A XEP-0297 forward, as `messagestore` flattens its header: who wrote the
@@ -706,7 +714,18 @@ export function messageBody(m: Message): string {
     // sealed it under OMEMO 2 with no XEP-0428 fallback, so the rows it
     // stored on a device the session did not go to keep the words.
     if (c.type === 'media' && isP2pFallback(c.attachments ?? [], text)) return '';
-    return isReply(m) ? withoutQuote(text) : text;
+    return quoteLeft(m) ? withoutQuote(text) : text;
+}
+
+/**
+ * Whether a row's leading quote is a reply's fallback left in its body for
+ * the banner to replace (`withoutQuote`): a reply whose marked fallback
+ * tacky has not cut already (`reply_fallback`). With the marked range cut,
+ * a quote still at the start is the sender's own (XEP-0428: only the range
+ * marked is the fallback).
+ */
+export function quoteLeft(m: Message): boolean {
+    return isReply(m) && !(m.reply_fallback === true || m.reply_fallback === 1);
 }
 
 /** libtacky's fallback body of a direct file (message.tcl p2p_fallback_body). */

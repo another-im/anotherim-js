@@ -63,6 +63,8 @@ async function boot(hash: string, options: { accounts?: string[] } = {}) {
 
 const joins = (sent: Array<[string, string, Args]>) => sent.filter((f) => f[0] === 'bookmarks' && f[1] === 'item');
 const accepts = (asked: Array<[string, string, Args]>) => asked.filter((f) => f[0] === 'roster' && f[1] === 'accept_invite');
+/** A frame's args without the nick our own name adds to a contact request. */
+const withoutNick = (a: Args): Args => Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'nick'));
 
 afterEach(() => {
     document.body.replaceChildren();
@@ -246,7 +248,8 @@ describe('a deep link that would act for the user', () => {
         expect(dialog.type === 'prompt' && [dialog.value, dialog.address]).toEqual(['Tybalt', 'tybalt@capulet.lit']);
         if (dialog.type === 'prompt') dialog.resolve('Tybalt');
         await until(() => expect(adds()).toHaveLength(1));
-        expect(adds().map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit', name: 'Tybalt' }]);
+        // Our nick rides with the request where the header has read it (XEP-0172, PA2 M8).
+        expect(adds().map((f) => withoutNick(f[2]))).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit', name: 'Tybalt' }]);
         await backend.stop();
     });
 
@@ -263,7 +266,7 @@ describe('a deep link that would act for the user', () => {
         if (d2.type === 'prompt') d2.resolve('  ');
         const againAdds = () => [...again.sent, ...again.asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
         await until(() => expect(againAdds()).toHaveLength(1));
-        expect([...again.sent, ...again.asked].filter((f) => f[0] === 'roster' && f[1] === 'add').map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit' }]);
+        expect([...again.sent, ...again.asked].filter((f) => f[0] === 'roster' && f[1] === 'add').map((f) => withoutNick(f[2]))).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit' }]);
         await again.backend.stop();
         await backend.stop();
     });
