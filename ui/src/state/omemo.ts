@@ -31,6 +31,14 @@ export interface OmemoDevice {
     verified: boolean;
     /** The key the device claims now when it differs from the one on record (hex); "" when it does not. */
     newFingerprint: string;
+    /**
+     * Our own devices only (libtacky's `resource`, since 1.2.26): the XMPP
+     * resource the device was last seen sending from; "" or absent when
+     * none. Display only, never a trust input.
+     */
+    resource?: string;
+    /** When it was seen sending from `resource`, unix seconds; 0 or absent when never. */
+    resourceSeen?: number;
 }
 
 /** What this client publishes as its device label until a person picks one. */
@@ -409,6 +417,8 @@ export class OmemoDevices extends Observable {
             firstSeen: Number(m.first_seen) || 0,
             verified: truthy(m.verified as unknown as JsonValue),
             newFingerprint: String(m.new_fingerprint ?? ''),
+            resource: String(m.resource ?? ''),
+            resourceSeen: Number(m.resource_seen) || 0,
         }));
         // By device id: the backend lists them in its store's own order,
         // which a trust change rewrites (a row made or dropped moves the

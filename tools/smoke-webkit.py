@@ -4189,9 +4189,10 @@ SCREENS += saved_status_screens('night') + saved_status_screens('day')
 SESS_SHOW = f"{CI}.querySelector('aim-own-sessions').scrollIntoView({{ block: 'start' }})"
 # Each session that is one of our OMEMO devices shows its key and its trust
 # (the user, 2026-11-20: "the devices should have its omemo fprint (elegant
-# way) and trust lock itself"): the mock's own device 771003 is labelled as
-# the phone's session, so the phone shows its first two groups and Accepted,
-# this tab its own key and no trust, and the rest nothing.
+# way) and trust lock itself"): the mock's own device 771003 is labelled
+# "another.im (Js)", as every another.im install is, and libtacky last saw it
+# sending from the phone's resource, so the phone shows its first two groups
+# and Accepted, this tab its own key and no trust, and the rest nothing.
 def sessions_keys():
     row = f"{SESS}.querySelectorAll('.online li.session')"
     return [

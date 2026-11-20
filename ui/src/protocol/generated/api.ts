@@ -1920,6 +1920,10 @@ export type OmemoOwnDevice = {
     last_active: TimestampS;
     /** Our device lists that name it, `legacy` and/or `v2`; empty for a bundle no list names any more. */
     lists: string[];
+    /** Since 1.2.26: the XMPP resource the device was last seen sending from, as trust_list's `resource` has it; for this device the resource bound now. "" when none is known. Display only. */
+    resource?: string;
+    /** Since 1.2.26: when the device was seen sending from `resource` (trust_list's `resource_seen`); for this device now while a resource is bound; 0 when none is known. */
+    resource_seen?: TimestampS;
     /** It is this device. Listed whatever the server holds of it. */
     this: boolean;
     /** This device's trust in it, as trust_list has it (`undecided`, `trusted`, `untrusted`, `compromised`); empty for this device and for one never met. */
@@ -1976,6 +1980,10 @@ export type OmemoTrust = {
     pending?: string;
     /** The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes to each device under the newest version it speaks that the chat's mode allows (one key per device), so a chat with a `v2`-only device and a `legacy`-only one carries both elements. Identity, pin and trust are one whichever versions it speaks. */
     profiles?: string[];
+    /** Since 1.2.26, our own devices alone (absent for a peer's): the XMPP resource the device was last seen sending from (the `from` of a sent carbon, of our own message from another resource, of an archived copy of one, under the device's OMEMO sid), "" when none was seen; kept in the store, the newest sighting winning. For a host to tell which of its sessions (XEP-0494, presence) is which device. It is any resource's word about any sid and moves no trust: show it, never decide by it. */
+    resource?: string;
+    /** Since 1.2.26, with `resource`: when the device was seen sending from it (the message's stamp as `last_active` takes it, to within an hour), 0 when never. */
+    resource_seen?: TimestampS;
     /** `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed while it was undecided; only accept_identity clears it). */
     trust?: string;
     /** `trusted` because the user trusted this very key themselves (the trust picker, setting all, a scanned code), not by blind trust; false when the key changed since. */

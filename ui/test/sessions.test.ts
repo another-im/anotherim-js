@@ -147,6 +147,40 @@ describe('omemoForSessions', () => {
         expect(omemoForSessions([laptop], [dev(4, 'dino.x1')]).get(laptop)?.device).toBe(4);
     });
 
+    it('pairs a session first with the device last seen sending from its resource, exactly, whatever the labels', () => {
+        // Every another.im install labels itself alike: the label alone pairs none of these.
+        const phone = session({ id: 'p', name: 'another.im', device: 'Pixel 8', resource: 'another.im.Rk2v' });
+        const tab = session({ id: 't', name: 'another.im', resource: 'another.im.Q9z1' });
+        const js = 'another.im (Js)';
+        const got = omemoForSessions([phone, tab], [
+            dev(1, js, { resource: 'another.im.Q9z1', resourceSeen: 100 }),
+            dev(2, js, { resource: 'another.im.Rk2v', resourceSeen: 90 }),
+        ]);
+        expect([got.get(phone)?.device, got.get(tab)?.device]).toEqual([2, 1]);
+        // Exact: another case is another resource; nor does a resource stand in for a label.
+        expect(omemoForSessions([tab], [dev(1, js, { resource: 'Another.im.q9z1' })]).size).toBe(0);
+        // The resource first, then the labels for what is left.
+        const dino = session({ id: 'd', name: 'Dino', resource: 'dino.x1' });
+        const both = omemoForSessions([phone, dino], [dev(3, 'Pixel 8', { resource: 'dino.x1' }), dev(4, 'Pixel 8')]);
+        expect([both.get(dino)?.device, both.get(phone)?.device]).toEqual([3, 4]);
+        // A device known by its resource alone, unlabelled.
+        expect(omemoForSessions([tab], [dev(5, '', { resource: 'another.im.Q9z1' })]).get(tab)?.device).toBe(5);
+    });
+
+    it('of two devices last seen at one resource takes the later, and none on a tie; a session with no resource falls back to the labels', () => {
+        const tab = session({ id: 't', name: 'another.im', device: 'Pixel 8', resource: 'r1' });
+        const again = [dev(1, 'Pixel 8', { resource: 'r1', resourceSeen: 10 }), dev(2, 'x', { resource: 'r1', resourceSeen: 20 })];
+        expect(omemoForSessions([tab], again).get(tab)?.device).toBe(2);
+        const tie = [dev(1, 'Pixel 8', { resource: 'r1', resourceSeen: 20 }), dev(2, 'x', { resource: 'r1', resourceSeen: 20 })];
+        // Contested by resource: not paired by its label either.
+        expect(omemoForSessions([tab], tie).size).toBe(0);
+        const off = session({ id: 'o', name: 'Gajim', device: 'Work laptop' });
+        expect(omemoForSessions([off], [dev(1, 'Work laptop', { resource: 'gajim.1' })]).get(off)?.device).toBe(1);
+        // This device is never paired, its resource notwithstanding.
+        const here = session({ id: 'h', name: 'another.im', resource: 'r9', here: true });
+        expect(omemoForSessions([here], [dev(1, '', { resource: 'r9' })]).size).toBe(0);
+    });
+
     it('gives none where two sessions or two devices share the name, nor this device, an inactive or keyless or unlabelled device', () => {
         const a = session({ id: 'a', name: 'another.im (Js)' });
         const b = session({ id: 'b', name: 'another.im (Js)' });

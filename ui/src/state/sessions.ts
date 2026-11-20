@@ -285,36 +285,52 @@ function sessionKeys(s: Session): [string[], string[]] {
 }
 
 /**
+ * Of devices last seen sending from one resource (an install made again
+ * under it), the one seen there last; none on a tie.
+ */
+function newestSeen(ds: readonly OmemoDevice[]): OmemoDevice | undefined {
+    const [a, b] = [...ds].sort((x, y) => (y.resourceSeen ?? 0) - (x.resourceSeen ?? 0));
+    return (a.resourceSeen ?? 0) > (b.resourceSeen ?? 0) ? a : undefined;
+}
+
+/**
  * Which of our other OMEMO devices each session is (the user, 2026-11-20:
  * "in 'sessions', when viewing my profile, the devices should have its
  * omemo fprint ... and trust lock itself"). Neither XEP links the two: an
  * XMPP session says its resource and software, an OMEMO device its id and
- * the label it publishes (XEP-0384 0.9). So a session gets a device only
- * where one of its names (its device name or resource first, then its
- * software's) is that device's label, and that pairing is the only one
- * either side has at that step: two sessions named alike, or two devices
- * labelled alike, get none, nor at the next step -- a key shown beside the wrong device, with a
- * Verified a tap away, is worse than no key. Only active devices whose key
- * has arrived; this device is the caller's (`ownFingerprint`), never here.
- * Keyed by the session object.
+ * the label it publishes (XEP-0384 0.9). libtacky (1.2.26) records, for
+ * each of our devices, the resource it was last seen sending from, so a
+ * session first gets the device whose resource is its own, exactly; where
+ * none is known, one of the session's names (its device name or resource,
+ * then its software's) must be that device's label (every another.im
+ * install labels itself alike until renamed, so that alone leaves most
+ * bare). At each step a pairing counts only where it is the only one
+ * either side has (of two devices last seen at one resource, the later
+ * one): two sessions named alike, or two devices labelled alike, get
+ * none, nor at the next step -- a key shown beside
+ * the wrong device, with a Verified a tap away, is worse than no key. Only
+ * active devices whose key has arrived; this device is the caller's
+ * (`ownFingerprint`), never here. Keyed by the session object.
  */
 export function omemoForSessions(sessions: readonly Session[], devices: readonly OmemoDevice[]): Map<Session, OmemoDevice> {
     const out = new Map<Session, OmemoDevice>();
-    let free = devices.filter((d) => d.active && d.fingerprint && nameKey(d.label));
+    let free = devices.filter((d) => d.active && d.fingerprint && (d.resource || nameKey(d.label)));
     let open = sessions.filter((s) => !s.here);
-    for (const tier of [0, 1] as const) {
+    // Step 0: the resource the device was last seen sending from; 1 and 2: its label.
+    const pairs = (tier: 0 | 1 | 2, s: Session, d: OmemoDevice): boolean =>
+        tier === 0 ? !!s.resource && s.resource === d.resource : sessionKeys(s)[tier - 1].includes(nameKey(d.label)) && !!nameKey(d.label);
+    for (const tier of [0, 1, 2] as const) {
         const bySession = new Map<Session, OmemoDevice[]>();
         const byDevice = new Map<OmemoDevice, Session[]>();
         for (const s of open) {
-            const keys = new Set(sessionKeys(s)[tier]);
             for (const d of free) {
-                if (!keys.has(nameKey(d.label))) continue;
+                if (!pairs(tier, s, d)) continue;
                 bySession.set(s, [...(bySession.get(s) ?? []), d]);
                 byDevice.set(d, [...(byDevice.get(d) ?? []), s]);
             }
         }
         for (const [s, ds] of bySession) {
-            const d = ds.length === 1 ? ds[0] : undefined;
+            const d = ds.length === 1 ? ds[0] : tier === 0 ? newestSeen(ds) : undefined;
             if (d && byDevice.get(d)?.length === 1) out.set(s, d);
         }
         // Taken, or contested at this step: out of the next one too.

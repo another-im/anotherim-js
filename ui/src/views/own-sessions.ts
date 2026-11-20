@@ -58,6 +58,7 @@ function lastSeenText(ms: number, now: number): string {
  * devices online now, from our presence, and a line saying so.
  *
  * Each session that is one of our OMEMO devices (`omemoForSessions`: its
+ * resource is the one libtacky last saw the device send from, else its
  * name is the device's label, and no other session or device shares it)
  * shows that device's key, its first groups in their colours and the rest
  * on a tap, and its trust with the Encryption window's own trust menu

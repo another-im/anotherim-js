@@ -1721,6 +1721,10 @@ export interface OmemoTrust {
     verified?: boolean;
     /** The OMEMO versions it speaks, newest first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3). */
     profiles?: string[];
+    /** Our own devices: the resource it was last seen sending from (libtacky 1.2.26); display only. */
+    resource?: string;
+    /** When it was seen sending from `resource`, unix seconds; 0 for never. */
+    resource_seen?: number;
 }
 
 /** `audio_device` */

@@ -49,6 +49,10 @@ new words: the end-to-end tests find controls by their English labels.
   (it said "Not sent" with a Retry that could not go).
 - A contact request carries your nick (XEP-0172), so the other side's
   app can name you before accepting.
+  Encryption window; this device shows its own key. A session gets the
+  device last seen writing from it, else the one named like it, only
+  where no other shares it, so several another.im installs, which all
+  name themselves alike, each get their own key.
 
 ## 0.8.17 — 2026-11-20
 
