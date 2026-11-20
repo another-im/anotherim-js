@@ -398,7 +398,7 @@ class MentionRooms extends Observable {
                             r.refresh({ senders: true });
                         }
                     } else ask();
-                    const { occupants, absent, myNick } = r.state;
+                    const { occupants, absent, myNick, showsJids } = r.state;
                     const here = occupants.filter((o) => o.nick && o.nick !== myNick && o.self !== true).map(candidateOf);
                     // One person once; two people sharing a nick (or an
                     // address's name) are still two (RV18 M2).
@@ -407,8 +407,13 @@ class MentionRooms extends Observable {
                     for (const o of absent) {
                         const c = candidateOf(o);
                         // A member the lists name without a nick goes by their
-                        // address's name, and is mentioned by address.
+                        // address's name, and is mentioned by address -- only
+                        // where the room shows every occupant's real JID: in
+                        // one that does not, the address (known to us maybe as
+                        // a moderator) would go to all who read, in the body
+                        // and the reference, so they are not offered.
                         if (!c.nick && c.jid) {
+                            if (!showsJids) continue;
                             c.nick = c.jid.split('@')[0] ?? '';
                             c.byJid = true;
                         }

@@ -191,6 +191,19 @@ export interface RoomState {
     subject: string;
     myNick: string;
     joined: boolean;
+    /**
+     * Whether every occupant sees every occupant's real JID (disco#info
+     * muc_nonanonymous, as the room answered): false until it has said so,
+     * so a real JID we hold as a moderator never goes into what all read.
+     */
+    showsJids?: boolean;
+}
+
+/** `muc room_info`'s answer (or `<RoomInfo>`'s `info`): whether the room shows real JIDs to everyone. */
+export function showsRealJids(info: unknown): boolean {
+    const i = (info ?? {}) as { fetched?: unknown; non_anonymous?: unknown };
+    const flag = (v: unknown) => v === true || v === 1 || v === '1';
+    return flag(i.non_anonymous) && (i.fetched === undefined || flag(i.fetched));
 }
 
 /**
@@ -305,6 +318,7 @@ export class MucRoom {
         });
         on('Destroyed', () => this.#clear());
         on('Subject', (a) => this.#patch({ subject: String(a.subject ?? '') }));
+        on('RoomInfo', (a) => this.#patch({ showsJids: showsRealJids(a.info) }));
         this.#off.push(store.onConnected((acc) => acc === this.#acc && this.refresh()));
     }
 
@@ -364,6 +378,7 @@ export class MucRoom {
         void ask<string>('get_subject', (v) => this.#patch({ subject: String(v ?? '') }));
         void ask<string>('my_nick', (v) => this.#patch({ myNick: String(v ?? '') }));
         void ask<boolean>('is_joined', (v) => this.#patch({ joined: v === true || (v as unknown) === 1 }));
+        void ask<unknown>('room_info', (v) => this.#patch({ showsJids: showsRealJids(v) }));
     }
 
     /**

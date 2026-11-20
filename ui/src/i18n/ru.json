@@ -3055,5 +3055,6 @@
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» — не адрес",
   "{name} appears to be offline": "{name}, похоже, не в сети",
-  "{name} appears to be offline. Call anyway?": "{name}, похоже, не в сети. Всё равно позвонить?"
+  "{name} appears to be offline. Call anyway?": "{name}, похоже, не в сети. Всё равно позвонить?",
+  "No nickname to mention them by here": "Нет ника, чтобы упомянуть здесь"
 }

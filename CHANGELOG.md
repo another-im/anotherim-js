@@ -83,7 +83,9 @@ new words: the end-to-end tests find controls by their English labels.
   stay readable; so are people you block.
 - @-mentions: an offline member the room lists without a nick is
   mentioned by address, not by a guessed nick that could be someone
-  else's; two people with the same name both appear. The list shows the
+  else's, and only in a room that shows everyone's address; elsewhere
+  they are not offered, and their Mention in Members says "No nickname
+  to mention them by here". Two people with the same name both appear. The list shows the
   first twenty offline people, after "Everyone in the room".
 - Hats on message author lines: a room no longer re-reads its recent
   writers and redraws the chat on every join and leave; an old message

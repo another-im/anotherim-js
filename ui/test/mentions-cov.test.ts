@@ -49,6 +49,7 @@ describe('the room people the picker offers', () => {
             { nick: 'Zed', present: false },
             { nick: '', present: false, jid: 'tiiu@example.net' },
         ]));
+        transport.answer('muc', 'room_info', { fetched: true, non_anonymous: true });
         await flush();
         expect(src.people()).toEqual([
             { nick: 'Zed', role: 'participant' },
@@ -57,7 +58,27 @@ describe('the room people the picker offers', () => {
         ]);
     });
 
-    it('names a nick-less absent member by address, and keeps two people who share a name apart (RV18 M2)', async () => {
+    it('never offers a nick-less absent member in a room that does not show real JIDs: their address would reach all who read', async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const src = mentionSource(store, ACC, room(14))!;
+        src.people();
+        transport.answer('muc', 'my_nick', 'me');
+        transport.answer('muc', 'people', peopleAnswer([
+            { nick: 'Zed', role: 'participant' },
+            { nick: '', present: false, jid: 'tiiu@example.net', occupant_id: 'occ-tiiu' },
+            { nick: 'Old', present: false, jid: 'old@example.net' },
+        ]));
+        // Semi-anonymous (and unanswered is no better): not offered, nothing of the address to send.
+        transport.answer('muc', 'room_info', { fetched: true, non_anonymous: false });
+        await flush();
+        expect(src.people().map((c) => c.nick)).toEqual(['Zed', 'Old']);
+        expect(JSON.stringify(src.people())).not.toContain('tiiu');
+        // The room says it is non-anonymous: offered, by address.
+        transport.event('muc', 'RoomInfo', { acc: ACC, jid: src.room, info: { fetched: true, non_anonymous: true } });
+        expect(src.people().find((c) => c.jid === 'tiiu@example.net')).toMatchObject({ nick: 'tiiu', byJid: true, absent: true });
+    });
+
+    it('names a nick-less absent member by address in a non-anonymous room, and keeps two people who share a name apart (RV18 M2)', async () => {
         const { transport, store } = await seededStore({ [ACC]: [] });
         const src = mentionSource(store, ACC, room(9))!;
         src.people();
@@ -69,6 +90,7 @@ describe('the room people the picker offers', () => {
             // The same person as one here, by address: offered once.
             { nick: '', present: false, jid: 'ann@other.example' },
         ]));
+        transport.answer('muc', 'room_info', { fetched: true, non_anonymous: true });
         await flush();
         const people = src.people();
         expect(people).toEqual([

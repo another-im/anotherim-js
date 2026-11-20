@@ -110,6 +110,7 @@ describe('MucRoom', () => {
             ['get_subject', { acc: ACC, jid: ROOM }],
             ['my_nick', { acc: ACC, jid: ROOM }],
             ['is_joined', { acc: ACC, jid: ROOM }],
+            ['room_info', { acc: ACC, jid: ROOM }],
         ]);
         await answerReads(transport);
         expect(room.state.occupants.map((o) => o.nick)).toEqual(['ann', 'alice', 'Bob', 'reed']);
@@ -460,6 +461,29 @@ describe('<aim-muc-details>', () => {
         expect(labels).not.toContain('Private message');
         store.ui.state.menu!.items.find((i) => i && i.label === 'Mention')!.run();
         expect(mentionAsks(store).take(ACC, ROOM)).toMatchObject({ nick: 'ilmar', occupant_id: 'occ-ilmar', jid: 'ilmar@x' });
+        el.remove();
+    });
+
+    it('offers no Mention of a nick-less member in a room that hides real JIDs, saying why; a non-anonymous room mentions them by address', async () => {
+        const away = occ('', { present: false, role: 'none', affiliation: 'member', jid: 'tiiu@x', key: 'tiiu@x' });
+        const { transport, store, el, root } = await mounted(true, [...PEOPLE, away]);
+        const menu = () => {
+            root.querySelector<HTMLButtonElement>('.occupant.absent[data-key="tiiu@x"] .occupant-menu')!.click();
+            return store.ui.state.menu!.items.find((i) => i && i.label === 'Mention')!;
+        };
+        // Not said to be non-anonymous: the address would reach everyone.
+        const hidden = menu();
+        expect(hidden.inactive).toBe(true);
+        expect(hidden.subtitle).toBe('No nickname to mention them by here');
+        hidden.run();
+        expect(mentionAsks(store).take(ACC, ROOM)).toBeNull();
+        store.ui.closeMenu();
+        transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { fetched: true, non_anonymous: true } });
+        await el.updateComplete;
+        const shown = menu();
+        expect(shown.inactive).toBeUndefined();
+        shown.run();
+        expect(mentionAsks(store).take(ACC, ROOM)).toMatchObject({ nick: 'tiiu', jid: 'tiiu@x', byJid: true });
         el.remove();
     });
 

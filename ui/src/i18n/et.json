@@ -2877,5 +2877,6 @@
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "„{text}” pole aadress",
   "{name} appears to be offline": "{name} paistab olevat võrgust väljas",
-  "{name} appears to be offline. Call anyway?": "{name} paistab olevat võrgust väljas. Helistada siiski?"
+  "{name} appears to be offline. Call anyway?": "{name} paistab olevat võrgust väljas. Helistada siiski?",
+  "No nickname to mention them by here": "Siin pole hüüdnime, millega mainida"
 }

@@ -1209,12 +1209,17 @@ export class AimMucDetails extends LitElement {
 
     #absentMenu(muc: MucRoom, o: Occupant, at: { x: number; y: number }) {
         const real = o.jid ? bareJid(o.jid) : '';
+        // No nick, and a room that hides real JIDs: their address is all we
+        // could name them by, and it would go to everyone who reads.
+        const hidden = !o.nick && !muc.state.showsJids;
         const nick = o.nick || real.split('@')[0] || '';
         const items: Array<MenuItem | false> = [
             !!nick && {
                 label: t('Mention'),
                 icon: 'atSign',
+                ...(hidden ? { inactive: true, subtitle: t('No nickname to mention them by here') } : {}),
                 run: () => {
+                    if (hidden) return;
                     this.store.ui.closeKind('muc-people');
                     mentionAsks(this.store).ask({
                         acc: this.acc,

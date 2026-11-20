@@ -51,7 +51,10 @@ describe('RoomHeadcount.about', () => {
     it('fills from the room: its subject and occupants, and room_info for the description', async () => {
         const { transport, rc, news } = await watched();
         expect(transport.calls('muc', 'room_info')[0]![0]).toEqual({ acc: ACC, jid: ROOM });
-        transport.answer('muc', 'room_info', { jid: ROOM, fetched: true, description: 'The lobby', occupants: 9 } as JsonValue);
+        // The headcount's read and the room's own (whether it shows real JIDs) both get the answer.
+        for (const [, token] of transport.calls('muc', 'room_info')) {
+            transport.deliver(['result', token!, { jid: ROOM, fetched: true, description: 'The lobby', occupants: 9 } as JsonValue]);
+        }
         await flush();
         // Not joined yet: the room's own count stands in.
         expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'The lobby', count: 9 });
