@@ -36,10 +36,10 @@ export { rename, remove };
 
 contribute('chat-row', 100, ({ chat }, store) => [
     { label: t('Open chat'), icon: 'openInNew', run: () => void store.openChat(chat.jid) },
-    // A room's calls are its occupants', not the room's; and a contact with
-    // nothing online that can take a call is not offered one that would ring
-    // out unanswered (`callable`, from the peer's caps).
-    !chat.groupchat && chat.callable === true && { label: t('Start call'), icon: 'call', run: () => store.startCall(chat.jid) },
+    // A room's calls are its occupants', not the room's; a contact whose
+    // devices take no call is not offered one, and one who appears offline is
+    // rung after a confirm (store.startCall, state/call-reach.ts).
+    !chat.groupchat && store.reachOf(chat, chat.acc || store.state.activeAccount) !== 'no' && { label: t('Start call'), icon: 'call', run: () => store.startCall(chat.jid) },
 ]);
 
 /*

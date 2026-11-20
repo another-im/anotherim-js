@@ -1452,7 +1452,7 @@ export class AimCallView extends LitElement {
     #read(s: AppState) {
         const c = s.calls[this.sid] ?? null;
         this.call = c;
-        this.callable = c ? this.store.peerCallable(c.acc, c.peer) : false;
+        this.callable = c ? this.store.peerReach(c.acc, c.peer) !== 'no' : false;
         this.several = s.accounts.length > 1;
         this.engine = s.mediaEngine;
         const entry = c ? s.chats.find((x) => sameChat(x, c.acc, c.peer)) : undefined;

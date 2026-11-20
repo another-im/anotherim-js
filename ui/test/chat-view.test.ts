@@ -2260,12 +2260,72 @@ describe('<aim-chat-view> call button while our account is offline', () => {
         await done();
     });
 
-    it('connected: no button for a contact the list says cannot take a call', async () => {
+    it('connected: greyed and dead for a contact online whose devices take no call', async () => {
         const { store, view, done } = await page(NADIA);
         await up(store);
         await view.updateComplete;
         expect(store.state.chats.find((c) => c.jid === NADIA)?.callable).toBe(false);
-        expect(callButton(view)).toBeNull();
+        const button = callButton(view);
+        expect(button).not.toBeNull();
+        expect(button!.disabled).toBe(true);
+        expect(button!.classList.contains('call--away')).toBe(false);
+        expect(button!.title).toBe('This contact cannot take a call right now.');
+        await done();
+    });
+
+    // The user, 2026-11-20: "the call button should present, but be inactive
+    // (as in contact info) but be pressable with a warning (videocall too)".
+    it('connected: a contact who appears offline gets the button drawn inactive yet pressable; voice and video both ask first, then ring', async () => {
+        const { store, view, event, done } = await page(NADIA);
+        await up(store);
+        // Nadia gone offline; said until it sticks, past the connect's own re-read of the list.
+        await vi.waitFor(async () => {
+            event('chatlist', 'Item', { acc: ACC, item: { jid: NADIA, name: 'Nadia', source: 'roster', subscription: 'both', last_activity: 1, callable: false, presence: '' } });
+            await settle();
+            await view.updateComplete;
+            expect(callButton(view)?.title).toBe('Nadia appears to be offline');
+        }, WAIT);
+        // As the shell does (app-shell.ts): the header's start-call goes to the store.
+        view.addEventListener('start-call', (e) => {
+            const { jid, video } = (e as CustomEvent<{ jid: string; video: boolean }>).detail;
+            store.startCall(jid, video);
+        });
+        const button = callButton(view)!;
+        expect(button.disabled).toBe(false);
+        expect(button.classList.contains('call--away')).toBe(true);
+        expect(button.title).toBe('Nadia appears to be offline');
+        const starts = () => (store.backend.request as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => c[0] === 'calls' && c[1] === 'start');
+        for (const [label, video] of [['Audio call', false], ['Video call', true]] as const) {
+            button.click();
+            const menu = store.ui.state.menu!;
+            expect(menu.items.map((i) => i.label)).toEqual(['Audio call', 'Video call']);
+            const item = menu.items.find((i) => i.label === label)!;
+            // This page's engine has no video: greyed, as for anyone (the store's test rings video, calls.test.ts).
+            if (item.disabled) continue;
+            const before = starts().length;
+            item.run();
+            await settle();
+            // Asked first: nothing rings yet.
+            const dialog = store.ui.state.dialog as { type: string; title: string; confirm: string; resolve: (ok: boolean) => void } | null;
+            expect(dialog?.type).toBe('confirm');
+            expect(dialog!.title).toBe('Nadia appears to be offline. Call anyway?');
+            expect(dialog!.confirm).toBe('Call');
+            expect(starts()).toHaveLength(before);
+            // Cancel: nothing.
+            dialog!.resolve(false);
+            await settle();
+            expect(starts()).toHaveLength(before);
+            // Again, and Call: the call is placed as any other.
+            item.run();
+            await settle();
+            (store.ui.state.dialog as unknown as { resolve: (ok: boolean) => void }).resolve(true);
+            await settle();
+            expect(starts()).toHaveLength(before + 1);
+            expect((starts().at(-1)![2] as { to?: string }).to).toBe(NADIA);
+            expect(!!(starts().at(-1)![2] as { video?: unknown }).video).toBe(video);
+            for (const c of Object.values(store.state.calls)) store.callAction(c.key, 'hangup');
+            await settle();
+        }
         await done();
     });
 
@@ -2304,7 +2364,8 @@ describe('<aim-chat-view> call button while our account is offline', () => {
         await conn(nadia.view, nadia.event, 'disconnected');
         expect(callButton(nadia.view)?.disabled).toBe(true);
         await conn(nadia.view, nadia.event, 'connected');
-        expect(callButton(nadia.view)).toBeNull();
+        expect(callButton(nadia.view)?.disabled).toBe(true);
+        expect(callButton(nadia.view)?.title).toBe('This contact cannot take a call right now.');
         await nadia.done();
 
         const pavel = await page();

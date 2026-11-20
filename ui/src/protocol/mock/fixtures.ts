@@ -636,8 +636,9 @@ export const CHATS: ChatEntry[] = [
         pinned: 0,
         callable: true,
     },
-    // A contact on a text-only client: nothing online advertises the call
-    // features, so the row and the header offer no call.
+    // A contact on a text-only client: online, and nothing online advertises
+    // the call features, so the row and the header offer no call (offline,
+    // she would be rung after a confirm, state/call-reach.ts).
     {
         jid: 'nadia@example.org',
         name: 'Nadia',
@@ -652,6 +653,7 @@ export const CHATS: ChatEntry[] = [
         groups: [],
         pinned: 0,
         callable: false,
+        presence: 'available',
     },
     // A Telegram user through the server's gateway: "Via Telegram", never encrypted.
     {

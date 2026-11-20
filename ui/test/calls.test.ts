@@ -952,6 +952,68 @@ describe('the store', () => {
         expect(store.state.callNotices[`${ACC}\npavel@example.test`]).toBe(CANNOT_CALL);
     });
 
+    // The user, 2026-11-20: "I can't call that appears offline, however I
+    // should be able to call with confirmation that it appears to be
+    // offline". `callable` false with nothing of theirs online is "unknown",
+    // not "no": the propose goes to the bare JID and their push rings. A
+    // contact online whose devices take no call is still not rung.
+    it('rings a contact who appears offline after a confirm, voice and video and Call again alike', async () => {
+        const transport = new StubTransport();
+        transport.engine = 'native';
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        const NADIA = 'nadia@example.test';
+        const starts = () => transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'start').map((f) => f[2] as Record<string, unknown>);
+        type Ask = { type: string; title: string; confirm: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        // Our own account down: nothing can be placed, so no question either.
+        expect(store.peerReach(ACC, NADIA)).toBe('no');
+        store.startCall(NADIA);
+        await settle();
+        expect(ask()).toBeNull();
+        expect(store.state.callNotices[`${ACC}\n${NADIA}`]).toBe(CANNOT_CALL);
+
+        transport.emit('conn', 'State', { acc: ACC, state: 'connected' });
+        await settle();
+        expect(store.peerReach(ACC, NADIA)).toBe('offline');
+        store.startCall(NADIA, true);
+        await settle();
+        expect(ask()?.type).toBe('confirm');
+        expect(ask()!.title).toBe('Nadia appears to be offline. Call anyway?');
+        expect(ask()!.confirm).toBe('Call');
+        expect(starts()).toEqual([]);
+        ask()!.resolve(false);
+        await settle();
+        expect(starts()).toEqual([]);
+
+        store.startCall(NADIA, true);
+        await settle();
+        ask()!.resolve(true);
+        await settle();
+        expect(starts()).toEqual([{ acc: ACC, to: NADIA, video: 1 }]);
+
+        // Over, and Call again on its card: asked again, then rung again.
+        const sid = Object.keys(store.state.calls)[0]!;
+        transport.emit('calls', 'Ended', { acc: ACC, sid });
+        await settle();
+        store.callAction(sid, 'again');
+        await settle();
+        expect(ask()?.title).toBe('Nadia appears to be offline. Call anyway?');
+        expect(starts()).toHaveLength(1);
+        ask()!.resolve(true);
+        await settle();
+        expect(starts()).toHaveLength(2);
+
+        // Online, and still not callable: her devices take no call.
+        transport.emit('chatlist', 'Item', { acc: ACC, item: { jid: NADIA, name: 'Nadia', source: 'roster', last_activity: 5, callable: false, presence: 'available' } });
+        await vi.waitFor(() => expect(store.peerReach(ACC, NADIA)).toBe('no'));
+        store.startCall(NADIA);
+        await settle();
+        expect(starts()).toHaveLength(2);
+    });
+
     it('routes the card actions and keeps the calls in its state', async () => {
         const transport = new StubTransport();
         const backend = new Backend(transport, { timeoutMs: 1000 });

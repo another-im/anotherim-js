@@ -44,6 +44,7 @@ import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
 import { LastPresence, takeLastPresence } from './last-presence.js';
 import { errorText } from './observable.js';
+import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js';
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
 
@@ -1614,21 +1615,57 @@ export class Store {
     }
 
     /**
+     * How sure the list is that the peer can be rung (state/call-reach.ts):
+     * `yes` where it is `callable`, `offline` for a contact of ours with
+     * nothing online we can see (rung after a confirm: the propose goes to
+     * the bare JID and the server's push rings their phone), `no` for
+     * everything else -- and for every peer while our own account is not
+     * connected, since nothing could be placed then.
+     */
+    peerReach(acc: string, jid: string): CallReach {
+        if (!acc) return 'no';
+        return this.reachOf(this.#state.chats.find((c) => sameChat(c, acc, jid)), acc);
+    }
+
+    /** `peerReach` for a row in hand (a menu's, which may be a copy of the list's). */
+    reachOf(chat: ChatEntry | null | undefined, acc: string): CallReach {
+        const reach = callReach(chat, acc);
+        return reach === 'offline' && this.#state.connState[acc] !== 'connected' ? 'no' : reach;
+    }
+
+    /**
      * Ring the open chat's contact. Video only where the page owns the media.
-     * A peer the list says cannot take a call is not rung: the buttons that
-     * lead here are already gone, and the one path that is not a button
-     * (a logged call's "Call again") is told in the chat instead of ringing
-     * out for a minute to no answer.
+     * A peer the list says cannot take a call is not rung: the chat is told
+     * instead of ringing out for a minute to no answer. A contact who only
+     * appears offline is rung once the user says so (the user, 2026-11-20:
+     * "I should be able to call with confirmation that it appears to be
+     * offline"); every button that leads here, voice and video, goes
+     * through this one gate.
      */
     startCall(jid: string, video = false): void {
         const acc = this.#state.activeAccount;
         if (!acc || !jid) return;
-        if (!this.peerCallable(acc, jid)) {
+        const reach = this.peerReach(acc, jid);
+        if (reach === 'no') {
             this.#calls.notice(acc, jid, CANNOT_CALL);
             return;
         }
-        const remote = this.#state.mediaEngine === 'remote';
-        detach(this.#calls.place(acc, jid, video && this.videoCalls, remote), 'calls.start');
+        const place = () => {
+            const remote = this.#state.mediaEngine === 'remote';
+            detach(this.#calls.place(acc, jid, video && this.videoCalls, remote), 'calls.start');
+        };
+        if (reach === 'yes') {
+            place();
+            return;
+        }
+        void this.#confirmOfflineCall(acc, jid).then((ok) => ok && place());
+    }
+
+    /** "<name> appears to be offline. Call anyway?" -- Call / Cancel. */
+    #confirmOfflineCall(acc: string, jid: string): Promise<boolean> {
+        const chat = this.#state.chats.find((c) => sameChat(c, acc, jid));
+        const name = chat?.name || jid.split('@')[0] || jid;
+        return this.ui.confirm(offlineCallQuestion(name));
     }
 
     /**
@@ -1673,11 +1710,16 @@ export class Store {
             case 'again':
                 // The same gate as `startCall`: the peer may have gone since
                 // the call that is over, and that is often why it is over.
-                if (!this.peerCallable(call.acc, call.peer)) {
-                    this.#calls.notice(call.acc, call.peer, CANNOT_CALL);
-                    return;
+                {
+                    const reach = this.peerReach(call.acc, call.peer);
+                    if (reach === 'no') {
+                        this.#calls.notice(call.acc, call.peer, CANNOT_CALL);
+                        return;
+                    }
+                    const again = () => detach(this.#calls.again(sid, remote, this.videoCalls), 'calls.start');
+                    if (reach === 'yes') again();
+                    else void this.#confirmOfflineCall(call.acc, call.peer).then((ok) => ok && again());
                 }
-                detach(this.#calls.again(sid, remote, this.videoCalls), 'calls.start');
                 return;
             case 'expand':
                 if (this.expandCall?.(sid)) return;

@@ -3047,5 +3047,7 @@
   "{who} gets an invitation to {room}, with your address.": "{who} отримає запрошення до {room} з вашою адресою.",
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
-  "“{text}” is not an address": "«{text}» — не адреса"
+  "“{text}” is not an address": "«{text}» — не адреса",
+  "{name} appears to be offline": "{name}, схоже, не в мережі",
+  "{name} appears to be offline. Call anyway?": "{name}, схоже, не в мережі. Все одно зателефонувати?"
 }

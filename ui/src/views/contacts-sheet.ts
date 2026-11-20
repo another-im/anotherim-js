@@ -947,7 +947,7 @@ export class AimContactsSheet extends LitElement {
         if (presence[0]) presence[0].separator = true;
         const items: Array<MenuItem | false> = [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openContact(r.jid) },
-            row.callable === true && { label: t('Start call'), icon: 'call', run: () => (this.#done(), store.startCall(r.jid)) },
+            store.reachOf(row, acc) !== 'no' && { label: t('Start call'), icon: 'call', run: () => (this.#done(), store.startCall(r.jid)) },
             { label: t('Details'), icon: 'info', run: () => (this.#close(), details(store).open(acc, r.jid, false)) },
             { label: t('Groups'), icon: 'group', more: true, separator: true, run: () => this.groupsMenu(r, at) },
             { label: t('Rename…'), icon: 'edit', run: () => void rename(store, acc, row, r.name || '') },

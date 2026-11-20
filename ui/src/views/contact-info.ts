@@ -31,6 +31,7 @@ import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
+import { offlineCallTitle } from '../state/call-reach.js';
 import { modules } from '../build-config.js';
 import { below, contribute, menuItems } from './menus.js';
 import { registerDialog } from './sheets/registry.js';
@@ -454,6 +455,16 @@ export class AimContactInfo extends LitElement {
             .tile:disabled {
                 opacity: 0.5;
                 cursor: default;
+            }
+
+            /* Call to a contact who appears offline: looks as a disabled
+               tile does, yet is pressed (the confirm follows). */
+            .tile.away {
+                opacity: 0.5;
+            }
+
+            .tile.away:hover {
+                opacity: 0.75;
             }
 
             .tile .word {
@@ -952,7 +963,7 @@ export class AimContactInfo extends LitElement {
         const tiles = [
             this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             modules.calls &&
-                this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
+                this.#callTile(name),
             through
                 ? this.#tile('encryption gateway', mxOn ? 'lock' : 'lockOpen', mxOn ? matrixLine(through, true) : gatewayLine(), () => this.#encryption(this.jid), {
                       off: !mxOn,
@@ -1278,6 +1289,19 @@ export class AimContactInfo extends LitElement {
     #tiles(tiles: unknown[]) {
         const shown = tiles.filter(Boolean);
         return shown.length ? html`<div class="tiles">${shown}</div>` : nothing;
+    }
+
+    /**
+     * Call: pressed where they can take one; drawn inactive but still pressed
+     * where they appear offline (the call is placed after a confirm,
+     * store.startCall -- the user, 2026-11-20: "I can't call that appears
+     * offline, however I should be able to call with confirmation"); greyed
+     * and dead where nothing can ring them (state/call-reach.ts).
+     */
+    #callTile(name: string) {
+        const reach = this.store.peerReach(this.acc, this.jid);
+        if (reach === 'offline') return this.#tile('call away', 'call', t('Call'), () => this.#call(), { title: offlineCallTitle(name) });
+        return this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: reach === 'no' });
     }
 
     #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string; long?: boolean } = {}) {

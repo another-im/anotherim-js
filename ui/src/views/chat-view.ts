@@ -55,6 +55,7 @@ import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
+import { callReach, offlineCallTitle } from '../state/call-reach.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import {
@@ -544,6 +545,18 @@ export class AimChatView extends LitElement {
             .tool.lock--off,
             .tool.lock--off:hover {
                 color: var(--warning);
+            }
+
+            /* A contact who appears offline: the call button looks as a
+               disabled tool does but is still pressed, the call placed after
+               a confirm (store.startCall). Hovered, it lights a little. */
+            .tool.call--away {
+                opacity: 0.4;
+            }
+
+            .tool.call--away:hover,
+            .tool.call--away:focus-visible {
+                opacity: 0.7;
             }
 
             /* People, while the room's people are up beside the chat. */
@@ -3074,7 +3087,7 @@ export class AimChatView extends LitElement {
                         data-key=${keyOf(m)}
                         data-ts=${m.timestamp}
                         .message=${m}
-                        .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
+                        .jid=${chat.groupchat || (this.store ? this.store.reachOf(chat, this.acc) : callReach(chat, this.acc)) === 'no' ? '' : chat.jid}
                         ?busy=${this.#busy()}
                         ?gutter=${gutter}
                         ?room=${chat.groupchat}
@@ -5123,13 +5136,19 @@ export class AimChatView extends LitElement {
         if (!modules.calls) return nothing;
         if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || isSecret(this.chat)) return nothing;
         const offline = callOfflineTitle(this.store?.state.connState[this.acc]);
-        if (offline ? this.chat.source !== 'roster' : !this.chat.callable) return nothing;
+        const roster = this.chat.source === 'roster' && this.chat.bot !== true && !this.chat.matrix;
+        const reach = offline ? 'no' : callReach(this.chat, this.acc);
+        if (offline ? this.chat.source !== 'roster' : reach === 'no' && !roster) return nothing;
         const busy = this.#busy();
+        // They appear offline: drawn as inactive, still pressed -- the call is
+        // placed after a confirm (store.startCall).
+        const away = reach === 'offline';
+        const title = offline || (away ? offlineCallTitle(this.chat.name || shortJid(this.chat.jid)) : reach === 'no' ? t('This contact cannot take a call right now.') : t('Call'));
         return html`<button
-            class="tool call"
-            title=${offline || t('Call')}
+            class="tool call ${away ? 'call--away' : ''}"
+            title=${title}
             aria-haspopup="menu"
-            ?disabled=${busy || !!offline}
+            ?disabled=${busy || !!offline || reach === 'no'}
             @click=${(e: MouseEvent) => this.#callMenu(e.currentTarget as Element)}
         >
             ${icon('call', 18)}<span class="sr-only">${t('Call')}</span>

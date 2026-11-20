@@ -2869,5 +2869,7 @@
   "{who} gets an invitation to {room}, with your address.": "{who} saab kutse tuppa {room} koos sinu aadressiga.",
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
-  "“{text}” is not an address": "„{text}” pole aadress"
+  "“{text}” is not an address": "„{text}” pole aadress",
+  "{name} appears to be offline": "{name} paistab olevat võrgust väljas",
+  "{name} appears to be offline. Call anyway?": "{name} paistab olevat võrgust väljas. Helistada siiski?"
 }

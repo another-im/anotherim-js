@@ -2957,5 +2957,7 @@
   "{who} gets an invitation to {room}, with your address.": "{who} recibirá una invitación a {room} con tu dirección.",
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
-  "“{text}” is not an address": "«{text}» no es una dirección"
+  "“{text}” is not an address": "«{text}» no es una dirección",
+  "{name} appears to be offline": "{name} parece estar desconectado",
+  "{name} appears to be offline. Call anyway?": "{name} parece estar desconectado. ¿Llamar de todos modos?"
 }

@@ -5801,6 +5801,63 @@ SCREENS += [
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
 ]
 
+# A contact who appears offline (the user, 2026-11-20, /tmp/bug1.png: "I
+# can't call that appears offline, however I should be able to call with
+# confirmation that it appears to be offline etc; and same in chat header,
+# the call button should present, but be inactive (as in contact info) but
+# be pressable with a warning (videocall too)"): Pavel's devices go, his row
+# no longer callable; the header's button and contact info's Call tile are
+# drawn as inactive ones are, yet pressed, and each asks before it rings.
+# Desktop and phone, Night and Day.
+PAVEL_GONE = "{ const c = anotherim.store.state.chats.find((c) => c.jid === 'pavel@another.im'); anotherim.backend.notify('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'ann@another.im', item: { ...c, callable: false, presence: '', presence_stale: false } } }); }"
+OFFLINE_ASK = f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Pavel appears to be offline. Call anyway?' && d.querySelector('button[type=submit]').textContent.trim() === 'Call' && !!d.querySelector('button.cancel'); }})()"
+CI_CALL = f"{CI}.querySelector('.tile.call')"
+SCREENS += [
+    (f'call offline contact {_w} {_t}', _w, 720, [
+        OPEN_PAVEL,
+        ('connected: the call button for Pavel, enabled', f"!!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.title === 'Call'"),
+        PAVEL_GONE,
+        "",
+        ('he appears offline: the button is there, pressable, drawn as an inactive one', f"!!{HEADER_CALL} && !{HEADER_CALL}.disabled && {HEADER_CALL}.classList.contains('call--away') && {HEADER_CALL}.title === 'Pavel appears to be offline' && Math.abs(parseFloat(getComputedStyle({HEADER_CALL}).opacity) - 0.4) < 0.05"),
+        ('inside the header', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const r = {HEADER_CALL}.getBoundingClientRect(); return r.width > 0 && r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
+        f"{HEADER_CALL}.click()",
+        ('a press opens Audio call and Video call', f"!!{MENU} && !!{MENU_ITEM('Audio call')} && !!{MENU_ITEM('Video call')}"),
+        f"{MENU_ITEM('Audio call')}.click()",
+        ('Audio call asks first: "Pavel appears to be offline. Call anyway?", Call and Cancel', OFFLINE_ASK),
+        ('the question inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.dialog').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+        f"{OVERLAYS}.querySelector('.dialog button.cancel').click()",
+        ('Cancel: no call', f"!{OVERLAYS}.querySelector('.dialog') && Object.keys(anotherim.store.state.calls).length === 0"),
+        f"{HEADER_CALL}.click()",
+        f"window.__smokeNoVideo = {MENU_ITEM('Video call')}.disabled; if (window.__smokeNoVideo) anotherim.store.ui.closeMenu(); else {MENU_ITEM('Video call')}.click();",
+        ('Video call asks the same, where the engine has video', f"window.__smokeNoVideo === true || {OFFLINE_ASK}"),
+        f"{OVERLAYS}.querySelector('.dialog button.cancel')?.click()",
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('contact info: Call drawn as an inactive tile, yet pressable, its title saying why', f"!!{CI_CALL} && !{CI_CALL}.disabled && {CI_CALL}.classList.contains('away') && {CI_CALL}.title === 'Pavel appears to be offline' && Math.abs(parseFloat(getComputedStyle({CI_CALL}).opacity) - 0.5) < 0.05"),
+        ('four tiles, every word whole in its tile', f"{CI}.querySelectorAll('.tiles .tile').length === 4 && {TILE_WORDS_WHOLE}"),
+        f"{CI_CALL}.click()",
+        ('the tile asks the same question', OFFLINE_ASK),
+        f"{OVERLAYS}.querySelector('.dialog button.cancel').click()",
+        ('Cancel: no call', f"!{OVERLAYS}.querySelector('.dialog') && Object.keys(anotherim.store.state.calls).length === 0"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
+]
+
+# The same two ends left on screen, for their pictures: the question over
+# the chat, and contact info with its Call tile drawn inactive.
+SCREENS += [
+    (f'call offline ask {_w} {_t}', _w, 720, [
+        OPEN_PAVEL, PAVEL_GONE, "",
+        f"{HEADER_CALL}.click()",
+        f"{MENU_ITEM('Audio call')}.click()",
+        ('the question is up', OFFLINE_ASK),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
+] + [
+    (f'call offline contact info {_w} {_t}', _w, 720, [
+        OPEN_PAVEL, PAVEL_GONE, "",
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('Call drawn inactive, yet pressable', f"!!{CI_CALL} && !{CI_CALL}.disabled && {CI_CALL}.classList.contains('away')"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
+]
+
 # Show status dots, off (the user, 2026-10-12: "status circles in roster
 # should be optional and can be disabled in Appearance").
 SCREENS += [

@@ -199,9 +199,25 @@ describe('the row menu', () => {
     // not offered one that would ring out unanswered.
     it('withholds the call from a contact who cannot take one', async () => {
         const { store } = await seeded();
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: false }))).not.toContain('Start call');
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster' }))).not.toContain('Start call');
+        // Online and not callable: their devices take no call.
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: false, presence: 'available' }))).not.toContain('Start call');
         expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toContain('Start call');
+        // A stranger who is not callable, a bot: nothing to ring.
+        expect(labels(store, chat({ jid: 'p@x', source: 'free', callable: false }))).not.toContain('Start call');
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', bot: true }))).not.toContain('Start call');
+    });
+
+    // The user, 2026-11-20: "I can't call that appears offline, however I
+    // should be able to call with confirmation that it appears to be offline".
+    it('offers the call to a contact who appears offline while our account is up, and not while it is down', async () => {
+        const { store, transport } = await seeded();
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: false }))).not.toContain('Start call');
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: false }))).toContain('Start call');
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster' }))).toContain('Start call');
+        // Last known online, not sure yet (state/last-presence.ts): as offline.
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', presence: 'available', presence_stale: true }))).toContain('Start call');
     });
 
     it('offers a room the bookmark verbs, with Join ticked when it autojoins', async () => {

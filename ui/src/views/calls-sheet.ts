@@ -304,8 +304,8 @@ export class AimCallsSheet extends LitElement {
         const hint = chat && !pm ? strangerHint(this.store, this.acc, chat) : NO_HINT;
         const length = call.state === 'ended' ? callSpan(call.duration_ms) : '';
         const own = call.direction === 'out';
-        // The call-log bubble's rule: a contact the list says can take a call, never a room.
-        const back = !!chat && !room && !pm && chat.callable === true;
+        // The call-log bubble's rule: a contact who can be rung (one who appears offline after a confirm), never a room.
+        const back = !!chat && !room && !pm && this.store.peerReach(this.acc, jid) !== 'no';
         const kind = call.video ? t('Video call') : t('Audio call');
         return html`<li class="call call--${tone}" data-jid=${jid} data-ts=${m.timestamp}>
             <button class="row" @click=${() => this.#open(jid)}>

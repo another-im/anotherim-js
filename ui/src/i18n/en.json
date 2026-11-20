@@ -2574,6 +2574,8 @@
   "{label} via {gateway}": "",
   "{label} volume": "",
   "{name} ({network})": "",
+  "{name} appears to be offline": "",
+  "{name} appears to be offline. Call anyway?": "",
   "{name} asks for a secret chat from {device}. It stays on this device only.": "",
   "{name} asks for a secret chat. It would be kept on this device only.": "",
   "{name} asks you to verify with a shared secret.": "",

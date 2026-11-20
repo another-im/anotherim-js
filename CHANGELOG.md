@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Calls: a contact who appears offline can be called. Call in Contact
+  info and the call button in the chat header are drawn inactive but
+  can be pressed; the app asks "<name> appears to be offline. Call
+  anyway?" first, for voice and video alike, and their phone is rung
+  through push. Before, the button was greyed out and dead. A contact
+  whose devices take no calls keeps it greyed out.
 - Unlocking the phone in an open chat no longer leaves the chat empty
   under "the main tier is closed (storage `call`)…" with Retry: what the
   chat asks for while the messages are reopening waits for them and

@@ -169,6 +169,32 @@ describe('<aim-contact-info> about a contact', () => {
         off.el.remove();
     });
 
+    // The user, 2026-11-20 (owl, "Not available", the Call tile greyed and
+    // dead): "I can't call that appears offline, however I should be able to
+    // call with confirmation that it appears to be offline".
+    it('keeps Call pressable for a contact who appears offline, drawn inactive; dead only where their devices take no call', async () => {
+        const { transport, store, q, el, redraw } = await mounted(entry({ callable: false }));
+        // Our account down: nothing can be placed.
+        expect((q('.tile.call') as HTMLButtonElement).disabled).toBe(true);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await redraw();
+        const tile = q('.tile.call') as HTMLButtonElement;
+        expect(tile.disabled).toBe(false);
+        expect(tile.classList.contains('away')).toBe(true);
+        expect(tile.title).toBe('Reed appears to be offline');
+        const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
+        tile.click();
+        expect(call).toHaveBeenCalledWith('reed@example.net');
+        el.remove();
+
+        const online = await mounted(entry({ callable: false, presence: 'available' }));
+        online.transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await online.redraw();
+        expect((online.q('.tile.call') as HTMLButtonElement).disabled).toBe(true);
+        expect(online.q('.tile.call')!.classList.contains('away')).toBe(false);
+        online.el.remove();
+    });
+
     it('opens Encryption information on them from the Encryption tile, its padlock open while unencrypted', async () => {
         const { transport, store, q, el, redraw } = await mounted(entry({}));
         transport.answer('omemo', 'chat_state', { jid: 'reed@example.net', enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' });
