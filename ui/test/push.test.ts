@@ -10,6 +10,7 @@ import { newMessages, notice } from '../src/push/notice.js';
 import type { Summary } from '../src/push/envelope.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
 import { seededStore } from './seeded-store.js';
+import { waitUntil } from './timing.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const VAPID = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
@@ -502,7 +503,8 @@ describe('Push', () => {
         // The module is the one apushd's disco names, not a name the app assumes.
         expect(transport.calls('disco', 'info').at(-1)?.[0]).toEqual({ acc: 'ann@another.im', jid: 'push.another.im' });
         transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
-        await settle();
+        // Until the target is out: a fixed number of turns was outrun on a loaded machine.
+        await waitUntil(() => transport.calls('push', 'set_target').length > 0);
         expect(transport.calls('adhoc', 'execute')).toHaveLength(0);
         expect(shell.subscribe).toHaveBeenCalledWith('');
         const [args] = transport.calls('push', 'set_target').at(-1)!;

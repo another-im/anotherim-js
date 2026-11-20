@@ -5,6 +5,7 @@ import { browserEnv, encodeNode, Push, shellEnv, WEBPUSH_NS, type PushEnv } from
 import type { PushRecord } from '../src/push/keystore.js';
 import { fromBase64 } from '../src/push/envelope.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
+import { waitUntil } from './timing.js';
 
 /*
  * Push registration's other roads (state/push.ts), beside push.test.ts's
@@ -78,9 +79,10 @@ const SERVICE = { jid: 'push.another.im', features: [WEBPUSH_NS] };
 
 /** Walk a registration up to the VAPID key's answer. */
 async function throughKey(transport: FakeTransport, fields: Array<{ var: string; value: string[] | string }>) {
-    await settle();
+    // Each request answered once it is out: a fixed number of turns was outrun on a loaded machine.
+    await waitUntil(() => transport.calls('search', 'services').length > 0);
     transport.answer('search', 'services', [SERVICE]);
-    await settle();
+    await waitUntil(() => transport.calls('adhoc', 'execute').length > 0);
     transport.answer('adhoc', 'execute', { status: 'completed', form: { fields } });
     await settle();
 }
@@ -153,6 +155,7 @@ describe('Push.register, the other roads', () => {
         const { transport, push, status, records } = await setup({ x25519: async () => false });
         const done = push.register(ACC);
         await throughKey(transport, [{ var: 'vapid-public-key', value: [VAPID] }]);
+        await waitUntil(() => transport.calls('push', 'set_target').length > 0);
         const [args] = transport.calls('push', 'set_target')[0]!;
         expect(args.options).toEqual({ pushModule: 'webpush', apushCalls: 'also' });
         transport.answer('push', 'set_target', '');

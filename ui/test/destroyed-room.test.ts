@@ -139,6 +139,12 @@ async function page() {
     store.subscribe(draw);
     document.body.appendChild(view);
     await waitUntil(() => store.state.connState[store.state.activeAccount] === 'connected');
+    // The room on screen is read up to its newest message (`chats view`), and
+    // the mock answers it by saying the row again, its own `joined` with
+    // unread 0: on a loaded machine that came after a test's restated row and
+    // undid it (the gate gone, the header back to the room's line). Wait for
+    // it first, so the rows a test says are the last word.
+    await waitUntil(() => store.state.chats.find((c) => c.jid === store.state.openChat)?.unread === 0);
     const acc = store.state.activeAccount;
     const gate = () => view.shadowRoot!.querySelector('aim-room-gate') as Shadowed | null;
     const redraw = async () => {
