@@ -27,9 +27,17 @@ drop.wav          "Drop": a water drop, one sine gliding up from 500 to
 
 The call sounds, each a loop the page plays over and over (state/call-sounds.ts):
 
-ringback.wav      The European ringing tone (ETSI ETR 180, CEPT): a 425 Hz
-                  sine, 1 s on and 4 s off, one 5 s cycle; heard while our
-                  outgoing call rings, quieter than the ringtone.
+ringback.wav      The European ringing tone (ETSI ETR 180, CEPT): 425 Hz,
+                  1 s on and 4 s off, one 5 s cycle; heard while our
+                  outgoing call rings. A pure 425 Hz sine at -20 dBFS was
+                  next to silent on a laptop's speakers, which give little
+                  below 500 Hz (the user, 2026-11-21: no ringback, in 0.8
+                  too): so -6 dBFS, with its 2nd and 3rd harmonics faintly
+                  under it, which small speakers do play and which keep
+                  the 425 Hz pitch.
+busy.wav          The European busy tone: 425 Hz, 0.5 s on and 0.5 s off,
+                  three cycles, played once when the peer declines or is
+                  busy.
 ring.wav          The incoming call's ringtone: one of the four candidates
                   below, picked by RING (the user picks; "a" until then).
 
@@ -135,20 +143,36 @@ def pad(s, total):
     return (s + [0.0] * n)[:n]
 
 
-# The ringtones' level (their loudest 400 ms, dBFS) and the ringback's, a good deal quieter.
+# The ringtones' level (their loudest 400 ms, dBFS) and the call progress tones' peak.
 RING_RMS_DB = -18.0
-RINGBACK_PEAK_DB = -20.0
+RINGBACK_PEAK_DB = -6.0
+
+# 425 Hz with its 2nd and 3rd harmonics under it: what a laptop's speakers
+# play of a call progress tone (ringback, busy).
+TONE_PARTIALS = [(1, 1.0), (2, 0.35), (3, 0.2)]
+
+
+def tone_cycles(on_s, off_s, cycles):
+    """The European call progress tone, 425 Hz (10 ms ramps, no click), on_s on and off_s off, cycles times."""
+    on = int(RATE * on_s)
+    period = int(RATE * (on_s + off_s))
+    ramp = int(RATE * 0.01)
+    out = [0.0] * (period * cycles)
+    for c in range(cycles):
+        for i in range(on):
+            env = min(1.0, i / ramp, (on - 1 - i) / ramp)
+            out[c * period + i] = env * sum(a * math.sin(2 * math.pi * 425.0 * k * i / RATE) for k, a in TONE_PARTIALS)
+    return out
 
 
 def ringback():
-    """425 Hz, 1 s on (10 ms ramps, no click), 4 s off: one cycle of the European ringing tone."""
-    on = int(RATE * 1.0)
-    ramp = int(RATE * 0.01)
-    out = [0.0] * int(RATE * 5.0)
-    for i in range(on):
-        env = min(1.0, i / ramp, (on - 1 - i) / ramp)
-        out[i] = env * math.sin(2 * math.pi * 425.0 * i / RATE)
-    return out
+    """1 s on, 4 s off: one cycle of the European ringing tone."""
+    return tone_cycles(1.0, 4.0, 1)
+
+
+def busy():
+    """0.5 s on, 0.5 s off, three times: the European busy tone, played once."""
+    return tone_cycles(0.5, 0.5, 3)
 
 
 # A marimba bar: the fundamental, the 4th harmonic it is tuned to, a faint
@@ -234,6 +258,7 @@ def main(out):
     write(os.path.join(out, "click.wav"), fade_out(mix(tick1, [x * 0.6 for x in tick2]), 20), -8.0)
     write(os.path.join(out, "drop.wav"), fade_out(glide(500.0, 1400.0, 0.07, 0.35, 0.06), 20), -10.0)
     write(os.path.join(out, "ringback.wav"), ringback(), RINGBACK_PEAK_DB)
+    write(os.path.join(out, "busy.wav"), busy(), RINGBACK_PEAK_DB)
     write_loud(os.path.join(out, "ring.wav"), RINGTONES[RING](), RING_RMS_DB)
 
 

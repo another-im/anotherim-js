@@ -13,7 +13,15 @@ import { NOTIFY_SOUND } from './preferences.js';
  *   while a call of ours goes out and has not been taken: `calling` and
  *   `ringing`;
  * - `ring.wav`, the ringtone, while a call rings at us (`ringing`,
- *   incoming), louder than the ringback.
+ *   incoming);
+ * - `busy.wav`, the European busy tone (425 Hz, 0.5 s on, 0.5 s off,
+ *   three times), once, when a call of ours that was going out ends
+ *   declined -- the peer said no, or busy (calls.tcl Finish's `declined`).
+ *
+ * The ringback was a pure 425 Hz sine at -20 dBFS until 2026-11-21, next
+ * to silent on a laptop's speakers ("no ringback beeps when I'm calling",
+ * in 0.8 too): tools/sounds/make-sounds.py now makes it at -6 dBFS with
+ * its 2nd and 3rd harmonics under it.
  *
  * The rules:
  *
@@ -33,8 +41,11 @@ import { NOTIFY_SOUND } from './preferences.js';
  * - Android rings an incoming call itself: the shell's CallStyle
  *   notification on its "Incoming calls" channel plays the system ringtone
  *   (CallNotifier.kt, FLAG_INSISTENT), or IncomingCallActivity does with
- *   notifications off; so there the page plays only the ringback
- *   (`ring: false`), which the shell has none of.
+ *   notifications off; and since 2026-11-21 it plays the ringback and the
+ *   busy tone too, on the voice-call stream (CallCoordinator's CallTones,
+ *   CallsShell's ToneGenerator), which the page's WebView media under the
+ *   self-managed Telecom call was not heard over: so there the page plays
+ *   nothing (`ring: false, ringback: false`).
  * - The page going (`pagehide`) stops the tone.
  *
  * A play the engine refuses (a browser's autoplay rule before any
@@ -43,13 +54,23 @@ import { NOTIFY_SOUND } from './preferences.js';
 
 export type CallTone = 'ring' | 'ringback' | '';
 
+/** Whether a call of ours that was going out (`before`) has ended declined (`now`): the busy tone, once. */
+function declinedNow(before: Record<string, Call>, now: Record<string, Call>): boolean {
+    for (const [key, c] of Object.entries(now)) {
+        const was = before[key];
+        if (c.direction !== 'outgoing' || c.state !== 'ended' || c.outcome !== 'declined') continue;
+        if (was && (was.state === 'calling' || was.state === 'ringing')) return true;
+    }
+    return false;
+}
+
 /** The tone the calls ask for: the ringtone over the ringback, '' for none. */
-export function callTone(calls: Record<string, Call>, ring = true): CallTone {
+export function callTone(calls: Record<string, Call>, ring = true, ringback = true): CallTone {
     let out: CallTone = '';
     for (const c of Object.values(calls)) {
         if (c.direction === 'incoming') {
             if (ring && c.state === 'ringing') return 'ring';
-        } else if (c.state === 'calling' || c.state === 'ringing') {
+        } else if (ringback && (c.state === 'calling' || c.state === 'ringing')) {
             out = 'ringback';
         }
     }
@@ -57,19 +78,24 @@ export function callTone(calls: Record<string, Call>, ring = true): CallTone {
 }
 
 /** A tone's file. */
-export function callToneUrl(tone: Exclude<CallTone, ''>): string {
-    return `${import.meta.env.BASE_URL}sounds/${tone === 'ring' ? 'ring.wav' : 'ringback.wav'}`;
+export function callToneUrl(tone: Exclude<CallTone, ''> | 'busy'): string {
+    const name = tone === 'ring' ? 'ring.wav' : tone === 'busy' ? 'busy.wav' : 'ringback.wav';
+    return `${import.meta.env.BASE_URL}sounds/${name}`;
 }
 
 export class CallSounds {
     readonly #store: Pick<Store, 'state' | 'settings'>;
     readonly #ring: boolean;
+    readonly #ringback: boolean;
     readonly #players = new Map<string, HTMLAudioElement>();
     #playing: CallTone = '';
+    /** The calls as the last update saw them, for a decline's busy tone. */
+    #seen: Record<string, Call> = {};
 
-    constructor(store: Pick<Store, 'state' | 'subscribe' | 'settings'>, opts: { ring: boolean }) {
+    constructor(store: Pick<Store, 'state' | 'subscribe' | 'settings'>, opts: { ring: boolean; ringback?: boolean }) {
         this.#store = store;
         this.#ring = opts.ring;
+        this.#ringback = opts.ringback ?? true;
         store.subscribe(() => this.#update());
         store.settings.subscribe((key) => {
             if (key === NOTIFY_SOUND) this.#update();
@@ -85,10 +111,37 @@ export class CallSounds {
     /** Silence, as the page goes. */
     stop(): void {
         this.#play('');
+        try {
+            this.#players.get('busy')?.pause();
+        } catch {
+            // Nothing playing.
+        }
     }
 
     #update(): void {
-        this.#play(soundOn(this.#store) ? callTone(this.#store.state.calls, this.#ring) : '');
+        const calls = this.#store.state.calls;
+        const on = soundOn(this.#store);
+        const tone = on ? callTone(calls, this.#ring, this.#ringback) : '';
+        const busy = on && this.#ringback && calls !== this.#seen && declinedNow(this.#seen, calls);
+        this.#seen = calls;
+        this.#play(tone);
+        // The busy tone, once, unless another call rings or rings out now.
+        if (busy && !tone) this.#once('busy');
+    }
+
+    #once(name: 'busy'): void {
+        try {
+            let audio = this.#players.get(name);
+            if (!audio) {
+                audio = new Audio(callToneUrl(name));
+                audio.loop = false;
+                this.#players.set(name, audio);
+            }
+            audio.currentTime = 0;
+            void audio.play()?.catch(() => undefined);
+        } catch {
+            // No audio here.
+        }
     }
 
     #play(tone: CallTone): void {
@@ -121,12 +174,13 @@ export class CallSounds {
 }
 
 /**
- * The main window's call tones (boot.ts): `ring` false on Android, whose
- * shell rings an incoming call itself.
+ * The main window's call tones (boot.ts): `ring` and `ringback` false on
+ * Android, whose shell rings an incoming call and plays the caller's tones
+ * itself.
  */
 export function installCallSounds(
     store: Store,
-    opts: { ring: boolean },
+    opts: { ring: boolean; ringback?: boolean },
     win: Pick<Window, 'addEventListener'> | null = typeof window !== 'undefined' ? window : null,
 ): CallSounds {
     return store.feature('call-sounds', (s) => {

@@ -175,9 +175,10 @@ export async function main(): Promise<void> {
     // The Android app's native call surface (docs/android-calls.md): a
     // no-op everywhere else.
     installNativeCalls(store);
-    // The call tones (state/call-sounds.ts): the main window's alone; the
-    // ringtone not on Android, whose shell rings an incoming call itself.
-    if (!beside) installCallSounds(store, { ring: !androidShell() });
+    // The call tones (state/call-sounds.ts): the main window's alone; none
+    // on Android, whose shell rings an incoming call and plays the caller's
+    // ringback and busy tone itself (CallsShell's ToneGenerator).
+    if (!beside) installCallSounds(store, { ring: !androidShell(), ringback: !androidShell() });
     // XEP-0352 from the page's visibility (and the desktop window's focus);
     // Android's shell says it itself, and a window beside the main one
     // leaves it to that one.

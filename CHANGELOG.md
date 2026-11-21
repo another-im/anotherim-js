@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Calls: the ringback while your call rings out is now heard. It was a
+  quiet 425 Hz tone that laptop speakers barely play; it is louder now,
+  with overtones small speakers do play. On Android the phone plays it
+  itself, on the call's own sound (it was not heard under the call
+  there). When the other side declines or is busy, a short busy tone.
+
 ## 0.9.0-beta2 — 2026-11-21
 
 Built on libtacky 1.3.0-beta2. Room members management, as Fluux has it.

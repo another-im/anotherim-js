@@ -59,9 +59,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function wired(opts: { ring?: boolean } = {}) {
+async function wired(opts: { ring?: boolean; ringback?: boolean } = {}) {
     const { transport, store } = await seededStore({ [ACC]: [] });
-    const sounds = new CallSounds(store, { ring: opts.ring ?? true });
+    const sounds = new CallSounds(store, { ring: opts.ring ?? true, ringback: opts.ringback ?? true });
     const ev = async (name: string, args: Record<string, unknown>) => {
         transport.event('calls', name, { acc: ACC, ...args } as never);
         await flush();
@@ -111,6 +111,34 @@ describe('the call tones', () => {
         expect(made.map((a) => file(a.src))).toEqual(['ringback.wav']);
     });
 
+    it('sounds the busy tone once when the peer declines our call (or is busy), not for other ends', async () => {
+        const { ev } = await wired();
+        await ev('Outgoing', { sid: 'a', to: PEER });
+        await ev('Ringing', { sid: 'a' });
+        await ev('Ended', { sid: 'a', outcome: 'declined' });
+        expect(sounding()).toEqual(['busy.wav']);
+        const busy = made.find((a) => file(a.src) === 'busy.wav')!;
+        expect(busy.loop).toBe(false);
+        // Unanswered, ended after it was taken, an incoming call declined: no busy tone.
+        log = [];
+        await ev('Outgoing', { sid: 'b', to: PEER });
+        await ev('Ended', { sid: 'b', outcome: 'unanswered' });
+        await ev('Incoming', { sid: 'c', from: PEER });
+        await ev('Ended', { sid: 'c', outcome: 'declined' });
+        await ev('Outgoing', { sid: 'd', to: PEER });
+        await ev('Active', { sid: 'd' });
+        await ev('Ended', { sid: 'd', outcome: 'declined' });
+        expect(log.filter((l) => l === 'play busy.wav')).toEqual([]);
+    });
+
+    it('keeps the busy tone quiet with the Sound switch off', async () => {
+        const { store, ev } = await wired();
+        store.settings.set('notify_sound', '0');
+        await ev('Outgoing', { sid: 'a', to: PEER });
+        await ev('Ended', { sid: 'a', outcome: 'declined' });
+        expect(log).toEqual([]);
+    });
+
     it('loops the ringtone while a call rings at us, and stops it on Answer and on Decline', async () => {
         const { store, ev } = await wired();
         await ev('Incoming', { sid: 'i', from: PEER });
@@ -157,13 +185,23 @@ describe('the call tones', () => {
         expect(sounding()).toEqual([]);
     });
 
-    it("plays no ringtone where the shell rings (Android), but the ringback still", async () => {
+    it('plays no ringtone with ring off, the ringback still', async () => {
         const { ev } = await wired({ ring: false });
         await ev('Incoming', { sid: 'i', from: PEER });
         expect(sounding()).toEqual([]);
         await ev('Outgoing', { sid: 'o', to: PEER });
         expect(sounding()).toEqual(['ringback.wav']);
         expect(made.map((a) => file(a.src))).toEqual(['ringback.wav']);
+    });
+
+    it('plays nothing where the shell plays every tone (Android: ring and ringback off)', async () => {
+        const { ev } = await wired({ ring: false, ringback: false });
+        await ev('Incoming', { sid: 'i', from: PEER });
+        await ev('Ended', { sid: 'i' });
+        await ev('Outgoing', { sid: 'o', to: PEER });
+        await ev('Ringing', { sid: 'o' });
+        await ev('Ended', { sid: 'o', outcome: 'declined' });
+        expect(log).toEqual([]);
     });
 
     it('rings for a call still ringing when the page comes up (the calls list)', async () => {

@@ -51,6 +51,15 @@ class CallCoordinator(
    * back as [systemDisconnect], [systemHold], [systemMuted] and [answer].
    */
   private val system: CallSystem = CallSystem.NONE,
+  /**
+   * The caller's call progress tones ([CallTones]): the European ringback
+   * while a call of ours goes out and has not been taken, the busy tone
+   * once when the peer declines it (or is busy). Played here on the
+   * voice-call stream rather than by the page, whose WebView media the
+   * self-managed Telecom call and its communication mode leave unheard
+   * (the user, 2026-11-21: "no ringback beeps when I'm calling").
+   */
+  private val tones: CallTones = CallTones.NONE,
   private val now: () -> Long = System::currentTimeMillis,
 ) {
   /** What the notification layer draws for a call ringing here; `sid` is "" until the backend knows it. */
@@ -196,6 +205,7 @@ class CallCoordinator(
       "Ended", "Failed" -> {
         noteOver(sid)
         val c = calls.remove(sid) ?: return endExpected(sid, outcome)
+        if (name == "Ended" && !c.incoming && c.phase == Phase.CALLING && outcome == "declined") busyDue = true
         val missed = c.incoming && c.phase == Phase.RINGING && outcome == "missed"
         system.ended(c.key, if (missed) EndCause.MISSED else EndCause.REMOTE)
         ui.hideIncoming(c.key)
@@ -586,7 +596,27 @@ class CallCoordinator(
   }
 
   private fun changed() {
+    updateTones()
     for (fn in listeners.toList()) fn()
+  }
+
+  /** Whether the ringback is on, as [tones] was last told. */
+  private var ringingBack = false
+
+  /** A call of ours going out was just declined: the busy tone, once, at the next [updateTones]. */
+  private var busyDue = false
+
+  /** The ringback while any call of ours is still going out; the busy tone once a decline ended one, unless another still rings out. */
+  private fun updateTones() {
+    val want = calls.values.any { !it.incoming && it.phase == Phase.CALLING }
+    if (want != ringingBack) {
+      ringingBack = want
+      tones.ringback(want)
+    }
+    if (busyDue) {
+      busyDue = false
+      if (!want) tones.busy()
+    }
   }
 
   companion object {
@@ -656,6 +686,25 @@ interface CallBackend {
 /** Time, so a test can run it. `after` answers the cancel. */
 fun interface Scheduler {
   fun after(ms: Long, run: () -> Unit): () -> Unit
+}
+
+/**
+ * The caller's call progress tones, played by the shell (CallsShell's
+ * ToneGenerator on the voice-call stream: TONE_SUP_RINGTONE, CEPT 425 Hz 1 s
+ * on 4 s off; TONE_SUP_BUSY, 425 Hz 0.5 s on 0.5 s off).
+ */
+interface CallTones {
+  /** The ringback on (a call of ours goes out) or off. */
+  fun ringback(on: Boolean)
+  /** The busy tone, once: the peer declined our call, or was busy. */
+  fun busy()
+
+  companion object {
+    val NONE = object : CallTones {
+      override fun ringback(on: Boolean) {}
+      override fun busy() {}
+    }
+  }
 }
 
 /** How a call ended, as the system is told it (android.telecom.DisconnectCause's four a self-managed call may give). */

@@ -41,7 +41,43 @@ class CallsShell private constructor(context: Context) {
       ({ main.removeCallbacks(r) })
     },
     system = system,
+    tones = ShellTones(),
   )
+
+  /**
+   * The caller's ringback and busy tone on the voice-call stream (what a
+   * phone's dialler plays), through one ToneGenerator made when first
+   * needed; a device that refuses one (ToneGenerator's constructor throws
+   * where the audio service is busy) plays none, and the call goes on.
+   */
+  private class ShellTones : CallTones {
+    private var gen: android.media.ToneGenerator? = null
+
+    private fun generator(): android.media.ToneGenerator? {
+      gen?.let { return it }
+      return try {
+        android.media.ToneGenerator(android.media.AudioManager.STREAM_VOICE_CALL, VOLUME).also { gen = it }
+      } catch (e: RuntimeException) {
+        Log.w(NativeCalls.TAG, "no call progress tone: ${e.message}")
+        null
+      }
+    }
+
+    override fun ringback(on: Boolean) {
+      if (on) generator()?.startTone(android.media.ToneGenerator.TONE_SUP_RINGTONE) else gen?.stopTone()
+    }
+
+    override fun busy() {
+      generator()?.startTone(android.media.ToneGenerator.TONE_SUP_BUSY, BUSY_MS)
+    }
+
+    companion object {
+      /** ToneGenerator's 0..100. */
+      const val VOLUME = 80
+      /** Three of the busy tone's 1 s cycles. */
+      const val BUSY_MS = 3000
+    }
+  }
 
   /** The microphone's gain before the notification's Mute set it to 0: what Unmute gives back. */
   @Volatile
