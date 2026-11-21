@@ -68,6 +68,13 @@ export class AimRoomHats extends LitElement {
                 text-overflow: ellipsis;
                 white-space: nowrap;
             }
+
+            /* The icon and the words on one line, as the members pane's Invite... */
+            .new-hat {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
         `,
     ];
 
