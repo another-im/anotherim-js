@@ -1455,11 +1455,6 @@
   "Recently sent": "Enviados recientemente",
   "Recently used": "Usados recientemente",
   "Reconnect": "Reconectar",
-  "Reconnecting in {n} second…": {
-    "one": "Reconectando en {n} segundo…",
-    "many": "Reconectando en {n} segundos…",
-    "other": "Reconectando en {n} segundos…"
-  },
   "Reconnecting…": "Reconectando…",
   "Record a video message": "Grabar un videomensaje",
   "Record a voice message": "Grabar un mensaje de voz",
@@ -1552,7 +1547,6 @@
   "Retract vote": "Retirar voto",
   "Retracted": "Retirado",
   "Retry": "Reintentar",
-  "Retry now": "Reintentar ahora",
   "Return to call": "Volver a la llamada",
   "Return to the call with {peer}": "Volver a la llamada con {peer}",
   "Review": "Revisar",

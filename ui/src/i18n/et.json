@@ -1440,10 +1440,6 @@
   "Recently sent": "Hiljuti saadetud",
   "Recently used": "Hiljuti kasutatud",
   "Reconnect": "Ühenda uuesti",
-  "Reconnecting in {n} second…": {
-    "one": "Uuesti ühendamine {n} sekundi pärast…",
-    "other": "Uuesti ühendamine {n} sekundi pärast…"
-  },
   "Reconnecting…": "Uuesti ühendamine…",
   "Record a video message": "Salvesta videosõnum",
   "Record a voice message": "Salvesta häälsõnum",
@@ -1533,7 +1529,6 @@
   "Retract vote": "Võta hääl tagasi",
   "Retracted": "Tagasi võetud",
   "Retry": "Proovi uuesti",
-  "Retry now": "Proovi kohe uuesti",
   "Return to call": "Tagasi kõne juurde",
   "Return to the call with {peer}": "Tagasi kõne juurde kasutajaga {peer}",
   "Review": "Vaata üle",

@@ -8,17 +8,16 @@ import { sharedStyles } from './shared-styles.js';
 import './relink-sheet.js';
 
 /**
- * The small bubble in the bottom-right corner while an account is not
- * simply online: "Reconnecting in 5 s" counting down, with a "Retry now"
- * that ends the wait; "Connecting…" once a connect has dragged on; "No
- * network", grey and still, while the host says there is none (nothing to
+ * The small bubble in the bottom-right corner when an account needs saying
+ * more than the rail's dot: "No network", grey and still, while the host says there is none (nothing to
  * count down, nothing to retry: the network's return does it); "Sign-in
  * failed" for a refused password -- or, for an account linked by a code
  * whose token the server refused (`relink`), that the device must be
  * linked again, with "Link this device again" opening the sheet that takes
  * a new code (`relink-sheet.ts`). `ConnectionNotice.qml` in the Qt client.
- * Nothing at all while every enabled account is connected -- the rail's
- * dots carry the quiet state. A disconnected account (the account menu's
+ * Nothing at all while every enabled account is connected or reconnecting
+ * (the user, 2026-11-22: no "reconnecting" box) -- the rail's dots carry
+ * the quiet state. A disconnected account (the account menu's
  * Disconnect) says nothing here either; that menu's Reconnect ends it.
  */
 @customElement('aim-connection-notice')
@@ -61,33 +60,14 @@ export class AimConnectionNotice extends LitElement {
                 height: 9px;
                 border-radius: 50%;
                 background: var(--warning);
-                animation: pulse 1.2s ease-in-out infinite;
             }
 
             .refused .dot {
                 background: var(--negative);
-                animation: none;
             }
 
             .offline .dot {
                 background: var(--text-dim);
-                animation: none;
-            }
-
-            @keyframes pulse {
-                0%,
-                100% {
-                    opacity: 1;
-                }
-                50% {
-                    opacity: 0.35;
-                }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                .dot {
-                    animation: none;
-                }
             }
 
             .words {
@@ -146,12 +126,6 @@ export class AimConnectionNotice extends LitElement {
     /** The bubble's main line, as the Qt notice words it. */
     static text(trouble: Trouble): string {
         switch (trouble.kind) {
-            case 'reconnecting':
-                return trouble.seconds > 0
-                    ? tn('Reconnecting in {n} second…', 'Reconnecting in {n} seconds…', trouble.seconds)
-                    : t('Reconnecting…');
-            case 'connecting':
-                return trouble.attempt > 0 ? t('Reconnecting…') : t('Connecting…');
             case 'offline':
                 return t('No network');
             case 'auth-error':
@@ -187,11 +161,6 @@ export class AimConnectionNotice extends LitElement {
                       >`
                     : nothing}
             </span>
-            ${trouble.kind === 'reconnecting'
-                ? html`<button type="button" class="retry" @click=${() => this.#conn?.retryNow(trouble.acc)}>
-                      ${t('Retry now')}
-                  </button>`
-                : nothing}
             ${trouble.kind === 'auth-error' && trouble.relink
                 ? html`<button
                       type="button"

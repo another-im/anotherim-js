@@ -1,6 +1,6 @@
 /**
  * The interface scale (the user's ask, 2026-09-29): the whole page drawn at
- * 75, 100, 125 or 150 per cent, a row on the Appearance card. The views size
+ * 85, 100, 125 or 150 per cent, a row on the Appearance card. The views size
  * themselves in CSS pixels, not in rems, so a root font size would move the
  * words and leave the boxes; `zoom` on <html> moves everything at once, the
  * way a browser's own zoom does, and every engine this client runs in
@@ -19,12 +19,16 @@
  * its bridge object (`androidShell()`), which the shell puts in the window
  * before the page loads (MainActivity's onWebViewCreate), so it is there
  * when main.ts applies the scale before the first paint.
+ *
+ * The smallest step was 75 until 0.9.0-beta5 (the user, 2026-11-22: "replace
+ * 75% display size to 85%"); a 75 still in storage reads as 85 and is
+ * written back so.
  */
 
 import { androidShell } from './android-shell.js';
 
 /** The steps, in per cent. */
-export const SCALES = [75, 100, 125, 150] as const;
+export const SCALES = [85, 100, 125, 150] as const;
 export type Scale = (typeof SCALES)[number];
 
 /** The default on the Android app; everywhere else it is `DEFAULT_SCALE`. */
@@ -44,10 +48,14 @@ const listeners = new Set<() => void>();
 let chosen: Scale | null = null;
 let loaded = false;
 
+/** The step a stored 75 (the smallest step before 0.9.0-beta5) now means. */
+const RETIRED: Readonly<Record<number, Scale>> = { 75: 85 };
+
 /** The scale a stored value means, or nothing for one that is not a step. */
 export function scaleNamed(v: string | null): Scale | null {
     if (!v) return null;
     const n = Number(v);
+    if (RETIRED[n]) return RETIRED[n];
     return (SCALES as readonly number[]).includes(n) ? (n as Scale) : null;
 }
 
@@ -55,7 +63,10 @@ function load(): void {
     if (loaded) return;
     loaded = true;
     try {
-        chosen = scaleNamed(localStorage.getItem(SCALE_KEY));
+        const raw = localStorage.getItem(SCALE_KEY);
+        chosen = scaleNamed(raw);
+        // A retired step (75) written back as the one it now means.
+        if (chosen !== null && raw !== String(chosen)) localStorage.setItem(SCALE_KEY, String(chosen));
     } catch {
         // Storage blocked (a private window, a sandboxed frame): the default.
         chosen = null;

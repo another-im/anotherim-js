@@ -1856,7 +1856,7 @@ export class TackyApi {
     /**
      * Tell the session the network may have changed: a reconnect that is
      * waiting out its backoff dials now, a live connection is probed with
-     * an `<r/>`. What the corner bubble's "Retry now" sends.
+     * an `<r/>`. (Once what the corner bubble's "Retry now" sent.)
      */
     connNetworkChanged(acc: string): void {
         this.wire.conn.network_changed({ acc });

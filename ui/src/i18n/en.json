@@ -1440,10 +1440,6 @@
   "Recently sent": "",
   "Recently used": "",
   "Reconnect": "",
-  "Reconnecting in {n} second…": {
-    "one": "Reconnecting in {n} second…",
-    "other": "Reconnecting in {n} seconds…"
-  },
   "Reconnecting…": "",
   "Record a video message": "",
   "Record a voice message": "",
@@ -1533,7 +1529,6 @@
   "Retract vote": "",
   "Retracted": "",
   "Retry": "",
-  "Retry now": "",
   "Return to call": "",
   "Return to the call with {peer}": "",
   "Review": "",

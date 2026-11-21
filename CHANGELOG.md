@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- No "Reconnecting…" box in the corner any more, nor its "Retry now":
+  the account's dot says it. "No network", a refused sign-in and
+  "Another session took over" still show there.
+- Interface scale: the smallest step is 85 % instead of 75 %; a 75 %
+  pick becomes 85 %.
+
 ## 0.9.0-beta4 — 2026-11-21
 
 Built on libtacky 1.3.0-beta3.
