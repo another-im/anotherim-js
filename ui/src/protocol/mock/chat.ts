@@ -220,6 +220,9 @@ mockHandler('message.edit', (args, ctx) => {
     if (!m || !m.content || m.content.type !== 'text') return null;
     keepRevision(ctx.state, ctx.jid, m, 'edit', String(args.body ?? ''));
     m.content = { ...m.content, body: String(args.body ?? '') };
+    // A correction's words hold no reply quote (libtacky applyEditAt): a
+    // quote its author put first stays (#131).
+    if (m.reply_to_ts || m.reply_id) m.reply_fallback = true;
     m.edited = true;
     m.edited_ts = nowUs();
     ctx.emit('message', 'Edited', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, message: m as unknown as JsonValue });

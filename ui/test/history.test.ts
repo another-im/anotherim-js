@@ -549,6 +549,19 @@ describe('ChatHistory live events', () => {
         transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 100, message: { timestamp: 100, edited: true } as unknown as JsonValue });
         expect(messageBody(history.state.messages[0]!)).toBe('m100');
     });
+
+    it("takes a reply's reply_fallback from the edited row alone, so a quote put first shows (#131)", async () => {
+        const reply = (body: string, over: Partial<Message> = {}) =>
+            row(200, { reply_id: 'oid-1', reply_to_ts: 100, content: { type: 'text', body }, ...over });
+        const { transport, history } = await opened(false, [row(100), reply('> asked\nmine')]);
+        // libtacky's correction says its words hold no quote to cut.
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: reply('> my own line\nmine', { edited: true, reply_fallback: true }) as unknown as JsonValue });
+        expect(messageBody(history.state.messages[1]!)).toBe('> my own line\nmine');
+        // And one whose quote is unmarked (the field absent) is cut again.
+        transport.event('message', 'Edited', { acc: ACC, jid: CHAT, timestamp: 200, message: reply('> asked\nmine, edited', { edited: true }) as unknown as JsonValue });
+        expect(history.state.messages[1]!.reply_fallback).toBeUndefined();
+        expect(messageBody(history.state.messages[1]!)).toBe('mine, edited');
+    });
 });
 
 describe('ChatHistory jumps', () => {

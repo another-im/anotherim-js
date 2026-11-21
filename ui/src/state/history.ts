@@ -1059,9 +1059,11 @@ export function sourceCame(was: Message, next: Message): boolean {
 /**
  * The keys libtacky derives from a row's words (its body, a file's caption)
  * and leaves out when the words have none: styling, mentions, hidden
- * links and spoilers, link previews, the caption's own row.
+ * links and spoilers, link previews, the caption's own row, and whether a
+ * reply's words hold no quote for the page to cut (`reply_fallback`, which
+ * a correction decides anew: #131).
  */
-const WORDS_KEYS = ['styled', 'mentions', 'spans', 'link_metadata', 'caption_ts', 'caption_id'] as const;
+const WORDS_KEYS = ['styled', 'mentions', 'spans', 'link_metadata', 'caption_ts', 'caption_id', 'reply_fallback'] as const;
 
 /**
  * A row shown merged with a newer report of it. A whole row (one with its

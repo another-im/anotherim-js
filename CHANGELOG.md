@@ -19,6 +19,8 @@ new words: the end-to-end tests find controls by their English labels.
 - Forward: a picture or file sent with a caption is forwarded with its
   caption, also from encrypted chats; an album forwards every file, the
   caption under the last (#133, libtacky).
+- Replies: a line starting with ">" put first when editing a reply is
+  now shown in the bubble, on both sides (#131).
 - Read by: in a one-to-one chat, the reader's face on a message's menu
   ("1 view"), in the list it opens and on the eye's hover card is the
   contact's picture again, the one the chat's header shows, not a letter;
