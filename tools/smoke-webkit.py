@@ -6264,6 +6264,11 @@ SCREENS += [
         ('reconnecting: greyed, titled Reconnecting…', f"{HEADER_CALL}.getAttribute('aria-disabled') === 'true' && {HEADER_CALL}.title === 'Reconnecting…'"),
         # No "reconnecting" box in the corner (the user, 2026-11-22).
         ('and no corner bubble while it reconnects', f"{NOTICE}.hidden && !{NOTICE}.shadowRoot.querySelector('.bubble')"),
+        CONN_EMIT.format(state='offline'),
+        "", "",
+        # No "No network" box either (the user, 2026-11-22): the account row says it.
+        ('no network: no corner bubble', f"anotherim.store.state.connState['ann@another.im'] === 'offline' && {NOTICE}.hidden && !{NOTICE}.shadowRoot.querySelector('.bubble')"),
+        ('the account row says so', f"(() => {{ const p = {LIST}.querySelector('.title .me .presence'); return !p || p.offsetParent === null || /network|offline/i.test(p.textContent) || 'row: ' + p.textContent.trim(); }})()"),
         "anotherim.store.api.accountEnable('ann@another.im')",
         "", "",
         ('back up: enabled again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && !{HEADER_CALL}.disabled && !{HEADER_CALL}.hasAttribute('aria-disabled') && {HEADER_CALL}.title === 'Call'"),

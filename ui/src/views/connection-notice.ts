@@ -9,15 +9,13 @@ import './relink-sheet.js';
 
 /**
  * The small bubble in the bottom-right corner when an account needs saying
- * more than the rail's dot: "No network", grey and still, while the host says there is none (nothing to
- * count down, nothing to retry: the network's return does it); "Sign-in
- * failed" for a refused password -- or, for an account linked by a code
+ * more than the rail's dot: "Sign-in failed" for a refused password -- or, for an account linked by a code
  * whose token the server refused (`relink`), that the device must be
  * linked again, with "Link this device again" opening the sheet that takes
  * a new code (`relink-sheet.ts`). `ConnectionNotice.qml` in the Qt client.
- * Nothing at all while every enabled account is connected or reconnecting
- * (the user, 2026-11-22: no "reconnecting" box) -- the rail's dots carry
- * the quiet state. A disconnected account (the account menu's
+ * Nothing at all while every enabled account is connected, reconnecting or
+ * without a network (the user, 2026-11-22: no "reconnecting" box, no "No
+ * network" box) -- the rail's dots carry the quiet state. A disconnected account (the account menu's
  * Disconnect) says nothing here either; that menu's Reconnect ends it.
  */
 @customElement('aim-connection-notice')
@@ -50,10 +48,6 @@ export class AimConnectionNotice extends LitElement {
                 border-color: var(--negative);
             }
 
-            .bubble.offline {
-                border-color: var(--text-dim);
-            }
-
             .dot {
                 flex: none;
                 width: 9px;
@@ -64,10 +58,6 @@ export class AimConnectionNotice extends LitElement {
 
             .refused .dot {
                 background: var(--negative);
-            }
-
-            .offline .dot {
-                background: var(--text-dim);
             }
 
             .words {
@@ -126,8 +116,6 @@ export class AimConnectionNotice extends LitElement {
     /** The bubble's main line, as the Qt notice words it. */
     static text(trouble: Trouble): string {
         switch (trouble.kind) {
-            case 'offline':
-                return t('No network');
             case 'auth-error':
                 if (trouble.relink) return t('This device needs to be linked again');
                 return trouble.replaced ? t('Another session took over') : t('Sign-in failed');
@@ -138,12 +126,11 @@ export class AimConnectionNotice extends LitElement {
         const trouble = this.#conn?.trouble ?? null;
         if (!trouble) return nothing;
         const refused = trouble.kind === 'auth-error';
-        const offline = trouble.kind === 'offline';
         // Past one account the bubble says which; with one, the reader knows.
         const named = (this.#conn?.accountsSeen ?? 0) > 1 || trouble.count > 1;
         const more = trouble.count - 1;
         return html`<div
-            class="bubble ${refused ? 'refused' : offline ? 'offline' : ''}"
+            class="bubble ${refused ? 'refused' : ''}"
             role="status"
             aria-live="polite"
             title=${trouble.error}

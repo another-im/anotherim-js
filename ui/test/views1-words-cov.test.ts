@@ -65,7 +65,7 @@ describe('the key groups’ columns', () => {
 });
 
 describe('the connection bubble', () => {
-    it('says No network, and names the first account and how many more', async () => {
+    it('says Sign-in failed, and names the first account and how many more', async () => {
         vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
         vi.setSystemTime(new Date('2026-09-24T12:00:00Z'));
         const ACC = 'me@another.im';
@@ -81,13 +81,14 @@ describe('the connection bubble', () => {
         const el = new AimConnectionNotice();
         el.store = store;
         document.body.appendChild(el);
-        transport.event('conn', 'State', { acc: ACC, state: 'offline' });
-        transport.event('conn', 'State', { acc: OTHER, state: 'offline' });
-        transport.event('conn', 'State', { acc: THIRD, state: 'offline' });
+        for (const acc of [ACC, OTHER, THIRD]) {
+            transport.event('conn', 'AuthError', { acc, message: 'not-authorized' });
+            transport.event('conn', 'State', { acc, state: 'disconnected' });
+        }
         await el.updateComplete;
-        expect(conn.trouble).toMatchObject({ kind: 'offline', acc: ACC, count: 3 });
+        expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: ACC, count: 3 });
         const words = el.shadowRoot!.textContent!.replace(/\s+/g, ' ');
-        expect(words).toContain('No network');
+        expect(words).toContain('Sign-in failed');
         expect(el.shadowRoot!.querySelector('.account')!.textContent).toBe('me and 2 more');
     });
 });
