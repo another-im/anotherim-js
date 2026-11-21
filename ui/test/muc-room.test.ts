@@ -24,6 +24,7 @@ import { bookmarks } from '../src/state/bookmarks.js';
 import { readEyes } from '../src/state/read-eyes.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { peopleAnswer } from './people-answer.js';
+import { chatRow } from './seeded-store.js';
 
 const ACC = 'ann@another.im';
 const ROOM = 'tacky@conference.another.im';
@@ -411,6 +412,44 @@ describe('<aim-muc-details>', () => {
         expect(root.querySelector('[data-nick=alice] .occupant-menu')).toBeTruthy();
         const avatar = root.querySelector('[data-nick=alice] aim-avatar') as HTMLElement & { jid: string };
         expect(avatar.jid).toBe(`${ROOM}/alice`);
+        el.remove();
+    });
+
+    // #137: the chat list said Away and the room's members Online for the
+    // same contact. A room hears one device's presence, no idle time; the
+    // chat row is the contact's own across their devices.
+    it("gives a contact the chat list's dot, the room's presence only to the rest (#137)", async () => {
+        const { transport, store } = await setup();
+        const ago = (ms: number) => (Date.now() - ms) * 1000;
+        store.state.chats = [
+            // Online and idle half an hour: Away in the chat list.
+            chatRow({ acc: ACC, jid: 'bob@x', presence: 'available', idle_since: ago(30 * 60_000) }),
+            // A row with no presence (we are not sent it): the room's stands.
+            chatRow({ acc: ACC, jid: 'alice@x', presence: '' }),
+            // Our own row never stands in for the room's word about us.
+            chatRow({ acc: ACC, jid: ACC, presence: 'xa' }),
+        ];
+        const el = document.createElement('aim-muc-details') as AimMucDetails;
+        el.people = true;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = `${ROOM}?join`;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        await answerReads(transport, true, PEOPLE);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const dot = (nick: string) => root.querySelector(`[data-nick=${nick}] .face .dot`)?.className.trim();
+        expect(dot('Bob')).toBe('dot dot--busy');
+        expect(dot('alice')).toBe('dot dot--bad');
+        // An occupant with no real JID: the room's presence.
+        expect(dot('reed')).toBe('dot dot--xa');
+        expect(dot('ann')).not.toContain('dot--xa');
+        // The row moves, the members follow it.
+        store.state.chats = [chatRow({ acc: ACC, jid: 'bob@x', presence: 'dnd' })];
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(dot('Bob')).toBe('dot dot--bad');
         el.remove();
     });
 

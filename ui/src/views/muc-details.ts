@@ -28,7 +28,7 @@ import { blocking } from '../state/blocking.js';
 import { mentionAsks } from '../state/mentions.js';
 import { registerDialog } from './sheets/registry.js';
 import { MUC_DETAILS_META, MUC_PEOPLE_META } from '../state/details.js';
-import { onStatusDots, presenceDot } from '../state/presence-dot.js';
+import { occupantDotSource, onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
 import { presenceDotStyles } from './chat-row-styles.js';
 import { networkBadges } from '../state/network-badge.js';
@@ -1145,10 +1145,11 @@ export class AimMucDetails extends LitElement {
         // about themselves, quoted because it is theirs and not ours.
         const second = (o.jid ? bareJid(o.jid) : '') || statusText(o.status ?? '');
         // Their dot as the chat list draws a contact's (state/presence-dot.ts),
-        // asked by the real JID where the room gives one: a room's presence
-        // has no idle time, so an occupant online reads as the list's
-        // "recent" one does.
-        const dot = presenceDot(this.store, this.acc, (o.jid ? bareJid(o.jid) : '') || muc.occupantJid(o.nick), { presence: o.show || 'available' });
+        // asked by the real JID where the room gives one: a contact whose
+        // presence we have wears their chat row's dot, the room's presence
+        // (one device's, no idle time) only for the rest (#137).
+        const real = o.jid ? bareJid(o.jid) : '';
+        const dot = presenceDot(this.store, this.acc, real || muc.occupantJid(o.nick), occupantDotSource(this.store, this.acc, self ? '' : real, o.show));
         const mark = rankMark(o);
         const tint = nickStyle(tintOfNick(o.nick));
         // Anyone but oneself can be written to privately, so everyone else

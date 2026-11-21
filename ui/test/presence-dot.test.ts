@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
 import { networkBadges } from '../src/state/network-badge.js';
-import { presenceDot } from '../src/state/presence-dot.js';
+import { occupantDotSource, occupantShow, presenceDot } from '../src/state/presence-dot.js';
 import { STATUS_DOTS } from '../src/state/preferences.js';
 import { useNetworkBadges, type AimAvatar } from '../src/views/avatar.js';
 import '../src/views/chat-list.js';
@@ -153,5 +153,27 @@ describe('the same dot in the chat list, the forward picker and the Contacts win
         const picker = await pickerDots(store);
         expect(Object.values(list.out).every((d) => d === null)).toBe(true);
         expect(picker.out).toEqual(list.out);
+    });
+});
+
+describe("a room occupant's presence (#137)", () => {
+    const store = (chats: ReturnType<typeof chatRow>[]) => ({ state: { activeAccount: ACC, chats } }) as unknown as Store;
+    const idle = chatRow({ jid: IDLE, presence: 'available', idle_since: ago(30 * 60_000) });
+
+    it("reads a contact's chat row, else the room's presence", () => {
+        const s = store([idle, chatRow({ jid: OFF, presence: '' })]);
+        expect(occupantDotSource(s, ACC, IDLE, '')).toEqual({ presence: 'available', idle_since: idle.idle_since, presence_stale: undefined });
+        expect(occupantDotSource(s, ACC, OFF, 'dnd')).toEqual({ presence: 'dnd' });
+        expect(occupantDotSource(s, ACC, '', 'away')).toEqual({ presence: 'away' });
+        expect(occupantDotSource(s, 'other@another.im', IDLE, '')).toEqual({ presence: 'available' });
+        expect(occupantDotSource(store([chatRow({ jid: ACC, presence: 'xa' })]), ACC, ACC, '')).toEqual({ presence: 'available' });
+    });
+
+    it("words the occupant page's show as the dot reads it", () => {
+        const s = store([idle, chatRow({ jid: DND, presence: 'dnd' }), chatRow({ jid: FRESH, presence: 'available' })]);
+        expect(occupantShow(s, ACC, IDLE, '')).toBe('away');
+        expect(occupantShow(s, ACC, DND, '')).toBe('dnd');
+        expect(occupantShow(s, ACC, FRESH, 'away')).toBe('available');
+        expect(occupantShow(s, ACC, OFF, 'xa')).toBe('xa');
     });
 });

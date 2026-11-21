@@ -18,6 +18,8 @@ import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { offersCommands, peerPresence } from '../state/peer-presence.js';
 import { personLine } from '../state/idle.js';
+import { occupantShow } from '../state/presence-dot.js';
+import { bareJid } from './jid.js';
 import { byDeviceUse, deviceRow, deviceRowStyles, type DeviceRow } from './device-rows.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { blocking } from '../state/blocking.js';
@@ -1152,8 +1154,10 @@ export class AimContactInfo extends LitElement {
         const affiliation = affiliationLabel(o?.affiliation);
         const occupantId = o?.occupant_id || this.occupantId;
         const real = o?.jid ?? '';
+        // A contact's show as their dot in the members reads it (#137, state/presence-dot.ts).
+        const show = o ? occupantShow(this.store, this.acc, self ? '' : bareJid(real), o.show) : '';
         const line = o
-            ? { text: o.status ? `${showLabel(o.show)} · ${statusText(o.status)}` : showLabel(o.show), dot: showTone(o.show) }
+            ? { text: o.status ? `${showLabel(show)} · ${statusText(o.status)}` : showLabel(show), dot: showTone(show) }
             : { text: t('Not in the room now.') };
         const chips = o
             ? html`<div class="chips">
