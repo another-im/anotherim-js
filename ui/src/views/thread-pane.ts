@@ -25,7 +25,9 @@ import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
+import { askOfflineSend, sendHold } from '../state/offline-send.js';
+import type { AccountsState } from '../state/accounts.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './composer.js';
 import './message-row.js';
 
@@ -202,7 +204,22 @@ export class AimThreadPane extends LitElement {
         if (!store || !this.isConnected) return;
         const th = threads(store);
         this.hist = th.history.state;
+        // The composer's sends follow the pane's account (state/offline-send.ts).
+        const holdKey = () => {
+            const acc = th.pane?.acc ?? '';
+            const h = acc ? sendHold(store, acc) : null;
+            return h ? `${h.hard}|${h.why}` : '';
+        };
+        let held = holdKey();
+        const onHold = () => {
+            const now = holdKey();
+            if (now === held) return;
+            held = now;
+            this.rev++;
+        };
         this.#unsubscribe = [
+            store.subscribe(onHold),
+            store.peekFeature<AccountsState>('accounts')?.subscribe(onHold) ?? (() => undefined),
             th.history.subscribe((h) => (this.hist = h)),
             th.subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
@@ -210,7 +227,7 @@ export class AimThreadPane extends LitElement {
             readers(store).subscribe(() => this.rev++),
             readEyes(store).subscribe(() => this.rev++),
             store.settings.subscribe((key) => {
-                if (key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE) this.rev++;
+                if (key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE) this.rev++;
             }),
         ];
         void store.settings.read('message_styling').catch(() => '');
@@ -304,6 +321,8 @@ export class AimThreadPane extends LitElement {
                 .banner=${this.#banner(pane, names)}
                 .tray=${[]}
                 .lock=${null}
+                .hold=${sendHold(store, pane.acc)}
+                .sendGate=${() => askOfflineSend(store, pane.acc)}
                 ?doubleEnter=${doubleEnter(store)}
                 ?newlineEnter=${newlineEnter(store)}
                 .mentionSource=${mentionSource(store, pane.acc, pane)}

@@ -225,6 +225,17 @@ export const NETWORK_BADGES = 'network_badges';
  */
 export const CONTACT_TIME_IN_CHAT = 'contact_time_in_chat';
 /**
+ * Settings, Chats' "Send while offline" (the user, 2026-11-22: "by default,
+ * when we are connecting, we can't send a message, buttons are inactive,
+ * and when we press it, it asks a confirmation with an option to remember
+ * the decision"): `0` (the default) draws the composer's sends inactive
+ * while the chat's account is enabled but not connected, and a press asks
+ * first (state/offline-send.ts); `1` sends as ever, libtacky's outbox
+ * holding the message until the account is back. The confirm's "Don't ask
+ * again" writes `1`. Kept on this device, like the other chat switches.
+ */
+export const SEND_OFFLINE = 'send_offline';
+/**
  * The tags as tabs over the chat list (the user, 2026-11-03: "Remove "tag"
  * button - add "Use tags" to Appearance in Settings"): `1` (the default)
  * draws the tabs, `0` leaves them out and the list shows every chat.
@@ -379,6 +390,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [STATUS_DOTS]: '1',
     [NETWORK_BADGES]: '1',
     [CONTACT_TIME_IN_CHAT]: '0',
+    [SEND_OFFLINE]: '0',
     [USE_TAGS]: '1',
     [CHATLIST_SORT]: 'activity',
     [NOTIFY_SOUND]: '1',
@@ -561,6 +573,11 @@ export function mobileEnter(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'>
     const ua = nav.userAgent || '';
     if (/Android|iPhone|iPad|iPod|Mobile/.test(ua)) return true;
     return /Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1;
+}
+
+/** Whether the composer sends while its account is not connected without asking (SEND_OFFLINE, off unless `1`). */
+export function sendWhileOffline(store: Store | undefined | null): boolean {
+    return !!store && store.settings.get(SEND_OFFLINE, DEFAULTS[SEND_OFFLINE]!) === '1';
 }
 
 /** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */

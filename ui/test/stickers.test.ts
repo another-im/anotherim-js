@@ -4,6 +4,7 @@ import type { StickerPack } from '../src/protocol/generated/api.js';
 import { messagePreview, type Message, type Transfer } from '../src/protocol/model.js';
 import { share } from '../src/protocol/mock/fixtures.js';
 import { drafts, label } from '../src/state/drafts.js';
+import { SEND_OFFLINE } from '../src/state/preferences.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
@@ -51,6 +52,9 @@ afterEach(() => {
 async function picker() {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // No session here: Send while offline on, so a send goes without the
+    // offline question (state/offline-send.ts, offline-send.test.ts).
+    store.settings.set(SEND_OFFLINE, '1');
     const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
     const el = document.createElement('aim-sticker-picker') as AimStickerPicker;
     el.store = store;
@@ -336,6 +340,9 @@ describe('the chat list says', () => {
 async function packSheet(set: (el: AimStickerPackSheet) => void) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // No session here: Send while offline on, so a send goes without the
+    // offline question (state/offline-send.ts, offline-send.test.ts).
+    store.settings.set(SEND_OFFLINE, '1');
     const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
     // A fetch the policy let through is under way until the test says otherwise.
     const auto = vi
@@ -604,6 +611,9 @@ describe('growing and shrinking a held pack (#38)', () => {
 async function packsPage(tab: 'all' | 'mine' = 'all') {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // No session here: Send while offline on, so a send goes without the
+    // offline question (state/offline-send.ts, offline-send.test.ts).
+    store.settings.set(SEND_OFFLINE, '1');
     const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
     const auto = vi.spyOn(store, 'autoloadSticker').mockImplementation(() => undefined);
     const el = document.createElement('aim-sticker-packs-sheet') as AimStickerPacksSheet;

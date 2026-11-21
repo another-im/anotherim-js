@@ -39,6 +39,7 @@ import {
     SHOW_STICKERS,
     USE_THREADS,
     ENTER_MODE,
+    SEND_OFFLINE,
     mobileEnter,
     STATUS_DOTS,
     NETWORK_BADGES,
@@ -1325,6 +1326,15 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
+            // Off by default: while the account is connecting the sends look
+            // inactive and ask first; on, they queue without asking
+            // (state/offline-send.ts; the user, 2026-11-22).
+            toggleRow({
+                title: t('Send while offline'),
+                checked: p.get(SEND_OFFLINE) === '1',
+                cls: 'send-offline',
+                onChange: (on) => p.set(SEND_OFFLINE, on ? '1' : '0'),
+            }),
             // What Enter does in the composer: the platform's own way, and
             // over it one switch, the double Enter (ENTER_MODE `1`; the user,
             // 2026-11-01: "the 'double enter is send' is just option which

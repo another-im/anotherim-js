@@ -128,7 +128,9 @@ import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './swipe-close.js';
 import { linkPreviews, secretChat } from '../state/link-previews.js';
-import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
+import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
+import type { AccountsState } from '../state/accounts.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
 import './sticker-picker.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
@@ -1656,6 +1658,20 @@ export class AimChatView extends LitElement {
         });
     }
 
+    /** `fn` when this chat's account is switched off or on. */
+    #onEnabled(store: Store, fn: () => void): () => void {
+        const accounts = store.peekFeature<AccountsState>('accounts');
+        if (!accounts) return () => undefined;
+        const off = () => accountOff(store, this.acc);
+        let was = off();
+        return accounts.subscribe(() => {
+            const now = off();
+            if (now === was) return;
+            was = now;
+            fn();
+        });
+    }
+
     #subscribe() {
         this.#unsubscribeAll();
         const store = this.store;
@@ -1744,11 +1760,13 @@ export class AimChatView extends LitElement {
             // in front, unlocked), it hears how far down the feed is.
             chatScreen(store).attach(),
             chatScreen(store).subscribe(() => this.#reading()),
-            // A room's composer follows the account's connection (`roomGate`).
+            // A room's composer follows the account's connection (`roomGate`),
+            // and every composer's sends the account's being on (`sendHold`).
             this.#onConnState(store, bump),
+            this.#onEnabled(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
+                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
@@ -1756,6 +1774,7 @@ export class AimChatView extends LitElement {
         void store.settings.read(SHOW_STICKERS).catch(() => '');
         void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
+        void store.settings.read(SEND_OFFLINE).catch(() => '');
         void store.settings.read(STATUS_DOTS).catch(() => '');
     }
 
@@ -3967,6 +3986,8 @@ export class AimChatView extends LitElement {
         // A Telegram-style secret chat with an XMPP contact likewise: libtacky
         // refuses files and stickers there for now ({MTPROTO REFUSED file}).
         const secret = isSecret(chat) || isMtprotoDirect(chat);
+        // The account not connected: the sends look inactive and ask first (state/offline-send.ts).
+        const hold = sendHold(store, this.acc);
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
         // A room followed without joining (MUC/Sub): its gate stands in for
@@ -3980,6 +4001,8 @@ export class AimChatView extends LitElement {
             .placeholder=${t('Write a message…')}
             .label=${t('Message {name}', { name })}
             ?disabled=${!!out}
+            .hold=${hold}
+            .sendGate=${hold ? () => askOfflineSend(store, this.acc) : null}
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -4103,11 +4126,16 @@ export class AimChatView extends LitElement {
         return html`<div class="quick-responses">
             ${offered.map((r) => {
                 const value = shownValue(r);
-                return html`<button type="button" class="quick-response" title=${r.value} @click=${() => store.send(r.value)}>
+                return html`<button type="button" class="quick-response" title=${r.value} @click=${() => void this.#quickResponse(store, r.value)}>
                     ${r.label || r.value}${value ? html` <span class="quick-value">${value}</span>` : nothing}
                 </button>`;
             })}
         </div>`;
+    }
+
+    /** A quick response pressed: sent, once asked where the account is not connected. */
+    async #quickResponse(store: Store, value: string) {
+        if (await askOfflineSend(store, this.acc)) store.send(value);
     }
 
     /**
@@ -5185,7 +5213,7 @@ export class AimChatView extends LitElement {
         // A build without the calls module has no call to start (MODULES=, build-config.ts).
         if (!modules.calls) return nothing;
         if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || isSecret(this.chat)) return nothing;
-        const offline = callOfflineTitle(this.store?.state.connState[this.acc]);
+        const offline = notConnectedTitle(this.store?.state.connState[this.acc]);
         const roster = this.chat.source === 'roster' && this.chat.bot !== true && !this.chat.matrix;
         const reach = offline ? 'no' : callReach(this.chat, this.acc);
         if (offline ? this.chat.source !== 'roster' : reach === 'no' && !roster) return nothing;
@@ -5227,26 +5255,6 @@ export class AimChatView extends LitElement {
         this.dispatchEvent(
             new CustomEvent('start-call', { detail: { jid: this.chat.jid, video }, bubbles: true, composed: true }),
         );
-    }
-}
-
-/**
- * Why the header's call button is greyed while our account is not
- * connected: "Reconnecting…" while it waits to try again, "Connecting…"
- * while it is on its way up, "Offline" otherwise; "" when connected.
- */
-function callOfflineTitle(state: string | undefined): string {
-    switch (state) {
-        case 'connected':
-            return '';
-        case 'waiting':
-            return t('Reconnecting…');
-        case 'connecting':
-        case 'authenticating':
-        case 'binding':
-            return t('Connecting…');
-        default:
-            return t('Offline');
     }
 }
 

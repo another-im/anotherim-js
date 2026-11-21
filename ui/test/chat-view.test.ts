@@ -8,6 +8,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, HISTORY, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { noticeFor } from '../src/state/calls.js';
 import { drafts } from '../src/state/drafts.js';
+import { accountsState } from '../src/state/accounts.js';
 import { mentionAsks } from '../src/state/mentions.js';
 import { exportStamp, selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
@@ -2433,6 +2434,99 @@ describe('<aim-chat-view> call button while our account is offline', () => {
             expect(callButton(view)).toBeNull();
             await done();
         }
+    });
+});
+
+// The user, 2026-11-22: "by default, when we are connecting, we can't send a
+// message, buttons are inactive, and when we press it, it asks a
+// confirmation with an option to remember the decision"; and an account
+// switched off sends nothing, no question asked (state/offline-send.ts).
+describe('<aim-chat-view> composer while our account is not connected', () => {
+    const up = async (store: Store) => vi.waitFor(() => expect(store.state.connState[ACC]).toBe('connected'), WAIT);
+    const conn = async (view: AimChatView, event: (m: string, n: string, a: Record<string, JsonValue>) => void, state: string) => {
+        event('conn', 'State', { acc: ACC, state });
+        await settle();
+        await view.updateComplete;
+    };
+    const composer = async (view: AimChatView) => {
+        const c = view.shadowRoot!.querySelector('aim-composer')!;
+        await c.updateComplete;
+        return c;
+    };
+    const send = async (view: AimChatView, words: string) => {
+        const c = await composer(view);
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        area.value = words;
+        area.dispatchEvent(new Event('input'));
+        await c.updateComplete;
+        c.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await settle();
+    };
+
+    it('connected: Send as ever, nothing held', async () => {
+        const { store, view, frames, done } = await page();
+        await up(store);
+        await view.updateComplete;
+        expect((await composer(view)).hold).toBeNull();
+        await send(view, 'hi');
+        expect(store.ui.state.dialog).toBeNull();
+        expect(frames('message', 'send')).toHaveLength(1);
+        await done();
+    });
+
+    it("reconnecting: Send greyed, a press asks, Send with Don't ask again sends and turns the setting on", async () => {
+        const { store, view, event, frames, done } = await page();
+        await up(store);
+        await conn(view, event, 'waiting');
+        const c = await composer(view);
+        expect(c.hold).toEqual({ why: 'Reconnecting…', hard: false });
+        await send(view, 'later');
+        expect(frames('message', 'send')).toHaveLength(0);
+        const d = store.ui.state.dialog;
+        if (d?.type !== 'confirm') throw new Error('no question');
+        expect(d.text).toBe('Send when back online?');
+        // The words wait in the field for the answer.
+        expect(c.shadowRoot!.querySelector('textarea')!.value).toBe('later');
+        d.option!.on = true;
+        d.resolve(true);
+        await settle();
+        expect(frames('message', 'send')).toEqual([expect.objectContaining({ acc: ACC, chat: PAVEL, body: 'later' })]);
+        expect(store.settings.get('send_offline')).toBe('1');
+        await view.updateComplete;
+        expect((await composer(view)).hold).toBeNull();
+        await done();
+    });
+
+    it('connecting: Cancel keeps the words and sends nothing', async () => {
+        const { store, view, event, frames, done } = await page();
+        await up(store);
+        await conn(view, event, 'connecting');
+        expect((await composer(view)).hold?.why).toBe('Connecting…');
+        await send(view, 'kept');
+        const d = store.ui.state.dialog;
+        if (d?.type !== 'confirm') throw new Error('no question');
+        d.resolve(false);
+        await settle();
+        expect(frames('message', 'send')).toHaveLength(0);
+        expect((await composer(view)).shadowRoot!.querySelector('textarea')!.value).toBe('kept');
+        await done();
+    });
+
+    it('account switched off: held hard, a press says why and asks nothing', async () => {
+        const { store, view, event, frames, done } = await page();
+        await up(store);
+        // The rail's state, as boot makes it (for Delivery).
+        const accounts = accountsState(store);
+        await vi.waitFor(() => expect(accounts.known(ACC)).toBe(true), WAIT);
+        store.settings.set('send_offline', '1');
+        event('account', 'Disabled', { acc: ACC });
+        await conn(view, event, 'disconnected');
+        expect((await composer(view)).hold).toEqual({ why: 'Account is off', hard: true });
+        await send(view, 'nope');
+        expect(store.ui.state.dialog).toBeNull();
+        expect(store.ui.state.toast).toBe('Account is off');
+        expect(frames('message', 'send')).toHaveLength(0);
+        await done();
     });
 });
 

@@ -6,6 +6,7 @@ import type { Sticker, StickerPack } from '../protocol/generated/api.js';
 import { matchesSticker, stickers, type PackSticker } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
 import { drafts } from '../state/drafts.js';
+import { askOfflineSend } from '../state/offline-send.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -324,6 +325,8 @@ export class AimStickerPicker extends LitElement {
 
     async #send(pack: StickerPack, stickerId: string) {
         this.#dismiss();
+        // A sticker is a send: asked first while the account is not connected (state/offline-send.ts).
+        if (!(await askOfflineSend(this.store, this.acc))) return;
         // The reply waiting over the composer goes with the sticker, and its
         // banner goes once it is sent, as Send takes it with words (the
         // user, 2026-11-18: "replies with stickers do not work").

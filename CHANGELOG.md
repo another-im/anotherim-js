@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Not connected yet, or reconnecting: Send and the record button are
+  greyed, and a press asks "Send when back online?" with "Don't ask
+  again". The same question comes before a sticker, a quick response
+  or a reaction. Settings → Chats has "Send while offline" (off) to
+  send without asking. An account switched off sends nothing and says
+  "Account is off".
+
 ## 0.9.0-beta4 — 2026-11-21
 
 Built on libtacky 1.3.0-beta3.

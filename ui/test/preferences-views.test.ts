@@ -318,6 +318,25 @@ describe('the preferences sheet', () => {
         }, WAIT);
     });
 
+    it('offers Send while offline in Chats, off by default and with no subtitle (the user, 2026-11-22)', async () => {
+        const { store, overlays } = await opened();
+        await quiet(store);
+        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        await go(el, 'chats');
+        const sw = () => root.querySelector<HTMLButtonElement>('.chats .switch.send-offline')!;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        const row = sw().closest('.row')!;
+        expect(row.textContent!.trim()).toBe('Send while offline');
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+            expect(await store.api.settingGet('send_offline')).toBe('1');
+        }, WAIT);
+    });
+
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
         narrowWindow();
         const { backend, store, overlays } = await opened();

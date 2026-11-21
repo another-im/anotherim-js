@@ -6185,6 +6185,98 @@ SCREENS += [
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')
 ]
 
+# Sends while the account is not connected (the user, 2026-11-22: "by
+# default, when we are connecting, we can't send a message, buttons are
+# inactive, and when we press it, it asks a confirmation with an option to
+# remember the decision"; state/offline-send.ts): reconnecting, the record
+# button and Send are greyed yet focusable, titled why; a press asks "Send
+# when back online?" with "Don't ask again", whose Send sends and turns
+# Settings' "Send while offline" on. An account switched off greys them too
+# and a press only says why. Desktop and phone, Night and Day; the pictures
+# end on the greyed composer, the question, and the account off.
+OS_COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+OS_TYPE = f"(() => {{ const a = {OS_COMPOSER}.querySelector('textarea'); a.value = 'see you soon'; a.dispatchEvent(new Event('input')); }})()"
+OS_HELD = ("((b, why) => !!b && !b.disabled && b.classList.contains('held') && b.getAttribute('aria-disabled') === 'true' "
+           "&& b.title === why && b.getAttribute('aria-description') === why && Math.abs(parseFloat(getComputedStyle(b).opacity) - 0.4) < 0.05)")
+OS_DIALOG = f"{OVERLAYS}.querySelector('.dialog')"
+OS_ASKS = (f"(() => {{ const d = {OS_DIALOG}; if (!d) return false; const r = d.getBoundingClientRect(); "
+           "return d.querySelector('h2').textContent.trim() === 'Not connected' && d.querySelector('p').textContent.trim() === 'Send when back online?' "
+           "&& d.querySelector('.option .check-label').textContent.trim() === \"Don't ask again\" && !d.querySelector('.option input').checked "
+           "&& d.querySelector('button[type=submit]').textContent.trim() === 'Send' && d.querySelector('button.cancel').textContent.trim() === 'Cancel' "
+           "&& r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth; })()")
+SCREENS += [
+    *[(f'composer offline {_w} {_t}', _w, 720, [
+        OPEN_PAVEL,
+        "",
+        ('connected: the record button as ever', f"(() => {{ const b = {OS_COMPOSER}.querySelector('.mic'); return !!b && !b.classList.contains('held') && !b.hasAttribute('aria-disabled'); }})()"),
+        CONN_EMIT.format(state='waiting'),
+        "",
+        ('reconnecting: the record button greyed, titled Reconnecting…, still pressable', f"{OS_HELD}({OS_COMPOSER}.querySelector('.mic'), 'Reconnecting…')"),
+        OS_TYPE,
+        "",
+        ('the words typed in all the same', f"{OS_COMPOSER}.querySelector('textarea').value === 'see you soon'"),
+        ('Send greyed, titled Reconnecting…, still pressable', f"{OS_HELD}({OS_COMPOSER}.querySelector('.send'), 'Reconnecting…')"),
+        CONN_EMIT.format(state='connecting'),
+        "",
+        ('connecting: titled Connecting…', f"{OS_HELD}({OS_COMPOSER}.querySelector('.send'), 'Connecting…')"),
+        ('the composer inside the window, nothing sideways', f"(() => {{ const f = {OS_COMPOSER}.querySelector('form').getBoundingClientRect(); return f.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth; }})()"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    *[(f'composer offline ask {_w} {_t}', _w, 720, [
+        OPEN_PAVEL,
+        "",
+        CONN_EMIT.format(state='waiting'),
+        OS_TYPE,
+        "",
+        f"{OS_COMPOSER}.querySelector('.send').click()",
+        "",
+        ('a press asks, nothing sent yet, the words kept', f"{OS_ASKS} && {OS_COMPOSER}.querySelector('textarea').value === 'see you soon'"),
+        f"{OS_DIALOG}.querySelector('button.cancel').click()",
+        "",
+        ('Cancel: no question, the words still in the field', f"!{OS_DIALOG} && {OS_COMPOSER}.querySelector('textarea').value === 'see you soon'"),
+        f"{OS_COMPOSER}.querySelector('.send').click()",
+        "",
+        f"{OS_DIALOG}.querySelector('.option input').click()",
+        "",
+        ("Don't ask again ticked", f"{OS_DIALOG}.querySelector('.option input').checked"),
+        f"{OS_DIALOG}.querySelector('button[type=submit]').click()",
+        "", "",
+        ('Send: the question gone, the field empty, Send while offline on', f"!{OS_DIALOG} && {OS_COMPOSER}.querySelector('textarea').value === '' && anotherim.store.settings.get('send_offline') === '1'"),
+        ('nothing greyed any more', f"!{OS_COMPOSER}.querySelector('.held')"),
+        ('the words sent', f"[...{CHAT}.querySelectorAll('aim-message-row')].some((r) => r.message?.is_outgoing && r.message.content?.body === 'see you soon')"),
+        "anotherim.store.settings.set('send_offline', '0')",
+        "",
+        OS_TYPE,
+        "",
+        f"{OS_COMPOSER}.querySelector('.send').click()",
+        "",
+        ('turned off again in Settings, a press asks again (the picture)', OS_ASKS),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    *[(f'composer account off {_w} {_t}', _w, 720, [
+        OPEN_PAVEL,
+        "",
+        "anotherim.store.settings.set('send_offline', '1')",
+        "anotherim.store.api.accountDisable('ann@another.im')",
+        "", "",
+        ('off: the record button greyed, titled Account is off, Send while offline or not', f"anotherim.store.state.connState['ann@another.im'] === 'disconnected' && {OS_HELD}({OS_COMPOSER}.querySelector('.mic'), 'Account is off')"),
+        OS_TYPE,
+        "",
+        ('Send greyed, titled Account is off', f"{OS_HELD}({OS_COMPOSER}.querySelector('.send'), 'Account is off')"),
+        f"{OS_COMPOSER}.querySelector('.send').click()",
+        "",
+        ('a press asks nothing and says why, the words kept', f"!{OS_DIALOG} && anotherim.store.ui.state.toast === 'Account is off' && {OS_COMPOSER}.querySelector('textarea').value === 'see you soon'"),
+    ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
+    # Settings, Chats: "Send while offline", off by default, no subtitle.
+    *[(f'settings chats send offline {_w} {_t}', _w, 960 if _w > 500 else 800, [
+        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        "",
+        ('the switch in Chats, off, its words alone', f"(() => {{ const sw = {PREFS}.querySelector('.chats .switch.send-offline'); const row = sw?.closest('.row'); return !!sw && sw.getAttribute('aria-checked') === 'false' && row.textContent.trim() === 'Send while offline' && row.getBoundingClientRect().right <= innerWidth + 0.5; }})()"),
+        f"{PREFS}.querySelector('.chats .switch.send-offline').scrollIntoView({{ block: 'center' }})",
+        f"{PREFS}.querySelector('.chats .switch.send-offline').click()",
+        "",
+        ('a tap turns it on', f"{PREFS}.querySelector('.chats .switch.send-offline').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('send_offline') === '1'"),
+    ], '&tray', None, _t) for _w in (1440, 360) for _t in ('night', 'day')],
+]
+
 # A contact who appears offline (the user, 2026-11-20, /tmp/bug1.png: "I
 # can't call that appears offline, however I should be able to call with
 # confirmation that it appears to be offline etc; and same in chat header,

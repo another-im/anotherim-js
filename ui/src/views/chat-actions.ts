@@ -8,6 +8,7 @@ import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
+import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import { REACTION_EXTRAS, reactionExtras, rememberReaction, sameEmoji } from '../state/emoji-recents.js';
 import { selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
@@ -153,6 +154,17 @@ export function retry(store: Store, acc: string, chat: string, m: Message): void
  * reaction that is not one emoji (text, two emoji) cannot be echoed.
  */
 export function react(store: Store, acc: string, chat: string, key: MsgKey, emoji: string): void {
+    // A reaction is a send too: asked first while the account is not connected (state/offline-send.ts).
+    if (sendHold(store, acc)) {
+        void askOfflineSend(store, acc).then((ok) => {
+            if (ok) sendReaction(store, acc, chat, key, emoji);
+        });
+        return;
+    }
+    sendReaction(store, acc, chat, key, emoji);
+}
+
+function sendReaction(store: Store, acc: string, chat: string, key: MsgKey, emoji: string): void {
     store.api.messageReact(acc, chat, key, emoji).catch((err: unknown) => {
         store.ui.toast(t('Reaction not sent: {reason}', { reason: reason(err) }));
     });

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../src/i18n/index.js';
+import { SEND_OFFLINE } from '../src/state/preferences.js';
 import { Store } from '../src/state/store.js';
 import { applyTone, loadEmoji, searchEmoji } from '../src/state/emoji.js';
 import { EMOJI_RECENTS, EMOJI_RECENTS_MAX, EMOJI_TONE, emojiRecents, emojiTone, rememberEmoji } from '../src/state/emoji-recents.js';
@@ -116,6 +117,9 @@ describe('what the picker remembers', () => {
 async function rigged() {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // No session here: Send while offline on, so a send goes without the
+    // offline question (state/offline-send.ts, offline-send.test.ts).
+    store.settings.set(SEND_OFFLINE, '1');
     vi.spyOn(store.settings, 'load').mockResolvedValue();
     return { transport, store };
 }

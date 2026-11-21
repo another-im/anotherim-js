@@ -853,6 +853,14 @@ export class MockTransport implements Transport {
                     );
                     return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;
                 }
+                // Sending retracts the chat's draft in tacky itself
+                // (state/draft-sync.ts): the row's copy goes with it, or a
+                // later `chatlist <Item>` would put the sent words back.
+                const row = this.#chats.find((c) => c.jid === jid);
+                if (row?.draft) {
+                    row.draft = '';
+                    row.draft_ts = '';
+                }
                 this.#outgoing(jid, { type: 'text', body }, {
                     ...(previews.length ? { link_metadata: previews } : {}),
                     ...(args.thread ? { thread: String(args.thread) } : {}),
