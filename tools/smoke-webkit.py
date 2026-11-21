@@ -6262,6 +6262,8 @@ SCREENS += [
         ('inside the header', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const r = {HEADER_CALL}.getBoundingClientRect(); return r.width > 0 && r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }})()"),
         CONN_EMIT.format(state='waiting'),
         ('reconnecting: greyed, titled Reconnecting…', f"{HEADER_CALL}.getAttribute('aria-disabled') === 'true' && {HEADER_CALL}.title === 'Reconnecting…'"),
+        # No "reconnecting" box in the corner (the user, 2026-11-22).
+        ('and no corner bubble while it reconnects', f"{NOTICE}.hidden && !{NOTICE}.shadowRoot.querySelector('.bubble')"),
         "anotherim.store.api.accountEnable('ann@another.im')",
         "", "",
         ('back up: enabled again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && !{HEADER_CALL}.disabled && !{HEADER_CALL}.hasAttribute('aria-disabled') && {HEADER_CALL}.title === 'Call'"),
@@ -7521,10 +7523,12 @@ VIDEO_NOTE_FITS = (f"(() => {{ const notes = {VIDEO_NOTE_ROWS}; if (notes.length
                    "&& (own ? b.right <= right + 0.5 : b.left >= left - 0.5); }); })()")
 FIELD_ROOM = (f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const c = {COMPOSER}.getBoundingClientRect(); "
               "return f.clientWidth >= 110 && f.getBoundingClientRect().width >= c.width * 0.45; })()")
-for _stored, _scale in ((None, 100), (75, 75), (100, 100), (125, 125), (150, 150)):
+# 75 was the smallest step until 0.9.0-beta5; one still stored reads as 85.
+for _stored, _scale in ((None, 100), (75, 85), (85, 85), (100, 100), (125, 125), (150, 150)):
     for _layout, _w in (('wide', 1100), ('phone', 360)):
         SCREENS.append((f"scale {_stored or 'default'} {_layout}", _w, 720, [
             *([('nothing is stored: a fresh page', "localStorage.getItem('anotherim.scale') === null")] if _stored is None else []),
+            *([('a stored 75 is written back as 85', "localStorage.getItem('anotherim.scale') === '85'")] if _stored == 75 else []),
             ('the scale is in force', f"Math.abs(parseFloat(getComputedStyle(document.documentElement).zoom || '1') - {_scale / 100}) < 0.001"),
             ('the shell is the window, no taller and no wider', f"(() => {{ const r = document.querySelector('aim-app-shell').getBoundingClientRect(); return Math.abs(r.top) < 1 && Math.abs(r.left) < 1 && Math.abs(r.bottom - innerHeight) < 1 && Math.abs(r.right - innerWidth) < 1; }})()"),
             # The list is on screen before a chat opens, at both widths.

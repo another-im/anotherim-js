@@ -21,8 +21,8 @@ const zoom = () => (document.documentElement.style as CSSStyleDeclaration & { zo
 describe('the interface scale', () => {
     afterEach(() => chooseScale(defaultScale()));
 
-    it('is four steps of a quarter from three quarters to one and a half, 100% by default off Android, with nothing stored', () => {
-        expect([...SCALES]).toEqual([75, 100, 125, 150]);
+    it('is four steps from 85% to one and a half, 100% by default off Android, with nothing stored', () => {
+        expect([...SCALES]).toEqual([85, 100, 125, 150]);
         expect(DEFAULT_SCALE).toBe(100);
         expect(defaultScale()).toBe(100);
         expect(currentScale()).toBe(100);
@@ -44,9 +44,9 @@ describe('the interface scale', () => {
         chooseScale(125);
         expect(heard).toHaveBeenCalledTimes(1);
 
-        chooseScale(75);
-        expect(zoom()).toBe('0.75');
-        expect(localStorage.getItem(SCALE_KEY)).toBe('75');
+        chooseScale(85);
+        expect(zoom()).toBe('0.85');
+        expect(localStorage.getItem(SCALE_KEY)).toBe('85');
 
         chooseScale(100);
         expect(zoom()).toBe('');
@@ -66,6 +66,21 @@ describe('the interface scale', () => {
         // A value that is no step is refused at the setter too.
         chooseScale(90 as never);
         expect(currentScale()).toBe(100);
+    });
+
+    it('reads a stored 75, the old smallest step, as 85 and writes it back so (0.9.0-beta5)', async () => {
+        expect(scaleNamed('75')).toBe(85);
+        localStorage.setItem(SCALE_KEY, '75');
+        vi.resetModules();
+        const fresh = await import('../src/state/scale.js');
+        try {
+            expect(fresh.currentScale()).toBe(85);
+            expect(localStorage.getItem(SCALE_KEY)).toBe('85');
+            fresh.applyScale();
+            expect(zoom()).toBe('0.85');
+        } finally {
+            fresh.chooseScale(fresh.defaultScale());
+        }
     });
 });
 
@@ -91,7 +106,7 @@ describe('the interface scale in the Android app', () => {
         expect(zoom()).toBe('1.25');
     });
 
-    it('writes 100, a pick there like 75 or 150, and 125 clears the key', () => {
+    it('writes 100, a pick there like 85 or 150, and 125 clears the key', () => {
         const heard = vi.fn();
         const off = onScaleChange(heard);
         // The default chosen again is nothing.

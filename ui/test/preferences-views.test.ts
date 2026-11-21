@@ -944,7 +944,7 @@ describe('the preferences sheet', () => {
         const steps = () => [...root.querySelectorAll('.seg[data-group="scale"] [data-value]')].map((b) => b.getAttribute('data-value'));
         const checked = () => root.querySelector('.seg[data-group="scale"] [aria-checked="true"]')?.getAttribute('data-value');
         try {
-            expect(steps()).toEqual(['75', '100', '125', '150']);
+            expect(steps()).toEqual(['85', '100', '125', '150']);
             expect(checked()).toBe('100');
             root.querySelector<HTMLButtonElement>('.seg[data-group="scale"] [data-value="150"]')!.click();
             await el.updateComplete;
