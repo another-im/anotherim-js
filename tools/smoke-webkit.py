@@ -2413,7 +2413,7 @@ SCREENS = [
     # secret chats (on) and Matrix E2E encryption (off; the user, 2026-11-07).
     *[(f'settings expert secret chats{phone}{suffix}', w, 760, [
         "anotherim.store.ui.open('preferences', { section: 'expert' })",
-        ('an Experimental card: Telegram secret chats on, Matrix E2E encryption off, the foreign switch off', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 3).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Matrix E2E encryption,Allow foreign E2EE in XMPP' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'false' && on('secret-foreign-mtproto') === 'false'; }})()"),
+        ('an Experimental card: Telegram secret chats on, Matrix E2E encryption on (libtacky 1.3.0), the foreign switch off', f"(() => {{ const c = {PREFS}.querySelector('.card.experimental'); const t = [...(c?.querySelectorAll('.row.toggle .title') ?? [])].map((x) => x.textContent.trim()).slice(0, 3).join(); const on = (k) => c?.querySelector(`button.${{k}}`)?.getAttribute('aria-checked'); return t === 'Telegram secret chats,Matrix E2E encryption,Allow foreign E2EE in XMPP' && on('mtproto-enabled') === 'true' && on('matrix-e2e-enabled') === 'true' && on('secret-foreign-mtproto') === 'false'; }})()"),
         f"{PREFS}.querySelector('button.secret-foreign-mtproto').scrollIntoView({{ block: 'center' }})",
         f"{PREFS}.querySelector('button.secret-foreign-mtproto').click()",
         "",
@@ -5345,12 +5345,14 @@ SCREENS += network_badge_screens('night') + network_badge_screens('day') + netwo
 # Matrix's menu (0.8's OMEMO keys window's pattern); the emoji
 # verification shows the seven emoji, and a request from Bob asks Accept or
 # Ignore; a room says it is encrypted on Matrix. In Night and Day.
-# Matrix end-to-end encryption is experimental and off by default (the
-# installation setting matrix_e2e_enabled; the user, 2026-11-07: "ship it
-# into app, test it and switch off by default"): these screens switch it on
-# first, and the "matrix off" ones check that, off, Bob's chat is an
-# ordinary gateway chat with nothing of Matrix's own encryption on it.
+# Matrix end-to-end encryption is experimental, on unless the installation
+# setting matrix_e2e_enabled is 0 (libtacky 1.3.0; off by default in 1.2,
+# the user's 2026-11-07 "ship it into app, test it and switch off by
+# default"): these screens switch it on first, and the "matrix off" ones
+# switch it off and check that, off, Bob's chat is an ordinary gateway chat
+# with nothing of Matrix's own encryption on it.
 MX_ON = "anotherim.store.settings.set('matrix_e2e_enabled', '1')"
+MX_OFF = "anotherim.store.settings.set('matrix_e2e_enabled', '0')"
 MX_ADD = "anotherim.backend.notify('mock', 'matrix', {})"
 MX_BOB = 'bob%matrix.org@matrix.another.im'
 MX_DAVE = 'dave%matrix.org@matrix.another.im'
@@ -5441,23 +5443,26 @@ def matrix_screens(theme):
             ('the padlock is open, offering to encrypt', f"!!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.querySelector('.sr-only').textContent.includes('Not encrypted')"),
         ], '', None, theme),
         (f'matrix off dm {theme}', 1100, 720, [
+            MX_OFF,
             MX_ADD,
             f"anotherim.store.openChat('{MX_BOB}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             "",
-            ('switched off by default', "anotherim.store.settings.get('matrix_e2e_enabled', '0') !== '1'"),
+            ('switched off', "anotherim.store.settings.get('matrix_e2e_enabled', '1') === '0'"),
             ('no Matrix shield on the padlock', f"!{LOCK}?.querySelector('.matrix-shield')"),
             ('the padlock says nothing of Matrix', f"!({LOCK}?.textContent ?? '').includes('Matrix')"),
             ("Bob's rows wear no Matrix shield", f"!{ROWS}.some((r) => r.shadowRoot.querySelector('.meta .omemo.matrix'))"),
             ('no Matrix key pill', f"!{MX_UTD}"),
         ], '', None, theme),
         (f'matrix off keys {theme}', 1100, 720, [
+            MX_OFF,
             MX_ADD,
             f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{MX_BOB}' }})",
             "",
             ('the window is no Matrix keys window', f"{MX_EI}.querySelector('aim-sheet')?.getAttribute('heading') !== 'Matrix keys' && !{MX_EI}.querySelector('.matrix-member, .matrix-own, .status.matrix')"),
         ], '', None, theme),
         (f'matrix off request {theme}', 1100, 720, [
+            MX_OFF,
             MX_ADD,
             "anotherim.backend.notify('mock', 'matrixRequest', {})",
             "",
