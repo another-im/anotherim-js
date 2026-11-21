@@ -13,7 +13,7 @@ import {
     tokenOfLink,
     type Muc2Head,
 } from '../src/protocol/muc2.js';
-import { muc2, isKnockAnswer } from '../src/state/muc2.js';
+import { muc2, isKnock } from '../src/state/muc2.js';
 import { Store } from '../src/state/store.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -158,25 +158,50 @@ describe('the muc2 state', () => {
         return { transport, store };
     }
 
-    it("takes a knock room's refusal as a request filed, not a failure", async () => {
-        expect(isKnockAnswer('registration-required: approval-required')).toBe(true);
-        // The service's words for a filed knock, and libtacky's when it gives none.
-        expect(isKnockAnswer('Your request to join was filed; an admin will decide')).toBe(true);
-        expect(isKnockAnswer("The request to join was sent; the room's admins have to approve it")).toBe(true);
-        expect(isKnockAnswer('not-authorized')).toBe(false);
+    it("takes a knock by <JoinRefused>'s conditions, never by the words", async () => {
+        expect(isKnock('registration-required', 'approval-required')).toBe(true);
         // A bare registration-required is no request filed (RV-PR138 M3).
-        expect(isKnockAnswer('registration-required')).toBe(false);
-        expect(isKnockAnswer('The room needs approval to join')).toBe(false);
+        expect(isKnock('registration-required', '')).toBe(false);
+        expect(isKnock('not-authorized', 'expired-token')).toBe(false);
         const { transport, store } = await setup();
         const m = muc2(store);
         const knock = m.join(ACC, 'tcl9@m');
-        transport.fail('muc2', 'join', 'registration-required: approval-required');
+        transport.event('muc2', 'JoinRefused', { acc: ACC, room: 'tcl9@m', condition: 'registration-required', app: 'approval-required', text: 'Filed' });
+        transport.fail('muc2', 'join', 'Filed');
         expect(await knock).toEqual({ ok: false, knocked: true });
         expect(m.knocked(ACC, 'tcl9@m')).toBe(true);
+        // Words that once read as a knock, with a condition that is not one.
+        const reg = m.join(ACC, 'reg@m');
+        transport.event('muc2', 'JoinRefused', { acc: ACC, room: 'reg@m', condition: 'registration-required', app: '', text: 'The request to join was sent' });
+        transport.fail('muc2', 'join', 'The request to join was sent');
+        expect(await reg).toEqual({ ok: false, knocked: false, error: 'The request to join was sent' });
         const refused = m.join(ACC, 'pond@m', { token: 'bad' });
         expect(transport.calls('muc2', 'join').at(-1)![0]).toEqual({ acc: ACC, room: 'pond@m', token: 'bad' });
         transport.fail('muc2', 'join', 'not-authorized');
         expect(await refused).toEqual({ ok: false, knocked: false, error: 'not-authorized' });
+    });
+
+    it("takes membership and ownership from the room's own word when it gives one, the inference only when it does not", async () => {
+        const { transport, store } = await setup();
+        const m = muc2(store);
+        store.state.activeAccount = ACC;
+        store.state.chats = [row({ jid: 'p@m', muc2_room: 'p@m', autojoin: true })];
+        expect(m.room(ACC, 'p@m')).toBeNull();
+        // A room whose service says we are no member: the bookmark does not make us one.
+        transport.answer('muc2', 'room', { jid: 'p@m', is_room: true, member: false, affiliation: '' });
+        await flush();
+        expect(m.room(ACC, 'p@m')!.member).toBe(false);
+        // A member, admin: holding administrator through a hat is no ownership.
+        void m.refreshRoom(ACC, 'p@m');
+        transport.answer('muc2', 'room', { jid: 'p@m', is_room: true, member: true, affiliation: 'admin' });
+        await flush();
+        transport.event('muc2', 'PermissionsChanged', { acc: ACC, room: 'p@m', channel: 'p@m', allow: ['administrator', 'send'], version: 'p-1', until: 0 });
+        expect(m.room(ACC, 'p@m')).toMatchObject({ member: true, owner: false });
+        // A service that says nothing: the bookmark and administrator, as before.
+        void m.refreshRoom(ACC, 'p@m');
+        transport.answer('muc2', 'room', { jid: 'p@m', is_room: true });
+        await flush();
+        expect(m.room(ACC, 'p@m')).toMatchObject({ member: true, owner: true });
     });
 
     it("joins the lobby's chat once the room took us, and a token's channel too", async () => {

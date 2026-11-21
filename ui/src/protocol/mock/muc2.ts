@@ -132,7 +132,23 @@ function perms(r: MockMuc2Room, jid: string) {
 }
 
 function info(r: MockMuc2Room): Muc2Room {
-    return { ...r.info, is_room: true, channels: r.channels.length, token_invite: true, features: ['https://ns.another.im/muc2/0', 'urn:xmpp:spaces:0', 'urn:xmpp:hats:0'] };
+    return {
+        ...r.info,
+        is_room: true,
+        channels: r.channels.length,
+        token_invite: true,
+        features: ['https://ns.another.im/muc2/0', 'urn:xmpp:spaces:0', 'urn:xmpp:hats:0'],
+        // Ours, as the room's <permissions/> for us tell libtacky.
+        member: r.me !== '',
+        affiliation: r.me,
+        hats: [],
+    };
+}
+
+/** A join refused as libtacky tells it: `<JoinRefused>` with the conditions, then the error words. */
+function refuse(ctx: MockContext, room: string, condition: string, app: string, text: string): never {
+    ctx.emit('muc2', 'JoinRefused', { acc: ctx.acc, room, condition, app, text });
+    throw new Error(text);
 }
 
 /** `<PermissionsChanged>` as libtacky reports ours in a room or channel. */
@@ -260,16 +276,16 @@ mockHandler('muc2.join', (args, ctx) => {
     let scope = '';
     if (token) {
         const tk = w.tokens.get(token);
-        if (!tk || tk.room !== room) throw new Error('not-authorized');
-        if (tk.counter && tk.uses >= tk.counter) throw new Error('not-authorized: expired-token');
+        if (!tk || tk.room !== room) refuse(ctx, room, 'not-authorized', '', 'The room takes new members by invitation only');
+        if (tk.counter && tk.uses >= tk.counter) refuse(ctx, room, 'not-authorized', 'expired-token', 'The invite link has expired');
         tk.uses++;
         scope = tk.scope ?? '';
         r.me = tk.grant === 'admin' ? 'admin' : 'member';
     } else if (r.info.join_model === 'open') r.me = 'member';
     else if (r.info.join_model === 'knock') {
         r.knocked = true;
-        throw new Error('registration-required: approval-required');
-    } else throw new Error('not-authorized');
+        refuse(ctx, room, 'registration-required', 'approval-required', 'Your request to join was filed; an admin will decide');
+    } else refuse(ctx, room, 'not-authorized', '', 'This room is joined by invitation');
     r.info.members = (r.info.members ?? 0) + 1;
     const subscriptions = [{ channel: room, level: 'all' }, ...(scope ? [{ channel: scope, level: 'all' }] : [])];
     const p = perms(r, room);

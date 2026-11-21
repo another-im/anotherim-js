@@ -64,6 +64,8 @@ interface Account {
     asking: Set<string>;
     /** Rooms whose join waits for a moderator. */
     knocked: Set<string>;
+    /** The last `<JoinRefused>` per room: its conditions, which the join's error words do not carry. */
+    refusals: Map<string, { condition: string; app: string }>;
     /** Rooms we joined or left this session (`muc2 join`, `<Joined>`, `leave`, `<Left>`): true for in. */
     membership: Map<string, boolean>;
     /** When a failed permissions read may be asked again (ms), by room or channel. */
@@ -82,14 +84,13 @@ function readCollapsed(): Set<string> {
 }
 
 /**
- * A knock room's answer to a join: registration-required with
- * approval-required (muc2-0 §8). libtacky hands over words, not the
- * condition: the service's text for a filed knock, else libtacky's own for
- * the condition; a bare registration-required (a room that wants
- * registering, an invite-only one) is not a request filed.
+ * A knock filed (muc2-0 §8): the join refused with registration-required
+ * and the service's <approval-required/>, as `muc2 <JoinRefused>` names
+ * them. A bare registration-required (a room that wants registering) is
+ * not a request filed.
  */
-export function isKnockAnswer(why: string): boolean {
-    return /approval-required|request to join was (filed|sent)/i.test(why);
+export function isKnock(condition: string, app: string): boolean {
+    return condition === 'registration-required' && app === 'approval-required';
 }
 
 /** How long a failed permissions read waits before it is asked again. */
@@ -125,6 +126,10 @@ export class Muc2 extends Observable {
                 s.channels.delete(room);
             } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
         });
+        // Told before the join's error frame, so the join's catch finds it.
+        on('JoinRefused', (a, s) => {
+            s.refusals.set(low(String(a.room ?? '')), { condition: String(a.condition ?? ''), app: String(a.app ?? '') });
+        });
         on('ChannelsChanged', (a, s) => {
             const room = low(String(a.room ?? ''));
             if (s.channels.has(room)) void this.refreshChannels(String(a.acc ?? ''), room);
@@ -138,10 +143,12 @@ export class Muc2 extends Observable {
         on('Joined', (a, s) => {
             const room = low(String(a.room ?? ''));
             s.knocked.delete(room);
+            if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             s.membership.set(room, true);
         });
         on('Left', (a, s) => {
             const room = low(String(a.room ?? ''));
+            if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
             for (const k of [...s.perms.keys()]) if (k === room || s.channels.get(room)?.some((c) => low(c.jid) === k)) s.perms.delete(k);
             s.membership.set(room, false);
         });
@@ -159,7 +166,7 @@ export class Muc2 extends Observable {
     #account(acc: string): Account {
         let s = this.#accounts.get(acc);
         if (!s) {
-            s = { rooms: new Map(), channels: new Map(), perms: new Map(), asking: new Set(), knocked: new Set(), membership: new Map(), permsRetry: new Map() };
+            s = { rooms: new Map(), channels: new Map(), perms: new Map(), asking: new Set(), knocked: new Set(), refusals: new Map(), membership: new Map(), permsRetry: new Map() };
             this.#accounts.set(acc, s);
         }
         return s;
@@ -249,7 +256,8 @@ export class Muc2 extends Observable {
         return {
             ...r,
             member,
-            ...(p ? { owner: p.allow.includes('administrator') } : {}),
+            // The room's word for our affiliation; else (a service that does not say) whether we hold everything.
+            ...(typeof r.member === 'boolean' ? { owner: r.affiliation === 'owner' } : p ? { owner: p.allow.includes('administrator') } : {}),
             ...(s.knocked.has(k) ? { knocked: true } : {}),
         };
     }
@@ -307,8 +315,13 @@ export class Muc2 extends Observable {
      */
     member(acc: string, room: string): boolean {
         const k = low(room);
-        const known = this.#account(acc).membership.get(k);
+        const s = this.#account(acc);
+        const known = s.membership.get(k);
         if (known !== undefined) return known;
+        // The room says, from our <permissions/> there (libtacky since its muc2 rows of 1bc0c490).
+        const told = s.rooms.get(k)?.member;
+        if (typeof told === 'boolean') return told;
+        // A service that does not say: a channel of it bookmarked and joining.
         return this.rowsOf(acc, k).some((c) => c.autojoin || c.room_state === 'joined' || c.room_state === 'joining');
     }
 
@@ -415,7 +428,9 @@ export class Muc2 extends Observable {
             return { ok: true, joined: joined ?? {} };
         } catch (err) {
             const why = errorText(err);
-            if (isKnockAnswer(why)) {
+            const refused = s.refusals.get(k);
+            s.refusals.delete(k);
+            if (refused && isKnock(refused.condition, refused.app)) {
                 s.knocked.add(k);
                 this.changed();
                 return { ok: false, knocked: true };

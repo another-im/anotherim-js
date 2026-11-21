@@ -66,12 +66,16 @@ export interface Muc2Room {
     is_room?: boolean;
     /** It takes XEP-0488 tokens in a join link. */
     token_invite?: boolean;
+    /** A room's JID only, from our <permissions/> there: whether we are a member; absent from a service that does not say. */
+    member?: boolean;
+    /** Our affiliation there (owner, admin, member; '' for none or untold). */
+    affiliation?: string;
+    /** The hats we wear there. */
+    hats?: Array<{ uri: string; title: string; hue?: number }>;
 }
 
 /** What the page knows of a room: its facts, and our standing there (from our permissions and joins). */
 export interface Muc2RoomState extends Muc2Room {
-    /** We are a member (state/muc2.ts `member`). */
-    member?: boolean;
     /** We hold everything there (an owner's, or a hat's `administrator`). */
     owner?: boolean;
     /** Our join was filed and waits for a moderator (a knock room). */
