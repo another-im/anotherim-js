@@ -2465,13 +2465,14 @@ export class AimComposer extends LitElement {
         const { files, folders } = droppedFiles(e.dataTransfer);
         if (folders) return;
         e.preventDefault();
-        this.#attach(files);
+        this.#attach(files, true);
     }
 
-    #attach(files: FileList | File[] | null) {
+    /** `dropped`: the files came by a drop, which brings the window forward (#132). */
+    #attach(files: FileList | File[] | null, dropped = false) {
         const list = [...(files ?? [])];
         if (!list.length || this.disabled || this.textOnly) return;
-        this.dispatchEvent(new CustomEvent('attach', { detail: { files: list }, bubbles: true, composed: true }));
+        this.dispatchEvent(new CustomEvent('attach', { detail: { files: list, dropped }, bubbles: true, composed: true }));
     }
 }
 

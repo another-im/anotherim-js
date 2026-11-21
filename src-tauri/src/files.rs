@@ -617,6 +617,10 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
             // A drag the page started itself is no file drop (dropped.rs,
             // app.rs's `own_drags`): whatever file:// it names stays unread.
             let noted = if own { Vec::new() } else { dropped.note(label, paths, now) };
+            // Files for the page: it may bring the window forward for them (#132).
+            if !noted.is_empty() {
+                dropped.landed(label, now);
+            }
             if own && !paths.is_empty() {
                 eprintln!("anotherim: a drag that started in {label} itself dropped on it: none of its {} paths is read", paths.len());
             } else if noted.len() < paths.len() {
@@ -631,6 +635,25 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
     if let Err(err) = window.emit_to(tauri::EventTarget::webview_window(label), DROP_EVENT, stage) {
         eprintln!("anotherim: could not tell {label} about a drop: {err}");
     }
+}
+
+/// Bring this window to the front, shown and focused, for the files just
+/// dropped on it and put in the open chat's draft (forge #132: "the file is
+/// added, but the app stays in the background"); the page then puts the
+/// caret in the message field. Only for a file drop the shell saw on this
+/// window just before, once (`Dropped::raise_for_drop`), where it takes
+/// drops; elsewhere at most once in a while. On Linux with the drag's own
+/// time, which X11's window managers weigh against the focus-stealing
+/// rules; on Wayland the desktop decides (GNOME may say "another.im is
+/// ready" instead). Whether the window was asked to come forward.
+#[tauri::command]
+pub fn window_drop_raise(window: tauri::WebviewWindow, dropped: State<'_, Dropped>) -> bool {
+    let Some(time) = dropped.raise_for_drop(window.label(), NATIVE_DROPS, std::time::Instant::now()) else { return false };
+    if window.is_focused().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
+        return false;
+    }
+    crate::app::bring_up_at(&window, time);
+    true
 }
 
 /// The bytes of a file just dropped on this window, by the path `DROP_EVENT`

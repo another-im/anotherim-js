@@ -43,10 +43,18 @@
 //! `.ssh` or `.gnupg`, the app's own directories or the backend's store
 //! is noted (`refuse_under`).
 //!
+//! A drop that adds files brings its window forward (forge #132: "the
+//! file is added, but the app stays in the background"): the page asks,
+//! once the files are in the chat's draft (`files.rs`'s
+//! `window_drop_raise`), and is answered only for a window a file drop
+//! landed on just before, as the shell saw it (`raise_for_drop`), once per
+//! drop. Where the page takes drops itself (macOS, Windows) the shell sees
+//! none, and a window is raised at most once per `RAISE_EVERY` instead.
+//!
 //! Plain `std`, tested alone under `make test-shell`.
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -54,6 +62,23 @@ use std::time::{Duration, Instant};
 /// How long a dropped file stays readable by its window's page: the page
 /// asks at once, so this only bounds a path never asked for.
 pub const KEEP: Duration = Duration::from_secs(60);
+
+/// How long after a file drop its window may be brought forward for it:
+/// the page asks once the files are read, a large one copied first.
+pub const RAISE_WITHIN: Duration = Duration::from_secs(10);
+
+/// Where the shell sees no drop (macOS, Windows), how often a window may
+/// be brought forward for one the page took.
+pub const RAISE_EVERY: Duration = Duration::from_secs(2);
+
+/// A file drop on a window, which may bring that window forward once: the
+/// time its drag last moved over the window (GDK's, for
+/// `gtk_window_present_with_time` on X11), and when it dropped.
+struct Landed {
+    window: String,
+    time: u32,
+    at: Instant,
+}
 
 struct Entry {
     window: String,
@@ -81,6 +106,12 @@ pub struct Dropped {
     own: Mutex<HashSet<String>>,
     /// Directories no drop is read from, as given and as resolved.
     refused: Mutex<Vec<PathBuf>>,
+    /// The time each window's drag last moved over it (`drag_moved`).
+    moved: Mutex<HashMap<String, u32>>,
+    /// The file drops not yet answered with a raise (`raise_for_drop`).
+    landed: Mutex<Vec<Landed>>,
+    /// When each window was last raised for a drop the shell did not see.
+    raised: Mutex<HashMap<String, Instant>>,
 }
 
 /// The directories no dropped file is read from: the user's `.ssh` and
@@ -187,6 +218,40 @@ impl Dropped {
         noted
     }
 
+    /// A motion of a drag over `window` at GDK's `time`: the time a drop of
+    /// it brings the window forward with (`landed`).
+    pub fn drag_moved(&self, window: &str, time: u32) {
+        self.moved.lock().unwrap_or_else(|e| e.into_inner()).insert(window.to_owned(), time);
+    }
+
+    /// A drop on `window` at `now` that gave its page files to read: the
+    /// window may be brought forward for it once (`raise_for_drop`).
+    pub fn landed(&self, window: &str, now: Instant) {
+        let time = self.moved.lock().unwrap_or_else(|e| e.into_inner()).get(window).copied().unwrap_or(0);
+        let mut landed = self.landed.lock().unwrap_or_else(|e| e.into_inner());
+        landed.retain(|l| l.window != window && now.duration_since(l.at) < RAISE_WITHIN);
+        landed.push(Landed { window: window.to_owned(), time, at: now });
+    }
+
+    /// Whether the page of `window` may bring it forward at `now` for the
+    /// files just dropped, and with which GDK time (0 for none). Where the
+    /// shell takes drops (`sees_drops`), only for a file drop on that window
+    /// within `RAISE_WITHIN`, once; elsewhere at most once per `RAISE_EVERY`.
+    pub fn raise_for_drop(&self, window: &str, sees_drops: bool, now: Instant) -> Option<u32> {
+        if sees_drops {
+            let mut landed = self.landed.lock().unwrap_or_else(|e| e.into_inner());
+            landed.retain(|l| now.duration_since(l.at) < RAISE_WITHIN);
+            let at = landed.iter().position(|l| l.window == window)?;
+            return Some(landed.remove(at).time);
+        }
+        let mut raised = self.raised.lock().unwrap_or_else(|e| e.into_inner());
+        if raised.get(window).is_some_and(|&then| now.duration_since(then) < RAISE_EVERY) {
+            return None;
+        }
+        raised.insert(window.to_owned(), now);
+        Some(0)
+    }
+
     /// `path` as the page of `window` named it, when the shell noted it from
     /// a drop on that window within `KEEP` and it is still a regular file;
     /// forgotten either way once asked for.
@@ -272,6 +337,38 @@ mod tests {
         let other = dir.join("other.pdf");
         std::fs::write(&other, b"%PDF").unwrap();
         (dir, file, other)
+    }
+
+    #[test]
+    fn a_window_is_raised_once_for_a_file_drop_the_shell_saw_on_it() {
+        let d = Dropped::default();
+        let now = Instant::now();
+        // Not before a drop: the page cannot raise its window at will.
+        assert_eq!(d.raise_for_drop("main", true, now), None);
+        d.drag_moved("main", 4242);
+        d.landed("main", now);
+        // Not another window, and that window's own drop left alone.
+        assert_eq!(d.raise_for_drop("main-2", true, now), None);
+        assert_eq!(d.raise_for_drop("main", true, now + Duration::from_secs(1)), Some(4242));
+        // Once per drop.
+        assert_eq!(d.raise_for_drop("main", true, now + Duration::from_secs(1)), None);
+        // Not long after it.
+        d.landed("main", now);
+        assert_eq!(d.raise_for_drop("main", true, now + RAISE_WITHIN), None);
+        // A drop with no motion seen is raised with no time.
+        let fresh = Dropped::default();
+        fresh.landed("main", now);
+        assert_eq!(fresh.raise_for_drop("main", true, now), Some(0));
+    }
+
+    #[test]
+    fn where_the_page_takes_drops_a_window_is_raised_at_most_once_in_a_while() {
+        let d = Dropped::default();
+        let now = Instant::now();
+        assert_eq!(d.raise_for_drop("main", false, now), Some(0));
+        assert_eq!(d.raise_for_drop("main", false, now + Duration::from_millis(500)), None);
+        assert_eq!(d.raise_for_drop("main-2", false, now), Some(0));
+        assert_eq!(d.raise_for_drop("main", false, now + RAISE_EVERY), Some(0));
     }
 
     #[test]

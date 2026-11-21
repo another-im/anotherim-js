@@ -31,6 +31,7 @@
         "allow-file-dropped",
         "allow-file-dropped-hold",
         "allow-file-dropped-release",
+        "allow-window-drop-raise",
         "allow-clipboard-image",
         "allow-clipboard-put-image",
         "allow-sticker-webp",

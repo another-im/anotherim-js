@@ -31,6 +31,7 @@ const COMMANDS: &[&str] = &[
     "file_dropped",
     "file_dropped_hold",
     "file_dropped_release",
+    "window_drop_raise",
     "clipboard_image",
     "clipboard_put_image",
     "sticker_webp",

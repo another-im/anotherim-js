@@ -18,7 +18,7 @@ import { drafts, type Draft, type LongWay } from '../state/drafts.js';
 import { blocking } from '../state/blocking.js';
 import { learnLimit, learnedLimit, limitFromError, longThreshold, partLimit, splitMessage, textFile, textFileCaption } from '../state/long-message.js';
 import { askLongWay } from './long-message.js';
-import { droppedFiles, onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
+import { droppedFiles, onShellDrop, raiseForDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
@@ -4017,7 +4017,10 @@ export class AimChatView extends LitElement {
             @long-compose=${(e: CustomEvent<MentionsDetail>) => void this.#composeLong(store, chat.jid, e.detail)}
             @edit-newest=${this.#onEditNewest}
             @reply-step=${this.#onReplyStep}
-            @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}
+            @attach=${(e: CustomEvent<{ files: File[]; dropped?: boolean }>) => {
+                drafts(store).attach(this.acc, chat.jid, e.detail.files);
+                if (e.detail.dropped) this.#afterDrop();
+            }}
             .clipboardImage=${store.clipboardImage()}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
             @cancel-banner=${() => {
@@ -5059,8 +5062,21 @@ export class AimChatView extends LitElement {
         if (isSecret(this.chat) || isMtprotoDirect(this.chat)) return this.#noFilesHere();
         const { files, folders } = droppedFiles(e.dataTransfer);
         if (folders) this.#noFolders();
-        if (files.length) drafts(this.store).attach(this.acc, this.chat.jid, files);
+        if (!files.length) return;
+        drafts(this.store).attach(this.acc, this.chat.jid, files);
+        this.#afterDrop();
     };
+
+    /**
+     * Files a drop put in the draft: the window brought forward and the
+     * caret in the message field, ready for a caption (forge #132: "the
+     * file is added, but the app stays in the background"). The shell
+     * decides whether the window may come forward (`state/file-drop.ts`).
+     */
+    #afterDrop(): void {
+        raiseForDrop();
+        this.focusComposer();
+    }
 
     /**
      * A drop the desktop shell took (Linux, where WebKitGTK gives the page
@@ -5083,10 +5099,17 @@ export class AimChatView extends LitElement {
         // The shell reads no folder; it counts those it left out (files.rs).
         if (d.folders) this.#noFolders();
         if (!d.paths.length) return;
+        // Forward at once, while the drop is fresh, not after a large file's
+        // copy (#132); the caret goes in once the files are in.
+        raiseForDrop();
         const acc = this.acc;
         const jid = chat.jid;
         void readDropped(shell, d.paths, d.sizes).then(({ files, failed }) => {
-            if (files.length) drafts(store).attach(acc, jid, files);
+            if (files.length) {
+                drafts(store).attach(acc, jid, files);
+                // Still this chat: the field is the one the files went to.
+                if (this.store === store && this.chat?.jid === jid) this.focusComposer();
+            }
             // A large one the shell holds is let go once it leaves the page unsent.
             const release = shell.release?.bind(shell);
             if (files.length && release) dropHolds(store, release).add(files);

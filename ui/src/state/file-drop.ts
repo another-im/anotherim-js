@@ -221,6 +221,30 @@ export const tauriDrops: DropShell = {
     },
 };
 
+/**
+ * Bringing the window forward once a drop has put files in the chat's draft
+ * (forge #132: "the file is added, but the app stays in the background"):
+ * the desktop shell's `window_drop_raise`, which answers only just after a
+ * file drop on the window (`src-tauri/src/dropped.rs`). None in a browser
+ * or the Android app, where a drop needs no window brought forward.
+ */
+let raiser: (() => void) | null = null;
+
+/** The shell's way to bring the window forward after a drop; null for none. */
+export function useDropRaise(fn: (() => void) | null): void {
+    raiser = fn;
+}
+
+/** Ask the shell to bring the window forward for the files just dropped. */
+export function raiseForDrop(): void {
+    raiser?.();
+}
+
+/** The desktop shell's: `window_drop_raise`. */
+export function tauriDropRaise(): void {
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('window_drop_raise')).catch(() => undefined);
+}
+
 /** Whether the drag's target, inside any shadow root, is a field that takes text. */
 function overTextField(e: Event): boolean {
     const target = e.composedPath()[0];

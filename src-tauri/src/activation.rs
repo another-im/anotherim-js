@@ -40,6 +40,24 @@ pub fn present(window: &WebviewWindow, token: Option<String>) {
     }
 }
 
+/// Bring `window` to the front with GDK's `time` of what the user did to
+/// ask for it (a drop's: files.rs's `window_drop_raise`), on Linux;
+/// elsewhere as `set_focus` does. The caller has shown it.
+pub fn present_at(window: &WebviewWindow, time: u32) {
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        let w = window.clone();
+        if window.run_on_main_thread(move || linux::present_with(&w, None, time)).is_err() {
+            let _ = window.set_focus();
+        }
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+    {
+        let _ = time;
+        let _ = window.set_focus();
+    }
+}
+
 /// An xdg-activation token for a program the app is about to start (a
 /// browser, a viewer: opener.rs), so the desktop raises it; on the main
 /// thread, on Wayland, and none elsewhere.
@@ -101,6 +119,11 @@ mod linux {
 
     /// On the main thread: shown, the token given, presented.
     pub fn present(window: &WebviewWindow, token: Option<&str>) {
+        present_with(window, token, 0);
+    }
+
+    /// `present`, with `time` (GDK's, 0 for none) when no token gives one.
+    pub fn present_with(window: &WebviewWindow, token: Option<&str>, time: u32) {
         let Ok(gw) = window.gtk_window() else {
             let _ = window.set_focus();
             return;
@@ -111,7 +134,7 @@ mod linux {
             gw.show_all();
         }
         let display = WidgetExt::display(&gw);
-        let mut time = 0;
+        let mut time = time;
         if let Some(t) = token {
             if is_wayland(&display) {
                 set_wayland_startup_id(&display, t);

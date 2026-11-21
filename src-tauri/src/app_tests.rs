@@ -944,17 +944,24 @@ fn files(cx: &Ctx) {
     std::fs::write(&dropped, b"dropped bytes").unwrap();
     let window = main.as_ref().window();
     let at = tauri::PhysicalPosition::new(10.0, 10.0);
+    // No drop yet: the page cannot bring its window forward at will (#132).
+    assert_eq!(ok(&main, "window_drop_raise", json!({})), json!(false));
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Enter { paths: vec![dropped.clone()], position: at });
     assert_eq!(next(&drops), json!({ "stage": "enter" }));
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Over { position: at });
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![dropped.clone(), "/nonexistent/x".into()], position: at });
     assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [dropped], "sizes": [13] }));
+    // The drop gave the page a file: one raise for it (none when the window
+    // is in front already), and no second.
+    let _ = ok(&main, "window_drop_raise", json!({}));
+    assert_eq!(ok(&main, "window_drop_raise", json!({})), json!(false), "once per drop");
     assert_eq!(invoke(&main, "file_dropped", json!({ "path": dropped })).unwrap().raw(), b"dropped bytes");
     assert!(invoke(&main, "file_dropped", json!({ "path": dropped })).is_err(), "read back once");
     // A folder is never noted, and counted for the page to refuse at once (#114).
     let folder = dropped.parent().unwrap().to_path_buf();
     crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![folder.clone()], position: at });
     assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [], "folders": 1, "sizes": [] }));
+    assert_eq!(ok(&main, "window_drop_raise", json!({})), json!(false), "a folder alone gave the page nothing");
     assert!(invoke(&main, "file_dropped", json!({ "path": folder })).is_err(), "a folder is not read");
     // A large one held instead: copied beside the shared files, by its path,
     // for file_adopt to move into the outbox; the user's own file stays.

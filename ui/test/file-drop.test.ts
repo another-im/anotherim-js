@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { drafts } from '../src/state/drafts.js';
-import { droppedFiles, installDropGuard, nameOf, readDropped, shellTakesDrops, typeOf, useShellDrops, type DropShell, type ShellDrop } from '../src/state/file-drop.js';
+import { droppedFiles, installDropGuard, nameOf, readDropped, shellTakesDrops, typeOf, useDropRaise, useShellDrops, type DropShell, type ShellDrop } from '../src/state/file-drop.js';
 import { Store, uploadError } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
@@ -58,6 +58,7 @@ async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
 
 afterEach(() => {
     useShellDrops(null);
+    useDropRaise(null);
     document.body.innerHTML = '';
 });
 
@@ -327,3 +328,84 @@ describe('a folder dropped (#114)', () => {
     });
 });
 
+/*
+ * #132: "When a file is dragged into a chat from a window on top, the file
+ * is added, but the app stays in the background." A drop that puts files in
+ * the draft asks the shell to bring the window forward and puts the caret
+ * in the message field; one that adds nothing asks nothing.
+ */
+describe('a drop that adds files (#132)', () => {
+    async function boot(jid: string | null = PAVEL) {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        if (jid) await store.openChat(jid);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = store.state.activeAccount;
+        view.chat = store.state.chats.find((c) => c.jid === store.state.openChat) ?? null;
+        view.messages = store.state.messages;
+        document.body.appendChild(view);
+        await view.updateComplete;
+        const composer = view.renderRoot.querySelector('aim-composer') as HTMLElement | null;
+        const focused = composer ? vi.spyOn(composer, 'focus') : null;
+        const raise = vi.fn();
+        useDropRaise(raise);
+        const tray = () => drafts(store).get(store.state.activeAccount, PAVEL).tray;
+        return { backend, store, view, composer, focused, raise, tray };
+    }
+
+    function dropOn(el: Element, files: File[]) {
+        const e = new Event('drop', { bubbles: true, cancelable: true, composed: true });
+        Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files, items: [], dropEffect: 'copy' } });
+        el.dispatchEvent(e);
+        return e;
+    }
+
+    it('on the chat brings the window forward and puts the caret in the field', async () => {
+        const page = await boot();
+        dropOn(page.view, [new File(['x'], 'a.pdf')]);
+        await until(() => page.tray().length === 1);
+        expect(page.raise).toHaveBeenCalledTimes(1);
+        await until(() => page.focused!.mock.calls.length > 0);
+        await page.backend.stop();
+    });
+
+    it('on the composer does the same', async () => {
+        const page = await boot();
+        dropOn(page.composer!, [new File(['x'], 'a.pdf')]);
+        await until(() => page.tray().length === 1);
+        expect(page.raise).toHaveBeenCalledTimes(1);
+        await until(() => page.focused!.mock.calls.length > 0);
+        await page.backend.stop();
+    });
+
+    it('through the shell (Linux) asks at the drop and focuses the field once the files are in', async () => {
+        const fake = fakeShell({ '/run/user/1000/doc/a1/toenx.pdf': new Uint8Array([1, 2]) });
+        useShellDrops(fake.shell);
+        const page = await boot();
+        fake.say({ stage: 'drop', paths: ['/run/user/1000/doc/a1/toenx.pdf'] });
+        expect(page.raise).toHaveBeenCalledTimes(1);
+        await until(() => page.tray().length === 1);
+        await until(() => page.focused!.mock.calls.length > 0);
+        await page.backend.stop();
+    });
+
+    it('asks nothing for a drop that adds nothing: folders alone, or no chat open', async () => {
+        const fake = fakeShell({});
+        useShellDrops(fake.shell);
+        const page = await boot();
+        fake.say({ stage: 'drop', paths: [], folders: 1 });
+        dropOn(page.view, []);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(page.raise).not.toHaveBeenCalled();
+        await page.backend.stop();
+        document.body.innerHTML = '';
+        const none = await boot(null);
+        fake.say({ stage: 'drop', paths: ['/run/user/1000/doc/a1/toenx.pdf'] });
+        await new Promise((r) => setTimeout(r, 20));
+        expect(none.raise).not.toHaveBeenCalled();
+        await none.backend.stop();
+    });
+});

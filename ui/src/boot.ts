@@ -46,7 +46,7 @@ import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
 import { installOsLinks, tauriOsLinks } from './state/os-links.js';
 import { installShareIn } from './state/share-in.js';
-import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './state/file-drop.js';
+import { installDropGuard, shellTakesDrops, tauriDropRaise, tauriDrops, useDropRaise, useShellDrops } from './state/file-drop.js';
 import { roomMirror } from './state/room-mirror.js';
 import { installOmemoModeReset } from './state/omemo-mode-reset.js';
 import { tauriCallHost, useCallWindows } from './state/call-window.js';
@@ -346,6 +346,8 @@ export async function main(): Promise<void> {
     // gives the page no dropped file's contents, the shell takes the drop
     // and the chat view reads the files through it (state/file-drop.ts).
     if (inTauri && !android && shellTakesDrops(navigator.userAgent)) useShellDrops(tauriDrops);
+    // A drop that adds files brings the window forward (#132).
+    if (inTauri && !android) useDropRaise(tauriDropRaise);
     installDropGuard(document);
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
