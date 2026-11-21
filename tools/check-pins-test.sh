@@ -16,14 +16,18 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 g() { git -c commit.gpgsign=false -c protocol.file.allow=always -c init.defaultBranch=main "$@"; }
 
 g init -q "$tmp/backend"
-echo one > "$tmp/backend/f" && g -C "$tmp/backend" add f && g -C "$tmp/backend" commit -qm one
+mkdir -p "$tmp/backend/tacky/xmpp/modules" "$tmp/backend/schema"
+echo 'namespace eval ::tacky { variable LibraryVersion 1.0.0 }' > "$tmp/backend/tacky/xmpp/modules/disco.tcl"
+printf '{\n  "about": "",\n  "version": 1,\n' > "$tmp/backend/schema/tacky.schema.json"
+echo one > "$tmp/backend/f" && g -C "$tmp/backend" add . && g -C "$tmp/backend" commit -qm one
 first=$(g -C "$tmp/backend" rev-parse HEAD)
 echo two > "$tmp/backend/f" && g -C "$tmp/backend" commit -qam two
 second=$(g -C "$tmp/backend" rev-parse HEAD)
 g init -q "$tmp/app"
 g -C "$tmp/app" submodule -q add "$tmp/backend" libtacky
 g -C "$tmp/app" -C libtacky checkout -q "$first"
-g -C "$tmp/app" add libtacky && g -C "$tmp/app" commit -qm pin
+printf 'LIBTACKY_VERSION = 1.0.0\nLIBTACKY_ABI = 1\nLIBTACKY_WIRE = 1\n' > "$tmp/app/LIBTACKY_VERSION"
+g -C "$tmp/app" add libtacky LIBTACKY_VERSION && g -C "$tmp/app" commit -qm pin
 
 pass=0
 # expect ok|fail "words the output must hold" "VAR=value ... handed in" what
@@ -53,6 +57,13 @@ expect ok "" "" "put back"
 expect fail "$first $second" "ANOTHER_IM_TACKY_HEAD=$second" "a moved head handed in"
 expect fail "changed" "ANOTHER_IM_TACKY_DIRTY=1" "dirty handed in"
 expect ok "" "ANOTHER_IM_TACKY_HEAD=$first ANOTHER_IM_TACKY_PIN=$first ANOTHER_IM_TACKY_DIRTY=0" "all three handed in"
+# LIBTACKY_VERSION has to say the pinned commit's version, abi and wire.
+sed -i 's/= 1.0.0/= 1.0.1/' "$tmp/app/LIBTACKY_VERSION"
+expect fail "LIBTACKY_VERSION 1.0.1 1.0.0" "" "another version in LIBTACKY_VERSION"
+sed -i 's/= 1.0.1/= 1.0.0/; s/^LIBTACKY_ABI = 1/LIBTACKY_ABI = 2/' "$tmp/app/LIBTACKY_VERSION"
+expect fail "abi" "" "another abi in LIBTACKY_VERSION"
+sed -i 's/^LIBTACKY_ABI = 2/LIBTACKY_ABI = 1/' "$tmp/app/LIBTACKY_VERSION"
+expect ok "1.0.0" "" "LIBTACKY_VERSION put back"
 # No git to ask (a worktree's git directory the container cannot see).
 mv "$tmp/app/libtacky/.git" "$tmp/app/libtacky/.git-away"
 expect fail "cannot" "" "no git for libtacky/"

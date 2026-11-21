@@ -44,4 +44,24 @@ fail() {
 [ -n "$head" ] && [ -n "$pin" ] || fail "cannot tell which libtacky this tree builds (no git for libtacky/ or no gitlink)"
 [ "$head" = "$pin" ] || fail "libtacky/ is not the commit this tree pins"
 [ "$dirty" = 0 ] || fail "libtacky/ has changed files$([ "$dirty" = 1 ] || echo ' (or git could not say)')"
-echo "check-pins: libtacky/ is ${pin}, the commit this tree pins"
+
+# And the version this tree is written against (LIBTACKY_VERSION, which a
+# build against a prebuilt libtacky holds the package to) is that commit's:
+# its LibraryVersion, its C ABI (TACKY_ABI_VERSION, 1 before tacky.h named
+# it) and its wire API (the schema's "version"). Read from the checked-out
+# tree, which is the pinned commit with nothing changed by now.
+pins=$checkout/LIBTACKY_VERSION
+want() { sed -n "s/^$1 *= *//p" "$pins" 2>/dev/null; }
+has_version=$(sed -n 's/^namespace eval ::tacky { variable LibraryVersion \([^ }]*\) }.*/\1/p' "$sub/tacky/xmpp/modules/disco.tcl" 2>/dev/null | head -n 1)
+has_abi=$(sed -n 's/^#define TACKY_ABI_VERSION *\([0-9][0-9]*\).*/\1/p' "$sub/embed/tacky.h" 2>/dev/null)
+[ -n "$has_abi" ] || has_abi=1
+has_wire=$(sed -n 's/^  "version": *\([0-9][0-9]*\).*/\1/p' "$sub/schema/tacky.schema.json" 2>/dev/null | head -n 1)
+[ -f "$pins" ] || fail "no LIBTACKY_VERSION"
+if [ "$(want LIBTACKY_VERSION)" != "$has_version" ] || [ "$(want LIBTACKY_ABI)" != "$has_abi" ] || [ "$(want LIBTACKY_WIRE)" != "$has_wire" ]; then
+    echo "check-pins: LIBTACKY_VERSION is not the pinned libtacky's" >&2
+    echo "    LIBTACKY_VERSION:  version $(want LIBTACKY_VERSION), abi $(want LIBTACKY_ABI), wire $(want LIBTACKY_WIRE)" >&2
+    echo "    libtacky/ ($pin): version ${has_version:-(none)}, abi $has_abi, wire ${has_wire:-(none)}" >&2
+    echo "  Move the pin and LIBTACKY_VERSION together." >&2
+    exit 1
+fi
+echo "check-pins: libtacky/ is ${pin}, the commit this tree pins, libtacky $has_version (abi $has_abi, wire $has_wire) as LIBTACKY_VERSION says"
