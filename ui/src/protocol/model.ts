@@ -1641,6 +1641,8 @@ export interface Occupant {
     sender?: boolean;
     /** `muc people`: this row is us. */
     self?: boolean;
+    /** `muc people`, the absent (libtacky 1.3.0): when this device last saw them leave, Unix seconds; absent when it never did. */
+    left?: number;
 }
 
 /** A XEP-0317 hat: a named role a room puts on someone, shown as a badge (libtacky's `Hat`). */
@@ -1651,6 +1653,13 @@ export interface OccupantHat {
     hue?: number;
 }
 
+/**
+ * What we may do to an occupant, or (libtacky 1.3.0) to an absent person of
+ * `muc people`: libtacky's reading of XEP-0045's rules from our role and
+ * affiliation and theirs. The affiliation verbs need their real JID; the
+ * absent never get a role verb. The 1.3.0 fields are missing from an older
+ * backend's answer.
+ */
 export interface OccupantCaps {
     kick: boolean;
     ban: boolean;
@@ -1659,6 +1668,16 @@ export interface OccupantCaps {
     revoke_voice: boolean;
     grant_membership: boolean;
     revoke_membership: boolean;
+    /** `role participant` for a moderator who is no admin or owner. */
+    revoke_moderator?: boolean;
+    /** `affiliation member` for an admin or owner (we own the room); grant_membership is for someone with none. */
+    make_member?: boolean;
+    /** `affiliation admin` (we own the room). */
+    make_admin?: boolean;
+    /** `affiliation owner` (we own the room). */
+    make_owner?: boolean;
+    /** The absent only: `mucsub unsubscribe_user`, a subscriber of a MUC/Sub room we moderate. */
+    unsubscribe?: boolean;
 }
 
 /**
