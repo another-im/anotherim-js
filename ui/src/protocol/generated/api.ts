@@ -1438,7 +1438,7 @@ export type Message = {
     reply_author_jid?: Jid;
     /** The XEP-0461 target, as tacky resolved it from its own row: one line of the quoted body and who wrote it (`""` for a reply to ourselves). */
     reply_body?: string;
-    /** Since 1.3.0. True on a reply whose body holds no compatibility quote: the sender marked its quote with XEP-0428 <fallback for='urn:xmpp:reply:0'/> and tacky took exactly that range out of the body, or the reply is a send of ours, whose quote the body never held. A host then strips no leading `>` lines of its own: what is left is the sender's words, a quote they wrote included. Absent otherwise (no reply, a reply with no marked quote, one whose marked range would have left nothing and was kept whole, a tombstone). */
+    /** Since 1.3.0. True on a reply whose body holds no compatibility quote: the sender marked its quote with XEP-0428 <fallback for='urn:xmpp:reply:0'/> and tacky took exactly that range out of the body, or the reply is a send of ours, whose quote the body never held. Since 1.3.0-beta3 a correction decides it anew for the words it brings (anotherim-js #131): true after any correction but one that carries <reply/> with its quote unmarked (or kept whole), since a correction with no <reply/> (ours, a Matrix, OTR or mail edit) holds no reply fallback. A host then strips no leading `>` lines of its own: what is left is the sender's words, a quote they wrote included. Absent otherwise (no reply, a reply with no marked quote, one whose marked range would have left nothing and was kept whole, a tombstone). */
     reply_fallback?: boolean;
     /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
@@ -12608,7 +12608,7 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'pin_message', args);
     }
 
-    /** Pin a message for everyone in the chat: a message to the chat carrying <pin xmlns='urn:tacky:pin:0' action='pin'/> (with a fallback body "pinned a message" for other clients), and answer the chat's shared pins, oldest first. `chats <SharedPins>` follows. Refused (error, nothing sent) where we may not pin for everyone: in a 1:1 chat without a mutual subscription (`both`), in a room without the role moderator or the affiliation admin or owner, in a room's private chat, an OTR, MTProto or encrypted Matrix chat; for a message the chat has no id for yet (our own room message before its echo); an error while the stream is down, and under OMEMO while the chat's keys are being fetched (try again). An error bounce of the marker puts the pin state back. In an OMEMO chat the marker goes as the chat's messages do: inside the OMEMO 2 envelope, beside a 0.3 ciphertext (the message id alone in the clear). */
+    /** Pin a message for everyone in the chat: a message to the chat carrying <pin xmlns='urn:tacky:pin:0' action='pin'/> and no body (since 1.3.0; 1.2.x sent the fallback body "pinned a message", which other clients showed), and answer the chat's shared pins, oldest first. `chats <SharedPins>` follows. Refused (error, nothing sent) where we may not pin for everyone: in a 1:1 chat without a mutual subscription (`both`), in a room without the role moderator or the affiliation admin or owner, in a room's private chat, an OTR, MTProto or encrypted Matrix chat; for a message the chat has no id for yet (our own room message before its echo); an error while the stream is down, and under OMEMO while the chat's keys are being fetched (try again). An error bounce of the marker puts the pin state back. In an OMEMO chat the marker goes inside the OMEMO 2 envelope, nothing beside the ciphertext; where the chat reaches a device on OMEMO 0.3 alone it goes in the clear (the message id and the action, which 1.2.x's 0.3 form showed beside its ciphertext too). */
     pin_shared<T = SharedPin[]>(args: ChatsPinSharedArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'pin_shared', args);
     }
@@ -13555,7 +13555,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'edit', args);
     }
 
-    /** Forward a message to another chat. Answers the forwarded row's timestamp in the target chat (the key its <New> carries), as send does; since 1.2.1, before which the answer meant nothing. */
+    /** Forward a message to another chat. Answers the forwarded row's timestamp in the target chat (the key its <New> carries), as send does; since 1.2.1, before which the answer meant nothing. Since 1.3.0 a file's attached caption (XEP-0367, Message.caption_ts) goes with it as the original's words, and a row of several files (an album) goes as one forward per file in their order, the caption with the last; the answer is then the last one's stamp. */
     forward<T = TimestampUs>(args: MessageForwardArgs): Promise<T> {
         return this.#backend.request<T>('message', 'forward', args);
     }
