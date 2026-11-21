@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~beta3" date="2026-11-21" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-beta3, built on libtacky 1.3.0-beta2: the
+          ringback of an outgoing call is heard and a busy tone plays on a
+          decline; a room member's menu always has Hats; on a touchscreen
+          a swipe to the right is the next chat list tab and a swipe to
+          the left on a chat shows Close, Mute and Pin.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~beta2" date="2026-11-21" type="development">
       <description>
         <p>

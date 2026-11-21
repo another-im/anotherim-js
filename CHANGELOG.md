@@ -8,21 +8,22 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Calls: the ringback while your call rings out is now heard. It was a
-  quiet 425 Hz tone that laptop speakers barely play; it is louder now,
-  with overtones small speakers do play. On Android the phone plays it
-  itself, on the call's own sound (it was not heard under the call
-  there). When the other side declines or is busy, a short busy tone.
+## 0.9.0-beta3 — 2026-11-21
+
+Built on libtacky 1.3.0-beta2.
+
+- Calls: the ringback while your call rings out is now heard: louder,
+  with overtones laptop speakers play; on Android the phone plays it
+  itself, on the call's sound. A short busy tone when the other side
+  declines or is busy.
 - Rooms, Members: a person's menu keeps "Hats…" once the room has a
-  hat (the hat lines took its place). Owners and admins see the person's
-  hats first (Take off <hat> for the ones they wear, Give hat <hat> for
-  the rest, ten at most; all are in the Hats sheet), then "Hats…". In a
-  room without hats it is there but inactive, saying why.
-- Chat list on a touchscreen: a swipe from left to right switches to the
-  next tag tab, always forward (All, Unread, Groups, your tags, then All
-  again), and the list slides. A swipe to the left on a chat shows Close,
-  Mute and Pin (Unmute, Unpin when they apply); a tap runs one. No other
-  swipe switches a tab anymore.
+  hat. Owners and admins see the person's hats first (Take off <hat>,
+  Give hat <hat>, ten at most), then "Hats…"; in a room without hats it
+  is there but inactive.
+- Chat list on a touchscreen: a swipe from left to right is the next tag
+  tab, always forward and round again, and the list slides. A swipe to
+  the left on a chat shows Close, Mute and Pin (Unmute, Unpin when they
+  apply). No other swipe switches a tab.
 
 ## 0.9.0-beta2 — 2026-11-21
 
