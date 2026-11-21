@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~beta4" date="2026-11-21" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-beta4, built on libtacky 1.3.0-beta3: pins for
+          both in one-to-one chats; room hats in colour with an editor;
+          forwards keep captions and whole albums; a chat list tab swipe
+          that follows the finger; fixes for presence in room members,
+          video messages at a large scale, drag and drop and edited
+          replies.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~beta3" date="2026-11-21" type="development">
       <description>
         <p>

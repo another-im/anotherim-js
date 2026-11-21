@@ -8,51 +8,28 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Pins for both: in a one-to-one chat with a mutual contact a message's
-  menu offers "Pin for both" beside "Pin for me" ("Pin for everyone" in
-  a room you moderate). A chat holds both kinds at once; the pinned strip
-  and its list show them all, marked "Pinned for both" or "Pinned for
-  me". In a message, a pin for both is filled, a pin for you alone an
-  outline. Unpinning acts on the kind it is; a pin for both is removed
-  for the other side too. Other XMPP apps see nothing of it.
+## 0.9.0-beta4 — 2026-11-21
 
-- Forward: a picture or file sent with a caption is forwarded with its
-  caption, also from encrypted chats; an album forwards every file, the
-  caption under the last (#133, libtacky).
-- Replies: a line starting with ">" put first when editing a reply is
-  now shown in the bubble, on both sides (#131).
-- Read by: in a one-to-one chat, the reader's face on a message's menu
-  ("1 view"), in the list it opens and on the eye's hover card is the
-  contact's picture again, the one the chat's header shows, not a letter;
-  a tap on them opens the contact's card.
-- Rooms, Members: a contact's presence dot is the one the chat list and
-  their chat show (Away when they are idle), not the room's own word,
-  which one device sends and which has no idle time; the person's page
-  from the list says the same. Others keep the room's presence (#137).
-- Video messages: at a large interface scale (150 % on a phone) the
-  round video stays inside its bubble and the bubble on the line of the
-  other messages, a smaller circle where the chat is narrow (#135).
-- Chat list, touch: the swipe from left to right now moves the list with
-  your finger, the next tab's chats sliding in beside it, as Telegram's
-  folders do; let go past about a third of the width (or flick) and it
-  goes on to that tab, else it slides back. No slide with reduced motion.
-- Chat list, touch: Close, Mute and Pin come out less by accident: the
-  swipe must be clearly sideways and a bit longer, a drag that starts up
-  or down stays a scroll, nothing starts right after the list scrolled,
-  and the buttons stay out only when pulled past half their width (or
-  clearly flicked).
-- Desktop: a file dropped into a chat from a window on top brings
-  another.im to the front with the caret in the message field (#132).
-  On Wayland the desktop may only say the app is ready instead.
-- Rooms, hats (XEP-0317): a hat pill is now filled with the hat's colour,
-  white or dark words on it, so hats have visible colours on Day and
-  Night. The colour the room gives a hat is read as a XEP-0392 hue angle,
-  the same space as a hat's automatic colour. "New hat…" opens a hat
-  editor with its name and a colour (Auto or one of eight), with the pill
-  as it will look; a pencil on each hat in the Hats sheet ("Edit hat")
-  renames or recolours it. The Hats sheet reads the room's hats again
-  when another admin changes them. Needs libtacky since 1.3.0 for the
-  room's hats hash.
+Built on libtacky 1.3.0-beta3.
+
+- Pins for both: in a one-to-one chat a message's menu offers "Pin for
+  both" beside "Pin for me"; both kinds at once, a pin for both filled,
+  one for you an outline. Other XMPP apps see nothing of it.
+- Rooms, hats: filled with their colour on Day and Night; "New hat…"
+  opens an editor with a name and a colour, and a pencil on each hat
+  ("Edit hat") renames or recolours it.
+- Forward keeps a picture's or file's caption, also in encrypted chats;
+  an album forwards every file (#133).
+- Chat list, touch: the tab swipe follows your finger, the next tab
+  sliding in beside it; Close, Mute and Pin come out less by accident.
+- Read by: in a one-to-one chat the reader is the contact's picture,
+  not a letter.
+- Rooms, Members: a contact's presence dot is the one the chat list
+  shows (#137).
+- A video message stays inside its bubble at 150 % on a phone (#135).
+- A file dropped from another window brings another.im to the front,
+  the caret in the message field (#132).
+- A ">" line put first when editing a reply is shown (#131).
 
 ## 0.9.0-beta3 — 2026-11-21
 
