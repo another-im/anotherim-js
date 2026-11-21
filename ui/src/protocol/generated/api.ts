@@ -3466,6 +3466,16 @@ export type UploadSlot = {
     put_url: string;
 };
 
+/** A file `message upload_file` put up, not sent yet. Other fields may arrive, as strings. */
+export type UploadedFile = {
+    /** It went up encrypted (XEP-0454): `url` is an `aesgcm://` one. */
+    encrypt: boolean;
+    /** The plaintext's SHA-256, base64, for `send_file`'s `hash`; '' when it could not be read. */
+    hash: string;
+    /** The file's url, for `send_file`'s `url`. */
+    url: string;
+};
+
 /** The common fields of a vCard (XEP-0054); every field is empty when the card lacks it. A gateway's contact may fill desc (the bio), tel, bday, nickname (@username) and url. Other fields may arrive, as strings. */
 export type VcardCard = {
     /** BDAY, as the card has it (XEP-0054 asks for ISO 8601). */
@@ -6301,6 +6311,26 @@ export type MessageThreadsArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+};
+
+export type MessageUploadEncryptArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID. */
+    chat: Jid;
+};
+
+export type MessageUploadFileArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID. */
+    chat: Jid;
+    /** The host's number for the upload, unique among its transfers (a negative one is never a row's stamp nor one the file module counts out itself): `file <Update>` carries it and `file cancel -id` takes it. */
+    id: number;
+    /** The name the file goes out under, as `send_file`'s `name` with `path`; the path's own name when empty. */
+    name?: string;
+    /** The file on the host running Tacky. */
+    path: string;
 };
 
 export type MessageUploadSlotArgs = {
@@ -14409,6 +14439,16 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'threads', args);
     }
 
+    /** Since 1.3.0-beta5. Whether a file for the chat goes up encrypted now: under OMEMO, and with file_never_plain on in any chat (`upload_slot`'s `encrypt`). A host holding a file `upload_file` put up earlier sends its url only while this still matches the upload's `encrypt`: a file put up in the clear for a chat whose encryption was turned on since (or the other way) is uploaded again. */
+    upload_encrypt<T = boolean>(args: MessageUploadEncryptArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'upload_encrypt', args);
+    }
+
+    /** Since 1.3.0-beta5. Put a file up ahead of its send, as a composer does the moment a file is picked: the upload `send_file -path` would make for the chat now (encrypted as `upload_encrypt` says, to the chat's gateway's own service where `file upload`'s `peer` would name it, the personal storage for the chat with oneself), with no row written and nothing sent. `file <Update>` reports it under `id`, and `file cancel -id` stops it (the answer is then the error `cancelled`). Answers the url (an `aesgcm://` one when encrypted) for a later `send_file -url` or a `send_album` file's `url`, the plaintext's SHA-256 for its `hash`, and whether it went up encrypted; a failed upload is an error with the file module's words (`file not readable`, `file is empty`, `file exceeds server limit (N > M)`, a slot's refusal, a PUT's status). Refused at once with errorcode {MESSAGE UPLOAD_FILE ROUTE} for a chat whose file goes another way at `send_file`: a direct transfer to the contact's device (`p2p_target`), an MTProto secret chat, a Matrix chat or a mail chat; an OTR secret chat as `send_file` refuses a file. A file the host drops instead stays on the server (XEP-0363 has no delete): its url is simply never sent. */
+    upload_file<T = UploadedFile>(args: MessageUploadFileArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'upload_file', args);
+    }
+
     /** An upload slot, and whether to encrypt into it, for a host that PUTs the bytes itself. Since 1.2.11 a chat with no encryption of its own (no OMEMO) whose JID is behind a gateway the account is registered with gets a slot of that JID when it lists XEP-0363 (as `file upload`'s `peer` says), with `encrypt` 0 whatever `file_never_plain` says; a gateway that gives no slot leaves it to the account's own service, unless it refused the file as too large (the error leg, `file exceeds gateway limit`). A scheduled file's (`at`) never goes to the gateway. Since 1.2.14 a gateway's slot whose PUT host is neither the gateway's (its domain, below it, or the domain above it) nor the account's server's is not handed over: the account's own service instead. That is a check of names only, the gateway's DNS saying where they lead; the host's PUT into a gateway's slot should be held to the public internet unless its host is the account's server's. */
     upload_slot<T = UploadSlot>(args: MessageUploadSlotArgs): Promise<T> {
         return this.#backend.request<T>('message', 'upload_slot', args);
@@ -18021,6 +18061,14 @@ export class MessageTell {
         this.#backend.notify('message', 'threads', args);
     }
 
+    upload_encrypt(args: MessageUploadEncryptArgs): void {
+        this.#backend.notify('message', 'upload_encrypt', args);
+    }
+
+    upload_file(args: MessageUploadFileArgs): void {
+        this.#backend.notify('message', 'upload_file', args);
+    }
+
     upload_slot(args: MessageUploadSlotArgs): void {
         this.#backend.notify('message', 'upload_slot', args);
     }
@@ -20344,6 +20392,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.set_caption': 'request',
     'message.thread_id': 'request',
     'message.threads': 'request',
+    'message.upload_encrypt': 'request',
+    'message.upload_file': 'request',
     'message.upload_slot': 'request',
     'message.uploaded': 'request',
     'microblog.attachments': 'request',
