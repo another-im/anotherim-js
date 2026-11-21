@@ -90,7 +90,7 @@ import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected 
 import { notificationStyles } from './notifications-sheet.js';
 import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
-import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
+import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, chevron, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -111,6 +111,8 @@ interface Section {
     subtitle: string;
     icon: IconName;
     cards: () => unknown[];
+    /** Words the search also finds the page by: a name it had before. */
+    keywords?: string;
 }
 
 // Stored rather than announced, so asked for each time the store opens; the
@@ -226,8 +228,9 @@ const LEVEL_OPTIONS = [
 /**
  * The preferences that belong to the app rather than to an account:
  * `AppSettingsPage.qml`, as the `preferences` sheet. Categories, each a
- * page of cards (`settings-rows.ts`): Chats and appearance, Calls (the
- * devices, and a check of each), Notifications, Data and storage (the
+ * page of cards (`settings-rows.ts`): Accounts, Appearance (how things
+ * look), Behaviour (what a chat does), Calls and notifications (the call
+ * devices with a check of each, then the notifications), Data and storage (the
  * network's auto-downloads, the cache, the database's encryption, the
  * backup), Privacy (the privacy rules with the contacts-first switch and
  * screenshot protection, then the history's), and Expert settings (the
@@ -519,6 +522,37 @@ export class AimPreferences extends LitElement {
                 margin-top: 12px;
             }
 
+            /* The version, two small dim lines: the side's bottom left
+               corner in the dialog, the end of the list on a phone. Its
+               words can be selected; a tap copies both lines. */
+            .version-foot {
+                display: block;
+                width: 100%;
+                margin: 16px 0 0;
+                padding: 8px 14px;
+                border-radius: var(--radius-control);
+                text-align: left;
+                font-size: var(--font-size-small);
+                line-height: 1.45;
+                color: var(--text-dim);
+                user-select: text;
+                -webkit-user-select: text;
+                cursor: pointer;
+            }
+
+            .version-foot:hover {
+                background: var(--menu-hover);
+            }
+
+            .version-foot span {
+                display: block;
+                overflow-wrap: anywhere;
+            }
+
+            .side .version-foot {
+                margin-top: auto;
+            }
+
             /* A window just over phone width: a narrower list, less margin. */
             @media (max-width: 960px) {
                 .side {
@@ -546,8 +580,6 @@ export class AimPreferences extends LitElement {
     @state() private wallpaperError = '';
     /** The app's pinned certificates and exceptions; null until read. */
     @state() private appCerts: CertificateTrust[] | null = null;
-    /** `media status`, for About's media engine row; null until read, 'error' when it could not be. */
-    @state() private mediaStatus: MediaStatus | 'error' | null = null;
     /** Which build of the app this is (`buildKindOf`), '' until known and in a browser. */
     @state() private buildKind = '';
     /** The dialog (a desktop window) rather than the list (phone width, Android). */
@@ -642,20 +674,11 @@ export class AimPreferences extends LitElement {
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
-        if (modules.calls) void this.#loadMediaStatus();
         void this.#loadBuildKind();
         if (!certificatesByBrowser()) {
             // An answer to the certificate prompt changes the list.
             this.#off.push(certificates(this.store).subscribe(() => void this.#loadCerts()));
             void this.#loadCerts();
-        }
-    }
-
-    async #loadMediaStatus() {
-        try {
-            this.mediaStatus = await this.store.api.wire.media.status<MediaStatus>();
-        } catch {
-            this.mediaStatus = 'error';
         }
     }
 
@@ -721,29 +744,43 @@ export class AimPreferences extends LitElement {
                 // How the chats look, and where their dialogs open, in a card
                 // of their own (the user, 2026-11-12: "status dots and network
                 // badges (as well as show avatars) should go to appearance. as
-                // well as where dialogs open"; on Chats until then).
+                // well as where dialogs open"; on Chats until then). Since
+                // 2026-11-22 Appearance is how things look and Behaviour what
+                // they do: text formatting and stickers shown came here too.
                 cards: () => [this.#appearance(), this.#chatLook(p)],
             },
             {
-                id: 'chats',
-                title: t('Chats'),
-                subtitle: t('Double Enter, stickers, text formatting'),
+                // "Behaviour", once "Chats" (the user, 2026-11-22: "rename the
+                // 'Chats' settings section to Behaviour, and sort out what
+                // belongs to Appearance and what to Behaviour"): what a chat
+                // does -- Enter, sending offline, threads, the stickers'
+                // download. `chats` still leads here (SECTION_ALIASES), and
+                // the search still finds it as Chats.
+                id: 'behaviour',
+                title: t('Behaviour'),
+                subtitle: t('Double Enter, sending offline, threads, stickers'),
                 icon: 'chatBubble',
-                cards: () => [this.#chats(p)],
+                keywords: t('Chats'),
+                cards: () => [this.#behaviour(p)],
             },
             {
-                id: 'calls',
-                title: t('Calls'),
-                subtitle: this.#speakerPickable() ? t('Microphone, speaker, camera, test') : t('Microphone, camera, test'),
-                icon: 'call',
-                cards: () => [this.#callDevices()],
-            },
-            {
+                // One page, "Calls and notifications" (the user, 2026-11-22:
+                // "Calls & notifications — unite that to Calls and
+                // notifications"): the call devices, then the notifications.
+                // The id is the notifications', which every host has; `calls`
+                // leads here (SECTION_ALIASES).
                 id: 'notifications',
-                title: t('Notifications'),
-                subtitle: desktopShell ? t('Sound, combining, muted chats, tray') : t('Sound, combining, muted chats'),
+                title: t('Calls and notifications'),
+                subtitle: modules.calls
+                    ? desktopShell
+                        ? t('Microphone, camera, sound, combining, muted chats, tray')
+                        : t('Microphone, camera, sound, combining, muted chats')
+                    : desktopShell
+                      ? t('Sound, combining, muted chats, tray')
+                      : t('Sound, combining, muted chats'),
                 icon: 'notifications',
-                cards: () => [this.#notifications()],
+                keywords: `${t('Calls')} ${t('Notifications')}`,
+                cards: () => [this.#callDevices(), this.#notifications()],
             },
             {
                 // "Data and storage" (the user, 2026-11-03: "we should have
@@ -793,12 +830,13 @@ export class AimPreferences extends LitElement {
                 // date, commit id, libtacky version etc. Also in 'Expert
                 // settings' should be moved logging"): the build's lines,
                 // then the log. It takes Advanced's place, last of the
-                // categories; the list's foot keeps only Install app.
+                // categories. The version went to the foot of the categories
+                // (`#versionFoot`; the user, 2026-11-22).
                 id: 'expert',
                 title: t('Expert settings'),
-                subtitle: TauriTransport.available() ? t('Version, commit, build date, log file, log level') : t('Version, commit, build date, log level'),
+                subtitle: TauriTransport.available() ? t('Log file, log level, experimental') : t('Log level, experimental'),
                 icon: 'terminal',
-                cards: () => [this.#versionCard(), this.#logCard(p), this.#experimental(p)],
+                cards: () => [this.#logCard(p), this.#experimental(p)],
             },
         ];
     }
@@ -892,7 +930,7 @@ export class AimPreferences extends LitElement {
      */
     #foot() {
         const install = installPrompt();
-        return html`${install?.available
+        return html`${this.#versionFoot()}${install?.available
                 ? card({ title: t('Install app'), cls: 'install', bare: true }, [
                       actionRow({
                           title: t('Install app'),
@@ -903,6 +941,22 @@ export class AimPreferences extends LitElement {
                       }),
                   ])
                 : nothing}`;
+    }
+
+    /**
+     * The version in the side's bottom left corner, and at the end of the
+     * phone's list (the user, 2026-11-22: "version information -- put it in
+     * the left bottom corner. Just like: `Version: 0.9.0-beta (Flatpak) ·
+     * commit` / `Built on libtacky 1.3.0-beta1 · commit` -- and remove this
+     * from Expert settings"): two dim lines, selectable, a tap copies both.
+     */
+    #versionFoot() {
+        const host: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
+        const os = host === 'desktop' ? desktopKey(this.store).os : undefined;
+        const lines = versionFootLines(__APP_VERSION__, __APP_COMMIT__, __TACKY_VERSION__, packageWord(host, this.buildKind, os));
+        return html`<button type="button" class="version-foot" title=${t('Copy')} @click=${() => void this.store.ui.copy(lines.join('\n'), t('Copied'))}>
+            ${lines.map((l, i) => html`<span class=${i ? 'tacky-version' : 'app-version'}>${l}</span>`)}
+        </button>`;
     }
 
     /**
@@ -933,7 +987,7 @@ export class AimPreferences extends LitElement {
         return html`<div class="results">
             ${sections.map(
                 (s) => html`<div class="result-group" data-section=${s.id}>
-                    <h2 class="group-title">${s.title}</h2>
+                    <h2 class="group-title" data-keywords=${s.keywords ?? ''}>${s.title}</h2>
                     <div class="settings ${this.wide ? 'paned' : ''}">${s.cards()}</div>
                 </div>`,
             )}
@@ -1001,7 +1055,8 @@ export class AimPreferences extends LitElement {
         };
         let any = false;
         for (const group of results.querySelectorAll<HTMLElement>('.result-group')) {
-            const page = group.querySelector('.group-title')?.textContent ?? '';
+            const head = group.querySelector<HTMLElement>('.group-title');
+            const page = `${head?.textContent ?? ''} ${head?.dataset.keywords ?? ''}`;
             let groupShown = false;
             for (const c of group.querySelectorAll<HTMLElement>('.card')) {
                 const context = `${page} ${c.querySelector(':scope > header')?.textContent ?? ''}`;
@@ -1218,7 +1273,7 @@ export class AimPreferences extends LitElement {
         location.reload();
     }
 
-    /** How the chats look on Appearance: the pictures, their marks, and where the dialogs open. */
+    /** How the chats look on Appearance: the pictures, their marks, the text's formatting, the stickers, and where the dialogs open. */
     #chatLook(p: Preferences) {
         return card({ title: t('Chats'), cls: 'chat-look' }, [
             toggleRow({
@@ -1253,6 +1308,19 @@ export class AimPreferences extends LitElement {
                 cls: 'contact-time-in-chat',
                 onChange: (on) => p.set(CONTACT_TIME_IN_CHAT, on ? '1' : '0'),
             }),
+            toggleRow({
+                title: t('Format text (bold, italic, code)'),
+                checked: p.get(MESSAGE_STYLING) !== '0',
+                cls: 'message-styling',
+                onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Show stickers'),
+                subtitle: t('Off, stickers arrive as files.'),
+                checked: p.get(SHOW_STICKERS) !== '0',
+                cls: 'show-stickers',
+                onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
+            }),
             // Where the dialogs that can sit beside the chat open
             // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on
             // platform, resolution and settings we have"): 0.8's one switch,
@@ -1282,22 +1350,12 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    /** How a conversation behaves: its text, its stickers, its threads, its Enter. */
-    #chats(p: Preferences) {
-        return card({ title: t('Chats'), cls: 'chats', bare: true }, [
-            toggleRow({
-                title: t('Format text (bold, italic, code)'),
-                checked: p.get(MESSAGE_STYLING) !== '0',
-                cls: 'message-styling',
-                onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
-            }),
-            toggleRow({
-                title: t('Show stickers'),
-                subtitle: t('Off, stickers arrive as files.'),
-                checked: p.get(SHOW_STICKERS) !== '0',
-                cls: 'show-stickers',
-                onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
-            }),
+    /**
+     * Behaviour: what a chat does -- its stickers' download, its threads,
+     * its sends while offline, its Enter last. The card keeps the class `chats`.
+     */
+    #behaviour(p: Preferences) {
+        return card({ title: t('Behaviour'), cls: 'chats behaviour', bare: true }, [
             // Stickers' own auto-download (the user, 2026-10-27), from
             // contacts or off (2026-11-08: "stickers should be set to
             // contacts only, as images"; no choice takes strangers'): on,
@@ -1383,7 +1441,7 @@ export class AimPreferences extends LitElement {
         const camera = d.camera.devices.length > 0 || d.engine === 'remote';
         return card(
             {
-                title: t('Devices'),
+                title: t('Calls'),
                 cls: 'call-devices',
                 desc: t('Used for every call, on every account.'),
             },
@@ -1587,91 +1645,7 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    /** The media engine in a word, and in English for Copy all: which backend, or why there is none. */
-    #engineLine(): { value: string; plain: string } {
-        const both = (value: string, plain = value) => ({ value, plain });
-        if (this.store.state.mediaEngine === 'remote') return both(t('This browser (WebRTC)'), 'browser (WebRTC)');
-        const st = this.mediaStatus;
-        if (st === null) return both(t('Checking…'), 'checking');
-        if (st === 'error') return both('libwebrtc');
-        if (st.backend) return both(st.backend === 'webrtc' ? 'webrtc (libwebrtc)' : st.backend);
-        const reason = st.reason || 'no media backend in this build';
-        return both(t('unavailable: {reason}', { reason }), `unavailable: ${reason}`);
-    }
-
-    /**
-     * Where the page runs, in words, with the build where the app says it:
-     * the Android app's free or gms build, the desktop's package.
-     */
-    #runsIn(): { value: string; plain: string } {
-        const kind = this.buildKind;
-        if (androidShell()) {
-            if (kind === 'free') return { value: t('The Android app ({build})', { build: t('free build') }), plain: 'Android app (free)' };
-            if (kind === 'gms') return { value: t('The Android app ({build})', { build: t('with Google Play services') }), plain: 'Android app (gms)' };
-            return { value: t('The Android app'), plain: 'Android app' };
-        }
-        if (TauriTransport.available()) {
-            const build = DESKTOP_BUILDS[kind];
-            if (build) return { value: t('The desktop app ({build})', { build }), plain: `desktop app (${build})` };
-            return { value: t('The desktop app'), plain: 'desktop app' };
-        }
-        return { value: t('This browser'), plain: 'browser' };
-    }
-
-    /** The Version card's lines as label and value, in the order drawn; the media engine only where calls are built in. */
-    #versionLines(): VersionLine[] {
-        return [
-            { key: 'version', label: t('Version'), value: __APP_VERSION__ },
-            { key: 'commit', label: t('Commit'), value: commitOf(__APP_COMMIT__) || __APP_COMMIT__ },
-            { key: 'tacky', label: 'libtacky', value: describeLabel(__TACKY_VERSION__) },
-            { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
-            ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
-            { key: 'runs-in', label: t('Runs in'), ...this.#runsIn() },
-        ];
-    }
-
-    /*
-     * Expert settings' first card (the user, 2026-11-04: "version
-     * information -- can be like in 0.7.5-beta: build version, date, commit
-     * id, libtacky version etc."): 0.7.5-beta1's About card again, each
-     * line copied with a tap, and all of them at once as plain text for a
-     * bug report, headed by the app's and libtacky's version lines.
-     */
-    #versionCard() {
-        const shell: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
-        const head = [
-            appVersionLine(__APP_VERSION__, shell, this.buildKind, shell === 'desktop' ? desktopKey(this.store).os : undefined),
-            tackyVersionLine(__TACKY_VERSION__),
-        ];
-        // Three lines and Copy all (the user, 2026-11-11: "reduce version
-        // information to 3-4 lines"); the media engine and the rest go in
-        // the copied text only.
-        const rows = [
-            { label: t('Version'), value: versionValue(__APP_VERSION__, __APP_COMMIT__), cls: 'version' },
-            { label: 'libtacky', value: describeLabel(__TACKY_VERSION__), cls: 'tacky-version' },
-            { label: t('Built'), value: `${__BUILD_DATE__} · ${this.#runsIn().value}`, cls: 'build-date' },
-        ];
-        return card({ title: t('Version information'), cls: 'version-info' }, [
-            ...rows.map((l) =>
-                infoRow({
-                    label: l.label,
-                    value: l.value,
-                    mono: true,
-                    cls: l.cls,
-                    title: t('Copy'),
-                    onClick: () => void this.store.ui.copy(l.value),
-                }),
-            ),
-            actionRow({
-                title: t('Copy all'),
-                cls: 'copy-version',
-                trailing: { button: t('Copy') },
-                onClick: () => void this.store.ui.copy(versionText(head, this.#versionLines()), t('Copied')),
-            }),
-        ]);
-    }
-
-    /** The log's rows as a card of their own, after the version (the user, 2026-11-11). */
+    /** The log's rows as a card of their own (the user, 2026-11-11). */
     #logCard(p: Preferences) {
         return card({ title: t('Log'), cls: 'logs' }, this.#logRows(p));
     }
@@ -2416,42 +2390,26 @@ export class AimPreferences extends LitElement {
     }
 }
 
-/** The system each desktop `build_kind` word runs on (src-tauri/src/app.rs), as the version line names it. */
-const DESKTOP_OS: Readonly<Record<string, string>> = { appimage: 'Linux', flatpak: 'Linux', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
-
-/** The desktop app's packages by `build_kind`'s word (src-tauri/src/app.rs), for Runs in: names, not translated. */
+/** The desktop app's packages by `build_kind`'s word (src-tauri/src/app.rs): names, not translated. */
 const DESKTOP_BUILDS: Readonly<Record<string, string>> = { appimage: 'AppImage', flatpak: 'Flatpak', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
 
-/** One line of the Version card: which, its label as drawn, its value. */
-export interface VersionLine {
-    key: 'version' | 'commit' | 'tacky' | 'built' | 'engine' | 'runs-in';
-    label: string;
-    value: string;
-    /** The value in English, where the drawn one is in the interface's language. */
-    plain?: string;
-}
+/** The webview's own word for its system, where the build kind is not known yet. */
+const OS_WORDS: Readonly<Record<DesktopOs, string>> = { linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+
+/** Where the page runs, for the version line. */
+export type VersionHost = 'android' | 'desktop' | 'browser';
 
 /**
- * The Version card's Copy all: the app's and libtacky's version lines
- * (`appVersionLine`, `tackyVersionLine`), then the commit, the build date,
- * the media engine and where it runs, labelled in English whatever the
- * interface speaks, since the one reading it is a developer.
+ * The package the app came in, in the version line's brackets: the
+ * desktop's by `build_kind` (Flatpak, AppImage, Linux, Windows, macOS), its
+ * system while that is not known yet, the Android app's (`Android`, or
+ * `Android gms` for the build with Google Play services), `Web` in a tab.
+ * Names, not translated.
  */
-export function versionText(head: readonly string[], lines: readonly VersionLine[]): string {
-    const words: Record<VersionLine['key'], string> = {
-        version: 'Version',
-        commit: 'Commit',
-        tacky: 'libtacky',
-        built: 'Built',
-        engine: 'Media engine',
-        'runs-in': 'Runs in',
-    };
-    const out = [...head];
-    for (const l of lines) {
-        if (l.key === 'version' || l.key === 'tacky') continue;
-        out.push(`${words[l.key]}: ${l.plain ?? l.value}`);
-    }
-    return out.join('\n');
+export function packageWord(host: VersionHost, kind: string, os?: DesktopOs): string {
+    if (host === 'browser') return 'Web';
+    if (host === 'android') return kind === 'gms' ? 'Android gms' : 'Android';
+    return DESKTOP_BUILDS[kind] ?? (os ? OS_WORDS[os] : 'Desktop');
 }
 
 /**
@@ -2467,79 +2425,40 @@ export function commitOf(describe: string): string {
     return /^[0-9a-f]{7,}(-dirty)?$/.test(d) ? d : '';
 }
 
-/**
- * The Version row, like libtacky's line: the app's own version and the
- * commit -- "0.8.11 (7e57e68e)", "0.8.12 (1a2b3c4-dirty)" -- or the
- * version alone when the build names no commit (the user, 2026-11-17:
- * 0.8.11 read "0.8.10 +4" for a build made before its tag).
- */
-export function versionValue(version: string, describe: string): string {
-    const hash = commitOf(describe);
-    return hash ? `${version} (${hash})` : version;
-}
-
-/**
- * A describe as a card's value: libtacky's own "1.2.14 (5b201e0b)" reads
- * "1.2.14 · 5b201e0b"; a `git describe --long` its tag, the commits since
- * it when there are any, and the commit -- `v1.0.0-beta4 · 7cf64163`,
- * `v0.4.4 +3 · 1a2b3c4-dirty`. A bare hash, "unknown" and anything else
- * are shown as they came.
- */
-export function describeLabel(describe: string): string {
-    // libtacky's own version and commit (tools/tacky-version.sh): "1.2.14 (5b201e0b)" reads "1.2.14 · 5b201e0b".
-    const own = TACKY_OWN.exec(describe.trim());
-    if (own) return own[1] ? `${own[1]} · ${own[2]}` : own[2]!;
-    const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(describe.trim());
-    if (!m) return describe;
-    const [, tag, since, hash, dirty] = m;
-    return `${tag}${since === '0' ? '' : ` +${since}`} · ${hash}${dirty ?? ''}`;
-}
-
-/** The same, from the webview's own word where the build kind is not known yet. */
-const OS_WORDS: Readonly<Record<DesktopOs, string>> = { linux: 'Linux', windows: 'Windows', macos: 'macOS' };
-
-/** Where the page runs, for the version line. */
-export type VersionHost = 'android' | 'desktop' | 'browser';
-
-/**
- * The app's line at the foot of the settings (the user, 2026-11-01:
- * "'anotherim-js 0.7.20 (Linux, flatpak)'"): the name, the version, then
- * in brackets the system and the build kind as `buildKindOf` gives it --
- * `(Android, gms)`, `(Windows, windows)` -- or `(browser)` in a tab. Not
- * translated: a line to paste into a report.
- */
-export function appVersionLine(version: string, host: VersionHost, kind: string, os?: DesktopOs): string {
-    if (host === 'browser') return `anotherim-js ${version} (browser)`;
-    const system = host === 'android' ? 'Android' : (DESKTOP_OS[kind] ?? (os ? OS_WORDS[os] : 'desktop'));
-    const known = host === 'android' ? kind === 'free' || kind === 'gms' : kind in DESKTOP_OS;
-    return `anotherim-js ${version} (${known ? `${system}, ${kind}` : system})`;
-}
-
 /** libtacky's own version and commit as the build gives them (tools/tacky-version.sh): "1.2.14 (5b201e0b)", "(5b201e0b-dirty)". */
 const TACKY_OWN = /^(?:(\S+) )?\(([0-9a-f]{7,}(?:-dirty)?)\)$/;
 
 /**
- * libtacky's line under it, exactly "libtacky version: 1.2.14 (5b201e0b)"
- * (the user, 2026-11-16): libtacky's own LibraryVersion, which stays at
- * the last release until the next release commit, and the commit, which
- * tells builds apart, `-dirty` with it; never the commits since a tag.
- * The build's value (tools/tacky-version.sh) is already that pair. A build
- * that still hands over a `git describe --tags --long --always --dirty`
- * gives its tag without the `v` and the commit; a bare hash is the brackets
- * alone; anything else is shown as it came. Not translated: a line to
- * paste into a report, like the app's.
+ * libtacky's version and commit from the build's value: its own
+ * LibraryVersion and commit (tools/tacky-version.sh), "1.2.14 (5b201e0b)";
+ * from a `git describe --tags --long` the tag without its `v` and the
+ * commit, never the commits since the tag; a bare hash is the commit alone;
+ * anything else the version as it came.
  */
-export function tackyVersionLine(describe: string): string {
+export function tackyParts(describe: string): { version: string; commit: string } {
     const d = describe.trim();
     const own = TACKY_OWN.exec(d);
-    if (own) return own[1] ? `libtacky version: ${own[1]} (${own[2]})` : `libtacky version: (${own[2]})`;
+    if (own) return { version: own[1] ?? '', commit: own[2]! };
     const m = /^(.+)-(\d+)-g([0-9a-f]{7,})(-dirty)?$/.exec(d);
-    if (m) {
-        const [, tag, , hash, dirty] = m;
-        return `libtacky version: ${tag!.replace(/^v(?=\d)/, '')} (${hash}${dirty ?? ''})`;
-    }
-    if (/^[0-9a-f]{7,}(-dirty)?$/.test(d)) return `libtacky version: (${d})`;
-    return `libtacky version: ${d}`;
+    if (m) return { version: m[1]!.replace(/^v(?=\d)/, ''), commit: `${m[3]}${m[4] ?? ''}` };
+    if (/^[0-9a-f]{7,}(-dirty)?$/.test(d)) return { version: '', commit: d };
+    return { version: d, commit: '' };
+}
+
+/**
+ * The two lines at the foot of the settings (the user, 2026-11-22):
+ * "Version: 0.9.0-beta4 (Flatpak) · 1a2b3c4d" and "Built on libtacky
+ * 1.3.0-beta3 · 89617364", each without its "· commit" when the build
+ * names none.
+ */
+export function versionFootLines(version: string, appDescribe: string, tackyDescribe: string, pkg: string): [string, string] {
+    const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+    const app = commitOf(appDescribe);
+    const tacky = tackyParts(tackyDescribe);
+    return [
+        `${t('Version:')} ${join(`${version} (${pkg})`, app)}`,
+        `${t('Built on libtacky')} ${join(tacky.version, tacky.commit)}`,
+    ];
 }
 
 /**
@@ -2563,11 +2482,18 @@ export async function buildKindOf(): Promise<string> {
  * The page ids the sheet had before, to the page that holds their rows now:
  * Security's lock under Privacy (2026-10-10; its encryption on Data and
  * storage since 2026-11-09);
- * Advanced's log and About's version lines under Expert settings
- * (2026-11-04). A `section` from anywhere goes through this, so a shortcut
+ * Advanced's log under Expert settings (2026-11-04); About to the list of
+ * categories, whose foot has the version lines (2026-11-22); Chats as Behaviour, and Calls with Notifications as Calls
+ * and notifications (2026-11-22). A `section` from anywhere goes through this, so a shortcut
  * written for the old pages still lands.
  */
-export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', about: 'expert', advanced: 'expert' };
+export const SECTION_ALIASES: Readonly<Record<string, string>> = {
+    security: 'privacy',
+    about: '',
+    advanced: 'expert',
+    chats: 'behaviour',
+    calls: 'notifications',
+};
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };

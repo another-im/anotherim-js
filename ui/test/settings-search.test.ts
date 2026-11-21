@@ -87,7 +87,7 @@ describe('the settings search', () => {
         await search(el, 'enter');
         expect(root.querySelector('.categories')).toBeNull();
         expect(shown(root).rows).toContain('Send with a double Enter');
-        expect(shown(root).pages).toEqual(['Chats']);
+        expect(shown(root).pages).toEqual(['Behaviour']);
         // A choice's own label finds its row; case and extra spaces do not matter.
         await search(el, '  NIGHT   ');
         expect(shown(root).pages).toContain('Appearance');
@@ -96,7 +96,7 @@ describe('the settings search', () => {
         expect(shown(root).rows).toContain('Send with a double Enter');
         // Every word has to be somewhere about the row: its page's title counts.
         await search(el, 'calls camera');
-        expect(shown(root).pages).toEqual(['Calls']);
+        expect(shown(root).pages).toEqual(['Calls and notifications']);
         expect(root.querySelector('.no-results')!.hasAttribute('hidden')).toBe(true);
         await backend.stop();
     });
@@ -118,10 +118,11 @@ describe('the settings search', () => {
         for (const narrow of [true, false]) {
             const { backend, store, root, el } = await prefsOf(narrow);
             // Not in Settings any more; Show stickers (how a sticker is drawn)
-            // and Auto-download stickers from mutual contacts stay, on Chats.
+            // on Appearance, Auto-download stickers from mutual contacts on
+            // Behaviour (2026-11-22).
             expect(root.querySelector('.sticker-packs')).toBeNull();
             await search(el, 'stickers');
-            expect(shown(root).pages).toEqual(['Chats', 'Account settings']);
+            expect(shown(root).pages).toEqual(['Appearance', 'Behaviour', 'Account settings']);
             expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers from mutual contacts', 'Stickers']);
             root.querySelector<HTMLButtonElement>('.account-results .sticker-packs')!.click();
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
@@ -210,18 +211,15 @@ describe('the settings search', () => {
             expect(shown(root).pages).toEqual(['Expert settings']);
             await search(el, 'expert');
             expect(shown(root).pages).toEqual(['Expert settings']);
-            await search(el, 'libtacky');
-            expect(shown(root).pages).toEqual(['Expert settings']);
-            expect(shown(root).rows).toContain('libtacky');
             for (const gone of ['keep attachments decrypted', 'diagnostics', 'sent-file']) {
                 await search(el, gone);
                 expect(shown(root).rows, gone).toEqual([]);
             }
             await search(el, 'combine');
-            expect(shown(root).pages).toEqual(['Notifications']);
+            expect(shown(root).pages).toEqual(['Calls and notifications']);
             expect(shown(root).rows).toEqual(['Combine notifications']);
             await search(el, 'auto-download');
-            expect(shown(root).pages).toEqual(['Chats', 'Data and storage']);
+            expect(shown(root).pages).toEqual(['Behaviour', 'Data and storage']);
             expect(shown(root).rows).toEqual(['Auto-download stickers from mutual contacts', 'Auto-download from mutual contacts']);
             await search(el, 'other servers');
             expect(shown(root).rows).toEqual([]);
@@ -258,10 +256,29 @@ describe('the settings search', () => {
         expect(root.querySelector('.pane .page-title')!.textContent).toBe('Search results');
         expect(shown(root).rows).toContain('Send with a double Enter');
         expect(root.querySelector('.nav-item[aria-current]')).toBeNull();
-        root.querySelector<HTMLButtonElement>('.nav-item[data-section="calls"]')!.click();
+        root.querySelector<HTMLButtonElement>('.nav-item[data-section="notifications"]')!.click();
         await el.updateComplete;
         expect(root.querySelector('.results')).toBeNull();
-        expect(root.querySelector('.pane .page-title')!.textContent).toBe('Calls');
+        expect(root.querySelector('.pane .page-title')!.textContent).toBe('Calls and notifications');
         await backend.stop();
+    });
+
+    it('still finds Behaviour as Chats, and Calls and notifications by either word (the user, 2026-11-22)', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, root, el } = await prefsOf(narrow);
+            // Behaviour was Chats: its every row, beside Appearance's Chats card.
+            await search(el, 'chats');
+            expect(shown(root).pages).toContain('Behaviour');
+            expect(shown(root).rows).toEqual(expect.arrayContaining(['Send while offline', 'Send with a double Enter', 'Show avatars in chats']));
+            await search(el, 'behaviour');
+            expect(shown(root).pages).toEqual(['Behaviour']);
+            await search(el, 'calls microphone');
+            expect(shown(root).pages).toEqual(['Calls and notifications']);
+            await search(el, 'notifications combine');
+            expect(shown(root).pages).toEqual(['Calls and notifications']);
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
     });
 });

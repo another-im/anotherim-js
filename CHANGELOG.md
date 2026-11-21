@@ -11,9 +11,19 @@ new words: the end-to-end tests find controls by their English labels.
 - Not connected yet, or reconnecting: Send and the record button are
   greyed, and a press asks "Send when back online?" with "Don't ask
   again". The same question comes before a sticker, a quick response
-  or a reaction. Settings → Chats has "Send while offline" (off) to
+  or a reaction. Settings → Behaviour has "Send while offline" (off) to
   send without asking. An account switched off sends nothing and says
   "Account is off".
+- Settings: "Chats" is now "Behaviour", with what a chat does (sticker
+  auto-download, threads, send while offline, double Enter). "Format
+  text" and "Show stickers" moved to Appearance's Chats card, with the
+  other display settings. A search for "chats" still finds them.
+- Settings: "Calls" and "Notifications" are one page, "Calls and
+  notifications". The devices card is headed "Calls" (was "Devices").
+- Settings: the version is in the bottom left corner (on a phone, under
+  the list), "Version: 0.9.0-beta4 (Flatpak) · commit" and "Built on
+  libtacky … · commit"; a tap copies both lines. Expert settings no
+  longer has the Version information card or "Copy all".
 
 ## 0.9.0-beta4 — 2026-11-21
 
