@@ -401,6 +401,10 @@ export type ChatEntry = {
     mtproto_ttl?: number;
     /** Since 1.2.0. A kind `mtproto` row: the user marked the key compared with the peer (`mtproto verify`); a new chat is unverified. */
     mtproto_verified?: boolean;
+    /** Since 1.3.0, beside muc2_room: the channel's kind, text, voice or feed. */
+    muc2_kind?: string;
+    /** Since 1.3.0. A room row that is a MUC2 channel (its disco#info carries the https://ns.another.im/muc2/0#channel form): the MUC2 room it belongs to, so a host groups a room's channels under it (the lobby's is its own JID). Learnt from the channel's disco#info and kept in the account's store; absent for every other row. */
+    muc2_room?: Jid;
     muted_until?: string;
     /** The room's bookmark name, else (since 1.2.1) the name the room's disco#info identity gives, kept across restarts (a bookmark `accept_invite` or `bookmarks join` wrote names none); for a MUC PM the nick when nothing else names it; for a person the roster name, else the nick they publish (XEP-0172 over PEP), else the nick their own latest 1:1 message or subscribe carried (XEP-0172 §4.2/§4.3; never a room's, a PM's or a relayed one, never for a JID the roster names). "" when none says. */
     name?: string;
@@ -1893,6 +1897,322 @@ export type MtprotoState = {
     verified: boolean;
 };
 
+/** A subscribed channel's archive bounds, as a MUC2 join answers them (XEP-0313 metadata). */
+export type Muc2Archive = {
+    /** The channel's JID. */
+    channel: Jid;
+    /** Its time; 0 for none. */
+    end?: TimestampUs;
+    /** The newest archived id; empty for an empty archive. */
+    end_id?: string;
+    /** Its time; 0 for none. */
+    start?: TimestampUs;
+    /** The oldest archived id; empty for an empty archive. */
+    start_id?: string;
+};
+
+/** A channel of a MUC2 room, an item of the room's space node (XEP-0503 urn:xmpp:spaces:0 on the room JID), as muc2 channels lists it. */
+export type Muc2Channel = {
+    /** The bookmark's autojoin (the lobby's is true). */
+    autojoin?: boolean;
+    /** The heading it is listed under; empty for none. */
+    category?: string;
+    /** The channel's JID. */
+    jid: Jid;
+    /** text, voice or feed. */
+    kind: string;
+    /** Whether it is MLS-encrypted. */
+    mls?: boolean;
+    /** Its name. */
+    name?: string;
+    /** A feed channel's pubsub node; empty for others. */
+    node?: string;
+    /** Its place in the list. */
+    position?: number;
+};
+
+/** What a MUC2 room's or channel's disco#info says of the channel itself (the form https://ns.another.im/muc2/0#channel). */
+export type Muc2ChannelInfo = {
+    /** The heading it is listed under; empty for none. */
+    category?: string;
+    /** text, voice or feed. */
+    kind: string;
+    /** Whether the channel is MLS-encrypted. */
+    mls?: boolean;
+    /** Its place in the room's channel list. */
+    position?: number;
+    /** inherit, hats or explicit. */
+    privacy?: string;
+    /** The room the channel belongs to (a client never derives it from the channel's JID). */
+    room: Jid;
+    /** Seconds between two messages of one member; 0 for none. */
+    slow_mode?: number;
+};
+
+/** One text channel's catch-up line of a MUC2 summary. */
+export type Muc2ChannelSummary = {
+    /** The channel's JID. */
+    channel: Jid;
+    /** Its newest archive id; empty for an empty archive. */
+    last?: string;
+    /** Of them, those mentioning us. */
+    mentions?: number;
+    /** Messages after the given since not by us; 0 when no since was given. */
+    unread?: number;
+};
+
+/** What a MUC2 creation answered: the room and the channels made. */
+export type Muc2Created = {
+    /** The channels made (jid, kind, name). */
+    channels: Muc2Channel[];
+    /** The room's JID. */
+    room: Jid;
+};
+
+/** A hat of a MUC2 room, with MUC2's fields beside XEP-0317's. */
+export type Muc2Hat = {
+    /** Its XEP-0392 hue; absent when none. */
+    hue?: number;
+    /** The permissions it carries. */
+    permissions?: string[];
+    /** Its rank: a higher one outranks a lower. */
+    position?: number;
+    /** Its title. */
+    title: string;
+    /** Its URI. */
+    uri: string;
+};
+
+/** A MUC2 invite (a XEP-0488 token with MUC2's extension). */
+export type Muc2Invite = {
+    /** Its uses as granted; 0 for unlimited. */
+    counter?: number;
+    /** Who made it. */
+    creator?: Jid;
+    /** Its lifetime in seconds as granted. */
+    delay?: number;
+    /** When it expires; 0 for never. */
+    expire?: TimestampUs;
+    /** member or admin. */
+    grant?: string;
+    /** Its id, what revoke_invite takes. */
+    id?: string;
+    /** The issuer's label. */
+    label?: string;
+    /** The https landing page carrying the link in its fragment; empty when the room gives none. */
+    landing_url?: string;
+    /** Revoked: listed by invites, no longer admitting anyone. */
+    revoked?: boolean;
+    /** The channel it opens besides the room; empty for the room alone. */
+    scope?: Jid;
+    /** The token; only when just made (the room keeps its hash alone). */
+    token?: string;
+    /** The xmpp: link, xmpp:ROOM?join;password=TOKEN; only when just made. */
+    uri?: string;
+    /** How many times it was used. */
+    uses?: number;
+};
+
+/** A MUC2 room's answer to our native join. */
+export type Muc2Joined = {
+    /** Each subscribed channel's archive bounds. */
+    archives?: Muc2Archive[];
+    /** Our room-wide nick. */
+    nick?: string;
+    /** Our occupant id there (XEP-0421), the same in every channel of the room. */
+    occupant_id?: string;
+    /** Our permissions in the lobby. */
+    permissions?: Muc2Permissions;
+    /** The room's JID. */
+    room: Jid;
+    /** Our subscription levels. */
+    subscriptions?: Muc2Subscription[];
+};
+
+/** One overwrite of a MUC2 channel: a hat's or a member's allow and deny there. */
+export type Muc2Overwrite = {
+    /** Permissions allowed. */
+    allow?: string[];
+    /** Permissions denied. */
+    deny?: string[];
+    /** The hat's URI; empty when jid names a member. */
+    hat?: string;
+    /** The member's bare JID; empty when hat names a hat. */
+    jid?: Jid;
+    /** When it lapses; 0 for never. The service keeps whole seconds: set_overwrites sends it rounded down to one. */
+    until?: TimestampUs;
+};
+
+/** A MUC2 channel's overwrites with the room's permissions version. */
+export type Muc2Overwrites = {
+    /** The entries. */
+    overwrites: Muc2Overwrite[];
+    /** The permissions version; set_overwrites passes it back. */
+    version: string;
+};
+
+/** A member of a MUC2 room, as muc2 participants lists it. */
+export type Muc2Participant = {
+    /** owner, admin, member. */
+    affiliation?: string;
+    /** The hats it wears. */
+    hats?: Hat[];
+    /** Its bare JID, only when we hold view-jids; else absent. */
+    jid?: Jid;
+    /** Its room-wide nick. */
+    nick?: string;
+    /** Its occupant id. */
+    occupant_id: string;
+    /** Whether it has a session in a channel. */
+    online?: boolean;
+};
+
+/** One page of a MUC2 room's members. */
+export type Muc2Participants = {
+    /** How many match, when the room says; -1 when not. */
+    count?: number;
+    /** The page's first occupant id (XEP-0059). */
+    first?: string;
+    /** Its last occupant id: the next page's after. */
+    last?: string;
+    /** The page, highest hat first, then by nick. */
+    participants: Muc2Participant[];
+    /** The member list's version (m-N), for since. */
+    version?: string;
+};
+
+/** One permission of a MUC2 room's catalogue. */
+export type Muc2Permission = {
+    /** Its id, as allow and overwrites name it. */
+    id: string;
+    /** The channel kinds it applies to. */
+    kinds?: string[];
+    /** Its label in words (English, or the room's first). */
+    label?: string;
+    /** room (never changed per channel) or channel. */
+    scope?: string;
+};
+
+/** A member's own effective permissions in a MUC2 room or channel (https://ns.another.im/muc2/perm/0 <permissions/>). */
+export type Muc2Permissions = {
+    /** Our affiliation in the room: owner, admin, member, or none for no member; empty when the service says nothing. */
+    affiliation?: string;
+    /** The permission ids held (muc2-perm-0 §3). */
+    allow: string[];
+    /** The hats we wear in the room by assignment. */
+    hats?: Hat[];
+    /** While timed out: when the timeout ends; 0 otherwise. */
+    until?: TimestampUs;
+    /** The room's permissions version; it changes with every hat, overwrite, privacy or affiliation change. */
+    version?: string;
+};
+
+/** A MUC2 service's creation policy (the XEP-0128 form https://ns.another.im/muc2/policy/0 in its disco#info). */
+export type Muc2Policy = {
+    /** Who may create: admins, local, allowlist, token, anyone. */
+    create?: string[];
+    /** none, captcha or pow (XEP-0158). */
+    create_challenge?: string;
+    /** The longest an invite lives, in seconds. */
+    invite_max_lifetime?: number;
+    /** The most uses of one invite; 0 for no bound. */
+    invite_max_uses?: number;
+    /** The domains `local` means. */
+    local_domains?: string[];
+    /** Live rooms one user may have created; 0 for no bound. */
+    max_rooms_per_user?: number;
+    /** Rules a creator must accept (create's rules_accepted); empty for none. */
+    rules_url?: string;
+    /** The longest room or channel address. */
+    slug_max_length?: number;
+};
+
+/** The card an invite token shows before joining (the form https://ns.another.im/muc2/0#room-info). */
+export type Muc2Preview = {
+    /** Its avatar's hash; empty for none. */
+    avatar?: string;
+    /** Its description. */
+    description?: string;
+    /** When the invite expires; 0 for never. */
+    expire?: TimestampUs;
+    /** The issuer's nick. */
+    inviter?: string;
+    /** Its member count. */
+    members?: number;
+    /** The room's name. */
+    name?: string;
+    /** Members online. */
+    online?: number;
+    /** The channel the invite opens; empty for the room. */
+    scope?: Jid;
+};
+
+/** A MUC2 room or channel described by its disco#info (muc2 room). */
+export type Muc2Room = {
+    /** Our own affiliation in the room, from our <permissions/> there (room JIDs only): owner, admin or member; empty when we are no member (or the room told nothing). */
+    affiliation?: string;
+    /** The channel's own form; absent when the answer carries none. */
+    channel?: Muc2ChannelInfo;
+    /** How many channels the room has. */
+    channels?: number;
+    /** The room's description (muc#roominfo_description). */
+    description?: string;
+    /** Every disco feature it advertises. */
+    features?: string[];
+    /** The hats we wear in the room by assignment, from our <permissions/> there (room JIDs only). */
+    hats?: Hat[];
+    /** Who may make invites: admins, moderators, members or hats:URI. */
+    invite_create?: string;
+    /** True for a room JID (its lobby), false for one of its other channels. */
+    is_room?: boolean;
+    /** The JID asked. */
+    jid: Jid;
+    /** A room's join model: open, knock, invite or closed. */
+    join_model?: string;
+    /** Whether we are a member of the room, from our <permissions/> there (room JIDs only; absent for a channel). */
+    member?: boolean;
+    /** A room's member count. */
+    members?: number;
+    /** Whether the room uses MLS. */
+    mls?: boolean;
+    /** Its name (the room's, for a room; "Room · channel" for a channel). */
+    name?: string;
+    /** A room's members with a session. */
+    online?: number;
+    /** Listed publicly (muc_public). */
+    public?: boolean;
+    /** The room hands out XEP-0488 invite links (urn:xmpp:muc-token-invite:0): a ?join;password= link's token is redeemed by muc2 join -token. */
+    token_invite?: boolean;
+};
+
+/** A public MUC2 room as a service lists it (disco#items node https://ns.another.im/muc2/0#rooms). */
+export type Muc2RoomItem = {
+    /** The room's JID. */
+    jid: Jid;
+    /** Its name. */
+    name?: string;
+};
+
+/** A MUC2 service (https://ns.another.im/muc2/0) of the account's server, as muc2 services finds it. */
+export type Muc2Service = {
+    /** The service's JID. */
+    jid: Jid;
+    /** Whether this account may create a room there now without a creation token: the per-requester feature https://ns.another.im/muc2/0#create. */
+    may_create?: boolean;
+    /** Its disco#info identity's name. */
+    name?: string;
+    /** The service's creation policy form (https://ns.another.im/muc2/policy/0); absent when it gives none. */
+    policy?: Muc2Policy;
+};
+
+/** What of one MUC2 channel reaches the member's bare JID. */
+export type Muc2Subscription = {
+    /** The channel's JID. */
+    channel: Jid;
+    /** all, mentions, none or presence. */
+    level: string;
+};
+
 /** Since 1.2.0: a room member found by muc search. */
 export type MucFound = {
     /** The row's affiliation field (owner, admin, member, none), "" when the room gave none. */
@@ -2601,7 +2921,7 @@ export type PushEnvelope = {
 
 /** Since 1.2.17. A push App Server of ours on the account's server (`push support`). */
 export type PushService = {
-    /** Its disco#info features under https://ns.another.im/push: (https://ns.another.im/push/webpush/0, https://ns.another.im/push/fcm/0, ...), those alone. */
+    /** Its disco#info features under https://ns.another.im/push/ (https://ns.another.im/push/webpush/0, https://ns.another.im/push/fcm/0, ...), those alone. */
     features: string[];
     /** The service's JID. */
     jid: Jid;
@@ -6992,6 +7312,302 @@ export type MucUnassignHatArgs = {
     user: Jid;
 };
 
+export type Muc2CatalogueArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2ChannelsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2CreateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A creation token, when the policy asks one. */
+    creation_token?: string;
+    /** Its description. */
+    description?: string;
+    /** open, knock, invite (default) or closed. */
+    join_model?: string;
+    /** The room's name. */
+    name: string;
+    /** Listed publicly (default false). */
+    public?: boolean | 0 | 1;
+    /** The policy's rules_url accepted. */
+    rules_accepted?: boolean | 0 | 1;
+    /** The service's JID. */
+    service: Jid;
+    /** Its address' local part; empty for an opaque one. */
+    slug?: string;
+    /** private-group (the lobby only, default), team or community: the initial channels. */
+    template?: string;
+};
+
+export type Muc2CreateChannelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The heading it is listed under. */
+    category?: string;
+    /** With privacy hats: the hat URIs that see it. */
+    hats?: string[];
+    /** text (default), voice or feed. */
+    kind?: string;
+    /** Its name; the slug when empty. */
+    name?: string;
+    /** Its place; after the last when absent. */
+    position?: number;
+    /** inherit (default), hats or explicit. */
+    privacy?: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+    /** Its address within the room. */
+    slug: string;
+};
+
+export type Muc2CreateHatArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Shown apart in the member list. */
+    hoist?: boolean | 0 | 1;
+    /** Its hue, 0 to 360. */
+    hue?: number;
+    /** Members may mention it. */
+    mentionable?: boolean | 0 | 1;
+    /** The permissions it carries. */
+    permissions?: string[];
+    /** Its rank (below ours). */
+    position?: number;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+    /** Its title. */
+    title: string;
+    /** Its URI; the room mints one when empty. */
+    uri?: string;
+};
+
+export type Muc2DeleteChannelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's JID. */
+    jid: Jid;
+    /** Why, told to its occupants. */
+    reason?: string;
+};
+
+export type Muc2DestroyArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Why. */
+    reason?: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2HatsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2InviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A channel the invite opens too. */
+    channel?: Jid;
+    /** Its lifetime in seconds (the room clamps it). */
+    expire?: number;
+    /** member (default) or admin (owners only). */
+    grant?: string;
+    /** Hat URIs given with it. */
+    hats?: string[];
+    /** A label for our own list. */
+    label?: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+    /** How many times it may be used; unlimited when absent. */
+    uses?: number;
+};
+
+export type Muc2InvitesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2JoinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Our room-wide nick; the room takes the JID's local part when empty. */
+    nick?: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+    /** Channel JID -> level (all, mentions, none, presence) to set at the join. */
+    subscriptions?: Record<string, string>;
+    /** An invite token (or a whole xmpp:ROOM?join;password=TOKEN link). */
+    token?: string;
+};
+
+export type Muc2LeaveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2OverwritesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's JID. */
+    channel: Jid;
+};
+
+export type Muc2ParticipantsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The previous page's last occupant id. */
+    after?: string;
+    /** Only those wearing this hat URI. */
+    hat?: string;
+    /** The page size. */
+    max?: number;
+    /** Only those with a session. */
+    online?: boolean | 0 | 1;
+    /** Only those whose nick starts so. */
+    query?: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+    /** A version: the current one answers an empty list. */
+    since?: string;
+};
+
+export type Muc2PermissionsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's or channel's JID. */
+    jid: Jid;
+};
+
+export type Muc2PreviewArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+    /** The token, or the whole link. */
+    token: string;
+};
+
+export type Muc2RevokeInviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The invite's id. */
+    id: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2RoomArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's or channel's JID. */
+    jid: Jid;
+};
+
+export type Muc2RoomsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The service's JID. */
+    service: Jid;
+};
+
+export type Muc2ServicesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type Muc2SetNickArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The new nick. */
+    nick: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2SetOverwritesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's JID. */
+    channel: Jid;
+    /** The entries to set, each naming hat or jid. */
+    overwrites: Muc2Overwrite[];
+    /** The version overwrites answered: a stale one is refused (conflict). */
+    version: string;
+};
+
+export type Muc2SetSubscriptionArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's JID. */
+    channel: Jid;
+    /** all, mentions, none or presence. */
+    level: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type Muc2SummaryArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+    /** Channel JID -> the archive id read up to. */
+    since?: Record<string, string>;
+};
+
+export type Muc2UpdateChannelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A new heading. */
+    category?: string;
+    /** With privacy hats: the hats that see it; given without privacy, privacy hats is sent beside them. */
+    hats?: string[];
+    /** The channel's JID. */
+    jid: Jid;
+    /** A new name. */
+    name?: string;
+    /** A new place. */
+    position?: number;
+    /** inherit, hats or explicit. */
+    privacy?: string;
+    /** A new address (a rename: the old JID redirects). */
+    slug?: string;
+};
+
+export type Muc2UpdateRoomArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A new description. */
+    description?: string;
+    /** admins, moderators, members or hats:URI. */
+    invite_create?: string;
+    /** open, knock, invite or closed. */
+    join_model?: string;
+    /** A new name. */
+    name?: string;
+    /** Listed publicly. */
+    public?: boolean | 0 | 1;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
 export type MucsubSubscribeArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -10891,6 +11507,78 @@ export type MucVoiceRequestEvent = {
     nick?: string;
 };
 
+/** A MUC2 room's channel list moved: its space node told of a channel made, changed, renamed, removed or hidden from us, or we made or removed one; muc2 channels has the new list. */
+export type Muc2ChannelsChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The channel JIDs published anew. */
+    changed?: Jid[];
+    /** The channel JIDs retracted. */
+    removed?: Jid[];
+    /** The room's JID. */
+    room: Jid;
+};
+
+/** A muc2 join was refused: beside the words -onerror gets, the stanza error's conditions, so a host tells a knock filed (registration-required with approval-required) from a refusal without reading the words. */
+export type Muc2JoinRefusedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The error's application condition: approval-required (a knock filed, waiting for an admin), expired-token (an invite link expired, used up or revoked), no-such-room; empty for none. */
+    app?: string;
+    /** The stanza error's condition (RFC 6120 §8.3.3): registration-required for a knock filed, not-authorized, forbidden, conflict, item-not-found, gone, redirect, bad-request. */
+    condition: string;
+    /** The room's JID. */
+    room: Jid;
+    /** The words the join's -onerror got. */
+    text?: string;
+};
+
+/** We became (or were again) a member of a MUC2 room: muc2 join's answer. */
+export type Muc2JoinedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Our nick. */
+    nick?: string;
+    /** Our occupant id. */
+    occupant_id?: string;
+    /** The room's JID. */
+    room: Jid;
+};
+
+/** Our membership of a MUC2 room ended through muc2 leave, or the room was destroyed. */
+export type Muc2LeftEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The room's JID. */
+    room: Jid;
+};
+
+/** Our permissions in a MUC2 room or channel are known anew: from a join's answer, a permissions answer, or our own presence in a channel carrying <permissions/>. */
+export type Muc2PermissionsChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The permissions held. */
+    allow?: string[];
+    /** The channel they hold in (the room JID for the lobby). */
+    channel?: Jid;
+    /** The room's JID. */
+    room: Jid;
+    /** While timed out, its end; 0 otherwise. */
+    until?: TimestampUs;
+    /** The permissions version. */
+    version?: string;
+};
+
+/** A MUC2 room changed: created, its settings changed or destroyed through our methods, or its disco#info answered otherwise than before (name, description, join model, invite rule, channel count). */
+export type Muc2RoomChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** True once it was destroyed. */
+    gone?: boolean;
+    /** The room's JID. */
+    room: Jid;
+};
+
 /** A stored subscription was added, replaced (the reconcile with the server's list) or dropped, whatever the cause; one event for a listener that only re-reads the room (chatlist). */
 export type MucsubChangedEvent = {
     /** The account the event is about. */
@@ -11803,6 +12491,12 @@ export interface TackyEvents {
     'muc.Subject': MucSubjectEvent;
     'muc.Unavailable': MucUnavailableEvent;
     'muc.VoiceRequest': MucVoiceRequestEvent;
+    'muc2.ChannelsChanged': Muc2ChannelsChangedEvent;
+    'muc2.JoinRefused': Muc2JoinRefusedEvent;
+    'muc2.Joined': Muc2JoinedEvent;
+    'muc2.Left': Muc2LeftEvent;
+    'muc2.PermissionsChanged': Muc2PermissionsChangedEvent;
+    'muc2.RoomChanged': Muc2RoomChangedEvent;
     'mucsub.Changed': MucsubChangedEvent;
     'mucsub.Subscribed': MucsubSubscribedEvent;
     'mucsub.SubscriberChanged': MucsubSubscriberChangedEvent;
@@ -14039,7 +14733,7 @@ export class MucWire {
         this.#backend = backend;
     }
 
-    /** Accept the group chat invite stored as a message (content type `invite`), named by its chat and id: the room is bookmarked with autojoin and the password the invite carried, so it is joined. The password is kept with the stored invite and is not in its content (`message` rows); the muc `<Invite>` event of the same invitation carries it, for a host that joins by hand. Accepting one declined earlier takes the decline back. Every invite to the room then reads `joined` and comes again as `message <Edited>`. Since 1.2.1 a join the room refuses for good (not a wait-type or passing condition) takes the bookmark back to what it was, none when accepting made it, and the invites read `pending` again. Does nothing for a row that is not an invite. */
+    /** Accept the group chat invite stored as a message (content type `invite`), named by its chat and id: the room is bookmarked with autojoin and the password the invite carried, so it is joined. The password is kept with the stored invite and is not in its content (`message` rows); the muc `<Invite>` event of the same invitation carries it, for a host that joins by hand. Accepting one declined earlier takes the decline back. Every invite to the room then reads `joined` and comes again as `message <Edited>`. Since 1.2.1 a join the room refuses for good (not a wait-type or passing condition) takes the bookmark back to what it was, none when accepting made it, and the invites read `pending` again. Since 1.3.0 an invite carrying a password asks the room's disco#info first (unless the room is known as a MUC2 one): a MUC2 room's password is its invite token, redeemed by muc2 join, and the room is bookmarked without it, so the token is not kept in the bookmark; a refused native join bookmarks nothing and the invite reads `pending` still. Does nothing for a row that is not an invite. */
     accept_invite<T = string>(args: MucAcceptInviteArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'accept_invite', args);
     }
@@ -14164,7 +14858,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'join', args);
     }
 
-    /** Join the room a XEP-0488 token invite URI names (xmpp:room@service?join;password=TOKEN), presenting its token as the join's password. Answers the room's bare JID once the room has taken us in, as join does. Since 1.2.0. A join with the URI's password, so it works in any room the token is a password of; a room's <expired-token/> fails it with "The invite link has expired". */
+    /** Join the room a XEP-0488 token invite URI names (xmpp:room@service?join;password=TOKEN), presenting its token as the join's password. Answers the room's bare JID once the room has taken us in, as join does. Since 1.2.0. A join with the URI's password, so it works in any room the token is a password of; a room's <expired-token/> fails it with "The invite link has expired". Since 1.3.0 the room's disco#info is asked first (unless it is known as a MUC2 room): a MUC2 room redeems the token by muc2 join and its lobby is then joined without a password, so the token stays out of the bookmark. */
     join_by_link<T = string>(args: MucJoinByLinkArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'join_by_link', args);
     }
@@ -14302,6 +14996,145 @@ export class MucWire {
     /** Take a XEP-0317 hat off someone in a room (its `unassign` command). Since 1.2.0. Runs the room's urn:xmpp:hats:commands:unassign command with hats#jid and hats#uri; answers the room's note, "" when it gives none. */
     unassign_hat<T = string>(args: MucUnassignHatArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'unassign_hat', args);
+    }
+}
+
+/** MUC2 (https://ns.another.im/muc2/0, the MUC2 design), since 1.3.0: multi-channel rooms on a MUC2 service, a component whose rooms are worlds with members, hats and channels. This module is the native side: services, rooms and channels discovered, created and changed, the room joined as a member, subscriptions, members, the per-channel summary, permissions, overwrites, hats and invites. A text channel is a XEP-0045 room and its chat is module muc's (its row carries muc2_room and muc2_kind); the room's channel list is its XEP-0503 space node on the room JID. A refusal is the service's text, else words by condition. Nothing is advertised. */
+export class Muc2Wire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The permissions a MUC2 room knows, with their labels (<catalogue/>). */
+    catalogue<T = Muc2Permission[]>(args: Muc2CatalogueArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'catalogue', args);
+    }
+
+    /** A MUC2 room's channels that we may see: the items of its space node (urn:xmpp:spaces:0 on the room JID), in their order. After muc2 join the room's item and retract notifications (headline, from the room JID alone) are told as <ChannelsChanged>. */
+    channels<T = Muc2Channel[]>(args: Muc2ChannelsArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'channels', args);
+    }
+
+    /** Create a MUC2 room on a service (the <create/> IQ with the #roomconfig form); we are its owner. A refusal is the service's text, or in words by condition: conflict (the address is or was in use), jid-malformed, not-allowed, not-authorized (a wrong token), resource-constraint (the room limit), policy-violation (the rules not accepted). <RoomChanged> follows. */
+    create<T = Muc2Created>(args: Muc2CreateArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'create', args);
+    }
+
+    /** Create a channel in a MUC2 room (<create-channel/>; manage-channels needed). */
+    create_channel<T = Muc2Created>(args: Muc2CreateChannelArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'create_channel', args);
+    }
+
+    /** Create or change a hat of a MUC2 room (the XEP-0317 create command with MUC2's muc2#hat_* fields; manage-hats). Answers the hat's URI: the one the room's result form names (hats#uri), else the one asked for. Giving, taking and destroying a hat are muc assign_hat, unassign_hat and destroy_hat on the room's JID, which take MUC2's rooms as any XEP-0317 room. */
+    create_hat<T = string>(args: Muc2CreateHatArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'create_hat', args);
+    }
+
+    /** Remove a channel of a MUC2 room (<destroy/> to its JID; manage-channels). */
+    delete_channel<T = string>(args: Muc2DeleteChannelArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'delete_channel', args);
+    }
+
+    /** Destroy a MUC2 room and all its channels (<destroy/> to the room JID; owners only). <RoomChanged> with gone follows. */
+    destroy<T = string>(args: Muc2DestroyArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'destroy', args);
+    }
+
+    /** A MUC2 room's hats with their positions and permissions (the XEP-0317 list command). Assigning, unassigning and destroying hats are muc assign_hat, unassign_hat and destroy_hat. */
+    hats<T = Muc2Hat[]>(args: Muc2HatsArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'hats', args);
+    }
+
+    /** Make an invite link to a MUC2 room (XEP-0488 <request/> with MUC2's <invite/>). */
+    invite<T = Muc2Invite>(args: Muc2InviteArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'invite', args);
+    }
+
+    /** The invites of a MUC2 room we may see (ours; an admin's: all), without their tokens. */
+    invites<T = Muc2Invite[]>(args: Muc2InvitesArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'invites', args);
+    }
+
+    /** Join a MUC2 room as a member (the native <join/> IQ to the room JID): membership, not a session; a text channel's chat is then muc join's. Errors in words by condition: registration-required (a knock filed, waiting for approval), not-authorized (an invite needed, or the token expired, used up or revoked), forbidden (banned), conflict (the nick is another member's), item-not-found, gone, redirect. Each refusal is also <JoinRefused> with the condition and the application condition (approval-required for a knock filed), for a host to tell them apart without reading the words. On success the room's space node notifications are taken (<ChannelsChanged>) and <Joined> and <PermissionsChanged> follow. A member's join again is no new membership: the token is not used. */
+    join<T = Muc2Joined>(args: Muc2JoinArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'join', args);
+    }
+
+    /** End our membership of a MUC2 room (<leave/>); the room's only owner may not. <Left> follows; the space node's notifications are no longer taken. */
+    leave<T = string>(args: Muc2LeaveArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'leave', args);
+    }
+
+    /** A MUC2 channel's overwrites (manage-channels or manage-hats). */
+    overwrites<T = Muc2Overwrites>(args: Muc2OverwritesArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'overwrites', args);
+    }
+
+    /** One page of a MUC2 room's members (<participants/> with XEP-0059). */
+    participants<T = Muc2Participants>(args: Muc2ParticipantsArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'participants', args);
+    }
+
+    /** Our own effective permissions in a MUC2 room or channel (<permissions/>). <PermissionsChanged> follows when the version moved. */
+    permissions<T = Muc2Permissions>(args: Muc2PermissionsArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'permissions', args);
+    }
+
+    /** The card of an invite token, before joining (<preview/>). */
+    preview<T = Muc2Preview>(args: Muc2PreviewArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'preview', args);
+    }
+
+    /** Revoke an invite by its id. */
+    revoke_invite<T = string>(args: Muc2RevokeInviteArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'revoke_invite', args);
+    }
+
+    /** A MUC2 room or channel described (its disco#info: the #room and #channel forms, muc#roominfo, the features). A channel's answer is also learnt for its chat row (ChatEntry.muc2_room, muc2_kind). For a room's JID our <permissions/> there are asked too, for member, affiliation and hats (our own standing, which the disco#info, the same for everyone, does not carry); they are told as <PermissionsChanged> when their version moved. */
+    room<T = Muc2Room>(args: Muc2RoomArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'room', args);
+    }
+
+    /** A MUC2 service's public rooms (disco#items node https://ns.another.im/muc2/0#rooms). */
+    rooms<T = Muc2RoomItem[]>(args: Muc2RoomsArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'rooms', args);
+    }
+
+    /** The MUC2 services of the account's server: its disco#items, each item's disco#info read, those advertising https://ns.another.im/muc2/0 kept. At most 50 items are asked. may_create is the per-requester https://ns.another.im/muc2/0#create feature. */
+    services<T = Muc2Service[]>(args: Muc2ServicesArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'services', args);
+    }
+
+    /** Change our nick room-wide (<nick/> to the room JID). forbidden (not a member), not-allowed (no change-nick), not-acceptable (empty, too long), conflict (another member's). */
+    set_nick<T = string>(args: Muc2SetNickArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'set_nick', args);
+    }
+
+    /** Replace the named overwrites of a MUC2 channel (manage-channels): an entry with allow and deny both empty removes it. Answers the channel's overwrites with the new version. */
+    set_overwrites<T = Muc2Overwrites>(args: Muc2SetOverwritesArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'set_overwrites', args);
+    }
+
+    /** Choose what of one channel reaches our bare JID (<update-subscription/>). Answers the room's subscriptions of ours after the change. */
+    set_subscription<T = Muc2Subscription[]>(args: Muc2SetSubscriptionArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'set_subscription', args);
+    }
+
+    /** Each readable text channel's newest archive id, and with since its unread and mention counts (<summary/>): one round trip for a catch-up. */
+    summary<T = Muc2ChannelSummary[]>(args: Muc2SummaryArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'summary', args);
+    }
+
+    /** Change a MUC2 channel's settings (<update/> to its JID; manage-channels). The room JID names its lobby. Only the arguments given are sent; none is an error. Answers "". */
+    update_channel<T = string>(args: Muc2UpdateChannelArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'update_channel', args);
+    }
+
+    /** Change a MUC2 room's settings (<update/> to the room JID; manage-room). Only the arguments given are sent; none is an error. Answers ""; <RoomChanged> follows. */
+    update_room<T = string>(args: Muc2UpdateRoomArgs): Promise<T> {
+        return this.#backend.request<T>('muc2', 'update_room', args);
     }
 }
 
@@ -17671,6 +18504,119 @@ export class MucTell {
     }
 }
 
+/** `muc2` with every method sent as a notify (no token, no reply). */
+export class Muc2Tell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    catalogue(args: Muc2CatalogueArgs): void {
+        this.#backend.notify('muc2', 'catalogue', args);
+    }
+
+    channels(args: Muc2ChannelsArgs): void {
+        this.#backend.notify('muc2', 'channels', args);
+    }
+
+    create(args: Muc2CreateArgs): void {
+        this.#backend.notify('muc2', 'create', args);
+    }
+
+    create_channel(args: Muc2CreateChannelArgs): void {
+        this.#backend.notify('muc2', 'create_channel', args);
+    }
+
+    create_hat(args: Muc2CreateHatArgs): void {
+        this.#backend.notify('muc2', 'create_hat', args);
+    }
+
+    delete_channel(args: Muc2DeleteChannelArgs): void {
+        this.#backend.notify('muc2', 'delete_channel', args);
+    }
+
+    destroy(args: Muc2DestroyArgs): void {
+        this.#backend.notify('muc2', 'destroy', args);
+    }
+
+    hats(args: Muc2HatsArgs): void {
+        this.#backend.notify('muc2', 'hats', args);
+    }
+
+    invite(args: Muc2InviteArgs): void {
+        this.#backend.notify('muc2', 'invite', args);
+    }
+
+    invites(args: Muc2InvitesArgs): void {
+        this.#backend.notify('muc2', 'invites', args);
+    }
+
+    join(args: Muc2JoinArgs): void {
+        this.#backend.notify('muc2', 'join', args);
+    }
+
+    leave(args: Muc2LeaveArgs): void {
+        this.#backend.notify('muc2', 'leave', args);
+    }
+
+    overwrites(args: Muc2OverwritesArgs): void {
+        this.#backend.notify('muc2', 'overwrites', args);
+    }
+
+    participants(args: Muc2ParticipantsArgs): void {
+        this.#backend.notify('muc2', 'participants', args);
+    }
+
+    permissions(args: Muc2PermissionsArgs): void {
+        this.#backend.notify('muc2', 'permissions', args);
+    }
+
+    preview(args: Muc2PreviewArgs): void {
+        this.#backend.notify('muc2', 'preview', args);
+    }
+
+    revoke_invite(args: Muc2RevokeInviteArgs): void {
+        this.#backend.notify('muc2', 'revoke_invite', args);
+    }
+
+    room(args: Muc2RoomArgs): void {
+        this.#backend.notify('muc2', 'room', args);
+    }
+
+    rooms(args: Muc2RoomsArgs): void {
+        this.#backend.notify('muc2', 'rooms', args);
+    }
+
+    services(args: Muc2ServicesArgs): void {
+        this.#backend.notify('muc2', 'services', args);
+    }
+
+    set_nick(args: Muc2SetNickArgs): void {
+        this.#backend.notify('muc2', 'set_nick', args);
+    }
+
+    set_overwrites(args: Muc2SetOverwritesArgs): void {
+        this.#backend.notify('muc2', 'set_overwrites', args);
+    }
+
+    set_subscription(args: Muc2SetSubscriptionArgs): void {
+        this.#backend.notify('muc2', 'set_subscription', args);
+    }
+
+    summary(args: Muc2SummaryArgs): void {
+        this.#backend.notify('muc2', 'summary', args);
+    }
+
+    update_channel(args: Muc2UpdateChannelArgs): void {
+        this.#backend.notify('muc2', 'update_channel', args);
+    }
+
+    update_room(args: Muc2UpdateRoomArgs): void {
+        this.#backend.notify('muc2', 'update_room', args);
+    }
+}
+
 /** `mucsub` with every method sent as a notify (no token, no reply). */
 export class MucsubTell {
     readonly #backend: WireBackend;
@@ -18839,6 +19785,7 @@ export class TackyTell {
     readonly mood: MoodTell;
     readonly mtproto: MtprotoTell;
     readonly muc: MucTell;
+    readonly muc2: Muc2Tell;
     readonly mucsub: MucsubTell;
     readonly nick: NickTell;
     readonly notify: NotifyTell;
@@ -18911,6 +19858,7 @@ export class TackyTell {
         this.mood = new MoodTell(backend);
         this.mtproto = new MtprotoTell(backend);
         this.muc = new MucTell(backend);
+        this.muc2 = new Muc2Tell(backend);
         this.mucsub = new MucsubTell(backend);
         this.nick = new NickTell(backend);
         this.notify = new NotifyTell(backend);
@@ -18987,6 +19935,7 @@ export class TackyWire {
     readonly mood: MoodWire;
     readonly mtproto: MtprotoWire;
     readonly muc: MucWire;
+    readonly muc2: Muc2Wire;
     readonly mucsub: MucsubWire;
     readonly nick: NickWire;
     readonly notify: NotifyWire;
@@ -19060,6 +20009,7 @@ export class TackyWire {
         this.mood = new MoodWire(backend);
         this.mtproto = new MtprotoWire(backend);
         this.muc = new MucWire(backend);
+        this.muc2 = new Muc2Wire(backend);
         this.mucsub = new MucsubWire(backend);
         this.nick = new NickWire(backend);
         this.notify = new NotifyWire(backend);
@@ -19501,6 +20451,32 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.status': 'notify',
     'muc.subject': 'notify',
     'muc.unassign_hat': 'request',
+    'muc2.catalogue': 'request',
+    'muc2.channels': 'request',
+    'muc2.create': 'request',
+    'muc2.create_channel': 'request',
+    'muc2.create_hat': 'request',
+    'muc2.delete_channel': 'request',
+    'muc2.destroy': 'request',
+    'muc2.hats': 'request',
+    'muc2.invite': 'request',
+    'muc2.invites': 'request',
+    'muc2.join': 'request',
+    'muc2.leave': 'request',
+    'muc2.overwrites': 'request',
+    'muc2.participants': 'request',
+    'muc2.permissions': 'request',
+    'muc2.preview': 'request',
+    'muc2.revoke_invite': 'request',
+    'muc2.room': 'request',
+    'muc2.rooms': 'request',
+    'muc2.services': 'request',
+    'muc2.set_nick': 'request',
+    'muc2.set_overwrites': 'request',
+    'muc2.set_subscription': 'request',
+    'muc2.summary': 'request',
+    'muc2.update_channel': 'request',
+    'muc2.update_room': 'request',
     'mucsub.subscribe': 'request',
     'mucsub.subscribe_user': 'request',
     'mucsub.subscribed': 'request',

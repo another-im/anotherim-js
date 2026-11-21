@@ -174,6 +174,12 @@ function room(ctx: MockContext, jid: string) {
     return roomsOf(ctx)[jid.replace(/\?join$/, '')];
 }
 
+/** A room another corner of the mock hosts (mock/muc2.ts's channels): its members pane and hats as this file's own rooms have them. */
+export function mockAddRoom(ctx: MockContext, jid: string, r: MockRoom): void {
+    const rooms = roomsOf(ctx);
+    if (!rooms[jid]) rooms[jid] = r;
+}
+
 /** What an owner-moderator may do to this one (`muc.tcl` WithCaps / OccupantCaps, from ann's owner standing). */
 function withCaps(o: Row): Occupant {
     const self = o.nick === ME;

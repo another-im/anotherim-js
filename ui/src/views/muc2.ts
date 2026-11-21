@@ -1,0 +1,1149 @@
+import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { t, tn } from '../i18n/index.js';
+import type { Store } from '../state/store.js';
+import type { ChatEntry } from '../protocol/model.js';
+import { roomOf } from '../protocol/model.js';
+import {
+    JOIN_MODELS,
+    PRESETS,
+    TEMPLATES,
+    isLobby,
+    presetOf,
+    tokenOfLink,
+    type Muc2Channel,
+    type Muc2Invite,
+    type Muc2JoinModel,
+    type Muc2Listing,
+    type Muc2Overwrites,
+    type Muc2Preset,
+    type Muc2Preview,
+    type Muc2Template,
+} from '../protocol/muc2.js';
+import { muc2 } from '../state/muc2.js';
+import { roomHats } from '../state/room-hats.js';
+import { errorText } from '../state/observable.js';
+import { registerDialog } from './sheets/registry.js';
+import { registerComposerGate } from './composer-gates.js';
+import { contribute } from './menus.js';
+import { sharedStyles } from './shared-styles.js';
+import { formStyles } from './form-styles.js';
+import { icon } from './icon.js';
+import './sheet.js';
+import './avatar.js';
+import './qr-code.js';
+// Hats… opens the room's hats sheet (XEP-0317 at the room JID).
+import './sheets/room-hats.js';
+
+/*
+ * MUC2 rooms (the MUC2 design §2-§5): a room with channels, drawn as an
+ * XMPP room of rooms -- the room's page (its channels, its members, how one
+ * joins it, what we may do there and the verbs that follow), its settings,
+ * a new channel, who may see and write in a channel as one of four
+ * presets, a new room, an invite link and the card a link opens. The
+ * channels themselves are ordinary rooms of the chat list, grouped under
+ * their room there (chat-list.ts).
+ */
+
+export function joinModelLabel(m: string | undefined): string {
+    switch (m) {
+        case 'open':
+            return t('Anyone can join');
+        case 'knock':
+            return t('Ask to join');
+        case 'closed':
+            return t('Closed');
+        default:
+            return t('Invite only');
+    }
+}
+
+function templateLabel(x: Muc2Template): string {
+    switch (x) {
+        case 'team':
+            return t('Team: general, random, voice');
+        case 'community':
+            return t('Community: general, announcements, random, voice');
+        default:
+            return t('Group: one channel');
+    }
+}
+
+function presetLabel(p: Muc2Preset | 'custom'): string {
+    switch (p) {
+        case 'open':
+            return t('Open: every member reads and writes');
+        case 'announcements':
+            return t('Announcements: moderators write');
+        case 'hats':
+            return t('One hat: only its wearers');
+        case 'private':
+            return t('Private: admins only');
+        default:
+            return t('Custom');
+    }
+}
+
+/** The permissions the room page names, in the reader's words, in this order. */
+function permissionLabels(allow: string[]): string[] {
+    const all = allow.includes('administrator');
+    const has = (p: string) => all || allow.includes(p);
+    const out: string[] = [];
+    if (!has('send')) out.push(t('Read only'));
+    if (has('invite')) out.push(t('Invite'));
+    if (has('manage-messages')) out.push(t('Moderate messages'));
+    if (has('kick') || has('ban')) out.push(t('Remove people'));
+    if (has('manage-channels')) out.push(t('Manage channels'));
+    if (has('manage-hats')) out.push(t('Manage hats'));
+    if (has('manage-room')) out.push(t('Room settings'));
+    return out;
+}
+
+const styles = css`
+    :host {
+        display: contents;
+    }
+
+    .head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .head aim-avatar {
+        --size: 48px;
+    }
+
+    .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .channels {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .channels li {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .channels button.pick {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 6px;
+        border-radius: var(--radius-control);
+        text-align: start;
+    }
+
+    .channels button.pick:hover:not(:disabled) {
+        background: var(--menu-hover);
+    }
+
+    .channels li.later button.pick {
+        color: var(--text-dim);
+    }
+
+    .channels .cat {
+        margin: 10px 0 2px;
+        color: var(--text-dim);
+        font-size: var(--font-size-tiny);
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .actions .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .presets {
+        display: grid;
+        gap: 6px;
+        margin-bottom: 12px;
+    }
+
+    .presets label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .link {
+        font-size: var(--font-size-small);
+    }
+
+    .qr {
+        width: 196px;
+        height: 196px;
+        margin: 0 auto 10px;
+        padding: 8px;
+        border-radius: var(--radius-control);
+        background: #ffffff;
+        display: grid;
+        place-items: center;
+    }
+
+    aim-qr-code {
+        width: 180px;
+        height: 180px;
+    }
+
+    .listing {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .listing li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 0;
+    }
+
+    .sent {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--text-dim);
+    }
+`;
+
+/** Rows grouped by category, the room's order kept. */
+function byCategory(list: Muc2Channel[]): Array<[string, Muc2Channel[]]> {
+    const out: Array<[string, Muc2Channel[]]> = [];
+    for (const c of list) {
+        const k = c.category ?? '';
+        const last = out.at(-1);
+        if (last && last[0] === k) last[1].push(c);
+        else out.push([k, [c]]);
+    }
+    return out;
+}
+
+/**
+ * A room's page: who it is, how one gets in, its channels (text ones open
+ * their chat; voice and feed ones are shown, for later), what we may do
+ * there, and the verbs our permissions allow. Not a member: Join, or
+ * "Request sent" once a knock is filed.
+ */
+@customElement('aim-muc2-room')
+export class AimMuc2Room extends LitElement {
+    static override styles = [sharedStyles, formStyles, styles];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    /** The room's JID. */
+    @property({ type: String }) jid = '';
+    @property({ attribute: false }) close: () => void = () => undefined;
+    @state() private joining = false;
+    @state() private error = '';
+
+    #off: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        const m = muc2(this.store);
+        this.#off = m.subscribe(() => this.requestUpdate());
+        void m.refreshRoom(this.acc, this.jid);
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
+    }
+
+    override render() {
+        const m = muc2(this.store);
+        const room = roomOf(this.jid).toLowerCase();
+        const info = m.room(this.acc, room);
+        const name = m.roomName(this.acc, room);
+        const member = info?.member === true;
+        const perms = member ? m.permissions(this.acc, room) : null;
+        const can = (p: string) => !!perms && (perms.allow.includes(p) || perms.allow.includes('administrator'));
+        const channels = m.channels(this.acc, room);
+        const knocked = !!info?.knocked || m.knocked(this.acc, room);
+        return html`<aim-sheet data-sheet="muc2-room" heading=${t('Room')}>
+            <section class="card room-card">
+                <div class="head">
+                    <aim-avatar .acc=${this.acc} .jid=${room} .name=${name} ?room=${true}></aim-avatar>
+                    <div class="two">
+                        <span class="l1 room-name">${name}</span>
+                        <span class="l2">${room}</span>
+                    </div>
+                </div>
+                ${info?.description ? html`<p class="caption description">${info.description}</p>` : nothing}
+                <div class="chips">
+                    ${typeof info?.members === 'number'
+                        ? html`<span class="chip members">${tn('{n} member', '{n} members', info.members)}</span>`
+                        : nothing}
+                    ${info ? html`<span class="chip join-model">${joinModelLabel(info.join_model)}</span>` : nothing}
+                    ${info ? html`<span class="chip">${info.public ? t('Public') : t('Not listed')}</span>` : nothing}
+                </div>
+            </section>
+            ${member ? this.#channels(channels, can('manage-channels')) : nothing}
+            ${member && perms
+                ? html`<section class="card you">
+                      <h3>${t('Your permissions')}</h3>
+                      <div class="chips perms">
+                          ${info?.owner ? html`<span class="chip chip--owner">${t('Owner')}</span>` : nothing}
+                          ${permissionLabels(perms.allow).map((l) => html`<span class="chip">${l}</span>`)}
+                      </div>
+                  </section>`
+                : nothing}
+            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            ${member
+                ? html`<div class="actions">
+                      ${can('manage-channels')
+                          ? html`<button type="button" class="btn btn--quiet new-channel" @click=${() => this.store.ui.open('muc2-channel-new', { acc: this.acc, jid: room })}>
+                                ${icon('add', 18)}${t('New channel…')}
+                            </button>`
+                          : nothing}
+                      ${can('invite')
+                          ? html`<button type="button" class="btn btn--quiet invite-link" @click=${() => this.store.ui.open('muc2-invite', { acc: this.acc, jid: room })}>
+                                ${icon('link', 18)}${t('Invite link…')}
+                            </button>`
+                          : nothing}
+                      ${can('manage-room')
+                          ? html`<button type="button" class="btn btn--quiet settings" @click=${() => this.store.ui.open('muc2-settings', { acc: this.acc, jid: room })}>
+                                ${icon('settings', 18)}${t('Room settings…')}
+                            </button>`
+                          : nothing}
+                      ${can('manage-hats')
+                          ? html`<button type="button" class="btn btn--quiet hats" @click=${() => this.store.ui.open('room-hats', { acc: this.acc, jid: room })}>
+                                ${icon('crown', 18)}${t('Hats…')}
+                            </button>`
+                          : nothing}
+                      ${info?.owner
+                          ? html`<button type="button" class="btn btn--quiet destroy" @click=${() => void this.#destroy(name)}>${icon('deleteForever', 18)}${t('Delete room…')}</button>`
+                          : html`<button type="button" class="btn btn--quiet leave" @click=${() => void this.#leave(name)}>${icon('logout', 18)}${t('Leave room')}</button>`}
+                  </div>`
+                : knocked
+                  ? html`<p class="sent knock-sent">${icon('schedule', 16)}${t('Request sent')}</p>`
+                  : info?.member === false && (info.join_model === 'invite' || info.join_model === 'closed')
+                    ? html`<p class="caption no-join">${info.join_model === 'closed' ? t('This room takes no new members.') : t('This room is joined by invitation.')}</p>`
+                    : info?.member === false
+                    ? html`<button slot="actions" type="button" class="btn join" ?disabled=${this.joining} @click=${() => void this.#join()}>
+                          ${info.join_model === 'knock' ? t('Ask to join') : t('Join')}
+                      </button>`
+                    : html`<p class="caption">${t('Loading…')}</p>`}
+        </aim-sheet>`;
+    }
+
+    #channels(list: Muc2Channel[] | null, manage: boolean) {
+        if (list === null) return html`<p class="caption">${t('Loading…')}</p>`;
+        return html`<section class="card">
+            <h3>${t('Channels')}</h3>
+            <ul class="channels">
+                ${byCategory(list).map(
+                    ([cat, chans]) => html`${cat ? html`<li class="cat">${cat}</li>` : nothing}
+                    ${chans.map((c) => {
+                        const text = (c.kind ?? 'text') === 'text';
+                        return html`<li class=${text ? 'text' : 'later'} data-jid=${c.jid}>
+                            <button type="button" class="pick" ?disabled=${!text} @click=${() => void this.#open(c)}>
+                                ${icon(text ? 'tag' : c.kind === 'voice' ? 'volumeUp' : 'forum', 16)}
+                                <span class="two"><span class="l1">${c.name || c.jid}</span>${text ? nothing : html`<span class="l2">${t('Later')}</span>`}</span>
+                            </button>
+                            ${manage && text
+                                ? html`<button
+                                      type="button"
+                                      class="head-button access"
+                                      title=${t('Who can see and write')}
+                                      aria-label=${`${t('Who can see and write')}: ${c.name || c.jid}`}
+                                      @click=${() => this.store.ui.open('muc2-access', { acc: this.acc, jid: roomOf(this.jid), channel: c.jid, name: c.name ?? '' })}
+                                  >
+                                      ${icon('lock', 16)}
+                                  </button>`
+                                : nothing}
+                        </li>`;
+                    })}`,
+                )}
+            </ul>
+        </section>`;
+    }
+
+    async #open(c: Muc2Channel) {
+        await muc2(this.store).openChannel(this.acc, c.jid);
+        this.close();
+    }
+
+    async #join() {
+        this.joining = true;
+        this.error = '';
+        const r = await muc2(this.store).join(this.acc, this.jid);
+        this.joining = false;
+        if (!r.ok && !r.knocked) this.error = r.error;
+    }
+
+    /** An owner's way out: the room and its channels gone for everyone (muc2 destroy). */
+    async #destroy(name: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Delete room'),
+            text: t('Delete {room} and all its channels for everyone?', { room: name }),
+            confirm: t('Delete'),
+            danger: true,
+        });
+        if (ok && !(await muc2(this.store).destroy(this.acc, this.jid))) this.close();
+    }
+
+    async #leave(name: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Leave room'),
+            text: t('Leave {room} and all its channels?', { room: name }),
+            confirm: t('Leave'),
+            danger: true,
+        });
+        if (ok && !(await muc2(this.store).leave(this.acc, this.jid))) this.close();
+    }
+}
+
+/** The room's own settings: name, description, listed or not, how one joins. */
+@customElement('aim-muc2-settings')
+export class AimMuc2Settings extends LitElement {
+    static override styles = [sharedStyles, formStyles, styles];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    @property({ type: String }) jid = '';
+    @property({ attribute: false }) close: () => void = () => undefined;
+    @state() private name = '';
+    @state() private description = '';
+    @state() private listed = false;
+    @state() private model: Muc2JoinModel = 'invite';
+    @state() private saving = false;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        const r = muc2(this.store).room(this.acc, this.jid);
+        this.name = r?.name ?? '';
+        this.description = r?.description ?? '';
+        this.listed = !!r?.public;
+        this.model = (JOIN_MODELS as readonly string[]).includes(r?.join_model ?? '') ? (r!.join_model as Muc2JoinModel) : 'invite';
+    }
+
+    override render() {
+        return html`<aim-sheet data-sheet="muc2-settings" heading=${t('Room settings')}>
+            <form id="muc2-settings" @submit=${this.#save}>
+                <label class="field"
+                    ><span>${t('Name')}</span>
+                    <input type="text" class="name" maxlength="100" .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
+                /></label>
+                <label class="field"
+                    ><span>${t('Description')}</span>
+                    <input
+                        type="text"
+                        class="description"
+                        maxlength="1000"
+                        placeholder=${t('optional')}
+                        .value=${this.description}
+                        @input=${(e: Event) => (this.description = (e.target as HTMLInputElement).value)}
+                /></label>
+                <label class="field"
+                    ><span>${t('Who can join')}</span>
+                    <select class="join-model" @change=${(e: Event) => (this.model = (e.target as HTMLSelectElement).value as Muc2JoinModel)}>
+                        ${JOIN_MODELS.map((m) => html`<option value=${m} ?selected=${m === this.model}>${joinModelLabel(m)}</option>`)}
+                    </select></label
+                >
+                <label class="tick"
+                    ><input type="checkbox" class="listed" .checked=${this.listed} @change=${(e: Event) => (this.listed = (e.target as HTMLInputElement).checked)} />${t(
+                        'Listed on the server',
+                    )}</label
+                >
+            </form>
+            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
+            <button slot="actions" type="submit" form="muc2-settings" class="btn save" ?disabled=${this.saving || !this.name.trim()}>${t('Save')}</button>
+        </aim-sheet>`;
+    }
+
+    #save = async (e: Event) => {
+        e.preventDefault();
+        if (this.saving || !this.name.trim()) return;
+        this.saving = true;
+        const r = muc2(this.store).room(this.acc, this.jid);
+        const fields: Parameters<ReturnType<typeof muc2>['update']>[2] = {};
+        if (this.name.trim() !== (r?.name ?? '')) fields.name = this.name.trim();
+        if (this.description.trim() !== (r?.description ?? '')) fields.description = this.description.trim();
+        if (this.listed !== !!r?.public) fields.public = this.listed;
+        if (this.model !== (r?.join_model ?? '')) fields.join_model = this.model;
+        const why = Object.keys(fields).length ? await muc2(this.store).update(this.acc, this.jid, fields) : '';
+        this.saving = false;
+        if (!why) this.close();
+    };
+}
+
+/** A new text channel in the room: its name, and a category if wanted. */
+@customElement('aim-muc2-channel-new')
+export class AimMuc2ChannelNew extends LitElement {
+    static override styles = [sharedStyles, formStyles, styles];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    @property({ type: String }) jid = '';
+    @property({ attribute: false }) close: () => void = () => undefined;
+    @state() private name = '';
+    @state() private category = '';
+    @state() private error = '';
+    @state() private saving = false;
+
+    override render() {
+        return html`<aim-sheet data-sheet="muc2-channel-new" heading=${t('New channel')}>
+            <form id="muc2-channel-new" @submit=${this.#save}>
+                <label class="field"
+                    ><span>${t('Name')}</span>
+                    <input type="text" class="name" maxlength="100" autocomplete="off" .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
+                /></label>
+                <label class="field"
+                    ><span>${t('Category')}</span>
+                    <input
+                        type="text"
+                        class="category"
+                        maxlength="100"
+                        autocomplete="off"
+                        placeholder=${t('optional')}
+                        .value=${this.category}
+                        @input=${(e: Event) => (this.category = (e.target as HTMLInputElement).value)}
+                /></label>
+            </form>
+            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
+            <button slot="actions" type="submit" form="muc2-channel-new" class="btn create" ?disabled=${this.saving || !this.name.trim()}>${t('Create')}</button>
+        </aim-sheet>`;
+    }
+
+    #save = async (e: Event) => {
+        e.preventDefault();
+        if (this.saving || !this.name.trim()) return;
+        this.saving = true;
+        this.error = '';
+        try {
+            await muc2(this.store).createChannel(this.acc, this.jid, { name: this.name.trim(), ...(this.category.trim() ? { category: this.category.trim() } : {}) });
+            this.close();
+        } catch (err) {
+            this.error = errorText(err);
+        } finally {
+            this.saving = false;
+        }
+    };
+}
+
+/**
+ * Who may see and write in one channel, as one of four presets over the
+ * channel's overwrites (muc2-perm-0 §6): open, announcements, one hat's
+ * wearers, private. What another client set that is none of them reads
+ * "Custom" and is replaced only when a preset is picked.
+ */
+@customElement('aim-muc2-access')
+export class AimMuc2Access extends LitElement {
+    static override styles = [sharedStyles, formStyles, styles];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    /** The room's JID. */
+    @property({ type: String }) jid = '';
+    @property({ type: String }) channel = '';
+    @property({ type: String }) channelName = '';
+    @property({ attribute: false }) close: () => void = () => undefined;
+    @state() private have: Muc2Overwrites | null = null;
+    @state() private picked: Muc2Preset | 'custom' = 'custom';
+    @state() private hat = '';
+    @state() private error = '';
+    @state() private saving = false;
+    /** The preset read: Save waits for another. */
+    #was: { preset: Muc2Preset | 'custom'; hat: string } = { preset: 'custom', hat: '' };
+    #off: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#off = roomHats(this.store).subscribe(() => this.requestUpdate());
+        void this.#read();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
+    }
+
+    async #read() {
+        try {
+            this.have = await muc2(this.store).overwrites(this.acc, this.channel);
+            const p = presetOf(this.have.overwrites);
+            this.picked = p.preset;
+            this.hat = p.hat ?? '';
+            this.#was = { preset: p.preset, hat: p.hat ?? '' };
+        } catch (err) {
+            this.error = errorText(err);
+        }
+    }
+
+    override render() {
+        const hats = (roomHats(this.store).defined(this.acc, this.jid) ?? []).filter((h) => !h.uri.startsWith('https://ns.another.im/muc2/hat/'));
+        return html`<aim-sheet data-sheet="muc2-access" heading=${this.channelName || t('Channel')}>
+            <p class="caption">${t('Who can see and write')}</p>
+            ${this.have === null && !this.error
+                ? html`<p class="caption">${t('Loading…')}</p>`
+                : html`<div class="presets" role="radiogroup" aria-label=${t('Who can see and write')}>
+                      ${PRESETS.map(
+                          (p) => html`<label
+                              ><input
+                                  type="radio"
+                                  name="preset"
+                                  value=${p}
+                                  .checked=${this.picked === p}
+                                  ?disabled=${p === 'hats' && !hats.length}
+                                  @change=${() => {
+                                      this.picked = p;
+                                      if (p === 'hats' && !this.hat) this.hat = hats[0]?.uri ?? '';
+                                  }}
+                              />${presetLabel(p)}</label
+                          >`,
+                      )}
+                      ${this.picked === 'custom' ? html`<label><input type="radio" name="preset" value="custom" checked disabled />${presetLabel('custom')}</label>` : nothing}
+                  </div>
+                  ${this.picked === 'hats'
+                      ? html`<label class="field"
+                            ><span>${t('Hat')}</span>
+                            <select class="hat" @change=${(e: Event) => (this.hat = (e.target as HTMLSelectElement).value)}>
+                                ${hats.map((h) => html`<option value=${h.uri} ?selected=${h.uri === this.hat}>${h.title}</option>`)}
+                            </select></label
+                        >`
+                      : nothing}`}
+            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
+            <button
+                slot="actions"
+                type="button"
+                class="btn save"
+                ?disabled=${this.saving ||
+                !this.have ||
+                this.picked === 'custom' ||
+                (this.picked === 'hats' && !this.hat) ||
+                (this.picked === this.#was.preset && (this.picked !== 'hats' || this.hat === this.#was.hat))}
+                @click=${() => void this.#save()}
+            >
+                ${t('Save')}
+            </button>
+        </aim-sheet>`;
+    }
+
+    async #save() {
+        if (!this.have || this.picked === 'custom') return;
+        this.saving = true;
+        const why = await muc2(this.store).setPreset(this.acc, this.channel, this.have, this.picked, this.hat);
+        this.saving = false;
+        if (!why) this.close();
+        else this.error = why;
+    }
+}
+
+/** A new room: where (the services that let this account create), its name, listed or not, how one joins, what channels it starts with. */
+@customElement('aim-muc2-create')
+export class AimMuc2Create extends LitElement {
+    static override styles = [sharedStyles, formStyles, styles];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    @property({ attribute: false }) close: () => void = () => undefined;
+    @state() private service = '';
+    @state() private name = '';
+    @state() private description = '';
+    @state() private listed = false;
+    @state() private model: Muc2JoinModel = 'invite';
+    @state() private template: Muc2Template = 'private-group';
+    @state() private error = '';
+    @state() private saving = false;
+    #off: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#off = muc2(this.store).subscribe(() => this.requestUpdate());
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
+    }
+
+    override render() {
+        const services = muc2(this.store).creatable(this.acc);
+        const service = this.service || services?.[0]?.jid || '';
+        return html`<aim-sheet data-sheet="muc2-create" heading=${t('New room with channels')}>
+            ${services === null
+                ? html`<p class="caption">${t('Loading…')}</p>`
+                : !services.length
+                  ? html`<p class="caption none">${t('Your server has no service for rooms with channels.')}</p>`
+                  : html`<form id="muc2-create" @submit=${this.#save}>
+                        ${services.length > 1
+                            ? html`<label class="field"
+                                  ><span>${t('Server')}</span>
+                                  <select class="service" @change=${(e: Event) => (this.service = (e.target as HTMLSelectElement).value)}>
+                                      ${services.map((s) => html`<option value=${s.jid} ?selected=${s.jid === service}>${s.name || s.jid}</option>`)}
+                                  </select></label
+                              >`
+                            : nothing}
+                        <label class="field"
+                            ><span>${t('Name')}</span>
+                            <input type="text" class="name" maxlength="100" autocomplete="off" .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
+                        /></label>
+                        <label class="field"
+                            ><span>${t('Description')}</span>
+                            <input
+                                type="text"
+                                class="description"
+                                maxlength="1000"
+                                placeholder=${t('optional')}
+                                .value=${this.description}
+                                @input=${(e: Event) => (this.description = (e.target as HTMLInputElement).value)}
+                        /></label>
+                        <label class="field"
+                            ><span>${t('Channels')}</span>
+                            <select class="template" @change=${(e: Event) => (this.template = (e.target as HTMLSelectElement).value as Muc2Template)}>
+                                ${TEMPLATES.map((x) => html`<option value=${x} ?selected=${x === this.template}>${templateLabel(x)}</option>`)}
+                            </select></label
+                        >
+                        <label class="field"
+                            ><span>${t('Who can join')}</span>
+                            <select class="join-model" @change=${(e: Event) => (this.model = (e.target as HTMLSelectElement).value as Muc2JoinModel)}>
+                                ${JOIN_MODELS.map((m) => html`<option value=${m} ?selected=${m === this.model}>${joinModelLabel(m)}</option>`)}
+                            </select></label
+                        >
+                        <label class="tick"
+                            ><input type="checkbox" class="listed" .checked=${this.listed} @change=${(e: Event) => (this.listed = (e.target as HTMLInputElement).checked)} />${t(
+                                'Listed on the server',
+                            )}</label
+                        >
+                    </form>`}
+            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
+            <button slot="actions" type="submit" form="muc2-create" class="btn create" ?disabled=${this.saving || !service || !this.name.trim()}>
+                ${this.saving ? t('Creating…') : t('Create')}
+            </button>
+        </aim-sheet>`;
+    }
+
+    #save = async (e: Event) => {
+        e.preventDefault();
+        const service = this.service || muc2(this.store).creatable(this.acc)?.[0]?.jid || '';
+        if (this.saving || !service || !this.name.trim()) return;
+        this.saving = true;
+        this.error = '';
+        try {
+            const room = await muc2(this.store).create(this.acc, {
+                service,
+                name: this.name.trim(),
+                ...(this.description.trim() ? { description: this.description.trim() } : {}),
+                public: this.listed,
+                join_model: this.model,
+                template: this.template,
+            });
+            this.close();
+            this.store.ui.open('muc2-room', { acc: this.acc, jid: room });
+        } catch (err) {
+            this.error = errorText(err);
+        } finally {
+            this.saving = false;
+        }
+    };
+}
+
+const EXPIRY: Array<[number, () => string]> = [
+    [86_400, () => t('1 day')],
+    [604_800, () => t('7 days')],
+    [2_592_000, () => t('30 days')],
+];
+const USES = [0, 1, 5, 25];
+
+/**
+ * An invite link (XEP-0488 with the room's extension): how long, how many
+ * uses, into the whole room or one channel, as a member or (an owner's)
+ * as an admin, and a label to know it by; then the link to share -- the
+ * https landing page and the xmpp: URI -- with its code.
+ */
+@customElement('aim-muc2-invite')
+export class AimMuc2Invite extends LitElement {
+    static override styles = [sharedStyles, formStyles, styles];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    @property({ type: String }) jid = '';
+    @property({ attribute: false }) close: () => void = () => undefined;
+    @state() private expire = 604_800;
+    @state() private uses = 0;
+    @state() private scope = '';
+    @state() private admin = false;
+    @state() private label = '';
+    @state() private made: Muc2Invite | null = null;
+    @state() private error = '';
+    @state() private saving = false;
+
+    override render() {
+        if (this.made) return this.#share(this.made);
+        const m = muc2(this.store);
+        const owner = !!m.room(this.acc, this.jid)?.owner;
+        // What the service's policy allows (muc2-policy-0), so it is not refused after the asking.
+        const policy = m.policyOf(this.acc, this.jid);
+        const maxLife = policy?.invite_max_lifetime ?? 0;
+        const maxUses = policy?.invite_max_uses ?? 0;
+        const expiries = EXPIRY.filter(([sec]) => !maxLife || sec <= maxLife);
+        if (!expiries.length) expiries.push(EXPIRY[0]!);
+        const uses = USES.filter((n) => !maxUses || (n > 0 && n <= maxUses));
+        if (!uses.length) uses.push(1);
+        if (!expiries.some(([sec]) => sec === this.expire)) this.expire = expiries.at(-1)![0];
+        if (!uses.includes(this.uses)) this.uses = uses[0]!;
+        const text = (m.channels(this.acc, this.jid) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase());
+        return html`<aim-sheet data-sheet="muc2-invite" heading=${t('Invite link')}>
+            <form id="muc2-invite" @submit=${this.#make}>
+                <label class="field"
+                    ><span>${t('Expires after')}</span>
+                    <select class="expire" @change=${(e: Event) => (this.expire = Number((e.target as HTMLSelectElement).value))}>
+                        ${expiries.map(([s, l]) => html`<option value=${s} ?selected=${s === this.expire}>${l()}</option>`)}
+                    </select></label
+                >
+                <label class="field"
+                    ><span>${t('Uses')}</span>
+                    <select class="uses" @change=${(e: Event) => (this.uses = Number((e.target as HTMLSelectElement).value))}>
+                        ${uses.map((n) => html`<option value=${n} ?selected=${n === this.uses}>${n ? String(n) : t('No limit')}</option>`)}
+                    </select></label
+                >
+                ${text.length
+                    ? html`<label class="field"
+                          ><span>${t('Opens')}</span>
+                          <select class="scope" @change=${(e: Event) => (this.scope = (e.target as HTMLSelectElement).value)}>
+                              <option value="" ?selected=${!this.scope}>${t('The whole room')}</option>
+                              ${text.map((c) => html`<option value=${c.jid} ?selected=${c.jid === this.scope}>${c.name || c.jid}</option>`)}
+                          </select></label
+                      >`
+                    : nothing}
+                ${owner
+                    ? html`<label class="tick"
+                          ><input type="checkbox" class="admin" .checked=${this.admin} @change=${(e: Event) => (this.admin = (e.target as HTMLInputElement).checked)} />${t('Joins as an admin')}</label
+                      >`
+                    : nothing}
+                <label class="field"
+                    ><span>${t('Label')}</span>
+                    <input
+                        type="text"
+                        class="label"
+                        maxlength="64"
+                        autocomplete="off"
+                        placeholder=${t('optional')}
+                        .value=${this.label}
+                        @input=${(e: Event) => (this.label = (e.target as HTMLInputElement).value)}
+                /></label>
+            </form>
+            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
+            <button slot="actions" type="submit" form="muc2-invite" class="btn make" ?disabled=${this.saving}>${t('Make link')}</button>
+        </aim-sheet>`;
+    }
+
+    #share(inv: Muc2Invite) {
+        const link = inv.landing_url || inv.uri || '';
+        const share = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+        return html`<aim-sheet data-sheet="muc2-invite-share" heading=${t('Invite link')}>
+            <div class="qr">${link ? html`<aim-qr-code .value=${link}></aim-qr-code>` : nothing}</div>
+            <label class="field"
+                ><span>${t('Link')}</span>
+                <input type="text" class="link landing" readonly .value=${link}
+            /></label>
+            ${inv.uri && inv.uri !== link
+                ? html`<label class="field"
+                      ><span>${t('Address for XMPP apps')}</span>
+                      <input type="text" class="link uri" readonly .value=${inv.uri}
+                  /></label>`
+                : nothing}
+            ${inv.expire ? html`<p class="caption expires">${t('Expires {when}', { when: new Date(inv.expire / 1000).toLocaleString() })}</p>` : nothing}
+            <button slot="actions" type="button" class="btn btn--quiet copy-uri" ?hidden=${!inv.uri} @click=${() => this.store.ui.copy(inv.uri ?? '', t('Link copied'))}>
+                ${t('Copy XMPP address')}
+            </button>
+            ${share
+                ? html`<button slot="actions" type="button" class="btn btn--quiet share" @click=${() => void navigator.share({ url: link }).catch(() => undefined)}>${t('Share…')}</button>`
+                : nothing}
+            <button slot="actions" type="button" class="btn copy" @click=${() => this.store.ui.copy(link, t('Link copied'))}>${t('Copy link')}</button>
+        </aim-sheet>`;
+    }
+
+    #make = async (e: Event) => {
+        e.preventDefault();
+        if (this.saving) return;
+        this.saving = true;
+        this.error = '';
+        try {
+            this.made = await muc2(this.store).invite(this.acc, this.jid, {
+                expire: this.expire,
+                uses: this.uses,
+                ...(this.scope ? { channel: this.scope } : {}),
+                ...(this.admin ? { grant: 'admin' as const } : {}),
+                ...(this.label.trim() ? { label: this.label.trim() } : {}),
+            });
+        } catch (err) {
+            this.error = errorText(err);
+        } finally {
+            this.saving = false;
+        }
+    };
+}
+
+/**
+ * Join a room with channels: a link pasted (or handed in by the shell) is
+ * read into the card it opens -- the room, who invited, how many are
+ * there -- and joined from it; below, the rooms the account's services
+ * list, each opening its room page.
+ */
+@customElement('aim-muc2-join')
+export class AimMuc2Join extends LitElement {
+    static override styles = [sharedStyles, formStyles, styles];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    /** A link handed in (a deep link, a pasted one). */
+    @property({ type: String }) link = '';
+    @property({ attribute: false }) close: () => void = () => undefined;
+    @state() private pasted = '';
+    @state() private card: { room: string; token: string; preview: Muc2Preview } | null = null;
+    @state() private error = '';
+    @state() private busy = false;
+    @state() private sent = false;
+    @state() private listing: Muc2Listing[] | null = null;
+    #off: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        const m = muc2(this.store);
+        this.#off = m.subscribe(() => {
+            this.requestUpdate();
+            void this.#list();
+        });
+        if (this.link) {
+            this.pasted = this.link;
+            void this.#read();
+        }
+        void this.#list();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
+    }
+
+    #listed = false;
+    async #list() {
+        const services = muc2(this.store).services(this.acc);
+        if (!services || this.#listed) return;
+        this.#listed = true;
+        const all: Muc2Listing[] = [];
+        for (const s of services) all.push(...(await muc2(this.store).listing(this.acc, s.jid).catch(() => [])));
+        this.listing = all;
+    }
+
+    override render() {
+        const c = this.card;
+        return html`<aim-sheet data-sheet="muc2-join" heading=${t('Join a room with channels')}>
+            ${c
+                ? html`<section class="card preview-card">
+                      <div class="head">
+                          <aim-avatar .acc=${this.acc} .jid=${c.room} .name=${c.preview.name || c.room} ?room=${true}></aim-avatar>
+                          <div class="two">
+                              <span class="l1 room-name">${c.preview.name || c.room}</span>
+                              ${c.preview.inviter ? html`<span class="l2 inviter">${t('Invited by {who}', { who: c.preview.inviter })}</span>` : nothing}
+                          </div>
+                      </div>
+                      ${c.preview.description ? html`<p class="caption">${c.preview.description}</p>` : nothing}
+                      <div class="chips">
+                          ${typeof c.preview.members === 'number' ? html`<span class="chip">${tn('{n} member', '{n} members', c.preview.members)}</span>` : nothing}
+                          ${typeof c.preview.online === 'number' ? html`<span class="chip">${tn('{n} online', '{n} online', c.preview.online)}</span>` : nothing}
+                      </div>
+                      ${this.sent
+                          ? html`<p class="sent knock-sent">${icon('schedule', 16)}${t('Request sent')}</p>`
+                          : html`<button type="button" class="btn join" ?disabled=${this.busy} @click=${() => void this.#join(c.room, c.token)}>${t('Join')}</button>`}
+                  </section>`
+                : html`<form class="field" @submit=${this.#submit}>
+                      <label class="top" for="muc2-link">${t('Invite link')}</label>
+                      <span class="row-inline">
+                          <input
+                              id="muc2-link"
+                              type="text"
+                              class="paste"
+                              placeholder="xmpp:…?join;password=…"
+                              autocomplete="off"
+                              spellcheck="false"
+                              .value=${this.pasted}
+                              @input=${(e: Event) => (this.pasted = (e.target as HTMLInputElement).value)}
+                          />
+                          <button class="btn open-link" type="submit" ?disabled=${!this.pasted.trim() || this.busy}>${t('Open')}</button>
+                      </span>
+                  </form>`}
+            ${this.busy && !c ? html`<p class="caption reading">${t('Loading…')}</p>` : nothing}
+            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            ${!c && this.listing?.length
+                ? html`<div class="rule"></div>
+                      <p class="caption">${t('Public rooms')}</p>
+                      <ul class="listing">
+                          ${this.listing.map(
+                              (r) => html`<li data-jid=${r.jid}>
+                                  <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${r.name || r.jid} ?room=${true}></aim-avatar>
+                                  <span class="two"
+                                      ><span class="l1">${r.name || r.jid}</span
+                                      ><span class="l2"
+                                          >${typeof r.members === 'number' ? tn('{n} member', '{n} members', r.members) : r.jid}${r.join_model ? ` · ${joinModelLabel(r.join_model)}` : ''}</span
+                                      ></span
+                                  >
+                                  <button type="button" class="btn btn--quiet see" @click=${() => this.store.ui.open('muc2-room', { acc: this.acc, jid: r.jid })}>${t('Open')}</button>
+                              </li>`,
+                          )}
+                      </ul>`
+                : nothing}
+        </aim-sheet>`;
+    }
+
+    #submit = (e: Event) => {
+        e.preventDefault();
+        void this.#read();
+    };
+
+    async #read() {
+        this.error = '';
+        const got = tokenOfLink(this.pasted);
+        if (!got) {
+            this.error = t('That is not an invite link.');
+            return;
+        }
+        this.busy = true;
+        try {
+            const preview = await muc2(this.store).preview(this.acc, got.room, got.token);
+            this.card = { room: got.room.toLowerCase(), token: got.token, preview };
+        } catch (err) {
+            this.error = /expired/i.test(errorText(err)) ? t('This link has expired.') : t('This link does not open a room.');
+        } finally {
+            this.busy = false;
+        }
+    }
+
+    async #join(room: string, token: string) {
+        this.busy = true;
+        this.error = '';
+        const r = await muc2(this.store).join(this.acc, room, { token });
+        this.busy = false;
+        if (r.ok) {
+            this.close();
+            await this.store.openChat(`${room}?join`, this.acc);
+        } else if (r.knocked) this.sent = true;
+        else this.error = r.error;
+    }
+}
+
+/**
+ * The card on a channel's details page: the room it belongs to, opening
+ * the room's page (muc-details.ts). Nothing for any other room.
+ */
+export function muc2RoomCard(store: Store, acc: string, chat: ChatEntry | undefined): TemplateResult | typeof nothing {
+    if (!chat?.muc2_room) return nothing;
+    const room = roomOf(chat.muc2_room).toLowerCase();
+    const m = muc2(store);
+    // Its facts asked for, so the name is the room's once known.
+    m.room(acc, room);
+    const rows = m.rowsOf(acc, room);
+    const name = m.roomName(acc, room, rows.length ? rows : [chat]);
+    return html`<section class="card muc2-card">
+        <button type="button" class="pick muc2-open" style="display:flex;align-items:center;gap:10px;width:100%;text-align:start" @click=${() => store.ui.open('muc2-room', { acc, jid: room })}>
+            <aim-avatar style="--size:32px" .acc=${acc} .jid=${room} .name=${name} ?room=${true}></aim-avatar>
+            <span class="two"><span class="l1">${name}</span><span class="l2">${isLobby(chat) ? t('The room itself') : t('A channel of this room')}</span></span>
+            ${icon('chevronRight', 16)}
+        </button>
+    </section>`;
+}
+
+/*
+ * A channel where our permissions leave out `send` (an announcements
+ * channel, a timeout): the room's word for it in place of the composer.
+ * The service projects the same onto the MUC role (a visitor), which the
+ * chat already reads; this says why, and holds while the role is unknown.
+ */
+registerComposerGate(({ store, acc, chat }) => {
+    if (!chat.muc2_room || chat.room_state !== 'joined') return null;
+    const can = muc2(store).can(acc, roomOf(chat.jid), 'send');
+    if (can !== false) return null;
+    return html`<div class="composer-gate muc2-read-only" role="status" style="padding:12px 16px;color:var(--text-dim);text-align:center">
+        ${t('Only some members can write here.')}
+    </div>`;
+});
+
+contribute('compose', 115, (_ctx, store) => {
+    const acc = store.state.activeAccount;
+    if (!acc) return [];
+    // Offered once the account's server is known to have a MUC2 service (read when first asked).
+    const services = muc2(store).services(acc);
+    if (!services?.length) return [];
+    return [
+        services.some((s) => s.may_create !== false)
+            ? { label: t('New room with channels…'), icon: 'forum', run: () => store.ui.open('muc2-create', { acc }) }
+            : null,
+        { label: t('Join a room with channels…'), icon: 'link', run: () => store.ui.open('muc2-join', { acc }) },
+    ];
+});
+
+registerDialog('muc2-room', { surfaces: ['modal'], width: '440px' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-muc2-room .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-muc2-room>`;
+});
+registerDialog('muc2-settings', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-muc2-settings .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-muc2-settings>`;
+});
+registerDialog('muc2-channel-new', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-muc2-channel-new .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-muc2-channel-new>`;
+});
+registerDialog('muc2-access', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-muc2-access
+        .store=${store}
+        .acc=${acc}
+        .jid=${String(props.jid ?? '')}
+        .channel=${String(props.channel ?? '')}
+        .channelName=${String(props.name ?? '')}
+        .close=${close}
+    ></aim-muc2-access>`;
+});
+registerDialog('muc2-create', { surfaces: ['modal'], width: '420px' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-muc2-create .store=${store} .acc=${acc} .close=${close}></aim-muc2-create>`;
+});
+registerDialog('muc2-invite', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-muc2-invite .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-muc2-invite>`;
+});
+registerDialog('muc2-join', { surfaces: ['modal'], width: '420px' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-muc2-join .store=${store} .acc=${acc} .link=${String(props.link ?? '')} .close=${close}></aim-muc2-join>`;
+});
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-muc2-room': AimMuc2Room;
+        'aim-muc2-settings': AimMuc2Settings;
+        'aim-muc2-channel-new': AimMuc2ChannelNew;
+        'aim-muc2-access': AimMuc2Access;
+        'aim-muc2-create': AimMuc2Create;
+        'aim-muc2-invite': AimMuc2Invite;
+        'aim-muc2-join': AimMuc2Join;
+    }
+}

@@ -1,0 +1,613 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { ChatEntry } from '../protocol/model.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
+import {
+    channelOrder,
+    groupRooms,
+    presetChange,
+    slugOf,
+    type Muc2Channel,
+    type Muc2Invite,
+    type Muc2Joined,
+    type Muc2JoinModel,
+    type Muc2Listing,
+    type Muc2Overwrites,
+    type Muc2Permissions,
+    type Muc2Preset,
+    type Muc2Preview,
+    type Muc2Created,
+    type Muc2Room,
+    type Muc2RoomState,
+    type Muc2Service,
+    type Muc2Template,
+    type ListItem,
+} from '../protocol/muc2.js';
+import { isMuted } from './mute.js';
+import { chatActions } from './chat-actions.js';
+import { Observable, errorText } from './observable.js';
+import type { Store } from './store.js';
+
+/** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
+export type Muc2JoinResult = { ok: true; joined: Muc2Joined } | { ok: false; knocked: true } | { ok: false; knocked: false; error: string };
+
+export interface Muc2CreateOptions {
+    service: string;
+    name: string;
+    slug?: string;
+    description?: string;
+    public: boolean;
+    join_model: Muc2JoinModel;
+    template: Muc2Template;
+}
+
+export interface Muc2InviteOptions {
+    channel?: string;
+    /** Seconds the link lives; 0 for the service's longest. */
+    expire?: number;
+    /** How many may use it; 0 for the service's most. */
+    uses?: number;
+    grant?: 'member' | 'admin';
+    hats?: string[];
+    label?: string;
+}
+
+interface Account {
+    services?: Muc2Service[] | null;
+    servicesAsking?: boolean;
+    servicesRead?: Promise<void>;
+    /** When a failed read may be tried again (ms): not on every redraw while offline. */
+    servicesRetry?: number;
+    rooms: Map<string, Muc2Room>;
+    channels: Map<string, Muc2Channel[]>;
+    /** Our permissions by room or channel JID (lower case). */
+    perms: Map<string, Muc2Permissions>;
+    asking: Set<string>;
+    /** Rooms whose join waits for a moderator. */
+    knocked: Set<string>;
+    /** The last `<JoinRefused>` per room: its conditions, which the join's error words do not carry. */
+    refusals: Map<string, { condition: string; app: string }>;
+    /** Rooms we joined or left this session (`muc2 join`, `<Joined>`, `leave`, `<Left>`): true for in. */
+    membership: Map<string, boolean>;
+    /** When a failed permissions read may be asked again (ms), by room or channel. */
+    permsRetry: Map<string, number>;
+}
+
+const COLLAPSED_KEY = 'aim.muc2.collapsed';
+
+function readCollapsed(): Set<string> {
+    try {
+        const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as unknown;
+        return new Set(Array.isArray(v) ? v.map(String) : []);
+    } catch {
+        return new Set();
+    }
+}
+
+/**
+ * A knock filed (muc2-0 §8): the join refused with registration-required
+ * and the service's <approval-required/>, as `muc2 <JoinRefused>` names
+ * them. A bare registration-required (a room that wants registering) is
+ * not a request filed.
+ */
+export function isKnock(condition: string, app: string): boolean {
+    return condition === 'registration-required' && app === 'approval-required';
+}
+
+/** How long a failed permissions read waits before it is asked again. */
+const PERMS_RETRY_MS = 30_000;
+
+/**
+ * MUC2 rooms for the page (libtacky's `muc2` module): the services of the
+ * account's server, a room's facts, its channels and our permissions there,
+ * and the verbs -- create a room or a channel, change the room, join or
+ * leave it, make invite links, read the card a link opens, and a channel's
+ * overwrites as one of four presets. Read when first asked; the module's
+ * events (`<RoomChanged>`, `<ChannelsChanged>`, `<PermissionsChanged>`,
+ * `<Joined>`, `<Left>`) keep it current. The chat of a channel is the muc
+ * module's, joined through the bookmarks as any room.
+ */
+export class Muc2 extends Observable {
+    #store: Store;
+    #accounts = new Map<string, Account>();
+    #collapsed = readCollapsed();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
+            store.backend.on('muc2', name, (a: Record<string, JsonValue>) => {
+                fn(a, this.#account(String(a.acc ?? '')));
+                this.changed();
+            });
+        on('RoomChanged', (a, s) => {
+            const room = low(String(a.room ?? ''));
+            if (a.gone === true || a.gone === 1) {
+                s.rooms.delete(room);
+                s.channels.delete(room);
+            } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
+        });
+        // Told before the join's error frame, so the join's catch finds it.
+        on('JoinRefused', (a, s) => {
+            s.refusals.set(low(String(a.room ?? '')), { condition: String(a.condition ?? ''), app: String(a.app ?? '') });
+        });
+        on('ChannelsChanged', (a, s) => {
+            const room = low(String(a.room ?? ''));
+            if (s.channels.has(room)) void this.refreshChannels(String(a.acc ?? ''), room);
+        });
+        on('PermissionsChanged', (a, s) => {
+            const where = low(String(a.channel || a.room || ''));
+            if (!where || !Array.isArray(a.allow)) return;
+            s.perms.set(where, { allow: a.allow.map(String), version: String(a.version ?? ''), until: Number(a.until ?? 0) || 0 });
+            s.permsRetry.delete(where);
+        });
+        on('Joined', (a, s) => {
+            const room = low(String(a.room ?? ''));
+            s.knocked.delete(room);
+            if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
+            s.membership.set(room, true);
+        });
+        on('Left', (a, s) => {
+            const room = low(String(a.room ?? ''));
+            if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
+            for (const k of [...s.perms.keys()]) if (k === room || s.channels.get(room)?.some((c) => low(c.jid) === k)) s.perms.delete(k);
+            s.membership.set(room, false);
+        });
+        // A reconnect: what failed to be read is asked again at once.
+        store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
+            if (a.state !== 'connected') return;
+            const s = this.#accounts.get(String(a.acc ?? ''));
+            if (s?.permsRetry.size) {
+                s.permsRetry.clear();
+                this.changed();
+            }
+        });
+    }
+
+    #account(acc: string): Account {
+        let s = this.#accounts.get(acc);
+        if (!s) {
+            s = { rooms: new Map(), channels: new Map(), perms: new Map(), asking: new Set(), knocked: new Set(), refusals: new Map(), membership: new Map(), permsRetry: new Map() };
+            this.#accounts.set(acc, s);
+        }
+        return s;
+    }
+
+    #ask<T>(method: string, args: Record<string, JsonValue>): Promise<T> {
+        return this.#store.backend.request<T>('muc2', method, args);
+    }
+
+    /** The account's MUC2 services; null until read (asked once, again after a failure). */
+    services(acc: string): Muc2Service[] | null {
+        void this.#loadServices(acc);
+        return this.#account(acc).services ?? null;
+    }
+
+    #loadServices(acc: string): Promise<void> {
+        const s = this.#account(acc);
+        if (s.services !== undefined || !acc) return Promise.resolve();
+        if (s.servicesAsking && s.servicesRead) return s.servicesRead;
+        if (Date.now() < (s.servicesRetry ?? 0)) return Promise.resolve();
+        s.servicesAsking = true;
+        return (s.servicesRead = this.#ask<Muc2Service[]>('services', { acc })
+            .then((list) => void (s.services = Array.isArray(list) ? list : []))
+            .catch(() => void (s.servicesRetry = Date.now() + 60_000))
+            .finally(() => {
+                s.servicesAsking = false;
+                this.changed();
+            }));
+    }
+
+    /**
+     * Whether `room` is a MUC2 room as far as the account knows without
+     * asking the room: on one of its server's MUC2 services (read from the
+     * account's own server when not yet), or read as one already.
+     */
+    async knownRoom(acc: string, room: string): Promise<boolean> {
+        const k = low(room);
+        const r = this.#account(acc).rooms.get(k);
+        if (r?.is_room || r?.token_invite) return true;
+        await this.#loadServices(acc);
+        const domain = k.split('@')[1] ?? '';
+        return !!domain && (this.#account(acc).services ?? []).some((x) => x.jid.toLowerCase() === domain);
+    }
+
+    /** The policy of the service a room is on, when that service is one the account's server lists. */
+    policyOf(acc: string, room: string): Muc2Service['policy'] | undefined {
+        const domain = low(room).split('@')[1] ?? '';
+        return (this.services(acc) ?? []).find((x) => x.jid.toLowerCase() === domain)?.policy;
+    }
+
+    /** Destroy the room and all its channels (owners): '' when done, else the room's words. */
+    async destroy(acc: string, room: string): Promise<string> {
+        const why = await this.#run(acc, 'destroy', { room: low(room) });
+        if (!why) {
+            const s = this.#account(acc);
+            s.membership.set(low(room), false);
+            for (const c of this.rowsOf(acc, room)) chatActions(this.#store).removeBookmark(acc, c.jid);
+            this.changed();
+        }
+        return why;
+    }
+
+    /** The services where this account may make a room. */
+    creatable(acc: string): Muc2Service[] | null {
+        const all = this.services(acc);
+        return all ? all.filter((x) => x.may_create !== false) : null;
+    }
+
+    /** A service's public rooms, asked each time. */
+    async listing(acc: string, service: string): Promise<Muc2Listing[]> {
+        const list = await this.#ask<Muc2Listing[]>('rooms', { acc, service });
+        return Array.isArray(list) ? list : [];
+    }
+
+    /**
+     * A room's facts and our standing there (`member`; for a member, whether
+     * we hold everything, from our permissions, asked here); null until read.
+     */
+    room(acc: string, room: string): Muc2RoomState | null {
+        const s = this.#account(acc);
+        const k = low(room);
+        const r = s.rooms.get(k);
+        if (!r && !s.asking.has(`r ${k}`) && acc) void this.refreshRoom(acc, k);
+        if (!r) return null;
+        const member = this.member(acc, k);
+        const p = member ? this.permissions(acc, k) : null;
+        return {
+            ...r,
+            member,
+            // The room's word for our affiliation; else (a service that does not say) whether we hold everything.
+            ...(typeof r.member === 'boolean' ? { owner: r.affiliation === 'owner' } : p ? { owner: p.allow.includes('administrator') } : {}),
+            ...(s.knocked.has(k) ? { knocked: true } : {}),
+        };
+    }
+
+    async refreshRoom(acc: string, room: string): Promise<Muc2Room | null> {
+        const s = this.#account(acc);
+        const k = low(room);
+        s.asking.add(`r ${k}`);
+        try {
+            const r = await this.#ask<Muc2Room>('room', { acc, jid: k });
+            if (r && typeof r === 'object') s.rooms.set(k, { ...r, jid: r.jid || k });
+            return s.rooms.get(k) ?? null;
+        } catch {
+            return null;
+        } finally {
+            s.asking.delete(`r ${k}`);
+            this.changed();
+        }
+    }
+
+    /** A room's channels, in the room's order; null until read. */
+    channels(acc: string, room: string): Muc2Channel[] | null {
+        const s = this.#account(acc);
+        const k = low(room);
+        const c = s.channels.get(k);
+        if (!c && !s.asking.has(`c ${k}`) && acc) void this.refreshChannels(acc, k);
+        return c ? channelOrder(c) : null;
+    }
+
+    /**
+     * The channel JIDs of a room in its order, lower case, or null while
+     * the room's channels were not read (the chat list's grouping, which
+     * never asks for them: the room's page does). Worked out once per list read.
+     */
+    order(acc: string, room: string): string[] | null {
+        const c = this.#account(acc).channels.get(low(room));
+        if (!c) return null;
+        let o = this.#orders.get(c);
+        if (!o) this.#orders.set(c, (o = channelOrder(c).map((x) => low(x.jid))));
+        return o;
+    }
+
+    #orders = new WeakMap<Muc2Channel[], string[]>();
+
+    /** How many channels the room has, when its list was read. */
+    channelCount(acc: string, room: string): number | null {
+        return this.#account(acc).channels.get(low(room))?.length ?? null;
+    }
+
+    /**
+     * Whether we are a member of the room: joined or left this session, else
+     * whether a channel of it is in the list with its bookmark joining (a
+     * membership's lobby is). Our permissions say nothing of it: a public
+     * room tells anyone what everyone may do.
+     */
+    member(acc: string, room: string): boolean {
+        const k = low(room);
+        const s = this.#account(acc);
+        const known = s.membership.get(k);
+        if (known !== undefined) return known;
+        // The room says, from our <permissions/> there (libtacky since its muc2 rows of 1bc0c490).
+        const told = s.rooms.get(k)?.member;
+        if (typeof told === 'boolean') return told;
+        // A service that does not say: a channel of it bookmarked and joining.
+        return this.rowsOf(acc, k).some((c) => c.autojoin || c.room_state === 'joined' || c.room_state === 'joining');
+    }
+
+    /** A channel as its room lists it. */
+    channel(acc: string, room: string, jid: string): Muc2Channel | undefined {
+        return this.#account(acc).channels.get(low(room))?.find((c) => low(c.jid) === low(jid));
+    }
+
+    async refreshChannels(acc: string, room: string): Promise<void> {
+        const s = this.#account(acc);
+        const k = low(room);
+        s.asking.add(`c ${k}`);
+        try {
+            const list = await this.#ask<Muc2Channel[]>('channels', { acc, room: k });
+            s.channels.set(k, Array.isArray(list) ? list : []);
+        } catch {
+            if (!s.channels.has(k)) s.channels.set(k, []);
+        } finally {
+            s.asking.delete(`c ${k}`);
+            this.changed();
+        }
+    }
+
+    /** Our permissions in a room or a channel: from the join, an event, else asked once. */
+    permissions(acc: string, jid: string): Muc2Permissions | null {
+        const s = this.#account(acc);
+        const k = low(jid);
+        const p = s.perms.get(k);
+        if (!p && !s.asking.has(`p ${k}`) && acc && Date.now() >= (s.permsRetry.get(k) ?? 0)) {
+            s.asking.add(`p ${k}`);
+            this.#ask<Muc2Permissions>('permissions', { acc, jid: k })
+                .then((v) => {
+                    if (v && Array.isArray(v.allow)) s.perms.set(k, v);
+                })
+                // Not a verdict on membership (a public room answers anyone): asked again later, or at the next connect.
+                .catch(() => s.permsRetry.set(k, Date.now() + PERMS_RETRY_MS))
+                .finally(() => {
+                    s.asking.delete(`p ${k}`);
+                    this.changed();
+                });
+        }
+        return p ?? null;
+    }
+
+    /** Whether we hold `perm` there: undefined while unknown. */
+    can(acc: string, jid: string, perm: string): boolean | undefined {
+        const p = this.permissions(acc, jid);
+        if (!p) return undefined;
+        return p.allow.includes(perm) || p.allow.includes('administrator');
+    }
+
+    /** Make a room; its JID, or throws with the service's words. */
+    async create(acc: string, o: Muc2CreateOptions): Promise<string> {
+        const created = await this.#ask<Muc2Created>('create', {
+            acc,
+            service: o.service,
+            name: o.name,
+            ...(o.slug ? { slug: o.slug } : {}),
+            ...(o.description ? { description: o.description } : {}),
+            public: o.public,
+            join_model: o.join_model,
+            template: o.template,
+        });
+        const room = low(String(created?.room ?? ''));
+        if (!room) throw new Error('no room');
+        const s = this.#account(acc);
+        if (Array.isArray(created.channels)) s.channels.set(room, created.channels);
+        s.rooms.set(room, { jid: room, name: o.name, description: o.description ?? '', join_model: o.join_model, public: o.public, is_room: true });
+        s.membership.set(room, true);
+        this.changed();
+        // <created/> names the channels; their places come with the space node.
+        await this.refreshChannels(acc, room);
+        // The creator is its owner and a member: its lobby joins as any room.
+        chatActions(this.#store).joinRoom(acc, room);
+        return room;
+    }
+
+    /** Join a room (a token from a link, or none for an open room or a knock). */
+    async join(acc: string, room: string, opts: { token?: string; nick?: string } = {}): Promise<Muc2JoinResult> {
+        const k = low(room);
+        const s = this.#account(acc);
+        try {
+            const joined = await this.#ask<Muc2Joined>('join', {
+                acc,
+                room: k,
+                ...(opts.token ? { token: opts.token } : {}),
+                ...(opts.nick ? { nick: opts.nick } : {}),
+            });
+            // A knock room may answer with the filed request rather than an error.
+            if ((joined as { knocked?: unknown } | null)?.knocked) {
+                s.knocked.add(k);
+                this.changed();
+                return { ok: false, knocked: true };
+            }
+            if (joined?.permissions) s.perms.set(k, joined.permissions);
+            s.knocked.delete(k);
+            s.membership.set(k, true);
+            this.changed();
+            chatActions(this.#store).joinRoom(acc, k, joined?.nick ?? opts.nick ?? '');
+            // A channel the token was scoped to, joined too.
+            for (const sub of joined?.subscriptions ?? []) {
+                if (low(sub.channel) !== k && sub.level !== 'none') chatActions(this.#store).joinRoom(acc, low(sub.channel));
+            }
+            return { ok: true, joined: joined ?? {} };
+        } catch (err) {
+            const why = errorText(err);
+            const refused = s.refusals.get(k);
+            s.refusals.delete(k);
+            if (refused && isKnock(refused.condition, refused.app)) {
+                s.knocked.add(k);
+                this.changed();
+                return { ok: false, knocked: true };
+            }
+            return { ok: false, knocked: false, error: why };
+        }
+    }
+
+    /** Whether our join of a room waits for a moderator. */
+    knocked(acc: string, room: string): boolean {
+        return this.#account(acc).knocked.has(low(room));
+    }
+
+    /** Leave the room: the membership ends, and every channel's chat with it. */
+    async leave(acc: string, room: string): Promise<string> {
+        const why = await this.#run(acc, 'leave', { room: low(room) });
+        if (!why) {
+            const s = this.#account(acc);
+            s.perms.delete(low(room));
+            s.membership.set(low(room), false);
+            for (const c of this.rowsOf(acc, room)) chatActions(this.#store).leaveRoom(acc, c.jid);
+            this.changed();
+        }
+        return why;
+    }
+
+    /** The room's settings changed: '' when done, else the room's words. */
+    async update(acc: string, room: string, fields: { name?: string; description?: string; public?: boolean; join_model?: Muc2JoinModel }): Promise<string> {
+        const args: Record<string, JsonValue> = { room: low(room) };
+        if (fields.name !== undefined) args.name = fields.name;
+        if (fields.description !== undefined) args.description = fields.description;
+        if (fields.public !== undefined) args.public = fields.public;
+        if (fields.join_model !== undefined) args.join_model = fields.join_model;
+        const why = await this.#run(acc, 'update_room', args);
+        if (!why) await this.refreshRoom(acc, room);
+        return why;
+    }
+
+    /** Make a channel; its JID, or throws with the room's words. Its address is made from its name unless given. */
+    async createChannel(acc: string, room: string, o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string }): Promise<string> {
+        const slug = o.slug || slugOf(o.name) || `c${Date.now().toString(36)}`;
+        const made = await this.#ask<Muc2Created>('create_channel', {
+            acc,
+            room: low(room),
+            slug,
+            name: o.name,
+            kind: o.kind ?? 'text',
+            ...(o.privacy ? { privacy: o.privacy } : {}),
+            ...(o.category ? { category: o.category } : {}),
+        });
+        const jid = low(String(made?.channels?.[0]?.jid ?? ''));
+        await this.refreshChannels(acc, room);
+        return jid;
+    }
+
+    async deleteChannel(acc: string, room: string, channel: string): Promise<string> {
+        const why = await this.#run(acc, 'delete_channel', { jid: low(channel) });
+        if (!why) await this.refreshChannels(acc, room);
+        return why;
+    }
+
+    /** Open a channel's chat: joined through its bookmark first when it is not. */
+    async openChannel(acc: string, channel: string): Promise<void> {
+        const k = low(channel);
+        const row = this.#store.state.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === k && chatAcc(c, this.#store.state.activeAccount) === acc);
+        if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);
+        await this.#store.openChat(row?.jid ?? `${k}?join`, acc);
+    }
+
+    /** Make an invite link. */
+    async invite(acc: string, room: string, o: Muc2InviteOptions = {}): Promise<Muc2Invite> {
+        const args: Record<string, JsonValue> = { acc, room: low(room) };
+        if (o.channel) args.channel = low(o.channel);
+        if (o.expire) args.expire = o.expire;
+        if (o.uses) args.uses = o.uses;
+        if (o.grant && o.grant !== 'member') args.grant = o.grant;
+        if (o.hats?.length) args.hats = o.hats;
+        if (o.label) args.label = o.label;
+        return this.#ask<Muc2Invite>('invite', args);
+    }
+
+    async invites(acc: string, room: string): Promise<Muc2Invite[]> {
+        const list = await this.#ask<Muc2Invite[]>('invites', { acc, room: low(room) });
+        return Array.isArray(list) ? list : [];
+    }
+
+    async revokeInvite(acc: string, room: string, id: string): Promise<string> {
+        return this.#run(acc, 'revoke_invite', { room: low(room), id });
+    }
+
+    /** The card a link opens; throws with the room's words (an expired link, say). */
+    async preview(acc: string, room: string, token: string): Promise<Muc2Preview> {
+        return this.#ask<Muc2Preview>('preview', { acc, room: low(room), token });
+    }
+
+    /** A channel's overwrites, asked each time (they are a manager's). */
+    async overwrites(acc: string, channel: string): Promise<Muc2Overwrites> {
+        const o = await this.#ask<Muc2Overwrites>('overwrites', { acc, channel: low(channel) });
+        return { version: o?.version ?? '', overwrites: Array.isArray(o?.overwrites) ? o.overwrites : [] };
+    }
+
+    /** Put a channel on a preset: '' when done, else the room's words. */
+    async setPreset(acc: string, channel: string, have: Muc2Overwrites, preset: Muc2Preset, hat = ''): Promise<string> {
+        const entries = presetChange(have.overwrites, preset, hat);
+        if (!entries.length) return '';
+        return this.#run(acc, 'set_overwrites', {
+            channel: low(channel),
+            version: have.version ?? '',
+            overwrites: entries as unknown as JsonValue,
+        });
+    }
+
+    /** The chat rows of a room's channels the list has. */
+    rowsOf(acc: string, room: string): ChatEntry[] {
+        const k = low(room);
+        const s = this.#store.state;
+        return s.chats.filter((c) => !!c.muc2_room && low(roomOf(c.muc2_room)) === k && chatAcc(c, s.activeAccount) === acc);
+    }
+
+    /** A room's name: its facts', else its lobby row's, else its address. */
+    roomName(acc: string, room: string, rows: ChatEntry[] = this.rowsOf(acc, room)): string {
+        const r = this.#account(acc).rooms.get(low(room));
+        if (r?.name) return r.name;
+        // A channel's disco name is "Room · channel", the lobby's may be the room's alone.
+        const lobby = rows.find((c) => low(roomOf(c.jid)) === low(room));
+        const n = lobby?.name || rows.find((c) => c.name?.includes(' · '))?.name || '';
+        return (n.includes(' · ') ? n.split(' · ')[0] : n) || room.split('@')[0]!;
+    }
+
+    /**
+     * The rows as the chat list draws them: each room's channels under its
+     * head (protocol/muc2.ts groupRooms), folded ones left out. The list and
+     * the keys that step through it (state/keys.ts) both take this.
+     */
+    group(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
+        return groupRooms(rows, {
+            acc: accOf,
+            collapsed: (acc, room) => this.collapsed(acc, room),
+            name: (acc, room, members) => this.roomName(acc, room, members),
+            order: (acc, room) => this.order(acc, room),
+            muted: (c) => isMuted(c),
+            total: (acc, room) => this.channelCount(acc, room),
+        });
+    }
+
+    collapsed(acc: string, room: string): boolean {
+        return this.#collapsed.has(`${acc} ${low(room)}`);
+    }
+
+    setCollapsed(acc: string, room: string, yes: boolean): void {
+        const k = `${acc} ${low(room)}`;
+        if (yes) this.#collapsed.add(k);
+        else this.#collapsed.delete(k);
+        try {
+            localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...this.#collapsed]));
+        } catch {
+            // Not kept: open again at the next start.
+        }
+        this.changed();
+    }
+
+    async #run(acc: string, method: string, args: Record<string, JsonValue>): Promise<string> {
+        try {
+            await this.#ask(method, { acc, ...args });
+            return '';
+        } catch (err) {
+            const why = errorText(err);
+            this.#store.ui.toast(why, 5000);
+            return why;
+        }
+    }
+}
+
+function low(jid: string): string {
+    return roomOf(jid).toLowerCase();
+}
+
+export function muc2(store: Store): Muc2 {
+    return store.feature('muc2', (s) => new Muc2(s));
+}

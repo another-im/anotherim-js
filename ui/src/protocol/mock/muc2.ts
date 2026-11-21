@@ -1,0 +1,467 @@
+import type { JsonValue } from '../frames.js';
+import type { ChatEntry } from '../model.js';
+import type { Muc2Channel, Muc2Invite, Muc2Overwrite, Muc2Room } from '../muc2.js';
+import { HAT_ADMIN, HAT_EVERYONE, HAT_MODERATOR } from '../muc2.js';
+import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
+import { nowUs } from './fixtures.js';
+import { mockAddRoom } from './rooms.js';
+
+/*
+ * A MUC2 service as the component answers (the MUC2 design §2-§5,
+ * muc2-0/muc2-perm-0): `muc2.another.im` beside the server, where the mock
+ * account may create rooms, with three public rooms -- `another` (open,
+ * four channels, one of them announcements and one voice), `tcl9` (knock)
+ * and `pond` (invite only; the link below gets in). The account joins
+ * what it is let into, as a member, and owns what it makes; nothing is
+ * joined until asked, or until `anotherim.backend.notify('mock',
+ * 'muc2_room', {})` (the smoke test's) makes the account an owner of
+ * `another` with its channels in the list.
+ */
+
+export const MUC2_SERVICE = 'muc2.another.im';
+export const MUC2_ROOM = 'another@muc2.another.im';
+/** The link `pond` is entered by: `xmpp:pond@muc2.another.im?join;password=<this>`. */
+export const MUC2_TOKEN = 'Zk3vQm9xT1bR4yW8nA2cEg';
+
+const ALL = 'view read-history send react attach send-polls pin mention-everyone change-topic invite manage-messages kick ban timeout manage-room manage-channels manage-hats view-jids change-nick'.split(' ');
+const MEMBER = 'view read-history send react attach send-polls change-nick invite'.split(' ');
+const ADMIN = [...MEMBER, 'manage-messages', 'pin', 'mention-everyone', 'change-topic', 'kick', 'timeout', 'ban', 'manage-channels', 'manage-hats', 'view-jids'];
+
+interface World {
+    rooms: Map<string, MockMuc2Room>;
+    tokens: Map<string, { room: string; scope?: string; uses: number; counter: number; expire: number; label: string; id: string; grant: string }>;
+    seq: number;
+}
+
+interface MockMuc2Room {
+    info: Muc2Room;
+    channels: Muc2Channel[];
+    /** Our affiliation, '' while not a member. */
+    me: '' | 'owner' | 'admin' | 'member';
+    overwrites: Map<string, { version: number; list: Muc2Overwrite[] }>;
+    knocked?: boolean;
+}
+
+function channel(jid: string, name: string, position: number, category: string, kind: Muc2Channel['kind'] = 'text'): Muc2Channel {
+    return { jid, name, kind, position, category, privacy: 'inherit', mls: false };
+}
+
+function world(ctx: MockContext): World {
+    let w = ctx.state.get('muc2') as World | undefined;
+    if (w) return w;
+    const rooms = new Map<string, MockMuc2Room>();
+    rooms.set(MUC2_ROOM, {
+        info: { jid: MUC2_ROOM, name: 'Another IM', description: 'The app, the library and the server', join_model: 'open', public: true, members: 42, online: 7, invite_create: 'members' },
+        channels: [
+            channel(MUC2_ROOM, 'general', 0, 'Text'),
+            channel('another.dev@muc2.another.im', 'dev', 10, 'Text'),
+            channel('another.releases@muc2.another.im', 'releases', 20, 'Text'),
+            channel('another.voice@muc2.another.im', 'Voice', 30, 'Voice', 'voice'),
+        ],
+        me: '',
+        overwrites: new Map([
+            [
+                'another.releases@muc2.another.im',
+                {
+                    version: 3,
+                    list: [
+                        { hat: HAT_EVERYONE, deny: ['send'] },
+                        { hat: HAT_MODERATOR, allow: ['send'] },
+                    ],
+                },
+            ],
+        ]),
+    });
+    rooms.set('tcl9@muc2.another.im', {
+        info: { jid: 'tcl9@muc2.another.im', name: 'Tcl 9', description: 'Ask before you join', join_model: 'knock', public: true, members: 12, online: 2 },
+        channels: [channel('tcl9@muc2.another.im', 'general', 0, '')],
+        me: '',
+        overwrites: new Map(),
+    });
+    rooms.set('pond@muc2.another.im', {
+        info: { jid: 'pond@muc2.another.im', name: 'The duck pond', description: 'Invited friends', join_model: 'invite', public: false, members: 5, online: 1 },
+        channels: [channel('pond@muc2.another.im', 'general', 0, ''), channel('pond.photos@muc2.another.im', 'photos', 10, '')],
+        me: '',
+        overwrites: new Map(),
+    });
+    w = {
+        rooms,
+        tokens: new Map([[MUC2_TOKEN, { room: 'pond@muc2.another.im', uses: 0, counter: 5, expire: Date.UTC(2026, 11, 31) * 1000, label: 'friends', id: 'inv-1', grant: 'member' }]]),
+        seq: 1,
+    };
+    ctx.state.set('muc2', w);
+    return w;
+}
+
+function low(jid: string): string {
+    return jid.replace(/\?join$/, '').toLowerCase();
+}
+
+function roomAt(ctx: MockContext, jid: string): MockMuc2Room {
+    const r = world(ctx).rooms.get(low(jid));
+    if (!r) throw new Error('item-not-found');
+    return r;
+}
+
+/** The room a channel JID belongs to (never by its address: by the room's list). */
+function roomOfChannel(ctx: MockContext, jid: string): [string, MockMuc2Room] {
+    for (const [k, r] of world(ctx).rooms) if (r.channels.some((c) => low(c.jid) === low(jid))) return [k, r];
+    throw new Error('item-not-found');
+}
+
+function manager(r: MockMuc2Room): boolean {
+    return r.me === 'owner' || r.me === 'admin';
+}
+
+/** muc2-perm-0 §5, as far as the mock's presets go: the base by affiliation, the channel's hat overwrites for everyone and moderators. */
+function permsIn(r: MockMuc2Room, jid: string): string[] {
+    if (r.me === 'owner') return [...ALL, 'administrator'];
+    let base = new Set(r.me === 'admin' ? ADMIN : r.me === 'member' ? MEMBER : []);
+    const o = r.overwrites.get(low(jid));
+    if (o && r.me !== '') {
+        const hats = r.me === 'admin' ? [HAT_EVERYONE, HAT_MODERATOR, HAT_ADMIN] : [HAT_EVERYONE];
+        for (const e of o.list.filter((x) => x.hat === HAT_EVERYONE)) for (const p of e.deny ?? []) base.delete(p);
+        for (const e of o.list.filter((x) => x.hat && hats.includes(x.hat) && x.hat !== HAT_EVERYONE)) for (const p of e.allow ?? []) base.add(p);
+        if (!base.has('view')) base = new Set();
+    }
+    return [...base];
+}
+
+function perms(r: MockMuc2Room, jid: string) {
+    return { version: `p-${r.overwrites.get(low(jid))?.version ?? 1}`, allow: permsIn(r, jid) };
+}
+
+function info(r: MockMuc2Room): Muc2Room {
+    return {
+        ...r.info,
+        is_room: true,
+        channels: r.channels.length,
+        token_invite: true,
+        features: ['https://ns.another.im/muc2/0', 'urn:xmpp:spaces:0', 'urn:xmpp:hats:0'],
+        // Ours, as the room's <permissions/> for us tell libtacky.
+        member: r.me !== '',
+        affiliation: r.me,
+        hats: [],
+    };
+}
+
+/** A join refused as libtacky tells it: `<JoinRefused>` with the conditions, then the error words. */
+function refuse(ctx: MockContext, room: string, condition: string, app: string, text: string): never {
+    ctx.emit('muc2', 'JoinRefused', { acc: ctx.acc, room, condition, app, text });
+    throw new Error(text);
+}
+
+/** `<PermissionsChanged>` as libtacky reports ours in a room or channel. */
+function permsEvent(ctx: MockContext, room: string, r: MockMuc2Room, channel: string): void {
+    const p = perms(r, channel);
+    ctx.emit('muc2', 'PermissionsChanged', { acc: ctx.acc, room, channel, allow: p.allow, version: p.version, until: 0 });
+}
+
+/** A channel's chat row, made for its bookmark to find (mock/contacts.ts `bookmarks.item`) and carrying its room. */
+function channelRow(ctx: MockContext, room: string, r: MockMuc2Room, c: Muc2Channel): ChatEntry {
+    const had = ctx.chats.find((x) => x.groupchat && low(x.jid) === low(c.jid));
+    if (had) return had;
+    const row: ChatEntry = {
+        jid: c.jid,
+        name: `${r.info.name ?? room} · ${c.name ?? ''}`,
+        source: 'bookmarks',
+        groupchat: true,
+        autojoin: false,
+        last_activity: nowUs(),
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        pinned: 0,
+        muc2_room: room,
+        muc2_kind: c.kind ?? 'text',
+    };
+    ctx.chats.push(row);
+    // Its members pane and hats as a room of mock/rooms.ts.
+    mockAddRoom(ctx, low(c.jid), {
+        subject: '',
+        occupants: [
+            { nick: 'ann', jid: 'ann@another.im', role: r.me === 'member' ? 'participant' : 'moderator', affiliation: r.me || 'none', show: '', status: '' },
+            { nick: 'pavel', jid: 'pavel@another.im', role: 'moderator', affiliation: 'admin', show: '', status: '' },
+        ],
+    });
+    return row;
+}
+
+/** A bookmark of a channel the world knows makes its row first, so the row says which room it is of. */
+const bookmarkItem = findMockHandler('bookmarks.item');
+mockHandler('bookmarks.item', (args, ctx) => {
+    const jid = low(String(args.jid ?? ''));
+    for (const [k, r] of world(ctx).rooms) {
+        const c = r.channels.find((x) => low(x.jid) === jid);
+        if (c && r.me && (c.kind ?? 'text') === 'text') channelRow(ctx, k, r, c);
+    }
+    return bookmarkItem?.(args, ctx);
+});
+
+mockHandler('muc2.services', () => [{ jid: MUC2_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25 } }] as unknown as JsonValue);
+
+mockHandler('muc2.rooms', (args, ctx) => {
+    if (String(args.service ?? '') !== MUC2_SERVICE) throw new Error('item-not-found');
+    return [...world(ctx).rooms.values()]
+        .filter((r) => r.info.public)
+        .map((r) => ({ jid: r.info.jid, name: r.info.name })) as unknown as JsonValue;
+});
+
+mockHandler('muc2.room', (args, ctx) => info(roomAt(ctx, String(args.jid ?? ''))) as unknown as JsonValue);
+
+mockHandler('muc2.channels', (args, ctx) => {
+    const r = roomAt(ctx, String(args.room ?? ''));
+    if (!r.info.public && !r.me) throw new Error('not-allowed');
+    // The channels we may see: a channel without view is left out.
+    return r.channels.filter((c) => !r.me || (c.kind ?? 'text') !== 'text' || permsIn(r, c.jid).includes('view')) as unknown as JsonValue;
+});
+
+mockHandler('muc2.permissions', (args, ctx) => {
+    const [, r] = roomOfChannel(ctx, String(args.jid ?? ''));
+    if (!r.me) throw new Error('forbidden');
+    return perms(r, String(args.jid)) as unknown as JsonValue;
+});
+
+const SLUG = /^[a-z0-9_-]{1,32}$/;
+
+mockHandler('muc2.create', (args, ctx) => {
+    if (String(args.service ?? '') !== MUC2_SERVICE) throw new Error('item-not-found');
+    const name = String(args.name ?? '').trim();
+    if (!name || name.length > 100) throw new Error('bad-request');
+    const w = world(ctx);
+    const slug = String(args.slug ?? '') || `r${(w.seq++).toString(36)}x${Date.now().toString(36).slice(-5)}`;
+    if (!SLUG.test(slug)) throw new Error('jid-malformed: not a slug');
+    const room = `${slug}@${MUC2_SERVICE}`;
+    if (w.rooms.has(room)) throw new Error('conflict: that address is taken');
+    const template = String(args.template ?? 'private-group');
+    const channels = [channel(room, 'general', 0, 'Text')];
+    if (template !== 'private-group') channels.push(channel(`${slug}.random@${MUC2_SERVICE}`, 'random', 10, 'Text'));
+    if (template === 'community') channels.push(channel(`${slug}.announcements@${MUC2_SERVICE}`, 'announcements', 5, 'Text'));
+    if (template !== 'private-group') channels.push(channel(`${slug}.voice@${MUC2_SERVICE}`, 'Voice', 30, 'Voice', 'voice'));
+    const r: MockMuc2Room = {
+        info: {
+            jid: room,
+            name,
+            description: String(args.description ?? ''),
+            join_model: (String(args.join_model ?? 'invite') as Muc2Room['join_model']) || 'invite',
+            public: args.public === true,
+            members: 1,
+            online: 1,
+            invite_create: 'members',
+        },
+        channels,
+        me: 'owner',
+        overwrites: new Map(),
+    };
+    if (template === 'community') {
+        r.overwrites.set(`${slug}.announcements@${MUC2_SERVICE}`, {
+            version: 1,
+            list: [
+                { hat: HAT_EVERYONE, deny: ['send'] },
+                { hat: HAT_MODERATOR, allow: ['send'] },
+            ],
+        });
+    }
+    w.rooms.set(room, r);
+    return { room, channels } as unknown as JsonValue;
+});
+
+mockHandler('muc2.join', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const w = world(ctx);
+    const r = roomAt(ctx, room);
+    if (r.me) return { room, nick: 'ann', occupant_id: 'occ-ann', permissions: perms(r, room), subscriptions: [{ channel: room, level: 'all' }] } as unknown as JsonValue;
+    const token = String(args.token ?? '');
+    let scope = '';
+    if (token) {
+        const tk = w.tokens.get(token);
+        if (!tk || tk.room !== room) refuse(ctx, room, 'not-authorized', '', 'The room takes new members by invitation only');
+        if (tk.counter && tk.uses >= tk.counter) refuse(ctx, room, 'not-authorized', 'expired-token', 'The invite link has expired');
+        tk.uses++;
+        scope = tk.scope ?? '';
+        r.me = tk.grant === 'admin' ? 'admin' : 'member';
+    } else if (r.info.join_model === 'open') r.me = 'member';
+    else if (r.info.join_model === 'knock') {
+        r.knocked = true;
+        refuse(ctx, room, 'registration-required', 'approval-required', 'Your request to join was filed; an admin will decide');
+    } else refuse(ctx, room, 'not-authorized', '', 'This room is joined by invitation');
+    r.info.members = (r.info.members ?? 0) + 1;
+    const subscriptions = [{ channel: room, level: 'all' }, ...(scope ? [{ channel: scope, level: 'all' }] : [])];
+    const p = perms(r, room);
+    ctx.later(() => {
+        ctx.emit('muc2', 'Joined', { acc: ctx.acc, room, nick: 'ann', occupant_id: 'occ-ann' });
+        permsEvent(ctx, room, r, room);
+    }, 10);
+    return { room, nick: 'ann', occupant_id: 'occ-ann', permissions: p, subscriptions } as unknown as JsonValue;
+});
+
+mockHandler('muc2.leave', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const r = roomAt(ctx, room);
+    if (!r.me) throw new Error('forbidden');
+    if (r.me === 'owner') throw new Error('not-allowed: the room’s only owner cannot leave');
+    r.me = '';
+    r.info.members = Math.max(0, (r.info.members ?? 1) - 1);
+    ctx.later(() => ctx.emit('muc2', 'Left', { acc: ctx.acc, room }), 10);
+    return '';
+});
+
+mockHandler('muc2.update_room', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const r = roomAt(ctx, room);
+    if (r.me !== 'owner' && r.me !== 'admin') throw new Error('forbidden');
+    let any = false;
+    if ('name' in args) {
+        const n = String(args.name ?? '').trim();
+        if (!n || n.length > 100) throw new Error('bad-request');
+        r.info.name = n;
+        any = true;
+        for (const c of ctx.chats.filter((x) => x.muc2_room && low(x.muc2_room) === room)) {
+            const ch = r.channels.find((x) => low(x.jid) === low(c.jid));
+            c.name = `${n} · ${ch?.name ?? ''}`;
+            ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: c as unknown as JsonValue });
+        }
+    }
+    if ('description' in args) (r.info.description = String(args.description ?? '')), (any = true);
+    if ('public' in args) (r.info.public = args.public === true), (any = true);
+    if ('join_model' in args) (r.info.join_model = String(args.join_model) as Muc2Room['join_model']), (any = true);
+    if (!any) throw new Error('bad-request');
+    ctx.later(() => ctx.emit('muc2', 'RoomChanged', { acc: ctx.acc, room, gone: false }), 10);
+    return '';
+});
+
+mockHandler('muc2.create_channel', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const r = roomAt(ctx, room);
+    if (!manager(r)) throw new Error('forbidden');
+    const slug = String(args.slug ?? '');
+    if (!SLUG.test(slug)) throw new Error('jid-malformed: not a slug');
+    const name = String(args.name ?? '').trim() || slug;
+    const jid = `${room.split('@')[0]}.${slug}@${room.split('@')[1]}`;
+    if (r.channels.some((c) => low(c.jid) === jid)) throw new Error('conflict: that address is taken');
+    const last = Math.max(0, ...r.channels.map((c) => c.position ?? 0));
+    const c = channel(jid, name, last + 10, String(args.category ?? 'Text'), (String(args.kind ?? 'text') as Muc2Channel['kind']) || 'text');
+    r.channels.push(c);
+    ctx.later(() => ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room, changed: [jid], removed: [] }), 10);
+    return { room, channels: [c] } as unknown as JsonValue;
+});
+
+mockHandler('muc2.delete_channel', (args, ctx) => {
+    const jid = low(String(args.jid ?? ''));
+    const [room, r] = roomOfChannel(ctx, jid);
+    if (!manager(r)) throw new Error('forbidden');
+    if (jid === room) throw new Error('not-allowed: the lobby is the room');
+    r.channels = r.channels.filter((c) => low(c.jid) !== jid);
+    ctx.later(() => ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room, changed: [], removed: [jid] }), 10);
+    return '';
+});
+
+mockHandler('muc2.overwrites', (args, ctx) => {
+    const jid = low(String(args.channel ?? ''));
+    const [, r] = roomOfChannel(ctx, jid);
+    if (!manager(r)) throw new Error('forbidden');
+    const o = r.overwrites.get(jid) ?? { version: 1, list: [] };
+    return { version: `p-${o.version}`, overwrites: o.list } as unknown as JsonValue;
+});
+
+mockHandler('muc2.set_overwrites', (args, ctx) => {
+    const jid = low(String(args.channel ?? ''));
+    const [room, r] = roomOfChannel(ctx, jid);
+    if (!manager(r)) throw new Error('forbidden');
+    const o = r.overwrites.get(jid) ?? { version: 1, list: [] };
+    if (String(args.version ?? '') !== `p-${o.version}`) throw new Error('conflict: changed meanwhile');
+    const entries = (Array.isArray(args.overwrites) ? args.overwrites : []) as unknown as Muc2Overwrite[];
+    let list = [...o.list];
+    for (const e of entries) {
+        if (!!e.hat === !!e.jid) throw new Error('bad-request');
+        list = list.filter((x) => (e.hat ? x.hat !== e.hat : x.jid !== e.jid));
+        if (e.allow?.length || e.deny?.length) list.push({ ...(e.hat ? { hat: e.hat } : { jid: e.jid }), allow: e.allow ?? [], deny: e.deny ?? [] });
+    }
+    r.overwrites.set(jid, { version: o.version + 1, list });
+    ctx.later(() => permsEvent(ctx, room, r, jid), 10);
+    return { version: `p-${o.version + 1}`, overwrites: list } as unknown as JsonValue;
+});
+
+mockHandler('muc2.invite', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const r = roomAt(ctx, room);
+    if (!r.me) throw new Error('forbidden');
+    if (args.grant === 'admin' && r.me !== 'owner') throw new Error('forbidden');
+    const w = world(ctx);
+    // 128 bits as 22 base64url characters, as the service mints them.
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const id = `inv-${++w.seq}`;
+    const secs = Math.min(Number(args.expire ?? 0) || 604800, 2592000);
+    const expire = (Date.now() + secs * 1000) * 1000;
+    const uri = `xmpp:${room}?join;password=${token}`;
+    w.tokens.set(token, {
+        room,
+        ...(args.channel ? { scope: low(String(args.channel)) } : {}),
+        uses: 0,
+        counter: Number(args.uses ?? 0) || 0,
+        expire,
+        label: String(args.label ?? ''),
+        id,
+        grant: String(args.grant ?? 'member'),
+    });
+    return { id, token, uri, landing_url: `https://${MUC2_SERVICE}/i/#${uri}`, expire, delay: secs, counter: Number(args.uses ?? 0) || 0, uses: 0 } satisfies Muc2Invite as unknown as JsonValue;
+});
+
+mockHandler('muc2.invites', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    roomAt(ctx, room);
+    return [...world(ctx).tokens.values()]
+        .filter((t) => t.room === room)
+        .map((t) => ({ id: t.id, label: t.label, uses: t.uses, counter: t.counter, expire: t.expire, grant: t.grant, ...(t.scope ? { scope: t.scope } : {}) })) as unknown as JsonValue;
+});
+
+mockHandler('muc2.revoke_invite', (args, ctx) => {
+    const w = world(ctx);
+    for (const [k, t] of w.tokens) if (t.id === String(args.id ?? '')) w.tokens.delete(k);
+    return '';
+});
+
+mockHandler('muc2.preview', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const tk = world(ctx).tokens.get(String(args.token ?? ''));
+    if (!tk || tk.room !== room) throw new Error('not-authorized');
+    if (tk.counter && tk.uses >= tk.counter) throw new Error('not-authorized: expired-token');
+    const r = roomAt(ctx, room);
+    return {
+        name: r.info.name,
+        description: r.info.description,
+        members: r.info.members,
+        online: r.info.online,
+        inviter: 'pavel',
+        scope: tk.scope ?? room,
+        expire: tk.expire,
+    } as unknown as JsonValue;
+});
+
+mockHandler('muc2.destroy', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const r = roomAt(ctx, room);
+    if (r.me !== 'owner') throw new Error('forbidden');
+    world(ctx).rooms.delete(room);
+    for (const c of ctx.chats.filter((x) => x.muc2_room && low(x.muc2_room) === room)) {
+        ctx.chats.splice(ctx.chats.indexOf(c), 1);
+        ctx.emit('chatlist', 'Remove', { acc: ctx.acc, jid: c.jid });
+    }
+    return '';
+});
+
+/** The smoke test's room: the account owns `another`, its three text channels in the list, one unread in dev. */
+mockHandler('mock.muc2_room', (_args, ctx) => {
+    const r = world(ctx).rooms.get(MUC2_ROOM)!;
+    r.me = 'owner';
+    for (const c of r.channels.filter((x) => (x.kind ?? 'text') === 'text')) {
+        const row = channelRow(ctx, MUC2_ROOM, r, c);
+        row.room_state = 'joined';
+        row.autojoin = true;
+        if (c.name === 'dev') row.unread = 2;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+    }
+    return null;
+});
