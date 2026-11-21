@@ -191,3 +191,149 @@ describe('our other devices in the member list', () => {
         expect(root.querySelector('[data-nick="reed"]')!.classList.contains('self')).toBe(false);
     });
 });
+
+/*
+ * The members pane after Fluux's "Offline members" (MM2, the user
+ * 2026-11-21: "what is offline? who are they?"): each absent row says what
+ * they are to the room and when this device last saw them here; the find
+ * field waits behind the header's search button; Hats… is on an owner's
+ * room menu even where the room has none, saying so.
+ */
+describe('the members pane, MM2', () => {
+    /** A booted store whose roster names `named@x` "Named Person". */
+    async function booted(people: Occupant[]) {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const begun = store.begin();
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        transport.answerSettings();
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ACC]);
+        await flush();
+        transport.answer('chatlist', 'get', [] as never);
+        transport.answer('roster', 'get', [{ jid: 'named@x', name: 'Named Person', subscription: 'both', approved: true, groups: [] }] as never);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await begun;
+        transport.sent = [];
+        const el = document.createElement('aim-muc-details') as AimMucDetails;
+        el.people = true;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = ROOM;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('muc', 'people', peopleAnswer(people));
+        transport.answer('muc', 'get_subject', '');
+        transport.answer('muc', 'my_nick', 'ann');
+        transport.answer('muc', 'is_joined', true);
+        await flush();
+        await el.updateComplete;
+        return { transport, store, el, root: el.shadowRoot! };
+    }
+
+    const away = (nick: string, over: Partial<Occupant>) => occ(nick, { present: false, role: 'none', ...over });
+
+    it('says under each absent row what they are, and when they were last seen here; the roster names one without a nick', async () => {
+        const hour = 3600;
+        const now = Math.floor(Date.now() / 1000);
+        const people = [
+            occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
+            away('Tiiu', { affiliation: 'admin', jid: 'tiiu@x', key: 'tiiu@x', left: now - 3 * hour }),
+            away('kadri', { affiliation: 'member', jid: 'kadri@x', key: 'kadri@x', subscribed: true }),
+            away('oskar', { key: 'nick:oskar', subscribed: true }),
+            away('lena', { key: 'nick:lena', sender: true }),
+            away('', { affiliation: 'owner', jid: 'named@x', key: 'named@x' }),
+            away('', { affiliation: 'member', jid: 'plain@x', key: 'plain@x' }),
+        ];
+        const { root } = await booted(people);
+        const off = root.querySelector('[data-section=offline]')!;
+        expect(off.querySelector('button.group .label')!.textContent).toBe('Offline members');
+        const row = (key: string) => off.querySelector(`[data-key="${key}"]`)!;
+        const what = (key: string) => row(key).querySelector('.l2.what')?.textContent ?? null;
+        const address = (key: string) => row(key).querySelector('.l2.address')?.textContent ?? null;
+        expect(what('tiiu@x')).toBe('Admin · Last seen 3 hours ago');
+        expect(address('tiiu@x')).toBe('tiiu@x');
+        expect(what('kadri@x')).toBe('Member · Subscriber');
+        expect(what('nick:oskar')).toBe('Subscriber');
+        expect(address('nick:oskar')).toBeNull();
+        expect(what('nick:lena')).toBe('Wrote here');
+        // No nick: the roster's name, the address under it; the owner's crown kept.
+        expect(row('named@x').querySelector('strong')!.textContent).toBe('Named Person');
+        expect(what('named@x')).toBe('Owner');
+        expect(address('named@x')).toBe('named@x');
+        expect(row('named@x').querySelector('.rank svg')!.getAttribute('data-icon')).toBe('crown');
+        // Neither: the address as the name, once.
+        expect(row('plain@x').querySelector('strong')!.textContent).toBe('plain@x');
+        expect(address('plain@x')).toBeNull();
+        expect(what('plain@x')).toBe('Member');
+    });
+
+    it('keeps the find field behind the search button: out and focused on a tap, Esc clears it, then puts it away; the button again closes it and clears it', async () => {
+        const people = [occ('ann', { role: 'moderator', jid: ACC }), occ('reed', { jid: 'reed@x' }), occ('mira', { jid: 'mira@x' })];
+        const { el, root } = await mounted(people, { page: true });
+        const button = root.querySelector<HTMLButtonElement>('aim-sheet > .find-toggle')!;
+        expect(button.getAttribute('slot')).toBe('header');
+        expect(button.getAttribute('aria-label')).toBe('Find someone');
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+        expect(root.querySelector('#occupant-filter')).toBeNull();
+        button.click();
+        await el.updateComplete;
+        await el.updateComplete;
+        const input = root.querySelector<HTMLInputElement>('#occupant-filter')!;
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        expect(root.activeElement).toBe(input);
+        input.value = 're';
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect(root.querySelector('.filter .count')!.textContent).toBe('1 of 3');
+        // Esc with words in it clears them and keeps the field.
+        const esc = () => {
+            const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+            root.querySelector('#occupant-filter')!.dispatchEvent(e);
+            return e;
+        };
+        expect(esc().defaultPrevented).toBe(true);
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('#occupant-filter')!.value).toBe('');
+        // Esc on the empty field puts it away; the focus goes back to the button.
+        esc();
+        await el.updateComplete;
+        await el.updateComplete;
+        expect(root.querySelector('#occupant-filter')).toBeNull();
+        expect(root.activeElement).toBe(button);
+        // Out again with a filter, then the button: away, and the filter gone.
+        button.click();
+        await el.updateComplete;
+        const again = root.querySelector<HTMLInputElement>('#occupant-filter')!;
+        again.value = 'mira';
+        again.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect(root.querySelectorAll('.occupant')).toHaveLength(1);
+        button.click();
+        await el.updateComplete;
+        expect(root.querySelector('#occupant-filter')).toBeNull();
+        expect(root.querySelectorAll('.occupant')).toHaveLength(3);
+    });
+
+    it("keeps Hats… on an owner's room menu where the room has no hats, inactive and saying so; none for someone who is no owner or admin", async () => {
+        const owner = [occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC })];
+        const { transport, store, roomMenu } = await mounted(owner);
+        roomMenu();
+        transport.answer('muc', 'room_info', { fetched: true, features: [] });
+        await flush();
+        const hats = roomMenu().items.find((i) => i.label === 'Hats…')!;
+        expect(hats).toMatchObject({ inactive: true, subtitle: 'This room has no hats' });
+        hats.run();
+        expect(store.ui.state.sheets.some((s) => s.kind === 'room-hats')).toBe(false);
+        expect(roomMenu().items.map((i) => i.label)).toContain('Manage members…');
+        document.body.innerHTML = '';
+        const plain = await mounted([occ('ann', { role: 'participant', affiliation: 'member', jid: ACC })]);
+        const labels = plain.roomMenu().items.map((i) => i.label);
+        expect(labels).not.toContain('Hats…');
+        expect(labels).not.toContain('Manage members…');
+    });
+});

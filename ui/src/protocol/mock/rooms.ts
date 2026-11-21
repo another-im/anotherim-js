@@ -66,9 +66,15 @@ export const MOCK_ROOMS: Record<string, MockRoom> = {
             { nick: 'bot', role: 'participant', affiliation: 'none', show: 'chat', status: '' },
         ],
         // Members and subscribers not in the room now (the user, 2026-11-20:
-        // "i cant @tag member of our chat which is currently offline").
+        // "i cant @tag member of our chat which is currently offline"): a
+        // member, an admin seen leaving two days ago, a member who also
+        // follows the room by MUC/Sub, a subscriber the room names by nick
+        // alone, one known only from the room's messages.
         away: [
             { nick: 'ilmar', jid: 'ilmar@another.im', role: 'none', affiliation: 'member', show: '', status: '', occupant_id: 'occ-ilmar' },
+            { nick: 'kadri', jid: 'kadri@example.org', role: 'none', affiliation: 'member', show: '', status: '', subscribed: true },
+            { nick: 'lena', role: 'none', affiliation: 'none', show: '', status: '', sender: true },
+            { nick: 'oskar', role: 'none', affiliation: 'none', show: '', status: '', subscribed: true },
             {
                 nick: 'Tiiu',
                 jid: 'tiiu@example.org',
@@ -77,8 +83,8 @@ export const MOCK_ROOMS: Record<string, MockRoom> = {
                 show: '',
                 status: '',
                 hats: [{ uri: 'urn:uuid:5b0e1c6e-hat-docs', title: 'Docs', hue: 40 }],
+                left: Math.floor(Date.now() / 1000) - 2 * 86_400 - 3600,
             },
-            { nick: 'oskar', role: 'none', affiliation: 'none', show: '', status: '', subscribed: true },
         ],
     },
     '-1001234567@telegram.another.im': {
@@ -157,21 +163,48 @@ function room(ctx: MockContext, jid: string) {
     return roomsOf(ctx)[jid.replace(/\?join$/, '')];
 }
 
-/** What an owner-moderator may do to this one (`muc.tcl` WithCaps, roughly). */
+/** What an owner-moderator may do to this one (`muc.tcl` WithCaps / OccupantCaps, from ann's owner standing). */
 function withCaps(o: Row): Occupant {
-    const other = o.nick !== ME && o.affiliation !== 'owner';
-    const real = !!o.jid;
+    const self = o.nick === ME;
+    const other = !self && o.affiliation !== 'owner';
+    const real = !self && !!o.jid;
+    const affiliation = o.affiliation ?? 'none';
     return {
         ...o,
         caps: {
-            kick: other,
+            kick: other && affiliation !== 'admin',
             ban: other && real,
-            make_moderator: other && o.role !== 'moderator',
-            grant_voice: other && o.role === 'visitor',
-            revoke_voice: other && o.role === 'participant',
-            grant_membership: other && real && o.affiliation === 'none',
-            revoke_membership: other && real && o.affiliation === 'member',
+            make_moderator: !self && o.role !== 'moderator',
+            revoke_moderator: !self && o.role === 'moderator' && affiliation !== 'admin' && affiliation !== 'owner',
+            grant_voice: !self && o.role === 'visitor',
+            revoke_voice: !self && o.role === 'participant',
+            grant_membership: real && affiliation === 'none',
+            revoke_membership: real && affiliation === 'member',
+            make_member: real && (affiliation === 'admin' || affiliation === 'owner'),
+            make_admin: real && affiliation !== 'admin',
+            make_owner: real && affiliation !== 'owner',
+            unsubscribe: false,
         },
+    };
+}
+
+/**
+ * What the owner may do to someone absent (`muc.tcl` AbsentCaps): the
+ * affiliation verbs by their real JID, no role verb, and Unsubscribe for a
+ * subscriber the room names by JID.
+ */
+function absentCaps(o: Row): Occupant['caps'] {
+    const caps = withCaps({ ...o, role: 'none' }).caps;
+    const real = !!o.jid;
+    return {
+        ...caps,
+        kick: false,
+        make_moderator: false,
+        revoke_moderator: false,
+        grant_voice: false,
+        revoke_voice: false,
+        ban: real && o.affiliation !== 'owner',
+        unsubscribe: real && !!o.subscribed,
     };
 }
 
@@ -217,7 +250,7 @@ mockHandler('muc.people', (_args, ctx) => {
         .map((a) => ({
             ...a,
             jid: a.jid ?? '',
-            caps: withCaps({ ...a, nick: ME }).caps,
+            caps: absentCaps(a),
             key: a.jid || (a.occupant_id ? `occ:${a.occupant_id}` : `nick:${a.nick}`),
             occupant: '',
             present: false,
@@ -372,8 +405,14 @@ mockHandler('muc.room_info', (_args, ctx) => {
     const cfg = r ? configs(ctx).get(bareRoom(ctx.jid)) : undefined;
     const members_only = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_membersonly') === '1' : true);
     const non_anonymous = !!r && (cfg ? configValue(cfg, 'muc#roomconfig_whois') === 'anyone' : true);
-    const features = bareRoom(ctx.jid) === 'tacky@conference.another.im' ? ['urn:xmpp:hats:0'] : [];
+    const features = bareRoom(ctx.jid) === 'tacky@conference.another.im' && !ctx.state.get('noHats') ? ['urn:xmpp:hats:0'] : [];
     return { jid: ctx.jid, fetched: !!r, members_only, non_anonymous, features } as unknown as JsonValue;
+});
+
+/** The smoke test's room without hats: the tacky room's disco#info names no urn:xmpp:hats:0 from now on (an older server, enable_hats off). */
+mockHandler('mock.room_no_hats', (_args, ctx) => {
+    ctx.state.set('noHats', true);
+    return null;
 });
 
 /*
@@ -532,8 +571,18 @@ mockHandler('muc.get_list', (args, ctx) => {
 
 mockHandler('muc.affiliation', (args, ctx) => {
     const target = String(args.target ?? '');
-    if (target && room(ctx, ctx.jid) && !room(ctx, ctx.jid)!.occupants.some((x) => x.jid === target)) {
-        absent(ctx, ctx.jid).set(target, String(args.affiliation ?? ''));
+    const r = room(ctx, ctx.jid);
+    if (target && r && !r.occupants.some((x) => x.jid === target)) {
+        const affiliation = String(args.affiliation ?? '');
+        // Someone absent: their row follows, as libtacky's people roster does
+        // (a ban or a lost affiliation without a subscription drops them).
+        const away = r.away?.find((a) => a.jid === target);
+        if (away) {
+            if (affiliation === 'outcast' || (affiliation === 'none' && !away.subscribed)) r.away = r.away!.filter((a) => a !== away);
+            else away.affiliation = affiliation;
+        }
+        absent(ctx, ctx.jid).set(target, affiliation);
+        ctx.later(() => ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid: bareRoom(ctx.jid) }), 100);
         return '';
     }
     const o = find(ctx, args);
@@ -786,3 +835,19 @@ mockHandler('mucsub.subscriptions', (_args, ctx) =>
     [...mucsubs(ctx)].map(([jid, nick]) => ({ jid, nick, events: SUB_EVENTS })) as unknown as JsonValue,
 );
 mockHandler('mucsub.subscribed', (_args, ctx) => mucsubs(ctx).has(bareRoom(ctx.jid).toLowerCase()));
+
+/*
+ * A moderator takes someone's subscription away (`mucsub unsubscribe_user`,
+ * ejabberd's <unsubscribe jid/>): their absent row loses "Subscriber", and
+ * goes with no affiliation left to keep it.
+ */
+mockHandler('mucsub.unsubscribe_user', (args, ctx) => {
+    const r = room(ctx, ctx.jid);
+    const user = String(args.user_jid ?? '').split('/')[0]!;
+    const away = r?.away?.find((a) => a.jid === user && a.subscribed);
+    if (!r || !away) throw new Error('item-not-found');
+    if (away.affiliation === 'none' || !away.affiliation) r.away = r.away!.filter((a) => a !== away);
+    else away.subscribed = false;
+    ctx.later(() => ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid: bareRoom(ctx.jid) }), 100);
+    return '';
+});

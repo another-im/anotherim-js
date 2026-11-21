@@ -50,11 +50,44 @@ describe('a joined room', () => {
             ['mira', 'participant', true],
             ['reed', 'visitor', true],
             ['ilmar', 'absent', false],
+            ['kadri', 'absent', false],
+            ['lena', 'absent', false],
             ['oskar', 'absent', false],
             ['Tiiu', 'absent', false],
         ]);
         expect(answer.people.find((p) => p.nick === 'pavel')!.hats!.map((h) => h.title)).toEqual(['Release captain']);
         expect(answer.people.find((p) => p.nick === 'oskar')).toMatchObject({ key: 'nick:oskar', subscribed: true });
+    });
+
+    it("gives the absent the owner's affiliation verbs by real JID (libtacky's AbsentCaps), never a role verb", async () => {
+        type P = { nick: string; present: boolean; left?: number; sender?: boolean; caps: Record<string, boolean> };
+        const answer = await rig.call<{ people: P[] }>('muc', 'people', { acc, jid: ROOM });
+        const by = (nick: string) => answer.people.find((p) => p.nick === nick && !p.present)!;
+        const roleVerbs = ['kick', 'make_moderator', 'revoke_moderator', 'grant_voice', 'revoke_voice'];
+        for (const p of answer.people.filter((x) => !x.present)) for (const k of roleVerbs) expect(p.caps[k]).toBe(false);
+        expect(by('Tiiu').caps).toMatchObject({ ban: true, make_member: true, make_owner: true, make_admin: false, grant_membership: false });
+        expect(by('Tiiu').left).toBeGreaterThan(0);
+        expect(by('ilmar').caps).toMatchObject({ ban: true, revoke_membership: true, make_admin: true, unsubscribe: false });
+        expect(by('kadri').caps).toMatchObject({ unsubscribe: true, revoke_membership: true });
+        // No real JID: nothing to name them by.
+        expect(Object.values(by('oskar').caps).some(Boolean)).toBe(false);
+        expect(by('lena')).toMatchObject({ sender: true });
+    });
+
+    it('changes an absent person\'s affiliation and subscription, their row following with PeopleChanged', async () => {
+        type P = { nick: string; present: boolean; affiliation: string; subscribed?: boolean };
+        const absent = async () => (await rig.call<{ people: P[] }>('muc', 'people', { acc, jid: ROOM })).people.filter((p) => !p.present);
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'ilmar@another.im', affiliation: 'admin' });
+        await rig.after(100);
+        expect(rig.seen('muc', 'PeopleChanged')).toContainEqual({ acc, jid: ROOM });
+        expect((await absent()).find((p) => p.nick === 'ilmar')).toMatchObject({ affiliation: 'admin' });
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'tiiu@example.org', affiliation: 'outcast' });
+        await rig.call('mucsub', 'unsubscribe_user', { acc, jid: ROOM, user_jid: 'kadri@example.org' });
+        await rig.after(100);
+        const now = await absent();
+        expect(now.map((p) => p.nick)).not.toContain('Tiiu');
+        expect(now.find((p) => p.nick === 'kadri')).toMatchObject({ affiliation: 'member', subscribed: false });
+        await expect(rig.refused('mucsub', 'unsubscribe_user', { acc, jid: ROOM, user_jid: 'kadri@example.org' })).resolves.toBe('item-not-found');
     });
 
     it('runs the hats commands: list, put on, take off, make, destroy', async () => {
@@ -79,7 +112,8 @@ describe('a joined room', () => {
         const occ = await rig.call<Occ[]>('muc', 'occupants', { acc, jid: ROOM });
         const by = (nick: string) => occ.find((o) => o.nick === nick)!.caps;
         expect(Object.values(by('ann')).every((c) => !c)).toBe(true);
-        expect(by('pavel')).toMatchObject({ kick: true, ban: true, make_moderator: false, revoke_membership: false });
+        // An admin is not kicked (XEP-0045 8.2); the owner makes and unmakes admins and owners.
+        expect(by('pavel')).toMatchObject({ kick: false, ban: true, make_moderator: false, revoke_membership: false, make_member: true, make_owner: true, make_admin: false });
         expect(by('mira')).toMatchObject({ make_moderator: true, revoke_voice: true, revoke_membership: true, grant_membership: false });
         expect(by('Kalev')).toMatchObject({ kick: true, ban: false, grant_membership: false });
         expect(by('reed')).toMatchObject({ grant_voice: true, revoke_voice: false, grant_membership: true });

@@ -424,13 +424,16 @@ describe('<aim-muc-details>', () => {
 
     it('lists who belongs to the room and is not in it under Offline, dimmed, after the roles and before the ignored; the count stays those here', async () => {
         const { el, root } = await mounted(true, [...PEOPLE, ...AWAY]);
-        expect([...root.querySelectorAll('.group .label')].map((g) => g.textContent)).toEqual(['Moderators', 'Participants', 'Visitors', 'Offline']);
+        expect([...root.querySelectorAll('.group .label')].map((g) => g.textContent)).toEqual(['Moderators', 'Participants', 'Visitors', 'Offline members']);
         const offline = root.querySelector('[data-section=offline]')!;
         expect(offline.querySelector('button.group')!.getAttribute('aria-expanded')).toBe('true');
         expect([...offline.querySelectorAll('.occupant.absent strong')].map((n) => n.textContent)).toEqual(['ilmar', 'oskar', 'tiiu@x']);
-        // The address under a nick; a member named by address alone shows it once; an admin's shield.
-        expect(offline.querySelector('[data-nick=ilmar] .l2')!.textContent).toBe('ilmar@x');
-        expect(offline.querySelector('[data-key="tiiu@x"] .l2')).toBeNull();
+        // What each is to the room, then the address under a nick; a member named by address alone shows it once; an admin's shield.
+        expect(offline.querySelector('[data-nick=ilmar] .l2.what')!.textContent).toBe('Member');
+        expect(offline.querySelector('[data-nick=ilmar] .l2.address')!.textContent).toBe('ilmar@x');
+        expect(offline.querySelector('[data-nick=oskar] .l2.what')!.textContent).toBe('Subscriber');
+        expect(offline.querySelector('[data-key="tiiu@x"] .l2.what')!.textContent).toBe('Admin');
+        expect(offline.querySelector('[data-key="tiiu@x"] .l2.address')).toBeNull();
         expect(offline.querySelector('[data-key="tiiu@x"] .rank svg')!.getAttribute('data-icon')).toBe('shield');
         // No presence dot for someone away.
         expect(offline.querySelector('.dot')).toBeNull();
@@ -518,17 +521,21 @@ describe('<aim-muc-details>', () => {
         expect(transport.calls('muc', 'assign_hat')[0]![0]).toEqual({ acc: ACC, jid: ROOM, user: 'bob@x', uri: 'urn:h' });
         root.querySelector<HTMLButtonElement>('[data-nick=alice] .occupant-menu')!.click();
         expect(store.ui.state.menu!.items.some((i) => i && i.label === 'Take off Host')).toBe(true);
-        // A room whose disco#info names hats: the room menu has Hats….
+        // The room menu has Hats… for an owner, active while the room's disco#info is read and once it names hats.
         el.people = false;
         await el.updateComplete;
         root.querySelector<HTMLButtonElement>('.room-menu')!.click();
-        expect(store.ui.state.menu!.items.some((i) => i && i.label === 'Hats…')).toBe(false);
+        expect(store.ui.state.menu!.items.find((i) => i && i.label === 'Hats…')).toMatchObject({ icon: 'tag' });
+        expect(store.ui.state.menu!.items.find((i) => i && i.label === 'Hats…')!.inactive).toBeUndefined();
         transport.answer('muc', 'room_info', { features: ['urn:xmpp:hats:0'] });
         await flush();
         await el.updateComplete;
         root.querySelector<HTMLButtonElement>('.room-menu')!.click();
         const hatsItem = store.ui.state.menu!.items.find((i) => i && i.label === 'Hats…');
         expect(hatsItem).toBeTruthy();
+        expect(hatsItem!.inactive).toBeUndefined();
+        hatsItem!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'room-hats', props: { acc: ACC, jid: ROOM } });
         el.remove();
     });
 
@@ -593,6 +600,8 @@ describe('<aim-muc-details>', () => {
 
     it('filters by nick or JID with a count, and Esc clears it', async () => {
         const { el, root } = await mounted(true);
+        root.querySelector<HTMLButtonElement>('.find-toggle')!.click();
+        await el.updateComplete;
         const input = root.querySelector<HTMLInputElement>('#occupant-filter')!;
         input.value = 'X';
         input.dispatchEvent(new Event('input'));
@@ -672,16 +681,139 @@ describe('<aim-muc-details>', () => {
             'Change subject…',
             'Change my nickname…',
             'Room settings…',
+            'Manage members…',
+            'Hats…',
             'Leave room',
             'Remove bookmark…',
             'Destroy room…',
         ]);
+        store.ui.state.menu!.items.find((i) => i.label === 'Manage members…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'room-members', props: { acc: ACC, jid: ROOM } });
+        root.querySelector<HTMLButtonElement>('.room-menu')!.click();
         store.ui.state.menu!.items.find((i) => i.label === 'Destroy room…')!.run();
         const c = store.ui.state.dialog;
         expect(c?.type === 'confirm' && c.text).toBe(`Destroy ${ROOM} for everyone, permanently?`);
         if (c?.type === 'confirm') c.resolve(true);
         await flush();
         expect(transport.calls('muc', 'destroy_room')).toHaveLength(1);
+        el.remove();
+    });
+
+    /** The labels of the menu an absent row's button opens. */
+    function absentMenu(root: ShadowRoot, store: Store, key: string): string[] {
+        store.ui.closeMenu();
+        root.querySelector<HTMLButtonElement>(`.occupant.absent[data-key="${key}"] .occupant-menu`)!.click();
+        return store.ui.state.menu!.items.filter(Boolean).map((i) => (i as { label: string }).label);
+    }
+
+    it("offers an absent person what libtacky's caps allow by their real JID: the affiliations, Ban…, never Kick nor a role verb", async () => {
+        // An absent admin, as libtacky stamps them for an owner (a kick in the caps would be its bug; the menu still has none).
+        const caps = { ...NONE, kick: true, make_moderator: true, ban: true, make_member: true, make_owner: true, make_admin: false };
+        const away = occ('Tiiu', { present: false, role: 'none', affiliation: 'admin', jid: 'tiiu@x', key: 'tiiu@x', caps });
+        const { transport, store, el, root } = await mounted(true, [...PEOPLE, away]);
+        expect(absentMenu(root, store, 'tiiu@x')).toEqual(['Mention', 'Make owner', 'Make member', 'Ban…', 'Copy address']);
+        expect(store.ui.state.menu).toMatchObject({ title: 'Tiiu', subtitle: 'tiiu@x' });
+        const items = store.ui.state.menu!.items;
+        expect(items.find((i) => i.label === 'Make owner')!.separator).toBe(true);
+        items.find((i) => i.label === 'Make member')!.run();
+        items.find((i) => i.label === 'Make owner')!.run();
+        await flush();
+        expect(transport.calls('muc', 'affiliation').map(([a]) => [a.target, a.affiliation])).toEqual([
+            ['tiiu@x', 'member'],
+            ['tiiu@x', 'owner'],
+        ]);
+        // A ban asks first, titled with their name, the reason optional.
+        absentMenu(root, store, 'tiiu@x');
+        store.ui.state.menu!.items.find((i) => i.label === 'Ban…')!.run();
+        const d = store.ui.state.dialog;
+        expect(d).toMatchObject({ type: 'prompt', title: 'Ban Tiiu' });
+        if (d?.type === 'prompt') d.resolve(' spam ');
+        await flush();
+        expect(transport.calls('muc', 'affiliation').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, target: 'tiiu@x', affiliation: 'outcast', reason: 'spam' });
+        el.remove();
+    });
+
+    it('says Make member for an absent person with no affiliation, and offers an admin no Make admin or Make owner', async () => {
+        const asAdmin = { ...NONE, ban: true, revoke_membership: true };
+        const people = [
+            ...PEOPLE,
+            occ('ilmar', { present: false, role: 'none', affiliation: 'member', jid: 'ilmar@x', key: 'ilmar@x', caps: asAdmin }),
+            occ('lena', { present: false, role: 'none', jid: 'lena@x', key: 'lena@x', sender: true, caps: { ...NONE, ban: true, grant_membership: true } }),
+        ];
+        const { transport, store, el, root } = await mounted(true, people);
+        expect(absentMenu(root, store, 'ilmar@x')).toEqual(['Mention', 'Remove membership', 'Ban…', 'Copy address']);
+        store.ui.state.menu!.items.find((i) => i.label === 'Remove membership')!.run();
+        expect(absentMenu(root, store, 'lena@x')).toEqual(['Mention', 'Make member', 'Ban…', 'Copy address']);
+        store.ui.state.menu!.items.find((i) => i.label === 'Make member')!.run();
+        await flush();
+        expect(transport.calls('muc', 'affiliation').map(([a]) => [a.target, a.affiliation])).toEqual([
+            ['ilmar@x', 'none'],
+            ['lena@x', 'member'],
+        ]);
+        el.remove();
+    });
+
+    it('offers Unsubscribe for a subscriber only with the cap, and takes it away by their bare JID', async () => {
+        const people = [
+            ...PEOPLE,
+            occ('kadri', { present: false, role: 'none', jid: 'kadri@x', key: 'kadri@x', subscribed: true, caps: { ...NONE, unsubscribe: true } }),
+            occ('olev', { present: false, role: 'none', jid: 'olev@x', key: 'olev@x', subscribed: true }),
+        ];
+        const { transport, store, el, root } = await mounted(true, people);
+        expect(absentMenu(root, store, 'olev@x')).toEqual(['Mention', 'Copy address']);
+        expect(absentMenu(root, store, 'kadri@x')).toEqual(['Mention', 'Unsubscribe', 'Copy address']);
+        store.ui.state.menu!.items.find((i) => i.label === 'Unsubscribe')!.run();
+        await flush();
+        expect(transport.calls('mucsub', 'unsubscribe_user')[0]![0]).toEqual({ acc: ACC, jid: ROOM, user_jid: 'kadri@x' });
+        el.remove();
+    });
+
+    it("offers the present the owner's verbs too: role verbs together, then Make owner, Make admin, Make member", async () => {
+        const caps = { ...NONE, revoke_moderator: true, make_owner: true, make_admin: true, ban: true };
+        const people = [
+            ...PEOPLE.filter((o) => o.nick !== 'Bob'),
+            occ('Bob', { role: 'moderator', jid: 'bob@x/phone', caps }),
+            occ('pavel', { role: 'moderator', affiliation: 'admin', jid: 'pavel@x', caps: { ...NONE, make_member: true, make_owner: true, ban: true } }),
+        ];
+        const { transport, store, el, root } = await mounted(true, people);
+        const labels = (nick: string) => {
+            store.ui.closeMenu();
+            root.querySelector<HTMLButtonElement>(`[data-nick=${nick}] .occupant-menu`)!.click();
+            return store.ui.state.menu!.items.map((i) => i.label);
+        };
+        expect(labels('Bob')).toEqual(['Private message', 'Mention', 'Ban…', 'Revoke moderator', 'Make owner', 'Make admin', 'Copy address']);
+        expect(store.ui.state.menu!.items.find((i) => i.label === 'Make owner')!.separator).toBe(true);
+        store.ui.state.menu!.items.find((i) => i.label === 'Revoke moderator')!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'Make admin')!.run();
+        expect(labels('pavel')).toEqual(['Private message', 'Mention', 'Ban…', 'Make owner', 'Make member', 'Copy address']);
+        store.ui.state.menu!.items.find((i) => i.label === 'Make member')!.run();
+        await flush();
+        expect(transport.calls('muc', 'role').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, nick: 'Bob', role: 'participant' });
+        expect(transport.calls('muc', 'affiliation').map(([a]) => [a.target, a.affiliation])).toEqual([
+            ['bob@x', 'admin'],
+            ['pavel@x', 'member'],
+        ]);
+        el.remove();
+    });
+
+    it('offers an owner Hats… on a member\'s menu in a room with hats and none made yet, opening the Hats sheet', async () => {
+        const { transport, store, el, root } = await mounted(true);
+        root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
+        transport.answer('muc', 'hats', []);
+        transport.answer('muc', 'assigned_hats', []);
+        await flush();
+        store.ui.closeMenu();
+        root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
+        // Not known to have hats yet: nothing.
+        expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Hats…');
+        transport.answer('muc', 'room_info', { features: ['urn:xmpp:hats:0'], fetched: true });
+        await flush();
+        store.ui.closeMenu();
+        root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
+        const item = store.ui.state.menu!.items.find((i) => i.label === 'Hats…');
+        expect(item).toBeTruthy();
+        item!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'room-hats', props: { acc: ACC, jid: ROOM } });
         el.remove();
     });
 
@@ -934,6 +1066,8 @@ describe('<aim-muc-details> invite and right-click', () => {
         expect(rightClick(root.querySelector('.group')!).defaultPrevented).toBe(true);
         expect(store.ui.state.menu).toBeNull();
         // The find field keeps its Cut, Copy and Paste.
+        root.querySelector<HTMLButtonElement>('.find-toggle')!.click();
+        await el.updateComplete;
         expect(rightClick(root.querySelector('#occupant-filter')!).defaultPrevented).toBe(false);
         el.remove();
     });

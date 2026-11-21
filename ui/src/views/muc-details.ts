@@ -39,6 +39,7 @@ import { below } from './menus.js';
 import { bareJid } from './jid.js';
 import { openPm } from '../state/muc-pm.js';
 import { statusText } from '../state/one-status.js';
+import { lastSeen } from './format.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import type { IconName } from './icon.js';
 import './avatar.js';
@@ -68,7 +69,7 @@ const GROUP_LABEL: Record<OccupantGroup, string> = {
 };
 
 /** The members pane's section headings: the roles', those not here, then the ignored. */
-const SECTION_LABEL: Record<MemberSection, string> = { ...GROUP_LABEL, offline: t('Offline'), ignored: t('Ignored') };
+const SECTION_LABEL: Record<MemberSection, string> = { ...GROUP_LABEL, offline: t('Offline members'), ignored: t('Ignored') };
 
 /** Up to this many absent, the Offline section starts open (Fluux's OFFLINE_MEMBERS_EXPANDED_LIMIT). */
 export const OFFLINE_OPEN_UP_TO = 10;
@@ -129,6 +130,22 @@ export function affiliationLabel(affiliation = ''): string {
         default:
             return '';
     }
+}
+
+/**
+ * What someone absent is to the room, in a word or two as Fluux labels its
+ * offline members: their affiliation (Owner, Admin, Member), "Subscriber"
+ * for one who follows the room without being in it (MUC/Sub), both
+ * dot-separated for a subscribed member; else "Wrote here" for one known
+ * only from the room's messages. '' when there is nothing to say.
+ */
+export function absentWhat(o: Pick<Occupant, 'affiliation' | 'subscribed' | 'sender'>): string {
+    const words: string[] = [];
+    const affiliation = o.affiliation === 'outcast' ? '' : affiliationLabel(o.affiliation);
+    if (affiliation) words.push(affiliation);
+    if (o.subscribed) words.push(t('Subscriber'));
+    if (!words.length && o.sender) words.push(t('Wrote here'));
+    return words.join(' · ');
 }
 
 export function showLabel(show = ''): string {
@@ -230,6 +247,11 @@ export class AimMucDetails extends LitElement {
             .head-button:hover {
                 background: var(--menu-hover);
                 color: var(--text-primary);
+            }
+
+            /* The members' search button while its field is out. */
+            .head-button.find-toggle.on {
+                color: var(--accent);
             }
 
             /* The members' find field: slim, under the title, a search
@@ -599,6 +621,11 @@ export class AimMucDetails extends LitElement {
                 font-size: 12px;
             }
 
+            /* An absent row's three short lines stay close together. */
+            .occupant.absent .l2 {
+                line-height: 1.2;
+            }
+
             .occupant .occupant-menu {
                 flex: none;
                 width: 28px;
@@ -752,6 +779,9 @@ export class AimMucDetails extends LitElement {
 
     @state() private filter = '';
 
+    /** Whether the find field is out: hidden until the header's search button (the user, 2026-11-21: "search string should be hidable"). */
+    @state() private searching = false;
+
     /** Whether the Offline section is open; null until the user chose (`OFFLINE_OPEN_UP_TO`). */
     @state() private offlineOpen: boolean | null = null;
 
@@ -853,21 +883,35 @@ export class AimMucDetails extends LitElement {
         const blocked = blocking(this.store).list(this.acc);
         const count = r.occupants.length ? memberCount(r.occupants, (o) => occupantIgnored(o, muc.room, blocked)) : null;
         return html`<aim-sheet data-sheet="room-members" data-testid="room-members" class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
-            <div class="filter">
-                ${icon('search', 15)}
-                <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
-                <input
-                    id="occupant-filter"
-                    type="search"
-                    placeholder=${t('Find someone')}
-                    .value=${this.filter}
-                    @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
-                    @keydown=${this.#filterKey}
-                />
-                ${filter
-                    ? html`<span class="count">${t('{n} of {total}', { n: shown.length + away.length, total: r.occupants.length + r.absent.length })}</span>`
-                    : nothing}
-            </div>
+            <button
+                slot="header"
+                type="button"
+                class="head-button find-toggle ${this.searching ? 'on' : ''}"
+                title=${t('Find someone')}
+                aria-label=${t('Find someone')}
+                aria-expanded=${this.searching ? 'true' : 'false'}
+                aria-controls="occupant-filter"
+                @click=${() => void this.#toggleSearch()}
+            >
+                ${icon('search', 18)}
+            </button>
+            ${this.searching
+                ? html`<div class="filter">
+                      ${icon('search', 15)}
+                      <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
+                      <input
+                          id="occupant-filter"
+                          type="search"
+                          placeholder=${t('Find someone')}
+                          .value=${this.filter}
+                          @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
+                          @keydown=${this.#filterKey}
+                      />
+                      ${filter
+                          ? html`<span class="count">${t('{n} of {total}', { n: shown.length + away.length, total: r.occupants.length + r.absent.length })}</span>`
+                          : nothing}
+                  </div>`
+                : nothing}
             <div class="members" @contextmenu=${this.#quietMenu}>${this.#sections(muc, shown, away)}</div>
             ${shown.length || away.length ? nothing : html`<p class="caption empty" @contextmenu=${this.#quietMenu}>${this.#emptyText(r)}</p>`}
             <button slot="actions" type="button" class="btn btn--quiet action invite" title=${t('Invite people to this room')} @click=${() => this.#openInvite()}>
@@ -1157,15 +1201,18 @@ export class AimMucDetails extends LitElement {
     /**
      * Someone who belongs to the room and is not in it (`muc people`'s
      * absent: a member, a subscriber, a recent sender): dimmed, their name
-     * (the nick, else the address), their affiliation's mark and hats, the
-     * address under it where the room gave one. Their menu mentions them
-     * and copies the address.
+     * (the nick, else the roster's name for their address, else the
+     * address), their affiliation's mark and hats; under it what they are
+     * to the room ("Member · Subscriber", `absentWhat`) and when this device
+     * last saw them here, then the address where the room gave one and the
+     * name is not it. Their menu is `#absentMenu`.
      */
     #absentRow(muc: MucRoom, o: Occupant, ignored: boolean) {
-        const name = o.nick || o.jid || '';
+        const real = o.jid ? bareJid(o.jid) : '';
+        const name = this.#absentName(o);
         const mark = o.affiliation === 'owner' || o.affiliation === 'admin' ? rankMark({ affiliation: o.affiliation }) : null;
         const tint = nickStyle(tintOfNick(o.nick || name));
-        const real = o.jid ? bareJid(o.jid) : '';
+        const what = [absentWhat(o), o.left && o.left > 0 ? lastSeen(o.left) : ''].filter(Boolean).join(' · ');
         const at = (e: MouseEvent) => ({ x: e.clientX, y: e.clientY });
         return html`<div
             class="occupant absent can ${ignored ? 'ignored' : ''}"
@@ -1191,7 +1238,8 @@ export class AimMucDetails extends LitElement {
                         : nothing}
                     ${hatPills(o.hats)}
                 </span>
-                ${real && o.nick ? html`<span class="l2">${real}</span>` : nothing}
+                ${what ? html`<span class="l2 what">${what}</span>` : nothing}
+                ${real && name !== real ? html`<span class="l2 address">${real}</span>` : nothing}
             </span>
             <button
                 class="head-button occupant-menu"
@@ -1207,12 +1255,58 @@ export class AimMucDetails extends LitElement {
         </div>`;
     }
 
+    /** An absent person's name: their nick, else the roster's name for their address (the account in front's), else the address. */
+    #absentName(o: Occupant): string {
+        if (o.nick) return o.nick;
+        const real = o.jid ? bareJid(o.jid) : '';
+        if (!real) return '';
+        const s = this.store.state;
+        const named = this.acc === s.activeAccount ? s.roster.find((r) => r.jid === real)?.name : '';
+        return named || real;
+    }
+
+    /**
+     * An absent person's menu: Mention first, then what libtacky's caps let
+     * us do to them by their real JID while we are in the room (XEP-0045
+     * affiliations: Make owner, Make admin, Make member, Remove membership,
+     * Ban…; Unsubscribe from a MUC/Sub room we moderate), their hats, and
+     * Copy address last. Never a role verb: they are not here to have one.
+     */
     #absentMenu(muc: MucRoom, o: Occupant, at: { x: number; y: number }) {
         const real = o.jid ? bareJid(o.jid) : '';
+        const name = this.#absentName(o);
+        const can = (k: keyof Occupant['caps']) => !!real && o.caps?.[k] === true;
         // No nick, and a room that hides real JIDs: their address is all we
         // could name them by, and it would go to everyone who reads.
         const hidden = !o.nick && !muc.state.showsJids;
         const nick = o.nick || real.split('@')[0] || '';
+        const verbs: Array<MenuItem | false> = [
+            can('make_owner') && { label: t('Make owner'), icon: 'crown' as IconName, run: () => muc.setAffiliation(real, 'owner') },
+            can('make_admin') && { label: t('Make admin'), icon: 'shield' as IconName, run: () => muc.setAffiliation(real, 'admin') },
+            (can('make_member') || can('grant_membership')) && {
+                label: t('Make member'),
+                icon: 'personAdd' as IconName,
+                run: () => muc.setAffiliation(real, 'member'),
+            },
+            can('revoke_membership') && { label: t('Remove membership'), icon: 'personRemove' as IconName, run: () => muc.setAffiliation(real, 'none') },
+            can('ban') && {
+                label: t('Ban…'),
+                icon: 'block' as IconName,
+                danger: true,
+                run: () =>
+                    void this.#ask({
+                        title: t('Ban {nick}', { nick: name }),
+                        text: t('Reason (optional). A ban keeps them out until it is lifted.'),
+                        label: t('Reason'),
+                        confirm: t('Ban'),
+                        empty: true,
+                        danger: true,
+                    }).then((v) => v !== null && muc.setAffiliation(real, 'outcast', v)),
+            },
+            can('unsubscribe') && { label: t('Unsubscribe'), icon: 'notificationsOff' as IconName, run: () => muc.unsubscribeUser(real) },
+        ];
+        const manage = verbs.filter((i): i is MenuItem => !!i);
+        if (manage.length) manage[0] = { ...manage[0]!, separator: true };
         const items: Array<MenuItem | false> = [
             !!nick && {
                 label: t('Mention'),
@@ -1232,6 +1326,7 @@ export class AimMucDetails extends LitElement {
                     });
                 },
             },
+            ...manage,
             ...this.#hatItems(muc, real),
             !!real && {
                 label: t('Copy address'),
@@ -1240,19 +1335,24 @@ export class AimMucDetails extends LitElement {
                 run: () => void this.store.ui.copy(real, t('Address copied')),
             },
         ];
-        this.store.ui.menu({ ...at, title: o.nick || real, ...(real ? { subtitle: real } : {}), items });
+        this.store.ui.menu({ ...at, title: name, ...(real ? { subtitle: real } : {}), items });
     }
 
     /**
      * Put on or take off a room's hats (XEP-0317), for its owners and
      * admins in a room that has them: one line per hat, by the person's
-     * real JID; none where the room gives no JID.
+     * real JID; none where the room gives no JID. A room with hats support
+     * and no hat made yet gets one "Hats…" instead, the way to make one.
      */
     #hatItems(muc: MucRoom, real: string): MenuItem[] {
         const mine = muc.me?.affiliation;
         if (!real || (mine !== 'owner' && mine !== 'admin')) return [];
         const hats = roomHats(this.store).defined(this.acc, muc.room);
-        if (!hats?.length) return [];
+        if (!hats) return [];
+        if (!hats.length) {
+            if (!roomHats(this.store).supported(this.acc, muc.room)) return [];
+            return [{ label: t('Hats…'), icon: 'tag', separator: true, run: () => this.#openHats(muc) }];
+        }
         const worn = new Set(roomHats(this.store).wornBy(this.acc, muc.room, real).map((h) => h.uri));
         return hats.map((h, i) => ({
             label: worn.has(h.uri) ? t('Take off {hat}', { hat: h.title }) : t('Give hat {hat}', { hat: h.title }),
@@ -1355,14 +1455,26 @@ export class AimMucDetails extends LitElement {
         return t('Nobody in this room matches that.');
     }
 
-    /** Esc clears the filter before it closes anything. */
+    /** Esc clears the filter first, then puts the field away, before it closes anything. */
     #filterKey = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
-        if (!this.filter) return;
         e.stopPropagation();
         e.preventDefault();
-        this.filter = '';
+        if (this.filter) this.filter = '';
+        else void this.#toggleSearch(false);
     };
+
+    /**
+     * The find field out (focused) or away; putting it away clears what was
+     * typed, and the focus goes back to the button.
+     */
+    async #toggleSearch(on = !this.searching) {
+        this.searching = on;
+        if (!on) this.filter = '';
+        await this.updateComplete;
+        const target = on ? '#occupant-filter' : '.find-toggle';
+        this.renderRoot.querySelector<HTMLElement>(target)?.focus();
+    }
 
     /*
      * Room verbs. Whether the room accepts one is between it and you: only the
@@ -1401,12 +1513,7 @@ export class AimMucDetails extends LitElement {
                 },
                 me?.role === 'visitor' && { label: t('Request voice'), icon: 'mic', run: () => muc.requestVoice() },
                 me?.affiliation === 'owner' && { label: t('Room settings…'), icon: 'settings', run: () => this.#openSettings() },
-                (me?.affiliation === 'owner' || me?.affiliation === 'admin') &&
-                    roomHats(this.store).supported(this.acc, muc.room) && {
-                        label: t('Hats…'),
-                        icon: 'tag',
-                        run: () => this.store.ui.open('room-hats', { acc: this.acc, jid: muc.room }),
-                    },
+                ...(me?.affiliation === 'owner' || me?.affiliation === 'admin' ? this.#managerItems(muc) : []),
                 // The bookmark's verbs, as on the chat list's row (contacts.ts):
                 // leaving keeps the bookmark, removing forgets the room too.
                 this.room.joined
@@ -1449,6 +1556,30 @@ export class AimMucDetails extends LitElement {
             ],
         });
     };
+
+    /**
+     * An owner's or admin's room verbs: the member lists (`room-members`),
+     * then Hats… (XEP-0317's commands are theirs alone), there always so it
+     * can be found -- inactive, saying why, once the room's disco#info has
+     * no urn:xmpp:hats:0 (no hats on that server or in that room), and
+     * active while that is still being read.
+     */
+    #managerItems(muc: MucRoom): MenuItem[] {
+        const hats = roomHats(this.store).support(this.acc, muc.room);
+        return [
+            { label: t('Manage members…'), icon: 'group', run: () => this.store.ui.open('room-members', { acc: this.acc, jid: muc.room }) },
+            {
+                label: t('Hats…'),
+                icon: 'tag',
+                ...(hats === false ? { inactive: true, subtitle: t('This room has no hats') } : {}),
+                run: () => hats !== false && this.#openHats(muc),
+            },
+        ];
+    }
+
+    #openHats(muc: MucRoom) {
+        this.store.ui.open('room-hats', { acc: this.acc, jid: muc.room });
+    }
 
     /**
      * What may be done to one occupant: a private message to anyone but
@@ -1516,11 +1647,23 @@ export class AimMucDetails extends LitElement {
                         danger: true,
                     }).then((v) => v !== null && muc.setAffiliation(account, 'outcast', v)),
             },
+            // The role verbs, then the affiliation verbs a line under them.
             can('make_moderator') && { label: t('Make moderator'), icon: 'shield', run: () => muc.setRole(o.nick, 'moderator') },
+            can('revoke_moderator') && { label: t('Revoke moderator'), icon: 'person', run: () => muc.setRole(o.nick, 'participant') },
             can('grant_voice') && { label: t('Grant voice'), icon: 'mic', run: () => muc.setRole(o.nick, 'participant') },
             can('revoke_voice') && { label: t('Revoke voice'), icon: 'micOff', run: () => muc.setRole(o.nick, 'visitor') },
-            can('grant_membership') && { label: t('Grant membership'), icon: 'personAdd', run: () => muc.setAffiliation(account, 'member') },
-            can('revoke_membership') && { label: t('Revoke membership'), icon: 'personRemove', run: () => muc.setAffiliation(account, 'none') },
+            ...(() => {
+                const listed: Array<MenuItem | false> = [
+                    can('make_owner') && !!account && { label: t('Make owner'), icon: 'crown' as IconName, run: () => muc.setAffiliation(account, 'owner') },
+                    can('make_admin') && !!account && { label: t('Make admin'), icon: 'shield' as IconName, run: () => muc.setAffiliation(account, 'admin') },
+                    can('make_member') && !!account && { label: t('Make member'), icon: 'person' as IconName, run: () => muc.setAffiliation(account, 'member') },
+                    can('grant_membership') && { label: t('Grant membership'), icon: 'personAdd' as IconName, run: () => muc.setAffiliation(account, 'member') },
+                    can('revoke_membership') && { label: t('Revoke membership'), icon: 'personRemove' as IconName, run: () => muc.setAffiliation(account, 'none') },
+                ];
+                const verbs = listed.filter((i): i is MenuItem => !!i);
+                if (verbs.length) verbs[0] = { ...verbs[0]!, separator: true };
+                return verbs;
+            })(),
             ...this.#hatItems(muc, account),
             !!real && {
                 label: t('Copy address'),

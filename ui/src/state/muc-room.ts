@@ -409,10 +409,24 @@ export class MucRoom {
      * there is nothing to send. An affiliation outlives the nick it was set
      * on, which is what makes a ban a ban and a kick only a kick.
      */
-    setAffiliation(target: string, affiliation: 'outcast' | 'member' | 'none', why = ''): void {
+    setAffiliation(target: string, affiliation: 'owner' | 'admin' | 'member' | 'outcast' | 'none', why = ''): void {
         // Always the bare JID (XEP-0045 9.1, 9.3): a resource gets jid-malformed from Prosody.
         const bare = target.split('/')[0]!;
-        if (bare) this.#action(t('Affiliation change'), 'affiliation', { target: bare, affiliation, ...(why ? { reason: why } : {}) });
+        // Read again once done: an absent person's new standing shows without waiting for the room's word.
+        if (bare) this.#action(t('Affiliation change'), 'affiliation', { target: bare, affiliation, ...(why ? { reason: why } : {}) }, () => this.#readPeopleSoon());
+    }
+
+    /**
+     * Take a subscriber's MUC/Sub subscription away (ejabberd's `<unsubscribe
+     * jid/>` from a moderator, `mucsub unsubscribe_user`), by their bare JID.
+     */
+    unsubscribeUser(target: string): void {
+        const bare = target.split('/')[0]!;
+        if (!bare || !this.#acc || !this.room) return;
+        this.#store.backend
+            .request('mucsub', 'unsubscribe_user', { acc: this.#acc, jid: this.room, user_jid: bare })
+            .then(() => this.#readPeopleSoon())
+            .catch((err: unknown) => this.onActionFailed(t('Unsubscribe'), reason(err)));
     }
 
     destroyRoom(why = ''): void {
@@ -501,10 +515,11 @@ export class MucRoom {
         if (nick) this.#notify('bookmarks', 'nick', { nick });
     }
 
-    #action(label: string, method: string, extra: Record<string, JsonValue>): void {
+    #action(label: string, method: string, extra: Record<string, JsonValue>, done?: () => void): void {
         if (!this.#acc || !this.room) return;
         this.#store.backend
             .request('muc', method, { acc: this.#acc, jid: this.room, ...extra })
+            .then(() => done?.())
             .catch((err: unknown) => this.onActionFailed(label, reason(err)));
     }
 

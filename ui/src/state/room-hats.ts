@@ -66,6 +66,14 @@ export class RoomHats extends Observable {
      * (RV18 L6).
      */
     supported(acc: string, room: string): boolean {
+        return this.support(acc, room) ?? false;
+    }
+
+    /**
+     * `supported` as three answers: true or false once the room's disco#info
+     * said, undefined while it is still being read (or could not be).
+     */
+    support(acc: string, room: string): boolean | undefined {
         const s = this.#state(acc, room);
         if (s.supported === undefined && !s.infoAsking) {
             s.infoAsking = true;
@@ -75,12 +83,12 @@ export class RoomHats extends Observable {
                     const yes = Array.isArray(info?.features) && info.features.includes('urn:xmpp:hats:0');
                     const known = yes || info?.fetched === undefined || !!Number(info.fetched);
                     if (known) s.supported = yes;
-                    if (yes) this.changed();
+                    if (known) this.changed();
                 })
                 .catch(() => undefined)
                 .finally(() => (s.infoAsking = false));
         }
-        return s.supported ?? false;
+        return s.supported;
     }
 
     /** The room's hats, read when first asked; null while unknown. */
