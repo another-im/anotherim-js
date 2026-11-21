@@ -16,6 +16,9 @@ new words: the end-to-end tests find controls by their English labels.
   their chat show (Away when they are idle), not the room's own word,
   which one device sends and which has no idle time; the person's page
   from the list says the same. Others keep the room's presence (#137).
+- Video messages: at a large interface scale (150 % on a phone) the
+  round video stays inside its bubble and the bubble on the line of the
+  other messages, a smaller circle where the chat is narrow (#135).
 
 ## 0.9.0-beta3 — 2026-11-21
 

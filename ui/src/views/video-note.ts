@@ -26,11 +26,17 @@ export class AimVideoNote extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* 200px, or the bubble's width where that is less: a phone
+               under a large interface scale gives a bubble less than that,
+               and a fixed 200px square pushed the circle past the bubble
+               and the window's edge at 150 % (issue #135). A square from
+               its width, so it shrinks whole. */
             :host {
                 display: block;
                 position: relative;
                 width: var(--note-size, 200px);
-                height: var(--note-size, 200px);
+                max-width: 100%;
+                aspect-ratio: 1;
                 margin-top: 4px;
             }
 

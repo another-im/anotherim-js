@@ -7304,6 +7304,24 @@ BUBBLED = ("(() => {{ const rows = [...{CHAT}.querySelectorAll('{tag}')].filter(
 VOICE_NOTE = f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-voice-note')).find(Boolean)"
 VOICE_BUBBLED = BUBBLED.format(CHAT=CHAT, tag='aim-message-row', sel='aim-voice-note, .sound .expand')
 CALL_BUBBLED = BUBBLED.format(CHAT=CHAT, tag='aim-call-log-row', sel='.back, .text')
+# A video note at that scale (issue #135, 150 % on a phone: "the video message
+# bubble goes past the right edge of the message area"): one theirs, one ours,
+# each circle inside its bubble, and each bubble on the line the text
+# bubbles of its side keep -- ours no further right than our words, theirs no
+# further left than theirs, and all of it in the window.
+VIDEO_NOTES = ("(() => { const say = (out) => anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: out, server_status: '', encryption: 'omemo', "
+               "from_jid: out ? '' : 'pavel@another.im', content: { type: 'media', caption: '', attachments: [{ type: 'video', kind: 'video_note', url: 'https://upload.another.im/note/' + (out ? 'ours' : 'theirs') + '.mp4', "
+               "name: 'video-note.mp4', mime: 'video/mp4', size: 400000, duration: 9000, path: '', thumb: '', thumb_width: 0, thumb_height: 0 }] } } }); say(false); say(true); })()")
+VIDEO_NOTE_ROWS = f"{ROWS}.filter((r) => r.shadowRoot.querySelector('aim-video-note'))"
+VIDEO_NOTE_FITS = (f"(() => {{ const notes = {VIDEO_NOTE_ROWS}; if (notes.length < 2) return false; "
+                   f"const texts = {ROWS}.filter((r) => !r.shadowRoot.querySelector('aim-video-note, .player, .shot, aim-voice-note') && r.shadowRoot.querySelector('.bubble .body')); "
+                   "const edge = (own) => texts.filter((r) => !!r.shadowRoot.querySelector('.row--own') === own).map((r) => r.shadowRoot.querySelector('.bubble').getBoundingClientRect()); "
+                   "const ours = edge(true), theirs = edge(false); if (!ours.length || !theirs.length) return false; "
+                   "const right = Math.max(...ours.map((b) => b.right)), left = Math.min(...theirs.map((b) => b.left)); "
+                   "return notes.every((r) => { const own = !!r.shadowRoot.querySelector('.row--own'); const b = r.shadowRoot.querySelector('.bubble').getBoundingClientRect(); "
+                   "const v = r.shadowRoot.querySelector('aim-video-note').getBoundingClientRect(); "
+                   "return v.width > 40 && Math.abs(v.width - v.height) < 1 && v.left >= b.left - 0.5 && v.right <= b.right + 0.5 && b.left >= 0 && b.right <= innerWidth "
+                   "&& (own ? b.right <= right + 0.5 : b.left >= left - 0.5); }); })()")
 FIELD_ROOM = (f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const c = {COMPOSER}.getBoundingClientRect(); "
               "return f.clientWidth >= 110 && f.getBoundingClientRect().width >= c.width * 0.45; })()")
 for _stored, _scale in ((None, 100), (75, 75), (100, 100), (125, 125), (150, 150)):
@@ -7330,6 +7348,9 @@ for _stored, _scale in ((None, 100), (75, 75), (100, 100), (125, 125), (150, 150
             ('the voice note, its button and its time inside its bubble', VOICE_BUBBLED + f" && [...{VOICE_NOTE}.shadowRoot.querySelectorAll('.play, .track, .time')].every((e) => {{ const r = e.getBoundingClientRect(); const v = {VOICE_NOTE}.getBoundingClientRect(); return r.width > 0 && r.left >= v.left - 0.5 && r.right <= v.right + 0.5; }})"),
             f"{CHAT}.querySelector('aim-call-log-row').scrollIntoView({{ block: 'center' }})",
             ("a logged call's words and button inside its bubble", CALL_BUBBLED),
+            VIDEO_NOTES,
+            f"{VIDEO_NOTE_ROWS}.at(-1)?.scrollIntoView({{ block: 'center' }})",
+            ('a video note, theirs and ours, inside its bubble and on the line of the text bubbles', VIDEO_NOTE_FITS),
             ("the composer's field has room for its words", FIELD_ROOM),
             ('the composer is in the window, along its bottom', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
             ('and its field is drawn inside it', f"(() => {{ const f = {COMPOSER}.shadowRoot.querySelector('textarea'); const r = f.getBoundingClientRect(); return r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
