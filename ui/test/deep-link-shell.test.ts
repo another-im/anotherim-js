@@ -237,6 +237,15 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
+    it("opens a MUC2 room's invite card for a link whose token the room reads, joining nothing until asked there", async () => {
+        const { backend, store, sent } = await boot('#xmpp:pond@muc2.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg');
+        await until(() => expect(store.ui.state.sheets.at(-1)?.kind).toBe('muc2-join'));
+        expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: ACCOUNT, link: 'xmpp:pond@muc2.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg' });
+        expect(store.ui.state.dialog).toBeNull();
+        expect(joins(sent)).toEqual([]);
+        await backend.stop();
+    });
+
     it('asks before adding a contact a link names, and adds it with the suggested name only on yes', async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
         const adds = () => [...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add');

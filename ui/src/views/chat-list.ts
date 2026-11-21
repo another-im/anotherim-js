@@ -61,6 +61,8 @@ import { pageShift, TabPager } from './tab-pager.js';
 import { pinEntry } from './contacts.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
+import { channelName, groupRooms, isHead, type ListItem, type Muc2Head } from '../protocol/muc2.js';
+import { muc2 } from '../state/muc2.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -598,6 +600,31 @@ export class AimChatList extends LitElement {
                 position: relative;
             }
 
+            /* A MUC2 room's row and its channels under it, set in. */
+            ul.chats li.muc2-head {
+                display: flex;
+                align-items: center;
+            }
+
+            ul.chats li.muc2-head button.row {
+                flex: 1;
+                min-width: 0;
+            }
+
+            ul.chats li.muc2-head .fold {
+                flex: 0 0 auto;
+                margin-inline-end: 6px;
+            }
+
+            ul.chats li.muc2-channel button.row {
+                padding-inline-start: calc(var(--list-gutter) + 24px);
+            }
+
+            ul.chats li.muc2-channel button.row .face,
+            ul.chats li.muc2-channel button.row aim-avatar {
+                --size: 30px;
+            }
+
             ul.chats li.swiping,
             ul.chats li.revealed {
                 overflow: hidden;
@@ -1089,7 +1116,9 @@ export class AimChatList extends LitElement {
                 const offListed = gatewayContacts(this.store).subscribe(() => this.filter.trim() && this.requestUpdate());
                 // A destroyed room's row is drawn so (state/destroyed-rooms.ts).
                 const offDestroyed = destroyedRooms(this.store).subscribe(() => this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed());
+                // A MUC2 room's name and channel order, read late, regroup its rows.
+                const offMuc2 = muc2(this.store).subscribe(() => this.requestUpdate());
+                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMuc2());
             } else this.#offSecret = undefined;
         }
     }
@@ -1347,8 +1376,10 @@ export class AimChatList extends LitElement {
         const found = this.#contacts();
         const listed = this.#gatewayFound(rows, found);
         const many = this.#accounts(rows) > 1;
+        // A MUC2 room's channels under one row of the room's (protocol/muc2.ts groupRooms).
+        const items = this.#grouped(rows);
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
-        const shown = this.#rowsWindow.slice(rows, this.#key);
+        const shown = this.#rowsWindow.slice(items, this.#itemKey);
         const shownFound = this.#foundWindow.slice(found, this.#key);
         return html`
             <header data-window-drag>
@@ -1391,7 +1422,9 @@ export class AimChatList extends LitElement {
                 ${rows.length
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul class="chats" style=${shown.windowed ? `padding-top:${shown.before}px;padding-bottom:${shown.after}px` : nothing}>
-                              ${repeat(shown.rows, this.#key, (c, i) => this.#row(c, many, shown.windowed ? [shown.first + i + 1, rows.length] : null, true))}
+                              ${repeat(shown.rows, this.#itemKey, (c, i) =>
+                                  isHead(c) ? this.#head(c) : this.#row(c, many, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
+                              )}
                           </ul>`
                     : this.store && this.filter
                       ? nothing
@@ -1438,6 +1471,63 @@ export class AimChatList extends LitElement {
         return new Set(rows.map((c) => chatAcc(c, this.acc))).size;
     }
 
+    /** Whether the rows drawn are grouped by MUC2 room: with a store, and not while the search holds words. */
+    #grouping = false;
+
+    #grouped(rows: ChatEntry[]): ListItem[] {
+        // Whether the server has a MUC2 service, read once connected: the pencil's menu offers its rooms then.
+        if (this.store && this.acc && this.store.state.connState[this.acc] === 'connected') muc2(this.store).services(this.acc);
+        this.#grouping = !!this.store && !this.filter.trim() && rows.some((c) => !!c.muc2_room);
+        if (!this.#grouping) return rows;
+        const m = muc2(this.store!);
+        return groupRooms(rows, {
+            acc: (c) => chatAcc(c, this.acc),
+            collapsed: (acc, room) => m.collapsed(acc, room),
+            name: (acc, room, members) => m.roomName(acc, room, members),
+            order: (acc, room) => (m.channels(acc, room) ? m.order(acc, room) : null),
+        });
+    }
+
+    #itemKey = (x: ListItem) => (isHead(x) ? `muc2\u001f${x.acc}\u001f${x.room}` : this.#key(x));
+
+    /**
+     * A MUC2 room's row above its channels: its picture and name, the
+     * channels' unread summed, opening the room's page; the chevron folds
+     * the channels away (kept per room on this device).
+     */
+    #head(h: Muc2Head) {
+        const m = muc2(this.store!);
+        return html`<li class="muc2-head" data-room=${h.room}>
+            <button class="row muc2-room" @click=${() => this.store!.ui.open('muc2-room', { acc: h.acc, jid: h.room })}>
+                <span class="face"><aim-avatar .acc=${h.acc} .jid=${h.room} .name=${h.name} ?room=${true}></aim-avatar></span>
+                <span class="who">
+                    <span class="line">
+                        <span class="title"
+                            ><span class="room-glyph" title=${t('Room')}>${icon('forum', 14)}</span><span class="name">${h.name}</span></span
+                        >
+                    </span>
+                    <span class="line">
+                        <span class="preview">${tn('{n} channel', '{n} channels', h.channels)}</span>
+                        <span class="marks">
+                            ${h.collapsed && h.unread
+                                ? html`<span class="badge ${h.mentions ? 'badge--mention' : ''}">${h.unread > 99 ? '99+' : h.unread}</span>`
+                                : nothing}
+                        </span>
+                    </span>
+                </span>
+            </button>
+            <button
+                class="head-button fold"
+                aria-expanded=${h.collapsed ? 'false' : 'true'}
+                title=${h.collapsed ? t('Show channels') : t('Hide channels')}
+                aria-label=${h.collapsed ? t('Show channels') : t('Hide channels')}
+                @click=${() => m.setCollapsed(h.acc, h.room, !h.collapsed)}
+            >
+                ${icon(h.collapsed ? 'chevronRight' : 'keyboardArrowDown', 18)}
+            </button>
+        </li>`;
+    }
+
     #row(c: ChatEntry, many: boolean, pos: [number, number] | null = null, closable = false) {
         const acc = chatAcc(c, this.acc);
         const key = this.#key(c);
@@ -1458,6 +1548,9 @@ export class AimChatList extends LitElement {
               : otr
                 ? secretName(c, this.chats)
                 : c.name || shortJid(c.jid);
+        // A MUC2 channel under its room's row: the channel's own name, a channel's glyph.
+        const chan = this.#grouping && !!c.muc2_room && !!this.store;
+        const shownName = chan ? channelName(c, muc2(this.store!).roomName(acc, c.muc2_room!), muc2(this.store!).channel(acc, c.muc2_room!, c.jid)) : name;
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
         // keeps it out of last_message; an older backend did not).
@@ -1525,7 +1618,7 @@ export class AimChatList extends LitElement {
         const place = closable && c.pinned ? c.pinned : 0;
         const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
         return html`<li
-            class="${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${chan ? 'muc2-channel' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             style=${swipe ? `--reveal-w:${swipe.width}px` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
@@ -1605,13 +1698,17 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title">
-                            ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
+                            ${c.groupchat
+                                ? chan
+                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${icon('tag', 14)}</span>`
+                                    : html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>`
+                                : nothing}
                             ${pm
                                 ? html`<span class="room-glyph pm-glyph" title=${t('Private message')}>${icon('chatBubble', 14)}</span>`
                                 : nothing}
                             ${otr ? kindLock('otr', 14, lockLabel(c.otr_trust ?? 'untrusted')) : nothing}
                             ${secret ? kindLock('telegram', 14, secretLabel, sstate === 'ready') : nothing}
-                            ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${name}</span>
+                            ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${shownName}</span>
                             ${addressTag(hint.address)}
                             ${many && acc ? html`<span class="acct" title=${acc}>${acc.split('@')[0]}</span>` : nothing}
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}

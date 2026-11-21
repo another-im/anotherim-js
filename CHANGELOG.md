@@ -8,6 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms with channels (MUC2, on libtacky's `muc2`): a room's channels
+  sit under the room's row in the chat list, folded with its chevron;
+  the room's row opens its page (channels, members, how one joins, what
+  you may do, "New channel…", "Invite link…", "Room settings…",
+  "Hats…", "Leave room"). The pencil's menu offers "New room with
+  channels…" and "Join a room with channels…" when your server has the
+  service; an invite link opens the room's card before joining, a room
+  that asks first says "Request sent". A channel's lock picks who may see
+  and write: open, announcements, one hat, private.
+
 ## 0.9.0-beta4 — 2026-11-21
 
 Built on libtacky 1.3.0-beta3.

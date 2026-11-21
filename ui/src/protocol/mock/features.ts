@@ -30,5 +30,6 @@ import './group-calls.js';
 import './catchup.js';
 import './tags.js';
 import './matrix.js';
+import './muc2.js';
 
 import 'virtual:optional-mocks';

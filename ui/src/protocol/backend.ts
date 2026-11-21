@@ -124,7 +124,7 @@ export class Backend {
         (
             'pubsub caps pte_seal bob message mam roster bookmarks presence avatar muc vcard ' +
             'nick mood activity status tune geoloc chats chatlist author extdisco calls groupcall omemo file ibb jinglefile notify chatsync omemolink historytransfer historyrelay blocking clients push ' +
-            'search adhoc disco captcha serverinfo mucsub ephemeral polls webxdc ' +
+            'search adhoc disco captcha serverinfo mucsub muc2 ephemeral polls webxdc ' +
             'stickers stories spaces otr mtproto matrix matrixrtc signal ox chatmail payment microblog schedule mix mls linkmeta meetings gateway'
         ).split(' '),
     );

@@ -56,6 +56,7 @@ import { readEyes } from '../state/read-eyes.js';
 import { hatPills, hatStyles } from './hats.js';
 import { roomHats } from '../state/room-hats.js';
 import './sheets/room-hats.js';
+import { muc2RoomCard } from './muc2.js';
 
 /*
  * The words for tacky's vocabulary, kept with the page as the Qt one keeps
@@ -870,7 +871,7 @@ export class AimMucDetails extends LitElement {
             <button slot="header" class="head-button room-menu" title=${t('Room actions')} @click=${this.#roomMenu}>
                 ${icon('moreHoriz')}<span class="sr-only">${t('Room actions')}</span>
             </button>
-            ${this.#roomCard(muc, r)} ${this.#youCard(muc, r)}
+            ${this.#roomCard(muc, r)} ${muc2RoomCard(this.store, this.acc, this.#row())} ${this.#youCard(muc, r)}
             <section class="card encryption">${this.#encryptionRow()} ${this.#modernOnly()}</section>
             ${this.#settingsRow(muc)}
         </aim-sheet>`;

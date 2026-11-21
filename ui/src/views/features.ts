@@ -31,5 +31,6 @@ import './sso-signin.js';
 import './rooms.js';
 import './captcha-sheet.js';
 import './tag-editor-sheet.js';
+import './muc2.js';
 
 import 'virtual:optional-modules';

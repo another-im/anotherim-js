@@ -1437,6 +1437,15 @@ export interface ChatEntry {
     room?: string;
     nick?: string;
     room_name?: string;
+    /**
+     * A MUC2 channel's room (libtacky's `muc2` module, from the channel's
+     * disco#info `https://ns.another.im/muc2/0#channel` form): the room's
+     * JID, the lobby's own on the lobby. The list groups a room's channels
+     * under it by this, never by the channel's address. Absent on other rows.
+     */
+    muc2_room?: string;
+    /** A MUC2 channel's kind: `text` (a room row), later `voice` or `feed`. */
+    muc2_kind?: 'text' | 'voice' | 'feed' | (string & {});
     autojoin: boolean;
     last_activity: number;
     unread: number;

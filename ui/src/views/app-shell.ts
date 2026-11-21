@@ -56,6 +56,7 @@ import { dispatchShortcut } from './shortcuts.js';
 import { backMayChange, onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
+import { muc2 } from '../state/muc2.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -712,6 +713,20 @@ export class AimAppShell extends LitElement {
         // A link clicked in a chat waits for that chat's account.
         if (!acc || (here && acc !== here)) return;
         this.#deepLink = null;
+        // A join link with a token a MUC2 room reads (XEP-0488's shape):
+        // the room's own card, joined from there, rather than the bare question.
+        if (link.kind === 'join' && link.password) {
+            const ask = () => this.#actOnLink(link, acc);
+            void muc2(this.store)
+                .preview(acc, link.jid, link.password)
+                .then(() => this.store.ui.open('muc2-join', { acc, link: link.uri }), ask);
+            return;
+        }
+        this.#actOnLink(link, acc);
+    }
+
+    /** A deep link asked about (`#askDeepLink`) and, on yes, done. */
+    #actOnLink(link: DeepLink, acc: string): void {
         void this.#askDeepLink(link).then((yes) => {
             if (!yes) return;
             if (link.kind === 'join') {
