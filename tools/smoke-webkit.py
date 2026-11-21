@@ -2055,7 +2055,7 @@ SCREENS = [
         "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",
         ('the room: its name, members, how one joins; its channels by category, voice greyed for later', f"(() => {{ const r = {sheet('aim-muc2-room')}; return r.querySelector('.room-name')?.textContent === 'Another IM' && r.querySelector('.members').textContent === '42 members' && r.querySelector('.join-model').textContent === 'Anyone can join' && [...r.querySelectorAll('.channels li.text .l1')].map((x) => x.textContent).join() === 'general,dev,releases' && r.querySelector('.channels li.later button.pick').disabled && [...r.querySelectorAll('.channels .cat')].map((x) => x.textContent).join() === 'Text,Voice'; }})()"),
-        ('the owner\'s verbs, each inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-room')}; const b = [...r.querySelectorAll('.actions .btn')]; return b.map((x) => x.textContent.trim()).join() === 'New channel…,Invite link…,Room settings…,Hats…' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
+        ('the owner\'s verbs, each inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-room')}; const b = [...r.querySelectorAll('.actions .btn')]; return b.map((x) => x.textContent.trim()).join() === 'New channel…,Invite link…,Room settings…,Hats…,Delete room…' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
         ('a lock on each text channel for who may see and write', f"{sheet('aim-muc2-room')}.querySelectorAll('.channels li.text .access').length === 3"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'muc2 access{suffix}', 1100, 720, [
