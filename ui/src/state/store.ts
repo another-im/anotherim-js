@@ -42,7 +42,7 @@ import { writeFile, type TransportFiles } from '../protocol/transport.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
-import { LastPresence, takeLastPresence } from './last-presence.js';
+import { LastPresence, takeLastPresence, tracks } from './last-presence.js';
 import { errorText } from './observable.js';
 import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js';
 import { outbox } from './outbox.js';
@@ -2158,8 +2158,27 @@ export class Store {
         // the app's fault when the phone was merely offline (LIVENESS.md §9).
         // Presence still coming in: a fresh session's flood is not over
         // (state/last-presence.ts), whichever JID it is for.
+        //
+        // And the person's row follows it, whatever `chatlist <Item>` says
+        // or leaves unsaid: the dot on a row, in the Contacts window and in
+        // the pickers is read from the row, while Contact info and the
+        // chat header read `presence resources` and this event. Left to
+        // the rows alone the two drifted apart (the report of 2026-11-21:
+        // "in the roster I was shown offline, in contact info online"): a
+        // libtacky before 1.3.0 said no <Item> for a change it had built
+        // into a row read meanwhile, for the tray or the unread count.
         this.#backend.on('presence', 'Changed', (args) => {
-            if (str(args.action) !== 'clear') this.#presence.heard(str(args.acc));
+            const acc = str(args.acc);
+            if (str(args.action) === 'clear') return;
+            const jid = str(args.jid).toLowerCase();
+            // libtacky's <Changed> always says the show; one without says nothing of it.
+            if (!acc || !jid || args.show === undefined) {
+                this.#presence.heard(acc);
+                return;
+            }
+            const show = str(args.show);
+            const presence = show === 'available' || show === 'chat' || show === 'away' || show === 'xa' || show === 'dnd' ? show : '';
+            this.#presenceIn(acc, jid, presence, presence ? Number(args.idle_since ?? 0) || 0 : 0);
         });
 
         this.#backend.on('conn', 'AuthError', (args) => {
@@ -2536,6 +2555,24 @@ export class Store {
         if (on === (c.followed === true)) return c;
         const { followed: _drop, ...rest } = c;
         return (on ? { ...rest, followed: true } : rest) as T;
+    }
+
+    /**
+     * A person's presence as `presence <Changed>` says it now, into their
+     * 1:1 row: the row waiting in the batch, else the one the list holds,
+     * through the batch, so an older `<Item>` still gathering cannot land
+     * on top of it. A row that says it already is left as it is.
+     */
+    #presenceIn(acc: string, jid: string, presence: string, idle: number): void {
+        this.#presence.told(acc, jid, presence, idle);
+        const waiting = this.#rowsIn.get(rowKey(acc, jid));
+        const rows = waiting ? ('gone' in waiting ? [] : [waiting]) : this.#state.chats.filter((c) => c.acc === acc && c.jid.toLowerCase() === jid);
+        for (const r of rows) {
+            if (!tracks(r)) continue;
+            if (r.jid !== jid) this.#presence.told(acc, r.jid, presence, idle);
+            if ((r.presence ?? '') === presence && (r.idle_since ?? 0) === idle && !r.presence_stale) continue;
+            this.#rowsIn.add(rowKey(acc, r.jid), { ...r, acc, presence, idle_since: idle, presence_stale: false });
+        }
     }
 
     /** `acc`'s session is sure of its presence now: a row still kept stale is offline. */

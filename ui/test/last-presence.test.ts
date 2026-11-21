@@ -168,6 +168,58 @@ describe('the store’s rows over a reconnect', () => {
     });
 });
 
+describe('a row follows presence <Changed> itself (the report of 2026-11-21: roster offline, contact info online)', () => {
+    it('takes a change libtacky said no <Item> for, and keeps it over the settle', async () => {
+        const { transport, store } = await seededStore({
+            [ANN]: [chatRow({ jid: MIRA, presence: 'available', last_activity: 2 }), chatRow({ jid: BOB, presence: 'away', last_activity: 1 })],
+        });
+        vi.useFakeTimers();
+        transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
+        transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+        answerLists(transport, { [ANN]: [chatRow({ jid: MIRA, presence: '', last_activity: 2 }), chatRow({ jid: BOB, presence: '', last_activity: 1 })] });
+        await vi.advanceTimersByTimeAsync(0);
+        // The fresh session's clear: both held as last known.
+        transport.event('presence', 'Changed', { acc: ANN, action: 'clear' });
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: MIRA, presence: '', last_activity: 2 }) as never });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(row(store, MIRA)).toMatchObject({ presence: 'available', presence_stale: true });
+        // Mira's presence comes back, coalesced, and her row was built
+        // meanwhile for someone else: no <Item> follows the <Changed>.
+        transport.event('presence', 'Changed', { acc: ANN, jid: 'Mira@Example.net', show: 'dnd', status: '', idle_since: 0 });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(row(store, MIRA)).toMatchObject({ presence: 'dnd', presence_stale: false });
+        // Quiet: the session settles. Bob stayed away -- offline; Mira is not.
+        await vi.advanceTimersByTimeAsync(SETTLE_QUIET_MS + 100);
+        expect(row(store, MIRA)).toMatchObject({ presence: 'dnd' });
+        expect(row(store, BOB)).toMatchObject({ presence: '', presence_stale: false });
+    });
+
+    it('says an offline <Changed> at once, and an older <Item> still gathering does not land on top of a change', async () => {
+        const { transport, store } = await seededStore({
+            [ANN]: [chatRow({ jid: MIRA, presence: 'available', last_activity: 2 }), chatRow({ jid: ROOM, groupchat: true, kind: 'muc', last_activity: 1 })],
+        });
+        vi.useFakeTimers();
+        transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
+        // Unsure, yet a contact said gone is gone: no last known show for her.
+        transport.event('presence', 'Changed', { acc: ANN, jid: MIRA, show: 'offline', status: '', idle_since: 0 });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(row(store, MIRA)).toMatchObject({ presence: '', presence_stale: false });
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: MIRA, presence: '', last_activity: 2 }) as never });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(row(store, MIRA).presence).toBe('');
+        expect(row(store, MIRA).presence_stale).toBeFalsy();
+        // An <Item> from before her change, then the change, in one batch.
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: MIRA, presence: 'away', idle_since: 5, last_activity: 3 }) as never });
+        transport.event('presence', 'Changed', { acc: ANN, jid: MIRA, show: 'chat', status: '', idle_since: 0 });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(row(store, MIRA)).toMatchObject({ presence: 'chat', idle_since: 0, last_activity: 3 });
+        // A room's presence (its occupants, a room's avatar) is no row's dot.
+        transport.event('presence', 'Changed', { acc: ANN, jid: ROOM, show: 'available', status: '' });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(row(store, ROOM).presence ?? '').toBe('');
+    });
+});
+
 describe('the chat list’s dot for a kept presence', () => {
     it('draws the last known show dimmed, and the fresh one as before', async () => {
         const el = document.createElement('aim-chat-list') as AimChatList;

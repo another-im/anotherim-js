@@ -62,7 +62,7 @@ interface AccountClock {
 }
 
 /** What a row's dot is drawn from: 1:1 rows only (see the header). */
-function tracks(row: ChatEntry): boolean {
+export function tracks(row: ChatEntry): boolean {
     if (row.groupchat || !row.jid) return false;
     const kind = row.kind ?? 'chat';
     return kind === 'chat' && !row.jid.includes('/');
@@ -126,6 +126,19 @@ export class LastPresence {
         const a = this.#accounts.get(acc);
         if (!a || a.state !== 'connected' || a.settled) return;
         a.lastFresh = this.#now();
+    }
+
+    /**
+     * `presence <Changed>` for `jid`: what its presence is now, the truth
+     * whatever the session's state -- remembered when there is one, and
+     * an offline one forgotten, so the row says offline at once rather
+     * than its last known show.
+     */
+    told(acc: string, jid: string, presence: string, idle: number): void {
+        const k = key(acc, jid);
+        if (presence) this.#known.set(k, { presence, idle });
+        else this.#known.delete(k);
+        this.heard(acc);
     }
 
     /** The row as the list holds it: a presence remembered, or one kept while unsure. */
