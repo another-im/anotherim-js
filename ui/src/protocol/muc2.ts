@@ -273,10 +273,18 @@ export interface Muc2Head {
     /** The room's JID. */
     room: string;
     name: string;
+    /** Unread in the channels that are not muted. */
     unread: number;
     mentions: number;
+    /** Unread in the muted channels: drawn muted when nothing else is. */
+    mutedUnread: number;
+    /** The room's channels: the room's own count when known, else the rows grouped. */
     channels: number;
+    /** The newest activity of its rows. */
+    last_activity: number;
     collapsed: boolean;
+    /** The rows grouped under it, folded or not, in the room's order. */
+    members: ChatEntry[];
 }
 
 export type ListItem = ChatEntry | Muc2Head;
@@ -285,13 +293,19 @@ export function isHead(x: ListItem): x is Muc2Head {
     return (x as Muc2Head).muc2_head === true;
 }
 
+/** Whether `groupRooms` puts a row under its room: a MUC2 channel that is not pinned (a pin keeps its own place). */
+export function grouped(c: ChatEntry): boolean {
+    return !!c.muc2_room && !c.pinned;
+}
+
 /**
  * The chat list with each MUC2 room's channels grouped under one head row,
- * where the room's first row (the most recent or the pinned one) stood:
- * the head (`room`'s name, the channels' unread summed), then the channels
+ * where the room's first row (the most recent) stood: the head (`room`'s
+ * name, the channels' unread summed, the muted apart), then the channels
  * in the room's order (`order`, by JID; else by name), unless collapsed.
- * A room with a single row left in the list is grouped all the same, so a
- * room always reads as one.
+ * A pinned channel stays in the pinned run as a row of its own. A room
+ * with a single row left in the list is grouped all the same, so a room
+ * always reads as one.
  */
 export function groupRooms(
     rows: readonly ChatEntry[],
@@ -300,22 +314,25 @@ export function groupRooms(
         collapsed: (acc: string, room: string) => boolean;
         name: (acc: string, room: string, rows: ChatEntry[]) => string;
         order: (acc: string, room: string) => readonly string[] | null;
+        muted?: (c: ChatEntry) => boolean;
+        total?: (acc: string, room: string) => number | null;
     },
 ): ListItem[] {
     const groups = new Map<string, ChatEntry[]>();
     const key = (c: ChatEntry) => `${opts.acc(c)}\u001f${roomOf(c.muc2_room!).toLowerCase()}`;
     for (const c of rows) {
-        if (!c.muc2_room) continue;
+        if (!grouped(c)) continue;
         const k = key(c);
         const g = groups.get(k);
         if (g) g.push(c);
         else groups.set(k, [c]);
     }
     if (!groups.size) return [...rows];
+    const muted = opts.muted ?? (() => false);
     const out: ListItem[] = [];
     const done = new Set<string>();
     for (const c of rows) {
-        if (!c.muc2_room) {
+        if (!grouped(c)) {
             out.push(c);
             continue;
         }
@@ -323,7 +340,7 @@ export function groupRooms(
         if (done.has(k)) continue;
         done.add(k);
         const acc = opts.acc(c);
-        const room = roomOf(c.muc2_room);
+        const room = roomOf(c.muc2_room!);
         const members = groups.get(k)!;
         const order = opts.order(acc, room);
         const at = (r: ChatEntry) => {
@@ -331,16 +348,20 @@ export function groupRooms(
             return i < 0 ? Number.MAX_SAFE_INTEGER : i;
         };
         const sorted = [...members].sort((a, b) => Number(isLobby(b)) - Number(isLobby(a)) || at(a) - at(b) || (a.name ?? a.jid).localeCompare(b.name ?? b.jid));
+        const loud = members.filter((r) => !muted(r));
         const collapsed = opts.collapsed(acc, room);
         out.push({
             muc2_head: true,
             acc,
             room,
             name: opts.name(acc, room, members),
-            unread: members.reduce((n, r) => n + (r.unread ?? 0), 0),
-            mentions: members.reduce((n, r) => n + (r.unread_mentions ?? 0), 0),
-            channels: members.length,
+            unread: loud.reduce((n, r) => n + (r.unread ?? 0), 0),
+            mentions: loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0),
+            mutedUnread: members.filter((r) => muted(r)).reduce((n, r) => n + (r.unread ?? 0), 0),
+            channels: opts.total?.(acc, room) ?? members.length,
+            last_activity: Math.max(0, ...members.map((r) => r.last_activity ?? 0)),
             collapsed,
+            members: sorted,
         });
         if (!collapsed) out.push(...sorted);
     }

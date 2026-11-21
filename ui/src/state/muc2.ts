@@ -3,6 +3,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import {
     channelOrder,
+    groupRooms,
     presetChange,
     slugOf,
     type Muc2Channel,
@@ -19,7 +20,9 @@ import {
     type Muc2RoomState,
     type Muc2Service,
     type Muc2Template,
+    type ListItem,
 } from '../protocol/muc2.js';
+import { isMuted } from './mute.js';
 import { chatActions } from './chat-actions.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -540,6 +543,22 @@ export class Muc2 extends Observable {
         const lobby = rows.find((c) => low(roomOf(c.jid)) === low(room));
         const n = lobby?.name || rows.find((c) => c.name?.includes(' · '))?.name || '';
         return (n.includes(' · ') ? n.split(' · ')[0] : n) || room.split('@')[0]!;
+    }
+
+    /**
+     * The rows as the chat list draws them: each room's channels under its
+     * head (protocol/muc2.ts groupRooms), folded ones left out. The list and
+     * the keys that step through it (state/keys.ts) both take this.
+     */
+    group(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
+        return groupRooms(rows, {
+            acc: accOf,
+            collapsed: (acc, room) => this.collapsed(acc, room),
+            name: (acc, room, members) => this.roomName(acc, room, members),
+            order: (acc, room) => this.order(acc, room),
+            muted: (c) => isMuted(c),
+            total: (acc, room) => this.channelCount(acc, room),
+        });
     }
 
     collapsed(acc: string, room: string): boolean {

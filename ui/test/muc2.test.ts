@@ -67,6 +67,20 @@ describe('a room and its channels in the list (groupRooms)', () => {
         expect(head).toMatchObject({ name: 'Project', unread: 3, mentions: 1, channels: 3, collapsed: false });
     });
 
+    it("sums a muted channel's unread apart, so a folded room is loud only for loud channels (RV-PR138 M4)", () => {
+        const rows = [
+            row({ jid: 'p.dev@m', muc2_room: 'p@m', unread: 4, unread_mentions: 1, muted: 1, muted_until: 'never' }),
+            row({ jid: 'p@m', muc2_room: 'p@m', unread: 0 }),
+        ];
+        const head = groupRooms(rows, { ...opts(true), muted: (c) => !!c.muted })[0] as Muc2Head;
+        expect(head).toMatchObject({ unread: 0, mentions: 0, mutedUnread: 4 });
+    });
+
+    it('keeps a pinned channel in the pinned run, out of its room (RV-PR138 L1)', () => {
+        const rows = [row({ jid: 'p.dev@m', muc2_room: 'p@m', pinned: 1 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', muc2_room: 'p@m' })];
+        expect(groupRooms(rows, opts()).map((x) => (isHead(x) ? 'head' : x.jid))).toEqual(['p.dev@m', 'a@x', 'head', 'p@m']);
+    });
+
     it('folded, keeps the head alone; with no MUC2 row, is the list as it was', () => {
         const rows = [row({ jid: 'p.dev@m', muc2_room: 'p@m' }), row({ jid: 'p@m', muc2_room: 'p@m' })];
         expect(groupRooms(rows, opts(true)).map((x) => (isHead(x) ? 'head' : x.jid))).toEqual(['head']);
@@ -232,6 +246,20 @@ describe('the muc2 state', () => {
         expect(m.member(ACC, 'p@m')).toBe(true);
         transport.event('muc2', 'Left', { acc: ACC, room: 'p@m' });
         expect(m.member(ACC, 'p@m')).toBe(false);
+    });
+
+    it("draws a list's rooms without asking each room for its channels, and works the order out once (RV-PR138 M5)", async () => {
+        const { transport, store } = await setup();
+        const m = muc2(store);
+        const rows = [row({ jid: 'p@m', muc2_room: 'p@m' }), row({ jid: 'p.dev@m', muc2_room: 'p@m' })];
+        m.group(rows, () => ACC);
+        m.group(rows, () => ACC);
+        expect(transport.calls('muc2', 'channels')).toHaveLength(0);
+        void m.refreshChannels(ACC, 'p@m');
+        transport.answer('muc2', 'channels', [{ jid: 'p@m', kind: 'text', position: 0 }, { jid: 'p.dev@m', kind: 'text', position: 10 }]);
+        await flush();
+        expect(m.order(ACC, 'p@m')).toBe(m.order(ACC, 'p@m'));
+        expect((m.group(rows, () => ACC)[0] as Muc2Head).channels).toBe(2);
     });
 
     it('asks for the services again after a failure only a minute later', async () => {
@@ -437,6 +465,36 @@ describe("a channel's details page", () => {
         box.querySelector<HTMLButtonElement>('.muc2-open')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc2-room', props: { acc: ACC, jid: MUC2_ROOM } });
         expect(muc2RoomCard(store, ACC, row({ jid: 'tcl@conference.x' }))).toBe(nothing);
+    });
+});
+
+describe('the keys that step through the list (RV-PR138 M6)', () => {
+    it('open the rows as grouped, and never a channel of a folded room', async () => {
+        const { backend, store } = await world();
+        const { chatKeys } = await import('../src/state/keys.js');
+        const { chatActions } = await import('../src/state/chat-actions.js');
+        backend.notify('mock', 'muc2_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.muc2_room).length === 3);
+        const m = muc2(store);
+        const listed = () =>
+            m
+                .group(chatActions(store).visible(store.state.chats), () => ACC)
+                .filter((x): x is ChatEntry => !isHead(x))
+                .map((c) => c.jid);
+        const keys = chatKeys(store);
+        // Alt+N on the row drawn N-th: the room's releases channel, under general and dev.
+        const at = listed().indexOf('another.releases@muc2.another.im');
+        const plain = chatActions(store).visible(store.state.chats).map((c) => c.jid);
+        expect(plain[at]).not.toBe('another.releases@muc2.another.im');
+        expect(keys.openNth(at)).toBe(true);
+        await waitUntil(() => store.state.openChat === 'another.releases@muc2.another.im');
+        m.setCollapsed(ACC, MUC2_ROOM, true);
+        expect(listed().some((j) => j.endsWith('@muc2.another.im'))).toBe(false);
+        for (let i = 0; i < 9; i++) {
+            if (!keys.openNth(i)) break;
+            await waitUntil(() => !!store.state.openChat);
+            expect(store.state.openChat.replace(/\?join$/, '')).not.toMatch(/@muc2\.another\.im$/);
+        }
     });
 });
 

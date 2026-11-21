@@ -1,5 +1,7 @@
 import { chatAcc, sameChat, type ChatEntry } from '../protocol/model.js';
 import { chatActions } from './chat-actions.js';
+import { muc2 } from './muc2.js';
+import { isHead } from '../protocol/muc2.js';
 import type { Store } from './store.js';
 
 /**
@@ -41,8 +43,15 @@ export class ChatKeys {
         this.#store = store;
     }
 
+    /** The rows as listed: a MUC2 room's channels under it, a folded room's left out (state/muc2.ts `group`). */
     #rows(): ChatEntry[] {
-        return chatActions(this.#store).visible(this.#store.state.chats);
+        const actions = chatActions(this.#store);
+        const rows = actions.visible(this.#store.state.chats);
+        if (actions.filter.trim() || !rows.some((c) => !!c.muc2_room)) return rows;
+        const acc = this.#store.state.activeAccount;
+        return muc2(this.#store)
+            .group(rows, (c) => chatAcc(c, acc))
+            .filter((x): x is ChatEntry => !isHead(x));
     }
 
     /** Ctrl+Tab (+1) and Ctrl+Shift+Tab (-1). True when a chat was opened. */
