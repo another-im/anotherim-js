@@ -18,6 +18,11 @@ new words: the end-to-end tests find controls by their English labels.
   hats first (Take off <hat> for the ones they wear, Give hat <hat> for
   the rest, ten at most; all are in the Hats sheet), then "Hats…". In a
   room without hats it is there but inactive, saying why.
+- Chat list on a touchscreen: a swipe from left to right switches to the
+  next tag tab, always forward (All, Unread, Groups, your tags, then All
+  again), and the list slides. A swipe to the left on a chat shows Close,
+  Mute and Pin (Unmute, Unpin when they apply); a tap runs one. No other
+  swipe switches a tab anymore.
 
 ## 0.9.0-beta2 — 2026-11-21
 

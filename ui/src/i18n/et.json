@@ -2462,6 +2462,8 @@
   "camera or microphone unavailable: {why}": "kaamera või mikrofon pole saadaval: {why}",
   "chat notifications\u0004Mute": "Vaigista",
   "chat notifications\u0004Unmute": "Lõpeta vaigistus",
+  "chat row swipe\u0004Mute": "Vaigista",
+  "chat row swipe\u0004Unmute": "Taasta heli",
   "checked by you": "sinu kontrollitud",
   "checking…": "kontrollimine…",
   "connected": "ühendatud",

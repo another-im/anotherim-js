@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, unsafeCSS } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { cardPreview, chatAcc, chatKey, meLine, messageCall, mediaWord, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
@@ -9,15 +9,15 @@ import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
-import { t, tn } from '../i18n/index.js';
+import { t, tc, tn } from '../i18n/index.js';
 import { isSelfChat, selfName } from '../state/self-chat.js';
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
 import { stampMs } from '../state/draft-sync.js';
-import { isMuted } from '../state/mute.js';
-import { notifyMark } from './quiet-actions.js';
-import { icon, KIND_ICON } from './icon.js';
+import { isMuted, isMutedByUser } from '../state/mute.js';
+import { muteEntry, notifyMark } from './quiet-actions.js';
+import { icon, KIND_ICON, type IconName } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems, accountSwitcherItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -56,12 +56,31 @@ import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js'
 import { secretChats } from '../state/otr.js';
 import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
-import { ListSwipe, REVEAL_PX, type RowTarget } from './row-swipe.js';
+import { ACTION_PX, ListSwipe, nextTab, type RowTarget } from './row-swipe.js';
+import { pinEntry } from './contacts.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
+
+/** A tab swipe's slide: the list out, then the new tab's rows in, this share of its width away. */
+const TAB_OUT_MS = 120;
+const TAB_IN_MS = 180;
+const TAB_SLIDE_SHARE = 0.3;
+
+function reducedMotion(): boolean {
+    return typeof matchMedia === 'function' && !!matchMedia('(prefers-reduced-motion: reduce)')?.matches;
+}
+
+/** One of a row's revealed buttons (row-swipe.ts): its kind, the menu's words for a reader, its short word, glyph and action. */
+interface RowAction {
+    kind: 'close' | 'mute' | 'pin';
+    label: string;
+    word: string;
+    icon: IconName;
+    run(): void;
+}
 
 /**
  * The corner of a chat-list row, in the old app's words (CHATLIST.md §4):
@@ -208,6 +227,11 @@ export class AimChatList extends LitElement {
         secretLockStyles,
         experimentalBadgeStyles,
         css`
+            /* A tab swipe's slide stays inside the list while it slides. */
+            :host([data-tab-slide]) {
+                overflow-x: clip;
+            }
+
             :host {
                 position: relative;
                 display: flex;
@@ -519,7 +543,6 @@ export class AimChatList extends LitElement {
                so one flick carries them all (ConversationsPage.qml's
                header and footer). */
             .scroll {
-                --reveal-w: ${unsafeCSS(REVEAL_PX)}px;
                 flex: 1;
                 min-height: 0;
                 overflow-y: auto;
@@ -542,9 +565,9 @@ export class AimChatList extends LitElement {
             }
 
             /* The list's sideways touch drags are the page's (row-swipe.ts):
-               a row dragged toward its end slides over its red Close button
-               and stays so; elsewhere they switch the tags' tabs. The list
-               scrolls up and down as ever. */
+               toward a row's start they switch to the next tag's tab, a row
+               dragged toward its end slides over its Close, Mute and Pin
+               and stays so. The list scrolls up and down as ever. */
             .scroll,
             ul.chats button.row {
                 touch-action: pan-y;
@@ -617,26 +640,51 @@ export class AimChatList extends LitElement {
                 transform: translateX(var(--reveal-w));
             }
 
-            /* The row's Close, under its end, out once the row is dragged off it. */
-            .row-close {
+            /* The row's buttons, under its end, out once the row is dragged
+               off them: Close, Mute, Pin from its content outward, Pin at
+               the corner (the flex row mirrors right to left). */
+            .row-actions {
                 position: absolute;
                 inset-block: 0;
                 inset-inline-end: 0;
                 width: var(--reveal-w);
                 display: flex;
+            }
+
+            .row-action {
+                flex: 1 1 0;
+                min-width: 0;
+                display: flex;
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
                 gap: 4px;
-                padding: 0;
+                padding: 0 2px;
                 border: 0;
                 border-radius: 0;
+                font: inherit;
+                font-size: 12px;
+                font-weight: 600;
+                line-height: 1.15;
+                text-align: center;
+                overflow-wrap: anywhere;
+                hyphens: auto;
+                cursor: pointer;
+            }
+
+            .row-close {
                 background: var(--negative);
                 color: var(--text-on-negative);
-                font: inherit;
-                font-size: 13px;
-                font-weight: 600;
-                cursor: pointer;
+            }
+
+            .row-mute {
+                background: var(--text-dim);
+                color: var(--surface);
+            }
+
+            .row-pin {
+                background: var(--accent-fill);
+                color: var(--text-on-accent);
             }
 
             .empty {
@@ -829,9 +877,9 @@ export class AimChatList extends LitElement {
     /** The search row's place, as this browser remembers it (`SEARCH_BAR_KEY`): away unless the glass brought it out. */
     @state() private barShown = readSearchBar();
 
-    /** The row being dragged or settling (row-swipe.ts), by its key: its Close button is drawn under it. */
+    /** The row being dragged or settling (row-swipe.ts), by its key: its buttons are drawn under it. */
     @state() private swipeKey = '';
-    /** The row whose Close is out (row-swipe.ts), by its key: one at a time. */
+    /** The row whose buttons are out (row-swipe.ts), by its key: one at a time. */
     @state() private revealKey = '';
 
     /** The pinned row being Ctrl+dragged to another place (pin-drag.ts), by its key, and where its line is. */
@@ -864,7 +912,7 @@ export class AimChatList extends LitElement {
             this.revealKey = key;
         },
         tabs: () => this.#tagsShown,
-        step: (by) => this.#stepTab(by),
+        next: () => this.#nextTab(),
         rtl: () => getComputedStyle(this).direction === 'rtl' || document.documentElement.getAttribute('dir') === 'rtl',
         android: () => !!androidShell(),
     });
@@ -950,7 +998,7 @@ export class AimChatList extends LitElement {
         this.addEventListener('pointerdown', this.#pressOutside);
     }
 
-    /** A press on the header or the tag bar puts a revealed Close away too (the list's own presses are row-swipe.ts's). */
+    /** A press on the header or the tag bar puts revealed buttons away too (the list's own presses are row-swipe.ts's). */
     #pressOutside = (e: PointerEvent) => {
         if (!this.revealKey) return;
         const scroller = this.renderRoot.querySelector('.scroll');
@@ -1019,6 +1067,7 @@ export class AimChatList extends LitElement {
         this.#offRootLayer = undefined;
         this.removeEventListener('pointerdown', this.#pressOutside);
         this.#rowSwipe.cancel();
+        this.#landTabSlide();
         this.#pinDrag.cancel();
         this.#unsubscribe?.();
         this.#unsubscribe = undefined;
@@ -1356,7 +1405,7 @@ export class AimChatList extends LitElement {
     #row(c: ChatEntry, many: boolean, pos: [number, number] | null = null, closable = false) {
         const acc = chatAcc(c, this.acc);
         const key = this.#key(c);
-        // The row's revealed Close closes it as its menu's last item does (row-swipe.ts).
+        // The row's revealed buttons: Close, Mute and Pin, as its menu has them (row-swipe.ts).
         const swipe = closable ? this.#swipeTarget(acc, c, key) : null;
         const self = isSelfChat(c, acc);
         const pm = isPm(c);
@@ -1441,6 +1490,7 @@ export class AimChatList extends LitElement {
         const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
         return html`<li
             class="${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            style=${swipe ? `--reveal-w:${swipe.width}px` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
             aria-current=${open ? 'true' : 'false'}
@@ -1453,17 +1503,21 @@ export class AimChatList extends LitElement {
             data-unread=${c.unread ?? 0}
         >
             ${swipe && (this.swipeKey === key || this.revealKey === key)
-                ? html`<button
-                      class="row-close"
-                      aria-label=${swipe.label}
-                      tabindex=${this.revealKey === key ? '0' : '-1'}
-                      @click=${() => {
-                          this.#rowSwipe.hide();
-                          swipe.close();
-                      }}
-                  >
-                      ${icon('close', 20)}<span aria-hidden="true">${t('Close')}</span>
-                  </button>`
+                ? html`<div class="row-actions" style=${`--reveal-w:${swipe.width}px`}>
+                      ${swipe.actions.map(
+                          (act) => html`<button
+                              class="row-action row-${act.kind}"
+                              aria-label=${act.label}
+                              tabindex=${this.revealKey === key ? '0' : '-1'}
+                              @click=${() => {
+                                  this.#rowSwipe.hide();
+                                  act.run();
+                              }}
+                          >
+                              ${icon(act.icon, 20)}<span aria-hidden="true">${act.word}</span>
+                          </button>`,
+                      )}
+                  </div>`
                 : nothing}
             <button
                 class="row"
@@ -1707,23 +1761,96 @@ export class AimChatList extends LitElement {
         return out;
     }
 
-    /** A row's close for its revealed Close button: none for the self chat; a room we are in asks first ("Leave and close…"). */
-    #swipeTarget(acc: string, c: ChatEntry, key: string): (RowTarget & { label: string; close(): void }) | null {
+    /**
+     * A row's revealed buttons, from its content outward: Close (a room we
+     * are in asking first, "Leave and close…"), Mute or Unmute (Mute… asking
+     * how long, as the menu's does), and Pin or Unpin at the corner; each
+     * the row menu's own entry, its short word on the button and the
+     * menu's words for a reader. The self chat has no close, and no pin,
+     * being first whatever is pinned.
+     */
+    #swipeTarget(acc: string, c: ChatEntry, key: string): (RowTarget & { actions: RowAction[] }) | null {
         const store = this.store;
-        const item = store ? chatActions(store).closeEntry(acc, c) : null;
-        if (!item) return null;
-        return { key, label: item.label, close: () => item.run() };
+        if (!store) return null;
+        const self = isSelfChat(c, acc);
+        const close = chatActions(store).closeEntry(acc, c);
+        const mute = muteEntry(acc, c, store);
+        const pin = self ? null : pinEntry(acc, c, store);
+        const pinned = (c.pinned ?? 0) > 0;
+        const actions: RowAction[] = [];
+        if (close) actions.push({ kind: 'close', label: close.label, word: t('Close'), icon: 'close', run: () => close.run() });
+        actions.push({
+            kind: 'mute',
+            label: mute.label,
+            // Words short enough for the button (the menu's, "Отключить уведомления…", are not).
+            word: isMutedByUser(c) ? tc('chat row swipe', 'Unmute') : tc('chat row swipe', 'Mute'),
+            icon: mute.icon ?? 'notificationsOff',
+            run: () => mute.run(),
+        });
+        if (pin) actions.push({ kind: 'pin', label: pin.label, word: pinned ? t('Unpin') : t('Pin'), icon: pin.icon ?? 'pushPin', run: () => pin.run() });
+        return { key, width: actions.length * ACTION_PX, actions };
     }
 
-    /** A tab swipe: the tab next to the one in front (`by` +1 the next, -1 the one before), none past either end. */
-    #stepTab(by: 1 | -1) {
+    /** The tab change a swipe started, its list sliding out and in (`#nextTab`). */
+    #tabSlide: { timer: ReturnType<typeof setTimeout>; to: string } | null = null;
+
+    /** A tab change still sliding out lands now. */
+    #landTabSlide() {
+        const pending = this.#tabSlide;
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        this.#tabSlide = null;
+        this.renderRoot.querySelector<HTMLElement>('.scroll')?.getAnimations?.().forEach((a) => a.cancel());
+        delete this.dataset.tabSlide;
+        if (this.store) tags(this.store).select(pending.to);
+    }
+
+    /**
+     * A tab swipe: the next tab, from the last the first. The list slides
+     * out the way the finger went, the new tab's rows slide in after it
+     * from the other side; at once with reduced motion.
+     */
+    #nextTab() {
         if (!this.store) return;
         const ctl = tags(this.store);
-        const tabs = ctl.tabs;
-        const at = tabs.findIndex((tag) => tag.id === ctl.active);
-        const to = tabs[at + by];
-        if (at < 0 || !to) return;
-        ctl.select(to.id);
+        // A swipe while the last one slides: that one lands first.
+        this.#landTabSlide();
+        const to = nextTab(
+            ctl.tabs.map((tag) => tag.id),
+            ctl.active,
+        );
+        if (!to) return;
+        const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
+        if (!scroller || typeof scroller.animate !== 'function' || reducedMotion()) {
+            ctl.select(to);
+            return;
+        }
+        // The way the finger went: rightward, leftward right to left.
+        const way = getComputedStyle(this).direction === 'rtl' || document.documentElement.getAttribute('dir') === 'rtl' ? -1 : 1;
+        const shift = (by: number) => `translateX(${by * TAB_SLIDE_SHARE * 100}%)`;
+        scroller.getAnimations?.().forEach((a) => a.cancel());
+        this.dataset.tabSlide = '';
+        scroller.animate([{ transform: 'none', opacity: 1 }, { transform: shift(way), opacity: 0 }], {
+            duration: TAB_OUT_MS,
+            easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
+            fill: 'forwards',
+        });
+        const timer = setTimeout(() => {
+            this.#tabSlide = null;
+            ctl.select(to);
+            void this.updateComplete.then(() => {
+                scroller.getAnimations?.().forEach((a) => a.cancel());
+                const slide = scroller.animate([{ transform: shift(-way), opacity: 0 }, { transform: 'none', opacity: 1 }], {
+                    duration: TAB_IN_MS,
+                    easing: 'cubic-bezier(0.33, 1, 0.68, 1)',
+                });
+                const done = () => {
+                    if (!this.#tabSlide) delete this.dataset.tabSlide;
+                };
+                slide.finished?.then(done, done);
+            });
+        }, TAB_OUT_MS);
+        this.#tabSlide = { timer, to };
     }
 
     /**

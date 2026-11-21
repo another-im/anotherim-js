@@ -2495,6 +2495,8 @@
   "camera or microphone unavailable: {why}": "cámara o micrófono no disponibles: {why}",
   "chat notifications\u0004Mute": "Silenciar",
   "chat notifications\u0004Unmute": "Activar notificaciones",
+  "chat row swipe\u0004Mute": "Silenciar",
+  "chat row swipe\u0004Unmute": "Con sonido",
   "checked by you": "comprobada por ti",
   "checking…": "comprobando…",
   "connected": "conectado",

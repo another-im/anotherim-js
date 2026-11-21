@@ -48,7 +48,7 @@ contribute('chat-row', 100, ({ acc, chat }, store) => [
  * other verb greyed out would say nothing the glyph does not. The same
  * entry sits on the chat header's menu, for whoever is there.
  */
-function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
+export function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
     const actions = chatActions(store);
     const pinned = (chat.pinned ?? 0) > 0;
     return {

@@ -2528,6 +2528,8 @@
   "camera or microphone unavailable: {why}": "камера або мікрофон недоступні: {why}",
   "chat notifications\u0004Mute": "Вимкнути сповіщення",
   "chat notifications\u0004Unmute": "Увімкнути сповіщення",
+  "chat row swipe\u0004Mute": "Без звуку",
+  "chat row swipe\u0004Unmute": "Зі звуком",
   "checked by you": "перевірено вами",
   "checking…": "перевірка…",
   "connected": "підключено",
