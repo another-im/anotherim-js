@@ -31,6 +31,13 @@ new words: the end-to-end tests find controls by their English labels.
   is; the cross stops the upload and nothing of it is sent. Needs
   libtacky 1.3.0-beta5 on the desktop and Android apps (`message
   upload_file`); with an older one a file goes up at Send, as before.
+- For packagers: the libtacky this app is written against is named by
+  version in `LIBTACKY_VERSION` (`make check-pins` holds the submodule to
+  it), and `LIBTACKY_PREBUILT=<dir>` or `LIBTACKY_PREBUILT=pkg-config`
+  builds against a libtacky built apart -- its release package or an
+  installed one -- with no submodule and no libtacky build; one of another
+  version is refused. The About page then names the package's version
+  (README, "Building against a prebuilt libtacky"; docs/packaging.md).
 
 ## 0.9.0-beta4 — 2026-11-21
 

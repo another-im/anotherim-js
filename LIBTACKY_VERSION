@@ -1,0 +1,10 @@
+# The libtacky this tree is written against, by version: the release (its
+# LibraryVersion), the C ABI (embed/tacky.h's TACKY_ABI_VERSION; 1 before the
+# header named it) and the wire API (schema/tacky.schema.json's "version").
+# The nested libtacky/ submodule is the same release at a commit, and
+# tools/check-pins.sh fails when the two disagree; a build against a
+# prebuilt libtacky (make ... LIBTACKY_PREBUILT=<dir>|pkg-config, README.md)
+# refuses one whose three are not these. A make-includable file.
+LIBTACKY_VERSION = 1.3.0-beta3
+LIBTACKY_ABI = 1
+LIBTACKY_WIRE = 1

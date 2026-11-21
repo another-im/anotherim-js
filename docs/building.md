@@ -121,3 +121,8 @@ To move the pin:
 ```sh
 git submodule update --remote libtacky && git add libtacky
 ```
+
+and set `LIBTACKY_VERSION` to the new pin's release, abi and wire (`make
+check-pins` fails until the two agree). `LIBTACKY_PREBUILT` builds against
+a libtacky built apart instead (README.md, "Building against a prebuilt
+libtacky"; [packaging.md](packaging.md)).
