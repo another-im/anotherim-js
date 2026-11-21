@@ -13,6 +13,11 @@ new words: the end-to-end tests find controls by their English labels.
   with overtones small speakers do play. On Android the phone plays it
   itself, on the call's own sound (it was not heard under the call
   there). When the other side declines or is busy, a short busy tone.
+- Rooms, Members: a person's menu keeps "Hats…" once the room has a
+  hat (the hat lines took its place). Owners and admins see the person's
+  hats first (Take off <hat> for the ones they wear, Give hat <hat> for
+  the rest, ten at most; all are in the Hats sheet), then "Hats…". In a
+  room without hats it is there but inactive, saying why.
 
 ## 0.9.0-beta2 — 2026-11-21
 

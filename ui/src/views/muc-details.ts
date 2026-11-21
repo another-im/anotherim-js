@@ -74,6 +74,9 @@ const SECTION_LABEL: Record<MemberSection, string> = { ...GROUP_LABEL, offline: 
 /** Up to this many absent, the Offline section starts open (Fluux's OFFLINE_MEMBERS_EXPANDED_LIMIT). */
 export const OFFLINE_OPEN_UP_TO = 10;
 
+/** The most hats a person's menu lists one by one before its Hats… (the sheet lists them all). */
+export const HATS_IN_MENU = 10;
+
 /** The glyph before a section's heading. */
 const SECTION_ICON: Record<MemberSection, IconName> = {
     moderator: 'shield',
@@ -1340,26 +1343,38 @@ export class AimMucDetails extends LitElement {
 
     /**
      * Put on or take off a room's hats (XEP-0317), for its owners and
-     * admins in a room that has them: one line per hat, by the person's
-     * real JID; none where the room gives no JID. A room with hats support
-     * and no hat made yet gets one "Hats…" instead, the way to make one.
+     * admins: one line per hat by the person's real JID (none where the
+     * room gives no JID), the hats they wear first, then the rest by name,
+     * HATS_IN_MENU at most (the sheet has them all), and then always
+     * "Hats…", the room's Hats sheet, where hats are made and destroyed
+     * and put on by address -- inactive, saying why, once the room's
+     * disco#info has no urn:xmpp:hats:0. The user, 2026-11-21: the
+     * per-hat lines took Hats…'s place once a hat existed.
      */
     #hatItems(muc: MucRoom, real: string): MenuItem[] {
         const mine = muc.me?.affiliation;
-        if (!real || (mine !== 'owner' && mine !== 'admin')) return [];
-        const hats = roomHats(this.store).defined(this.acc, muc.room);
-        if (!hats) return [];
-        if (!hats.length) {
-            if (!roomHats(this.store).supported(this.acc, muc.room)) return [];
-            return [{ label: t('Hats…'), icon: 'tag', separator: true, run: () => this.#openHats(muc) }];
-        }
-        const worn = new Set(roomHats(this.store).wornBy(this.acc, muc.room, real).map((h) => h.uri));
-        return hats.map((h, i) => ({
+        if (mine !== 'owner' && mine !== 'admin') return [];
+        const rh = roomHats(this.store);
+        const support = rh.support(this.acc, muc.room);
+        const sheet: MenuItem = {
+            label: t('Hats…'),
+            icon: 'tag',
+            ...(support === false ? { inactive: true, subtitle: t('This room has no hats') } : {}),
+            run: () => support !== false && this.#openHats(muc),
+        };
+        const hats = support === false || !real ? null : rh.defined(this.acc, muc.room);
+        const worn = new Set(real ? rh.wornBy(this.acc, muc.room, real).map((h) => h.uri) : []);
+        const shown = [...(hats ?? [])]
+            .sort((a, b) => Number(worn.has(b.uri)) - Number(worn.has(a.uri)) || a.title.localeCompare(b.title))
+            .slice(0, HATS_IN_MENU);
+        const items: MenuItem[] = shown.map((h) => ({
             label: worn.has(h.uri) ? t('Take off {hat}', { hat: h.title }) : t('Give hat {hat}', { hat: h.title }),
             icon: 'tag' as IconName,
-            separator: i === 0,
-            run: () => void roomHats(this.store).toggle(this.acc, muc.room, real, h.uri, !worn.has(h.uri)),
+            run: () => void rh.toggle(this.acc, muc.room, real, h.uri, !worn.has(h.uri)),
         }));
+        items.push(sheet);
+        items[0] = { ...items[0]!, separator: true };
+        return items;
     }
 
     /**

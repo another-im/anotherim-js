@@ -1722,7 +1722,9 @@ SCREENS = [
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # An absent member's menu (the user, 2026-11-21: "I can't do anything
     # with that"): what the owner's standing allows by their address --
-    # the affiliations, Ban… -- then the hats, Copy address last; never Kick.
+    # the affiliations, Ban… -- then the hats, then Hats… always (the user,
+    # 2026-11-21: "the 'Hats…' button/menu should always exist"), Copy
+    # address last; never Kick.
     *[(f'room people offline menu{suffix}', width, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         "",
@@ -1732,7 +1734,8 @@ SCREENS = [
         "anotherim.store.ui.closeMenu()",
         f"{sheet('aim-muc-details')}.querySelector('.occupant.absent[data-nick=ilmar] .occupant-menu').click()",
         "",
-        ('Mention first, then Make owner, Make admin, Remove membership, Ban…, the hats, Copy address last; no Kick, no role verb', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); const i = (x) => t.findIndex((y) => y.startsWith(x)); return i('Mention') === 0 && i('Make owner') > 0 && i('Make admin') > i('Make owner') && i('Remove membership') > i('Make admin') && i('Ban') > i('Remove membership') && i('Give hat') > i('Ban') && t.at(-1) === 'Copy address' && !t.some((x) => /^Kick|moderator|voice/.test(x)); }})()"),
+        ('Mention first, then Make owner, Make admin, Remove membership, Ban…, the hats, Hats…, Copy address last; no Kick, no role verb', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); const i = (x) => t.findIndex((y) => y.startsWith(x)); return i('Mention') === 0 && i('Make owner') > 0 && i('Make admin') > i('Make owner') && i('Remove membership') > i('Make admin') && i('Ban') > i('Remove membership') && i('Give hat') > i('Ban') && t.at(-2) === 'Hats…' && i('Hats…') > i('Give hat') && t.at(-1) === 'Copy address' && !t.some((x) => /^Kick|moderator|voice/.test(x)); }})()"),
+        ('Hats… active, opening the Hats sheet', f"(() => {{ const h = [...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Hats…'); return !!h && !h.classList.contains('inactive'); }})()"),
         ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
         "anotherim.store.ui.closeMenu()",
         f"{sheet('aim-muc-details')}.querySelector('.occupant.absent[data-nick=kadri] .occupant-menu').click()",
@@ -1778,6 +1781,19 @@ SCREENS = [
         ('Manage members… then Hats…, inactive with its one line', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const t = items.map((b) => b.textContent.trim()); const h = items.find((b) => b.textContent.includes('Hats')); const i = t.findIndex((x) => x.startsWith('Manage members')); return i >= 0 && t[i + 1].startsWith('Hats…') && h.classList.contains('inactive') && h.getAttribute('aria-disabled') === 'true' && h.textContent.includes('This room has no hats'); }})()"),
         ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A person's menu in that room keeps its Hats… too, inactive the same way, and no hat lines.
+    *[(f'room people menu hats inactive{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'room_no_hats', {})",
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+        "",
+        "anotherim.store.ui.closeMenu()",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+        "",
+        ('Hats… before Copy address, inactive with its one line, no Give hat', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const t = items.map((b) => b.textContent.trim()); const h = items.find((b) => b.textContent.trim().startsWith('Hats…')); return !!h && t.at(-1) === 'Copy address' && t.at(-2).startsWith('Hats…') && h.classList.contains('inactive') && h.textContent.includes('This room has no hats') && !t.some((x) => /^(Give hat|Take off) /.test(x)); }})()"),
+        ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
     # The @ picker offers the absent too, after those in the room, marked
     # Offline, and a pick puts the nick in the field; the room's author line
     # carries the sender's hats (Fluux's RoomView).
@@ -1812,6 +1828,22 @@ SCREENS = [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
+        "",
+        "anotherim.store.ui.closeMenu()",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+        "",
+        ('the hat lines, then Hats… before Copy address', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); const g = t.findIndex((x) => /^(Give hat|Take off) /.test(x)); return g >= 0 && t.at(-2) === 'Hats…' && t.indexOf('Hats…') > g && t.at(-1) === 'Copy address'; }})()"),
+    ]),
+    ('occupant menu phone', 380, 720, [
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+        "",
+        "anotherim.store.ui.closeMenu()",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+        "",
+        ('the hat lines, then Hats… before Copy address', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); const g = t.findIndex((x) => /^(Give hat|Take off) /.test(x)); return g >= 0 && t.at(-2) === 'Hats…' && t.indexOf('Hats…') > g && t.at(-1) === 'Copy address'; }})()"),
+        ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
     ]),
     # "Manage members" (the user, 2026-11-21: "How to manage members?"),
     # Fluux's Manage Membership ported: the affiliation lists as tabs, the
