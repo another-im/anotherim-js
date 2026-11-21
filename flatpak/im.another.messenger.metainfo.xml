@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~beta1" date="2026-11-21" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-beta1, the 0.9 line's first beta, built on
+          libtacky 1.3.0-beta1: room members including offline people and
+          hats, mentions of offline people, the XMPP protocol audit's
+          fixes, pinned messages synced across devices, and calls to
+          contacts who appear offline.
+        </p>
+      </description>
+    </release>
     <release version="0.8.17" date="2026-11-20" type="stable">
       <description>
         <p>

@@ -8,118 +8,44 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- On libtacky 1.3.0-beta1 (develop and the 1.3 line together): every
-  message is named by its id, so Mark as read and Reply on a
-  notification (Android, the Mac) read the chat up to that message by
-  its id. Matrix E2E encryption (Expert settings, Experimental) is on
-  by default, as libtacky 1.3 has it.
-- Chat list on a touchscreen: a swipe no longer closes a chat by
-  itself. A row swiped to the left from its right part shows a red
-  Close button and stays so; a tap on Close closes the chat (a room
-  you are in still asks first), and a tap elsewhere, a scroll or a
-  swipe back puts it away. Any other sideways swipe in the list
-  switches the tags' tabs (All, Unread, Groups, your own): to the
-  left the next one, to the right the one before; with the tag bar
-  away a swipe to the left shows Close from anywhere on the row.
-  Mirrored in right-to-left languages.
-- Calls: a contact who appears offline can be called. Call in Contact
-  info and the call button in the chat header are drawn inactive but
-  can be pressed; the app asks "<name> appears to be offline. Call
-  anyway?" first, for voice and video alike, and their phone is rung
-  through push. Before, the button was greyed out and dead. A contact
-  whose devices take no calls keeps it greyed out.
-- Unlocking the phone in an open chat no longer leaves the chat empty
-  under "the main tier is closed (storage `call`)…" with Retry: what the
-  chat asks for while the messages are reopening waits for them and
-  arrives by itself.
-- Voice messages: the Play button on your own messages is drawn in
-  the bubble's text colour, as its time is; in Night it was blue on the
-  blue bubble (#134).
-- Rooms: Members lists who belongs to the room and is not in it, under a
-  new Offline section after the roles (dimmed, folded away past ten), as
-  Fluux does: members, followers of the room and, where the room shows
-  no list, those who wrote lately. The list no longer empties on a
-  reconnect, and someone whose phone drops for a moment stays put.
-  One person with two devices is one row (×2).
-- @-mentions offer people who are offline too, after those in the room,
-  marked Offline.
-- Hats (XEP-0317): a room's hats show as small badges after the name in
-  Members and over messages. Owners and admins get Hats… in the room
-  menu (New hat…, Destroy hat) and Give hat … / Take off … on a
-  member's menu.
-- My profile, Sessions: a session that is one of your encryption
-  devices shows its key (the first groups, the whole on a tap) and its
-  trust, with the same Verified / Accepted / Not trusted menu as the
-  Encryption window; this device shows its own key. A session gets the
-  device last seen writing from it, else the one named like it, only
-  where no other shares it, so several another.im installs, which all
-  name themselves alike, each get their own key.
-- Replying from a notification (Android, Windows) now also reads the
-  chat there: the sender sees it read, and your other devices clear it,
-  as Mark as read does and the Mac's Reply did already.
-- A reply that quotes something itself keeps that quote once libtacky
-  has cut the reply's marked fallback; only the marked part is the
-  fallback (XEP-0428).
-- A message the server refused because you block the contact says
-  "Not sent: you blocked this contact" and offers Unblock, then Retry
-  (it said "Not sent" with a Retry that could not go).
-- A contact request carries your nick (XEP-0172), so the other side's
-  app can name you before accepting.
-- On libtacky develop c91a8f35 (the protocol audit's fixes): a message
-  you write on another device no longer marks the chat read here; a
-  file's caption no longer repeats its link; passwords with accented or
-  special characters sign in (SASLprep); a passing sign-in hiccup at the
-  server is retried instead of ending in "Sign-in failed"; a password
-  change or a sign-up over a connection that is not encrypted is refused
-  with a reason.
-- Rooms: a mention of a group (@admins, owners, members, everyone
-  wearing a hat; XEP-0513 0.1.1) is drawn as a chip as @all is, and a
-  group chip's tooltip says whom it names.
-- A message the archive shows as removed, met while catching up, appears
-  as "Message retracted" (or "Removed by …") and does not count as new,
-  ring, or move the chat.
-- After a reconnect that could not pick up where it left off, contacts'
-  online state starts over and fills in as they answer, in Contact
-  info's Devices and My profile's Sessions too: someone who went offline
-  meanwhile no longer shows online.
-- The app tells the server the language it speaks, so the server's
-  messages to you can come in it.
-- When other sessions keep taking this one's place (three times within
-  five minutes) the app stops reconnecting, and the corner says "Another
-  session took over" (it said "Sign-in failed") with a new Reconnect
-  button that connects again.
-- Calls: the inactive call button (in the chat header and Call in
-  Contact info) says why to screen readers, and a press on one that
-  cannot ring tells why in a note; the call button of a contact who
-  appears offline is drawn a little brighter, easier to see.
-- Rooms: offline members in Members are dimmed by a softer colour for
-  their name and address rather than by fading the whole row, so they
-  stay readable; so are people you block.
-- @-mentions: an offline member the room lists without a nick is
-  mentioned by address, not by a guessed nick that could be someone
-  else's, and only in a room that shows everyone's address; elsewhere
-  they are not offered, and their Mention in Members says "No nickname
-  to mention them by here". Two people with the same name both appear. The list shows the
-  first twenty offline people, after "Everyone in the room".
-- Hats on message author lines: a room no longer re-reads its recent
-  writers and redraws the chat on every join and leave; an old message
-  keeps the hats of whoever wrote it, not of whoever has that nick now;
-  a hat taken off is gone at once.
-- My profile, Sessions: a session's key names the encryption device it
-  is (its name and #id, as the Encryption window lists it), and so does
-  its trust menu.
-- Unblock and Retry on a message refused in a thread work in the thread
-  view too, and Unblock comes back if the retry is refused again.
-- Calls from a chat's menu ring from the account that chat is under.
-- A contact request carries your vCard nickname before your full name
-  when you have no nick set.
-- The chats no longer wait for good when the messages stay closed after
-  unlocking: what waited fails with a reason and can be retried.
-- Voice messages in a red (unencrypted) bubble: the Play button is drawn
-  in the bubble's text colour.
-- Ukrainian: "Participants" (the role) differs from "Members"; Spanish:
-  "appears to be offline" no longer assumes a gender; Russian and
-  Ukrainian: clearer "Another session took over".
+## 0.9.0-beta1 — 2026-11-21
+
+Built on libtacky 1.3.0-beta1. The 0.9 line's first beta: 0.8.17 and
+what came after it, on the new library; 0.9's own features arrive in
+the next betas.
+
+- Rooms: Members also lists who belongs to the room and is not in it,
+  under Offline (as Fluux does), and keeps its list over a reconnect;
+  one person with two devices is one row. Hats (XEP-0317) show after
+  names, and owners and admins can give and take them.
+- @-mentions offer offline people too; group mentions (@admins,
+  @owners, a hat) are drawn as chips.
+- The XMPP protocol audit's fixes: a message written on another device
+  no longer marks the chat read here, captions no longer repeat their
+  link, passwords with accented characters sign in, a sign-in hiccup is
+  retried, a reply's quote is kept, "Not sent: you blocked this contact"
+  offers Unblock, a contact request carries your nick, the server's
+  messages come in your language, "Another session took over" stops the
+  reconnect loop.
+- Encrypted chats: no phantom "Message not encrypted for this device"
+  rows; your devices see a new install sooner. My profile's Sessions
+  show each session's key and trust.
+- Pinned messages follow you across devices, also when the pinned
+  message arrives later.
+- Calls: a contact who appears offline can be called, after a confirm.
+- Unlocking the phone in an open chat no longer leaves it empty.
+- Chat list on a touchscreen: Close takes a swipe and a tap; other
+  sideways swipes switch the tag tabs.
+- Online state no longer goes stale after a reconnect; the chat list,
+  Contacts and Contact info agree.
+- A contact's local time is a quiet row in Contact info.
+- Your own voice messages' Play button is readable in Night (#134);
+  sign-in with a dotted name (#130); the Contacts window follows the
+  account in use (#129).
+- Telegram groups shown "deleted" after relinking are joined again
+  (#51).
+- Matrix E2E encryption (Expert settings, Experimental) is on by
+  default, as in libtacky 1.3.
 
 ## 0.8.17 — 2026-11-20
 
