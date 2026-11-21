@@ -12,7 +12,7 @@ import org.json.JSONObject
  *    the reader picked Google's push (`google`, the delivery step's "Use
  *    Google push"; never picked for them, the egress audit of 2026-11-12,
  *    L4) (Fcm.kt, FcmService.kt): the module apushd's disco names under
- *    `urn:tacky:push:fcm:0`, which the page finds (state/push.ts FCM_NS);
+ *    `https://ns.another.im/push/fcm/0`, which the page finds (state/push.ts FCM_NS);
  *    a server whose apushd names none is no service, and the page offers
  *    the "connected" service as for 3;
  * 3. **none**: nothing wakes the app, and the page offers the "connected"

@@ -67,7 +67,7 @@ import { bookmarks } from './bookmarks.js';
  *   several), and starts the next W. A chat read meanwhile drops out of the
  *   count. Nothing held back, nothing more is shown.
  *
- * A message sent quietly (urn:tacky:silent:0; `notify <Notify>` and
+ * A message sent quietly (https://ns.another.im/silent/0; `notify <Notify>` and
  * `<Sealed>` say `silent`, the user, 2026-10-26: "tell my friend at night
  * ... so I'll send silently") is shown all the same, but quietly
  * (`Alert.silent`): no notice sound, and the notifier's quiet form -- the

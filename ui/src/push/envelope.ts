@@ -17,7 +17,7 @@
  * "silent"?,"reason"?}`, `callend` the end of the call `id` names (answered
  * or declined on another device, or `reason` `retracted`: the caller gave up), `mention` only ever `true`, on a groupchat push that mentions
  * this user; `silent` only ever `true`, on a message sent quietly
- * (urn:tacky:silent:0).
+ * (https://ns.another.im/silent/0).
  */
 
 const INFO = new TextEncoder().encode('apush-v2');

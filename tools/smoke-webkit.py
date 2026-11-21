@@ -669,7 +669,7 @@ SCREENS = [
         "void anotherim.store.api.chatUnpinMessage('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].message_id)",
         ('the cross\'s work undone, no bar', f"!{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.bar')"),
     ]),
-    # Pin for everyone (0.9, libtacky 1.2.3's urn:tacky:pin:0): in the room
+    # Pin for everyone (0.9, libtacky 1.2.3's https://ns.another.im/pin/0): in the room
     # ann owns, two messages pinned for everyone and one for her alone. One
     # strip for both kinds over the feed: the newest's sender and words,
     # "Pinned message 1 of 3", a list button and a cross; a tap goes there
@@ -3108,7 +3108,7 @@ SCREENS = [
         f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
         "",
         ("Pavel's chat menu offers Start secret chat", f"!!{SECRET_START_ITEM}"),
-        # A tap: Pavel's devices announce OTR (urn:tacky:otr:0), so OTR.
+        # A tap: Pavel's devices announce OTR (https://ns.another.im/otr/0), so OTR.
         f"{SECRET_START_ITEM}.click()",
         "",
         ('online on two devices: the picker asks which, phone and laptop', f"[...{OTR_START}.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop'"),
@@ -8053,7 +8053,7 @@ SCREENS.append(('album', 1100, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
 
 # A Telegram GIF through the gateway (#65): the mock's Telegram chat has one
 # (fixtures.ts, IMG_5649.MOV, video/mp4, kind `animation` as libtacky reads
-# urn:tacky:animation:0). The page's XHR is a stand-in that serves it the
+# https://ns.another.im/animation/0). The page's XHR is a stand-in that serves it the
 # H.264 clip above (the mock's upload host is not on the network), so the
 # auto-download fetches it as from any contact, and the row plays it in place
 # at once, muted and looping, with no controls, play button, name, length or

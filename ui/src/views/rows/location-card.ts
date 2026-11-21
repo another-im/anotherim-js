@@ -17,7 +17,7 @@ import { cardEvent, cardStyles } from './card-styles.js';
  * fetched for the card would tell its server which place was shared (the
  * user's answer to the content spec's Q3).
  *
- * A live location (urn:tacky:live-location:0) says until when it runs and
+ * A live location (https://ns.another.im/live-location/0) says until when it runs and
  * when it last moved -- its moves arrive as `message <Edited>`, so the row's
  * `edited_ts` is that -- and "Live location ended" once it stopped or ran
  * out.

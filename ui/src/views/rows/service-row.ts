@@ -10,7 +10,7 @@ import { icon, type IconName } from '../icon.js';
 
 /**
  * What a network says happened in a chat rather than what someone wrote
- * (libtacky 1.1.5, urn:tacky:service:0: a gateway's pin, timer, screenshot,
+ * (libtacky 1.1.5, https://ns.another.im/service/0: a gateway's pin, timer, screenshot,
  * a contact who joined, a theme, a gift), and a Telegram secret chat's own
  * notices (`mtproto_ttl`, `mtproto_screenshot`) and a disappearing-messages
  * timer set (XEP-0466, `ephemeral_timer`): one centred, muted line,

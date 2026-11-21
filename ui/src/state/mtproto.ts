@@ -26,7 +26,7 @@ import { typing } from './typing.js';
  * nudge is the notifications' (state/notifications.ts).
  *
  * The same rows, events and verbs carry the direct mode (libtacky 1.1.5,
- * urn:tacky:mtproto-direct:0, experimental; the user, 2026-10-26: "telegram
+ * https://ns.another.im/mtproto-direct/0, experimental; the user, 2026-10-26: "telegram
  * secret chats between two XMPP contacts - why not?"): a "Telegram-style
  * secret chat" with one device of an ordinary contact's, no gateway between,
  * its JID `<contact>/mtproto-<n>` and its row's `mtproto_direct` set. It

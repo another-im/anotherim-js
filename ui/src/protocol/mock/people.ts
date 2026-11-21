@@ -52,7 +52,7 @@ const SERVICES: MockService[] = [
         name: `People on ${DOMAIN}`,
         category: 'directory',
         type: 'user',
-        features: ['jabber:iq:search', COMMANDS, 'urn:tacky:directory:0'],
+        features: ['jabber:iq:search', COMMANDS, 'https://ns.another.im/directory/0'],
         identities: [{ category: 'directory', type: 'user', name: `People on ${DOMAIN}` }],
     },
     {
@@ -85,7 +85,7 @@ export const MATRIX_SERVICE: MockService = {
     name: 'Matrix',
     category: 'gateway',
     type: 'matrix',
-    features: ['http://jabber.org/protocol/disco#info', 'urn:tacky:matrix-e2e:0', 'urn:tacky:matrix-e2e:0#calls'],
+    features: ['http://jabber.org/protocol/disco#info', 'https://ns.another.im/matrix-e2e/0', 'https://ns.another.im/matrix-e2e/0#calls'],
     identities: [{ category: 'gateway', type: 'matrix', name: '' }],
 };
 
@@ -566,7 +566,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
     // The bot's page commands and its /commands, done at once (mock/content.ts).
     if (mockBot(ctx, jid)) return completed('info', node.startsWith('bot:') ? `Sent /${node.slice(4)}` : 'Done.');
     if (jid === DIRECTORY) {
-        // The directory's own listing commands (urn:tacky:directory:0): list asks
+        // The directory's own listing commands (https://ns.another.im/directory/0): list asks
         // for name, phone and code, then publishes them; unlist takes them back at once.
         if (node === 'unlist') {
             ctx.state.delete('listing');
@@ -588,7 +588,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
                 type: 'form',
                 title: 'List me in the directory',
                 fields: [
-                    { var: 'FORM_TYPE', type: 'hidden', value: ['urn:tacky:directory:0'] },
+                    { var: 'FORM_TYPE', type: 'hidden', value: ['https://ns.another.im/directory/0'] },
                     { var: 'name', type: 'text-single', label: 'Name', required: true, value: [] },
                     { var: 'phone', type: 'text-single', label: 'Phone number', required: false, value: [] },
                     { var: 'code', type: 'text-single', label: 'Personal code', required: false, value: [] },
@@ -636,7 +636,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
 
 // -- XEP-0077 registration with the Telegram gateway (tackygram's register.tcl) --
 
-const TG_LOGIN_FORM = 'urn:tacky:gateway-login:1';
+const TG_LOGIN_FORM = 'https://ns.another.im/gateway-login/1';
 
 interface TgForm {
     type: string;

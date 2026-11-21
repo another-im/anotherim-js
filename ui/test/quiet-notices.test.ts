@@ -5,7 +5,7 @@ import { NOTIFY_THROTTLE } from '../src/state/preferences.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
 /*
- * A message sent quietly (urn:tacky:silent:0; libtacky's `notify <Notify>`
+ * A message sent quietly (https://ns.another.im/silent/0; libtacky's `notify <Notify>`
  * and `<Sealed>` say `silent`). The user, 2026-10-26: "tell my friend at
  * night ... so I'll send silently". The design (silent-scheduled-design.md
  * §2): shown and counted as any message, only the alert is quiet -- the

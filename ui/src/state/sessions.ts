@@ -23,7 +23,7 @@ import type { OmemoDevice } from './omemo.js';
  *     devices online now.
  *
  * anotherim-server's mod_client_access adds to each client, in
- * urn:tacky:client-access:0, its live sessions (<session resource ip state
+ * https://ns.another.im/client-access/0, its live sessions (<session resource ip state
  * since conn/>, state online or hibernated), its push registrations
  * (<push service/>) and, with none live, the address it last came from
  * (<last-address ip/>); libtacky (since 1.1.8) hands them on as `sessions`,

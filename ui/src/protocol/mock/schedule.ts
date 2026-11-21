@@ -5,7 +5,7 @@ import { nowUs } from './fixtures.js';
 import { stanzaId } from './ids.js';
 
 /*
- * Scheduled messages (urn:tacky:schedule:0) as libtacky 1.1.4 answers them:
+ * Scheduled messages (https://ns.another.im/schedule/0) as libtacky 1.1.4 answers them:
  * a send with `at` is kept here, not in the history, listed by `schedule
  * list`, changed, cancelled or sent early, and told as `schedule <Changed>`
  * with the chat's count. At its time (a timer, so `make dev` shows a release

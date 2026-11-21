@@ -98,7 +98,7 @@ describe('Copy link on the message menu', () => {
         expect(has(file('the deck: https://slides.example/q4'))).toBe(true);
     });
 
-    it('takes xmpp: links and a hidden link (urn:tacky:spans:0) by its address', () => {
+    it('takes xmpp: links and a hidden link (https://ns.another.im/spans/0) by its address', () => {
         expect(messageLinks(text('join xmpp:tacky@conference.another.im?join')).map((l) => l.text)).toEqual(['xmpp:tacky@conference.another.im?join']);
         const hidden = text('read this please', { spans: [{ kind: 'link', begin: 5, end: 9, href: 'https://hidden.example/p' }] } as Partial<Message>);
         expect(linkToCopy(hidden)).toBe('https://hidden.example/p');

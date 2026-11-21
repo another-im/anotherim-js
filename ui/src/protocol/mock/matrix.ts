@@ -209,7 +209,7 @@ function addWorld(ctx: MockContext): void {
         groups: [],
         pinned: 0,
         matrix: row(w, jid),
-        // The gateway carries calls (urn:tacky:matrix-e2e:0#calls): a 1:1 is callable.
+        // The gateway carries calls (https://ns.another.im/matrix-e2e/0#calls): a 1:1 is callable.
         ...(groupchat ? {} : { callable: true }),
     });
     const chats = [

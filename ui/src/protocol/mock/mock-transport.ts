@@ -1731,7 +1731,7 @@ function bare(jid: string): string {
     return jid.replace(/\?join$/, '');
 }
 
-/** A send's `silent` (urn:tacky:silent:0) as the stored row keeps it: `silent: true`, else nothing. */
+/** A send's `silent` (https://ns.another.im/silent/0) as the stored row keeps it: `silent: true`, else nothing. */
 function silentOf(args: Args): Partial<Message> {
     const v = args.silent;
     return v === true || v === 1 || v === '1' || v === 'true' ? { silent: true } : {};

@@ -18,9 +18,9 @@ import { errorText } from './observable.js';
  *    persists one and re-sends it on every fresh session, so a registration
  *    made once holds across restarts and reconnects.
  * 2. **apushd**, the App Server, answers disco#info as
- *    `pubsub/push` with the feature `urn:tacky:push:webpush:0` when it has a
+ *    `pubsub/push` with the feature `https://ns.another.im/push/webpush/0` when it has a
  *    Web Push module, and gives out its VAPID key through the command
- *    `urn:tacky:push:webpush:0#key` -- found here with `search services` and
+ *    `https://ns.another.im/push/webpush/0#key` -- found here with `search services` and
  *    `adhoc execute`, so nothing about the deployment is configured in the
  *    client.
  * 3. **mod_apush**, on the XMPP server, seals each summary to the X25519 key
@@ -36,13 +36,13 @@ import { errorText } from './observable.js';
  * registered with a distributor on the session bus, and the shell opens the
  * envelope. Everything from the node on is the same. The Android app's gms
  * build may push through FCM instead, where no distributor is installed:
- * then the service is apushd with `urn:tacky:push:fcm:0`, the node is
+ * then the service is apushd with `https://ns.another.im/push/fcm/0`, the node is
  * Firebase's token and the module the one its disco#info names
  * (`androidEnv`, FCM_NS), and nothing else changes.
  */
 
-export const WEBPUSH_NS = 'urn:tacky:push:webpush:0';
-export const KEY_NODE = 'urn:tacky:push:webpush:0#key';
+export const WEBPUSH_NS = 'https://ns.another.im/push/webpush/0';
+export const KEY_NODE = 'https://ns.another.im/push/webpush/0#key';
 /**
  * apushd's FCM feature: listed in its disco#info when it has an FCM module,
  * whose name a XEP-0128 form of this FORM_TYPE carries in `push-module`.
@@ -50,7 +50,7 @@ export const KEY_NODE = 'urn:tacky:push:webpush:0#key';
  * Google, and the account is `no-service`: the delivery check then offers
  * the "connected" service (docs/delivery.md).
  */
-export const FCM_NS = 'urn:tacky:push:fcm:0';
+export const FCM_NS = 'https://ns.another.im/push/fcm/0';
 
 /**
  * another.im's public App Server (apushd's public path, docs/push.md

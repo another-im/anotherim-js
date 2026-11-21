@@ -5,7 +5,7 @@ import { Observable, errorText } from './observable.js';
 import { t } from '../i18n/index.js';
 
 /**
- * Scheduled messages (urn:tacky:schedule:0, libtacky 1.1.4; the user,
+ * Scheduled messages (https://ns.another.im/schedule/0, libtacky 1.1.4; the user,
  * 2026-10-26: "set to send after 8 hours"). A message written now is handed
  * to the chat's scheduler -- the account's server, or a gateway that holds
  * it in its own network's scheduled messages (Telegram) -- and sent at its

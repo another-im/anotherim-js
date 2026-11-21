@@ -137,7 +137,7 @@ mockHandler('chats.unpin_message', (args, ctx) => {
 mockHandler('chats.pinned_messages', (_args, ctx) => pinsTold(ctx));
 
 /*
- * Pinned for everyone (urn:tacky:pin:0, libtacky 1.2.3): per chat as
+ * Pinned for everyone (https://ns.another.im/pin/0, libtacky 1.2.3): per chat as
  * libtacky files it (a room's `room?join`), each pin by the stamp of the row
  * it names, with who pinned it (our nick in a room, our JID elsewhere) and
  * `own`; told oldest first and whole as `chats <SharedPins>`. The mock

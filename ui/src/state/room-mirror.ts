@@ -10,8 +10,8 @@ import { roomNotifyMode, type RoomNotifyMode } from './mute.js';
  * 2026-10-25, reversing 2026-10-22): the level as XEP-0492 Chat
  * Notification Settings (`bookmarks set_notification`, the unscoped
  * setting every client applies), the pin as XEP-0469 Bookmark Pinning
- * (`bookmarks pin`). Our own sealed nodes stay the source: `urn:tacky:mute:0`
- * for 1:1 chats and for a mute's end, `urn:tacky:chatpins:0` for 1:1 pins
+ * (`bookmarks pin`). Our own sealed nodes stay the source: `https://ns.another.im/mute/0`
+ * for 1:1 chats and for a mute's end, `https://ns.another.im/chatpins/0` for 1:1 pins
  * and the pin order. This only copies a room's plain state out, and takes
  * another client's change back in.
  *

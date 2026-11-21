@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Our own XMPP namespaces moved from `urn:tacky:…` to
+  `https://ns.another.im/…` (e.g. `https://ns.another.im/pin/0`), as in
+  libtacky 1.3. Push needs a server whose apushd and mod_apush accept the
+  new names.
+
 ## 0.9.0-beta4 — 2026-11-21
 
 Built on libtacky 1.3.0-beta3.

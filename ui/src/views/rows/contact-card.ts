@@ -9,7 +9,7 @@ import { cardEvent, cardStyles } from './card-styles.js';
 import '../avatar.js';
 
 /**
- * A shared contact (urn:tacky:contact:0, libtacky's content `contact`): the
+ * A shared contact (https://ns.another.im/contact/0, libtacky's content `contact`): the
  * picture when the card names a JID, the name the sender gave it, the JID
  * and the phones. Message opens the chat with the JID; Add contact opens
  * the Add contact sheet with the JID (or, for phones alone, the first

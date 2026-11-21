@@ -51,7 +51,7 @@ export interface LinkRange {
     /** A group mention (the room, a role, an affiliation, a hat): whom it names, the chip's title. */
     group?: string;
     /**
-     * A hidden link (urn:tacky:spans:0, libtacky 1.1.5): words standing for
+     * A hidden link (https://ns.another.im/spans/0, libtacky 1.1.5): words standing for
      * an address that is not them, so the address is the title and the
      * link guard asks before it leaves the app, showing it.
      */
@@ -350,7 +350,7 @@ function isSafeHref(href: string): boolean {
 /** One link: its text as found, the full target as its title. */
 export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 'kind'> & Partial<LinkRange>): TemplateResult {
     if (r.kind === 'mention') return mentionChip(text, r);
-    // A spoiler (urn:tacky:spans:0): the words veiled until tapped (message-row.ts reveals it).
+    // A spoiler (https://ns.another.im/spans/0): the words veiled until tapped (message-row.ts reveals it).
     if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${t('Spoiler: tap to show')}>${text}</span>`;
     // A hidden link always asks first, the address it goes to in the
     // question; an xmpp: one too, in the app (the audit of 2026-10-27, U7:
@@ -436,7 +436,7 @@ export interface SpanLike {
 }
 
 /**
- * The hidden links and spoilers of urn:tacky:spans:0 (libtacky 1.1.5), as
+ * The hidden links and spoilers of https://ns.another.im/spans/0 (libtacky 1.1.5), as
  * ranges `cut` takes: `spans` count code points into `text`, as the row's
  * `spans` do. A link whose address is not one `link` would ever build
  * (anything but http, https, mailto and xmpp) stays words; a range outside

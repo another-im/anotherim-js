@@ -38,7 +38,7 @@ vi.mock('../src/protocol/http.js', async (orig) => ({
 
 /*
  * Silent and scheduled send (the user, 2026-10-26; libtacky 1.1.4's
- * urn:tacky:silent:0 and urn:tacky:schedule:0): the wire the sends carry,
+ * https://ns.another.im/silent/0 and https://ns.another.im/schedule/0): the wire the sends carry,
  * the schedule state against the mock's scheduler, the Send button's menu,
  * the sheet, the chip and the list.
  */

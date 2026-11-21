@@ -179,7 +179,7 @@ object PushNotices {
   const val CHANNEL = "messages"
 
   /**
-   * The channel of a message sent quietly (urn:tacky:silent:0, libtacky's
+   * The channel of a message sent quietly (https://ns.another.im/silent/0, libtacky's
    * `notify <Notify>` / `<Sealed>` `silent`, mod_apush's sealed `silent`):
    * "Quiet messages", low importance, so it lands in the shade with no
    * sound, no vibration and no peek, as Telegram shows a silent message

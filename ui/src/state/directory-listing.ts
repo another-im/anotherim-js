@@ -9,7 +9,7 @@ import { accountSettings } from './account-settings.js';
 import { ownPresence } from './own-presence.js';
 
 /** The another.im directory's namespace: its <listing/> and <unlist/> IQs, and the commands that do the same. */
-export const DIRECTORY_NS = 'urn:tacky:directory:0';
+export const DIRECTORY_NS = 'https://ns.another.im/directory/0';
 /** The directory's commands (XEP-0050): publish oneself (name, phone, code), and take it back. */
 export const LIST_NODE = 'list';
 export const UNLIST_NODE = 'unlist';
@@ -36,7 +36,7 @@ export function listingKey(acc: string): string {
  * Turning it on publishes {name, phone, code} to the directory; off takes
  * the listing back. libtacky's wire has no call that sends an IQ of the
  * host's own, so this goes through the directory's ad-hoc commands, which
- * the directory offers beside its IQ (`urn:tacky:directory:0`): `list`
+ * the directory offers beside its IQ (`https://ns.another.im/directory/0`): `list`
  * with a form of `name`, `phone` and `code` (an empty one left empty), and
  * `unlist` (`runCommand`). The switch moves when the directory has answered;
  * a refusal leaves it where it was, with the directory's words under it.
