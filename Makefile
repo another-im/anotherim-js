@@ -67,8 +67,18 @@ endif
 ifneq ($(and $(filter $(WINDOWS_GOALS),$(GOALS)),$(filter-out $(WINDOWS_GOALS),$(GOALS))),)
 $(error the windows goals ($(WINDOWS_GOALS)) run in their own image: ask for them alone)
 endif
+# A prebuilt libtacky outside this checkout (LIBTACKY_PREBUILT, below) is
+# mounted read-only at its own path, so the links the container makes to it
+# hold on the host too; named absolute for the make in there.
+PREBUILT_HOST := $(if $(filter-out pkg-config,$(LIBTACKY_PREBUILT)),$(abspath $(LIBTACKY_PREBUILT)))
+ifneq ($(PREBUILT_HOST),)
+export ANOTHER_IM_RUN_MOUNTS := $(ANOTHER_IM_RUN_MOUNTS) $(PREBUILT_HOST):$(PREBUILT_HOST):ro
+endif
 # The command line's variables, each as one quoted word.
 DELEGATE_VARS := $(strip $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),'$v=$(subst ','\'',$(value $v))')))
+ifneq ($(PREBUILT_HOST),)
+DELEGATE_VARS := $(filter-out 'LIBTACKY_PREBUILT=%,$(DELEGATE_VARS)) 'LIBTACKY_PREBUILT=$(PREBUILT_HOST)'
+endif
 DELEGATE_RUN  := $(if $(filter $(ANDROID_GOALS),$(GOALS)),$(ANDROID_RUN),$(if $(filter $(WINDOWS_GOALS),$(GOALS)),docker/run.sh windows,docker/run.sh))
 
 .PHONY: $(GOALS) in-container
@@ -199,6 +209,36 @@ WEBRTC_SO     := $(BACKEND_ROOT)/dist/libtackymedia_webrtc.so
 # bundle): this clone's own for the nested backend, the checkout itself for
 # one beside or named, whose own make left a dist/ (build.mk's libtacky).
 LINK_ROOT ?= $(if $(filter libtacky,$(TACKY)),$(BACKEND_ROOT),$(TACKY_ABS))
+
+# The libtacky this tree is written against, by version (LIBTACKY_VERSION:
+# the release, its C ABI and its wire API; check-pins holds the submodule to
+# it). LIBTACKY_PREBUILT=<dir> builds against a libtacky built apart -- an
+# unpacked release package (libtacky's `make release`:
+# libtacky-<version>-<platform>/) or an installed prefix (its `make install`,
+# /usr) -- and LIBTACKY_PREBUILT=pkg-config against the one pkg-config
+# finds (libtacky.pc). Then nothing of libtacky is fetched or built here:
+# no submodule, no `make libtacky`, `make webrtc` or wasm backend; the
+# shell links the package's archive and ships its media library, the
+# worker links its share/libtacky/wasm, and the About page names the
+# package's version and commit. One whose version, abi or wire is not
+# LIBTACKY_VERSION's is refused (tools/libtacky-prebuilt.sh, which lays out
+# PREBUILT_DIR/root for build.rs). README.md, "Building against a prebuilt
+# libtacky".
+include LIBTACKY_VERSION
+LIBTACKY_PREBUILT ?=
+PREBUILT_DIR := $(abspath build/prebuilt)
+ifneq ($(LIBTACKY_PREBUILT),)
+ifneq ($(shell tools/libtacky-prebuilt.sh '$(LIBTACKY_PREBUILT)' $(PREBUILT_DIR)),)
+$(error LIBTACKY_PREBUILT=$(LIBTACKY_PREBUILT) refused (above))
+endif
+include $(PREBUILT_DIR)/libtacky.mk
+override LINK_ROOT := $(PREBUILT_ROOT)
+WEBRTC_SO := $(PREBUILT_ROOT)/dist/libtackymedia_webrtc.so
+# The About page's libtacky line is the package's, whatever docker/run.sh
+# worked out from the submodule.
+override ANOTHER_IM_TACKY_VERSION := $(PREBUILT_STAMP)
+export ANOTHER_IM_TACKY_VERSION
+endif
 LIBTACKY  := $(LINK_ROOT)/dist/libtacky.a
 
 # The Rust profile of the backend's own crate (tacky-core: the stream, the
@@ -229,7 +269,9 @@ LIBRESSL_DIR    ?= $(BACKEND_ABS)/libressl
 SQLCIPHER_DIR   ?= $(BACKEND_ABS)/sqlcipher
 WASM_TARGET_DIR ?= $(BACKEND_ABS)/target-wasm
 endif
+PREBUILT_NO_WASM = the prebuilt libtacky at $(PREBUILT_PREFIX) has no browser backend, share/libtacky/wasm (libtacky's make release builds it where emcc is, WASM=1)
 WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
+    $(if $(LIBTACKY_PREBUILT),PREBUILT_WASM=$(or $(PREBUILT_WASM),$(error $(PREBUILT_NO_WASM)))) \
     $(if $(DEPS),DEPS=$(abspath $(DEPS))) \
     $(if $(LIBRESSL_DIR),LIBRESSL_DIR=$(abspath $(LIBRESSL_DIR))) \
     $(if $(SQLCIPHER_DIR),SQLCIPHER_DIR=$(abspath $(SQLCIPHER_DIR))) \
@@ -276,7 +318,8 @@ deps: tacky-checkout $(UI_MODULES)
 # the webrtc backend. Only for the nested checkout: one beside this
 # repository or named by TACKY_ROOT/TACKY is the caller's.
 tacky-checkout:
-	@if [ ! -f $(TACKY)/Makefile ]; then \
+	@if [ -n "$(LIBTACKY_PREBUILT)" ]; then exit 0; fi; \
+	if [ ! -f $(TACKY)/Makefile ]; then \
 	    if [ "$(TACKY)" = libtacky ]; then \
 	        echo "==> fetching the nested backend (libtacky)"; \
 	        git submodule update --init libtacky; \
@@ -304,7 +347,7 @@ ifeq ($(TACKY_UNPINNED),1)
 export ANOTHER_IM_TACKY_UNPINNED := 1
 endif
 PIN_OUTSIDE = $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),$(filter-out libtacky,$(TACKY)),$(TACKY_ROOT))
-PIN_SKIP = $(if $(filter 1,$(TACKY_UNPINNED) $(ANOTHER_IM_TACKY_UNPINNED)),TACKY_UNPINNED=1,$(if $(PIN_OUTSIDE),the backend is $(PIN_OUTSIDE)))
+PIN_SKIP = $(if $(filter 1,$(TACKY_UNPINNED) $(ANOTHER_IM_TACKY_UNPINNED)),TACKY_UNPINNED=1,$(if $(LIBTACKY_PREBUILT),the prebuilt libtacky $(PREBUILT_VERSION) at $(PREBUILT_PREFIX) is LIBTACKY_VERSION's,$(if $(PIN_OUTSIDE),the backend is $(PIN_OUTSIDE))))
 
 ## check-pins: fail unless libtacky/ is the commit this tree pins, unchanged
 ##   (every release target runs it; TACKY_UNPINNED=1 skips it)
@@ -333,6 +376,12 @@ backend: libtacky webrtc backend-wasm
 # link, for libtacky, libtacky-android and libtacky-win alike.
 EMBED_LINK = ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
 libtacky webrtc: MAKEOVERRIDES :=
+ifneq ($(LIBTACKY_PREBUILT),)
+libtacky webrtc:
+	@echo "$@: the prebuilt libtacky $(PREBUILT_STAMP), $(PREBUILT_PREFIX) (LIBTACKY_PREBUILT)"
+	@test -f $(LINK_ROOT)/dist/libtacky.a
+	@$(if $(filter webrtc,$@),test -f $(WEBRTC_SO) || { echo "webrtc: the prebuilt has no media library (a MEDIA_BACKEND=webrtc package has lib/libtacky/libtackymedia_webrtc.so)" >&2; exit 1; })
+else
 libtacky: tacky-checkout
 	mkdir -p $(BACKEND_ROOT)/dist
 	$(EMBED_LINK)
@@ -346,6 +395,7 @@ webrtc: tacky-checkout
 	$(MAKE) -f webrtc.mk linux-so TACKY=$(TACKY_ABS) BACKEND=$(BACKEND_ABS) \
 	    LINUX_SO=$(WEBRTC_SO) \
 	    $(if $(JOBS),JOBS=$(JOBS)) $(if $(WEBRTC_LIBCXX_SEED),WEBRTC_LIBCXX_SEED=$(WEBRTC_LIBCXX_SEED))
+endif
 
 ## backend-wasm: the browser backend, worker/build/tacky.{mjs,wasm,data}
 backend-wasm: worker-host
@@ -773,7 +823,7 @@ docker-image:
 ## appimage: the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
 ##   over this clone's backend (in an image: docker/appimage.sh)
 appimage: check-pins libtacky webrtc
-	TACKY_ROOT=$(BACKEND_ROOT) TAURI_FEATURES=$(TAURI_FEATURES) docker/appimage.sh
+	TACKY_ROOT=$(if $(LIBTACKY_PREBUILT),$(LINK_ROOT),$(BACKEND_ROOT)) TAURI_FEATURES=$(TAURI_FEATURES) docker/appimage.sh
 
 # The release AppImage: `make appimage` in docker/appimage.Dockerfile (Rocky
 # Linux 9, glibc 2.34; it says why that and not the web image's Debian, whose

@@ -61,6 +61,15 @@ SQLCIPHER_DIR ?= $(TACKY)/_build/sqlcipher
 BUILD         := build
 BACKEND_WASM  ?= $(abspath $(BUILD)/backend)
 BACKEND_BUILD ?= $(abspath $(BUILD)/backend-build)
+# A prebuilt libtacky's browser backend (the root Makefile's
+# LIBTACKY_PREBUILT: the package's share/libtacky/wasm, platforms/wasm.mk's
+# WASM_OUT as libtacky's `make release` ships it): linked as it is, and
+# libtacky's make is never run, so neither its sources nor a Rust for wasm
+# are needed here; emcc still links the three entry points.
+PREBUILT_WASM ?=
+ifneq ($(PREBUILT_WASM),)
+override BACKEND_WASM := $(PREBUILT_WASM)
+endif
 
 # The Rust half may come from a Rust other than the host's: a distribution
 # rustc has no wasm32-unknown-emscripten std, so the build images carry a
@@ -200,7 +209,7 @@ all: boot host
 ##   not there (platforms/wasm.mk's wasm-sources: tcl.mk's pins and deps.mk's,
 ##   with their checksums); the toolchain is checked first
 deps: toolchain
-	+$(BACKEND_MAKE) wasm-sources
+	$(if $(PREBUILT_WASM),@echo "deps: nothing to fetch, the backend is the prebuilt $(PREBUILT_WASM)",+$(BACKEND_MAKE) wasm-sources)
 
 ## toolchain: say what is missing for a wasm build -- emcc, node, a Rust with the wasm32-unknown-emscripten std
 toolchain:
@@ -212,14 +221,14 @@ toolchain:
 	@command -v $(NODE) >/dev/null 2>&1 || { \
 	    echo "node not found: the UI is built and the suites run under node (20.19 or newer)."; \
 	    echo "    sudo apt install nodejs npm"; exit 1; }
-	@rustc="$(if $(WASM_RUSTC),$(WASM_RUSTC),rustc)"; \
+	@$(if $(PREBUILT_WASM),exit 0;) rustc="$(if $(WASM_RUSTC),$(WASM_RUSTC),rustc)"; \
 	 sysroot=$$("$$rustc" --print sysroot 2>/dev/null) && [ -d "$$sysroot/lib/rustlib/$(RUST_TGT)" ] || { \
 	    echo "no Rust standard library for $(RUST_TGT) ($$rustc: $${sysroot:-not found})."; \
 	    echo "    rustup target add $(RUST_TGT)      # for the Rust on PATH (a distribution rustc cannot; install rustup's beside it)"; \
 	    echo "    or name a toolchain that has it: WASM_CARGO=<cargo> WASM_RUSTC=<rustc>, or the same in the environment"; \
 	    echo "    as ANOTHER_IM_WASM_CARGO and ANOTHER_IM_WASM_RUSTC, which is how the build images say theirs"; \
 	    exit 1; }
-	@test -f $(TACKY)/platforms/wasm.mk || { \
+	@$(if $(PREBUILT_WASM),exit 0;) test -f $(TACKY)/platforms/wasm.mk || { \
 	    echo "the backend at $(TACKY) has no platforms/wasm.mk (it is older than 2026-09-29, or not checked out)."; \
 	    echo "    make -C .. deps                    # initialises the nested submodule (libtacky) when the clone was not recursive"; \
 	    exit 1; }
@@ -229,11 +238,19 @@ toolchain:
 # Run first by every target that links, as a make of its own, so that the
 # link below sees what it wrote; the backend's make is incremental. The
 # grouped rule is for a link target asked for by name when nothing is there.
+ifneq ($(PREBUILT_WASM),)
+backend: toolchain
+	@for f in $(BW_LIBS) $(BW_FS) $(BW_HDRS); do test -e $$f || { echo "the prebuilt browser backend $(PREBUILT_WASM) has no $$f" >&2; exit 1; }; done
+
+$(BW_ALL) &:
+	@echo "the prebuilt browser backend $(PREBUILT_WASM) has no $@" >&2; exit 1
+else
 backend: toolchain
 	+$(BACKEND_MAKE) wasm
 
 $(BW_ALL) &:
 	+$(BACKEND_MAKE) wasm
+endif
 
 ## rust: only the backend's Rust core for wasm (BACKEND_WASM/lib/libtacky_core.a)
 rust: toolchain

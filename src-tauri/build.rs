@@ -116,17 +116,26 @@ fn main() {
         return;
     }
 
-    let root = tacky_root().unwrap_or_else(|| {
-        panic!(
-            "the backend was not found (need embed/tacky.h and dist/libtacky.a).\n\
-             Build the nested one (./libtacky) into build/backend/root:\n    \
-             make libtacky                    (or make docker-build, in this clone's image)\n\
-             A checkout elsewhere is named with $TACKY_ROOT."
-        )
-    });
+    // A prebuilt libtacky (LIBTACKY_PREBUILT, `prebuilt`) wins; else a root
+    // with embed/ and dist/.
+    println!("cargo:rerun-if-env-changed=LIBTACKY_PREBUILT");
+    println!("cargo:rerun-if-env-changed=PKG_CONFIG");
+    let archive = match prebuilt() {
+        Some(dir) => dir,
+        None => tacky_root()
+            .unwrap_or_else(|| {
+                panic!(
+                    "the backend was not found (need embed/tacky.h and dist/libtacky.a).\n\
+                     Build the nested one (./libtacky) into build/backend/root:\n    \
+                     make libtacky                    (or make docker-build, in this clone's image)\n\
+                     A checkout elsewhere is named with $TACKY_ROOT, a prebuilt libtacky with\n\
+                     $LIBTACKY_PREBUILT (its prefix, or pkg-config)."
+                )
+            })
+            .join("dist"),
+    };
 
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-    let archive = root.join("dist");
     let lib_name = lib_name();
     let lib_file = format!("lib{lib_name}.a");
     println!("cargo:rerun-if-changed={}", archive.join(&lib_file).display());
@@ -337,6 +346,84 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
     run(Command::new("ar").arg("rs").arg(&copy).arg(&hidden))?;
     let _ = std::fs::remove_dir_all(&work);
     Some(out)
+}
+
+/// `$LIBTACKY_PREBUILT`: a libtacky built apart, as libtacky's `make
+/// release` packages it or its `make install` installs it -- its prefix, or
+/// `pkg-config` for the one `$PKG_CONFIG --variable=manifest libtacky`
+/// names. Its share/libtacky/manifest.json says where the archive and the
+/// media library lie, and its version, abi and wire must be the ones
+/// ../LIBTACKY_VERSION pins (the Makefile checks the same first, through
+/// tools/libtacky-prebuilt.sh; a packager running cargo alone gets the
+/// check here). The media library's installed path is baked in as the
+/// last place the shell looks for it (app.rs, `webrtc_lib_path`), so a
+/// distribution package need not copy it beside the executable. Returns the
+/// directory holding the archive.
+fn prebuilt() -> Option<PathBuf> {
+    let spec = std::env::var("LIBTACKY_PREBUILT").ok().filter(|s| !s.is_empty())?;
+    let manifest = if spec == "pkg-config" {
+        let pc = std::env::var("PKG_CONFIG").unwrap_or_else(|_| "pkg-config".to_owned());
+        let out = std::process::Command::new(&pc)
+            .args(["--variable=manifest", "libtacky"])
+            .output()
+            .unwrap_or_else(|e| panic!("LIBTACKY_PREBUILT=pkg-config: cannot run {pc}: {e}"));
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        if !out.status.success() || path.is_empty() {
+            panic!("LIBTACKY_PREBUILT=pkg-config: {pc} knows no libtacky (set PKG_CONFIG_PATH to its lib/pkgconfig)");
+        }
+        PathBuf::from(path)
+    } else {
+        Path::new(&spec).join("share").join("libtacky").join("manifest.json")
+    };
+    println!("cargo:rerun-if-changed={}", manifest.display());
+    let text = std::fs::read_to_string(&manifest)
+        .unwrap_or_else(|e| panic!("LIBTACKY_PREBUILT: cannot read {}: {e}", manifest.display()));
+    let prefix = manifest.parent()?.parent()?.parent()?.to_path_buf();
+
+    let pins_file = Path::new(&std::env::var("CARGO_MANIFEST_DIR").ok()?).join("..").join("LIBTACKY_VERSION");
+    println!("cargo:rerun-if-changed={}", pins_file.display());
+    let pins = std::fs::read_to_string(&pins_file).unwrap_or_default();
+    let pin = |key: &str| {
+        pins.lines()
+            .find_map(|l| l.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('=')).map(|v| v.trim().to_owned()))
+            .unwrap_or_default()
+    };
+    let (version, abi, wire) = (manifest_value(&text, "version"), manifest_value(&text, "abi"), manifest_value(&text, "wire"));
+    let want = (pin("LIBTACKY_VERSION"), pin("LIBTACKY_ABI"), pin("LIBTACKY_WIRE"));
+    if (&version, &abi, &wire) != (&want.0, &want.1, &want.2) {
+        panic!(
+            "LIBTACKY_PREBUILT: {} is libtacky {version} (abi {abi}, wire {wire}); this tree is written against \
+             {} (abi {}, wire {}), LIBTACKY_VERSION",
+            prefix.display(),
+            want.0,
+            want.1,
+            want.2
+        );
+    }
+    let archive = prefix.join(manifest_value(&text, "archive"));
+    if !archive.is_file() {
+        panic!("LIBTACKY_PREBUILT: no archive at {}", archive.display());
+    }
+    let media = manifest_value(&text, "media");
+    if !media.is_empty() {
+        println!("cargo:rustc-env=ANOTHERIM_PREBUILT_WEBRTC={}", prefix.join(media).display());
+    }
+    Some(archive.parent()?.to_path_buf())
+}
+
+/// A value of libtacky's manifest.json, as a string: `"key": "value"` or
+/// `"key": 1`, the first such key (the file is tools/release/stage.py's,
+/// flat but for `build` and `files`, whose keys do not repeat the top
+/// level's). "" when it is not there.
+fn manifest_value(text: &str, key: &str) -> String {
+    let needle = format!("\"{key}\":");
+    let Some(at) = text.find(&needle) else { return String::new() };
+    let rest = text[at + needle.len()..].trim_start();
+    if let Some(quoted) = rest.strip_prefix('"') {
+        quoted.split('"').next().unwrap_or_default().to_owned()
+    } else {
+        rest.split(|c: char| c == ',' || c == '\n' || c == '}').next().unwrap_or_default().trim().to_owned()
+    }
 }
 
 fn tacky_root() -> Option<PathBuf> {

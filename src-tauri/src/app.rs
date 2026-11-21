@@ -1011,6 +1011,13 @@ fn webrtc_lib_path(app: &AppHandle) -> String {
             return p.to_string_lossy().into_owned();
         }
     }
+    // A build against an installed libtacky (build.rs, LIBTACKY_PREBUILT):
+    // the media library where that package put it.
+    if let Some(p) = option_env!("ANOTHERIM_PREBUILT_WEBRTC") {
+        if std::path::Path::new(p).exists() {
+            return p.to_owned();
+        }
+    }
     beside.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| WEBRTC_LIB.to_owned())
 }
 
