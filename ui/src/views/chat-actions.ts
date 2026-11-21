@@ -250,7 +250,7 @@ export async function copyImageOf(store: Store, url: string, mime = ''): Promise
 /**
  * The addresses a message's words link, in order, each as the bubble draws
  * it (linkify.ts: http(s), www., a plain site, mailto:, xmpp:, and the
- * hidden links of urn:tacky:spans:0): `href` where the link goes, `text`
+ * hidden links of https://ns.another.im/spans/0): `href` where the link goes, `text`
  * what "Copy link" puts on the clipboard -- the address as written, or a
  * hidden link's address (its words are not one). A link preview's address
  * is one of the body's (link-card.ts `shownPreviews`), so it is here too.

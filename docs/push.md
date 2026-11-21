@@ -25,7 +25,7 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
 ```
  page                       tacky            ejabberd + mod_apush        apushd (webpush module)    browser push service     sw.js
   | search services ------->  | disco#items/info on the domain
-  |   finds pubsub/push with urn:tacky:push:webpush:0
+  |   finds pubsub/push with https://ns.another.im/push/webpush/0
   | adhoc execute #key ---->  | XEP-0050 -------------------------------> vapid-public-key, push-module
   | PushManager.subscribe(applicationServerKey = VAPID)  ------------------------------------------>  endpoint, p256dh, auth
   | X25519 pair (WebCrypto, private key non-extractable, IndexedDB)
@@ -38,7 +38,7 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
 
 - **Nothing is configured in the client.** The service and its key are found
   over XMPP: apushd answers disco#info as `pubsub/push` with the feature
-  `urn:tacky:push:webpush:0`, and the command `urn:tacky:push:webpush:0#key`
+  `https://ns.another.im/push/webpush/0`, and the command `https://ns.another.im/push/webpush/0#key`
   returns the VAPID key (another-push-server README, "Finding the key").
 - **apushd stays stateless**: the node is the subscription (endpoint, p256dh,
   auth) plus a per-account tag, so it needs no database, as for APNs and FCM.
@@ -481,7 +481,7 @@ Firebase starts from, without the google-services plugin.
   (`apushEncryptionPublicKey`) and as `pushModule` apushd's FCM module by
   the name its disco gives: the service is found as for Web Push, from
   tacky's `search services` sweep, but by the feature
-  `urn:tacky:push:fcm:0`, which apushd lists only when it has an FCM
+  `https://ns.another.im/push/fcm/0`, which apushd lists only when it has an FCM
   module, and the name is `push-module` in the XEP-0128 form of that
   `FORM_TYPE` in its disco#info (`disco info`; anotherim-server's
   deployment calls it `anotherimAndroid`). No VAPID key is asked for. A
@@ -517,7 +517,7 @@ Firebase starts from, without the google-services plugin.
 ## Other servers, through push.another.im
 
 An account whose own server lists no App Server of ours (no
-`urn:tacky:push:*` service in its disco sweep) but speaks standard
+`https://ns.another.im/push/*` service in its disco sweep) but speaks standard
 XEP-0357 (ejabberd's mod_push, Prosody's mod_cloud_notify) pushes through
 another.im's public App Server, `push.another.im` (`PUBLIC_SERVICE` in
 `state/push.ts`), as Conversations' accounts push through p2.siacs.eu. The

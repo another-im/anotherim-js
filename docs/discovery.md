@@ -166,7 +166,7 @@ optional) and "Listed in the people directory", off by default
 (`ui/src/state/directory-listing.ts`). On runs the directory's `list`
 command (XEP-0050, a form of name, phone and code), off its `unlist`: the
 wire has no call for an IQ of the host's own, so the commands stand in for
-the `urn:tacky:directory:0` listing IQs. The switch moves when the
+the `https://ns.another.im/directory/0` listing IQs. The switch moves when the
 directory has answered. The phone and code are kept in the listing and in
 the app's settings, never in the vCard.
 

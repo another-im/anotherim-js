@@ -544,7 +544,7 @@ export class TackyApi {
     }
 
     /**
-     * Pin a message for everyone in the chat (urn:tacky:pin:0, libtacky
+     * Pin a message for everyone in the chat (https://ns.another.im/pin/0, libtacky
      * 1.2.3); answers the chat's shared pins, oldest first. `jid` as the
      * chat's messages are filed: a room's `room@service?join`. Refused where
      * we may not pin for everyone (state/shared-pins.ts `canPinShared`).
@@ -777,7 +777,7 @@ export class TackyApi {
         });
     }
 
-    // -- scheduled messages (urn:tacky:schedule:0, libtacky 1.1.4) --------
+    // -- scheduled messages (https://ns.another.im/schedule/0, libtacky 1.1.4) --------
 
     /**
      * Whether messages to the chat can be scheduled, and the latest time its
@@ -1916,8 +1916,8 @@ export function keptImage(b: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
 /**
  * How a send goes out besides its content (libtacky 1.1.4): `silent` asks
  * the recipient's client and push to announce it quietly
- * (urn:tacky:silent:0); `at` (microseconds) hands it to the chat's
- * scheduler to be sent then (urn:tacky:schedule:0) instead of now.
+ * (https://ns.another.im/silent/0); `at` (microseconds) hands it to the chat's
+ * scheduler to be sent then (https://ns.another.im/schedule/0) instead of now.
  */
 export interface SendOptions {
     silent?: boolean;

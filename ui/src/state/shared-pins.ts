@@ -10,7 +10,7 @@ import { isSelfChat } from './self-chat.js';
 import { onStoreOpen, type Store } from './store.js';
 
 /**
- * Messages pinned for everyone in a chat (libtacky 1.2.3, urn:tacky:pin:0,
+ * Messages pinned for everyone in a chat (libtacky 1.2.3, https://ns.another.im/pin/0,
  * docs/protocol/pin-0.md): a marker message to the chat that every client
  * of it reading the namespace shows, beside the account's own pins
  * (state/pins.ts, "pin for me"), which nothing here changes. Each chat's

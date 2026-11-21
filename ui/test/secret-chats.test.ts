@@ -50,7 +50,7 @@ function secret(jid: string, state: ChatEntry['otr_state'], trust: ChatEntry['ot
     return chatRow({ jid, kind: 'secret', peer: PEER, resource: jid.split('/')[1], name: 'Romeo', source: 'otr', otr_state: state, otr_trust: trust, ...over });
 }
 
-// Romeo's devices announce OTR (urn:tacky:otr:0): "Start secret chat" is OTR's.
+// Romeo's devices announce OTR (https://ns.another.im/otr/0): "Start secret chat" is OTR's.
 const contact = () => chatRow({ jid: PEER, name: 'Romeo', source: 'roster', presence: 'available', otr_capable: true });
 
 async function world(rows: ChatEntry[] = [contact(), secret(CHAT, 'encrypted'), secret(ASKING, 'pending')]) {

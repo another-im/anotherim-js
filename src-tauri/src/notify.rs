@@ -100,7 +100,7 @@ impl Notices {
 
 /// Show or replace this chat's notice, with the chat's picture beside it
 /// when the page has one (`icon`, a `data:` URL; notify_icon.rs).
-/// `silent`: a message sent quietly (urn:tacky:silent:0), or a notice the
+/// `silent`: a message sent quietly (https://ns.another.im/silent/0), or a notice the
 /// page keeps quiet: low urgency and no sound, as a push's (`show_for`).
 /// Optional, so a page from before it still shows notices.
 /// `reply_label`/`reply_hint`: the words of a Reply box, which Windows'

@@ -171,7 +171,7 @@ export const MOCK_CHANNEL = '-1009876543@telegram.another.im';
 /*
  * The rows a People / Bots / Groups / Channels tag sorts (anotherim-js #84):
  * a bot contact (`bot`, its client/bot identity known) and a broadcast
- * channel (`channel`, its urn:tacky:room:1 form says so), each with an
+ * channel (`channel`, its https://ns.another.im/room/1 form says so), each with an
  * unread message so the tabs' counts show them. Asked for, not in the
  * fixtures, so the rest of the mock's world keeps its rows.
  */

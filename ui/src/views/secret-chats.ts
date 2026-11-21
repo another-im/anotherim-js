@@ -137,7 +137,7 @@ export function showsSecretStart(acc: string, chat: ChatEntry | null | undefined
  * same for both XMPP contacts (OTR/MTProto) or Telegram contacts (MTProto)
  * or legacy XMPP contact (which still has 'start secret chat' button but
  * its inactive)". OTR is announced by the caps of a device of theirs
- * (urn:tacky:otr:0, `otr_capable`) or by OTR's whitespace tag on a message
+ * (https://ns.another.im/otr/0, `otr_capable`) or by OTR's whitespace tag on a message
  * of theirs (`otr_tagged`), and needs a device online; the Telegram-style
  * chat by a device online taking the direct mode (`mtproto_direct_capable`);
  * a Telegram secret chat by a Telegram contact whose gateway relays them
@@ -203,11 +203,11 @@ function startKind(store: Store, acc: string, jid: string, kind: SecretKind): vo
  * - a Telegram contact through a gateway: "Start secret chat…", a Telegram
  *   secret chat, greyed with the reason when their gateway does not relay
  *   them (or in the browser);
- * - an XMPP contact whose device announces OTR (urn:tacky:otr:0 in its caps,
+ * - an XMPP contact whose device announces OTR (https://ns.another.im/otr/0 in its caps,
  *   `otr_capable`, or OTR's whitespace tag, `otr_tagged`): "Start secret
  *   chat (OTR)…", greyed while no device of theirs is online;
  * - an XMPP contact with a device online announcing the direct mode
- *   (urn:tacky:mtproto-direct:0, `mtproto_direct_capable`), and only with
+ *   (https://ns.another.im/mtproto-direct/0, `mtproto_direct_capable`), and only with
  *   Expert settings' "Allow foreign E2EE in XMPP" on: "Start secret chat (MTProto)…". A Matrix
  *   one would follow here, under a switch of its own.
  *

@@ -20,7 +20,7 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 
 /*
  * #65: a Telegram GIF (a silent MP4) through the gateway, its share marked
- * urn:tacky:animation:0, which libtacky reads as kind `animation`. It plays
+ * https://ns.another.im/animation/0, which libtacky reads as kind `animation`. It plays
  * in place while on screen (views/clips.ts), muted and looping, with no play button, name, length
  * or size, and opens in the viewer on a tap; a plain video keeps its card.
  */

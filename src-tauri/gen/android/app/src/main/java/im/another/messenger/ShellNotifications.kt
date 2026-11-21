@@ -33,7 +33,7 @@ import androidx.core.content.LocusIdCompat
  * The state rides in the notice's extras, so a process the distributor
  * started only for one push reads back what the last one left.
  *
- * A message sent quietly (urn:tacky:silent:0: the page's and the headless
+ * A message sent quietly (https://ns.another.im/silent/0: the page's and the headless
  * backend's `notify <Notify>` `silent`, a push's sealed `silent`) is posted
  * on a second channel, "Quiet messages" (PushNotices.QUIET_CHANNEL, low
  * importance): in the shade, counted and grouped as any other, but with no

@@ -93,7 +93,7 @@ export function withMentions(links: LinkRange[], mentions: LinkRange[]): LinkRan
 /**
  * The body with its marks, mentions and links, or the plain string when it
  * has none of them. `spans` are the row's hidden links and spoilers
- * (urn:tacky:spans:0), code points into `body` as the mentions are; a
+ * (https://ns.another.im/spans/0), code points into `body` as the mentions are; a
  * mention wins over one it overlaps, as it does over an address.
  */
 export function markup(

@@ -20,7 +20,7 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
- * "Pin for everyone" (0.9, libtacky 1.2.3's urn:tacky:pin:0): the message
+ * "Pin for everyone" (0.9, libtacky 1.2.3's https://ns.another.im/pin/0): the message
  * menu's entry where we may pin for everyone (a mutual contact, a room we
  * moderate), the own pin's "Pin for me" beside it, one strip over the chat
  * for both kinds with a counter that cycles, the list of every pin, and the

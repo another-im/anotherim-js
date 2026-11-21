@@ -34,10 +34,12 @@ export const AUTO_ROUND_MS = 1500;
 
 /**
  * The FORM_TYPE of a gateway's login stages over its `register` ad-hoc
- * command (tackygram's docs/linking.md): `urn:tacky:gateway-login:1`, and
- * the `urn:tackygram:login:1` tackygram sent before 0.3.5, still on servers.
+ * command (tackygram's docs/linking.md): `https://ns.another.im/gateway-login/1`,
+ * and the older names a gateway on a server not yet updated still sends: the
+ * `urn:tacky:gateway-login:1` of before the 2026-11 rename and the
+ * `urn:tackygram:login:1` of before tackygram 0.3.5.
  */
-export const GATEWAY_LOGIN_FORMS: readonly string[] = ['urn:tacky:gateway-login:1', 'urn:tackygram:login:1'];
+export const GATEWAY_LOGIN_FORMS: readonly string[] = ['https://ns.another.im/gateway-login/1', 'urn:tacky:gateway-login:1', 'urn:tackygram:login:1'];
 
 /**
  * The form is a stage the user only waits on: tackygram's `qr` and `wait`

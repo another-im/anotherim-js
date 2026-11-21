@@ -294,7 +294,7 @@ describe('another client’s change read back', () => {
         await vi.advanceTimersByTimeAsync(0);
         s.transport.answer('bookmarks', 'get', [bookmark({ notification: 'never' })] as never);
         await vi.advanceTimersByTimeAsync(500);
-        // Another of our devices muted it for an hour: urn:tacky:mute:0 brings the row.
+        // Another of our devices muted it for an hour: https://ns.another.im/mute/0 brings the row.
         const until = new Date(Date.now() + 3600_000).toISOString();
         s.transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ muted: 1, muted_until: until, notify: 'none' }) as never });
         await vi.advanceTimersByTimeAsync(3000);

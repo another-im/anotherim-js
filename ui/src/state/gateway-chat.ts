@@ -34,7 +34,7 @@ import { gateways } from './gateways.js';
  * gateway's lines in it red as "Not encrypted" (#60).
  *
  * The exception is a Matrix gateway that carries Matrix's own end-to-end
- * encryption to the device (urn:tacky:matrix-e2e:0, matrix-e2ee-design.md):
+ * encryption to the device (https://ns.another.im/matrix-e2e/0, matrix-e2ee-design.md):
  * the chat list marks its chats (`ChatEntry.matrix`, state/matrix.ts), and
  * those say "Via Matrix, end-to-end encrypted" once their room is, or offer
  * to encrypt it -- still never OMEMO (`matrixLine`, `matrixExplanation`).

@@ -127,7 +127,7 @@ function row(body: string, outgoing: boolean, ago: number): Message {
 HISTORY[MIRA_SECRET] = [row('Off the record, then: the release slips a week.', false, 120), row('Understood. Not a word.', true, 60)];
 CHATS.push(secretEntry(MIRA_SECRET, { state: 'encrypted', trust: 'untrusted' }));
 // Who announces OTR (libtacky 1.2): Pavel's devices, this app's, carry
-// urn:tacky:otr:0 in their caps; Mira's client tags its plaintext with
+// https://ns.another.im/otr/0 in their caps; Mira's client tags its plaintext with
 // OTR's whitespace tag. "Start secret chat" prefers OTR for both.
 for (const [jid, flag] of [
     ['pavel@another.im', 'otr_capable'],

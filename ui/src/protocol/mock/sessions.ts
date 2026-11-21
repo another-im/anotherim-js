@@ -4,7 +4,7 @@ import { mockHandler } from './handlers.js';
 /*
  * Our account's sessions (state/sessions.ts, views/own-sessions.ts): the
  * mock server speaks XEP-0494 (urn:xmpp:cam:0) as anotherim-server's
- * mod_client_access does, with its urn:tacky:client-access:0 sessions,
+ * mod_client_access does, with its https://ns.another.im/client-access/0 sessions,
  * push registrations and last address as libtacky hands them on, and
  * lists five clients -- this tab and a phone (online, the two resources
  * people.ts names), a tablet's Conversations waiting to resume (XEP-0198),

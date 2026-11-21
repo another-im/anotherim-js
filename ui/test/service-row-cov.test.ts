@@ -5,7 +5,7 @@ import '../src/views/rows/service-row.js';
 import type { AimServiceRow } from '../src/views/rows/service-row.js';
 
 /*
- * A gateway's service row (urn:tacky:service:0) as the chat draws it: the
+ * A gateway's service row (https://ns.another.im/service/0) as the chat draws it: the
  * pill with its glyph and line for each kind, the reader's own "You ..."
  * against the other's name, and a pin's pill going to the message.
  */

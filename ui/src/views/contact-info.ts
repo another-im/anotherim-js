@@ -1884,7 +1884,7 @@ declare global {
 }
 
 /*
- * Share contact… (urn:tacky:contact:0): their card into a chat picked in
+ * Share contact… (https://ns.another.im/contact/0): their card into a chat picked in
  * the share sheet (sheets/share-contact.ts), for a contact or a stranger
  * with an address.
  */

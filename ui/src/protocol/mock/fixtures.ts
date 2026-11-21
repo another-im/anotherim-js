@@ -366,7 +366,7 @@ export const HISTORY: Record<string, Message[]> = {
                 body: "358 encrypted messages can't be read on this device",
             },
         }),
-        // Sent quietly (urn:tacky:silent:0): the bell-off by its time.
+        // Sent quietly (https://ns.another.im/silent/0): the bell-off by its time.
         msg({
             timestamp: NOW - 26 * HOUR,
             is_outgoing: false,
@@ -508,7 +508,7 @@ export const HISTORY: Record<string, Message[]> = {
         }),
         /*
          * A Telegram GIF through the gateway (#65): a silent MP4 the share
-         * marks urn:tacky:animation:0, which libtacky reads as kind
+         * marks https://ns.another.im/animation/0, which libtacky reads as kind
          * `animation`: it plays in place, muted and looping, no name.
          */
         msg({

@@ -15,7 +15,7 @@ import { MATRIX_E2E_ENABLED, matrixE2eEnabled } from './preferences.js';
  *
  *  - which chats are Matrix chats: a row the chat list marks with
  *    `ChatEntry.matrix` (a 1:1 or a room through a gateway that advertises
- *    urn:tacky:matrix-e2e:0), whether its room is encrypted and how far its
+ *    https://ns.another.im/matrix-e2e/0), whether its room is encrypted and how far its
  *    members' devices are verified, kept current by matrix <State>;
  *  - each chat's members and their devices (`matrix state`, again on
  *    <Members>), for the Encryption information window's device pickers and

@@ -2029,7 +2029,7 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * The row's hidden links and spoilers (urn:tacky:spans:0) over the body
+     * The row's hidden links and spoilers (https://ns.another.im/spans/0) over the body
      * shown: moved past a reply quote the row no longer shows, as the
      * mentions are; one inside the quote goes.
      */
@@ -2806,7 +2806,7 @@ export class AimMessageRow extends LitElement {
 
     /**
      * A GIF (Telegram's animation, an MP4 with no sound; a secret chat's,
-     * or a share marked urn:tacky:animation:0 through the gateway, #65):
+     * or a share marked https://ns.another.im/animation/0 through the gateway, #65):
      * played while on screen (a few at a time, clips.ts), muted and looping, without controls, name, running
      * time or size, once fetched (under the auto-download policy, as a
      * picture), a tap opening it in the viewer; before, its thumbnail with
@@ -3946,7 +3946,7 @@ export function openMessageHistory(store: Store, acc: string, chat: string, time
 }
 
 /**
- * The bell-off by a quiet message's time (urn:tacky:silent:0): ours sent
+ * The bell-off by a quiet message's time (https://ns.another.im/silent/0): ours sent
  * without sound, or theirs that came so. Monochrome, in the meta line's
  * colour, as the pin.
  */

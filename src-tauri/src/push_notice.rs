@@ -39,7 +39,7 @@ pub struct Summary {
     /// user. Absent (false) on every other push.
     pub mention: bool,
     /// mod_apush's `silent: true`: the message was sent quietly
-    /// (urn:tacky:silent:0, libtacky's docs/protocol/silent-0.md), so its
+    /// (https://ns.another.im/silent/0, libtacky's docs/protocol/silent-0.md), so its
     /// notice goes up without sound, vibration or banner, but goes up.
     pub silent: bool,
     /// The message's id and its archive id (mod_apush's `id`,

@@ -84,7 +84,7 @@ export interface Message {
     expires_at?: number;
     /**
      * Since libtacky 1.1.4: true on a message sent or received quietly
-     * (urn:tacky:silent:0, or XEP-0334's proposed `<no-notify/>`); the row
+     * (https://ns.another.im/silent/0, or XEP-0334's proposed `<no-notify/>`); the row
      * draws a bell-off mark by its time. Absent when it was not.
      */
     silent?: boolean;
@@ -250,7 +250,7 @@ export interface Message {
     /** The id of that caption's row, what `message edit` and `retract` take. */
     caption_id?: string;
     /**
-     * libtacky 1.1.5 (urn:tacky:spans:0): hidden links and spoilers over the
+     * libtacky 1.1.5 (https://ns.another.im/spans/0): hidden links and spoilers over the
      * shown text, code points into the body as stored.
      */
     spans?: Span[];
@@ -1286,7 +1286,7 @@ export function isVideo(a: Pick<Attachment, 'kind' | 'mime' | 'type'>): boolean 
 
 /**
  * A GIF that is a clip (Telegram's silent MP4: a secret chat's, or a share
- * marked urn:tacky:animation:0 through the gateway): played in place at
+ * marked https://ns.another.im/animation/0 through the gateway): played in place at
  * once, muted and looping. A real image/gif is a picture.
  */
 export function isAnimation(a: Pick<Attachment, 'kind' | 'mime' | 'type'>): boolean {
@@ -1384,7 +1384,7 @@ export interface ChatEntry {
     bot?: boolean;
     /**
      * A room (kind `muc`) that is a broadcast channel: its disco#info carries
-     * the `urn:tacky:room:1` form with `kind` = `channel` (tackygram's
+     * the `https://ns.another.im/room/1` form with `kind` = `channel` (tackygram's
      * docs/). False for every other room -- a group, a supergroup, a forum, a
      * gigagroup, a plain XMPP MUC -- and for every 1:1 chat; absent from an
      * older backend, which reads as false. Kept like `bot`.
@@ -1422,7 +1422,7 @@ export interface ChatEntry {
     mtproto_verified?: boolean;
     /** An ordinary contact with a device online that speaks the direct mode: "Start secret chat" may start a Telegram-style one. */
     mtproto_direct_capable?: boolean;
-    /** A contact with a device online whose caps announce OTR (urn:tacky:otr:0, libtacky 1.2): "Start secret chat" prefers OTR. */
+    /** A contact with a device online whose caps announce OTR (https://ns.another.im/otr/0, libtacky 1.2): "Start secret chat" prefers OTR. */
     otr_capable?: boolean;
     /** A contact whose message once carried OTR's v3 whitespace tag (libtacky 1.2, remembered): OTR counts as announced. */
     otr_tagged?: boolean;
@@ -1558,7 +1558,7 @@ export interface ChatEntry {
     followed?: boolean;
     /**
      * A Matrix chat -- a 1:1 or a room through a gateway that carries
-     * Matrix end-to-end encryption (urn:tacky:matrix-e2e:0) --: whether its
+     * Matrix end-to-end encryption (https://ns.another.im/matrix-e2e/0) --: whether its
      * room is encrypted and how far its members' devices are verified, in a
      * word (`verified`, `unverified`, `mixed`, `none`). Absent on every other
      * row, and from a gateway without the feature (state/matrix.ts).

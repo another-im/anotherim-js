@@ -37,7 +37,7 @@ export function shareTargets(chats: readonly ChatEntry[], acc: string, query: st
 
 /**
  * "Contact", from the composer's attach menu: a contact of the roster to
- * share into the chat as a card (urn:tacky:contact:0, `message
+ * share into the chat as a card (https://ns.another.im/contact/0, `message
  * send_contact`), its JID and the name the roster gives it. A tap sends.
  */
 @customElement('aim-share-contact')

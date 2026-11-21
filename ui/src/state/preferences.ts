@@ -282,7 +282,7 @@ export const LOG_NATIVE = 'log_native';
  * chats with XMPP contacts" until 2026-11-07; the user, 2026-11-04: "allowance of starting foreign proto secret chat should
  * be explicitly enabled in Expert settings"): `1` lets this app start a
  * Telegram-style (MTProto) secret chat with an XMPP contact whose client
- * announces urn:tacky:mtproto-direct:0 (ChatEntry.mtproto_direct_capable);
+ * announces https://ns.another.im/mtproto-direct/0 (ChatEntry.mtproto_direct_capable);
  * anything else, unset among it, hides every such offer -- the padlock's
  * "Start secret chat (MTProto)…" and the kind in "Start secret chat"'s own
  * menu (views/secret-chats.ts `secretOptions`). The app's own; libtacky

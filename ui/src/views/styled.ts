@@ -48,7 +48,7 @@ export function styledRun(r: StyledRun): TemplateResult | string {
 export type StyledMention = Omit<LinkRange, 'start' | 'end' | 'kind'> & { text: string; kind?: LinkRange['kind'] };
 
 /**
- * The row's hidden links and spoilers (urn:tacky:spans:0) to find in a
+ * The row's hidden links and spoilers (https://ns.another.im/spans/0) to find in a
  * styled body as the mentions are, by their words: `spans` count code
  * points into `text`, the body as sent.
  */

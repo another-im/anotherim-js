@@ -87,9 +87,9 @@ export interface UploadHooks {
     /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
     width?: number;
     height?: number;
-    /** Sent quietly (urn:tacky:silent:0). */
+    /** Sent quietly (https://ns.another.im/silent/0). */
     silent?: boolean;
-    /** Scheduled for then, microseconds (urn:tacky:schedule:0). */
+    /** Scheduled for then, microseconds (https://ns.another.im/schedule/0). */
     at?: number;
     /**
      * The chat is behind a gateway (`gatewayFor`): its slot may be the

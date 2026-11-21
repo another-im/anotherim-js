@@ -5,7 +5,7 @@ Telegram contact, reached through the server's Telegram gateway. The key is
 agreed and kept on one device of the user's (Telegram's rule: one device
 owns a chat); the gateway passes on ciphertext it cannot read. libtacky does
 the protocol and the crypto (its `mtproto` module, wire namespace
-`urn:tacky:mtproto-e2e:0`); this client draws it. The design, with the
+`https://ns.another.im/mtproto-e2e/0`); this client draws it. The design, with the
 security analysis, is the workspace's `mtproto-e2e-design.md` (§5 is this
 client's part).
 
