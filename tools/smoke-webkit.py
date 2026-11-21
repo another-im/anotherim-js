@@ -603,6 +603,11 @@ YOU_CARD_FITS = (f"(() => {{ const r = {sheet('aim-muc-details')}; const c = r.q
 SIDEWAYS_NOT = (f"(() => {{ const b = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); "
                 "return b.scrollWidth <= b.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth; })()")
 
+# The "Manage members" sheet (views/sheets/room-members.ts), and its body not scrolling sideways.
+RM = sheet('aim-room-members')
+RM_SIDEWAYS_NOT = (f"(() => {{ const b = {RM}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); "
+                   "return b.scrollWidth <= b.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth; })()")
+
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -1745,6 +1750,64 @@ SCREENS = [
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
     ]),
+    # "Manage members" (the user, 2026-11-21: "How to manage members?"),
+    # Fluux's Manage Membership ported: the affiliation lists as tabs, the
+    # ban list with its reasons, the MUC/Sub subscribers of a room we
+    # moderate, a search field at the top and add by address at the bottom.
+    *[(f'room members manage{suffix}', 1100, 720, [
+        "anotherim.store.ui.open('room-members', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        ('the tabs, Members open, Subscribers in this MUC/Sub room we own', f"(() => {{ const r = {RM}; const t = [...r.querySelectorAll('[role=tab]')]; return t.map((b) => b.dataset.tab).join() === 'owner,admin,member,outcast,subscriber' && r.querySelector('[role=tab][aria-selected=true]').dataset.tab === 'member' && t.every((b) => b.scrollWidth <= b.clientWidth + 1); }})()"),
+        ('the members by name, the address under a nick, Add… at the bottom', f"(() => {{ const r = {RM}; const rows = [...r.querySelectorAll('.person')]; return rows.map((x) => x.dataset.jid).join() === 'mira@example.org,ilmar@another.im' && r.querySelector('[data-jid=\"ilmar@another.im\"] .l2').textContent === 'ilmar@another.im' && r.querySelector('.add-row').textContent.trim() === 'Add…'; }})()"),
+        ('the search field at the top, always there', f"{RM}.querySelector('#members-filter').placeholder === 'Find by name or address' && {RM}.querySelector('#members-filter').getBoundingClientRect().top < {RM}.querySelector('.person').getBoundingClientRect().top"),
+        ('nothing sideways', RM_SIDEWAYS_NOT),
+        f"{RM}.querySelector('[data-jid=\"ilmar@another.im\"] .person-menu').click()",
+        ('an owner\'s menu on a member', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.join() === 'Make owner,Make admin,Remove,Ban…,Copy address'; }})()"),
+        "anotherim.store.ui.closeMenu()",
+        f"{RM}.querySelector('.add-row').click()",
+        "",
+        ('the add form: the address with its example, Member chosen in this tab', f"(() => {{ const f = {RM}.querySelector('form.add'); return !!f && f.querySelector('input[name=address]').placeholder === 'someone@example.org' && f.querySelector('select').value === 'member' && f.querySelector('[type=submit]').disabled; }})()"),
+        ('nothing sideways with the form open', RM_SIDEWAYS_NOT),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    *[(f'room members banned{suffix}', 1100, 720, [
+        "anotherim.store.ui.open('room-members', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        f"{RM}.querySelector('[data-tab=outcast]').click()",
+        "",
+        ('the ban list with its reason under the address', f"(() => {{ const r = {RM}; const b = r.querySelector('[data-jid=\"spam@bad.example\"]'); return r.querySelector('[role=tab][aria-selected=true]').dataset.tab === 'outcast' && !!b && b.querySelector('.l1').textContent.trim() === 'spam@bad.example' && b.querySelector('.reason').textContent === 'Spam links'; }})()"),
+        f"{RM}.querySelector('[data-jid=\"spam@bad.example\"] .person-menu').click()",
+        ('Unban in its menu, no Ban', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Unban') && !t.includes('Ban…') && !t.includes('Remove'); }})()"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    *[(f'room members subscribers{suffix}', 1100, 720, [
+        "anotherim.store.ui.open('room-members', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        f"{RM}.querySelector('[data-tab=subscriber]').click()",
+        "",
+        ('the subscribers: a nick alone where the room gives no address, without a menu', f"(() => {{ const r = {RM}; const o = r.querySelector('[data-nick=oskar]'); const m = r.querySelector('[data-jid=\"mira@example.org\"]'); return !!o && !o.querySelector('.person-menu') && !o.querySelector('.l2') && !!m && !!m.querySelector('.person-menu') && r.querySelector('.add-row').textContent.trim() === 'Subscribe someone…'; }})()"),
+        f"{RM}.querySelector('.add-row').click()",
+        "",
+        ('the subscribe form asks an address and a nickname', f"(() => {{ const f = {RM}.querySelector('form.add'); return !!f && !!f.querySelector('input[name=address]') && !!f.querySelector('input[name=nick]') && !f.querySelector('select'); }})()"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    *[(f'room members phone{suffix}', 380, 720, [
+        "anotherim.store.ui.open('room-members', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        ('the whole window, the five tabs inside it, each word whole', f"(() => {{ const t = [...{RM}.querySelectorAll('[role=tab]')]; return t.length === 5 && t.every((b) => {{ const q = b.getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth && b.scrollWidth <= b.clientWidth + 1; }}); }})()"),
+        ('rows inside the window', f"[...{RM}.querySelectorAll('.person')].every((x) => x.getBoundingClientRect().right <= innerWidth)"),
+        ('nothing sideways', RM_SIDEWAYS_NOT),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # The Hats sheet puts a hat on anyone by address, absent members too (the
+    # user, 2026-11-21: "How to grant someone a hat?").
+    *[(f'room hats put on{suffix}', 1100, 720, [
+        "anotherim.store.ui.open('room-hats', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        ('each hat has Put on… beside Destroy', f"(() => {{ const r = {sheet('aim-room-hats')}; const rows = [...r.querySelectorAll('.hats-list > li')]; return rows.length === 2 && rows.every((li) => !!li.querySelector('.put-on') && !!li.querySelector('.destroy')); }})()"),
+        f"{sheet('aim-room-hats')}.querySelector('[data-uri=\"urn:uuid:5b0e1c6e-hat-docs\"] .put-on').click()",
+        "",
+        ('Put on asks for an address', "anotherim.store.ui.state.dialog?.type === 'prompt' && anotherim.store.ui.state.dialog.title === 'Put on Docs'"),
+        "anotherim.store.ui.cancelDialog()",
+        "",
+        ('cancelled, nothing put on and the sheet as it was', f"!anotherim.store.ui.state.dialog && {sheet('aim-room-hats')}.querySelectorAll('.put-on').length === 2"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Invite… where it is looked for (the user, 2026-10-25: "i cannot invite
     # anyone there is just no option"): the members page's bar, on its left.
     ('room people invite', 1100, 720, [

@@ -9,13 +9,19 @@ import { hatPills, hatStyles } from '../hats.js';
 import { icon } from '../icon.js';
 import { unwatchTints, watchTints } from '../tint.js';
 import { registerDialog } from './registry.js';
+import { bareJid } from '../jid.js';
+import { validJid } from '../../state/signin-methods.js';
 import '../sheet.js';
+// "Manage members", the room menu's sibling of "Hats…": registered with it, as muc-details imports this.
+import './room-members.js';
 
 /**
  * A room's hats, for its owners and admins (Fluux's RoomHatsModal, the
  * room menu's "Hats…"): the hats the room has, each with its wearers and a
- * way to destroy it, and "New hat…". A hat is put on or taken off from a
- * member's menu in the members pane, by their real JID.
+ * way to destroy it, to put it on someone by address ("Put on…", absent
+ * members too) and to take it off a wearer, and "New hat…". A member's menu
+ * in the members pane puts hats on and takes them off as well, by their
+ * real JID.
  */
 @customElement('aim-room-hats')
 export class AimRoomHats extends LitElement {
@@ -104,6 +110,15 @@ export class AimRoomHats extends LitElement {
                                     <span class="two"></span>
                                     <button
                                         type="button"
+                                        class="head-button put-on"
+                                        title=${t('Put on…')}
+                                        aria-label=${`${t('Put on…')}: ${h.title}`}
+                                        @click=${() => void this.#putOn(h.uri, h.title)}
+                                    >
+                                        ${icon('personAdd', 18)}
+                                    </button>
+                                    <button
+                                        type="button"
                                         class="head-button destroy"
                                         title=${t('Destroy hat')}
                                         aria-label=${`${t('Destroy hat')}: ${h.title}`}
@@ -142,6 +157,24 @@ export class AimRoomHats extends LitElement {
         const title = await this.store.ui.prompt({ title: t('New hat'), text: '', label: t('Name'), value: '', confirm: t('Create') });
         const v = title?.trim();
         if (v) await roomHats(this.store).create(this.acc, this.jid, v);
+    }
+
+    /** Put a hat on someone by address: present or not, the room's commands go by bare JID. */
+    async #putOn(uri: string, title: string) {
+        const v = await this.store.ui.prompt({
+            title: t('Put on {hat}', { hat: title }),
+            label: t('Address'),
+            value: '',
+            placeholder: 'someone@example.org',
+            confirm: t('Put on'),
+        });
+        if (v === null || !v.trim()) return;
+        const jid = bareJid(v);
+        if (!validJid(jid)) {
+            this.store.ui.toast(t('That is not an address.'), 4000);
+            return;
+        }
+        await roomHats(this.store).toggle(this.acc, this.jid, jid, uri, true);
     }
 
     async #destroy(uri: string, title: string) {

@@ -170,4 +170,38 @@ describe("the room's hats", () => {
         await flush();
         expect(transport.calls('muc', 'destroy_hat')[0]![0]).toEqual({ acc: ACC, jid: ROOM, uri: 'urn:d' });
     });
+    it('puts a hat on someone by address from its row ("Put on…"), checking the address first, absent people too', async () => {
+        const { transport, store } = await setup();
+        const el = document.createElement('aim-room-hats') as AimRoomHats;
+        Object.assign(el, { store, acc: ACC, jid: ROOM });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('muc', 'hats', [{ uri: 'urn:h', title: 'Host' }]);
+        transport.answer('muc', 'assigned_hats', []);
+        await flush();
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const put = root.querySelector<HTMLButtonElement>('[data-uri="urn:h"] .put-on')!;
+        expect(put.getAttribute('aria-label')).toBe('Put on…: Host');
+        put.click();
+        await flush();
+        let ask = store.ui.state.dialog!;
+        expect(ask.type).toBe('prompt');
+        if (ask.type === 'prompt') {
+            expect(ask.title).toBe('Put on Host');
+            ask.resolve('not an address');
+        }
+        await flush();
+        expect(transport.calls('muc', 'assign_hat')).toHaveLength(0);
+        expect(store.ui.state.toast).toBe('That is not an address.');
+        put.click();
+        await flush();
+        ask = store.ui.state.dialog!;
+        if (ask.type === 'prompt') ask.resolve(' Ilmar@Another.im/phone ');
+        await flush();
+        expect(transport.calls('muc', 'assign_hat')[0]![0]).toEqual({ acc: ACC, jid: ROOM, user: 'ilmar@another.im', uri: 'urn:h' });
+        transport.fail('muc', 'assign_hat', 'This room has no hats');
+        await flush();
+        expect(store.ui.state.toast).toBe('This room has no hats');
+    });
 });
