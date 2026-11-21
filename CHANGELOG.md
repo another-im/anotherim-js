@@ -12,6 +12,9 @@ new words: the end-to-end tests find controls by their English labels.
   `https://ns.another.im/…` (e.g. `https://ns.another.im/pin/0`), as in
   libtacky 1.3. Push needs a server whose apushd and mod_apush accept the
   new names.
+- Deprecated: the old `urn:tacky:…` names, still accepted beside the
+  new ones for clients that have not moved, are removed in a coming
+  release.
 
 ## 0.9.0-beta4 — 2026-11-21
 
