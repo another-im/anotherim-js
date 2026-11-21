@@ -19,6 +19,15 @@ new words: the end-to-end tests find controls by their English labels.
 - Video messages: at a large interface scale (150 % on a phone) the
   round video stays inside its bubble and the bubble on the line of the
   other messages, a smaller circle where the chat is narrow (#135).
+- Chat list, touch: the swipe from left to right now moves the list with
+  your finger, the next tab's chats sliding in beside it, as Telegram's
+  folders do; let go past about a third of the width (or flick) and it
+  goes on to that tab, else it slides back. No slide with reduced motion.
+- Chat list, touch: Close, Mute and Pin come out less by accident: the
+  swipe must be clearly sideways and a bit longer, a drag that starts up
+  or down stays a scroll, nothing starts right after the list scrolled,
+  and the buttons stay out only when pulled past half their width (or
+  clearly flicked).
 
 ## 0.9.0-beta3 — 2026-11-21
 

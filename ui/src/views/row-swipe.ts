@@ -1,4 +1,4 @@
-import { AXIS_RATIO, REST_MS, SLOP_PX } from './swipe-close.js';
+import { REST_MS } from './swipe-close.js';
 
 /**
  * The chat list's sideways touch gestures: the tags' tabs switched, and a
@@ -13,10 +13,13 @@ import { AXIS_RATIO, REST_MS, SLOP_PX } from './swipe-close.js';
  *
  * - A swipe toward the row's start (left to right; right to left in a
  *   right-to-left language), on a row or between them, is the next tab,
- *   always forward, from the last back to the first (`tabStep`), once it
- *   went `TAB_FRACTION` of the list's width or was a fling that way. It is
- *   the only swipe that switches a tab; with the tag bar away it is
- *   nothing.
+ *   always forward, from the last back to the first. The list follows
+ *   the finger with the next tab's page beside it, sliding in (the user,
+ *   2026-11-21: "when you swipe groups in Telegram it is animation like
+ *   you really swiping it on screen"; tab-pager.ts), and let go past
+ *   `TAB_FRACTION` of the list's width or flung that way it goes on to
+ *   that page, else back (`tabStep`). It is the only swipe that switches a
+ *   tab; with the tag bar away it is nothing.
  * - A swipe toward the row's end on a row, from anywhere on it, follows
  *   the finger over the row's actions, Close, Mute and Pin from its
  *   content outward (the self chat's Mute alone), and let go past half of
@@ -27,12 +30,18 @@ import { AXIS_RATIO, REST_MS, SLOP_PX } from './swipe-close.js';
  *   same swipe between the rows is nothing.
  * - A drag on a revealed row moves that row, back or on.
  *
- * A drag is sideways once the finger has moved `SLOP_PX` clearly so (|dx|
- * at least `AXIS_RATIO` times |dy|) before it rested `REST_MS` (a long
- * press, the row's menu); a vertical one is the list's scroll and stays
- * so. Touch only (a mouse or a pen keeps the menus and Ctrl+drag), never
- * with a second finger down, and on Android never from the bands along
- * either edge, which are the system's back gesture (`SYSTEM_EDGE_PX`).
+ * Not by accident (the user, 2026-11-21: "sensitivity of the swipe menu
+ * should be less — I too often swipe it accidentally"): a drag is
+ * sideways once the finger has moved `LIST_SLOP_PX` clearly so (|dx| at
+ * least `LIST_AXIS_RATIO` times |dy|) before it rested `REST_MS` (a long
+ * press, the row's menu); one that went `VERTICAL_LOCK_PX` up or down
+ * first is the list's scroll and stays so, and so is any press within
+ * `SCROLL_REST_MS` of the list's last scroll (a flick's tail, or the
+ * finger that stopped it). Both gestures count from where the drag was
+ * claimed, so neither jumps by the slop. Touch only (a mouse or a pen
+ * keeps the menus and Ctrl+drag), never with a second finger down, and on
+ * Android never from the bands along either edge, which are the system's
+ * back gesture (`SYSTEM_EDGE_PX`).
  *
  * The decisions are plain functions, for the tests; `ListSwipe` is the
  * gesture, one for the list.
@@ -42,14 +51,24 @@ import { AXIS_RATIO, REST_MS, SLOP_PX } from './swipe-close.js';
 export const SYSTEM_EDGE_PX = 24;
 /** How wide each of a row's revealed buttons is. */
 export const ACTION_PX = 80;
-/** A tab swipe switches past this share of the list's width ... */
-export const TAB_FRACTION = 0.22;
+/** How far the finger must travel before a drag is judged sideways or not. */
+export const LIST_SLOP_PX = 24;
+/** Sideways means |dx| at least this many times |dy| (under about 18 degrees). */
+export const LIST_AXIS_RATIO = 3;
+/** A drag that went this far up or down before it was judged is the scroll. */
+export const VERTICAL_LOCK_PX = 10;
+/** A press this soon after the list last scrolled starts no sideways drag. */
+export const SCROLL_REST_MS = 150;
+/** A tab swipe goes on to the next page past this share of the list's width ... */
+export const TAB_FRACTION = 0.35;
 /** ... or on a fling this fast (px per ms) ... */
-export const TAB_FLING_PX_PER_MS = 0.5;
+export const TAB_FLING_PX_PER_MS = 0.6;
 /** ... that went this far at least. */
-export const TAB_FLING_MIN_PX = 40;
-/** A reveal flung this fast (px per ms) settles the way it was flung. */
-const REVEAL_FLING_PX_PER_MS = 0.3;
+export const TAB_FLING_MIN_PX = 48;
+/** A reveal flung this fast (px per ms) settles the way it was flung ... */
+export const REVEAL_FLING_PX_PER_MS = 0.6;
+/** ... once out by this share of its buttons at least. */
+const REVEAL_FLING_MIN_SHARE = 0.25;
 
 /** What stands against a sideways swipe starting at all. */
 export interface RowSwipeStart {
@@ -70,12 +89,12 @@ export function rowSwipeMayStart(s: RowSwipeStart): boolean {
 
 export type ListAxis = 'pending' | 'side' | 'none';
 
-/** What a drag is, `elapsed` ms after the finger went down and (dx, dy) from where it did: undecided, sideways, or anything else. */
+/** What a drag is, `elapsed` ms after the finger went down and (dx, dy) from where it did: undecided, sideways, or anything else (which it then stays). */
 export function listAxis(dx: number, dy: number, elapsed: number): ListAxis {
-    const moved = Math.hypot(dx, dy) >= SLOP_PX;
-    if (!moved) return elapsed >= REST_MS ? 'none' : 'pending';
     if (elapsed >= REST_MS) return 'none';
-    return Math.abs(dx) >= AXIS_RATIO * Math.abs(dy) ? 'side' : 'none';
+    if (Math.hypot(dx, dy) >= LIST_SLOP_PX) return Math.abs(dx) >= LIST_AXIS_RATIO * Math.abs(dy) ? 'side' : 'none';
+    // Started up or down: the scroll's, whatever it does next.
+    return Math.abs(dy) >= VERTICAL_LOCK_PX ? 'none' : 'pending';
 }
 
 export interface ListSwipeChoice {
@@ -107,23 +126,26 @@ export function revealOffset(dist: number, full: number): number {
 
 /** Whether a reveal of buttons `full` wide let go at `dist`, moving at `velocity` px/ms toward the end (negative is back), stays out. */
 export function revealStays(dist: number, velocity: number, full: number): boolean {
-    if (velocity >= REVEAL_FLING_PX_PER_MS && dist > 0) return true;
+    if (velocity >= REVEAL_FLING_PX_PER_MS && dist >= full * REVEAL_FLING_MIN_SHARE) return true;
     if (velocity <= -REVEAL_FLING_PX_PER_MS) return false;
     return dist >= full / 2;
 }
 
 /**
- * Whether a tab swipe let go at (dx, dy), moving at `velocity` px/ms along
- * x, goes to the next tab: only toward the row's start (rightward, leftward
- * right to left), still sideways, past a share of the width or on a fling
- * that way. Nothing else switches.
+ * Whether a tab swipe let go at (dx, dy) from where it was claimed, moving
+ * at `velocity` px/ms along x, goes on to the next tab: only toward the
+ * row's start (rightward, leftward right to left), not ended more up or
+ * down than sideways, past a share of the width or on a fling that way;
+ * a fling back is back however far it went. Nothing else switches.
  */
 export function tabStep(dx: number, dy: number, velocity: number, width: number, rtl: boolean): boolean {
     const forward = rtl ? -dx : dx;
+    const speed = rtl ? -velocity : velocity;
     if (forward <= 0) return false;
-    if (Math.abs(dx) < AXIS_RATIO * Math.abs(dy)) return false;
+    if (Math.abs(dx) < Math.abs(dy)) return false;
+    if (speed <= -TAB_FLING_PX_PER_MS) return false;
     const far = width > 0 && forward >= TAB_FRACTION * width;
-    const flung = (rtl ? -velocity : velocity) >= TAB_FLING_PX_PER_MS && forward >= TAB_FLING_MIN_PX;
+    const flung = speed >= TAB_FLING_PX_PER_MS && forward >= TAB_FLING_MIN_PX;
     return far || flung;
 }
 
@@ -150,8 +172,18 @@ export interface ListSwipeHost {
     reveal(key: string): void;
     /** Whether the tag bar is out. */
     tabs(): boolean;
-    /** Put the next tab in front (from the last, the first), the list sliding the way the finger went. */
-    next(): void;
+    /**
+     * A tab swipe was claimed on a list `width` wide: the next tab's page
+     * drawn beside it, to follow the finger; false when there is no page to
+     * draw (reduced motion), the swipe then decided on release alone.
+     */
+    tabDragStart(width: number): boolean;
+    /** The tab swipe is `offset` px forward of where it was claimed (0 at most back). */
+    tabDragMove(offset: number): void;
+    /** Let go: on to the next tab (from the last, the first) or back, moving `velocity` px/ms forward. */
+    tabDragEnd(next: boolean, velocity: number): void;
+    /** When the list last scrolled (an event's timeStamp), for `SCROLL_REST_MS`. */
+    scrolledAt(): number;
     /** The list's direction is right to left. */
     rtl(): boolean;
     /** The Android app. */
@@ -168,6 +200,12 @@ interface Drag {
     x: number;
     y: number;
     t: number;
+    /** Where the drag was claimed sideways: both gestures count from there. */
+    x0: number;
+    y0: number;
+    /** A tab swipe's page follows the finger. */
+    follows: boolean;
+    width: number;
     axis: ListAxis;
     kind: ListSwipeKind;
     rtl: boolean;
@@ -237,6 +275,10 @@ export class ListSwipe {
             x: e.clientX,
             y: e.clientY,
             t: e.timeStamp,
+            x0: e.clientX,
+            y0: e.clientY,
+            follows: false,
+            width: 0,
             axis: 'pending',
             kind: 'none',
             rtl: this.host.rtl(),
@@ -247,7 +289,9 @@ export class ListSwipe {
             full: row ? (target?.width ?? 0) : 0,
             samples: [{ t: e.timeStamp, x: e.clientX }],
         };
-        if (!ok) this.#drag.axis = 'none';
+        // Not the press that stops a flick, nor one just after it.
+        const scrolled = this.host.scrolledAt();
+        if (!ok || (scrolled > 0 && e.timeStamp - scrolled < SCROLL_REST_MS)) this.#drag.axis = 'none';
     }
 
     move = (e: PointerEvent) => {
@@ -257,14 +301,22 @@ export class ListSwipe {
         const dx = e.clientX - d.x;
         if (d.axis === 'pending') {
             d.axis = listAxis(dx, e.clientY - d.y, e.timeStamp - d.t);
-            if (d.axis === 'side') this.#begin(d, dx);
+            if (d.axis === 'side') {
+                d.x0 = e.clientX;
+                d.y0 = e.clientY;
+                d.samples = [{ t: e.timeStamp, x: e.clientX }];
+                this.#begin(d, dx);
+            }
         }
         if (d.axis !== 'side') return;
         d.samples.push({ t: e.timeStamp, x: e.clientX });
         while (d.samples.length > 2 && e.timeStamp - d.samples[0]!.t > 100) d.samples.shift();
+        const moved = e.clientX - d.x0;
         if (d.kind === 'reveal' && d.row) {
-            const off = revealOffset(d.base + toEnd(dx, d.rtl), d.full);
+            const off = revealOffset(d.base + toEnd(moved, d.rtl), d.full);
             d.row.style.transform = off ? `translateX(${d.rtl ? off : -off}px)` : '';
+        } else if (d.kind === 'tabs' && d.follows) {
+            this.host.tabDragMove(Math.min(d.width, Math.max(0, -toEnd(moved, d.rtl))));
         }
     };
 
@@ -283,13 +335,13 @@ export class ListSwipe {
         }
         // The click a touch may send after its drag is not one.
         this.#swallowUntil = e.timeStamp + 500;
-        const dx = e.clientX - d.x;
+        const dx = e.clientX - d.x0;
         const first = d.samples[0]!;
         const dt = e.timeStamp - first.t;
         const velocity = dt > 0 ? (e.clientX - first.x) / dt : 0;
         if (d.kind === 'tabs') {
-            if (e.type === 'pointercancel') return;
-            if (tabStep(dx, e.clientY - d.y, velocity, width(d.scroller), d.rtl)) this.host.next();
+            const next = e.type !== 'pointercancel' && tabStep(dx, e.clientY - d.y0, velocity, d.width, d.rtl);
+            if (d.follows || next) this.host.tabDragEnd(next, -toEnd(velocity, d.rtl));
             return;
         }
         if (!d.row || !d.target) return;
@@ -340,6 +392,7 @@ export class ListSwipe {
             d.row.style.transform = '';
         }
         if (d?.target) this.host.sliding(d.target.key, false);
+        if (d?.kind === 'tabs' && d.follows) this.host.tabDragEnd(false, 0);
         this.#unsettle();
         if (this.host.revealed()) this.host.reveal('');
     }
@@ -360,6 +413,8 @@ export class ListSwipe {
         if (d.kind === 'tabs') {
             this.hide();
             capture(d.scroller, d.id);
+            d.width = width(d.scroller);
+            d.follows = this.host.tabDragStart(d.width);
             return;
         }
         const key = d.target!.key;
@@ -373,6 +428,7 @@ export class ListSwipe {
     #abort() {
         const d = this.#drag;
         this.#drag = null;
+        if (d?.kind === 'tabs' && d.follows) this.host.tabDragEnd(false, 0);
         if (!d || d.kind !== 'reveal' || !d.row || !d.target) return;
         d.row.style.transition = '';
         d.row.style.transform = '';

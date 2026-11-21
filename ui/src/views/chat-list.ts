@@ -37,7 +37,7 @@ import './chat-picker.js';
 import { presenceDot } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
 import { unreadTotal } from '../state/unread.js';
-import { tags } from '../state/tags.js';
+import { tags, tagShows } from '../state/tags.js';
 import './tag-bar.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
@@ -57,6 +57,7 @@ import { secretChats } from '../state/otr.js';
 import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
 import { ACTION_PX, ListSwipe, nextTab, type RowTarget } from './row-swipe.js';
+import { pageShift, TabPager } from './tab-pager.js';
 import { pinEntry } from './contacts.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
@@ -64,10 +65,8 @@ import { holdUntilLift } from './hold-until-lift.js';
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
 
-/** A tab swipe's slide: the list out, then the new tab's rows in, this share of its width away. */
-const TAB_OUT_MS = 120;
-const TAB_IN_MS = 180;
-const TAB_SLIDE_SHARE = 0.3;
+/** How many of the next tab's rows its page beside a tab swipe draws: a tall screen's worth. */
+const PEEK_ROWS = 24;
 
 function reducedMotion(): boolean {
     return typeof matchMedia === 'function' && !!matchMedia('(prefers-reduced-motion: reduce)')?.matches;
@@ -227,9 +226,21 @@ export class AimChatList extends LitElement {
         secretLockStyles,
         experimentalBadgeStyles,
         css`
-            /* A tab swipe's slide stays inside the list while it slides. */
+            /* A tab swipe's pages stay inside the list while they slide. */
             :host([data-tab-slide]) {
                 overflow-x: clip;
+            }
+
+            /* The next tab's page, beside the list while a tab swipe drags
+               it in (tab-pager.ts): its first rows as the list draws them,
+               over the list's own box; only to be seen. */
+            .peek {
+                position: absolute;
+                left: 0;
+                right: 0;
+                overflow: hidden;
+                padding: 4px 0;
+                pointer-events: none;
             }
 
             :host {
@@ -912,10 +923,32 @@ export class AimChatList extends LitElement {
             this.revealKey = key;
         },
         tabs: () => this.#tagsShown,
-        next: () => this.#nextTab(),
-        rtl: () => getComputedStyle(this).direction === 'rtl' || document.documentElement.getAttribute('dir') === 'rtl',
+        tabDragStart: (width) => this.#tabDragStart(width),
+        tabDragMove: (offset) => this.#pager.follow(offset),
+        tabDragEnd: (next, velocity) => this.#tabDragEnd(next, velocity),
+        scrolledAt: () => this.#scrolledAt,
+        rtl: () => this.#rtl(),
         android: () => !!androidShell(),
     });
+
+    /** The tab swipe's two pages, following the finger (tab-pager.ts). */
+    #pager = new TabPager({
+        page: () => this.renderRoot.querySelector<HTMLElement>('.scroll'),
+        peek: () => this.renderRoot.querySelector<HTMLElement>('.peek'),
+        rtl: () => this.#rtl(),
+        landed: (next) => this.#tabLanded(next),
+    });
+
+    /** The next tab's page beside a tab swipe, by its id ('' for none), and where it is drawn. */
+    @state() private peekTab = '';
+    #peekBox = { top: 0, height: 0, width: 0, lead: 0 };
+    /** When the list last scrolled by a finger (an event's timeStamp), and a scroll of our own to pass over. */
+    #scrolledAt = 0;
+    #ownScroll = false;
+
+    #rtl(): boolean {
+        return getComputedStyle(this).direction === 'rtl' || document.documentElement.getAttribute('dir') === 'rtl';
+    }
 
     /** The search as a step back's last layer (state/shell.ts `onRootLayer`). */
     #offRootLayer: (() => void) | undefined;
@@ -949,7 +982,9 @@ export class AimChatList extends LitElement {
 
     /** The scroller moved or changed size: the windows' runs follow it, at most once a frame. */
     #onScroll = {
-        handleEvent: () => {
+        handleEvent: (e: Event) => {
+            if (this.#ownScroll) this.#ownScroll = false;
+            else this.#scrolledAt = e.timeStamp;
             // Scrolling puts a revealed Close away.
             this.#rowSwipe.hide();
             this.#viewMoved();
@@ -1067,7 +1102,7 @@ export class AimChatList extends LitElement {
         this.#offRootLayer = undefined;
         this.removeEventListener('pointerdown', this.#pressOutside);
         this.#rowSwipe.cancel();
-        this.#landTabSlide();
+        this.#pager.land();
         this.#pinDrag.cancel();
         this.#unsubscribe?.();
         this.#unsubscribe = undefined;
@@ -1385,6 +1420,7 @@ export class AimChatList extends LitElement {
                       ></aim-message-hits>`
                     : nothing}
             </div>
+            ${this.peekTab ? this.#peekPage(many) : nothing}
             ${this.acc
                 ? html`<button class="fab" title=${t('New chat, group or channel')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 26)}<span class="sr-only">${t('New chat, group or channel')}</span>
@@ -1791,66 +1827,101 @@ export class AimChatList extends LitElement {
         return { key, width: actions.length * ACTION_PX, actions };
     }
 
-    /** The tab change a swipe started, its list sliding out and in (`#nextTab`). */
-    #tabSlide: { timer: ReturnType<typeof setTimeout>; to: string } | null = null;
-
-    /** A tab change still sliding out lands now. */
-    #landTabSlide() {
-        const pending = this.#tabSlide;
-        if (!pending) return;
-        clearTimeout(pending.timer);
-        this.#tabSlide = null;
-        this.renderRoot.querySelector<HTMLElement>('.scroll')?.getAnimations?.().forEach((a) => a.cancel());
-        delete this.dataset.tabSlide;
-        if (this.store) tags(this.store).select(pending.to);
-    }
-
     /**
-     * A tab swipe: the next tab, from the last the first. The list slides
-     * out the way the finger went, the new tab's rows slide in after it
-     * from the other side; at once with reduced motion.
+     * A tab swipe was claimed: the next tab (from the last, the first) gets
+     * its page beside the list, the list's box measured once for it, and
+     * both follow the finger from now on. None with reduced motion: the
+     * swipe then switches at once when let go.
      */
-    #nextTab() {
-        if (!this.store) return;
+    #tabDragStart(width: number): boolean {
+        // A swipe while the last one glides: that one lands first.
+        this.#pager.land();
+        if (!this.store || reducedMotion()) return false;
         const ctl = tags(this.store);
-        // A swipe while the last one slides: that one lands first.
-        this.#landTabSlide();
         const to = nextTab(
             ctl.tabs.map((tag) => tag.id),
             ctl.active,
         );
-        if (!to) return;
         const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
-        if (!scroller || typeof scroller.animate !== 'function' || reducedMotion()) {
-            ctl.select(to);
+        if (!to || !scroller) return false;
+        // The page's first row where the list's will be once it is in front
+        // (scrolled to its top): under the cards above the rows.
+        const box = scroller.getBoundingClientRect();
+        const first = scroller.querySelector<HTMLElement>('ul.chats, p.empty');
+        const lead = first ? Math.max(0, first.getBoundingClientRect().top - box.top + scroller.scrollTop - 4) : 0;
+        this.#peekBox = { top: scroller.offsetTop, height: scroller.offsetHeight || box.height, width: width || box.width, lead };
+        this.dataset.tabSlide = '';
+        this.peekTab = to;
+        this.#pager.start(this.#peekBox.width);
+        return true;
+    }
+
+    /** A tab swipe let go: its pages glide on or back; one without them switches at once. */
+    #tabDragEnd(next: boolean, velocity: number) {
+        if (this.#pager.busy) {
+            this.#pager.release(next, velocity);
             return;
         }
-        // The way the finger went: rightward, leftward right to left.
-        const way = getComputedStyle(this).direction === 'rtl' || document.documentElement.getAttribute('dir') === 'rtl' ? -1 : 1;
-        const shift = (by: number) => `translateX(${by * TAB_SLIDE_SHARE * 100}%)`;
-        scroller.getAnimations?.().forEach((a) => a.cancel());
-        this.dataset.tabSlide = '';
-        scroller.animate([{ transform: 'none', opacity: 1 }, { transform: shift(way), opacity: 0 }], {
-            duration: TAB_OUT_MS,
-            easing: 'cubic-bezier(0.32, 0, 0.67, 0)',
-            fill: 'forwards',
-        });
-        const timer = setTimeout(() => {
-            this.#tabSlide = null;
-            ctl.select(to);
-            void this.updateComplete.then(() => {
-                scroller.getAnimations?.().forEach((a) => a.cancel());
-                const slide = scroller.animate([{ transform: shift(-way), opacity: 0 }, { transform: 'none', opacity: 1 }], {
-                    duration: TAB_IN_MS,
-                    easing: 'cubic-bezier(0.33, 1, 0.68, 1)',
-                });
-                const done = () => {
-                    if (!this.#tabSlide) delete this.dataset.tabSlide;
-                };
-                slide.finished?.then(done, done);
-            });
-        }, TAB_OUT_MS);
-        this.#tabSlide = { timer, to };
+        if (!next || !this.store) return;
+        const ctl = tags(this.store);
+        const to = nextTab(
+            ctl.tabs.map((tag) => tag.id),
+            ctl.active,
+        );
+        if (to) this.#select(to);
+    }
+
+    /** The glide is over: on the next tab, its rows from the top as its page showed them, or back as before. */
+    #tabLanded(next: boolean) {
+        const to = this.peekTab;
+        this.peekTab = '';
+        delete this.dataset.tabSlide;
+        if (next && to) this.#select(to);
+    }
+
+    #select(to: string) {
+        if (!this.store) return;
+        tags(this.store).select(to);
+        const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
+        if (scroller?.scrollTop) {
+            this.#ownScroll = true;
+            scroller.scrollTop = 0;
+        }
+    }
+
+    /** The rows tab `id` shows: the list's own narrowing (chat-actions.ts `chats`) by that tag instead of the one in front. */
+    #rowsUnder(id: string): ChatEntry[] {
+        const store = this.store;
+        if (!store) return [];
+        // A search looks past the tags: the same rows under any.
+        if (this.filter.trim()) return this.#filtered();
+        const acc = this.acc || store.state.activeAccount;
+        const mine = chatActions(store).untagged(this.chats, acc);
+        const tag = tags(store).tabs.find((x) => x.id === id);
+        if (!tag || (tag.builtin && tag.id === 'all')) return mine;
+        return mine.filter((c) => tagShows(tag, c, chatAcc(c, acc)));
+    }
+
+    /** The next tab's page beside a tab swipe: its first rows, under room for the cards, never to be pressed or read twice. */
+    #peekPage(many: boolean) {
+        const box = this.#peekBox;
+        const rows = this.#rowsUnder(this.peekTab).slice(0, PEEK_ROWS);
+        const at = pageShift(0, box.width, this.#rtl());
+        const empty = this.peekTab === 'all' ? t('No conversations yet.') : t('No chats under this tag.');
+        return html`<div
+            class="peek"
+            inert
+            aria-hidden="true"
+            data-tab=${this.peekTab}
+            style=${`top:${box.top}px;height:${box.height}px;transform:translate3d(${at.peek}px, 0, 0)`}
+        >
+            ${box.lead ? html`<div style=${`height:${box.lead}px`}></div>` : nothing}
+            ${rows.length
+                ? html`<ul class="chats">
+                      ${repeat(rows, this.#key, (c) => this.#row(c, many))}
+                  </ul>`
+                : html`<p class="empty">${empty}</p>`}
+        </div>`;
     }
 
     /**

@@ -344,6 +344,8 @@ SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 # A touch swipe on the chat list (row-swipe.ts): window.__listDrag(selector, x0, x1), and the tag bar's tab in front.
 LIST_DRAG = "window.__listDrag = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); p('pointerup', x1); }"
+# The same drag left down mid way (no pointerup): the tab swipe's pages caught following the finger.
+LIST_HOLD = "window.__listHold = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); }"
 LIST_TAB = f"{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelector('.tab[aria-selected=\"true\"]')?.dataset.tag"
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 # Contact info (contact-info.ts), one page for every person, oneself too.
@@ -783,6 +785,19 @@ SCREENS = [
         "",
         ('again, between the rows too: Group chats', f"{LIST_TAB} === 'groupchats'"),
         ('the slide is over: the list in its place, whole, nothing left of the animation', f"(() => {{ const s = {LIST}.querySelector('.scroll'); const r = s.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return s.getAnimations().length === 0 && getComputedStyle(s).transform === 'none' && getComputedStyle(s).opacity === '1' && Math.abs(r.left - h.left) <= 1 && !{LIST}.host.hasAttribute('data-tab-slide'); }})()"),
+    ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
+    # Mid drag (the user, 2026-11-21: "when you swipe groups in Telegram it
+    # is animation like you really swiping it on screen"): the list follows
+    # the finger and the next tab's page, Unread, is beside it, coming in
+    # from the left; the shot is taken with the finger still down.
+    *[(f'chat list swipe tab mid{suffix}', 380, 760, [
+        LIST_HOLD,
+        ('All in front', f"{LIST_TAB} === 'all'"),
+        "window.__listHold('li[data-jid=\"pavel@another.im\"] button.row', 40, 210)",
+        "",
+        ('the next tab\'s page, Unread, is drawn beside the list, its rows there, only to be seen', f"(() => {{ const p = {LIST}.querySelector('.peek'); return !!p && p.dataset.tab === 'unread' && p.hasAttribute('inert') && p.querySelectorAll('li').length > 0; }})()"),
+        ('the list has moved right with the finger (counted from the claim), the page abuts it on the left, both inside the list', f"(() => {{ const s = {LIST}.querySelector('.scroll'), p = {LIST}.querySelector('.peek'); const r = s.getBoundingClientRect(), q = p.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return r.left - h.left > 100 && r.left - h.left < 170 && Math.abs(q.right - r.left) <= 1 && Math.abs(q.top - r.top) <= 1 && {LIST}.host.hasAttribute('data-tab-slide') && getComputedStyle({LIST}.host).overflowX === 'clip'; }})()"),
+        ('the tab in front is still All while the finger is down', f"{LIST_TAB} === 'all'"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     ('chat list swipe close', 380, 760, [
         LIST_DRAG,
