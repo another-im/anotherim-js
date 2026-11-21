@@ -1,0 +1,449 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { JsonValue } from '../src/protocol/frames.js';
+import type { ChatEntry, Message } from '../src/protocol/model.js';
+import { keyOf } from '../src/protocol/message-key.js';
+import { CHATS, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { pins } from '../src/state/pins.js';
+import { sharedPins } from '../src/state/shared-pins.js';
+import { Store } from '../src/state/store.js';
+import { menuItems } from '../src/views/menus.js';
+import { pinEntries } from '../src/views/pin-entries.js';
+import '../src/views/pinned-bar.js';
+import type { AimPinnedBar } from '../src/views/pinned-bar.js';
+import '../src/views/sheets/pinned-list.js';
+import type { AimPinnedList } from '../src/views/sheets/pinned-list.js';
+import '../src/views/message-row.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+/*
+ * "Pin for everyone" (0.9, libtacky 1.2.3's urn:tacky:pin:0): the message
+ * menu's entry where we may pin for everyone (a mutual contact, a room we
+ * moderate), the own pin's "Pin for me" beside it, one strip over the chat
+ * for both kinds with a counter that cycles, the list of every pin, and the
+ * filled pin on a shared-pinned row.
+ */
+
+const ACC = 'ann@another.im';
+const PAVEL = 'pavel@another.im';
+const REED = 'reed@example.net';
+const ROOM = 'tacky@conference.another.im';
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
+
+/** A store on the mock: Pavel mutual, Reed not, ann the owner of `tacky`. */
+async function mockStore() {
+    const transport = new MockTransport({ autoScript: false });
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const sent: Array<[string, Record<string, unknown>]> = [];
+    const request = backend.request.bind(backend);
+    vi.spyOn(backend, 'request').mockImplementation(((module: string, method: string, args: Record<string, unknown>) => {
+        sent.push([`${module}.${method}`, args]);
+        return request(module, method, args as never);
+    }) as typeof backend.request);
+    const chat = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
+    const rows = async (jid: string) => (await store.api.messageGoto(ACC, jid, 1, { limit: 50, source: 'local' })).messages.filter((m) => m.content?.type === 'text');
+    return { store, backend, sent, chat, rows };
+}
+
+/** A store on the fake transport, for events told by hand. */
+async function fakeStore(chats: ChatEntry[] = CHATS) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const begun = store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    transport.answerSettings();
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', chats as never);
+    transport.answer('roster', 'get', [
+        { jid: PAVEL, name: 'Pavel', subscription: 'both', approved: true, groups: [] },
+        { jid: REED, name: 'Reed', subscription: 'from', approved: false, groups: [] },
+    ] as never);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    // Both lists made now, as the chat view makes them, so a told list is kept.
+    pins(store);
+    sharedPins(store);
+    return { store, transport };
+}
+
+const row = (ts: number, body: string, over: Partial<Message> = {}) =>
+    ({ id: `m${ts}`, timestamp: ts, is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, content: { type: 'text', body }, ...over }) as unknown as Message;
+
+/** A component's own style sheets as text, for a rule a test needs to be there. */
+function cssOf(el: HTMLElement): string {
+    const styles = (el.constructor as unknown as { styles?: unknown }).styles;
+    return (Array.isArray(styles) ? styles : [styles]).map((x) => String((x as { cssText?: string } | undefined)?.cssText ?? '')).join('\n');
+}
+
+describe('who may pin for everyone', () => {
+    it('a contact with a mutual subscription, a room we moderate; never a one-way contact, a PM, a secret chat or the self chat', async () => {
+        const { store, chat } = await mockStore();
+        const sp = sharedPins(store);
+        expect(sp.canPin(ACC, chat(PAVEL))).toBe(true);
+        expect(sp.canPin(ACC, { jid: REED, groupchat: false } as ChatEntry)).toBe(false);
+        // A room: asked of tacky (my_role, my_affiliation), then known.
+        expect(sp.canPin(ACC, chat(ROOM))).toBe(false);
+        await vi.waitFor(() => expect(sp.canPin(ACC, chat(ROOM))).toBe(true));
+        expect(sp.canPin(ACC, { jid: `${ROOM}/mira`, groupchat: false, pm: true } as ChatEntry)).toBe(false);
+        expect(sp.canPin(ACC, { jid: `${PAVEL}/phone`, groupchat: false, kind: 'secret' } as ChatEntry)).toBe(false);
+        expect(sp.canPin(ACC, { jid: `${PAVEL}/mtproto-1`, groupchat: false, kind: 'mtproto' } as ChatEntry)).toBe(false);
+        expect(sp.canPin(ACC, { jid: ACC, groupchat: false } as ChatEntry)).toBe(false);
+        expect(sp.canPin(ACC, null)).toBe(false);
+    });
+
+    it('not a room where we are neither moderator, admin nor owner, and follows a change of role', async () => {
+        const { store, transport } = await fakeStore();
+        const sp = sharedPins(store);
+        const room = { jid: ROOM, groupchat: true } as ChatEntry;
+        expect(sp.canPin(ACC, room)).toBe(false);
+        transport.answer('muc', 'my_role', 'participant');
+        transport.answer('muc', 'my_affiliation', 'member');
+        await flush();
+        expect(sp.canPin(ACC, room)).toBe(false);
+        // Made an admin: the room's people changed, asked again.
+        transport.event('muc', 'AffiliationChanged', { acc: ACC, jid: ROOM });
+        transport.answer('muc', 'my_role', 'participant');
+        transport.answer('muc', 'my_affiliation', 'admin');
+        await flush();
+        expect(sp.canPin(ACC, room)).toBe(true);
+    });
+
+    it('not a chat through a gateway, whose network would get the fallback words', async () => {
+        const { store } = await mockStore();
+        await vi.waitFor(() => expect(store.state.chats.some((c) => c.jid === TELEGRAM_PEER)).toBe(true));
+        const { gatewayChats } = await import('../src/state/gateway-chat.js');
+        await gatewayChats(store).gatewayOf(ACC, TELEGRAM_PEER);
+        expect(sharedPins(store).canPin(ACC, { jid: TELEGRAM_PEER, groupchat: false } as ChatEntry)).toBe(false);
+    });
+});
+
+describe('the shared pins kept here', () => {
+    it('are a room\'s under its chat row though tacky tells them under room?join, oldest first as told', async () => {
+        const { store, transport } = await fakeStore();
+        const sp = sharedPins(store);
+        let told = 0;
+        sp.subscribe(() => told++);
+        transport.event('chats', 'SharedPins', {
+            acc: ACC,
+            jid: `${ROOM}?join`,
+            pins: [
+                { id: 's1', by: 'pavel', own: false, at: 10, timestamp: 100, message_id: 'm100' },
+                { id: 's2', by: 'ann', own: true, at: 20, timestamp: 200, message_id: 'm200' },
+            ],
+        });
+        expect(told).toBe(1);
+        expect(sp.list(ACC, ROOM).map((p) => [p.id, p.by, p.own])).toEqual([
+            ['s1', 'pavel', false],
+            ['s2', 'ann', true],
+        ]);
+        expect(sp.isPinned(ACC, ROOM, 'm200')).toBe(true);
+        // A 1:1 chat keeps its own JID.
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 'x', by: PAVEL, own: false, at: 1, timestamp: 5, message_id: 'm5' }] });
+        expect(sp.list(ACC, PAVEL).map((p) => p.id)).toEqual(['x']);
+    });
+
+    it('are read from tacky under room?join on first use, and pinned and unpinned there', async () => {
+        const { store, sent, chat, rows } = await mockStore();
+        const sp = sharedPins(store);
+        await vi.waitFor(() => expect(sp.canPin(ACC, chat(ROOM))).toBe(true));
+        expect(sp.list(ACC, ROOM)).toEqual([]);
+        await flush();
+        expect(sent.filter(([m]) => m === 'chats.shared_pins').map(([, a]) => a.jid)).toEqual([`${ROOM}?join`]);
+        const [a, b] = await rows(ROOM);
+        await sp.pin(ACC, ROOM, keyOf(a!));
+        await sp.pin(ACC, ROOM, keyOf(b!));
+        expect(sent.filter(([m]) => m === 'chats.pin_shared').map(([, x]) => [x.jid, x.id])).toEqual([
+            [`${ROOM}?join`, a!.id],
+            [`${ROOM}?join`, b!.id],
+        ]);
+        expect(sp.list(ACC, ROOM).map((p) => p.message_id)).toEqual([a!.id, b!.id]);
+        expect(sp.list(ACC, ROOM).every((p) => p.own && p.by === 'ann')).toBe(true);
+        await sp.unpin(ACC, ROOM, keyOf(a!));
+        expect(sp.list(ACC, ROOM).map((p) => p.message_id)).toEqual([b!.id]);
+        // The own pins are another list: untouched.
+        expect(pins(store).list(ACC, ROOM)).toEqual([]);
+    });
+
+    it('are refused by tacky where we may not pin, and the list stays', async () => {
+        const { store } = await mockStore();
+        const sp = sharedPins(store);
+        await expect(sp.pin(ACC, REED, 'm1')).rejects.toThrow();
+        expect(sp.list(ACC, REED)).toEqual([]);
+    });
+});
+
+describe('the message menu', () => {
+    const labels = (store: Store, chat: ChatEntry, m: Message) => menuItems('message', { acc: ACC, chat, message: m }, store).map((i) => i.label);
+
+    it('offers "Pin for both" and "Pin for me" together in a 1:1 chat where we may, and "Pin" alone elsewhere', async () => {
+        const { store, chat, rows } = await mockStore();
+        const [m] = await rows(PAVEL);
+        const l = labels(store, chat(PAVEL), m!);
+        expect(l.indexOf('Pin for me')).toBe(l.indexOf('Pin for both') + 1);
+        expect(l).not.toContain('Pin');
+        expect(l).not.toContain('Pin for everyone');
+        const reed = labels(store, { jid: REED, groupchat: false } as ChatEntry, m!);
+        expect(reed).toContain('Pin');
+        expect(reed).not.toContain('Pin for both');
+        expect(reed).not.toContain('Pin for me');
+    });
+
+    it('turns into "Unpin for both" once pinned, and runs the shared verbs', async () => {
+        const { store, chat, rows, sent } = await mockStore();
+        const [m] = await rows(PAVEL);
+        menuItems('message', { acc: ACC, chat: chat(PAVEL), message: m! }, store)
+            .find((i) => i.label === 'Pin for both')!
+            .run();
+        await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, keyOf(m!))).toBe(true));
+        expect(sent.some(([x, a]) => x === 'chats.pin_shared' && a.jid === PAVEL)).toBe(true);
+        const l = labels(store, chat(PAVEL), m!);
+        expect(l).toContain('Unpin for both');
+        expect(l).toContain('Pin for me');
+        menuItems('message', { acc: ACC, chat: chat(PAVEL), message: m! }, store)
+            .find((i) => i.label === 'Unpin for both')!
+            .run();
+        await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, keyOf(m!))).toBe(false));
+    });
+
+    it('in a room we moderate offers "Pin for everyone" beside "Pin for me"', async () => {
+        const { store, chat, rows } = await mockStore();
+        const [m] = await rows(ROOM);
+        sharedPins(store).canPin(ACC, chat(ROOM));
+        await vi.waitFor(() => expect(sharedPins(store).canPin(ACC, chat(ROOM))).toBe(true));
+        const l = labels(store, chat(ROOM), m!);
+        expect(l.indexOf('Pin for me')).toBe(l.indexOf('Pin for everyone') + 1);
+        expect(l).not.toContain('Pin for both');
+    });
+
+    it('says so when tacky refuses', async () => {
+        const { store, rows } = await mockStore();
+        const [m] = await rows(PAVEL);
+        // A stale row of ours says Reed is mutual; tacky knows better.
+        store.state.roster.push({ jid: REED, subscription: 'both', approved: true, groups: [] });
+        menuItems('message', { acc: ACC, chat: { jid: REED, groupchat: false } as ChatEntry, message: { ...m!, id: 'm-none' } }, store)
+            .find((i) => i.label === 'Pin for both')!
+            .run();
+        await vi.waitFor(() => expect(store.ui.state.toast).toBe('The message could not be pinned.'));
+    });
+});
+
+describe('the pinned strip', () => {
+    async function mount(store: Store, jid: string, messages: Message[]) {
+        const bar = document.createElement('aim-pinned-bar') as AimPinnedBar;
+        bar.store = store;
+        bar.acc = ACC;
+        bar.jid = jid;
+        bar.messages = messages;
+        document.body.append(bar);
+        await bar.updateComplete;
+        return bar;
+    }
+    const q = (bar: AimPinnedBar, sel: string) => bar.shadowRoot!.querySelector<HTMLElement>(sel);
+
+    it('shows the newest pin with its sender, counts both kinds, and a tap goes to it and on to the older', async () => {
+        const { store, transport } = await fakeStore();
+        transport.event('chats', 'SharedPins', {
+            acc: ACC,
+            jid: PAVEL,
+            pins: [
+                { id: 's1', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' },
+                { id: 's3', by: ACC, own: true, at: 30, timestamp: 300, message_id: 'm300' },
+            ],
+        });
+        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }] });
+        const msgs = [row(100, 'Meet at nine', { from_jid: PAVEL }), row(200, 'Bring the map', { from_jid: PAVEL }), row(300, 'On my way', { is_outgoing: true })];
+        const bar = await mount(store, PAVEL, msgs);
+        expect(pinEntries(store, ACC, PAVEL).map((e) => [e.kind, e.key])).toEqual([
+            ['shared', 'm300'],
+            ['own', 'm200'],
+            ['shared', 'm100'],
+        ]);
+        expect(q(bar, '.label')!.textContent).toBe('Pinned message 1 of 3');
+        expect(q(bar, '.who')!.textContent).toBe('You');
+        expect(q(bar, '.text')!.textContent).toBe('On my way');
+        const goto = vi.spyOn(store.history, 'gotoTimestamp');
+        q(bar, 'button.go')!.click();
+        await bar.updateComplete;
+        expect(goto).toHaveBeenLastCalledWith(300);
+        // The own pin beside shared ones: "Pinned for me".
+        expect(q(bar, '.label')!.textContent).toBe('Pinned for me 2 of 3');
+        expect(q(bar, '.text')!.textContent).toBe('Bring the map');
+        q(bar, 'button.go')!.click();
+        await bar.updateComplete;
+        expect(goto).toHaveBeenLastCalledWith(200);
+        expect(q(bar, '.label')!.textContent).toBe('Pinned message 3 of 3');
+        // No names told yet: the address's local part.
+        expect(q(bar, '.who')!.textContent).toBe('pavel');
+        q(bar, 'button.go')!.click();
+        await bar.updateComplete;
+        expect(goto).toHaveBeenLastCalledWith(100);
+        expect(q(bar, '.label')!.textContent).toBe('Pinned message 1 of 3');
+        // Several pins: the list button opens them all.
+        q(bar, 'button.list')!.click();
+        expect(store.ui.state.sheets.at(-1)?.kind).toBe('pinned-list');
+    });
+
+    it('holds two pins for both and two for me at once, each marked by its kind', async () => {
+        const { store, transport } = await fakeStore();
+        transport.event('chats', 'SharedPins', {
+            acc: ACC,
+            jid: PAVEL,
+            pins: [
+                { id: 's1', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' },
+                { id: 's3', by: ACC, own: true, at: 30, timestamp: 300, message_id: 'm300' },
+            ],
+        });
+        transport.event('chats', 'PinnedMessages', {
+            acc: ACC,
+            jid: PAVEL,
+            pins: [
+                { id: 'o2', at: 20, timestamp: 200, message_id: 'm200' },
+                { id: 'o4', at: 40, timestamp: 400, message_id: 'm400' },
+            ],
+        });
+        const msgs = [100, 200, 300, 400].map((ts) => row(ts, `words ${ts}`, { from_jid: PAVEL }));
+        const bar = await mount(store, PAVEL, msgs);
+        expect(pinEntries(store, ACC, PAVEL).map((e) => [e.kind, e.key])).toEqual([
+            ['own', 'm400'],
+            ['shared', 'm300'],
+            ['own', 'm200'],
+            ['shared', 'm100'],
+        ]);
+        expect(q(bar, '.label')!.textContent).toBe('Pinned for me 1 of 4');
+        expect(q(bar, 'button.go')!.dataset.kind).toBe('own');
+        expect(q(bar, 'button.go')!.title).toBe('Pinned for me');
+        expect(q(bar, 'button.unpin')!.title).toBe('Unpin for me');
+        q(bar, 'button.go')!.click();
+        await bar.updateComplete;
+        expect(q(bar, '.label')!.textContent).toBe('Pinned message 2 of 4');
+        expect(q(bar, 'button.go')!.dataset.kind).toBe('shared');
+        expect(q(bar, 'button.go')!.title).toBe('Pinned for both');
+        expect(q(bar, 'button.unpin')!.title).toBe('Unpin for both');
+        // The shared glyph is filled, the own one an outline.
+        expect(cssOf(bar)).toMatch(/\.go\[data-kind='shared'\] \.glyph svg\s*\{\s*fill: currentColor;/);
+    });
+
+    it('lists a message pinned both ways once, says a file by its kind, and hides with no pins', async () => {
+        const { store, transport } = await fakeStore();
+        const photo = row(100, '', { content: { type: 'media', body: '', attachments: [{ url: 'https://x/p.jpg', type: 'image', name: 'p.jpg', mime: 'image/jpeg', size: 1 }] } as never, from_jid: PAVEL });
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 's1', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
+        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [{ id: 'o1', at: 20, timestamp: 100, message_id: 'm100' }] });
+        const bar = await mount(store, PAVEL, [photo]);
+        expect(pinEntries(store, ACC, PAVEL).map((e) => e.kind)).toEqual(['shared']);
+        expect(q(bar, '.label')!.textContent).toBe('Pinned message');
+        expect(q(bar, '.text')!.textContent).toBe('Photo');
+        expect(q(bar, 'button.list')).toBeNull();
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [] });
+        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [] });
+        await bar.updateComplete;
+        expect(q(bar, '.bar')).toBeNull();
+    });
+
+    it('unpins a shared pin with its cross only where we may pin for everyone', async () => {
+        const { store, transport } = await fakeStore();
+        // Reed: one-way, a pin he made is shown but not ours to take away.
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: REED, pins: [{ id: 's1', by: REED, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
+        const bar = await mount(store, REED, [row(100, 'hello', { from_jid: REED })]);
+        expect(q(bar, '.text')!.textContent).toBe('hello');
+        expect(q(bar, 'button.unpin')).toBeNull();
+        // Pavel: mutual, the cross unpins for both.
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 's2', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
+        bar.jid = PAVEL;
+        bar.messages = [row(100, 'hello', { from_jid: PAVEL })];
+        await bar.updateComplete;
+        const cross = q(bar, 'button.unpin')!;
+        expect(cross.title).toBe('Unpin for both');
+        cross.click();
+        expect(transport.calls('chats', 'unpin_shared').map(([a]) => a)).toEqual([{ acc: ACC, jid: PAVEL, id: 'm100' }]);
+        transport.answer('chats', 'unpin_shared', []);
+        await flush();
+        await bar.updateComplete;
+        expect(q(bar, '.bar')).toBeNull();
+    });
+});
+
+describe('the list of every pin', () => {
+    it('lists them newest first with their kind, goes to one and closes, and unpins where we may', async () => {
+        const { store, transport } = await fakeStore();
+        transport.event('chats', 'SharedPins', { acc: ACC, jid: PAVEL, pins: [{ id: 's1', by: PAVEL, own: false, at: 10, timestamp: 100, message_id: 'm100' }] });
+        transport.event('chats', 'PinnedMessages', { acc: ACC, jid: PAVEL, pins: [{ id: 'o2', at: 20, timestamp: 200, message_id: 'm200' }] });
+        const list = document.createElement('aim-pinned-list') as AimPinnedList;
+        list.store = store;
+        list.acc = ACC;
+        list.jid = PAVEL;
+        document.body.append(list);
+        await list.updateComplete;
+        // Not loaded anywhere: each row read from the store, one row at its stamp.
+        const gotos = transport.calls('message', 'goto').map(([a]) => a.date);
+        expect(gotos.sort()).toEqual([100, 200]);
+        const answer = (ts: number, body: string) =>
+            transport.deliver(['result', transport.calls('message', 'goto').find(([a]) => a.date === ts)![1]!, { messages: [row(ts, body, { from_jid: PAVEL })] as unknown as JsonValue, anchor: ts, bounded_before: false, bounded_after: false }] as never);
+        answer(100, 'Meet at nine');
+        answer(200, 'Bring the map');
+        await flush();
+        await list.updateComplete;
+        const items = () => [...list.shadowRoot!.querySelectorAll('li')];
+        expect(items().map((li) => li.dataset.kind)).toEqual(['own', 'shared']);
+        expect(items().map((li) => li.querySelector('.kind')!.textContent!.trim())).toEqual(['Pinned for me', 'Pinned for both']);
+        expect(items().map((li) => li.querySelector('.text')!.textContent)).toEqual(['Bring the map', 'Meet at nine']);
+        expect(items().map((li) => li.querySelector('.who')!.textContent)).toEqual(['pavel', 'pavel']);
+        const goto = vi.spyOn(store.history, 'gotoTimestamp');
+        const close = vi.spyOn(store.ui, 'closeKind');
+        items()[1]!.querySelector<HTMLButtonElement>('button.go')!.click();
+        expect(goto).toHaveBeenCalledWith(100);
+        expect(close).toHaveBeenCalledWith('pinned-list');
+        // The shared one's cross unpins for both.
+        expect(items()[1]!.querySelector<HTMLButtonElement>('button.unpin')!.title).toBe('Unpin for both');
+        expect(items()[0]!.querySelector<HTMLButtonElement>('button.unpin')!.title).toBe('Unpin for me');
+        items()[1]!.querySelector<HTMLButtonElement>('button.unpin')!.click();
+        expect(transport.calls('chats', 'unpin_shared').map(([a]) => a.id)).toEqual(['m100']);
+        transport.answer('chats', 'unpin_shared', []);
+        await flush();
+        await list.updateComplete;
+        expect(items().map((li) => li.dataset.kind)).toEqual(['own']);
+        // A long press (a right click) offers the unpin too.
+        items()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Unpin']);
+    });
+});
+
+describe('a shared-pinned row', () => {
+    it("carries a filled pin, apart from the own pin's outline, and one pin when both", async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = row(100, 'hello');
+        document.body.append(el);
+        el.pinned = true;
+        await el.updateComplete;
+        const own = el.shadowRoot!.querySelector<HTMLElement>('.meta .pinned:not(.shared)')!;
+        expect(own.title).toBe('Pinned for me');
+        // The own pin is the outline: no fill rule reaches it, the shared one's does.
+        expect(cssOf(el)).toMatch(/\.meta \.pinned\.shared svg\s*\{\s*fill: currentColor;/);
+        expect(cssOf(el)).not.toMatch(/\.meta \.pinned svg\s*\{[^}]*fill/);
+        el.sharedPinned = 'both';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelectorAll('.meta .pinned')).toHaveLength(1);
+        expect(el.shadowRoot!.querySelector<HTMLElement>('.meta .pinned.shared')!.title).toBe('Pinned for both');
+        el.sharedPinned = 'everyone';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector<HTMLElement>('.meta .pinned.shared')!.title).toBe('Pinned for everyone');
+        el.sharedPinned = '';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.meta .pinned.shared')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.meta .pinned')).not.toBeNull();
+    });
+});

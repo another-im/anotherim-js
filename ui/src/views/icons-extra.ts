@@ -9,7 +9,8 @@ import type { IconNode } from './icon-node.js';
  * (icons.ts, `sip`). The composer's attach button is an upright paperclip,
  * three straight runs and three turns, where Lucide's lies at a slant.
  * And the self-destruct timer of a Telegram secret chat (its lock is
- * Lucide's, coloured by protocol: views/secret-lock.ts `kindLock`).
+ * Lucide's, coloured by protocol: views/secret-lock.ts `kindLock`), and a
+ * list (Lucide's `list`).
  */
 export const extraIcons = {
     telegram: [
@@ -31,5 +32,14 @@ export const extraIcons = {
         ['line', { x1: '10', x2: '14', y1: '2', y2: '2' }],
         ['line', { x1: '12', x2: '15', y1: '14', y2: '11' }],
         ['circle', { cx: '12', cy: '14', r: '8' }],
+    ],
+    /* Lucide's `list`: every pinned message of a chat, from its strip. */
+    list: [
+        ['path', { d: 'M3 5h.01' }],
+        ['path', { d: 'M3 12h.01' }],
+        ['path', { d: 'M3 19h.01' }],
+        ['path', { d: 'M8 5h13' }],
+        ['path', { d: 'M8 12h13' }],
+        ['path', { d: 'M8 19h13' }],
     ],
 } satisfies Record<string, IconNode>;

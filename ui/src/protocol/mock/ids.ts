@@ -88,6 +88,8 @@ const BY_ID = new Set([
     'message.clear_reactions',
     'chats.pin_message',
     'chats.unpin_message',
+    'chats.pin_shared',
+    'chats.unpin_shared',
     'chats.view',
     'chatsync.pin_message',
     'chatsync.unpin_message',
@@ -109,6 +111,7 @@ const SENDS = new Set(['message.send', 'message.send_file', 'message.send_album'
  */
 export function idsToStamps(module: string, method: string, args: Args, history: Record<string, Message[]>): void {
     const name = `${module}.${method}`;
+    // A room's chat as libtacky files it (`room?join`, the shared pins) is the mock's room.
     const chat = String((module === 'chats' ? args.jid : (args.chat ?? args.jid)) ?? '').replace(/\?join$/, '');
     const rows = history[chat] ?? [];
     const stampOf = (id: string): number => {

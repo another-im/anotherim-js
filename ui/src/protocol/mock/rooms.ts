@@ -227,6 +227,12 @@ function joined(ctx: MockContext, jid: string): boolean {
 
 mockHandler('muc.is_joined', (_args, ctx) => joined(ctx, ctx.jid));
 mockHandler('muc.my_nick', (_args, ctx) => (joined(ctx, ctx.jid) ? ME : ''));
+/** Our own role and affiliation in a room we are in (ann owns `tacky`), '' elsewhere: tacky's `muc my_role` / `my_affiliation`. */
+export function mockOwnOccupant(ctx: MockContext, jid: string): { role?: string; affiliation?: string } | undefined {
+    return joined(ctx, jid) ? room(ctx, jid)?.occupants.find((o) => o.nick === ME) : undefined;
+}
+mockHandler('muc.my_role', (_args, ctx) => mockOwnOccupant(ctx, ctx.jid)?.role ?? '');
+mockHandler('muc.my_affiliation', (_args, ctx) => mockOwnOccupant(ctx, ctx.jid)?.affiliation ?? '');
 mockHandler('muc.get_subject', (_args, ctx) => (joined(ctx, ctx.jid) ? (room(ctx, ctx.jid)?.subject ?? '') : ''));
 mockHandler('muc.occupants', (_args, ctx) =>
     joined(ctx, ctx.jid) ? ((room(ctx, ctx.jid)?.occupants ?? []).map(withCaps) as unknown as JsonValue) : [],

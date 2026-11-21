@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Pins for both: in a one-to-one chat with a mutual contact a message's
+  menu offers "Pin for both" beside "Pin for me" ("Pin for everyone" in
+  a room you moderate). A chat holds both kinds at once; the pinned strip
+  and its list show them all, marked "Pinned for both" or "Pinned for
+  me". In a message, a pin for both is filled, a pin for you alone an
+  outline. Unpinning acts on the kind it is; a pin for both is removed
+  for the other side too. Other XMPP apps see nothing of it.
+
 - Read by: in a one-to-one chat, the reader's face on a message's menu
   ("1 view"), in the list it opens and on the eye's hover card is the
   contact's picture again, the one the chat's header shows, not a letter;

@@ -441,6 +441,11 @@ export class AimMessageRow extends LitElement {
                 display: inline-flex;
             }
 
+            /* Pinned for everyone: the same pin, filled, so it reads apart from the own one. */
+            .meta .pinned.shared svg {
+                fill: currentColor;
+            }
+
             /* A disappearing message's timer: a pie after the time, emptying once it counts (ttlPie). */
             .meta .ttl {
                 display: inline-flex;
@@ -1600,6 +1605,12 @@ export class AimMessageRow extends LitElement {
 
     /** Pinned by this account (state/pins.ts): a pin in the meta line. */
     @property({ type: Boolean }) pinned = false;
+    /**
+     * Pinned for both sides of a 1:1 chat ('both') or for everyone in a room
+     * ('everyone'; state/shared-pins.ts): a filled pin in the meta line, in
+     * place of the own pin's outline; '' for none.
+     */
+    @property({ type: String }) sharedPinned: '' | 'both' | 'everyone' = '';
 
     /**
      * Our room row's readers (room-views.ts), for its read pair's words:
@@ -3277,7 +3288,11 @@ export class AimMessageRow extends LitElement {
             ${this.seenCount > 0 ? this.#seenEye(m) : nothing}
             ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
             ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
-            ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
+            ${this.sharedPinned
+                ? html`<span class="pinned shared" title=${this.sharedPinned === 'everyone' ? t('Pinned for everyone') : t('Pinned for both')}>${icon('pushPin', 12)}</span>`
+                : this.pinned
+                  ? html`<span class="pinned" title=${t('Pinned for me')}>${icon('pushPin', 12)}</span>`
+                  : nothing}
             ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
             ${m.silent ? silentMark() : nothing}
             <span>${clock(m.newtimestamp || m.timestamp)}</span>

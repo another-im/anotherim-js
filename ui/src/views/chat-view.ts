@@ -29,7 +29,9 @@ import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { changedOnly, chatTrust, matrixShieldFill, matrixShieldLabel, matrixShieldTrust, outgoingTrust, senderDevice, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
-import { pinKey, pins } from '../state/pins.js';
+import { pins } from '../state/pins.js';
+import { sharedPins } from '../state/shared-pins.js';
+import { hasPins } from './pin-entries.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
 import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, type SeenFace } from './room-views.js';
 import type { MessageReader } from '../protocol/generated/api.js';
@@ -1715,6 +1717,7 @@ export class AimChatView extends LitElement {
             }),
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
+            sharedPins(store).subscribe(bump),
             // Who read a room, the count after the eye (state/readers.ts).
             readers(store).subscribe(bump),
             // A room's eyes switched off or on in its details (state/read-eyes.ts).
@@ -2472,8 +2475,8 @@ export class AimChatView extends LitElement {
                         ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
                         : nothing}
                     ${this.#plainNotice()}
-                    ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => !!pinKey(p))
-                        ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
+                    ${this.store && hasPins(this.store, this.acc, this.chat.jid)
+                        ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .chat=${this.chat} .messages=${this.messages}></aim-pinned-bar>`
                         : nothing}
                     <aim-call-notice .text=${this.callNotice} .acc=${this.acc} .jid=${this.chat.jid}></aim-call-notice>
                     <div
@@ -3267,6 +3270,7 @@ export class AimChatView extends LitElement {
                     ?exposed=${secret && m.encryption !== 'omemo' && m.encryption !== 'matrix'}
                     ?matrixUi=${matrixOn}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, mk) : false}
+                    sharedPinned=${store && sharedPins(store).isPinned(this.acc, chat.jid, mk) ? (chat.groupchat ? 'everyone' : 'both') : ''}
                     .readBy=${chat.groupchat && store && counting && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(store, this.acc, chat, m).length : 0}
                     .seenCount=${seenOf(m)}
                     .seenBy=${this.#seenBy}

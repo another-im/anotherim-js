@@ -669,6 +669,80 @@ SCREENS = [
         "void anotherim.store.api.chatUnpinMessage('ann@another.im', 'tacky@conference.another.im', anotherim.store.feature('pins').list('ann@another.im', 'tacky@conference.another.im')[0].message_id)",
         ('the cross\'s work undone, no bar', f"!{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.bar')"),
     ]),
+    # Pin for everyone (0.9, libtacky 1.2.3's urn:tacky:pin:0): in the room
+    # ann owns, two messages pinned for everyone and one for her alone. One
+    # strip for both kinds over the feed: the newest's sender and words,
+    # "Pinned message 1 of 3", a list button and a cross; a tap goes there
+    # and on, the own pin reading "Pinned for me"; the row pinned for
+    # everyone carries the filled pin and its menu "Unpin for everyone"
+    # beside "Pin for me". The list shows the three, with their kinds, and
+    # a tap on one goes there and closes it. Night and Day, desktop and phone.
+    *[(f'{name}{suffix}', width, 720, [
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.filter((r) => r.message?.id && r.message.content?.type === 'text').length >= 3"),
+        f"(() => {{ const acc = 'ann@another.im', room = 'tacky@conference.another.im'; const ms = {ROWS}.map((r) => r.message).filter((m) => m && m.id && !m.retracted && m.content?.type === 'text'); const [a, b, c] = ms.slice(-3); window.__pinned = [a.id, b.id, c.id]; const sp = anotherim.store.feature('shared-pins'); const own = anotherim.store.feature('pins'); void sp.pin(acc, room, a.id).then(() => own.pin(acc, room, b.id)).then(() => sp.pin(acc, room, c.id)); }})()",
+        ('the strip counts the three pins', f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent === 'Pinned message 1 of 3'"),
+        ('the newest with its sender and one line of words', f"(() => {{ const r = {CHAT}.querySelector('aim-pinned-bar').shadowRoot; return !!r.querySelector('.who')?.textContent && !!r.querySelector('.text')?.textContent; }})()"),
+        ('a list button and a cross', f"(() => {{ const r = {CHAT}.querySelector('aim-pinned-bar').shadowRoot; return !!r.querySelector('button.list svg') && !!r.querySelector('button.unpin svg'); }})()"),
+        ('the strip sits in the window, one line high', f"(() => {{ const b = {CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.bar'); const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.height <= 60 && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('a row pinned for everyone has the filled pin', f"{ROWS}.some((r) => r.message?.id === window.__pinned[2] && r.shadowRoot.querySelector('.meta .pinned.shared'))"),
+        *([
+            f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.go').click()",
+            ('a tap goes on to the second', f"/^Pinned (message|for me) 2 of 3$/.test({CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.label').textContent)"),
+            f"window.__labels = [{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.label').textContent]",
+            f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.go').click()",
+            ('another to the third', f"/^Pinned (message|for me) 3 of 3$/.test({CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.label').textContent)"),
+            f"window.__labels.push({CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.label').textContent)",
+            ('the own pin among them reads "Pinned for me"', "window.__labels.filter((l) => l.startsWith('Pinned for me')).length === 1"),
+            f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.go').click()",
+            ('a third tap, back to the newest', f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.label').textContent === 'Pinned message 1 of 3'"),
+            "anotherim.store.history.resetToBottom()",
+            ('back at the bottom', f"{ROWS}.some((r) => r.message?.id === window.__pinned[2])"),
+            f"{ROWS}.find((r) => r.message?.id === window.__pinned[2]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
+            ('its menu: "Unpin for everyone" and "Pin for me"', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Unpin for everyone') && t.indexOf('Pin for me') === t.indexOf('Unpin for everyone') + 1; }})()"),
+            "anotherim.store.ui.closeMenu()",
+        ] if name == 'chat shared pins' else [
+            f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.list').click()",
+            ('the list shows the three, newest first', f"{OVERLAYS}.querySelector('aim-pinned-list')?.shadowRoot.querySelectorAll('li').length === 3"),
+            ('each with its kind, its sender and its words', f"[...{OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelectorAll('li')].every((li) => /^Pinned for (everyone|me)$/.test(li.querySelector('.kind')?.textContent.trim()) && !!li.querySelector('.who').textContent && !!li.querySelector('.text').textContent)"),
+            ('two for everyone, one for me', f"[...{OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelectorAll('li')].map((li) => li.dataset.kind).sort().join() === 'own,shared,shared'"),
+            ('each with its cross', f"[...{OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelectorAll('li')].every((li) => !!li.querySelector('button.unpin'))"),
+            ('the list stays in the window', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelector('ol').getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; }})()"),
+            *([
+                f"{OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelectorAll('li button.go')[2].click()",
+                ('a tap goes there and closes the list', f"!{OVERLAYS}.querySelector('aim-pinned-list') && {ROWS}.some((r) => r.message?.id === window.__pinned[0])"),
+                f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.list').click()",
+                ('opened again for the picture', f"{OVERLAYS}.querySelector('aim-pinned-list')?.shadowRoot.querySelectorAll('li').length === 3"),
+            ] if not suffix else []),
+        ]),
+    ], '', None, theme) for name in ('chat shared pins', 'shared pins list') for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # Pin for both (B4 lane SP): in the 1:1 chat with Pavel (a mutual
+    # contact) two messages pinned for both and two for ann alone, at once.
+    # The strip counts four; a row pinned for both has the pin filled, one
+    # pinned for her alone the outline; the menu of a row pinned for both
+    # says "Unpin for both" beside "Pin for me"; the list shows the four
+    # with "Pinned for both" twice and "Pinned for me" twice, the filled
+    # glyph on the shared ones. Night and Day, desktop and phone.
+    *[(f'chat pins for both{suffix}', width, 720, [
+        OPEN_PAVEL,
+        ('messages drawn', f"{ROWS}.filter((r) => r.message?.id && !r.message.retracted && r.message.content?.type === 'text').length >= 4"),
+        f"(() => {{ const acc = 'ann@another.im', jid = 'pavel@another.im'; const ms = {ROWS}.map((r) => r.message).filter((m) => m && m.id && !m.retracted && m.content?.type === 'text'); const [a, b, c, d] = ms.slice(-4); window.__both = [a.id, c.id]; window.__mine = [b.id, d.id]; const sp = anotherim.store.feature('shared-pins'); const own = anotherim.store.feature('pins'); void sp.pin(acc, jid, a.id).then(() => own.pin(acc, jid, b.id)).then(() => sp.pin(acc, jid, c.id)).then(() => own.pin(acc, jid, d.id)); }})()",
+        ('the strip counts the four pins', f"/^Pinned (message|for me) 1 of 4$/.test({CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent ?? '')"),
+        ('the strip sits in the window, one line high', f"(() => {{ const b = {CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.bar'); const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.height <= 60 && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('the rows pinned for both have the filled pin', f"window.__both.every((id) => {{ const r = {ROWS}.find((x) => x.message?.id === id); const s = r?.shadowRoot.querySelector('.meta .pinned.shared svg'); return !!s && getComputedStyle(s).fill !== 'none' && r.shadowRoot.querySelector('.meta .pinned.shared').title === 'Pinned for both'; }})"),
+        ('the rows pinned for me have the outline', f"window.__mine.every((id) => {{ const r = {ROWS}.find((x) => x.message?.id === id); const s = r?.shadowRoot.querySelector('.meta .pinned:not(.shared) svg'); return !!s && getComputedStyle(s).fill === 'none'; }})"),
+        *([
+            f"{ROWS}.find((r) => r.message?.id === window.__both[1]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
+            ('its menu: "Unpin for both" and "Pin for me"', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Unpin for both') && t.indexOf('Pin for me') === t.indexOf('Unpin for both') + 1 && !t.includes('Pin for everyone'); }})()"),
+            "anotherim.store.ui.closeMenu()",
+        ] if 'phone' not in suffix else [
+            f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.list').click()",
+            ('the list shows the four', f"{OVERLAYS}.querySelector('aim-pinned-list')?.shadowRoot.querySelectorAll('li').length === 4"),
+            ('two pinned for both, two for me', f"[...{OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelectorAll('li .kind')].map((k) => k.textContent.trim()).sort().join() === 'Pinned for both,Pinned for both,Pinned for me,Pinned for me'"),
+            ('the shared ones with the filled pin', f"[...{OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelectorAll('li')].every((li) => (getComputedStyle(li.querySelector('.kind svg')).fill !== 'none') === (li.dataset.kind === 'shared'))"),
+            ('the list stays in the window', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelector('ol').getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; }})()"),
+        ]),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('menu', 1100, 720, [
         f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 1050, clientY: 700}}))",
         ('the row menu opens with its entries', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),

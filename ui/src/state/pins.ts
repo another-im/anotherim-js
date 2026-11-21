@@ -37,9 +37,29 @@ import { eventKey, keyOf, type MsgKey } from '../protocol/message-key.js';
  * an edit or a retraction is written into it. `null` is a pin the store has
  * no row for, the one case for "further up".
  */
-export class Pins extends Observable {
-    #store: Store;
-    #lists = new Map<string, PinnedMessage[]>();
+
+/** What both kinds of pin carry (PinnedMessage, SharedPin). */
+export interface PinLike {
+    id: string;
+    at: number;
+    timestamp: number;
+    message_id?: string;
+    by?: string;
+    own?: boolean;
+}
+
+/**
+ * One kind of pin per chat, read on first use and kept current by its event
+ * and by the message events that move what a pin names: the account's own
+ * (`Pins`) and the shared ones (state/shared-pins.ts). `read` answers a
+ * chat's list; `event` is the `chats` event that tells it whole; `chatOf`
+ * maps the event's chat to the key the lists are kept under (a room's
+ * shared pins are told under `room?join`).
+ */
+export class PinLists<P extends PinLike> extends Observable {
+    protected readonly store: Store;
+    #read: (acc: string, jid: string) => Promise<P[]>;
+    #lists = new Map<string, P[]>();
     #reading = new Set<string>();
     /** Chats being read again, and whether another read is wanted after the one out. */
     #refreshing = new Map<string, boolean>();
@@ -47,20 +67,21 @@ export class Pins extends Observable {
     #rows = new Map<string, Message | null>();
     #fetching = new Set<string>();
 
-    constructor(store: Store) {
+    constructor(store: Store, event: string, read: (acc: string, jid: string) => Promise<P[]>, chatOf: (acc: string, jid: string) => string = (_a, j) => j) {
         super();
-        this.#store = store;
-        store.backend.on('chats', 'PinnedMessages', (args) => {
+        this.store = store;
+        this.#read = read;
+        store.backend.on('chats', event, (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
             if (!acc || !jid) return;
-            this.#set(acc, jid, args.pins);
+            this.put(acc, chatOf(acc, jid), args.pins);
         });
         store.onConnected((acc) => {
             for (const k of [...this.#lists.keys()]) if (k.startsWith(`${acc}\n`)) this.#lists.delete(k);
             this.changed();
         });
-        const on = (name: string, stale: (list: PinnedMessage[], args: Record<string, unknown>) => boolean) =>
+        const on = (name: string, stale: (list: P[], args: Record<string, unknown>) => boolean) =>
             store.backend.on('message', name, (args) => {
                 const acc = String(args.acc ?? '');
                 const jid = String(args.jid ?? args.chat ?? '');
@@ -123,16 +144,16 @@ export class Pins extends Observable {
     #open = '';
 
     /** The chat's pins in pinning order; [] until read. */
-    list(acc: string, jid: string): readonly PinnedMessage[] {
+    list(acc: string, jid: string): readonly P[] {
         const k = key(acc, jid);
         const got = this.#lists.get(k);
         if (got) return got;
         if (acc && jid && !this.#reading.has(k)) {
             this.#reading.add(k);
-            this.#store.api.chatPinnedMessages(acc, jid).then(
+            this.#read(acc, jid).then(
                 (pins) => {
                     this.#reading.delete(k);
-                    if (!this.#lists.has(k)) this.#set(acc, jid, pins);
+                    if (!this.#lists.has(k)) this.put(acc, jid, pins);
                 },
                 () => this.#reading.delete(k),
             );
@@ -145,7 +166,7 @@ export class Pins extends Observable {
      * `undefined` while it is being read (the read starts here, and its
      * answer tells the subscribers).
      */
-    row(acc: string, jid: string, pin: PinnedMessage): Message | null | undefined {
+    row(acc: string, jid: string, pin: PinLike): Message | null | undefined {
         const pk = pinKey(pin);
         const ts = Number(pin.timestamp) || 0;
         if (!acc || !jid || !pk || !ts) return null;
@@ -158,7 +179,7 @@ export class Pins extends Observable {
                 if (!this.#fetching.delete(k)) return;
                 this.#keep(k, m);
             };
-            this.#store.api.messageGoto(acc, jid, ts, { limit: 1, source: 'local' }).then(
+            this.store.api.messageGoto(acc, jid, ts, { limit: 1, source: 'local' }).then(
                 (r) => done((r?.messages ?? []).find((m) => keyOf(m) === pk) ?? (r?.messages ?? []).find((m) => Number(m.timestamp) === ts) ?? null),
                 () => done(null),
             );
@@ -191,14 +212,6 @@ export class Pins extends Observable {
         return has(this.list(acc, jid), k);
     }
 
-    async pin(acc: string, jid: string, k: MsgKey): Promise<void> {
-        this.#set(acc, jid, await this.#store.api.chatPinMessage(acc, jid, k));
-    }
-
-    async unpin(acc: string, jid: string, k: MsgKey): Promise<void> {
-        this.#set(acc, jid, await this.#store.api.chatUnpinMessage(acc, jid, k));
-    }
-
     /** Read the chat's list again, keeping the one held until the answer; one read at a time. */
     #refresh(acc: string, jid: string): void {
         const k = key(acc, jid);
@@ -212,17 +225,18 @@ export class Pins extends Observable {
             this.#refreshing.delete(k);
             if (again) this.#refresh(acc, jid);
         };
-        this.#store.api.chatPinnedMessages(acc, jid).then(
+        this.#read(acc, jid).then(
             (pins) => {
-                this.#set(acc, jid, pins);
+                this.put(acc, jid, pins);
                 done();
             },
             done,
         );
     }
 
-    #set(acc: string, jid: string, raw: unknown): void {
-        const list = Array.isArray(raw) ? (raw as PinnedMessage[]).map((p) => ({ ...p, timestamp: Number(p.timestamp) || 0, at: Number(p.at) || 0 })) : [];
+    /** Take a chat's list as tacky answered or told it. */
+    protected put(acc: string, jid: string, raw: unknown): void {
+        const list = Array.isArray(raw) ? (raw as P[]).map((p) => ({ ...p, timestamp: Number(p.timestamp) || 0, at: Number(p.at) || 0 })) : [];
         const k = key(acc, jid);
         // A read again that found what is held already: nothing to draw.
         if (same(this.#lists.get(k), list)) return;
@@ -239,11 +253,29 @@ export class Pins extends Observable {
     }
 }
 
-function same(a: readonly PinnedMessage[] | undefined, b: readonly PinnedMessage[]): boolean {
+/** The account's own pins (see the head of this file). */
+export class Pins extends PinLists<PinnedMessage> {
+    constructor(store: Store) {
+        super(store, 'PinnedMessages', (acc, jid) => store.api.chatPinnedMessages(acc, jid));
+    }
+
+    async pin(acc: string, jid: string, k: MsgKey): Promise<void> {
+        this.put(acc, jid, await this.store.api.chatPinMessage(acc, jid, k));
+    }
+
+    async unpin(acc: string, jid: string, k: MsgKey): Promise<void> {
+        this.put(acc, jid, await this.store.api.chatUnpinMessage(acc, jid, k));
+    }
+}
+
+function same(a: readonly PinLike[] | undefined, b: readonly PinLike[]): boolean {
     return (
         !!a &&
         a.length === b.length &&
-        a.every((p, i) => p.id === b[i]!.id && p.timestamp === b[i]!.timestamp && (p.message_id ?? '') === (b[i]!.message_id ?? '') && p.at === b[i]!.at)
+        a.every((p, i) => {
+            const q = b[i]!;
+            return p.id === q.id && p.timestamp === q.timestamp && (p.message_id ?? '') === (q.message_id ?? '') && p.at === q.at && p.by === q.by && !!p.own === !!q.own;
+        })
     );
 }
 
@@ -251,11 +283,11 @@ function same(a: readonly PinnedMessage[] | undefined, b: readonly PinnedMessage
  * The key of the row a pin names on this device (`message_id`, else its
  * stamp as a key); '' while the message is not stored here.
  */
-export function pinKey(p: PinnedMessage): MsgKey {
+export function pinKey(p: PinLike): MsgKey {
     return keyOf({ id: p.message_id, timestamp: Number(p.timestamp) || 0 });
 }
 
-function has(list: readonly PinnedMessage[], k: MsgKey): boolean {
+function has(list: readonly PinLike[], k: MsgKey): boolean {
     return !!k && list.some((p) => pinKey(p) === k);
 }
 

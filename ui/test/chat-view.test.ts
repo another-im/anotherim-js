@@ -888,22 +888,24 @@ describe('<aim-chat-view> with the store', () => {
     it('pins a message from its menu: the pin in its meta line and the bar over the feed, which goes to it and unpins it', async () => {
         const { store, view, rowOf, done } = await page();
         rightClick(rowOf(theirs.timestamp));
-        store.ui.state.menu!.items.find((i) => i.label === 'Pin')!.run();
+        // Pavel's subscription is mutual: the own pin reads "Pin for me" beside "Pin for both".
+        store.ui.state.menu!.items.find((i) => i.label === 'Pin for me')!.run();
         store.ui.closeMenu();
         await settle();
         await view.updateComplete;
         const row = rowOf(theirs.timestamp);
         await row.updateComplete;
         expect(row.shadowRoot!.querySelector('.meta .pinned')).not.toBeNull();
+        expect(row.shadowRoot!.querySelector('.meta .pinned.shared')).toBeNull();
         const bar = view.shadowRoot!.querySelector('aim-pinned-bar')!;
         await bar.updateComplete;
-        expect(bar.shadowRoot!.querySelector('.label')!.textContent).toBe('Pinned message');
+        expect(bar.shadowRoot!.querySelector('.label')!.textContent).toBe('Pinned for me');
         const goto = vi.spyOn(store.history, 'gotoTimestamp');
         bar.shadowRoot!.querySelector<HTMLButtonElement>('.go')!.click();
         expect(goto).toHaveBeenCalledWith(theirs.timestamp);
-        // The menu now offers Unpin.
+        // The menu now offers Unpin for me.
         rightClick(rowOf(theirs.timestamp));
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Unpin');
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Unpin for me');
         store.ui.closeMenu();
         bar.shadowRoot!.querySelector<HTMLButtonElement>('.unpin')!.click();
         await settle();
@@ -941,7 +943,7 @@ describe('<aim-chat-view> with the store', () => {
         rightClick(rowOf(theirs.timestamp));
         const menu = store.ui.state.menu!;
         // "Reply in thread" only with "Use threads" on (threads.test.ts).
-        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'Pin', 'View XML', 'Delete locally']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'Pin for both', 'Pin for me', 'View XML', 'Delete locally']);
         expect(menu.quick?.emoji).toHaveLength(6);
         menu.quick!.pick('\u{1f44d}');
         expect(frames('message', 'react')).toEqual([

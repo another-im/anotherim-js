@@ -6,6 +6,8 @@ import type {
     AccountOauthBeginArgs,
     AccountOauthFinishArgs,
     AccountXmlConsoleEvent,
+    ChatsPinSharedArgs,
+    ChatsUnpinSharedArgs,
     HttpDownloadArgs,
     HttpDownloadReply,
     HttpRequestArgs,
@@ -34,6 +36,7 @@ import type {
     PinnedMessage,
     ScheduleSupport,
     ServerInfo,
+    SharedPin,
     Status,
     StorageExportArgs,
     StorageInfoReply,
@@ -538,6 +541,25 @@ export class TackyApi {
     /** A chat's pinned messages, in pinning order; `message_id` '' (`timestamp` 0) for one not stored here. */
     chatPinnedMessages(acc: string, jid: string): Promise<PinnedMessage[]> {
         return this.wire.chats.pinned_messages<PinnedMessage[]>({ acc, jid });
+    }
+
+    /**
+     * Pin a message for everyone in the chat (urn:tacky:pin:0, libtacky
+     * 1.2.3); answers the chat's shared pins, oldest first. `jid` as the
+     * chat's messages are filed: a room's `room@service?join`. Refused where
+     * we may not pin for everyone (state/shared-pins.ts `canPinShared`).
+     */
+    chatPinShared(acc: string, jid: string, key: MsgKey): Promise<SharedPin[]> {
+        return this.wire.chats.pin_shared<SharedPin[]>({ acc, jid, ...keyArgs(key) } as ChatsPinSharedArgs);
+    }
+
+    chatUnpinShared(acc: string, jid: string, key: MsgKey): Promise<SharedPin[]> {
+        return this.wire.chats.unpin_shared<SharedPin[]>({ acc, jid, ...keyArgs(key) } as ChatsUnpinSharedArgs);
+    }
+
+    /** A chat's shared pins, oldest first; `message_id` '' (`timestamp` 0) for one not stored here. */
+    chatSharedPins(acc: string, jid: string): Promise<SharedPin[]> {
+        return this.wire.chats.shared_pins<SharedPin[]>({ acc, jid });
     }
 
     // -- the chat on screen (chats show, hide, view) ----------------------

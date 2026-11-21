@@ -1,6 +1,9 @@
 import { rowId } from './ids.js';
 import type { JsonValue } from '../frames.js';
 import { mockHandler } from './handlers.js';
+import { mockOwnOccupant } from './rooms.js';
+import { ROSTER } from './fixtures.js';
+import type { RosterItem } from '../model.js';
 
 /*
  * Muting, drafts and blocking as tacky answers them (NOTIFY.md): a mute or a
@@ -132,6 +135,75 @@ mockHandler('chats.unpin_message', (args, ctx) => {
 });
 
 mockHandler('chats.pinned_messages', (_args, ctx) => pinsTold(ctx));
+
+/*
+ * Pinned for everyone (urn:tacky:pin:0, libtacky 1.2.3): per chat as
+ * libtacky files it (a room's `room?join`), each pin by the stamp of the row
+ * it names, with who pinned it (our nick in a room, our JID elsewhere) and
+ * `own`; told oldest first and whole as `chats <SharedPins>`. The mock
+ * refuses as tacky does where we may not pin: a room we do not moderate, a
+ * contact without a mutual subscription.
+ */
+type MockSharedPin = { id: string; at: number; timestamp: number; by: string; own: boolean };
+
+function sharedOf(ctx: { state: Map<string, unknown>; acc: string; jid: string }): MockSharedPin[] {
+    const k = `sharedpins:${ctx.acc}\n${ctx.jid}`;
+    let list = ctx.state.get(k) as MockSharedPin[] | undefined;
+    if (!list) ctx.state.set(k, (list = []));
+    return list;
+}
+
+function sharedTold(ctx: Parameters<Parameters<typeof mockHandler>[1]>[1]): JsonValue {
+    const rows = ctx.history[ctx.jid.replace(/\?join$/, '')] ?? [];
+    return sharedOf(ctx).map((p) => {
+        const row = rows.find((m) => m.timestamp === p.timestamp);
+        return { ...p, timestamp: row ? p.timestamp : 0, message_id: row ? rowId(row) : '' };
+    }) as unknown as JsonValue;
+}
+
+function toldShared(ctx: Parameters<Parameters<typeof mockHandler>[1]>[1]): JsonValue {
+    const list = sharedTold(ctx);
+    ctx.emit('chats', 'SharedPins', { acc: ctx.acc, jid: ctx.jid, pins: list });
+    return list;
+}
+
+function mayPinShared(ctx: Parameters<Parameters<typeof mockHandler>[1]>[1]): string {
+    if (ctx.jid.endsWith('?join')) {
+        const room = ctx.jid.replace(/\?join$/, '');
+        const me = mockOwnOccupant(ctx, room);
+        if (!me || (me.role !== 'moderator' && me.affiliation !== 'owner' && me.affiliation !== 'admin')) {
+            throw new Error(`not allowed: pinning for everyone in ${room} takes a moderator, admin or owner`);
+        }
+        return 'ann';
+    }
+    if (ctx.jid.includes('/')) throw new Error("not allowed: a room's private chat has no pins for everyone");
+    const roster = (ctx.state.get('roster') as RosterItem[] | undefined) ?? ROSTER;
+    if (!roster.some((r) => r.jid === ctx.jid && r.subscription === 'both')) throw new Error(`not allowed: ${ctx.jid} and this account have no mutual subscription`);
+    return ctx.acc;
+}
+
+mockHandler('chats.pin_shared', (args, ctx) => {
+    const by = mayPinShared(ctx);
+    const ts = Number(args.timestamp);
+    const rows = ctx.history[ctx.jid.replace(/\?join$/, '')] ?? [];
+    if (!rows.some((m) => m.timestamp === ts)) throw new Error(`no message at ${ts}`);
+    const list = sharedOf(ctx);
+    const at = list.findIndex((p) => p.timestamp === ts);
+    if (at >= 0) list.splice(at, 1);
+    list.push({ id: `s${ts}`, at: Math.floor(Date.now() / 1000), timestamp: ts, by, own: true });
+    return toldShared(ctx);
+});
+
+mockHandler('chats.unpin_shared', (args, ctx) => {
+    mayPinShared(ctx);
+    const ts = Number(args.timestamp);
+    const list = sharedOf(ctx);
+    const at = list.findIndex((p) => p.timestamp === ts);
+    if (at >= 0) list.splice(at, 1);
+    return toldShared(ctx);
+});
+
+mockHandler('chats.shared_pins', (_args, ctx) => sharedTold(ctx));
 
 /*
  * XEP-0377 as libtacky 1.1.9's `blocking report` does it: the report rides
