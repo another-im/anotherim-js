@@ -31,6 +31,15 @@ new words: the end-to-end tests find controls by their English labels.
 - Desktop: a file dropped into a chat from a window on top brings
   another.im to the front with the caret in the message field (#132).
   On Wayland the desktop may only say the app is ready instead.
+- Rooms, hats (XEP-0317): a hat pill is now filled with the hat's colour,
+  white or dark words on it, so hats have visible colours on Day and
+  Night. The colour the room gives a hat is read as a XEP-0392 hue angle,
+  the same space as a hat's automatic colour. "New hat…" opens a hat
+  editor with its name and a colour (Auto or one of eight), with the pill
+  as it will look; a pencil on each hat in the Hats sheet ("Edit hat")
+  renames or recolours it. The Hats sheet reads the room's hats again
+  when another admin changes them. Needs libtacky since 1.3.0 for the
+  room's hats hash.
 
 ## 0.9.0-beta3 — 2026-11-21
 

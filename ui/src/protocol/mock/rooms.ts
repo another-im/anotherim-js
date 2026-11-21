@@ -335,12 +335,20 @@ mockHandler('muc.assigned_hats', (_args, ctx) => {
 });
 
 mockHandler('muc.create_hat', (args, ctx) => {
-    hatRoom(ctx);
+    const r = hatRoom(ctx);
     const h = hatsOf(ctx, ctx.jid);
     const uri = String(args.uri ?? '');
     const title = String(args.title ?? '');
     if (!uri || !title) throw new Error('bad-request');
-    h.defined = [...h.defined.filter((x) => x.uri !== uri), { uri, title, ...(typeof args.hue === 'number' ? { hue: args.hue } : {}) }];
+    const hat = { uri, title, ...(typeof args.hue === 'number' ? { hue: args.hue } : {}) };
+    const at = h.defined.findIndex((x) => x.uri === uri);
+    h.defined = at < 0 ? [...h.defined, hat] : h.defined.map((x) => (x.uri === uri ? hat : x));
+    // XEP-0317 3.2: a hat changed under its URI is shown anew on whoever wears it.
+    for (const o of [...r.occupants, ...(r.away ?? [])]) {
+        if (!o.hats?.some((x) => x.uri === uri)) continue;
+        o.hats = o.hats.map((x) => (x.uri === uri ? hat : x));
+        if (r.occupants.includes(o)) ctx.later(() => presence(ctx, bareRoom(ctx.jid), o), 100);
+    }
     return '';
 });
 

@@ -1930,7 +1930,32 @@ SCREENS = [
         ('Put on asks for an address', "anotherim.store.ui.state.dialog?.type === 'prompt' && anotherim.store.ui.state.dialog.title === 'Put on Docs'"),
         "anotherim.store.ui.cancelDialog()",
         "",
+        ('each hat has a pencil (Edit hat) too, and New hat… is one line: its glyph beside its words', f"(() => {{ const r = {sheet('aim-room-hats')}; const n = r.querySelector('.new-hat'); const g = n.querySelector('svg').getBoundingClientRect(); const w = n.getBoundingClientRect(); return r.querySelectorAll('.hats-list > li .edit').length === 2 && w.height < 44 && g.top > w.top && g.bottom < w.bottom; }})()"),
         ('cancelled, nothing put on and the sheet as it was', f"!anotherim.store.ui.state.dialog && {sheet('aim-room-hats')}.querySelectorAll('.put-on').length === 2"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
+    # XEP-0317 hats in colour (the user, 2026-11-21: "they don't have
+    # colors"): New hat… is a name and a colour -- Auto, the XEP-0392
+    # colour of the hat's URI, and eight hues sent as hats#hue -- with the
+    # pill as it will look; each swatch and the pill filled with its hue,
+    # the pill's words 4.5:1 on it, in Night and Day, a phone's width too.
+    *[(f'room hat editor{suffix}', width, 720, [
+        PAL_JS,
+        "anotherim.store.ui.open('room-hat-edit', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        ('a name, then Auto and eight hues in one row inside the sheet, Auto picked', f"(() => {{ const r = {sheet('aim-room-hat-edit')}; const b = [...r.querySelectorAll('.hues [role=radio]')]; const top = b[0].getBoundingClientRect().top; return !!r.querySelector('input[type=text]') && b.length === 9 && b.every((x) => Math.abs(x.getBoundingClientRect().top - top) < 1 && x.getBoundingClientRect().right <= innerWidth) && b[0].getAttribute('aria-checked') === 'true'; }})()"),
+        ('Create waits for a name', f"{sheet('aim-room-hat-edit')}.querySelector('.save').disabled"),
+        f"(() => {{ const i = {sheet('aim-room-hat-edit')}.querySelector('input[type=text]'); i.value = 'Moderator on duty'; i.dispatchEvent(new Event('input')); {sheet('aim-room-hat-edit')}.querySelectorAll('.hues [role=radio]')[6].click(); }})()",
+        "",
+        ('every hue its own colour, filled', f"(() => {{ const p = __pal; const c = [...{sheet('aim-room-hat-edit')}.querySelectorAll('.hues [role=radio]:not(.auto)')].map((b) => p.css(b, 'background-color')); return new Set(c).size === 8; }})()"),
+        ('the pill as it will look, in the picked hue, its words 4.5:1 on its fill', f"(() => {{ const p = __pal; const h = {sheet('aim-room-hat-edit')}.querySelector('.preview .hat'); return h.textContent === 'Moderator on duty' && h.classList.contains('hued') && p.cr(p.css(h, 'color'), p.css(h, 'background-color')) >= 4.5; }})()"),
+        ('Create is open now', f"!{sheet('aim-room-hat-edit')}.querySelector('.save').disabled"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # The pills in the members pane, Night and Day: filled, words 4.5:1.
+    *[(f'room hat pills{suffix}', 1100, 720, [
+        PAL_JS,
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        ('the hats filled in their hues, two hues, words 4.5:1 on each', f"(() => {{ const p = __pal; const h = [...{sheet('aim-muc-details')}.querySelectorAll('.occupant .hat.hued')]; return h.length >= 2 && new Set(h.map((x) => p.css(x, 'background-color'))).size >= 2 && h.every((x) => p.cr(p.css(x, 'color'), p.css(x, 'background-color')) >= 4.5); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Invite… where it is looked for (the user, 2026-10-25: "i cannot invite
     # anyone there is just no option"): the members page's bar, on its left.

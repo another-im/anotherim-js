@@ -1,5 +1,6 @@
 import type { OccupantHat } from '../protocol/model.js';
 import { roomOf } from '../protocol/model.js';
+import type { JsonValue } from '../protocol/frames.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 
@@ -18,6 +19,8 @@ interface RoomHatState {
     asking: boolean;
     /** A room_info read in flight (`supported`). */
     infoAsking?: boolean;
+    /** The room's muc#roominfo hats#hash (XEP-0317 2) as last read; undefined until then. */
+    hash?: string;
 }
 
 /** A hat URI of our own making for a new hat: unique, and any client takes it. */
@@ -43,6 +46,36 @@ export class RoomHats extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        // XEP-0317 2: the room's disco#info says whether it has hats and the
+        // hash of its list (ejabberd's: of who wears which); a different
+        // hash makes what was read here stale. A change of its hats (one
+        // made, changed or destroyed, by any admin) is a 104, which the hash
+        // need not show: read again on that as well.
+        store.backend.on('muc', 'RoomInfo', (a: Record<string, JsonValue>) => {
+            const s = this.#rooms.get(this.#key(String(a.acc ?? ''), String(a.jid ?? '')));
+            const info = a.info as { features?: unknown; fetched?: unknown; hats_hash?: unknown } | null;
+            if (!s || !info || (info.fetched !== undefined && !Number(info.fetched))) return;
+            const yes = Array.isArray(info.features) && info.features.includes('urn:xmpp:hats:0');
+            const hash = typeof info.hats_hash === 'string' ? info.hats_hash : '';
+            const stale = s.hash !== undefined && s.hash !== hash;
+            s.hash = hash;
+            if (s.supported !== yes) {
+                s.supported = yes;
+                this.changed();
+            }
+            if (stale) this.#reread(String(a.acc), String(a.jid), s);
+        });
+        store.backend.on('muc', 'ConfigChanged', (a: Record<string, JsonValue>) => {
+            const codes = Array.isArray(a.codes) ? a.codes.map(Number) : [];
+            if (!codes.includes(104)) return;
+            const s = this.#rooms.get(this.#key(String(a.acc ?? ''), String(a.jid ?? '')));
+            if (s) this.#reread(String(a.acc), String(a.jid), s);
+        });
+    }
+
+    /** What was read here read again, where anything was. */
+    #reread(acc: string, room: string, s: RoomHatState): void {
+        if ((s.defined !== null || s.worn !== null) && !s.asking) void this.refresh(acc, room);
     }
 
     #key(acc: string, room: string): string {
@@ -80,6 +113,7 @@ export class RoomHats extends Observable {
             this.#store.backend
                 .request<{ features?: string[]; fetched?: boolean | number }>('muc', 'room_info', { acc, jid: roomOf(room) })
                 .then((info) => {
+                    if (typeof (info as { hats_hash?: unknown })?.hats_hash === 'string') s.hash = (info as { hats_hash: string }).hats_hash;
                     const yes = Array.isArray(info?.features) && info.features.includes('urn:xmpp:hats:0');
                     const known = yes || info?.fetched === undefined || !!Number(info.fetched);
                     if (known) s.supported = yes;
@@ -124,9 +158,14 @@ export class RoomHats extends Observable {
         this.changed();
     }
 
-    /** Make a hat called `title`; '' when done, else the room's words. */
-    async create(acc: string, room: string, title: string, hue?: number): Promise<string> {
-        return this.#run(acc, room, 'create_hat', { title, uri: newHatUri(), ...(hue === undefined ? {} : { hue }) });
+    /**
+     * Make a hat called `title`, in the XEP-0392 hue angle `hue` (the room's
+     * choice when left out), or change the one with `uri` (XEP-0317 3.2:
+     * the same command with its URI); '' when done, else the room's words.
+     */
+    async create(acc: string, room: string, title: string, hue?: number | null, uri?: string): Promise<string> {
+        const h = typeof hue === 'number' && Number.isFinite(hue) ? ((hue % 360) + 360) % 360 : undefined;
+        return this.#run(acc, room, 'create_hat', { title, uri: uri || newHatUri(), ...(h === undefined ? {} : { hue: h }) });
     }
 
     async destroy(acc: string, room: string, uri: string): Promise<string> {

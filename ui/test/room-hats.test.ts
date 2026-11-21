@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
-import { hatHue, hatPills } from '../src/views/hats.js';
+import { HAT_HUES, angleHue, hatAngle, hatHue, hatPills, hsluvHex } from '../src/views/hats.js';
 import { newHatUri, roomHats } from '../src/state/room-hats.js';
 import '../src/views/sheets/room-hats.js';
-import type { AimRoomHats } from '../src/views/sheets/room-hats.js';
+import type { AimRoomHatEdit, AimRoomHats } from '../src/views/sheets/room-hats.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { html, render } from 'lit';
@@ -56,6 +56,38 @@ describe('a hat pill', () => {
         const a = newHatUri();
         expect(a).toMatch(/^urn:uuid:/);
         expect(newHatUri()).not.toBe(a);
+    });
+});
+
+describe("a hat's colour (XEP-0317 3.1 hue, XEP-0392)", () => {
+    it('reads the hue as a XEP-0392 angle, drawn in HSLuv as libtacky draws the angle of a text', () => {
+        // libtacky's color::hsluv_to_rgb at S 100, L 50 (tacky/xmpp/modules/color.tcl).
+        expect(hsluvHex(0)).toBe('#ea0064');
+        expect(hsluvHex(120)).toBe('#3f8700');
+        expect(hsluvHex(327.255249)).toBe('#dd00af');
+        expect(hatHue({ uri: 'urn:h', title: 'H', hue: 120 })).toBe(angleHue(120));
+    });
+
+    it('folds an angle into a turn and takes no number as no hue', () => {
+        expect(hatAngle(360)).toBe(0);
+        expect(hatAngle(-30)).toBe(330);
+        expect(hatAngle(Number.NaN)).toBeNull();
+        expect(hatAngle(undefined)).toBeNull();
+        expect(hatAngle('120')).toBeNull();
+        expect(hatHue({ uri: 'urn:h', title: 'H', hue: 480 })).toBe(angleHue(120));
+    });
+
+    it('fills a pill in its hue: a hued pill with --hat-h, a plain one while its colour is unknown', () => {
+        const box = document.createElement('div');
+        render(html`${hatPills([{ uri: 'urn:h', title: 'Host', hue: 200 }])}`, box);
+        const pill = box.querySelector<HTMLElement>('.hat')!;
+        expect(pill.classList.contains('hued')).toBe(true);
+        expect(pill.getAttribute('style')).toBe(`--hat-h:${angleHue(200)}`);
+    });
+
+    it('offers eight hues apart from each other', () => {
+        expect(HAT_HUES).toHaveLength(8);
+        expect(new Set(HAT_HUES.map((h) => angleHue(h))).size).toBe(8);
     });
 });
 
@@ -150,15 +182,12 @@ describe("the room's hats", () => {
         const root = el.shadowRoot!;
         expect([...root.querySelectorAll('.hats-list > li .hat')].map((h) => h.textContent)).toEqual(['Host', 'Docs']);
         expect([...root.querySelectorAll('[data-uri="urn:h"] .wearers li')].map((li) => li.getAttribute('data-jid'))).toEqual(['mira@x']);
+        // New hat… and the pencil open the hat editor, the pencil on the hat as it is.
         root.querySelector<HTMLButtonElement>('.new-hat')!.click();
-        await flush();
-        const dialog = store.ui.state.dialog!;
-        expect(dialog.type).toBe('prompt');
-        if (dialog.type === 'prompt') dialog.resolve('Ops');
-        await flush();
-        const made = transport.calls('muc', 'create_hat')[0]![0] as Record<string, unknown>;
-        expect(made).toMatchObject({ acc: ACC, jid: ROOM, title: 'Ops' });
-        expect(String(made.uri)).toMatch(/^urn:uuid:/);
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'room-hat-edit', props: { acc: ACC, jid: ROOM } });
+        root.querySelector<HTMLButtonElement>('[data-uri="urn:h"] .edit')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'room-hat-edit', props: { uri: 'urn:h', title: 'Host', hue: 120 } });
+        expect(root.querySelector('[data-uri="urn:d"] .edit')!.getAttribute('aria-label')).toBe('Edit hat: Docs');
         // Each row's buttons name their hat, and the wearer (RV18 L9).
         expect(root.querySelector('[data-uri="urn:d"] .destroy')!.getAttribute('aria-label')).toBe('Destroy hat: Docs');
         expect(root.querySelector('[data-uri="urn:h"] .unassign')!.getAttribute('aria-label')).toBe('Take off: Host, mira@x');
@@ -203,5 +232,130 @@ describe("the room's hats", () => {
         transport.fail('muc', 'assign_hat', 'This room has no hats');
         await flush();
         expect(store.ui.state.toast).toBe('This room has no hats');
+    });
+});
+
+describe('the hat editor', () => {
+    async function open(props: Record<string, unknown> = {}) {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        void store.begin();
+        transport.sent = [];
+        let closed = 0;
+        const el = document.createElement('aim-room-hat-edit') as AimRoomHatEdit;
+        Object.assign(el, { store, acc: ACC, jid: ROOM, close: () => closed++, ...props });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return { transport, el, root: el.shadowRoot!, closed: () => closed };
+    }
+
+    function type(root: ShadowRoot, v: string) {
+        const input = root.querySelector<HTMLInputElement>('input[type="text"]')!;
+        input.value = v;
+        input.dispatchEvent(new Event('input'));
+    }
+
+    it('makes a hat from a name and a picked hue (hats#hue), Save closed until there is a name', async () => {
+        const { transport, el, root, closed } = await open();
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New hat');
+        expect(root.querySelector<HTMLButtonElement>('.save')!.disabled).toBe(true);
+        const swatches = [...root.querySelectorAll<HTMLButtonElement>('.hues [role="radio"]')];
+        expect(swatches.map((b) => b.dataset.hue)).toEqual(['auto', ...HAT_HUES.map(String)]);
+        expect(swatches[0]!.getAttribute('aria-checked')).toBe('true');
+        type(root, ' Ops ');
+        swatches[3]!.click();
+        await el.updateComplete;
+        expect(swatches[3]!.getAttribute('aria-checked')).toBe('true');
+        expect(root.querySelector('.preview .hat')!.textContent).toBe('Ops');
+        expect(root.querySelector('.preview .hat')!.getAttribute('style')).toBe(`--hat-h:${angleHue(HAT_HUES[2]!)}`);
+        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        const made = transport.calls('muc', 'create_hat')[0]![0] as Record<string, unknown>;
+        expect(made).toMatchObject({ acc: ACC, jid: ROOM, title: 'Ops', hue: HAT_HUES[2] });
+        expect(String(made.uri)).toMatch(/^urn:uuid:/);
+        transport.answer('muc', 'create_hat', '');
+        await flush();
+        transport.answer('muc', 'hats', []);
+        transport.answer('muc', 'assigned_hats', []);
+        await flush();
+        expect(closed()).toBe(1);
+    });
+
+    it('Auto sends no hue: the room keeps none and every client draws the colour of its URI', async () => {
+        const { transport, el, root } = await open();
+        type(root, 'Docs');
+        await el.updateComplete;
+        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        expect(transport.calls('muc', 'create_hat')[0]![0]).not.toHaveProperty('hue');
+    });
+
+    it('changes a hat under its own URI (XEP-0317 3.2), its name and hue as they were to start with', async () => {
+        const { transport, el, root, closed } = await open({ uri: 'urn:h', hatTitle: 'Host', hue: 130 });
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Edit hat');
+        expect(root.querySelector<HTMLInputElement>('input[type="text"]')!.value).toBe('Host');
+        expect(root.querySelector('[data-hue="130"]')!.getAttribute('aria-checked')).toBe('true');
+        type(root, 'Chair');
+        root.querySelector<HTMLButtonElement>('[data-hue="auto"]')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        expect(transport.calls('muc', 'create_hat')[0]![0]).toEqual({ acc: ACC, jid: ROOM, title: 'Chair', uri: 'urn:h' });
+        transport.fail('muc', 'create_hat', 'Only admins');
+        await flush();
+        expect(closed()).toBe(0);
+    });
+});
+
+describe("the room's hats read again", () => {
+    async function loaded() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        void store.begin();
+        transport.sent = [];
+        const hats = roomHats(store);
+        hats.support(ACC, ROOM);
+        transport.answer('muc', 'room_info', { features: ['urn:xmpp:hats:0'], fetched: 1, hats_hash: 'h1' });
+        hats.defined(ACC, ROOM);
+        transport.answer('muc', 'hats', [{ uri: 'urn:h', title: 'Host' }]);
+        transport.answer('muc', 'assigned_hats', []);
+        await flush();
+        transport.sent = [];
+        return { transport, hats };
+    }
+
+    it('when the hats#hash of a new disco#info answer differs (XEP-0317 2), not when it is the same', async () => {
+        const { transport } = await loaded();
+        transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { features: ['urn:xmpp:hats:0'], fetched: 1, hats_hash: 'h1' } });
+        await flush();
+        expect(transport.calls('muc', 'hats')).toHaveLength(0);
+        transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { features: ['urn:xmpp:hats:0'], fetched: 1, hats_hash: 'h2' } });
+        await flush();
+        expect(transport.calls('muc', 'hats')).toHaveLength(1);
+        expect(transport.calls('muc', 'assigned_hats')).toHaveLength(1);
+    });
+
+    it("on the room's 104 (its hats changed by any admin), and the room's word on hats is taken from the event", async () => {
+        const { transport, hats } = await loaded();
+        transport.event('muc', 'ConfigChanged', { acc: ACC, jid: ROOM, codes: [170] });
+        await flush();
+        expect(transport.calls('muc', 'hats')).toHaveLength(0);
+        transport.event('muc', 'ConfigChanged', { acc: ACC, jid: ROOM, codes: [104] });
+        await flush();
+        expect(transport.calls('muc', 'hats')).toHaveLength(1);
+        transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { features: [], fetched: 1 } });
+        await flush();
+        expect(hats.supported(ACC, ROOM)).toBe(false);
+    });
+
+    it('nothing for a room never read', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        void store.begin();
+        roomHats(store);
+        transport.sent = [];
+        transport.event('muc', 'ConfigChanged', { acc: ACC, jid: ROOM, codes: [104] });
+        await flush();
+        expect(transport.calls('muc', 'hats')).toHaveLength(0);
     });
 });

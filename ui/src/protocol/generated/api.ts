@@ -2025,6 +2025,10 @@ export type MucRoomInfo = {
     fetched: boolean;
     /** The whole muc#roominfo form, when the room sent one. */
     form?: DataForm;
+    /** Since 1.3.0. urn:xmpp:hats:0 (XEP-0317): the room puts hats on its occupants (Occupant.hats), and its admins and owners run its hats commands (muc hats, create_hat ...). */
+    hats?: boolean;
+    /** Since 1.3.0. muc#roominfo hats#hash (XEP-0317 §2), "" when unsaid: a host that keeps the room's hats or who wears them reads them again when it changes (ejabberd's is a hash of who wears which). */
+    hats_hash?: string;
     /** The room's bare JID. */
     jid: Jid;
     /** muc#roominfo_lang: the room's language. */
