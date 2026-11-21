@@ -713,13 +713,14 @@ export class AimAppShell extends LitElement {
         // A link clicked in a chat waits for that chat's account.
         if (!acc || (here && acc !== here)) return;
         this.#deepLink = null;
-        // A join link with a token a MUC2 room reads (XEP-0488's shape):
-        // the room's own card, joined from there, rather than the bare question.
+        // A join link with a token of a room on one of the server's MUC2
+        // services (XEP-0488's shape): once asked, the room's own card,
+        // joined from there. Nothing goes to the room before the answer, and
+        // a plain room's password never goes to it as a token.
         if (link.kind === 'join' && link.password) {
-            const ask = () => this.#actOnLink(link, acc);
             void muc2(this.store)
-                .preview(acc, link.jid, link.password)
-                .then(() => this.store.ui.open('muc2-join', { acc, link: link.uri }), ask);
+                .knownRoom(acc, link.jid)
+                .then((yes) => (yes ? this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('muc2-join', { acc, link: link.uri })) : this.#actOnLink(link, acc)));
             return;
         }
         this.#actOnLink(link, acc);

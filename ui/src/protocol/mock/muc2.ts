@@ -183,7 +183,7 @@ mockHandler('bookmarks.item', (args, ctx) => {
     return bookmarkItem?.(args, ctx);
 });
 
-mockHandler('muc2.services', () => [{ jid: MUC2_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32 } }] as unknown as JsonValue);
+mockHandler('muc2.services', () => [{ jid: MUC2_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25 } }] as unknown as JsonValue);
 
 mockHandler('muc2.rooms', (args, ctx) => {
     if (String(args.service ?? '') !== MUC2_SERVICE) throw new Error('item-not-found');

@@ -300,7 +300,7 @@ export class AimMuc2Room extends LitElement {
             ${member ? this.#channels(channels, can('manage-channels')) : nothing}
             ${member && perms
                 ? html`<section class="card you">
-                      <h3>${t('You here')}</h3>
+                      <h3>${t('Your permissions')}</h3>
                       <div class="chips perms">
                           ${info?.owner ? html`<span class="chip chip--owner">${t('Owner')}</span>` : nothing}
                           ${permissionLabels(perms.allow).map((l) => html`<span class="chip">${l}</span>`)}
@@ -331,13 +331,15 @@ export class AimMuc2Room extends LitElement {
                             </button>`
                           : nothing}
                       ${info?.owner
-                          ? nothing
+                          ? html`<button type="button" class="btn btn--quiet destroy" @click=${() => void this.#destroy(name)}>${icon('deleteForever', 18)}${t('Delete room…')}</button>`
                           : html`<button type="button" class="btn btn--quiet leave" @click=${() => void this.#leave(name)}>${icon('logout', 18)}${t('Leave room')}</button>`}
                   </div>`
                 : knocked
                   ? html`<p class="sent knock-sent">${icon('schedule', 16)}${t('Request sent')}</p>`
-                  : info?.member === false
-                    ? html`<button slot="actions" type="button" class="btn join" ?disabled=${this.joining || info.join_model === 'invite' || info.join_model === 'closed'} @click=${() => void this.#join()}>
+                  : info?.member === false && (info.join_model === 'invite' || info.join_model === 'closed')
+                    ? html`<p class="caption no-join">${info.join_model === 'closed' ? t('This room takes no new members.') : t('This room is joined by invitation.')}</p>`
+                    : info?.member === false
+                    ? html`<button slot="actions" type="button" class="btn join" ?disabled=${this.joining} @click=${() => void this.#join()}>
                           ${info.join_model === 'knock' ? t('Ask to join') : t('Join')}
                       </button>`
                     : html`<p class="caption">${t('Loading…')}</p>`}
@@ -387,6 +389,17 @@ export class AimMuc2Room extends LitElement {
         const r = await muc2(this.store).join(this.acc, this.jid);
         this.joining = false;
         if (!r.ok && !r.knocked) this.error = r.error;
+    }
+
+    /** An owner's way out: the room and its channels gone for everyone (muc2 destroy). */
+    async #destroy(name: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Delete room'),
+            text: t('Delete {room} and all its channels for everyone?', { room: name }),
+            confirm: t('Delete'),
+            danger: true,
+        });
+        if (ok && !(await muc2(this.store).destroy(this.acc, this.jid))) this.close();
     }
 
     async #leave(name: string) {
@@ -784,19 +797,29 @@ export class AimMuc2Invite extends LitElement {
         if (this.made) return this.#share(this.made);
         const m = muc2(this.store);
         const owner = !!m.room(this.acc, this.jid)?.owner;
+        // What the service's policy allows (muc2-policy-0), so it is not refused after the asking.
+        const policy = m.policyOf(this.acc, this.jid);
+        const maxLife = policy?.invite_max_lifetime ?? 0;
+        const maxUses = policy?.invite_max_uses ?? 0;
+        const expiries = EXPIRY.filter(([sec]) => !maxLife || sec <= maxLife);
+        if (!expiries.length) expiries.push(EXPIRY[0]!);
+        const uses = USES.filter((n) => !maxUses || (n > 0 && n <= maxUses));
+        if (!uses.length) uses.push(1);
+        if (!expiries.some(([sec]) => sec === this.expire)) this.expire = expiries.at(-1)![0];
+        if (!uses.includes(this.uses)) this.uses = uses[0]!;
         const text = (m.channels(this.acc, this.jid) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase());
         return html`<aim-sheet data-sheet="muc2-invite" heading=${t('Invite link')}>
             <form id="muc2-invite" @submit=${this.#make}>
                 <label class="field"
                     ><span>${t('Expires after')}</span>
                     <select class="expire" @change=${(e: Event) => (this.expire = Number((e.target as HTMLSelectElement).value))}>
-                        ${EXPIRY.map(([s, l]) => html`<option value=${s} ?selected=${s === this.expire}>${l()}</option>`)}
+                        ${expiries.map(([s, l]) => html`<option value=${s} ?selected=${s === this.expire}>${l()}</option>`)}
                     </select></label
                 >
                 <label class="field"
                     ><span>${t('Uses')}</span>
                     <select class="uses" @change=${(e: Event) => (this.uses = Number((e.target as HTMLSelectElement).value))}>
-                        ${USES.map((n) => html`<option value=${n} ?selected=${n === this.uses}>${n ? String(n) : t('No limit')}</option>`)}
+                        ${uses.map((n) => html`<option value=${n} ?selected=${n === this.uses}>${n ? String(n) : t('No limit')}</option>`)}
                     </select></label
                 >
                 ${text.length
@@ -968,6 +991,7 @@ export class AimMuc2Join extends LitElement {
                           <button class="btn open-link" type="submit" ?disabled=${!this.pasted.trim() || this.busy}>${t('Open')}</button>
                       </span>
                   </form>`}
+            ${this.busy && !c ? html`<p class="caption reading">${t('Loading…')}</p>` : nothing}
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             ${!c && this.listing?.length
                 ? html`<div class="rule"></div>

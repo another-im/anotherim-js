@@ -237,12 +237,26 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
-    it("opens a MUC2 room's invite card for a link whose token the room reads, joining nothing until asked there", async () => {
-        const { backend, store, sent } = await boot('#xmpp:pond@muc2.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg');
+    it("asks first, then opens a MUC2 room's invite card for a token link of a room on the server's MUC2 service, joining nothing", async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:pond@muc2.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg');
+        const previews = () => asked.filter((f) => f[0] === 'muc2' && f[1] === 'preview');
+        const dialog = await question(store);
+        // Nothing went to the room before the answer (RV-PR138 M1).
+        expect(previews()).toEqual([]);
+        expect(dialog.title).toBe('Join pond@muc2.another.im?');
+        if (dialog.type === 'confirm') dialog.resolve(true);
         await until(() => expect(store.ui.state.sheets.at(-1)?.kind).toBe('muc2-join'));
         expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: ACCOUNT, link: 'xmpp:pond@muc2.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg' });
-        expect(store.ui.state.dialog).toBeNull();
         expect(joins(sent)).toEqual([]);
+        await backend.stop();
+    });
+
+    it("never sends a plain room's password to the room as a MUC2 token (RV-PR138 M1)", async () => {
+        const { backend, store, asked } = await boot('#xmpp:club@conf.example?join;password=pw1');
+        const dialog = await question(store);
+        expect(dialog.title).toBe('Join club@conf.example?');
+        expect(asked.filter((f) => f[0] === 'muc2' && f[1] === 'preview')).toEqual([]);
+        if (dialog.type === 'confirm') dialog.resolve(false);
         await backend.stop();
     });
 

@@ -146,7 +146,13 @@ describe('the muc2 state', () => {
 
     it("takes a knock room's refusal as a request filed, not a failure", async () => {
         expect(isKnockAnswer('registration-required: approval-required')).toBe(true);
+        // The service's words for a filed knock, and libtacky's when it gives none.
+        expect(isKnockAnswer('Your request to join was filed; an admin will decide')).toBe(true);
+        expect(isKnockAnswer("The request to join was sent; the room's admins have to approve it")).toBe(true);
         expect(isKnockAnswer('not-authorized')).toBe(false);
+        // A bare registration-required is no request filed (RV-PR138 M3).
+        expect(isKnockAnswer('registration-required')).toBe(false);
+        expect(isKnockAnswer('The room needs approval to join')).toBe(false);
         const { transport, store } = await setup();
         const m = muc2(store);
         const knock = m.join(ACC, 'tcl9@m');
@@ -206,6 +212,26 @@ describe('the muc2 state', () => {
         const words = menuItems('compose', {}, other.store).map((i) => i.label);
         expect(words).toContain('Join a room with channels…');
         expect(words).not.toContain('New room with channels…');
+    });
+
+    it('takes a failed permissions read as no verdict on membership, and asks again on reconnect (RV-PR138 M2)', async () => {
+        const { transport, store } = await setup();
+        const m = muc2(store);
+        expect(m.permissions(ACC, 'p@m')).toBeNull();
+        transport.fail('muc2', 'permissions', 'The service did not answer');
+        await flush();
+        // Not asked again on every redraw...
+        expect(m.permissions(ACC, 'p@m')).toBeNull();
+        expect(transport.calls('muc2', 'permissions')).toHaveLength(1);
+        // ...but at the next connect.
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(m.permissions(ACC, 'p@m')).toBeNull();
+        expect(transport.calls('muc2', 'permissions')).toHaveLength(2);
+        // Membership is the rows' and the joins', not the permissions'.
+        transport.event('muc2', 'Joined', { acc: ACC, room: 'p@m', nick: 'ann', occupant_id: 'o' });
+        expect(m.member(ACC, 'p@m')).toBe(true);
+        transport.event('muc2', 'Left', { acc: ACC, room: 'p@m' });
+        expect(m.member(ACC, 'p@m')).toBe(false);
     });
 
     it('asks for the services again after a failure only a minute later', async () => {
@@ -278,8 +304,9 @@ describe('MUC2 rooms against the mock', () => {
         expect([...root.querySelectorAll('.channels li.text .l1')].map((n) => n.textContent)).toEqual(['general', 'dev', 'releases']);
         expect(root.querySelector<HTMLButtonElement>('.channels li.later button.pick')!.disabled).toBe(true);
         for (const cls of ['new-channel', 'invite-link', 'settings', 'hats']) expect(root.querySelector(`.actions .${cls}`), cls).not.toBeNull();
-        // The only owner has no Leave.
+        // The only owner has no Leave, but a way out: Delete room… (RV-PR138 L6).
         expect(root.querySelector('.actions .leave')).toBeNull();
+        expect(root.querySelector('.actions .destroy')!.textContent!.trim()).toBe('Delete room…');
         root.querySelector<HTMLButtonElement>('li[data-jid="another.releases@muc2.another.im"] .access')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc2-access', props: { channel: 'another.releases@muc2.another.im' } });
     });
@@ -336,6 +363,13 @@ describe('MUC2 rooms against the mock', () => {
         await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
         const el = await mount<AimMuc2Invite>('aim-muc2-invite', { store, acc: ACC, jid: MUC2_ROOM });
         const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.requestUpdate();
+            return !root.querySelector('select.uses option[value="0"]');
+        });
+        // The service's policy: a week at most, 25 uses at most, so neither 30 days nor No limit (RV-PR138 L7).
+        expect([...root.querySelectorAll('select.expire option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['86400', '604800']);
+        expect([...root.querySelectorAll('select.uses option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['1', '5', '25']);
         const uses = root.querySelector<HTMLSelectElement>('select.uses')!;
         uses.value = '5';
         uses.dispatchEvent(new Event('change'));
@@ -403,5 +437,16 @@ describe("a channel's details page", () => {
         box.querySelector<HTMLButtonElement>('.muc2-open')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc2-room', props: { acc: ACC, jid: MUC2_ROOM } });
         expect(muc2RoomCard(store, ACC, row({ jid: 'tcl@conference.x' }))).toBe(nothing);
+    });
+});
+
+describe('a room one cannot ask to join (RV-PR138 L8)', () => {
+    it('says it is joined by invitation instead of a dead Join', async () => {
+        const { store } = await world();
+        const el = await mount<AimMuc2Room>('aim-muc2-room', { store, acc: ACC, jid: 'pond@muc2.another.im' });
+        const root = el.shadowRoot!;
+        await waitUntil(() => !!root.querySelector('.no-join'));
+        expect(root.querySelector('.no-join')!.textContent).toBe('This room is joined by invitation.');
+        expect(root.querySelector('.join')).toBeNull();
     });
 });

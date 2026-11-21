@@ -70,7 +70,7 @@ export interface Muc2Room {
 
 /** What the page knows of a room: its facts, and our standing there (from our permissions and joins). */
 export interface Muc2RoomState extends Muc2Room {
-    /** We are a member: our permissions there are known. False once a read of them was refused. */
+    /** We are a member (state/muc2.ts `member`). */
     member?: boolean;
     /** We hold everything there (an owner's, or a hat's `administrator`). */
     owner?: boolean;
