@@ -19,6 +19,14 @@ new words: the end-to-end tests find controls by their English labels.
   the room has none.
 - Members: the "Find someone" field is hidden until the search button in
   the pane's header; Esc puts it away.
+- Rooms: "Manage members…" for owners and admins (as Fluux has it):
+  Owners, Admins, Members and Banned as tabs, and Subscribers in a
+  MUC/Sub room you moderate; find by name or address, add someone by
+  address, and per person Make owner / Make admin / Make member, Remove,
+  Ban… (with a reason), Unban, Unsubscribe, Subscribe someone…. Never a
+  change on yourself; a list your role may not read says so.
+- Hats: "Put on…" beside each hat puts it on anyone by address, offline
+  members too.
 
 ## 0.9.0-beta1 — 2026-11-21
 

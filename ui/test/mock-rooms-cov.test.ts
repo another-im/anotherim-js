@@ -32,7 +32,7 @@ describe('discovery', () => {
     });
 
     it('says what a room is: its own members-only and non-anonymous, any other unknown', async () => {
-        await expect(rig.call('muc', 'room_info', { acc, jid: ROOM })).resolves.toEqual({ jid: ROOM, fetched: true, members_only: true, non_anonymous: true, features: ['urn:xmpp:hats:0'] });
+        await expect(rig.call('muc', 'room_info', { acc, jid: ROOM })).resolves.toEqual({ jid: ROOM, fetched: true, members_only: true, non_anonymous: true, features: ['urn:xmpp:hats:0', 'urn:xmpp:mucsub:0'] });
         await expect(rig.call('muc', 'room_info', { acc, jid: 'pond@conference.another.im' })).resolves.toMatchObject({ fetched: false, members_only: false });
     });
 });
@@ -162,11 +162,43 @@ describe('moderation', () => {
         await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'olev@example.org', affiliation: 'member' });
         await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'troll@example.org', affiliation: 'outcast' });
         const members = await rig.call<Array<{ jid: string }>>('muc', 'get_list', { acc, jid: ROOM, what: 'members' });
-        expect(members.map((m) => m.jid)).toEqual(['reed@example.net', 'olev@example.org']);
-        await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'outcast' })).resolves.toEqual([{ jid: 'troll@example.org', affiliation: 'outcast' }]);
+        expect(members.map((m) => m.jid)).toEqual(['reed@example.net', 'ilmar@another.im', 'kadri@example.org', 'olev@example.org']);
+        await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'outcast' })).resolves.toEqual([
+            { jid: 'spam@bad.example', affiliation: 'outcast', reason: 'Spam links' },
+            { jid: 'mira@example.org', affiliation: 'outcast' },
+            { jid: 'troll@example.org', affiliation: 'outcast' },
+        ]);
         await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'owners' })).resolves.toEqual([{ jid: 'ann@another.im', affiliation: 'owner' }]);
         await expect(rig.refused('muc', 'get_list', { acc, jid: 'pond@conference.another.im', what: 'members' })).resolves.toBe('item-not-found');
         await expect(rig.refused('muc', 'affiliation', { acc, jid: 'pond@conference.another.im', target: 'x@y', affiliation: 'member' })).resolves.toBe('item-not-found');
+    });
+
+    it('keeps the ban list with its reasons, unbans, moves an absent member, and lists, subscribes and unsubscribes subscribers', async () => {
+        await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'outcasts' })).resolves.toEqual([{ jid: 'spam@bad.example', affiliation: 'outcast', reason: 'Spam links' }]);
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'spam@bad.example', affiliation: 'none' });
+        await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'outcasts' })).resolves.toEqual([]);
+        await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'admins' })).resolves.toEqual([
+            { jid: 'pavel@another.im', affiliation: 'admin' },
+            { jid: 'tiiu@example.org', nick: 'Tiiu', affiliation: 'admin' },
+        ]);
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'tiiu@example.org', affiliation: 'member' });
+        const members = await rig.call<Array<{ jid: string }>>('muc', 'get_list', { acc, jid: ROOM, what: 'members' });
+        expect(members.map((m) => m.jid)).toEqual(['mira@example.org', 'ilmar@another.im', 'kadri@example.org', 'tiiu@example.org']);
+        await rig.call('muc', 'affiliation', { acc, jid: ROOM, target: 'ilmar@another.im', affiliation: 'outcast', reason: 'Gone rogue' });
+        await expect(rig.call('muc', 'get_list', { acc, jid: ROOM, what: 'outcasts' })).resolves.toEqual([{ jid: 'ilmar@another.im', affiliation: 'outcast', reason: 'Gone rogue' }]);
+
+        const subs = await rig.call<Array<{ jid: string; nick: string }>>('mucsub', 'subscribers', { acc, jid: ROOM });
+        expect(subs.map((s) => [s.jid, s.nick])).toEqual([
+            ['', 'oskar'],
+            ['kadri@example.org', 'kadri'],
+            ['mira@example.org', 'mira'],
+        ]);
+        await rig.call('mucsub', 'subscribe_user', { acc, jid: ROOM, user_jid: 'liis@example.org/phone', nick: 'Liis' });
+        await rig.call('mucsub', 'unsubscribe_user', { acc, jid: ROOM, user_jid: 'mira@example.org' });
+        const after = await rig.call<Array<{ jid: string }>>('mucsub', 'subscribers', { acc, jid: ROOM });
+        expect(after.map((s) => s.jid)).toEqual(['', 'kadri@example.org', 'liis@example.org']);
+        await expect(rig.refused('mucsub', 'unsubscribe_user', { acc, jid: ROOM, user_jid: 'nobody@x' })).resolves.toBe('item-not-found');
+        await expect(rig.refused('mucsub', 'subscribe_user', { acc, jid: ROOM, user_jid: 'a@x' })).resolves.toBe('bad-request');
     });
 
     it('destroys a room, told a moment later', async () => {
