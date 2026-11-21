@@ -16,6 +16,9 @@ new words: the end-to-end tests find controls by their English labels.
   outline. Unpinning acts on the kind it is; a pin for both is removed
   for the other side too. Other XMPP apps see nothing of it.
 
+- Forward: a picture or file sent with a caption is forwarded with its
+  caption, also from encrypted chats; an album forwards every file, the
+  caption under the last (#133, libtacky).
 - Read by: in a one-to-one chat, the reader's face on a message's menu
   ("1 view"), in the list it opens and on the eye's hover card is the
   contact's picture again, the one the chat's header shows, not a letter;
