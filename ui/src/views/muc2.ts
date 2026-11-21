@@ -551,6 +551,8 @@ export class AimMuc2Access extends LitElement {
     @state() private hat = '';
     @state() private error = '';
     @state() private saving = false;
+    /** The preset read: Save waits for another. */
+    #was: { preset: Muc2Preset | 'custom'; hat: string } = { preset: 'custom', hat: '' };
     #off: (() => void) | null = null;
 
     override connectedCallback() {
@@ -571,6 +573,7 @@ export class AimMuc2Access extends LitElement {
             const p = presetOf(this.have.overwrites);
             this.picked = p.preset;
             this.hat = p.hat ?? '';
+            this.#was = { preset: p.preset, hat: p.hat ?? '' };
         } catch (err) {
             this.error = errorText(err);
         }
@@ -582,7 +585,7 @@ export class AimMuc2Access extends LitElement {
             <p class="caption">${t('Who can see and write')}</p>
             ${this.have === null && !this.error
                 ? html`<p class="caption">${t('Loading…')}</p>`
-                : html`<div class="presets" role="radiogroup">
+                : html`<div class="presets" role="radiogroup" aria-label=${t('Who can see and write')}>
                       ${PRESETS.map(
                           (p) => html`<label
                               ><input
@@ -614,7 +617,11 @@ export class AimMuc2Access extends LitElement {
                 slot="actions"
                 type="button"
                 class="btn save"
-                ?disabled=${this.saving || !this.have || this.picked === 'custom' || (this.picked === 'hats' && !this.hat)}
+                ?disabled=${this.saving ||
+                !this.have ||
+                this.picked === 'custom' ||
+                (this.picked === 'hats' && !this.hat) ||
+                (this.picked === this.#was.preset && (this.picked !== 'hats' || this.hat === this.#was.hat))}
                 @click=${() => void this.#save()}
             >
                 ${t('Save')}

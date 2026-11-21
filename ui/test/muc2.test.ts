@@ -96,16 +96,33 @@ describe("a channel's presets over its overwrites", () => {
             { hat: HAT_MODERATOR, allow: ['send'] },
             { jid: 'mallory@x', deny: ['send'] },
         ];
+        // A member's own entry is not the presets' to clear.
         expect(presetChange(have, 'private')).toEqual([
             { hat: HAT_EVERYONE, allow: [], deny: ['view'] },
             { hat: HAT_ADMIN, allow: ['view', 'send'], deny: [] },
             { hat: HAT_MODERATOR, allow: [], deny: [] },
-            { jid: 'mallory@x', allow: [], deny: [] },
         ]);
         expect(presetChange(have.slice(0, 2), 'open')).toEqual([
             { hat: HAT_EVERYONE, allow: [], deny: [] },
             { hat: HAT_MODERATOR, allow: [], deny: [] },
         ]);
+    });
+});
+
+describe('a timed overwrite (a timeout) under a preset (RV-PR138 H1)', () => {
+    it('reads as the preset and is never cleared by a save, hat or member alike', () => {
+        const until = Date.now() * 1000 + 3_600_000_000;
+        const have = [
+            { hat: HAT_EVERYONE, deny: ['send'] },
+            { hat: HAT_MODERATOR, allow: ['send'] },
+            { jid: 'mallory@x', deny: ['send'], until },
+            { hat: 'urn:h', deny: ['send'], until },
+        ];
+        expect(presetOf(have).preset).toBe('announcements');
+        for (const p of ['open', 'announcements', 'private'] as const) {
+            const sent = presetChange(have, p);
+            expect(sent.some((o) => o.jid === 'mallory@x' || o.hat === 'urn:h')).toBe(false);
+        }
     });
 });
 
@@ -278,6 +295,8 @@ describe('MUC2 rooms against the mock', () => {
         await waitUntil(() => !!root.querySelector('input[value="announcements"]'));
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('input[value="announcements"]')!.checked).toBe(true);
+        // The preset as it is: nothing to save (RV-PR138 H1).
+        expect(root.querySelector<HTMLButtonElement>('.save')!.disabled).toBe(true);
         const priv = root.querySelector<HTMLInputElement>('input[value="private"]')!;
         priv.checked = true;
         priv.dispatchEvent(new Event('change'));

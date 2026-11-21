@@ -240,13 +240,14 @@ export function presetOf(list: Muc2Overwrite[]): { preset: Muc2Preset | 'custom'
 
 /**
  * The entries one set sends to go from `have` to the preset's: the preset's
- * own, and an empty one (removed) for every hat or member it no longer names.
+ * own, and an empty one (removed) for every hat entry it no longer names.
+ * A member's own entry and any timed one (a timeout, `until`) are never
+ * the presets' to clear: they are left as they are.
  */
 export function presetChange(have: Muc2Overwrite[], preset: Muc2Preset, hat = ''): Muc2Overwrite[] {
     const want = presetOverwrites(preset, hat);
-    const named = (o: Muc2Overwrite) => (o.hat ? `h ${o.hat}` : `j ${o.jid ?? ''}`);
-    const keep = new Set(want.map(named));
-    const gone = have.filter((o) => !keep.has(named(o))).map((o) => (o.hat ? { hat: o.hat, allow: [], deny: [] } : { jid: o.jid!, allow: [], deny: [] }));
+    const keep = new Set(want.map((o) => o.hat));
+    const gone = have.filter((o) => !!o.hat && !o.until && !keep.has(o.hat)).map((o) => ({ hat: o.hat!, allow: [], deny: [] }));
     return [...want.map((w) => ({ ...w, allow: w.allow ?? [], deny: w.deny ?? [] })), ...gone];
 }
 
