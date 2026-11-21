@@ -1965,7 +1965,7 @@ export type MucPerson = {
     affiliation: string;
     /** Since 1.3.0. The other nicks the same person is in the room under (another device: the same real JID, or the same occupant id where the room vouches for ids), merged into this entry, the first of them by group and nick (ours: our own nick); absent when none. */
     also?: string[];
-    /** What we may do to them, as for an occupant; all false for ourselves and the absent. */
+    /** What we may do to them, as for an occupant; all false for ourselves. For the absent (since 1.3.0; all false before) the affiliation caps by their real JID while we are in the room -- ban, grant_membership, revoke_membership, make_member, make_admin, make_owner -- and `unsubscribe`; never a role cap. */
     caps: OccupantCaps;
     /** `moderator`, `participant`, `visitor`, `other` (no role yet) or `absent` (someone not in the room). */
     group: string;
@@ -1977,6 +1977,8 @@ export type MucPerson = {
     key: string;
     /** Their OMEMO keys as room_status counts them, for a member of a room that can use OMEMO; {} for anyone else, ourselves included. */
     keys?: OmemoMemberKeys;
+    /** Since 1.3.0, the absent only: when this device last saw them leave the room, Unix seconds; absent when it never did (someone a list or the subscribers name, or a sender). */
+    left?: number;
     /** Their nick; for the absent (since 1.3.0) the nick a list, their last stay or their messages give, "" when none does (a member the lists name without one; before 1.3.0 always ""); for an absent sender of `person`, the nick they wrote under. */
     nick: string;
     /** room/nick, "" for the absent. */
@@ -2120,15 +2122,32 @@ export type Occupant = {
     status?: string;
 };
 
-/** What we may do to an occupant. Other fields may arrive, as strings. */
+/** What we may do to an occupant (or, since 1.3.0, to an absent person of `muc people`), from our own role and affiliation in the room and theirs (XEP-0045 5, 8, 9, 10): a host shows the verbs these allow and nothing else. The affiliation caps need their real bare JID. Other fields may arrive, as strings. */
 export type OccupantCaps = {
+    /** `affiliation outcast`: we are an admin or owner above them. */
     ban: boolean;
+    /** `affiliation member` for someone with none: we are an admin or owner. */
     grant_membership: boolean;
+    /** `role participant` for a visitor: we moderate. */
     grant_voice: boolean;
+    /** `kick`: we moderate and they are no admin or owner. */
     kick: boolean;
+    /** Since 1.3.0. `affiliation admin`: we own the room and they are no admin. */
+    make_admin?: boolean;
+    /** Since 1.3.0. `affiliation member` for an admin or owner (grant_membership is for someone with no affiliation): we own the room. */
+    make_member?: boolean;
+    /** `role moderator` for someone who is none: we are an admin or owner. */
     make_moderator: boolean;
+    /** Since 1.3.0. `affiliation owner`: we own the room and they do not. */
+    make_owner?: boolean;
+    /** `affiliation none` for a member: we are an admin or owner. */
     revoke_membership: boolean;
+    /** Since 1.3.0. `role participant` for a moderator who is no admin or owner (their moderator role is their affiliation's): we are an admin or owner. */
+    revoke_moderator?: boolean;
+    /** `role visitor` for a participant: we moderate. */
     revoke_voice: boolean;
+    /** Since 1.3.0, the absent of `muc people` only: `mucsub unsubscribe_user` -- they are subscribed to the room (MUC/Sub) by a JID it shows us and we moderate it. */
+    unsubscribe?: boolean;
 };
 
 /** Whether a chat is encrypted with OMEMO and why (omemo chat_state, <ChatState>): what is_enabled answers, whether it is the user's choice, what the peer (or the room) allows, and which OMEMO versions its recipients speak. */
