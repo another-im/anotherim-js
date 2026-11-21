@@ -4,7 +4,7 @@ import type { Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { readers, type ReaderRow } from '../src/state/readers.js';
 import { READ_EYES_OFF, readEyes, roomReadCount, roomReadersFor } from '../src/state/read-eyes.js';
-import { readerItems, readersOfRow } from '../src/views/room-views.js';
+import { readerItems, readersOfRow, seenFaces, viewsHead } from '../src/views/room-views.js';
 import { readAt } from '../src/views/format.js';
 import { setLanguage } from '../src/i18n/index.js';
 import { Backend } from '../src/protocol/backend.js';
@@ -371,5 +371,32 @@ describe('in the chat view', () => {
         expect(readerItems(store, ACC, chat.jid, readersOfRow(store, ACC, chat, row))[0]!.trail).toBeUndefined();
         expect(readersOfRow(store, ACC, chat, { ...row, remote_status: 'delivered' })).toEqual([]);
         expect(readersOfRow(store, ACC, chat, { ...row, is_outgoing: false })).toEqual([]);
+    });
+
+    it("a 1:1 chat's reader is the peer's own face, not `peer/name`: libtacky's row carries the name as its nick (RV1)", async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const chat = { jid: 'asxpi@another.im', groupchat: false, name: 'asxpi' };
+        const row = msg({ is_outgoing: true, from_jid: ACC, nick: '', remote_status: 'read', timestamp: 5000 });
+        // libtacky's PeerReaderRow: nick the roster name (else the localpart), real_jid the bare JID.
+        readersOfRow(store, ACC, chat, row);
+        transport.answer('message', 'readers', [{ reader: 'jid:asxpi@another.im', nick: 'asxpi', real_jid: 'asxpi@another.im', timestamp: 5000, read_at: 6000 }]);
+        await flush();
+        const list = readersOfRow(store, ACC, chat, row);
+        expect(list.map((r) => [r.nick, r.real_jid, r.read_at])).toEqual([['', 'asxpi@another.im', 6000]]);
+        // The views line's faces, the eye's hover card and the list: the bare JID, whose picture the header shows.
+        expect(seenFaces(ACC, chat.jid, list)).toEqual([{ acc: ACC, jid: 'asxpi@another.im', name: 'asxpi' }]);
+        expect(viewsHead(store, ACC, chat, row)!.faces.map((f) => f.jid)).toEqual(['asxpi@another.im']);
+        const item = readerItems(store, ACC, chat.jid, list)[0]!;
+        expect(item.avatar).toEqual({ acc: ACC, jid: 'asxpi@another.im', name: 'asxpi' });
+        // The tap: the peer's card, not a room member's.
+        const opened: unknown[] = [];
+        store.ui.open = ((...a: unknown[]) => void opened.push(a)) as typeof store.ui.open;
+        item.run!();
+        expect(opened).toEqual([['contact-info', { acc: ACC, jid: 'asxpi@another.im' }]]);
+        // A told move (`message <Readers>`) is the same.
+        transport.event('message', 'Readers', { acc: ACC, jid: chat.jid, reader: 'jid:asxpi@another.im', nick: 'asxpi', real_jid: 'asxpi@another.im', timestamp: 7000, read_at: 8000 });
+        await flush();
+        expect(seenFaces(ACC, chat.jid, readersOfRow(store, ACC, chat, { ...row, timestamp: 7000 })).map((f) => f.jid)).toEqual(['asxpi@another.im']);
     });
 });

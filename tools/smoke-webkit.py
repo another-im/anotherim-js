@@ -5200,6 +5200,47 @@ def reader_screen(theme, kind, w):
 SCREENS += reader_screens('night') + reader_screens('day')
 
 
+# A 1:1 chat's reader (RV1, the user 2026-11-21: "in the right click menu
+# of my friend [the avatar] is missing"): libtacky names the peer by their
+# name as the reader's nick, which made the face `peer/name`, an initial.
+# Pavel has a picture in the mock: the views line, the list and the eye's
+# hover card show it, the one the header shows.
+HAS_PICTURE = "((a) => !!a && !!a.shadowRoot.querySelector('.shape--picture img') && a.jid === 'pavel@another.im')"
+
+
+def peer_reader_screen(theme, kind, w):
+    listed, hover = 'list' in kind, 'hover' in kind
+    steps = [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        # libtacky's own row for the peer (`message <Readers>`), his name as
+        # its nick, read past the rows to come; told first, as the room's.
+        "anotherim.backend.notify('mock', 'readers', { jid: 'pavel@another.im', timestamp: Date.now() * 1000 + 600e6 })",
+        TICK_ROWS,
+        ("the header's face is Pavel's picture", f"{HAS_PICTURE}({CHAT}.querySelector('header aim-avatar'))"),
+        ("told: Pavel's row, his name as its nick", "anotherim.store.feature('readers', () => null)?.list('ann@another.im', 'pavel@another.im')[0]?.nick === 'Pavel'"),
+    ]
+    if hover:
+        steps += [
+            f"{VIEWS_EYE}.dispatchEvent(new PointerEvent('pointerenter', {{ pointerType: 'mouse' }}))",
+            ("a mouse over the eye shows Pavel with his picture", f"(() => {{ const c = {VIEWS_ROW}.shadowRoot.querySelector('.seen-pop'); return !!c && [...c.querySelectorAll('.seen-name')].map((x) => x.textContent).join() === 'Pavel' && {HAS_PICTURE}(c.querySelector('li aim-avatar')); }})()"),
+        ]
+    else:
+        steps += [
+            f"(() => {{ const b = {VIEWS_ROW}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {VIEWS_ROW}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()",
+            ('the menu\'s "1 view" line shows his picture, not an initial', f"(() => {{ const v = {VIEWS}; return !!v && v.querySelector('.label').textContent === '1 view' && v.querySelectorAll('.faces aim-avatar').length === 1 && {HAS_PICTURE}(v.querySelector('.faces aim-avatar')); }})()"),
+        ]
+        if listed:
+            steps += [
+                f"{VIEWS}.click()",
+                ('the list: Back, then Pavel with his picture, address and time', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const it = [...m.querySelectorAll('button.item')]; return it.length === 2 && it[0].textContent.trim() === 'Back' && /^Pavel\\s*pavel@another\\.im/.test(it[1].textContent.trim()) && !!it[1].querySelector('.trail') && {HAS_PICTURE}(it[1].querySelector('aim-avatar')); }})()"),
+            ]
+    return (f'chat views{kind} {theme}', w, 720, steps, '', None, theme)
+
+
+SCREENS += [peer_reader_screen(theme, kind, w) for theme in ('night', 'day') for kind, w in (('', 1100), (' phone', 360), (' list', 1100), (' hover', 1100))]
+
+
 SCREENS += tick_screens('night') + tick_screens('day')
 
 # Settings, Privacy, Read receipts off: no eye on our messages at all, since

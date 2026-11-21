@@ -49,7 +49,10 @@ export function readersOfRow(store: Store, acc: string, chat: Pick<ChatEntry, 'j
     if (!m.is_outgoing || m.remote_status !== 'read' || !eyeable(m)) return [];
     const name = chat.name || chat.jid;
     const told = r.list(acc, chat.jid)[0];
-    if (told && told.timestamp >= m.timestamp) return [{ ...told, name, real_jid: told.real_jid || chat.jid }];
+    // libtacky's 1:1 row carries the peer's name as its `nick` (PeerReaderRow):
+    // no occupant, so not kept -- as a nick it made the face `peer/name` (no
+    // picture, an initial) and the tap a room member's card (RV1, 2026-11-21).
+    if (told && told.timestamp >= m.timestamp) return [{ ...told, nick: '', name, real_jid: chat.jid }];
     return [{ reader: `jid:${chat.jid}`, nick: '', real_jid: chat.jid, timestamp: m.timestamp, read_at: 0, name }];
 }
 

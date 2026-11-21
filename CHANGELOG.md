@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Read by: in a one-to-one chat, the reader's face on a message's menu
+  ("1 view"), in the list it opens and on the eye's hover card is the
+  contact's picture again, the one the chat's header shows, not a letter;
+  a tap on them opens the contact's card.
+
 ## 0.9.0-beta3 — 2026-11-21
 
 Built on libtacky 1.3.0-beta2.

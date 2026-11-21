@@ -409,11 +409,17 @@ function readersOf(ctx: MockContext, jid: string): Array<Record<string, JsonValu
 
 mockHandler('message.readers', (args, ctx) => {
     // A 1:1 chat (libtacky 1.2.22): the peer, read up to our newest read
-    // row, a minute after it was sent.
-    if (ctx.chats.some((c) => !c.groupchat && c.jid === ctx.jid)) {
+    // row, a minute after it was sent; its nick the peer's name, as
+    // libtacky's PeerReaderRow gives it (the roster's, else the localpart).
+    const peer = ctx.chats.find((c) => !c.groupchat && c.jid === ctx.jid);
+    if (peer) {
         const read = rows(ctx, ctx.jid).filter((m) => m.is_outgoing && m.remote_status === 'read');
         const ts = read[read.length - 1]?.timestamp ?? 0;
-        return ts ? [{ reader: `jid:${ctx.jid}`, nick: '', real_jid: ctx.jid, timestamp: ts, read_at: ts + 60_000_000 }] : [];
+        const nick = peer.name || ctx.jid.split('@')[0] || ctx.jid;
+        // One told by `mock.readers` past it stands.
+        const told = readersOf(ctx, ctx.jid)[0];
+        if (told && Number(told.timestamp) > ts) return [told] as unknown as JsonValue;
+        return ts ? [{ reader: `jid:${ctx.jid}`, nick, real_jid: ctx.jid, timestamp: ts, read_at: ts + 60_000_000 }] : [];
     }
     // The mock's rooms go by their bare JID (tacky's by room@service?join).
     if (!ctx.chats.some((c) => c.groupchat && c.jid === ctx.jid)) return [];
@@ -437,7 +443,15 @@ mockHandler('mock.readers', (args, ctx) => {
     const ts = Number(args.timestamp ?? 0) || all[all.length - 1]?.timestamp || nowUs();
     const nicks = Array.isArray(args.nicks) ? args.nicks.map(String) : [String(args.nick ?? 'reed')];
     const list = readersOf(ctx, jid);
-    for (const nick of nicks) {
+    // A 1:1 chat: the peer read up to `ts`, told as libtacky's PeerReaderRow
+    // (reader jid:<peer>, the name as its nick, the bare JID).
+    const peer = ctx.chats.find((c) => !c.groupchat && c.jid === jid);
+    if (peer) {
+        const row = { reader: `jid:${jid}`, nick: peer.name || jid.split('@')[0] || jid, real_jid: jid, timestamp: ts, read_at: Number(args.read_at ?? 0) || nowUs() };
+        list.splice(0, list.length, row);
+        ctx.emit('message', 'Readers', { acc, jid, ...row });
+    }
+    for (const nick of peer ? [] : nicks) {
         const reader = `occ:${nick}`;
         const at = list.findIndex((r) => r.reader === reader);
         if (at >= 0 && Number(list[at]!.timestamp) >= ts) continue;
