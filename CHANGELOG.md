@@ -24,6 +24,13 @@ new words: the end-to-end tests find controls by their English labels.
 - Deprecated: the old `urn:tacky:…` names, still accepted beside the
   new ones for clients that have not moved, are removed in a coming
   release.
+- A file you pick, take with the camera, drop, paste or share starts
+  uploading at once, as on iPhone and Mac: its tile over the field shows
+  a ring while it goes up, and a retry arrow ("Upload … again") when it
+  failed. Send sends what is up straight away and the rest as soon as it
+  is; the cross stops the upload and nothing of it is sent. Needs
+  libtacky 1.3.0-beta5 on the desktop and Android apps (`message
+  upload_file`); with an older one a file goes up at Send, as before.
 
 ## 0.9.0-beta4 — 2026-11-21
 

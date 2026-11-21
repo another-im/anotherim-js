@@ -106,6 +106,10 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         });
         // `?decrypt=fail`: turning database encryption off fails, the store left encrypted.
         if (params.get('decrypt') === 'fail') mock.decryptFailure = 'storage migration failed: no space left on device';
+        // `?stagehold`: a tray's file put up ahead of Send (state/staging.ts)
+        // stays half way, for the tile's ring; `?stagefail`: it fails.
+        if (params.has('stagehold')) mock.stageHold = true;
+        if (params.has('stagefail')) mock.stageFailure = 'file exceeds server limit (2097152 > 1048576)';
         return mock;
     }
     // Under dist/web/tacky/, so the Emscripten output beside it keeps

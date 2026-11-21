@@ -484,6 +484,7 @@ export class AimAppShell extends LitElement {
                     .messages=${s.messages}
                     .transfers=${this.snapshot.transfers}
                     .uploads=${this.snapshot.uploads}
+                    .staged=${this.snapshot.staged}
                     .goneFiles=${this.snapshot.goneFiles}
                     .localShots=${this.snapshot.localShots}
                     .direct=${this.snapshot.direct}

@@ -47,6 +47,7 @@ import { errorText } from './observable.js';
 import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js';
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
+import { Staging, type Staged, type StageView } from './staging.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -98,6 +99,12 @@ export interface AppState {
      * until it finishes. Drawn under the history, in the open chat only.
      */
     uploads: PendingUpload[];
+    /**
+     * The composer trays' files going up ahead of Send (state/staging.ts),
+     * by the tile's id (`QueuedFile.id`): each tile's progress, or why it
+     * failed. A tile with none waits for Send, as before.
+     */
+    staged: Record<string, StageView>;
     /**
      * Files going straight to or from a contact's device (JINGLE-FT.md),
      * keyed by the message row's key (`transferOf`): the backend carries these and
@@ -301,6 +308,10 @@ export class Store {
     }, tickSchedule());
     /** The file behind each upload row, so a failed one can go again. */
     #uploadFiles = new Map<string, File>();
+    /** The composer trays' early uploads (state/staging.ts). */
+    #staging: Staging;
+    /** A pending row's file that went up from the tray, by the row's id, while it is still going: its cross stops it. */
+    #stagedRows = new Map<string, Staged>();
     #uploadSeq = 0;
     /** Each pending picture's scaled copy, by its row's id, as it is made. */
     #previews = new Map<string, Promise<LocalShot | null>>();
@@ -321,6 +332,7 @@ export class Store {
         messages: [],
         transfers: {},
         uploads: [],
+        staged: {},
         direct: {},
         goneFiles: {},
         localShots: {},
@@ -355,6 +367,18 @@ export class Store {
         // out by path (#112); a browser's page holds its files itself.
         this.#attachments.useBackendFiles(backend.hostUploads && backend.files ? backend.files : null);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
+        this.#staging = new Staging({
+            api: this.api,
+            files: () => (this.backend.hostUploads && this.backend.files ? this.backend.files : null),
+            keeping: (path) => outbox(this).keeping(path),
+            release: (path) => this.#releaseKept(path),
+            adopt: (h, name) => this.#adopt(h, name),
+            extras: (file) => shareExtras(file),
+            gateway: (acc, chat) => this.#behindGateway(acc, chat),
+            allowed: (acc, chat) => !this.#secretChat(acc, chat),
+            onChange: (staged) => this.#patch({ staged }),
+            schedule: tickSchedule(),
+        });
         // A call window's page (state/call-window.ts) shows the calls its
         // owner tells it, never its own engine's.
         this.#calls = new Calls(this.api, (calls) => {
@@ -933,10 +957,102 @@ export class Store {
      * clear to the user's server (audit 2026-11-02 UI3-3).
      */
     #refuseFiles(acc: string, chat: string): boolean {
-        const row = this.#state.chats.find((c) => sameChat(c, acc, chat));
-        if (row?.kind !== 'secret' && row?.kind !== 'mtproto') return false;
+        if (!this.#secretChat(acc, chat)) return false;
         this.ui.toast(t('A secret chat carries text only.'), 5000);
         return true;
+    }
+
+    /** Whether the chat is a secret one, OTR's or Telegram's: text only. */
+    #secretChat(acc: string, chat: string): boolean {
+        const row = this.#state.chats.find((c) => sameChat(c, acc, chat));
+        return row?.kind === 'secret' || row?.kind === 'mtproto';
+    }
+
+    /**
+     * A file just queued over a chat's composer goes up now (state/staging.ts,
+     * as anotherim-swift does): `id` is its tile's (`QueuedFile.id`), whose
+     * progress is `staged[id]`. Send takes it over (`sendFile`, `sendAlbum`).
+     */
+    stageFile(acc: string, chat: string, id: string, file: File): void {
+        this.#staging.stage(acc, chat, id, file);
+    }
+
+    /** The tile's cross: the early upload stopped and forgotten, its url never sent. */
+    unstageFile(id: string): void {
+        this.#staging.unstage(id);
+    }
+
+    /** A failed tile's retry. */
+    restageFile(id: string): void {
+        this.#staging.retry(id);
+    }
+
+    /**
+     * A file of the tray sent while, or after, it went up: the page's row
+     * follows the upload, and once it is up the file goes by its url
+     * (`send_file -url`, with the path the backend read it from where it
+     * uploaded, so the row draws our own copy as a path send's does). One
+     * that failed, was refused, or no longer fits the chat's encryption
+     * goes the way a file not staged goes (`#route` again). A scheduled one
+     * too: its slot must be the account's own, never a gateway's.
+     */
+    #sendStaged(id: string, acc: string, chat: string, file: File, st: Staged): void {
+        if (this.#sendOpts.get(file)?.at) {
+            st.drop();
+            this.#route(id, acc, chat, file);
+            return;
+        }
+        this.#stagedRows.set(id, st);
+        st.follow((loaded, total) => this.#uploadTicks.add(id, { loaded, total }));
+        detach(
+            (async () => {
+                const share = await st.ready();
+                this.#stagedRows.delete(id);
+                this.#uploadTicks.delete(id);
+                if (!this.#state.uploads.some((u) => u.id === id)) {
+                    st.drop();
+                    return;
+                }
+                if (!share) {
+                    st.drop();
+                    this.#patchUpload(id, (u) => ({ ...u, loaded: 0 }));
+                    this.#route(id, acc, chat, file);
+                    return;
+                }
+                this.#patchUpload(id, (u) => ({ ...u, url: share.url, loaded: u.total, ...(share.path ? { path: share.path } : {}) }));
+                if (share.path) {
+                    const shot = (await this.#previews.get(id)) ?? null;
+                    if (shot) this.#lendPreview(id, share.path, shot, file);
+                } else if (share.sent) {
+                    detach(this.#attachments.adopt(share.url, file, share.sent), 'attachment.adopt');
+                }
+                const note = this.#notes.get(file);
+                const answer = this.api.messageSendFile(acc, chat, {
+                    url: share.url,
+                    ...(share.path ? { path: share.path } : {}),
+                    hash: share.hash || undefined,
+                    name: file.name,
+                    size: file.size,
+                    mime: share.mime,
+                    thumb: share.thumb?.dataUrl,
+                    thumbWidth: share.thumb?.width,
+                    thumbHeight: share.thumb?.height,
+                    kind: note?.kind,
+                    duration: note?.duration || share.durationMs || undefined,
+                    width: note?.width,
+                    height: note?.height,
+                    ...this.#sends.get(file),
+                    ...this.#sendOpts.get(file),
+                });
+                st.sent();
+                if (share.path && share.kept) this.#releaseKept(share.path);
+                // Held until the backend's row, which quotes this url (and
+                // path), arrives; the timer only guards against a lost event.
+                setTimeout(() => this.#dropUpload(id), 10_000);
+                if (answer) await answer;
+            })(),
+            'message.send_file',
+        );
     }
 
     /**
@@ -1004,6 +1120,14 @@ export class Store {
      */
     async #albumShare(id: string, acc: string, chat: string, file: File, at = 0): Promise<AlbumShare | null> {
         const still = () => this.#state.uploads.some((u) => u.id === id);
+        // Put up from the tray already, or going up now (state/staging.ts);
+        // a scheduled album's slots are the account's own, so not those.
+        const staged = this.#staging.take(file);
+        if (staged && at) staged.drop();
+        else if (staged) {
+            const share = await this.#stagedAlbumShare(id, file, staged);
+            if (share || !still()) return share;
+        }
         let held = '';
         const shell = heldOf(file);
         try {
@@ -1076,6 +1200,46 @@ export class Store {
             else this.#patchUpload(id, (u) => ({ ...u, error: uploadError(err, file) }));
             return null;
         }
+    }
+
+    /**
+     * One file of an album that went up from the tray: its row follows the
+     * upload, and once it is up the share is its url. Null when it failed,
+     * was refused or no longer fits the chat's encryption: the album's own
+     * way up then (`#albumShare`), unless its row was cancelled meanwhile.
+     */
+    async #stagedAlbumShare(id: string, file: File, st: Staged): Promise<AlbumShare | null> {
+        this.#stagedRows.set(id, st);
+        st.follow((loaded, total) => this.#uploadTicks.add(id, { loaded, total }));
+        const share = await st.ready();
+        this.#stagedRows.delete(id);
+        this.#uploadTicks.delete(id);
+        if (!share || !this.#state.uploads.some((u) => u.id === id)) {
+            st.drop();
+            if (this.#state.uploads.some((u) => u.id === id)) this.#patchUpload(id, (u) => ({ ...u, loaded: 0 }));
+            return null;
+        }
+        this.#patchUpload(id, (u) => ({ ...u, url: share.url, loaded: u.total, ...(share.path ? { path: share.path } : {}) }));
+        if (share.path) {
+            const shot = (await this.#previews.get(id)) ?? null;
+            if (shot) this.#lendPreview(id, share.path, shot, file);
+        } else if (share.sent) {
+            detach(this.#attachments.adopt(share.url, file, share.sent), 'attachment.adopt');
+        }
+        // Its copy is the album row's from here; the outbox's hold goes once send_album names it.
+        st.sent();
+        return {
+            url: share.url,
+            ...(share.path ? { path: share.path } : {}),
+            hash: share.hash || undefined,
+            name: file.name,
+            size: file.size,
+            mime: share.mime,
+            thumb: share.thumb?.dataUrl,
+            thumbWidth: share.thumb?.width,
+            thumbHeight: share.thumb?.height,
+            duration: share.durationMs || undefined,
+        };
     }
 
     /**
@@ -1154,6 +1318,12 @@ export class Store {
 
     /** How the file behind a page row travels: see `#send`. */
     #route(id: string, acc: string, chat: string, file: File): void {
+        // Put up from the tray already, or going up now (state/staging.ts).
+        const staged = this.#staging.take(file);
+        if (staged) {
+            this.#sendStaged(id, acc, chat, file, staged);
+            return;
+        }
         if (this.backend.hostUploads && this.backend.files) {
             this.#sendByPath(id, acc, chat, file);
             return;
@@ -1374,6 +1544,8 @@ export class Store {
 
     /** Give up on one that is still going up, or clear one that failed. */
     cancelUpload(id: string): void {
+        this.#stagedRows.get(id)?.cancel();
+        this.#stagedRows.delete(id);
         this.#uploadAborts.get(id)?.abort();
         this.#uploadAborts.delete(id);
         this.#dropUpload(id);
@@ -2261,6 +2433,8 @@ export class Store {
         // A direct transfer's every step (JINGLE-FT.md §3.9). The page's own
         // HTTP fetches never come through here.
         this.#backend.on('file', 'Update', (args) => {
+            // A tray's file going up ahead of Send (state/staging.ts), whichever account.
+            if (this.#staging.progress(args)) return;
             if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
             this.#direct.handle(args);
             // A file the backend fetches for a row: a Telegram secret

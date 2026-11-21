@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { QueuedFile } from '../state/drafts.js';
+import type { StageView } from '../state/staging.js';
 import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
 import type { LinkMetadata, PreviewKind } from '../protocol/model.js';
 import { safeImage } from './rows/link-card.js';
@@ -716,6 +717,41 @@ export class AimComposer extends LitElement {
                 box-shadow: var(--shadow-raised);
             }
 
+            /* The tile's upload, over the picture: a ring while it goes, a retry when it failed. */
+            .tile .up {
+                position: absolute;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                padding: 0;
+                border: 0;
+                background: rgb(0 0 0 / 35%);
+                color: #fff;
+            }
+
+            .tile button.up {
+                background: rgb(0 0 0 / 50%);
+                cursor: pointer;
+            }
+
+            .tile .up svg {
+                width: 30px;
+                height: 30px;
+                transform: rotate(-90deg);
+                fill: none;
+                stroke-width: 3;
+            }
+
+            .tile .up .track {
+                stroke: rgb(255 255 255 / 30%);
+            }
+
+            .tile .up .arc {
+                stroke: #fff;
+                stroke-linecap: round;
+                transition: stroke-dasharray 160ms linear;
+            }
+
             /* The @-picker: a list over the field, as wide as the composer,
                in the surface's colours so it reads in either theme. */
             .picker {
@@ -853,6 +889,13 @@ export class AimComposer extends LitElement {
 
     /** Files waiting to go with the next send. */
     @property({ attribute: false }) tray: QueuedFile[] = [];
+
+    /**
+     * Each tile's upload, by its id, where the file went up the moment it
+     * was picked (state/staging.ts): a ring while it goes, a retry when it
+     * failed, nothing once it is up. A tile with none waits for Send.
+     */
+    @property({ attribute: false }) staged: Record<string, StageView> = {};
 
     /**
      * The preview the message will carry (Send and show, state/link-previews.ts):
@@ -1691,6 +1734,7 @@ export class AimComposer extends LitElement {
                     ${f.preview
                         ? html`<img src=${f.preview} alt=${f.name} />`
                         : html`${icon('attachFile', 20)}<span class="name">${f.name}</span>`}
+                    ${this.#tileUpload(f)}
                     <button
                         class="x"
                         type="button"
@@ -1704,6 +1748,32 @@ export class AimComposer extends LitElement {
                 </div>`,
             )}
         </div>`;
+    }
+
+    /** The tile's upload over it (`staged`): nothing once it is up, or with none. */
+    #tileUpload(f: QueuedFile) {
+        const up = this.staged[f.id];
+        if (!up || up.state === 'done') return nothing;
+        if (up.state === 'failed') {
+            const again = t('Upload {name} again', { name: f.name });
+            return html`<button
+                class="up"
+                type="button"
+                title=${`${again}: ${up.error}`}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${() => this.#fire('restage', { id: f.id })}
+            >
+                ${icon('refresh', 20)}<span class="sr-only">${again}</span>
+            </button>`;
+        }
+        const done = up.total > 0 ? Math.max(2, Math.min(100, Math.round((up.loaded / up.total) * 100))) : 2;
+        return html`<span class="up" role="progressbar" aria-label=${t('Uploading {name}', { name: f.name })} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${done}>
+            <svg viewBox="0 0 34 34" aria-hidden="true">
+                <circle class="track" cx="17" cy="17" r="14"></circle>
+                <circle class="arc" cx="17" cy="17" r="14" pathLength="100" stroke-dasharray=${`${done} 100`}></circle>
+            </svg>
+        </span>`;
     }
 
     #onInput(e: Event) {

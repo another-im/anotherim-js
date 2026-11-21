@@ -467,7 +467,9 @@ describe('a shared file sent (the shell audit of 2026-11-02, android-8)', () => 
 
     it('a failed move keeps the row with its error, and the shell keeps the file for a Retry while it is on its way', async () => {
         const { store, adopt } = await hostStore();
-        adopt.mockRejectedValueOnce(new Error('not a shared file'));
+        // Refused twice: when it lands in the tray and goes up at once
+        // (state/staging.ts), and again at Send, which tries a failed one anew.
+        adopt.mockRejectedValueOnce(new Error('not a shared file')).mockRejectedValueOnce(new Error('not a shared file'));
         const shell = fakeShell(null);
         installShareIn(store, shell);
         shell.offer({ id: 'v1', text: '', subject: '', files: [video], skipped: 0 });
@@ -479,13 +481,14 @@ describe('a shared file sent (the shell audit of 2026-11-02, android-8)', () => 
         const sent = vi.spyOn(store.api, 'messageSendFile');
         store.retryUpload(store.state.uploads[0]!.id);
         await waitUntil(() => sent.mock.calls.length > 0);
-        expect(adopt).toHaveBeenCalledTimes(2);
+        expect(adopt).toHaveBeenCalledTimes(3);
         await waitUntil(() => shell.shareDiscard.mock.calls.length > 0);
     });
 
     it('a failed one cancelled lets the shell remove it', async () => {
         const { store, adopt } = await hostStore();
-        adopt.mockRejectedValueOnce(new Error('disk full'));
+        // In the tray's early upload and again at Send (state/staging.ts).
+        adopt.mockRejectedValueOnce(new Error('disk full')).mockRejectedValueOnce(new Error('disk full'));
         const shell = fakeShell(null);
         installShareIn(store, shell);
         shell.offer({ id: 'v1', text: '', subject: '', files: [video], skipped: 0 });
