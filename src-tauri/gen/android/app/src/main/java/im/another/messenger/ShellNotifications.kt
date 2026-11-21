@@ -120,15 +120,15 @@ object ShellNotifications {
    * member's nick ("" in a 1:1), `unread` the chat's unread count as tacky
    * says it (0: not known). `silent`: shown without sound or vibration;
    * `quietChannel`: the message was sent quietly, posted on [QUIET_CHANNEL].
-   * `stamp`: the message's (libtacky's `timestamp`, microseconds; 0 not
-   * known), what Mark as read reads up to; `icon` the chat's picture as a
+   * `row`: the message's id (libtacky's Message.id; "" not known), what
+   * Mark as read reads up to; `icon` the chat's picture as a
    * `data:` URL, "" for none (ChatShortcuts.remember).
    */
   @Synchronized
   fun showMessage(
     context: Context, rawKey: String, title: String, text: String, acc: String, jid: String,
     sender: String = "", unread: Int = 0, silent: Boolean = false, quietChannel: Boolean = false,
-    ids: List<String> = emptyList(), stamp: Long = 0, icon: String = "",
+    ids: List<String> = emptyList(), row: String = "", icon: String = "",
   ) {
     if (!allowed(context)) return
     NoticeWords.install(context)
@@ -137,7 +137,7 @@ object ShellNotifications {
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val post = if (sealing || locked(context)) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
-    else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now, stamp)
+    else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now, row)
     // A message a push already rang for: its words replace the push's, quietly.
     val pushed = PushNotices.toldByPush(key, ids)
     if (pushed) Log.i(PushServiceImpl.TAG, "notice: a push told of this message already, updated quietly (${PushLog.chat(acc, jid)})")

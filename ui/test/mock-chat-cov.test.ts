@@ -46,22 +46,24 @@ describe('reactions', () => {
         // By its id, as libtacky 1.2 names a row; the event carries it back.
         await rig.call('message', 'react', { acc, chat: PAVEL, id: target.id!, emoji: '👍' });
         expect(rig.seen('message', 'Reactions').at(-1)).toEqual({ acc, jid: PAVEL, timestamp: ts, id: target.id, reactions: { '👍': { reactors: [acc], mine: true } } });
-        // By the deprecated stamp alike.
-        await rig.call('message', 'react', { acc, chat: PAVEL, timestamp: ts, emoji: '🦆' });
+        // A second one beside it; the first again takes it back.
+        await rig.call('message', 'react', { acc, chat: PAVEL, id: target.id!, emoji: '🦆' });
         expect(Object.keys(rig.seen('message', 'Reactions').at(-1)!.reactions as object)).toEqual(['👍', '🦆']);
-        await rig.call('message', 'react', { acc, chat: PAVEL, timestamp: ts, emoji: '👍' });
+        await rig.call('message', 'react', { acc, chat: PAVEL, id: target.id!, emoji: '👍' });
         expect(rig.seen('message', 'Reactions').at(-1)!.reactions).toEqual({ '🦆': { reactors: [acc], mine: true } });
     });
 
     it('takes back the one we had put on a message before', async () => {
         const reacted = (await history()).find((m) => m.reactions?.['👍']?.mine)!;
-        await rig.call('message', 'react', { acc, chat: PAVEL, timestamp: reacted.timestamp, emoji: '👍' });
+        await rig.call('message', 'react', { acc, chat: PAVEL, id: reacted.id!, emoji: '👍' });
         expect(rig.seen('message', 'Reactions')).toEqual([{ acc, jid: PAVEL, timestamp: reacted.timestamp, id: reacted.id, reactions: {} }]);
     });
 
-    it('refuses what is not one emoji, and does nothing for a message it does not have', async () => {
-        await expect(rig.refused('message', 'react', { acc, chat: PAVEL, timestamp: 1, emoji: 'ok' })).resolves.toBe('react: "ok" is not one emoji');
-        await expect(rig.call('message', 'react', { acc, chat: PAVEL, timestamp: 1, emoji: '👍' })).resolves.toBeNull();
+    it('refuses what is not one emoji, and a message it does not have (libtacky 1.3.0 names rows by -id alone)', async () => {
+        const row = (await history())[0]!;
+        await expect(rig.refused('message', 'react', { acc, chat: PAVEL, id: row.id!, emoji: 'ok' })).resolves.toBe('react: "ok" is not one emoji');
+        await expect(rig.refused('message', 'react', { acc, chat: PAVEL, id: 'nope', emoji: '👍' })).resolves.toBe('no message with id nope');
+        await expect(rig.refused('message', 'react', { acc, chat: PAVEL, timestamp: row.timestamp, emoji: '👍' })).resolves.toMatch(/-timestamp was removed/);
         expect(rig.seen('message', 'Reactions')).toEqual([]);
     });
 });
@@ -69,8 +71,8 @@ describe('reactions', () => {
 describe('a failed row sent again', () => {
     it('goes pending at once and is confirmed a moment later, by resend or by a retried upload', async () => {
         const [a, b] = (await history()).filter((m) => m.is_outgoing).slice(-2);
-        await rig.call('message', 'resend', { acc, chat: PAVEL, timestamp: a!.timestamp });
-        await rig.call('message', 'retry_upload', { acc, chat: PAVEL, timestamp: b!.timestamp });
+        await rig.call('message', 'resend', { acc, chat: PAVEL, id: a!.id! });
+        await rig.call('message', 'retry_upload', { acc, chat: PAVEL, id: b!.id! });
         expect(rig.seen('message', 'Status')).toEqual([
             { acc, jid: PAVEL, timestamp: a!.timestamp, id: a!.id, server_status: 'pending', fail_reason: '' },
             { acc, jid: PAVEL, timestamp: b!.timestamp, id: b!.id, server_status: 'pending', fail_reason: '' },
@@ -79,14 +81,14 @@ describe('a failed row sent again', () => {
         await rig.after(400);
         expect(rig.seen('message', 'Confirmed').map((c) => c.timestamp)).toEqual([a!.timestamp, b!.timestamp]);
         expect((await history()).find((m) => m.timestamp === a!.timestamp)!.server_status).toBe('');
-        await expect(rig.call('message', 'resend', { acc, chat: PAVEL, timestamp: 1 })).resolves.toBeNull();
+        await expect(rig.refused('message', 'resend', { acc, chat: PAVEL, id: 'nope' })).resolves.toBe('no message with id nope');
     });
 });
 
 describe('a forward', () => {
     it('stores the copy in the target with the author\'s roster name, and tells the target\'s row', async () => {
         const theirs = (await history()).find((m) => !m.is_outgoing)!;
-        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: theirs.timestamp, to: 'mira@example.org' });
+        await rig.call('message', 'forward', { acc, chat: PAVEL, id: theirs.id!, to: 'mira@example.org' });
         const [n] = rig.seen('message', 'New');
         expect(n).toMatchObject({
             jid: 'mira@example.org',
@@ -99,19 +101,19 @@ describe('a forward', () => {
 
     it('names us by our address for our own message, and leaves the list be for a chat not in it', async () => {
         const ours = (await history()).find((m) => m.is_outgoing)!;
-        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: ours.timestamp, to: 'new@example.org' });
+        await rig.call('message', 'forward', { acc, chat: PAVEL, id: ours.id!, to: 'new@example.org' });
         expect(rig.seen('message', 'New')[0]).toMatchObject({ jid: 'new@example.org', message: { forward_author: acc, forward_from: acc } });
         expect(rig.seen('chatlist', 'Item')).toEqual([]);
-        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: ours.timestamp });
-        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: 1, to: 'mira@example.org' });
+        await rig.call('message', 'forward', { acc, chat: PAVEL, id: ours.id! });
+        await expect(rig.refused('message', 'forward', { acc, chat: PAVEL, id: 'nope', to: 'mira@example.org' })).resolves.toBe('no message with id nope');
         expect(rig.seen('message', 'New')).toHaveLength(1);
     });
 
     it('forwards a forward under its original author and date, not the forwarder', async () => {
         const theirs = (await history()).find((m) => !m.is_outgoing)!;
-        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: theirs.timestamp, to: 'mira@example.org' });
+        await rig.call('message', 'forward', { acc, chat: PAVEL, id: theirs.id!, to: 'mira@example.org' });
         const first = (await history('mira@example.org')).at(-1)!;
-        await rig.call('message', 'forward', { acc, chat: 'mira@example.org', timestamp: first.timestamp, to: 'new@example.org' });
+        await rig.call('message', 'forward', { acc, chat: 'mira@example.org', id: first.id!, to: 'new@example.org' });
         expect(rig.seen('message', 'New')[1]).toMatchObject({
             jid: 'new@example.org',
             message: { forward_author: 'Pavel', forward_from: PAVEL, forward_date: Math.floor(theirs.timestamp / 1_000_000) },

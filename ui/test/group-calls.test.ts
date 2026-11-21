@@ -31,6 +31,7 @@ const ROOM = 'tacky@conference.another.im';
 
 function invite(over: Record<string, unknown> = {}, row: Partial<Message> = {}): Message {
     return {
+        id: 'r500',
         timestamp: 500,
         from_jid: `${ROOM}/mira`,
         nick: 'mira',
@@ -192,7 +193,7 @@ describe('the row', () => {
         expect(titles[0]).toContain('muc.another.im');
         join();
         await waitUntil(() => joins.length === 1);
-        expect(joins[0]).toEqual({ acc: ACC, chat: ROOM, timestamp: 500, video: false });
+        expect(joins[0]).toEqual({ acc: ACC, chat: ROOM, message_id: 'r500', video: false });
         const inRoom = await draw(invite({ room: ROOM }));
         inRoom.store = store;
         inRoom.shadowRoot!.querySelector<HTMLButtonElement>('button[data-action="join"]')!.click();

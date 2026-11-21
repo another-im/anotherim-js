@@ -262,7 +262,7 @@ export async function main(): Promise<void> {
                       s,
                       android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(
                                 activate,
-                                (acc, jid, text, stamp) => notifications?.reply(acc, jid, text, stamp),
+                                (acc, jid, text, row) => notifications?.reply(acc, jid, text, row),
                                 (acc, jid, text, why) => notifications?.unsent(acc, jid, text, why),
                             ) : new WebNotifier(activate),
                       // Android's notices follow its activity; elsewhere none

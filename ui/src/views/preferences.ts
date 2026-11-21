@@ -1509,10 +1509,10 @@ export class AimPreferences extends LitElement {
      * card for what is experimental, in place of the Secret chats card, and
      * the log's rows under it, in place of the Log card): "Telegram secret
      * chats", on by default (libtacky's `mtproto_enabled`, unset is on);
-     * "Matrix E2E encryption", off by default (libtacky's
-     * `matrix_e2e_enabled`, unset is off since libtacky 1.2.0, the gateway
-     * arrives with 1.3); "Allow foreign E2EE in XMPP" ("Allow MTProto secret
-     * chats with XMPP contacts" until then; the user, 2026-11-04: "allowance
+     * "Matrix E2E encryption", on by default (libtacky's
+     * `matrix_e2e_enabled`, unset is on since libtacky 1.3.0, off in 1.2);
+     * "Allow foreign E2EE in XMPP" ("Allow MTProto secret chats with XMPP
+     * contacts" until then; the user, 2026-11-04: "allowance
      * of starting foreign proto secret chat should be explicitly enabled in
      * Expert settings"), off by default, the Telegram-style (MTProto) chat
      * with an XMPP contact whose client announces it

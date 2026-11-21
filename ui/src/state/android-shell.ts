@@ -26,11 +26,10 @@ export interface AndroidShell {
      * the chat's `unread`, `quiet` without sound, `silent` sent quietly (the
      * "Quiet messages" channel, ShellNotifications.kt), `ids` the message's
      * id and archive id one a line ("" for none), which a push for the same
-     * message is matched against (PushNotices.told), `stamp` the message's
-     * timestamp in microseconds as a decimal string ("" not known: no Mark
-     * as read), `icon` the chat's picture as a `data:` URL ("" for none).
+     * message is matched against (PushNotices.told), `row` the message's
+     * id (Message.id, "" not known: no Mark as read), `icon` the chat's picture as a `data:` URL ("" for none).
      */
-    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean, ids: string, stamp: string, icon: string): void;
+    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean, ids: string, row: string, icon: string): void;
     /**
      * A message kept sealed while the messages are locked with the phone
      * (`notify <Sealed>`): `body` the words ("2 new messages"), `count` how

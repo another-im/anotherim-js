@@ -299,18 +299,18 @@ export function foreignMtprotoAllowed(settings: { get(key: string, dflt?: string
 /**
  * The installation setting `matrix_e2e_enabled` (libtacky's matrix module):
  * `1` lets libtacky register its Matrix devices and advertise Matrix
- * end-to-end encryption to a gateway that carries it; unset or `0` -- the
- * default since libtacky 1.2.0, the Matrix gateway arriving with 1.3 --
- * leaves it off (the user, 2026-11-07: "matrix_e2e_enabled defaults to 0
- * and goes to experimental settings"). The app draws none of its Matrix
+ * end-to-end encryption to a gateway that carries it; `0` leaves it off.
+ * Unset is on since libtacky 1.3.0 (off in 1.2, the user's 2026-11-07
+ * "matrix_e2e_enabled defaults to 0 and goes to experimental settings"),
+ * and the switch says what libtacky does. The app draws none of its Matrix
  * end-to-end pieces while it is off (state/matrix.ts `MatrixChats.enabled`):
  * a Matrix contact is then an ordinary gateway contact with its badge.
  */
 export const MATRIX_E2E_ENABLED = 'matrix_e2e_enabled';
 
-/** Whether Matrix end-to-end encryption through a gateway is switched on (experimental, off by default). */
+/** Whether Matrix end-to-end encryption through a gateway is switched on (experimental; on unless `0`, as libtacky 1.3.0 has it). */
 export function matrixE2eEnabled(settings: { get(key: string, dflt?: string): string }): boolean {
-    return settings.get(MATRIX_E2E_ENABLED, '0') === '1';
+    return settings.get(MATRIX_E2E_ENABLED, '1') !== '0';
 }
 
 /**
@@ -389,7 +389,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
     [SECRET_FOREIGN_MTPROTO]: '0',
-    [MATRIX_E2E_ENABLED]: '0',
+    [MATRIX_E2E_ENABLED]: '1',
     [MTPROTO_ENABLED]: '1',
     [LEGACY_FILE_METADATA]: '0',
     [FOLLOW_ROOMS]: '1',

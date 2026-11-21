@@ -148,15 +148,15 @@ describe('the ready chat', () => {
 
     it('refuses an edit or a reaction in it, and lets one through elsewhere', async () => {
         rig = await mockRig();
-        const history = await rig.call<Array<{ timestamp: number; is_outgoing: boolean }>>('message', 'history', { acc, chat: SECRET_CHAT, limit: 50 });
+        const history = await rig.call<Array<{ id: string; timestamp: number; is_outgoing: boolean }>>('message', 'history', { acc, chat: SECRET_CHAT, limit: 50 });
         const mine = history.find((m) => m.is_outgoing)!;
-        await expect(rig.refused('message', 'edit', { acc, chat: SECRET_CHAT, timestamp: mine.timestamp, body: 'x' })).resolves.toBe('MTPROTO REFUSED edit');
-        await expect(rig.refused('message', 'react', { acc, chat: SECRET_CHAT, timestamp: mine.timestamp, emoji: '👍' })).resolves.toBe(
+        await expect(rig.refused('message', 'edit', { acc, chat: SECRET_CHAT, id: mine.id, body: 'x' })).resolves.toBe('MTPROTO REFUSED edit');
+        await expect(rig.refused('message', 'react', { acc, chat: SECRET_CHAT, id: mine.id, emoji: '👍' })).resolves.toBe(
             'MTPROTO REFUSED reaction',
         );
-        const pavel = await rig.call<Array<{ timestamp: number; is_outgoing: boolean }>>('message', 'history', { acc, chat: 'pavel@another.im', limit: 50 });
+        const pavel = await rig.call<Array<{ id: string; timestamp: number; is_outgoing: boolean }>>('message', 'history', { acc, chat: 'pavel@another.im', limit: 50 });
         const own = pavel.filter((m) => m.is_outgoing).at(-1)!;
-        await rig.call('message', 'edit', { acc, chat: 'pavel@another.im', timestamp: own.timestamp, body: 'Edited here' });
+        await rig.call('message', 'edit', { acc, chat: 'pavel@another.im', id: own.id, body: 'Edited here' });
         expect(rig.seen('message', 'Edited').at(-1)).toMatchObject({ jid: 'pavel@another.im' });
     });
 });

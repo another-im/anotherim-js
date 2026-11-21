@@ -433,7 +433,9 @@ describe('the mock', () => {
         await vi.waitFor(() => expect(store.state.chats.find((c) => c.jid === chat)?.mtproto_state).toBe('ready'));
         expect(await backend.request('mtproto', 'verify', { acc: ACC, chat, verified: true })).toBe(true);
         await vi.waitFor(() => expect(store.state.chats.find((c) => c.jid === chat)?.mtproto_verified).toBe(true));
-        await expect(backend.request('message', 'edit', { acc: ACC, chat, timestamp: 1, body: 'x' })).rejects.toThrow(/MTPROTO REFUSED edit/);
+        await backend.request('message', 'send', { acc: ACC, chat, body: 'hi' });
+        const [sent] = await backend.request<Array<{ id: string }>>('message', 'history', { acc: ACC, chat, limit: 1 });
+        await expect(backend.request('message', 'edit', { acc: ACC, chat, id: sent!.id, body: 'x' })).rejects.toThrow(/MTPROTO REFUSED edit/);
         backend.notify('mock', 'mtprotoLost', { chat });
         await vi.waitFor(() => expect(mtproto(store).info(ACC, chat)).toMatchObject({ state: 'ended', reason: 'lost' }));
         await backend.stop();

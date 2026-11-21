@@ -442,7 +442,8 @@ describe('what a secret chat refuses', () => {
     it('has the mock refuse an edit or a reaction there, as libtacky does', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
-        await expect(backend.request('message', 'react', { acc: ACC, chat: SECRET_CHAT, timestamp: 1, emoji: '👍' })).rejects.toThrow(/MTPROTO REFUSED reaction/);
+        const [row] = await backend.request<Array<{ id: string }>>('message', 'history', { acc: ACC, chat: SECRET_CHAT, limit: 1 });
+        await expect(backend.request('message', 'react', { acc: ACC, chat: SECRET_CHAT, id: row!.id, emoji: '👍' })).rejects.toThrow(/MTPROTO REFUSED reaction/);
         await backend.stop();
     });
 

@@ -59,11 +59,11 @@ describe('a message key', () => {
         expect(keyStamp('Ab-_9')).toBe(0);
     });
 
-    it('names a row to a method by -id, under the method’s own name for it, and by the deprecated -timestamp only without one', () => {
+    it('names a row to a method by -id, under the method’s own name for it, never by -timestamp (libtacky 1.3.0)', () => {
         expect(keyArgs('Ab')).toEqual({ id: 'Ab' });
         expect(keyArgs('Ab', 'message_id')).toEqual({ message_id: 'Ab' });
-        expect(keyArgs('@5')).toEqual({ timestamp: 5 });
-        expect(keyArgs('@5', 'message_id')).toEqual({ timestamp: 5 });
+        expect(keyArgs('@5')).toEqual({ id: '@5' });
+        expect(keyArgs('@5', 'message_id')).toEqual({ message_id: '@5' });
         expect(replyArgs('Ab')).toEqual({ reply_to_id: 'Ab' });
         expect(replyArgs('@5')).toEqual({ reply_to_ts: 5 });
         expect(replyArgs('')).toEqual({});
@@ -242,7 +242,9 @@ describe('the mock’s ids', () => {
         idsToStamps('message', 'retry', retry, h);
         expect(retry).toEqual({ acc: ACC, chat: CHAT, timestamp: 300 });
         expect(() => idsToStamps('message', 'edit', { acc: ACC, chat: CHAT, id: 'nope' }, h)).toThrow('no message with id nope');
-        expect(() => idsToStamps('message', 'edit', { acc: ACC, chat: CHAT, id: mockId(100), timestamp: 200 }, h)).toThrow('name different messages');
+        expect(() => idsToStamps('message', 'edit', { acc: ACC, chat: CHAT, id: mockId(100), timestamp: 200 }, h)).toThrow('-timestamp was removed');
+        expect(() => idsToStamps('message', 'mark_displayed', { acc: ACC, chat: CHAT, timestamp: 200 }, h)).toThrow('-timestamp was removed');
+        expect(() => idsToStamps('groupcall', 'join', { acc: ACC, chat: CHAT, timestamp: 200 }, h)).toThrow('name the message by -message_id');
     });
 
     it('puts the row’s id on an event that names it by stamp', () => {

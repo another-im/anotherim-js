@@ -170,11 +170,11 @@ describe('Notifications: as Gajim and Dino show them', () => {
         expect(n.shown.map(([, a]) => a.ids)).toEqual([['m1', 'A1'], ['R2'], undefined]);
     });
 
-    it("carries the message's stamp, for the Android shell's Mark as read", async () => {
+    it("carries the message's id (message_id), for the shells' Mark as read", async () => {
         const { transport, n } = await wired();
-        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1, timestamp: 1761900000123456 });
-        transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'Olga', body: 'two', unread: 1 });
-        expect(n.shown.map(([, a]) => a.stamp)).toEqual([1761900000123456, undefined]);
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1, timestamp: 1761900000123456, message_id: 'm1761900000123456' });
+        transport.event('notify', 'Notify', { acc: ANN, jid: ROOM, nick: 'Olga', body: 'two', unread: 1, timestamp: 5 });
+        expect(n.shown.map(([, a]) => a.row)).toEqual(['m1761900000123456', undefined]);
     });
 
     it('leaves the picture out while none is loaded', async () => {
@@ -187,10 +187,10 @@ describe('Notifications: as Gajim and Dino show them', () => {
         const { store, notifications } = await wired({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira Kask' })], [WORK]: [] });
         const send = vi.spyOn(store.api, 'messageSend').mockResolvedValue(undefined as never);
         const read = vi.spyOn(store.api, 'chatMarkRead').mockImplementation(() => undefined);
-        notifications.reply(ANN, MIRA, 'on my way', 1761900000123456);
-        await vi.waitFor(() => expect(read).toHaveBeenCalledWith(ANN, MIRA, '@1761900000123456'), WAIT);
+        notifications.reply(ANN, MIRA, 'on my way', 'm1761900000123456');
+        await vi.waitFor(() => expect(read).toHaveBeenCalledWith(ANN, MIRA, 'm1761900000123456'), WAIT);
         expect(send).toHaveBeenCalledWith(ANN, MIRA, 'on my way');
-        // No stamp (a notice that named none): sent, nothing more to read.
+        // No message id (a notice that named none): sent, nothing more to read.
         read.mockClear();
         notifications.reply(ANN, MIRA, 'again');
         await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2), WAIT);
@@ -203,7 +203,7 @@ describe('Notifications: as Gajim and Dino show them', () => {
         vi.spyOn(store.api, 'messageSend').mockRejectedValue(new Error('storage is locked'));
         const read = vi.spyOn(store.api, 'chatMarkRead').mockImplementation(() => undefined);
         const unsent = vi.spyOn(notifications, 'unsent').mockImplementation(() => undefined);
-        notifications.reply(ANN, MIRA, 'on my way', 1761900000123456);
+        notifications.reply(ANN, MIRA, 'on my way', 'm1761900000123456');
         await vi.waitFor(() => expect(unsent).toHaveBeenCalled(), WAIT);
         expect(read).not.toHaveBeenCalled();
     });
@@ -795,19 +795,19 @@ describe('TauriNotifier', () => {
         for (let i = 0; i < 5; i++) await flush();
     });
 
-    it("hands the Mac shell the sound, the stamp, the actions and the ids, and answers no sound of the page's when the notice sounded (macos-2)", async () => {
+    it("hands the Mac shell the sound, the message id, the actions and the ids, and answers no sound of the page's when the notice sounded (macos-2)", async () => {
         // The Mac shell answers false: its notice carried the sound.
         invoke.mockImplementation(async (cmd: string) => (cmd === 'notify_show' ? false : undefined));
         const tauri = new TauriNotifier(() => undefined);
-        const plays = await tauri.show(keyFor(ANN, MIRA), alert({ sound: 'chime', stamp: 1700000000000000, ids: ['m1', 'A1'] }));
+        const plays = await tauri.show(keyFor(ANN, MIRA), alert({ sound: 'chime', row: 'm1700000000000000', ids: ['m1', 'A1'] }));
         expect(plays).toBe(false);
         expect(asked('notify_show')).toEqual([
-            ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, sound: 'chime', ts: 1700000000000000, actions: true, ids: ['m1', 'A1'] }],
+            ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, sound: 'chime', row: 'm1700000000000000', actions: true, ids: ['m1', 'A1'] }],
         ]);
         // A sealed notice has no actions; a quiet one no sound; a shell that answers nothing did not sound, so the page's plays.
         invoke.mockImplementation(async () => undefined);
-        expect(await tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM, sealed: true, stamp: 5, sound: 'chime' }), true)).toBe(true);
-        expect(asked('notify_show').at(-1)).toEqual(['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true, ts: 5, actions: false }]);
+        expect(await tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM, sealed: true, row: 'm5', sound: 'chime' }), true)).toBe(true);
+        expect(asked('notify_show').at(-1)).toEqual(['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true, row: 'm5', actions: false }]);
     });
 
     it("opens the chat a notice the page never posted names (the Mac shell's own, macos-8)", async () => {
@@ -872,15 +872,15 @@ describe("the notice's own sound", () => {
         let plays = 0;
         new Notifications(seeded.store, n, () => false, { sound: () => void plays++ });
         seeded.store.settings.set('notify_sound_name', 'bell');
-        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1, timestamp: 42 });
+        seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'one', unread: 1, timestamp: 42, message_id: 'm42' });
         await flush();
-        expect(n.shown[0]![1]).toMatchObject({ sound: 'bell', stamp: 42 });
+        expect(n.shown[0]![1]).toMatchObject({ sound: 'bell', row: 'm42' });
         expect(plays).toBe(0);
         n.answer = true;
         seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'two', unread: 2 });
         await flush();
         expect(plays).toBe(1);
-        expect(n.shown[1]![1].stamp).toBeUndefined();
+        expect(n.shown[1]![1].row).toBeUndefined();
         // Sound off in Settings: no sound named, none played.
         seeded.store.settings.set('notify_sound', '0');
         seeded.transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'three', unread: 3 });

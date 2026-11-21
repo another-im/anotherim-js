@@ -53,13 +53,13 @@ describe('small tells', () => {
     it('reads a chat that is not shown up to a message: the read point and the marker', async () => {
         const { transport, backend } = await fakeBackend();
         new TackyApi(backend).chatMarkRead(ACC, 'pavel@another.im', 'r42');
-        // A row with no id (a key of its stamp) goes by the deprecated -timestamp.
+        // A key with no id goes out as it is (libtacky 1.3.0 has no -timestamp here; it names no message).
         new TackyApi(backend).chatMarkRead(ACC, 'pavel@another.im', '@42');
         expect(transport.sent).toEqual([
             ['message', 'mark_own_read', { acc: ACC, chat: 'pavel@another.im', id: 'r42' }],
             ['message', 'mark_displayed', { acc: ACC, chat: 'pavel@another.im', id: 'r42' }],
-            ['message', 'mark_own_read', { acc: ACC, chat: 'pavel@another.im', timestamp: 42 }],
-            ['message', 'mark_displayed', { acc: ACC, chat: 'pavel@another.im', timestamp: 42 }],
+            ['message', 'mark_own_read', { acc: ACC, chat: 'pavel@another.im', id: '@42' }],
+            ['message', 'mark_displayed', { acc: ACC, chat: 'pavel@another.im', id: '@42' }],
         ]);
     });
 

@@ -1454,21 +1454,21 @@ describe('Data and storage', () => {
         await backend.stop();
     });
 
-    it('Experimental: Telegram secret chats on while mtproto_enabled is unset, Matrix E2E off while matrix_e2e_enabled is; each writes its installation setting', async () => {
+    it('Experimental: Telegram secret chats on while mtproto_enabled is unset, Matrix E2E on while matrix_e2e_enabled is (libtacky 1.3.0); each writes its installation setting', async () => {
         const { backend, store, el, root, rows } = await page({}, 'expert');
         const sw = (cls: string) => root.querySelector<HTMLButtonElement>(`.experimental .switch.${cls}`)!;
         expect(await store.api.settingGet('mtproto_enabled')).toBe('');
         expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('');
         expect(rows('experimental').slice(0, 3)).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP']);
         expect(sw('mtproto-enabled').getAttribute('aria-checked')).toBe('true');
-        expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('false');
+        expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('true');
         expect(sw('secret-foreign-mtproto').getAttribute('aria-checked')).toBe('false');
         sw('matrix-e2e-enabled').click();
-        await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('1'), WAIT);
-        await el.updateComplete;
-        expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('true');
-        sw('matrix-e2e-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('0'), WAIT);
+        await el.updateComplete;
+        expect(sw('matrix-e2e-enabled').getAttribute('aria-checked')).toBe('false');
+        sw('matrix-e2e-enabled').click();
+        await vi.waitFor(async () => expect(await store.api.settingGet('matrix_e2e_enabled')).toBe('1'), WAIT);
         // Telegram secret chats off: written "0", and the foreign switch, MTProto too, goes with it.
         sw('mtproto-enabled').click();
         await vi.waitFor(async () => expect(await store.api.settingGet('mtproto_enabled')).toBe('0'), WAIT);

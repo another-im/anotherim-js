@@ -287,31 +287,31 @@ class ChatNoticesTest {
 
   // -- the conversation (android-2, android-3) -----------------------------------------
 
-  @Test fun aReadableNoticeKeepsItsNewestStampForMarkAsReadAndOffersBothActions() {
+  @Test fun aReadableNoticeKeepsItsNewestMessageIdForMarkAsReadAndOffersBothActions() {
     val bob = k("bob@example.org")
-    val one = ChatNotices.readable(null, bob, acc, "bob@example.org", "Bob", "", "hi", 1, 1_000, stamp = 500).notice
-    assertEquals(500L, one.stamp)
-    // A later line with no stamp keeps the one known; a newer one moves it.
-    assertEquals(500L, ChatNotices.readable(one, bob, acc, "bob@example.org", "Bob", "", "and", 2, 2_000).notice.stamp)
-    assertEquals(900L, ChatNotices.readable(one, bob, acc, "bob@example.org", "Bob", "", "more", 2, 2_000, stamp = 900).notice.stamp)
+    val one = ChatNotices.readable(null, bob, acc, "bob@example.org", "Bob", "", "hi", 1, 1_000, row = "m500").notice
+    assertEquals("m500", one.row)
+    // A later line with no id keeps the one known; a newer one moves it.
+    assertEquals("m500", ChatNotices.readable(one, bob, acc, "bob@example.org", "Bob", "", "and", 2, 2_000).notice.row)
+    assertEquals("m900", ChatNotices.readable(one, bob, acc, "bob@example.org", "Bob", "", "more", 2, 2_000, row = "m900").notice.row)
     assertEquals(listOf(ChatNotices.Action.REPLY, ChatNotices.Action.MARK_READ), ChatNotices.actions(one))
-    assertEquals(listOf(ChatNotices.Action.REPLY), ChatNotices.actions(one.copy(stamp = 0)))
-    // Sealed -- a push's, or one sealed at the lock -- offers nothing, and keeps no stamp.
+    assertEquals(listOf(ChatNotices.Action.REPLY), ChatNotices.actions(one.copy(row = "")))
+    // Sealed -- a push's, or one sealed at the lock -- offers nothing, and keeps no message id.
     val sealed = ChatNotices.seal(one, 3_000)!!
     assertTrue(ChatNotices.actions(sealed).isEmpty())
-    assertEquals(0L, sealed.stamp)
+    assertEquals("", sealed.row)
     assertTrue(ChatNotices.actions(ChatNotices.sealed(null, bob, acc, "bob@example.org", "bob", "1 new message", 1, 0)!!.notice).isEmpty())
   }
 
   @Test fun aReplyFromTheNoticeIsALineOfTheirsThatNeitherRingsNorCountsNorLeadsTheSummary() {
     val bob = k("bob@example.org")
-    val read = ChatNotices.readable(null, bob, acc, "bob@example.org", "Bob", "", "tea?", 1, 1_000, stamp = 5).notice
+    val read = ChatNotices.readable(null, bob, acc, "bob@example.org", "Bob", "", "tea?", 1, 1_000, row = "m5").notice
     val replied = ChatNotices.replied(read, "yes", 2_000)!!
     assertEquals(listOf(false, true), replied.lines.map { it.mine })
     assertEquals(read.count, replied.count)
     assertEquals(read.rung, replied.rung)
     assertEquals("tea?", replied.text)
-    assertEquals(5L, replied.stamp)
+    assertEquals("m5", replied.row)
     // Bob's next message comes under it, and the reply stays a line of theirs.
     val next = ChatNotices.readable(replied, bob, acc, "bob@example.org", "Bob", "", "great", 2, 3_000).notice
     assertEquals(listOf("tea?", "yes", "great"), next.lines.map { it.text })
@@ -321,14 +321,14 @@ class ChatNoticesTest {
     assertNull(ChatNotices.replied(ChatNotices.seal(read, 1_500), "yes", 2_000))
   }
 
-  @Test fun theReplyAndTheStampRideInTheExtrasAndARoomIsKnownByItsJoin() {
-    val read = ChatNotices.readable(null, k("room@muc.example.org"), acc, "room@muc.example.org?join", "Room", "", "hi", 1, 1_000, stamp = 77).notice
+  @Test fun theReplyAndTheMessageIdRideInTheExtrasAndARoomIsKnownByItsJoin() {
+    val read = ChatNotices.readable(null, k("room@muc.example.org"), acc, "room@muc.example.org?join", "Room", "", "hi", 1, 1_000, row = "m77").notice
     assertTrue(read.room)
     val back = ChatNotices.fromJson(ChatNotices.toJson(ChatNotices.replied(read, "me too", 2_000)!!))!!
-    assertEquals(77L, back.stamp)
+    assertEquals("m77", back.row)
     assertEquals(listOf(false, true), back.lines.map { it.mine })
     assertFalse(ChatNotices.readable(null, k("bob@example.org"), acc, "bob@example.org", "Bob", "", "hi", 1, 1_000).notice.room)
-    // An older build's extras: no stamp, no reply.
-    assertEquals(0L, ChatNotices.fromJson("""{"key":"a\u001fb","lines":[{"s":"","t":"x","at":1}]}""")!!.stamp)
+    // An older build's extras (a stamp, no id): no Mark as read.
+    assertEquals("", ChatNotices.fromJson("""{"key":"a\u001fb","lines":[{"s":"","t":"x","at":1}],"stamp":5}""")!!.row)
   }
 }

@@ -26,7 +26,7 @@ import org.robolectric.Shadows.shadowOf
 class NoticeActionsTest {
   private val app get() = Robo.app
   private val bob = "ann@x\u001fbob@x"
-  private val stamp = 1761900000123456L
+  private val row = "m1761900000123456"
 
   @Before fun setUp() {
     Robo.reset()
@@ -39,32 +39,33 @@ class NoticeActionsTest {
 
   private fun action(n: Notification, semantic: Int) = (0 until NotificationCompat.getActionCount(n)).map { NotificationCompat.getAction(n, it)!! }.single { it.semanticAction == semantic }
 
-  private fun bobSaid(text: String = "hi", s: Long = stamp) = ShellNotifications.showMessage(app, bob, "Bob", text, "ann@x", "bob@x", unread = 1, stamp = s)
+  private fun bobSaid(text: String = "hi", r: String = row) = ShellNotifications.showMessage(app, bob, "Bob", text, "ann@x", "bob@x", unread = 1, row = r)
 
   // -- pure -------------------------------------------------------------------------
 
   @Test fun aPressBecomesAnErrandOnlyWithItsChatAndSomethingToDo() {
-    assertEquals(NoticeActions.Errand(NoticeActions.Kind.REPLY, bob, "ann@x", "bob@x", text = "yes"), NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "  yes ", 0))
-    assertEquals(stamp, NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "yes", stamp)!!.stamp)
-    assertNull(NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "  ", 0))
-    assertNull(NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", null, 0))
-    assertEquals(stamp, NoticeActions.errandOf(NoticeActions.ACTION_MARK_READ, bob, "ann@x", "bob@x", null, stamp)!!.stamp)
-    assertNull(NoticeActions.errandOf(NoticeActions.ACTION_MARK_READ, bob, "ann@x", "bob@x", null, 0))
-    assertNull(NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "", "bob@x", "x", 0))
-    assertNull(NoticeActions.errandOf("something else", bob, "ann@x", "bob@x", "x", 1))
+    assertEquals(NoticeActions.Errand(NoticeActions.Kind.REPLY, bob, "ann@x", "bob@x", text = "yes"), NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "  yes ", ""))
+    assertEquals(row, NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "yes", row)!!.row)
+    assertNull(NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", "  ", ""))
+    assertNull(NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "ann@x", "bob@x", null, ""))
+    assertEquals(row, NoticeActions.errandOf(NoticeActions.ACTION_MARK_READ, bob, "ann@x", "bob@x", null, row)!!.row)
+    assertNull(NoticeActions.errandOf(NoticeActions.ACTION_MARK_READ, bob, "ann@x", "bob@x", null, ""))
+    assertNull(NoticeActions.errandOf(NoticeActions.ACTION_REPLY, bob, "", "bob@x", "x", ""))
+    assertNull(NoticeActions.errandOf("something else", bob, "ann@x", "bob@x", "x", "m1"))
   }
 
   @Test fun aReplyIsAMessageSendAndAMarkIsTheReadPointAndTheMarkerAsThePageSendsThem() {
     val reply = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.REPLY, "k", "ann@x", "room@muc.x?join", text = "hi"))
     assertEquals(listOf("message send"), reply.map { "${it.first} ${it.second}" })
     assertEquals("""{"acc":"ann@x","chat":"room@muc.x?join","body":"hi"}""", reply[0].third.toString())
-    // With the notice's stamp the reply reads the chat there after the send (PA1 M6).
-    val read = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.REPLY, "k", "ann@x", "bob@x", text = "hi", stamp = 7))
+    // With the notice's message id the reply reads the chat there after the send (PA1 M6).
+    val read = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.REPLY, "k", "ann@x", "bob@x", text = "hi", row = "m7"))
     assertEquals(listOf("message send", "message mark_own_read", "message mark_displayed"), read.map { "${it.first} ${it.second}" })
-    assertEquals(7L, read[2].third.getLong("timestamp"))
-    val mark = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.MARK_READ, "k", "ann@x", "bob@x", stamp = 7))
+    assertEquals("m7", read[2].third.getString("id"))
+    assertFalse(read[2].third.has("timestamp"))
+    val mark = NoticeActions.requests(NoticeActions.Errand(NoticeActions.Kind.MARK_READ, "k", "ann@x", "bob@x", row = "m7"))
     assertEquals(listOf("message mark_own_read", "message mark_displayed"), mark.map { "${it.first} ${it.second}" })
-    assertEquals(7L, mark[1].third.getLong("timestamp"))
+    assertEquals("m7", mark[1].third.getString("id"))
   }
 
   @Test fun aReplyFromTheBackendIsDoneOrNoBackendOrARefusal() {
@@ -92,13 +93,13 @@ class NoticeActionsTest {
     val sent = shadowOf(mark.actionIntent).savedIntent
     assertEquals(NoticeActions.ACTION_MARK_READ, sent.action)
     assertEquals(NoticeActions.Receiver::class.java.name, sent.component!!.className)
-    assertEquals(stamp, sent.getLongExtra(NoticeActions.EXTRA_STAMP, 0))
+    assertEquals(row, sent.getStringExtra(NoticeActions.EXTRA_ROW))
     assertEquals("bob@x", sent.getStringExtra(NoticeActions.EXTRA_JID))
     assertTrue(ShellIntents.trusted(app, sent))
   }
 
-  @Test fun noMarkAsReadWithoutAStampAndNoActionOnASealedNotice() {
-    bobSaid(s = 0)
+  @Test fun noMarkAsReadWithoutAMessageIdAndNoActionOnASealedNotice() {
+    bobSaid(r = "")
     assertEquals(listOf("Reply"), chat(bob)!!.actions.map { it.title.toString() })
     ShellNotifications.showSealed(app, "ann@x\u001fcid@x", "cid@x", "3 new messages", "ann@x", "cid@x", 3)
     assertNull(chat("ann@x\u001fcid@x")!!.actions)
@@ -109,7 +110,7 @@ class NoticeActionsTest {
 
   // -- pressed --------------------------------------------------------------------------
 
-  private fun errand(kind: NoticeActions.Kind, text: String = "") = NoticeActions.Errand(kind, bob, "ann@x", "bob@x", text, stamp)
+  private fun errand(kind: NoticeActions.Kind, text: String = "") = NoticeActions.Errand(kind, bob, "ann@x", "bob@x", text, row)
 
   @Test fun aReplyGoesToTheBackendAndShowsUnderTheMessagesAsTheirsQuietly() {
     bobSaid()
@@ -117,7 +118,7 @@ class NoticeActionsTest {
     assertEquals("message send {\"acc\":\"ann@x\",\"chat\":\"bob@x\",\"body\":\"on my way\"}", NativeFake.requests[0])
     // Then read up to the notice's message: the sender's marker, our devices' read point (PA1 M6).
     assertEquals(listOf("message send", "message mark_own_read", "message mark_displayed"), NativeFake.requests.map { it.substringBefore(" {") })
-    assertEquals(stamp, JSONObject(NativeFake.requests[2].substringAfter(" mark_displayed ")).getLong("timestamp"))
+    assertEquals(row, JSONObject(NativeFake.requests[2].substringAfter(" mark_displayed ")).getString("id"))
     val n = chat(bob)!!
     val msgs = lines(n)
     assertEquals(listOf("hi", "on my way"), msgs.map { it.text.toString() })
@@ -151,7 +152,7 @@ class NoticeActionsTest {
       listOf("message mark_own_read", "message mark_displayed"),
       NativeFake.requests.map { it.substringBefore(" {") },
     )
-    assertEquals(stamp, JSONObject(NativeFake.requests[0].substringAfter(" mark_own_read ")).getLong("timestamp"))
+    assertEquals(row, JSONObject(NativeFake.requests[0].substringAfter(" mark_own_read ")).getString("id"))
     assertNull(chat(bob))
   }
 

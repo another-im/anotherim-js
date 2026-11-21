@@ -63,7 +63,7 @@ export function giveIds(history: Record<string, Message[]>): void {
     }
 }
 
-/** The methods whose `-id` names a chat row (the deprecated `-timestamp` beside it). */
+/** The methods whose `-id` names a chat row (libtacky 1.3.0: never a `-timestamp`). */
 const BY_ID = new Set([
     'message.edit',
     'message.react',
@@ -81,12 +81,16 @@ const BY_ID = new Set([
     'message.mark_own_read',
     'message.mark_p2p_sent',
     'message.mark_p2p_received',
+    'message.mark_p2p_state',
+    'message.send_direct',
     'message.moderate',
     'message.set_caption',
     'message.clear_reactions',
     'chats.pin_message',
     'chats.unpin_message',
     'chats.view',
+    'chatsync.pin_message',
+    'chatsync.unpin_message',
     'calls.hide',
     'groupcall.decline',
     'muc.accept_invite',
@@ -101,7 +105,7 @@ const SENDS = new Set(['message.send', 'message.send_file', 'message.send_album'
 /**
  * Turn a method's row id into the stamp the handlers find rows by, in
  * place; an id that names no row is an error, as libtacky's RowArgs makes
- * it, and an id beside a stamp that names another row too.
+ * it, and so is a `-timestamp` from the caller (removed in 1.3.0).
  */
 export function idsToStamps(module: string, method: string, args: Args, history: Record<string, Message[]>): void {
     const name = `${module}.${method}`;
@@ -126,6 +130,9 @@ export function idsToStamps(module: string, method: string, args: Args, history:
         args[into] = ts;
         delete args[field];
     };
+    if ((BY_ID.has(name) || BY_MESSAGE_ID.has(name)) && args.timestamp !== undefined) {
+        throw new Error(`${name}: -timestamp was removed in libtacky 1.3.0; name the message by -${BY_ID.has(name) ? 'id' : 'message_id'}`);
+    }
     if (BY_ID.has(name)) resolve('id', 'timestamp');
     else if (BY_MESSAGE_ID.has(name)) resolve('message_id', 'timestamp');
     else if (SENDS.has(name)) resolve('reply_to_id', 'reply_to_ts');

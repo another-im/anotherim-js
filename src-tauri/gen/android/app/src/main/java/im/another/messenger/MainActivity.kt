@@ -640,16 +640,16 @@ class MainActivity : TauriActivity() {
      * sound (the throttle's catch-up, state/notifications.ts), `silent` the
      * message was sent quietly (`notify <Notify>`): the quiet channel;
      * `ids` the message's id and archive id, one a line, which a push for
-     * the same message is matched against (PushNotices.told); `stamp` its
-     * timestamp in microseconds as a decimal string ("" not known), which
-     * Mark as read reads up to; `icon` the chat's picture as a `data:` URL,
+     * the same message is matched against (PushNotices.told); `row` its id
+     * (libtacky's Message.id, "" not known), which Mark as read reads up
+     * to; `icon` the chat's picture as a `data:` URL,
      * "" for none (NoticeActions, ChatShortcuts).
      */
     @JavascriptInterface
-    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean, ids: String, stamp: String, icon: String) {
+    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean, ids: String, row: String, icon: String) {
       ShellNotifications.showMessage(
         this@MainActivity, key, title, text, acc, jid, sender, unread, quiet, quietChannel = silent, ids = PushNotices.idsOf(ids),
-        stamp = stamp.toLongOrNull() ?: 0L, icon = icon,
+        row = row, icon = icon,
       )
     }
 

@@ -107,7 +107,7 @@ describe('threads on the timeline', () => {
         const { backend, store, requests } = await onMock();
         const th = threads(store);
         await th.open(ROOT);
-        expect(requests('message', 'thread_id')).toEqual([{ acc: ACC, chat: MIRA, timestamp: ROOT.timestamp }]);
+        expect(requests('message', 'thread_id')).toEqual([{ acc: ACC, chat: MIRA, id: ROOT.id }]);
         expect(th.pane).toMatchObject({ acc: ACC, jid: MIRA, thread: 'oid-mallard', parent: '' });
         expect(th.pane!.root?.timestamp).toBe(ROOT.timestamp);
         await settle();
@@ -132,7 +132,7 @@ describe('threads on the timeline', () => {
             chat: MIRA,
             body: 'every morning?',
             thread: 'oid-mallard',
-            reply_to_ts: IN_THREAD[0]!.timestamp,
+            reply_to_id: IN_THREAD[0]!.id,
         });
         expect(th.reply).toBeNull();
         // The mock echoes the sends as <New> rows in the thread: the pane

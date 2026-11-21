@@ -242,13 +242,14 @@ export interface Alert {
      */
     ids?: string[];
     /**
-     * The message's stamp (`notify <Notify>` `timestamp`, microseconds):
-     * what a notice's Mark as read reads the chat up to -- the Android
+     * The message's id (`notify <Notify>` `message_id`, Message.id; a row
+     * is named by -id alone since libtacky 1.3.0): what a notice's Mark as
+     * read reads the chat up to -- the Android
      * shell's (NoticeActions.kt) and the Mac's, which also offers Reply on
      * a notice that has one (macos-2). Absent on a sealed notice, a summary
      * and a nudge.
      */
-    stamp?: number;
+    row?: string;
     /**
      * The notice sound by name (Settings, Notification sound) for a notifier
      * whose notices carry their own sound (the Mac's, macos-2); absent when
@@ -450,7 +451,7 @@ export class Notifications {
                 icon: this.#store.avatars?.src(acc, jid) || undefined,
                 ...(flag(args.silent) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
-                ...(Number(args.timestamp) > 0 ? { stamp: Number(args.timestamp) } : {}),
+                ...(str(args.message_id) ? { row: str(args.message_id) } : {}),
             });
         };
         const onRead = (args: Record<string, unknown>) => {
@@ -704,17 +705,17 @@ export class Notifications {
     /**
      * A reply typed into a chat's notice (Windows' toast, notify.rs): sent
      * to that chat as a message from the composer would be, and once sent
-     * the chat read up to the notice's message (`stamp`), as the Mac
+     * the chat read up to the notice's message (`row`), as the Mac
      * shell's Reply and Android's do: the person read what they answered,
      * so the sender gets its XEP-0333 `displayed` and our other devices the
      * XEP-0490 read point (the protocol audit PA1 M6: the send alone moved
      * only this device's read point, with no marker and no MDS item).
      */
-    reply(acc: string, jid: string, text: string, stamp?: number): void {
+    reply(acc: string, jid: string, text: string, row?: string): void {
         if (!acc || !jid || !text.trim()) return;
         this.#store.api.messageSend(acc, jid, text).then(
             () => {
-                if (stamp && stamp > 0) this.#store.api.chatMarkRead(acc, jid, `@${Math.floor(stamp)}`);
+                if (row) this.#store.api.chatMarkRead(acc, jid, row);
             },
             (err: unknown) => this.unsent(acc, jid, text, errorText(err)),
         );
@@ -984,7 +985,7 @@ export class TauriNotifier implements Notifier {
 
     constructor(
         onClick: (acc: string, jid: string) => void,
-        onReply?: (acc: string, jid: string, text: string, stamp?: number) => void,
+        onReply?: (acc: string, jid: string, text: string, row?: string) => void,
         onUnsent?: (acc: string, jid: string, text: string, why: string) => void,
     ) {
         this.#replies = !!onReply;
@@ -1004,7 +1005,7 @@ export class TauriNotifier implements Notifier {
             if (onReply)
                 void listen<{ key: string; text: string }>('notification://reply', (e) => {
                     const a = this.#alerts.get(e.payload.key);
-                    if (a && e.payload.text) onReply(a.acc, a.jid, e.payload.text, a.stamp);
+                    if (a && e.payload.text) onReply(a.acc, a.jid, e.payload.text, a.row);
                 });
             // A reply the Mac shell sent from a notice and the backend
             // refused (notify.rs `picked`): named by its chat, as the shell
@@ -1024,7 +1025,7 @@ export class TauriNotifier implements Notifier {
     /**
      * `quiet`, or a message sent quietly: low urgency and no sound
      * (notify.rs). A Reply box where the shell offers one (Windows), and for
-     * the Mac the notice's own sound, the stamp with whether it offers Reply
+     * the Mac the notice's own sound, the message's id with whether it offers Reply
      * and Mark as read, and the ids (macos-2). Answers whether the page's
      * notice sound plays (yes from a shell that does not say).
      */
@@ -1040,7 +1041,7 @@ export class TauriNotifier implements Notifier {
             ...(silent ? { silent: true } : {}),
             ...reply,
             ...(a.sound && !silent ? { sound: a.sound } : {}),
-            ...(a.stamp ? { ts: a.stamp, actions: !a.sealed && !!a.acc && !!a.jid } : {}),
+            ...(a.row ? { row: a.row, actions: !a.sealed && !!a.acc && !!a.jid } : {}),
             ...(a.ids?.length ? { ids: a.ids } : {}),
         }).then((v) => v !== false);
     }
@@ -1119,12 +1120,11 @@ export class AndroidNotifier implements Notifier {
         }
         // Sent quietly: the shell's "Quiet messages" channel, not only this
         // post's silence. The ids one a line: a push for the same message is
-        // not shown again (PushNotices.told). The stamp as a decimal string
+        // not shown again (PushNotices.told). The message's id
         // (Mark as read, NoticeActions.kt) and the chat's picture as a
         // `data:` URL (the notice's person, ChatShortcuts.kt), "" for none.
-        const stamp = a.stamp && a.stamp > 0 ? String(Math.floor(a.stamp)) : '';
         const icon = a.icon?.startsWith('data:image/') ? a.icon : '';
-        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent, (a.ids ?? []).join('\n'), stamp, icon);
+        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet, !!a.silent, (a.ids ?? []).join('\n'), a.row ?? '', icon);
     }
 
     withdraw(key: string): void {

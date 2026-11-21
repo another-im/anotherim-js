@@ -48,7 +48,7 @@ object NoticeActions {
   const val EXTRA_KEY = "im.another.messenger.noticeKey"
   const val EXTRA_ACC = "im.another.messenger.noticeAcc"
   const val EXTRA_JID = "im.another.messenger.noticeJid"
-  const val EXTRA_STAMP = "im.another.messenger.noticeStamp"
+  const val EXTRA_ROW = "im.another.messenger.noticeRow"
   /** The RemoteInput's result key: the reply's words. */
   const val REPLY_INPUT = "im.another.messenger.reply"
   const val TAG = "anotherim-noticeact"
@@ -56,8 +56,8 @@ object NoticeActions {
   /** What a press asks of the backend. */
   enum class Kind { REPLY, MARK_READ }
 
-  /** A press waiting for a backend: the chat (`key` the notice's, `jid` the backend's), the reply or the stamp. */
-  data class Errand(val kind: Kind, val key: String, val acc: String, val jid: String, val text: String = "", val stamp: Long = 0)
+  /** A press waiting for a backend: the chat (`key` the notice's, `jid` the backend's), the reply, the newest message's id. */
+  data class Errand(val kind: Kind, val key: String, val acc: String, val jid: String, val text: String = "", val row: String = "")
 
   /** How a request went: done, no backend to take it (the errand waits for a run), or refused. */
   sealed class Outcome {
@@ -73,13 +73,13 @@ object NoticeActions {
   /** `message send`'s arguments: the chat's JID as the backend named it (a room's `?join` kept). */
   fun sendArgs(acc: String, jid: String, body: String): JSONObject = JSONObject().put("acc", acc).put("chat", jid).put("body", body)
 
-  /** `message mark_own_read`'s and `mark_displayed`'s arguments: the chat read up to `stamp`. */
-  fun markArgs(acc: String, jid: String, stamp: Long): JSONObject = JSONObject().put("acc", acc).put("chat", jid).put("timestamp", stamp)
+  /** `message mark_own_read`'s and `mark_displayed`'s arguments: the chat read up to the message `row` (its -id; libtacky 1.3.0 has no -timestamp). */
+  fun markArgs(acc: String, jid: String, row: String): JSONObject = JSONObject().put("acc", acc).put("chat", jid).put("id", row)
 
-  /** `message mark_own_read` and `mark_displayed` up to the errand's stamp: the chat read there. */
+  /** `message mark_own_read` and `mark_displayed` up to the errand's message: the chat read there. */
   private fun marks(e: Errand): List<Triple<String, String, JSONObject>> = listOf(
-    Triple("message", "mark_own_read", markArgs(e.acc, e.jid, e.stamp)),
-    Triple("message", "mark_displayed", markArgs(e.acc, e.jid, e.stamp)),
+    Triple("message", "mark_own_read", markArgs(e.acc, e.jid, e.row)),
+    Triple("message", "mark_displayed", markArgs(e.acc, e.jid, e.row)),
   )
 
   /**
@@ -91,7 +91,7 @@ object NoticeActions {
    * send alone moved only this device's read point).
    */
   fun requests(e: Errand): List<Triple<String, String, JSONObject>> = when (e.kind) {
-    Kind.REPLY -> listOf(Triple("message", "send", sendArgs(e.acc, e.jid, e.text))) + (if (e.stamp > 0) marks(e) else emptyList())
+    Kind.REPLY -> listOf(Triple("message", "send", sendArgs(e.acc, e.jid, e.text))) + (if (e.row.isNotEmpty()) marks(e) else emptyList())
     Kind.MARK_READ -> marks(e)
   }
 
@@ -114,17 +114,17 @@ object NoticeActions {
   }
 
   /** The errand a press carries, or null when it is not one of ours or says nothing to do (an empty reply). */
-  fun errandOf(action: String?, key: String, acc: String, jid: String, reply: String?, stamp: Long): Errand? {
+  fun errandOf(action: String?, key: String, acc: String, jid: String, reply: String?, row: String): Errand? {
     if (key.isEmpty() || acc.isEmpty() || jid.isEmpty()) return null
     return when (action) {
-      ACTION_REPLY -> reply?.trim()?.takeIf { it.isNotEmpty() }?.let { Errand(Kind.REPLY, key, acc, jid, text = it, stamp = maxOf(stamp, 0)) }
-      ACTION_MARK_READ -> if (stamp > 0) Errand(Kind.MARK_READ, key, acc, jid, stamp = stamp) else null
+      ACTION_REPLY -> reply?.trim()?.takeIf { it.isNotEmpty() }?.let { Errand(Kind.REPLY, key, acc, jid, text = it, row = row) }
+      ACTION_MARK_READ -> if (row.isNotEmpty()) Errand(Kind.MARK_READ, key, acc, jid, row = row) else null
       else -> null
     }
   }
 
   fun toJson(e: Errand): JSONObject =
-    JSONObject().put("kind", e.kind.name).put("key", e.key).put("acc", e.acc).put("jid", e.jid).put("text", e.text).put("stamp", e.stamp)
+    JSONObject().put("kind", e.kind.name).put("key", e.key).put("acc", e.acc).put("jid", e.jid).put("text", e.text).put("row", e.row)
 
   /** An errand as [toJson] kept it, or null for anything else. */
   fun fromJson(o: JSONObject?): Errand? {
@@ -132,7 +132,7 @@ object NoticeActions {
     val kind = Kind.values().firstOrNull { it.name == o.optString("kind") } ?: return null
     return errandOf(
       if (kind == Kind.REPLY) ACTION_REPLY else ACTION_MARK_READ,
-      o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("text"), o.optLong("stamp"),
+      o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("text"), o.optString("row"),
     )
   }
 
@@ -284,7 +284,7 @@ object NoticeActions {
         .putExtra(EXTRA_KEY, n.key)
         .putExtra(EXTRA_ACC, n.acc)
         .putExtra(EXTRA_JID, n.jid)
-        .putExtra(EXTRA_STAMP, n.stamp),
+        .putExtra(EXTRA_ROW, n.row),
     )
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
     return PendingIntent.getBroadcast(context, n.key.hashCode(), intent, flags)
@@ -318,7 +318,7 @@ object NoticeActions {
       val app = context.applicationContext ?: context
       val key = intent.getStringExtra(EXTRA_KEY) ?: ""
       val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_INPUT)?.toString()
-      val e = errandOf(intent.action, key, intent.getStringExtra(EXTRA_ACC) ?: "", intent.getStringExtra(EXTRA_JID) ?: "", reply, intent.getLongExtra(EXTRA_STAMP, 0))
+      val e = errandOf(intent.action, key, intent.getStringExtra(EXTRA_ACC) ?: "", intent.getStringExtra(EXTRA_JID) ?: "", reply, intent.getStringExtra(EXTRA_ROW) ?: "")
       if (e == null) {
         // An empty reply: the notice as it was, which ends the spinner.
         if (intent.action == ACTION_REPLY && key.isNotEmpty()) ShellNotifications.replied(app, key, null)

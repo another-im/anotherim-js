@@ -84,11 +84,12 @@ object ChatNotices {
     val rung: Int = 0,
     val rungAt: Long = 0,
     /**
-     * The stamp (microseconds, libtacky's `timestamp`) of the newest message
-     * read, what Mark as read reads the chat up to; 0 when not known (a
-     * sealed notice, or one an older build left).
+     * The id (libtacky's Message.id, `notify <Notify>` `message_id`) of the
+     * newest message read, what Mark as read reads the chat up to (libtacky
+     * 1.3.0 names a row by -id alone); "" when not known (a sealed notice,
+     * or one an older build left).
      */
-    val stamp: Long = 0,
+    val row: String = "",
   ) {
     val readable: Boolean get() = lines.isNotEmpty()
 
@@ -110,14 +111,14 @@ object ChatNotices {
 
   /**
    * The actions of a notice (the shell audit of 2026-11-02, android-2): a
-   * readable one can be answered, and marked read once it knows the stamp
+   * readable one can be answered, and marked read once it knows the id
    * of its newest message; a sealed one (a push's summary, or anything
    * while the messages are locked) offers neither, so nothing of the chat
    * can be done from the lock screen.
    */
   fun actions(n: Notice): List<Action> = when {
     !n.readable -> emptyList()
-    n.stamp > 0 -> listOf(Action.REPLY, Action.MARK_READ)
+    n.row.isNotEmpty() -> listOf(Action.REPLY, Action.MARK_READ)
     else -> listOf(Action.REPLY)
   }
 
@@ -135,7 +136,7 @@ object ChatNotices {
   /** A message read out of the store, for the chat whose notice is `prev` (null: none showing). */
   fun readable(
     prev: Notice?, key: String, acc: String, jid: String, title: String, sender: String, text: String,
-    unread: Int, now: Long, stamp: Long = 0,
+    unread: Int, now: Long, row: String = "",
   ): Post {
     val kept = if (prev != null && prev.readable) prev.lines else emptyList()
     val lines = (kept + Line(sender, text, now)).takeLast(MAX_LINES)
@@ -146,7 +147,7 @@ object ChatNotices {
     val n = Notice(
       key, acc, jid, title, lines, read, 0, "", now, now,
       rung = if (echo) prev!!.rung else read, rungAt = if (echo) prev!!.rungAt else now,
-      stamp = maxOf(stamp, if (prev != null && prev.readable) prev.stamp else 0),
+      row = row.ifEmpty { if (prev != null && prev.readable) prev.row else "" },
     )
     return Post(n, !echo)
   }
@@ -308,7 +309,7 @@ object ChatNotices {
     return JSONObject()
       .put("key", n.key).put("acc", n.acc).put("jid", n.jid).put("title", n.title).put("lines", lines)
       .put("read", n.read).put("sealed", n.sealed).put("body", n.body).put("at", n.at).put("readAt", n.readAt)
-      .put("rung", n.rung).put("rungAt", n.rungAt).put("stamp", n.stamp)
+      .put("rung", n.rung).put("rungAt", n.rungAt).put("row", n.row)
       .toString()
   }
 
@@ -325,7 +326,7 @@ object ChatNotices {
       Notice(
         key, o.optString("acc"), o.optString("jid"), o.optString("title"), lines,
         o.optInt("read"), o.optInt("sealed"), o.optString("body"), o.optLong("at"), o.optLong("readAt"),
-        o.optInt("rung"), o.optLong("rungAt"), o.optLong("stamp"),
+        o.optInt("rung"), o.optLong("rungAt"), o.optString("row"),
       )
     } catch (_: JSONException) {
       null

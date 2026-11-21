@@ -350,8 +350,8 @@ export class MatrixChats {
 
     /**
      * Whether the app shows Matrix end-to-end encryption at all: the
-     * installation setting `matrix_e2e_enabled` (experimental, off by
-     * default; state/preferences.ts). Off, no chat is a Matrix chat here
+     * installation setting `matrix_e2e_enabled` (experimental, on unless
+     * `0` since libtacky 1.3.0; state/preferences.ts). Off, no chat is a Matrix chat here
      * (`entry` null, `isMatrix` false), nothing waits for the user and no
      * emoji verification is drawn or taken in: a Matrix contact is an
      * ordinary gateway contact.

@@ -1240,7 +1240,11 @@ describe('<aim-chat-view> with the store', () => {
         selection(store).toggle(a!);
         await view.updateComplete;
         rightClick(rowOf(a!.timestamp));
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Select');
+        // (the row is picked, so its own menu offers Select text, not Select)
+        const own = store.ui.state.menu!.items.map((i) => i.label);
+        expect(own).toContain('Reply');
+        expect(own).not.toContain('Clear selection');
+        expect(own).not.toContain('Select');
         await done();
     });
 

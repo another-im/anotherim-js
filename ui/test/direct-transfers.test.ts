@@ -468,6 +468,7 @@ describe('our own direct file, its url now `p2p:` (#47)', () => {
             const own = (ts: number, a: Partial<Attachment> & Pick<Attachment, 'url'>): Message =>
                 ({
                     ...saved[0]!,
+                    id: `own-${ts}`,
                     timestamp: ts,
                     is_outgoing: true,
                     from_jid: '',
@@ -516,6 +517,7 @@ describe('our own direct file, its url now `p2p:` (#47)', () => {
                 ...saved,
                 {
                     ...saved[0]!,
+                    id: `own-${ts}`,
                     timestamp: ts,
                     is_outgoing: true,
                     from_jid: '',
@@ -564,6 +566,7 @@ const base: Message = HISTORY['pavel@another.im']![0]!;
 function fileRow(over: Partial<Message> = {}): Message {
     return {
         ...base,
+        id: 'r4242',
         timestamp: 4242,
         is_outgoing: false,
         content: {
@@ -578,7 +581,7 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
     it('draws the offer with Accept and Decline, which name the row', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();
-        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
+        el.direct = { id: 4242, message: 'r4242', acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('wants to send you a file');
         expect(text(el)).toContain('report.pdf');
@@ -588,8 +591,8 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.accept')!.click();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.decline')!.click();
         expect(fired).toEqual([
-            ['accept', '@4242'],
-            ['decline', '@4242'],
+            ['accept', 'r4242'],
+            ['decline', 'r4242'],
         ]);
     });
 
@@ -598,7 +601,7 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         const unconfirmed = (over: Partial<Attachment>) => fileRow({ content: { type: 'media', attachments: [{ ...file, ...over }] } } as Partial<Message>);
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = unconfirmed({ name: 'invoice.pdf', name_unauthenticated: true });
-        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
+        el.direct = { id: 4242, message: 'r4242', acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
         await el.updateComplete;
         const mark = () => el.shadowRoot!.querySelector<HTMLElement>('.unconfirmed');
         expect(text(el)).toContain('invoice.pdf (name unconfirmed)');
@@ -617,20 +620,20 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
     it('shows the progress with the transport named, and a cancel', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();
-        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'active', loaded: 61728, total: 123456, transport: 'ibb', peer: '', url: '', error: '' };
+        el.direct = { id: 4242, message: 'r4242', acc: ACC, direction: 'download', state: 'active', loaded: 61728, total: 123456, transport: 'ibb', peer: '', url: '', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('direct, in-band');
         expect(text(el)).toContain('50%');
         let cancelled = '';
         el.addEventListener('cancel-transfer', (e) => (cancelled = (e as CustomEvent<{ key: string }>).detail.key));
         el.shadowRoot!.querySelector<HTMLButtonElement>('.cancel')!.click();
-        expect(cancelled).toBe('@4242');
+        expect(cancelled).toBe('r4242');
     });
 
     it('says Declined after a decline, and the reason after a failure', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();
-        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'idle', loaded: 0, total: 0, transport: 'p2p', peer: '', url: '', error: '' };
+        el.direct = { id: 4242, message: 'r4242', acc: ACC, direction: 'download', state: 'idle', loaded: 0, total: 0, transport: 'p2p', peer: '', url: '', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('Declined');
         el.direct = { ...el.direct, state: 'failed', error: 'connectivity-error' };
@@ -658,7 +661,7 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
     it('a done incoming transfer offers the file by the url the update named', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();
-        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'download', state: 'done', loaded: 123456, total: 123456, transport: 'p2p', peer: '', url: 'p2p:feed/report.pdf', error: '' };
+        el.direct = { id: 4242, message: 'r4242', acc: ACC, direction: 'download', state: 'done', loaded: 123456, total: 123456, transport: 'p2p', peer: '', url: 'p2p:feed/report.pdf', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('Download');
         let asked = '';
@@ -711,7 +714,7 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
     it('an own row sent directly says to which device, and a declined one says who', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow({ is_outgoing: true });
-        el.direct = { id: 4242, message: '@4242', acc: ACC, direction: 'upload', state: 'done', loaded: 1, total: 1, transport: 'p2p', peer: 'pavel@another.im/phone', url: 'p2p:feed/report.pdf', error: '' };
+        el.direct = { id: 4242, message: 'r4242', acc: ACC, direction: 'upload', state: 'done', loaded: 1, total: 1, transport: 'p2p', peer: 'pavel@another.im/phone', url: 'p2p:feed/report.pdf', error: '' };
         await el.updateComplete;
         expect(text(el)).toContain('Sent directly to phone');
         el.direct = null;

@@ -141,9 +141,9 @@ describe('RoomInvites answering a row', () => {
         const { transport, store, invites } = await setup();
         transport.event('muc', 'Invite', { acc: ACC, jid: ROOM, from: MIRA, reason: '', password: '', request: 0 });
         await flush();
-        const done = invites.acceptRow(ACC, MIRA, '@500', ROOM);
+        const done = invites.acceptRow(ACC, MIRA, 'inv-row-1', ROOM);
         await flush();
-        expect(transport.calls('muc', 'accept_invite').map(([a]) => a)).toEqual([{ acc: ACC, chat: MIRA, timestamp: 500 }]);
+        expect(transport.calls('muc', 'accept_invite').map(([a]) => a)).toEqual([{ acc: ACC, chat: MIRA, id: 'inv-row-1' }]);
         transport.fail('muc', 'accept_invite', 'item-not-found');
         await done;
         expect(store.ui.state.toast).toBe(`Could not join ${ROOM}: item-not-found`);

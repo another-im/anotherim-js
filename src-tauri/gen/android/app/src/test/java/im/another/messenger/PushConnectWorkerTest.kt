@@ -646,9 +646,9 @@ class PushConnectWorkerTest {
 
   /** Bob's readable notice, and a press of it with no backend, kept for the run as NoticeActions keeps it. */
   private fun pressed(kind: NoticeActions.Kind, text: String = "") {
-    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", unread = 1, stamp = 42)
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", unread = 1, row = "m42")
     NoticeActions.handle(
-      app, NoticeActions.Errand(kind, "ann@x\u001fbob@x", "ann@x", "bob@x", text, 42),
+      app, NoticeActions.Errand(kind, "ann@x\u001fbob@x", "ann@x", "bob@x", text, "m42"),
       request = { _, _, _ -> """{"error":"backend is not running"}""" }, startRun = { },
     )
   }
@@ -678,7 +678,7 @@ class PushConnectWorkerTest {
     val send = framesOf("message", "send").single()
     assertEquals("""{"acc":"ann@x","chat":"bob@x","body":"on my way"}""", send.getJSONObject(2).toString())
     // Then the chat read up to the notice's message (PA1 M6).
-    assertEquals(42L, framesOf("message", "mark_displayed").single().getJSONObject(2).getLong("timestamp"))
+    assertEquals("m42", framesOf("message", "mark_displayed").single().getJSONObject(2).getString("id"))
     // After the account list, before the chat lists' events.
     assertTrue(b.asked.indexOf("account list") < NativeFake.sent.indexOfFirst { it.contains("\"send\"") })
     assertFalse(NoticeActions.waiting(app))
@@ -694,7 +694,7 @@ class PushConnectWorkerTest {
     b.install()
     answerErrands()
     run()
-    assertEquals(42L, framesOf("message", "mark_own_read").single().getJSONObject(2).getLong("timestamp"))
+    assertEquals("m42", framesOf("message", "mark_own_read").single().getJSONObject(2).getString("id"))
     assertEquals(1, framesOf("message", "mark_displayed").size)
   }
 

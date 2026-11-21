@@ -211,12 +211,12 @@ describe('the chat page', () => {
     });
 
     it('presses a row\'s action through message select_action', async () => {
-        const { backend, view, frames } = await page([msg({ timestamp: 10, actions: KEYBOARD })]);
+        const { backend, view, frames } = await page([msg({ id: 'r10', timestamp: 10, actions: KEYBOARD })]);
         const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
         await row.updateComplete;
         row.shadowRoot!.querySelector<HTMLButtonElement>('.quick-action')!.click();
         await waitUntil(() => frames('message', 'select_action').length > 0);
-        expect(frames('message', 'select_action')[0]).toEqual({ acc: ACC, chat: PAVEL, timestamp: 10, id: '55:WWVz' });
+        expect(frames('message', 'select_action')[0]).toEqual({ acc: ACC, chat: PAVEL, message_id: 'r10', id: '55:WWVz' });
         await backend.stop();
     });
 });

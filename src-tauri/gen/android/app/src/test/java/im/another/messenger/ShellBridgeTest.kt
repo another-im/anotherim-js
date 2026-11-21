@@ -75,14 +75,14 @@ class ShellBridgeTest {
   }
 
   @Test fun aNoticesStampAndPictureAndTheRecentChatsReachTheirPlaces() {
-    // The stamp for Mark as read, the picture for the chat's person (android-2, android-3).
-    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "", "1761900000123456", ChatShortcutsTest.PNG)
+    // The message's id for Mark as read, the picture for the chat's person (android-2, android-3).
+    bridge.notify("ann@x\u001fbob@x", "Bob", "hi", "ann@x", "bob@x", 1, "", false, false, "", "m1761900000123456", ChatShortcutsTest.PNG)
     val n = Robo.notices().values.single()
     assertEquals(listOf(NoticeWords.English.reply(), NoticeWords.English.markRead()), n.actions.map { it.title.toString() })
-    assertEquals(1761900000123456L, ChatNotices.fromJson(n.extras.getString("im.another.messenger.notice"))!!.stamp)
+    assertEquals("m1761900000123456", ChatNotices.fromJson(n.extras.getString("im.another.messenger.notice"))!!.row)
     assertNotNull(ChatShortcuts.picture("ann@x\u001fbob@x"))
-    // A stamp that is no number: no Mark as read.
-    bridge.notify("ann@x\u001fcid@x", "Cid", "yo", "ann@x", "cid@x", 1, "", false, false, "", "soon", "")
+    // No message id: no Mark as read.
+    bridge.notify("ann@x\u001fcid@x", "Cid", "yo", "ann@x", "cid@x", 1, "", false, false, "", "", "")
     val cid = Robo.notices()[ChatNotices.key("ann@x\u001fcid@x").hashCode()]!!
     assertEquals(listOf(NoticeWords.English.reply()), cid.actions.map { it.title.toString() })
     bridge.chatShortcuts("""[{"acc":"ann@x","jid":"mira@x","name":"Mira","avatar":""}]""")

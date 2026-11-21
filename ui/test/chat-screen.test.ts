@@ -295,9 +295,9 @@ describe('the chat on screen', () => {
         const detach = screen.attach();
         const th = threads(store);
         vi.spyOn(th, 'pane', 'get').mockReturnValue({ acc: ACC, jid: PAVEL } as never);
-        vi.spyOn(th.history, 'state', 'get').mockReturnValue({ messages: [{ timestamp: 500 }] } as never);
+        vi.spyOn(th.history, 'state', 'get').mockReturnValue({ messages: [{ id: 'r500', timestamp: 500 }] } as never);
         th.markRead();
-        expect(told().at(-1)).toEqual(['view', PAVEL, 500]);
+        expect(told().at(-1)).toEqual(['view', PAVEL, 'r500']);
         detach();
     });
 });

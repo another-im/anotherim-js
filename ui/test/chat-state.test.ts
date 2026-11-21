@@ -87,12 +87,12 @@ describe('Drafts', () => {
         const drafts = new Drafts(store);
         drafts.setText(ACC, PAVEL, 'half a thought');
         drafts.replyTo(ACC, PAVEL, HISTORY[PAVEL]![0]!);
-        drafts.edit(ACC, PAVEL, mine());
-        // A row with no id is named by its stamp, the deprecated -timestamp.
-        expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: '@42', text: 'the old words', reply: null });
+        drafts.edit(ACC, PAVEL, mine({ id: 'r42' }));
+        // The row is named by its id (libtacky 1.3.0: -id alone).
+        expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: 'r42', text: 'the old words', reply: null });
         drafts.setText(ACC, PAVEL, 'the new words');
         drafts.send(ACC, PAVEL);
-        expect(frames('message', 'edit')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: 42, body: 'the new words' }]);
+        expect(frames('message', 'edit')).toEqual([{ acc: ACC, chat: PAVEL, id: 'r42', body: 'the new words' }]);
         expect(frames('message', 'send')).toEqual([]);
         expect(drafts.get(ACC, PAVEL)).toMatchObject({ editing: '', text: 'half a thought' });
         // Cancelling restores it the same way.

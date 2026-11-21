@@ -5,10 +5,11 @@
  * stamp, a row bumped a microsecond off a stamp taken -- so nothing here is
  * keyed by it any more.
  *
- * A row libtacky gives no id (a row of `schedule list`, a row from a
- * backend from before ids) is keyed `@<stamp>`, and a method naming it
- * goes out with the deprecated `-timestamp`: the one place a stamp still
- * names a row. An event without an id names its row by stamp the same way.
+ * A row libtacky gives no id (a row of `schedule list`) is keyed
+ * `@<stamp>`; `schedule`'s methods name such a row by `-timestamp`. Every
+ * other method names a row by `-id` alone (libtacky 1.3.0 removed the
+ * deprecated `-timestamp` from them), so a stamp key there names no row.
+ * An event without an id names its row by stamp the same way.
  */
 
 export type MsgKey = string;
@@ -28,14 +29,13 @@ export function keyStamp(k: MsgKey): number {
 
 /**
  * The arguments that name a row to a method: `-id` (or the method's own
- * name for it, `message_id` where `id` means something else), or the
- * deprecated `-timestamp` for a key with no id.
+ * name for it, `message_id` where `id` means something else). Since
+ * libtacky 1.3.0 there is no `-timestamp` beside it: a key with no id goes
+ * out as it is and is refused as naming no message.
  */
-export function keyArgs(k: MsgKey): { id: string } | { timestamp: number };
-export function keyArgs(k: MsgKey, name: 'message_id'): { message_id: string } | { timestamp: number };
-export function keyArgs(k: MsgKey, name: 'id' | 'message_id' = 'id'): { id: string } | { message_id: string } | { timestamp: number } {
-    const ts = keyStamp(k);
-    if (ts) return { timestamp: ts };
+export function keyArgs(k: MsgKey): { id: string };
+export function keyArgs(k: MsgKey, name: 'message_id'): { message_id: string };
+export function keyArgs(k: MsgKey, name: 'id' | 'message_id' = 'id'): { id: string } | { message_id: string } {
     return name === 'id' ? { id: k } : { message_id: k };
 }
 

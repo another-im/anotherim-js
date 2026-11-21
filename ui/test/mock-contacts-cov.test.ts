@@ -254,7 +254,7 @@ describe('bookmarks', () => {
 });
 
 describe('the account-wide search', () => {
-    type Page = { messages: Array<{ timestamp: number; chat_jid: string; content: { matches: Array<{ offset: number; length: number }> } }>; complete: boolean; last: number; last_chat_jid: string };
+    type Page = { messages: Array<{ id?: string; timestamp: number; chat_jid: string; content: { matches: Array<{ offset: number; length: number }> } }>; complete: boolean; last: number; last_chat_jid: string };
 
     it('finds text newest first with its places in code points, a page at a time back from the cursor', async () => {
         const all = await rig.call<Page>('message', 'search', { acc, query: 'the', limit: 500 });
@@ -279,7 +279,7 @@ describe('the account-wide search', () => {
         await rig.call('message', 'send_file', { acc, chat: PAVEL, url: 'https://x/a.png', name: 'a.png', mime: 'image/png', size: 1, caption: 'Zebra crossing' });
         const hit = await rig.call<Page>('message', 'search', { acc, query: 'zebra' });
         expect(hit.messages).toHaveLength(1);
-        await rig.call('message', 'retract', { acc, chat: PAVEL, timestamp: hit.messages[0]!.timestamp });
+        await rig.call('message', 'retract', { acc, chat: PAVEL, id: hit.messages[0]!.id! });
         await expect(rig.call<Page>('message', 'search', { acc, query: 'zebra' })).resolves.toMatchObject({ messages: [] });
     });
 });

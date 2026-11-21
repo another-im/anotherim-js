@@ -1,4 +1,5 @@
 import type { Attachment, ChatEntry, Message, MessageContent, RosterItem, StyledBlock, StyledRun, StyledStyle } from '../model.js';
+import { giveIds } from './ids.js';
 
 /**
  * A small, fixed world for the mock backend. Everything here is invented; the
@@ -537,6 +538,8 @@ export const HISTORY: Record<string, Message[]> = {
         }),
     ],
 };
+// Every stored row has its id, as libtacky (1.3.0 names a row by -id alone) serves it: the ids the mock gives (mock/ids.ts).
+giveIds(HISTORY);
 
 /*
  * Three pages' worth of older room chatter, so the history pages backwards

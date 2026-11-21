@@ -83,8 +83,8 @@ class Tapped implements Transport {
 
 /**
  * The mock's Matrix world. Matrix end-to-end encryption is experimental and
- * off by default (`matrix_e2e_enabled`, state/preferences.ts): every test
- * here switches it on but the "switched off" ones.
+ * on unless `matrix_e2e_enabled` is `0` (libtacky 1.3.0, state/preferences.ts):
+ * every test here has it on but the "switched off" ones, which write `0`.
  */
 async function world(on = true) {
     const transport = new Tapped(new MockTransport({ autoScript: false }));
@@ -92,7 +92,7 @@ async function world(on = true) {
     await backend.start();
     const store = new Store(backend);
     await store.begin();
-    if (on) store.settings.set(MATRIX_E2E_ENABLED, '1');
+    store.settings.set(MATRIX_E2E_ENABLED, on ? '1' : '0');
     backend.notify('mock', 'matrix', {});
     await until(() => store.state.chats.some((c) => c.jid === MATRIX_ROOM));
     return { transport, backend, store };
@@ -614,9 +614,12 @@ describe('a Matrix chat in 0.8: files, calls, the paperclip, secret chats', () =
     });
 });
 
-describe('switched off (matrix_e2e_enabled unset, the default)', () => {
-    it('is off by default', async () => {
+describe('switched off (matrix_e2e_enabled 0)', () => {
+    it('is on while unset (libtacky 1.3.0), off at 0', async () => {
         const { store } = await world(false);
+        store.settings.set(MATRIX_E2E_ENABLED, '');
+        expect(matrixE2eEnabled(store.settings)).toBe(true);
+        store.settings.set(MATRIX_E2E_ENABLED, '0');
         expect(matrixE2eEnabled(store.settings)).toBe(false);
         expect(matrixChats(store).enabled).toBe(false);
         expect(matrixChats(store).isMatrix(store.state.activeAccount, MATRIX_BOB)).toBe(false);

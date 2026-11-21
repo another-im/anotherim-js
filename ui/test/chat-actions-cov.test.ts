@@ -21,6 +21,7 @@ const chat = chatRow({ jid: PAVEL });
 
 function failed(over: Partial<Message> = {}): Message {
     return {
+        id: 'r42',
         timestamp: 42,
         is_outgoing: true,
         edited: false,
@@ -48,11 +49,11 @@ describe('the message menu, for a send that failed', () => {
         const plain = failed();
         expect(item(store, plain, 'Send without encryption')).toBeUndefined();
         item(store, plain, 'Retry')!.run();
-        expect(transport.calls('message', 'resend').map(([a]) => a)).toEqual([{ acc: ACC, chat: PAVEL, timestamp: 42, plaintext: 0 }]);
+        expect(transport.calls('message', 'resend').map(([a]) => a)).toEqual([{ acc: ACC, chat: PAVEL, id: 'r42', plaintext: 0 }]);
 
-        const refused = failed({ timestamp: 43, encryption: 'omemo', fail_reason: 'encrypt' });
+        const refused = failed({ id: 'r43', timestamp: 43, encryption: 'omemo', fail_reason: 'encrypt' });
         item(store, refused, 'Send without encryption')!.run();
-        expect(transport.calls('message', 'resend').at(-1)![0]).toEqual({ acc: ACC, chat: PAVEL, timestamp: 43, plaintext: 1 });
+        expect(transport.calls('message', 'resend').at(-1)![0]).toEqual({ acc: ACC, chat: PAVEL, id: 'r43', plaintext: 1 });
     });
 
     it('re-uploads a file that never landed, and says so instead when the file is no longer on the device', async () => {
@@ -61,7 +62,7 @@ describe('the message menu, for a send that failed', () => {
             content: { type: 'media', caption: '', attachments: [attachment({ type: 'file', name: 'a.pdf', mime: 'application/pdf', path: '/home/ann/a.pdf', url: '' })] },
         });
         item(store, upload, 'Retry')!.run();
-        expect(transport.calls('message', 'retry_upload').map(([a]) => a)).toEqual([{ acc: ACC, chat: PAVEL, timestamp: 42 }]);
+        expect(transport.calls('message', 'retry_upload').map(([a]) => a)).toEqual([{ acc: ACC, chat: PAVEL, id: 'r42' }]);
 
         // The file found gone: the menu has no Retry, and the row's own Retry (chat-view) is told why.
         const real = store.state;

@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- On libtacky 1.3.0-beta1 (develop and the 1.3 line together): every
+  message is named by its id, so Mark as read and Reply on a
+  notification (Android, the Mac) read the chat up to that message by
+  its id. Matrix E2E encryption (Expert settings, Experimental) is on
+  by default, as libtacky 1.3 has it.
 - Chat list on a touchscreen: a swipe no longer closes a chat by
   itself. A row swiped to the left from its right part shows a red
   Close button and stays so; a tap on Close closes the chat (a room

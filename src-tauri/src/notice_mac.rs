@@ -36,9 +36,9 @@ pub const ACTION_DEFAULT: &str = "com.apple.UNNotificationDefaultActionIdentifie
 /// category's custom-dismiss option, which ours do not ask for).
 pub const ACTION_DISMISS: &str = "com.apple.UNNotificationDismissActionIdentifier";
 
-/// The userInfo keys: the chat's key and the message's stamp (µs).
+/// The userInfo keys: the chat's key and the message's id (Message.id).
 pub const INFO_KEY: &str = "key";
-pub const INFO_TS: &str = "ts";
+pub const INFO_ROW: &str = "row";
 
 /// The identifier's prefix; a key's two parts follow, space-separated.
 const ID_PREFIX: &str = "chat ";

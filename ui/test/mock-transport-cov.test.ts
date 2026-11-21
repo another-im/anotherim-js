@@ -210,7 +210,7 @@ describe('messages', () => {
         await rig.call('message', 'retract', { acc, chat: PAVEL, id: last.id! });
         expect(rig.seen('message', 'Retracted')).toEqual([{ acc, jid: PAVEL, timestamp: last.timestamp, id: last.id }]);
         expect(rig.seen('chatlist', 'Item')).toEqual([{ acc, item: expect.objectContaining({ jid: PAVEL, last_message: expect.objectContaining({ retracted: true }) }) }]);
-        await rig.call('message', 'retract', { acc, chat: PAVEL, timestamp: last.timestamp });
+        await rig.call('message', 'retract', { acc, chat: PAVEL, id: last.id! });
         expect(rig.seen('message', 'Retracted')).toHaveLength(1);
         // What it said stays, as its history.
         const revisions = await rig.call<Array<{ kind: string; body: string }>>('message', 'revisions', { acc, chat: PAVEL, id: last.id! });

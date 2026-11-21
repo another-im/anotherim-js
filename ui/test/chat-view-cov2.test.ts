@@ -36,13 +36,13 @@ const button = (root: ShadowRoot, title: string) => root.querySelector<HTMLButto
 describe('the selection bar', () => {
     it('sends a message the encryption refused in the clear, picked alone', async () => {
         const p = await chatPage();
-        const m = message(ACC, { is_outgoing: true, server_status: 'failed', encryption: 'omemo', fail_reason: 'encrypt' });
+        const m = message(ACC, { id: 'r-refused', is_outgoing: true, server_status: 'failed', encryption: 'omemo', fail_reason: 'encrypt' });
         await p.arrive(PAVEL, m);
         const held = p.view.messages.find((x) => x.timestamp === m.timestamp)!;
         selection(p.store).toggle(held);
         await p.view.updateComplete;
         button(p.root, 'Send without encryption')!.click();
-        expect(p.transport.calls('message', 'resend').at(-1)).toEqual({ acc: ACC, chat: PAVEL, timestamp: m.timestamp, plaintext: 1 });
+        expect(p.transport.calls('message', 'resend').at(-1)).toEqual({ acc: ACC, chat: PAVEL, id: 'r-refused', plaintext: 1 });
         await p.done();
     });
 
@@ -55,8 +55,8 @@ describe('the selection bar', () => {
         button(p.root, 'Forward…')!.click();
         const sheet = p.store.ui.state.sheets.at(-1)!;
         expect(sheet.kind).toBe('forward');
-        // Picked as the fixtures hold them, with no id: named by their stamps.
-        const keys = [a!.timestamp, b!.timestamp].sort((x, y) => x - y).map((t) => `@${t}`);
+        // Picked by their ids, oldest first.
+        const keys = [a!, b!].sort((x, y) => x.timestamp - y.timestamp).map((m) => m.id!);
         expect(sheet.props).toMatchObject({ acc: ACC, chat: PAVEL, messageKey: keys[0], keys });
         expect(selection(p.store).count).toBe(0);
         await p.done();

@@ -198,14 +198,14 @@ describe('the Android notifier', () => {
         expect(calls[1]?.at(-3)).toBe('m2');
     });
 
-    it("hands the message's stamp for Mark as read, and the chat's picture only as a data: URL", () => {
+    it("hands the message's id for Mark as read, and the chat's picture only as a data: URL", () => {
         const { shell, calls } = fakeShell();
         const n = new AndroidNotifier(shell, () => {});
         const a = { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false };
-        n.show('a\u001fb', { ...a, stamp: 1761900000123456, icon: 'data:image/png;base64,iVBORw==' });
-        n.show('a\u001fb', { ...a, stamp: 0, icon: './icons/icon-192.png' });
+        n.show('a\u001fb', { ...a, row: 'm1761900000123456', icon: 'data:image/png;base64,iVBORw==' });
+        n.show('a\u001fb', { ...a, icon: './icons/icon-192.png' });
         expect(calls.map((c) => c.slice(-2))).toEqual([
-            ['1761900000123456', 'data:image/png;base64,iVBORw=='],
+            ['m1761900000123456', 'data:image/png;base64,iVBORw=='],
             ['', ''],
         ]);
     });
