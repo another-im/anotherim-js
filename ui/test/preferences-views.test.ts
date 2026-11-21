@@ -375,7 +375,7 @@ describe('the preferences sheet', () => {
         await go(el, 'storage');
         expect(labels()).toEqual(['Network', 'Encryption', 'Backup']);
         await go(el, 'expert');
-        expect(labels()).toEqual(['Version information', 'Log', 'Experimental']);
+        expect(labels()).toEqual(['Version information', 'Log', 'Experimental', 'Custom CSS']);
         // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -1436,7 +1436,7 @@ describe('Data and storage', () => {
         g.__TAURI_INTERNALS__ = {};
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Expert settings');
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Log', 'Experimental']);
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Version information', 'Log', 'Experimental', 'Custom CSS']);
         // Three lines and Copy all (the user, 2026-11-11: "reduce version information to 3-4 lines").
         expect(rows('version-info')).toEqual(['Version', 'libtacky', 'Built', 'Copy all']);
         expect(root.querySelector('.version-info .version .value')?.textContent?.trim()).toBe(versionValue(__APP_VERSION__, __APP_COMMIT__));
@@ -1665,7 +1665,7 @@ describe('the settings categories', () => {
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
         expect(sub('privacy')).toBe('Strangers, contact requests, typing, read receipts, last active, link previews, IP address, history');
         expect(sub('storage')).toBe('Auto-download, encryption, backup');
-        expect(sub('expert')).toBe('Version, commit, build date, log level');
+        expect(sub('expert')).toBe('Version, commit, build date, log level, custom CSS');
         await backend.stop();
     });
 

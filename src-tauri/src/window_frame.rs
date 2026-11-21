@@ -250,11 +250,20 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool, chat: Opti
         return Ok(None);
     };
     config.create = true;
-    // The chat the page opens once up (ui/src/boot.ts, `chat` and `acc`).
-    if let (Some((acc, jid)), tauri::WebviewUrl::App(path)) = (chat, &config.url) {
+    // The chat the page opens once up (ui/src/boot.ts, `chat` and `acc`),
+    // and a start without the user's custom CSS (`--no-custom-css` or
+    // `ANOTHERIM_NO_CUSTOM_CSS=1`; ui/src/state/custom-css.ts, `nocss`).
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let nocss = frame_logic::no_custom_css_asked(&args, std::env::var(frame_logic::NO_CUSTOM_CSS_VAR).ok().as_deref());
+    if let (true, tauri::WebviewUrl::App(path)) = (chat.is_some() || nocss, &config.url) {
         let query = tauri::Url::parse("app:/")
             .map(|mut u| {
-                u.query_pairs_mut().append_pair("acc", &acc).append_pair("chat", &jid);
+                if let Some((acc, jid)) = &chat {
+                    u.query_pairs_mut().append_pair("acc", acc).append_pair("chat", jid);
+                }
+                if nocss {
+                    u.query_pairs_mut().append_pair("nocss", "1");
+                }
                 u.query().unwrap_or_default().to_owned()
             })
             .unwrap_or_default();

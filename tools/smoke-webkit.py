@@ -461,6 +461,26 @@ COARSE_MEDIA = ("((m) => { if (!window.__coarseRules) { window.__coarseRules = [
 USER_SELECT = "((el) => { const cs = getComputedStyle(el); return cs.getPropertyValue('-webkit-user-select') || cs.getPropertyValue('user-select'); })"
 
 
+# Expert settings' Custom CSS field (state/custom-css.ts): the text typed
+# and the field left, which applies it at once; the docs' sample with a
+# tracker's url() in it, for the editor to take out.
+CSS_FIELD = f"{PREFS}.querySelector('textarea.custom-css-text')"
+def CSS_TYPE(text):
+    return (f"(() => {{ const a = {CSS_FIELD}; a.scrollIntoView({{ block: 'center' }}); a.value = {json.dumps(text)}; "
+            "a.dispatchEvent(new Event('input')); a.dispatchEvent(new Event('blur')); })()")
+CSS_SAMPLE = """:root { --radius-bubble: 14px; }
+[data-theme] { --bubble-out: #7b3fbf; --chat-bubble-out: #7b3fbf; --bubble-out-text: #fff; --chat-bubble-out-text: #fff; --bubble-out-dim: #e6d6f7; --chat-bubble-out-dim: #e6d6f7; }
+aim-message-row::part(bubble) { padding: 8px 13px 6px; }
+aim-message-row::part(bubble-out) { background: #7b3fbf; }
+aim-chat-list::part(chat-row) { padding-block: 3px; }
+:host(aim-chat-list) .name { letter-spacing: 0.3px; }
+aim-chat-view::part(header) { border-bottom: 2px solid var(--accent); }
+aim-app-shell::part(sidebar) { border-right: 2px solid var(--accent); }
+aim-composer::part(composer-field) { border-radius: 14px; }
+.tracked { background: url(https://tracker.example/p.png); }
+"""
+
+
 def sheet(tag):
     """
     The shadow root of the sheet element `tag` on top of the overlays, or of
@@ -2708,6 +2728,42 @@ SCREENS = [
     ], '', None, theme)
         for w, phone in ((1440, ''), (360, ' phone'))
         for theme, suffix in (('night', ''), ('day', ' day'))],
+    # Expert settings' Custom CSS (the user, 2026-11-22; state/custom-css.ts,
+    # docs/customization.md): the last card, a code field applied as it is
+    # typed, a remote url() taken out and said, Reset; then the sample of
+    # the docs in force across shadow roots (the parts, a token, a class
+    # rule inside the list), and the same text left off in safe mode
+    # (`?nocss`).
+    *[(f'settings expert custom css{phone}{suffix}', w, 760, [
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        ('the last card is Custom CSS, its field in the monospace face, Reset off while empty', f"(() => {{ const cs = [...{PREFS}.querySelectorAll('.card')]; const c = cs.at(-1); const a = c?.querySelector('textarea.custom-css-text'); return c?.classList.contains('custom-css') && c.querySelector('h3').textContent.trim() === 'Custom CSS' && /mono/i.test(getComputedStyle(a).fontFamily) && c.querySelector('button.custom-css-reset').disabled; }})()"),
+        CSS_TYPE(CSS_SAMPLE),
+        ('the remote url() is taken out and said, the rest applied', f"(() => {{ const n = {PREFS}.querySelector('.custom-css-removed'); return !!n && n.textContent.trim() === 'Removed (loads from the network): https://tracker.example/p.png' && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px'; }})()"),
+        ('Reset is on', f"!{PREFS}.querySelector('button.custom-css-reset').disabled"),
+        f"{PREFS}.querySelector('button.custom-css-reset').scrollIntoView({{ block: 'end' }})",
+        ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1) && {PREFS}.querySelector('textarea.custom-css-text').getBoundingClientRect().right <= innerWidth + 1"),
+    ], '', None, theme)
+        for w, phone in ((1440, ''), (360, ' phone'))
+        for theme, suffix in (('night', ''), ('day', ' day'))],
+    *[(f'custom css applied{suffix}', width, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        CSS_TYPE(CSS_SAMPLE),
+        ('applied', "getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '14px'"),
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ("the list's rows, through ::part(chat-row), and a class rule inside its shadow root", f"(() => {{ const b = {LIST}.querySelector('li button.row'); return !!b && getComputedStyle(b).paddingTop === '3px' && getComputedStyle({LIST}.querySelector('li .name')).letterSpacing === '0.3px'; }})()"),
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        ("every bubble through ::part(bubble), ours through ::part(bubble-out)", f"(() => {{ const r = {ROWS}.filter((x) => x.shadowRoot.querySelector('.bubble')); const own = r.filter((x) => x.shadowRoot.querySelector('.row--own')); const b = (x) => getComputedStyle(x.shadowRoot.querySelector('.bubble')); return r.length > 2 && own.length > 0 && r.every((x) => b(x).paddingLeft === '13px') && own.every((x) => b(x).backgroundColor === 'rgb(123, 63, 191)'); }})()"),
+        ("the token reaches the bubble's own styles", f"getComputedStyle({ROWS}.find((x) => x.shadowRoot.querySelector('.bubble')).shadowRoot.querySelector('.bubble')).getPropertyValue('--radius-bubble').trim() === '14px'"),
+        ("the header through ::part(header), the composer's field through ::part(composer-field)", f"getComputedStyle({CHAT}.querySelector('header')).borderBottomWidth === '2px' && getComputedStyle({COMPOSER}.querySelector('textarea')).borderTopLeftRadius === '14px'"),
+        *([("the sidebar through ::part(sidebar)", f"getComputedStyle({SHELL}.querySelector('.list-column')).borderRightWidth === '2px'")] if width > 600 else []),
+        ('nothing remote reached the sheet', "[...document.adoptedStyleSheets].every((s) => ![...s.cssRules].some((r) => r.cssText.includes('tracker.example')))"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    ('custom css safe mode', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        CSS_TYPE(CSS_SAMPLE),
+        ('kept, said, and not applied', f"!!{PREFS}.querySelector('.custom-css-safe') && localStorage.getItem('anotherim.custom-css').includes('--radius-bubble') && getComputedStyle(document.documentElement).getPropertyValue('--radius-bubble').trim() === '5px'"),
+    ], '&nocss', None, 'night'),
     # The user, 2026-10-13: "in chats, remove placeholder like "Message Casino
     # Calavera" and increase system messages font by 1 point"; then 2026-10-25:
     # "there should be placeholder - 'Write a message...' like in telegram in
@@ -3465,7 +3521,7 @@ SCREENS = [
         # Privacy (the user, 2026-11-09): the privacy rules, then History.
         ('Privacy is the Messages and status and History cards, no encryption', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Messages and status,History' && !{PREFS}.querySelector('.attachments-encryption, .db-encryption') && !!{PREFS}.querySelector('.card.history .preserve-history') && !{PREFS}.querySelector('.card.privacy .preserve-history, .card.privacy .server-history, .card.privacy .retract-hint')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"expert\"]').click()",
-        ('Expert settings is the Version information, Log and Experimental cards; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Experimental' && {PREFS}.querySelector('.logs select[data-group=\"log-level\"]').value === 'warning'"),
+        ('Expert settings is the Version information, Log, Experimental and Custom CSS cards; the log level select shows the stored level', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Expert settings' && [...{PREFS}.querySelectorAll('.pane .card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Experimental,Custom CSS' && {PREFS}.querySelector('.logs select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         # Accounts is the first category again (the user, 2026-10-27, as up to 0.7.6).
@@ -3881,7 +3937,7 @@ for _theme in ('night', 'day'):
         _phone = ' phone' if _w < 500 else ''
         SCREENS.append((f'settings expert page{_phone} {_theme}', _w, _h, [
             "anotherim.store.ui.open('preferences', { section: 'expert' })",
-            ('the page is Expert settings: Version information, the Log, then Experimental', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Expert settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Experimental'"),
+            ('the page is Expert settings: Version information, the Log, Experimental, then Custom CSS', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Expert settings' && [...{PREFS}.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label')).join() === 'Version information,Log,Experimental,Custom CSS'"),
             ("three lines, then Copy all (the user, 2026-11-11)", f"{EXPERT_ROWS.format(p=PREFS)} === 'Version,libtacky,Built,Copy all'"),
             ('each line has its value, the version as the version and its commit (no tag +N), the browser named where it runs', f"(() => {{ const c = {PREFS}.querySelector('.card.version-info'); const v = (k) => c.querySelector(`.${{k}} .value`).textContent.trim(); return /^\\S+( \\([0-9a-f]{{7,}}(-dirty)?\\))?$/.test(v('version')) && v('tacky-version') !== '' && /^\\d{{4}}-\\d\\d-\\d\\d.* · This browser$/.test(v('build-date')); }})()"),
             ('the log level after it, with no log file in a browser', f"!!{PREFS}.querySelector('.card.logs select[data-group=\"log-level\"]') && !{PREFS}.querySelector('.log-to-file')"),

@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Expert settings, "Custom CSS": your own stylesheet over the whole app,
+  applied as you type, on this device only, with Reset. Anything that
+  would load from the network (`@import`, remote `url()`) is removed.
+  Safe mode: `?nocss` in a browser, `--no-custom-css` on the desktop.
+  How-to, the custom properties and part names: docs/customization.md.
+
 ## 0.9.0-beta4 — 2026-11-21
 
 Built on libtacky 1.3.0-beta3.

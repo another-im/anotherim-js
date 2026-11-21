@@ -116,6 +116,19 @@ pub fn opaque_asked(value: Option<&str>) -> bool {
     value.map(str::trim) == Some("1")
 }
 
+/// The command line's flag for a start without the user's custom CSS
+/// (ui/src/state/custom-css.ts, docs/customization.md "Safe mode").
+pub const NO_CUSTOM_CSS_FLAG: &str = "--no-custom-css";
+/// The same asked of the environment, `ANOTHERIM_NO_CUSTOM_CSS=1`.
+pub const NO_CUSTOM_CSS_VAR: &str = "ANOTHERIM_NO_CUSTOM_CSS";
+
+/// Whether this start leaves the custom CSS off: the flag among the
+/// arguments, or the variable set to `1`. The main window's page is then
+/// opened with `?nocss=1`.
+pub fn no_custom_css_asked<S: AsRef<str>>(args: &[S], var: Option<&str>) -> bool {
+    args.iter().any(|a| a.as_ref() == NO_CUSTOM_CSS_FLAG) || var.map(str::trim) == Some("1")
+}
+
 /// Whether the webview of a window made with an alpha channel paints an
 /// opaque background: whenever the frame is not drawn (maximised, full
 /// screen, tiled, the system's title bar, no compositor), when every pixel
@@ -339,6 +352,17 @@ pub fn parse_settings(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_css_is_off_for_the_flag_or_the_variable() {
+        assert!(no_custom_css_asked(&["--no-custom-css"], None));
+        assert!(no_custom_css_asked(&["--profile", "x", "--no-custom-css"], None));
+        assert!(no_custom_css_asked::<&str>(&[], Some("1")));
+        assert!(no_custom_css_asked::<&str>(&[], Some(" 1 ")));
+        assert!(!no_custom_css_asked::<&str>(&[], Some("0")));
+        assert!(!no_custom_css_asked::<&str>(&[], None));
+        assert!(!no_custom_css_asked(&["--no-custom-css=1", "nocss"], Some("")));
+    }
 
     #[test]
     fn csd_on_linux_unless_the_system_bar_is_asked_for() {

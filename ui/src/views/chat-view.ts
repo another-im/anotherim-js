@@ -2460,7 +2460,7 @@ export class AimChatView extends LitElement {
                 : this.chat.name || shortJid(this.chat.jid);
         return html`
             ${this.#wallpaper()}
-            <header data-window-drag>
+            <header part="header" data-window-drag>
                 <aim-window-controls side="start"></aim-window-controls>${this.#header(name, self)}<aim-window-controls side="end"></aim-window-controls>
             </header>
             <div class="below">

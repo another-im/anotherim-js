@@ -88,7 +88,7 @@ describe('a build without some modules', () => {
         const { el, root } = await prefs(r);
         const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         expect(sub('storage')).toBe('Auto-download, cache, encryption');
-        expect(sub('expert')).toBe('Version, commit, build date, log level');
+        expect(sub('expert')).toBe('Version, commit, build date, log level, custom CSS');
         root.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
         await el.updateComplete;
         expect(root.querySelector('.show-stickers')).not.toBeNull();

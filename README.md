@@ -149,6 +149,7 @@ Measured on 2026-11-18 for v0.8.13 (develop 2d6535c1; libtacky a84bb9aa, v1.2.21
 - [discovery and gateways](docs/discovery.md), [Telegram secret chats](docs/telegram-secret-chats.md)
 - [Android calls](docs/android-calls.md), [macOS](docs/macos.md)
 - [i18n](docs/i18n.md): the language catalogues
+- [customization](docs/customization.md): your own CSS (Expert settings), its hooks and safe mode
 - [one client](docs/one-client.md), [how features are added](docs/porting-from-qt.md)
 
 ## Licence

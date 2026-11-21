@@ -928,7 +928,12 @@ fn backend_args() -> Vec<String> {
     let all: Vec<String> = std::env::args().skip(1).collect();
     let own: Vec<String> = crate::profile::strip(&all)
         .into_iter()
-        .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::has_xmpp_scheme(a))
+        .filter(|a| {
+            a != UNIFIEDPUSH_FLAG
+                && a != background::BACKGROUND_FLAG
+                && a != crate::frame_logic::NO_CUSTOM_CSS_FLAG
+                && !crate::deep_link::has_xmpp_scheme(a)
+        })
         .collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
     for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
