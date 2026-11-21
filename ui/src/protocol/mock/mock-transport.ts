@@ -220,6 +220,27 @@ export class MockTransport implements Transport {
     uploadFailure = '';
 
     /**
+     * `message upload_file` (a composer's file put up ahead of Send,
+     * state/staging.ts): how long the pretend upload takes, its progress told
+     * on the way, and why it fails, or '' to take it. `stageHold` keeps it
+     * going at half way until a test lets it go (`releaseStaged`), for a
+     * smoke shot of the tile's ring.
+     */
+    stageMs = 600;
+    stageFailure = '';
+    stageHold = false;
+    #heldStages: Array<() => void> = [];
+    /** Every `message upload_file` asked, for a test. */
+    readonly stagedCalls: Array<Record<string, JsonValue>> = [];
+    /** The ids `file cancel` stopped. */
+    readonly cancelledIds: number[] = [];
+    #stages = new Map<number, (why: string) => void>();
+
+    releaseStaged(): void {
+        for (const go of this.#heldStages.splice(0)) go();
+    }
+
+    /**
      * Why the next `storage decrypt` fails, as a staging that ran out of
      * room does, or '' to let it run. A test sets it; `?decrypt=fail` too.
      */
@@ -321,7 +342,15 @@ export class MockTransport implements Transport {
         try {
             giveIds(this.#history);
             idsToStamps(module, method, args, this.#history);
-            let result = this.#call(module, method, args);
+            let result: JsonValue | typeof UNIMPLEMENTED | Promise<JsonValue> = this.#call(module, method, args);
+            if (module === 'message' && method === 'upload_file') result = this.#uploadFile(args);
+            if (result instanceof Promise) {
+                result.then(
+                    (r) => token !== undefined && this.#send(['result', token, structuredClone(r)]),
+                    (err: unknown) => token !== undefined && this.#send(['error', token, err instanceof Error ? err.message : String(err)]),
+                );
+                return;
+            }
             if (result === UNIMPLEMENTED) {
                 const handler = findMockHandler(`${module}.${method}`);
                 if (handler) result = handler(args, this.#context(module, args)) ?? null;
@@ -887,6 +916,8 @@ export class MockTransport implements Transport {
                 return meta as unknown as JsonValue;
             }
 
+            case 'message.upload_encrypt':
+                return this.#omemoOn(jid);
             case 'message.upload_slot': {
                 const name = String(args.name ?? 'file');
                 return {
@@ -956,6 +987,8 @@ export class MockTransport implements Transport {
                         jid,
                         share({
                             url: '',
+                            // A file put up ahead (`upload_file`) goes with the path it was read from, as the row keeps it.
+                            ...(args.path ? { path: String(args.path) } : {}),
                             name: String(args.name ?? 'file'),
                             size: Number(args.size ?? 0),
                             mime: String(args.mime ?? ''),
@@ -1105,6 +1138,12 @@ export class MockTransport implements Transport {
                 return null;
             case 'file.decline':
             case 'file.cancel':
+                // A file `upload_file` is putting up: stopped, its answer `cancelled`.
+                if (method === 'cancel' && this.#stages.has(Number(args.id ?? 0))) {
+                    this.cancelledIds.push(Number(args.id));
+                    this.#stages.get(Number(args.id))!('cancelled');
+                    return null;
+                }
                 this.#emit('file', 'Update', {
                     acc,
                     id: Number(args.id ?? 0),
@@ -1362,6 +1401,53 @@ export class MockTransport implements Transport {
      * reason). A file gone from its path fails as the real one does,
      * `file not readable`.
      */
+    /**
+     * `message upload_file`: the backend's upload of a path for a send to
+     * come, with `file <Update>` under the host's id, answered once it is up
+     * with the url (and whether the chat encrypts); no row, nothing sent.
+     */
+    #uploadFile(args: Args): Promise<JsonValue> {
+        this.stagedCalls.push(structuredClone(args) as Record<string, JsonValue>);
+        const jid = String(args.chat ?? '');
+        const path = String(args.path ?? '');
+        const id = Number(args.id ?? 0);
+        const name = String(args.name ?? '') || path.split('/').pop() || 'file';
+        const total = this.#xfer.get(path)?.length ?? 0;
+        const encrypt = this.#omemoOn(jid);
+        const update = (state: string, loaded: number, extra: Record<string, JsonValue> = {}) =>
+            this.#emit('file', 'Update', {
+                acc: ACCOUNT, id, direction: 'upload', state, loaded, total, url: '', localpath: path,
+                encrypted: encrypt ? 1 : 0, error: '', verified: 0, transport: '', peer: '', message: 0, ...extra,
+            });
+        return new Promise((resolve, reject) => {
+            if (!this.#xfer.has(path)) return reject(new Error('file not readable'));
+            const fail = (why: string) => {
+                this.#stages.delete(id);
+                update(why === 'cancelled' ? 'idle' : 'failed', 0, why === 'cancelled' ? {} : { error: why });
+                reject(new Error(why));
+            };
+            this.#stages.set(id, fail);
+            update('active', 0);
+            this.#later(() => {
+                if (!this.#stages.has(id)) return;
+                update('active', Math.floor(total / 2));
+                const finish = () =>
+                    this.#later(() => {
+                        if (!this.#stages.has(id)) return;
+                        if (this.stageFailure) return fail(this.stageFailure);
+                        this.#stages.delete(id);
+                        // The url as `#hostUpload` makes it, in the clear whatever
+                        // `encrypt` says: the mock has no cipher, only the flag.
+                        const url = `${origin()}/mock-upload/${encodeURIComponent(name)}`;
+                        update('done', total, { url });
+                        resolve({ url, hash: '', encrypt } as unknown as JsonValue);
+                    }, this.stageMs / 2);
+                if (this.stageHold) this.#heldStages.push(finish);
+                else finish();
+            }, this.stageMs / 2);
+        });
+    }
+
     #hostUpload(jid: string, row: Message): void {
         const atts = row.content?.attachments ?? [];
         const att = atts[0];

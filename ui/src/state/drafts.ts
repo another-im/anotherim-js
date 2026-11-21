@@ -259,7 +259,11 @@ export class Drafts {
         this.#put(acc, jid, { editing: '', scheduled: false, caption: false, text: back });
     }
 
-    /** Queue files for the next send, in the order they were picked. */
+    /**
+     * Queue files for the next send, in the order they were picked. Each
+     * goes up at once (state/staging.ts, as anotherim-swift does): Send
+     * sends what went up, and waits for what is still going.
+     */
     attach(acc: string, jid: string, files: Iterable<File>): void {
         const add: QueuedFile[] = [];
         for (const file of files) {
@@ -274,6 +278,7 @@ export class Drafts {
             });
         }
         if (add.length) this.#put(acc, jid, { tray: [...this.get(acc, jid).tray, ...add] });
+        for (const q of add) this.#store.stageFile(acc, jid, q.id, q.file);
     }
 
     /** Whether any chat's tray holds this file. */
@@ -287,7 +292,14 @@ export class Drafts {
         const gone = tray.find((f) => f.id === id);
         if (!gone) return;
         if (gone.preview.startsWith('blob:')) URL.revokeObjectURL(gone.preview);
+        // Its upload stops, and what went up is never sent.
+        this.#store.unstageFile(id);
         this.#put(acc, jid, { tray: tray.filter((f) => f !== gone) });
+    }
+
+    /** A tile whose upload failed: up again. */
+    restage(acc: string, jid: string, id: string): void {
+        if (this.get(acc, jid).tray.some((f) => f.id === id)) this.#store.restageFile(id);
     }
 
     /** Whether Send would do anything: words, files in the tray, or a forward waiting. */
@@ -368,6 +380,9 @@ export class Drafts {
             this.#store.sendFile(files, plain ? { caption: body, replyTo, mentions } : { caption: body, replyTo, mentions, ...opts });
         }
         for (const f of d.tray) if (f.preview.startsWith('blob:')) URL.revokeObjectURL(f.preview);
+        // Send took what went up (`Store.sendFile`, `sendAlbum`); a file it
+        // did not take (a send refused) is not left going up for nobody.
+        for (const f of d.tray) this.#store.unstageFile(f.id);
         if (body && !files.length) {
             if (plain) this.#store.send(body, replyTo, mentions);
             else this.#store.send(body, replyTo, mentions, opts);

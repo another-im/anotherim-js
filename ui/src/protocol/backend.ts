@@ -80,6 +80,9 @@ export class Backend {
         'http.download',
         'file.download',
         'file.export',
+        // A tray's file going up ahead of Send (state/staging.ts): bounded
+        // by the upload's own stall watch and its `file cancel`.
+        'message.upload_file',
         'stickers.create_pack',
         'stickers.add',
         'stickers.add_files',

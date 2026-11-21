@@ -417,6 +417,15 @@ PAL_JS = ("window.__pal = (() => { "
           "const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }; "
           "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
+# A picture and a document queued over Pavel's composer (the tray), each
+# going up at once: the picture a 1600x1000 blue PNG drawn here.
+TRAY_FILES = (
+    "(async () => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const g = c.getContext('2d'); "
+    "g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 1600, 1000); g.fillStyle = '#f4c542'; g.beginPath(); g.arc(1200, 300, 160, 0, 7); g.fill(); "
+    "const png = await new Promise((r) => c.toBlob(r, 'image/png')); "
+    "anotherim.store.feature('drafts').attach('ann@another.im', 'pavel@another.im', [new File([png], 'trip.png', { type: 'image/png' }), "
+    "new File([new Uint8Array(4096)], 'itinerary.pdf', { type: 'application/pdf' })]); })()"
+)
 # The first opaque ground behind an element, across shadow roots: what a hat's
 # translucent wash is drawn over.
 HAT_GROUND_JS = ("window.HAT_GROUND = (el) => { let e = el; while (e) { const c = getComputedStyle(e).backgroundColor; "
@@ -1428,6 +1437,22 @@ SCREENS = [
         ('the queued file sits over the field', f"{CHAT}.querySelector('aim-composer').shadowRoot.querySelectorAll('.tray .tile').length === 1"),
         ('the padlock is drawn for a 1:1, in the header', f"!!{LOCK} && !{CHAT}.querySelector('aim-composer').shadowRoot.querySelector('.lock')"),
     ]),
+    # A file goes up the moment it lands in the tray (state/staging.ts, as
+    # anotherim-swift does; the user, 2026-11-22): its tile shows a ring
+    # while it goes, Send stays live, and a failed one offers its retry.
+    *[(f'tray uploading{suffix}', w, 720, [
+        OPEN_PAVEL,
+        TRAY_FILES,
+        ('each tile shows its upload as a ring, half way', f"(() => {{ const t = [...{COMPOSER}.querySelectorAll('.tray .tile')]; return t.length === 2 && t.every((x) => {{ const r = x.querySelector('.up[role=progressbar]'); return r && Number(r.getAttribute('aria-valuenow')) >= 40 && Number(r.getAttribute('aria-valuenow')) <= 60; }}); }})()"),
+        ('the ring lies over the tile, under its cross', f"(() => {{ const x = {COMPOSER}.querySelector('.tray .tile'); const u = x.querySelector('.up').getBoundingClientRect(); const t = x.getBoundingClientRect(); const c = x.querySelector('.x'); return Math.abs(u.width - t.width) < 1 && Math.abs(u.height - t.height) < 1 && getComputedStyle(c).position === 'absolute' && c.compareDocumentPosition(x.querySelector('.up')) & Node.DOCUMENT_POSITION_PRECEDING; }})()"),
+        ('Send is live while they go up', f"!{COMPOSER}.querySelector('.send').disabled"),
+        ('nothing was sent', "!anotherim.store.state.messages.some((m) => m.is_outgoing && m.content?.attachments?.some((a) => a.name === 'trip.png'))"),
+    ], '&uploads&stagehold', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'), (' phone', 380, 'night'), (' phone day', 380, 'day'))],
+    *[(f'tray upload failed{suffix}', w, 720, [
+        OPEN_PAVEL,
+        TRAY_FILES,
+        ('a failed tile offers to upload it again, saying why', f"(() => {{ const b = [...{COMPOSER}.querySelectorAll('.tray .tile button.up')]; return b.length === 2 && b[0].title.startsWith('Upload trip.png again: file exceeds server limit') && !!b[0].querySelector('svg'); }})()"),
+    ], '&uploads&stagefail', None, theme) for suffix, w, theme in (('', 1100, 'night'), (' day', 1100, 'day'))],
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', messageKey: (anotherim.store.state.messages[0] || { id: '@1' }).id })",

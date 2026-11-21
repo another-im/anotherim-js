@@ -945,6 +945,24 @@ export class TackyApi {
     }
 
     /**
+     * Put a file up ahead of its send (`message upload_file`, libtacky
+     * 1.3.0-beta5): the upload `send_file -path` would make for the chat,
+     * from a path the backend reads, under the host's number `id` (negative:
+     * `file <Update>` carries it, `file cancel -id` stops it), with no row
+     * and nothing sent; the url, the plaintext's hash and whether it went up
+     * encrypted, for a later `send_file -url`. Asked by name until this
+     * client's generated wire has it.
+     */
+    messageUploadFile(acc: string, chat: string, path: string, name: string, id: number): Promise<UploadedFile> {
+        return this.#backend.request<UploadedFile>('message', 'upload_file', { acc, chat, path, name, id });
+    }
+
+    /** Whether a file for the chat goes up encrypted now (`message upload_encrypt`, libtacky 1.3.0-beta5). */
+    messageUploadEncrypt(acc: string, chat: string): Promise<boolean | number | string> {
+        return this.#backend.request<boolean | number | string>('message', 'upload_encrypt', { acc, chat });
+    }
+
+    /**
      * Send a share whose bytes are already on a server.
      *
      * The other half of `messageUploadSlot`, and the same `message send_file`
@@ -1044,8 +1062,10 @@ export class TackyApi {
             ...replyArgs(replyTo),
             ...(caption.trim() && mentions.length ? { mentions } : {}),
             files: files.map((f) => ({
-                ...(f.path ? { path: f.path } : { url: f.url ?? '' }),
-                ...(f.hash && !f.path ? { hash: f.hash } : {}),
+                // A file put up ahead of Send (state/staging.ts) has both: its
+                // url, and the path it was read from, which its row names.
+                ...(f.url ? { url: f.url, ...(f.path ? { path: f.path } : {}) } : f.path ? { path: f.path } : { url: '' }),
+                ...(f.hash && f.url ? { hash: f.hash } : {}),
                 name: f.name ?? '',
                 size: f.size ?? '',
                 mime: f.mime ?? '',
@@ -1864,6 +1884,15 @@ export class TackyApi {
 }
 
 /** One file of an album (`messageSendAlbum`): a path the backend uploads, or the url the page uploaded it to. */
+/** A file `message upload_file` put up, not sent yet. */
+export interface UploadedFile {
+    url: string;
+    /** The plaintext's SHA-256, base64; '' when it could not be read. */
+    hash: string;
+    /** It went up encrypted: `url` is an `aesgcm://` one. */
+    encrypt: boolean | number | string;
+}
+
 export interface AlbumShare {
     path?: string;
     url?: string;

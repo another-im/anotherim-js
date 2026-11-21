@@ -60,6 +60,7 @@ import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import { callReach, offlineCallTitle } from '../state/call-reach.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
+import type { StageView } from '../state/staging.js';
 import { transferOf, type DirectTransfer } from '../state/direct-transfers.js';
 import {
     reactionBar,
@@ -1150,6 +1151,8 @@ export class AimChatView extends LitElement {
 
     /** Files going up in this chat, drawn after the history they will join. */
     @property({ attribute: false }) uploads: PendingUpload[] = [];
+    /** The tray's files going up ahead of Send, by tile (`AppState.staged`): the composer's rings. */
+    @property({ attribute: false }) staged: Record<string, StageView> = {};
     /** Files of ours whose failed upload cannot be retried (`AppState.goneFiles`). */
     @property({ attribute: false }) goneFiles: Record<string, true> = {};
     /** Our own pictures sent by path, as drawn while they went up (`AppState.localShots`). */
@@ -3996,6 +3999,7 @@ export class AimChatView extends LitElement {
             @attach-menu=${(e: CustomEvent<{ x: number; y: number }>) =>
                 openAttachMenu(store, this.acc, chat, { x: e.detail.x, y: e.detail.y }, () => this.composer?.pickFiles())}
             .tray=${d.tray}
+            .staged=${this.staged}
             ?voice=${!secret && canRecord()}
             ?video=${!secret && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
@@ -4027,6 +4031,7 @@ export class AimChatView extends LitElement {
             }}
             .clipboardImage=${store.clipboardImage()}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
+            @restage=${(e: CustomEvent<{ id: string }>) => drafts(store).restage(this.acc, chat.jid, e.detail.id)}
             @cancel-banner=${() => {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
                 else if (d.forward) drafts(store).cancelForward(this.acc, chat.jid);
