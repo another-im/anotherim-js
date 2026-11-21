@@ -8,25 +8,27 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.9.0-beta2 — 2026-11-21
+
+Built on libtacky 1.3.0-beta2. Room members management, as Fluux has it.
+
 - Rooms, Members: "Offline" is now "Offline members", and each one says
   what they are (Owner, Admin, Member, Subscriber, Wrote here) and when
   they were last seen here. Owners and admins can make an offline person
   owner, admin or member, remove the membership, ban them, unsubscribe a
   subscriber and give them a hat, from the person's menu. A person in the
   room gains Make owner, Make admin, Make member and Revoke moderator.
-- Rooms: the room menu has "Manage members…" and "Hats…" for owners and
-  admins; Hats… stays there, greyed with "This room has no hats", where
-  the room has none.
-- Members: the "Find someone" field is hidden until the search button in
-  the pane's header; Esc puts it away.
-- Rooms: "Manage members…" for owners and admins (as Fluux has it):
+- Rooms: "Manage members…" in the room menu for owners and admins:
   Owners, Admins, Members and Banned as tabs, and Subscribers in a
   MUC/Sub room you moderate; find by name or address, add someone by
-  address, and per person Make owner / Make admin / Make member, Remove,
-  Ban… (with a reason), Unban, Unsubscribe, Subscribe someone…. Never a
-  change on yourself; a list your role may not read says so.
-- Hats: "Put on…" beside each hat puts it on anyone by address, offline
-  members too.
+  address, Make owner / Make admin / Make member, Remove, Ban… (with a
+  reason), Unban, Unsubscribe, Subscribe someone…. Never a change on
+  yourself; a list your role may not read says so.
+- Hats: "Hats…" in the room menu (greyed with "This room has no hats"
+  where the room has none); "Put on…" beside each hat puts it on anyone
+  by address, offline members too.
+- Members: the "Find someone" field is hidden until the search button in
+  the pane's header; Esc puts it away.
 
 ## 0.9.0-beta1 — 2026-11-21
 
