@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~beta5" date="2026-11-22" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-beta5, built on libtacky 1.3.0-beta5: rooms
+          with channels (MUC2), grouped in the chat list, with a room
+          page, new rooms, invite links, permissions and hats; a picked
+          file starts uploading at once; our own XMPP namespaces moved
+          to https://ns.another.im/; no reconnecting box in the corner;
+          the smallest interface scale is 85 %.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~beta4" date="2026-11-21" type="development">
       <description>
         <p>

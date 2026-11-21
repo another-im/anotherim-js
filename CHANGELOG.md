@@ -8,41 +8,38 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Rooms with channels (MUC2, on libtacky's `muc2`): a room's channels
-  sit under the room's row in the chat list, folded with its chevron;
-  the room's row opens its page (channels, members, how one joins, what
-  you may do, "New channel…", "Invite link…", "Room settings…",
-  "Hats…", "Leave room"). The pencil's menu offers "New room with
-  channels…" and "Join a room with channels…" when your server has the
-  service; an invite link opens the room's card before joining, a room
-  that asks first says "Request sent". A channel's lock picks who may see
-  and write: open, announcements, one hat, private.
-- Our own XMPP namespaces moved from `urn:tacky:…` to
-  `https://ns.another.im/…` (e.g. `https://ns.another.im/pin/0`), as in
-  libtacky 1.3. Push needs a server whose apushd and mod_apush accept the
-  new names.
-- Deprecated: the old `urn:tacky:…` names, still accepted beside the
-  new ones for clients that have not moved, are removed in a coming
-  release.
+## 0.9.0-beta5 — 2026-11-22
+
+Built on libtacky 1.3.0-beta5.
+
+- Rooms with channels (MUC2): a room's channels sit under the room's
+  row in the chat list, folded with its chevron; the room's page lists
+  its channels, members, how one joins and what you may do, with "New
+  channel…", "Invite link…", "Room settings…", "Hats…" and "Leave room".
+  The pencil's menu offers "New room with channels…" and "Join a room
+  with channels…" when your server has the service; an invite link
+  opens the room's card before joining, a room that asks first says
+  "Request sent". A channel's lock picks who may see and write: open,
+  announcements, one hat, private.
 - A file you pick, take with the camera, drop, paste or share starts
-  uploading at once, as on iPhone and Mac: its tile over the field shows
-  a ring while it goes up, and a retry arrow ("Upload … again") when it
-  failed. Send sends what is up straight away and the rest as soon as it
-  is; the cross stops the upload and nothing of it is sent. Needs
-  libtacky 1.3.0-beta5 on the desktop and Android apps (`message
-  upload_file`); with an older one a file goes up at Send, as before.
-- For packagers: the libtacky this app is written against is named by
-  version in `LIBTACKY_VERSION` (`make check-pins` holds the submodule to
-  it), and `LIBTACKY_PREBUILT=<dir>` or `LIBTACKY_PREBUILT=pkg-config`
-  builds against a libtacky built apart -- its release package or an
-  installed one -- with no submodule and no libtacky build; one of another
-  version is refused. The About page then names the package's version
-  (README, "Building against a prebuilt libtacky"; docs/packaging.md).
+  uploading at once, as in the iPhone app: its tile shows a ring while
+  it goes up and a retry arrow when it failed; Send sends what is up
+  straight away and the rest as soon as it is; the cross stops the
+  upload and nothing of it is sent.
+- Our own XMPP namespaces moved from `urn:tacky:…` to
+  `https://ns.another.im/…`, as in libtacky 1.3. Push and scheduled
+  messages need apushd 0.3.0 and the updated anotherim-server modules;
+  the old names are deprecated and go in a coming release.
 - No "Reconnecting…" or "No network" box in the corner any more, nor
   "Retry now": the account's dot says it. A refused sign-in and
   "Another session took over" still show there.
 - Interface scale: the smallest step is 85 % instead of 75 %; a 75 %
   pick becomes 85 %.
+- For packagers: the app builds against a prebuilt libtacky by version
+  (`LIBTACKY_VERSION`; `LIBTACKY_PREBUILT=<dir>` or `pkg-config`, its
+  release package or an installed one; one of another version is
+  refused). README, "Building against a prebuilt libtacky";
+  docs/packaging.md.
 
 ## 0.9.0-beta4 — 2026-11-21
 
