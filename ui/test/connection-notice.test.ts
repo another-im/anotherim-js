@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { connectivity } from '../src/state/connectivity.js';
+import { accountsState } from '../src/state/accounts.js';
 import { AimConnectionNotice } from '../src/views/connection-notice.js';
 import { AimRelinkSheet } from '../src/views/relink-sheet.js';
 import { deviceLoginUri } from '../src/protocol/xmpp-uri.js';
@@ -87,8 +88,8 @@ describe('Connectivity', () => {
 });
 
 describe('<aim-connection-notice>', () => {
-    it('is hidden while connected and while an account reconnects, and names the account past one', async () => {
-        const { transport, store } = await setup([ACC, OTHER]);
+    it('is hidden while connected, while an account reconnects and while it has no network (the user, 2026-11-22)', async () => {
+        const { transport, store, conn } = await setup([ACC, OTHER]);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
         const el = await mount(store);
@@ -98,51 +99,28 @@ describe('<aim-connection-notice>', () => {
         await el.updateComplete;
         expect(el.hidden).toBe(true);
         expect(el.shadowRoot!.querySelector('.bubble')).toBeNull();
+        // The runner's own word: the account's dot says it, the corner nothing.
         transport.event('conn', 'State', { acc: OTHER, state: 'offline' });
+        transport.event('conn', 'State', { acc: ACC, state: 'offline' });
         await el.updateComplete;
-        expect(el.hidden).toBe(false);
-        expect(text(el)).toContain('No network');
-        expect(text(el)).toContain('two');
-        expect(el.shadowRoot!.querySelector('button.retry')).toBeNull();
+        expect(conn.trouble).toBeNull();
+        expect(el.hidden).toBe(true);
+        expect(el.shadowRoot!.querySelector('.bubble')).toBeNull();
+        expect(accountsState(store).connState(OTHER)).toBe('offline');
         transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
         await el.updateComplete;
         expect(el.hidden).toBe(true);
     });
 
-    it('says no network, grey and without a retry, while the host says there is none (LIVENESS §9)', async () => {
-        const { transport, store, conn } = await setup([ACC]);
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        const el = await mount(store);
-        expect(el.hidden).toBe(true);
-        // The runner's own word, no ConnError before it: nothing to count.
-        transport.event('conn', 'State', { acc: ACC, state: 'offline' });
-        await el.updateComplete;
-        expect(conn.trouble).toMatchObject({ kind: 'offline', acc: ACC, count: 1 });
-        expect(el.hidden).toBe(false);
-        expect(text(el)).toBe('No network');
-        expect(el.shadowRoot!.querySelector('.bubble')!.classList.contains('offline')).toBe(true);
-        expect(el.shadowRoot!.querySelector('button.retry')).toBeNull();
-        // Nothing ticks: the network's return ends it, and the connect
-        // that follows says nothing.
-        vi.advanceTimersByTime(5000);
-        await el.updateComplete;
-        expect(text(el)).toBe('No network');
-        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
-        await el.updateComplete;
-        expect(el.hidden).toBe(true);
-        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        await el.updateComplete;
-        expect(el.hidden).toBe(true);
-    });
-
-    it('an offline account outranks a refused sign-in, and a waiting one shows nothing', async () => {
-        const { transport, conn } = await setup([ACC, OTHER, 'three@another.im']);
+    it('keeps a refused sign-in on show while others are offline or waiting, and counts only it', async () => {
+        const { transport, store, conn } = await setup([ACC, OTHER, 'three@another.im']);
         transport.event('conn', 'AuthError', { acc: 'three@another.im', message: 'not-authorized' });
         transport.event('conn', 'State', { acc: 'three@another.im', state: 'disconnected' });
         transport.event('conn', 'State', { acc: OTHER, state: 'offline' });
-        expect(conn.trouble).toMatchObject({ kind: 'offline', acc: OTHER, count: 2 });
         transport.event('conn', 'State', { acc: ACC, state: 'waiting', retry_in: 3000, attempt: 1 });
-        expect(conn.trouble).toMatchObject({ kind: 'offline', acc: OTHER, count: 2 });
+        expect(conn.trouble).toMatchObject({ kind: 'auth-error', acc: 'three@another.im', count: 1 });
+        const el = await mount(store);
+        expect(text(el)).toBe('Sign-in failed three');
     });
 
     it('says sign-in failed without a retry, and nothing once it connects again', async () => {

@@ -8,8 +8,8 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- No "Reconnecting…" box in the corner any more, nor its "Retry now":
-  the account's dot says it. "No network", a refused sign-in and
+- No "Reconnecting…" or "No network" box in the corner any more, nor
+  "Retry now": the account's dot says it. A refused sign-in and
   "Another session took over" still show there.
 - Interface scale: the smallest step is 85 % instead of 75 %; a 75 %
   pick becomes 85 %.

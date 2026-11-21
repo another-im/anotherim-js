@@ -17,16 +17,15 @@ function bare(jid: string): string {
  * version for what the user must act on or know. A reconnect -- waiting
  * for its next try or still connecting -- says nothing here (the user,
  * 2026-11-22: "please remove 'reconnecting' alert box"): the rail's dot
- * carries it, and the session retries on its own.
+ * carries it, and the session retries on its own. No network says nothing
+ * here either (the user, the same day): the dot and its word say it, and
+ * the network's return ends it (LIVENESS.md §9).
  *
- * Priority when several accounts have something to say: one the host has
- * told there is no network (`offline`: quiet, no retry -- the network's
- * return is what ends it, LIVENESS.md §9), then a sign-in that was
- * refused. A disabled account has nothing to say: Disconnect in the
+ * What is left is a sign-in that was refused. A disabled account has nothing to say: Disconnect in the
  * account menu (accounts.ts `disconnect`) is the user's own offline mode,
  * and that menu's Reconnect ends it.
  */
-export type TroubleKind = 'offline' | 'auth-error';
+export type TroubleKind = 'auth-error';
 
 export interface Trouble {
     kind: TroubleKind;
@@ -151,16 +150,12 @@ export class Connectivity extends Observable {
 
     /** What the bubble shows, or null for nothing. */
     get trouble(): Trouble | null {
-        let offline: string | null = null;
         let refused: string | null = null;
         let count = 0;
         for (const acc of this.#seen) {
             if (!this.#accounts.enabled(acc)) continue;
             const state = this.#accounts.connState(acc);
-            if (state === 'offline') {
-                offline ??= acc;
-                count++;
-            } else if (state === 'auth-error' || (this.#refused.has(acc) && (state === 'disconnected' || state === ''))) {
+            if (state === 'auth-error' || (this.#refused.has(acc) && (state === 'disconnected' || state === ''))) {
                 // tacky says <AuthError> and then `disconnected`, so the
                 // state alone reads as a quiet offline; the refusal is
                 // remembered until the next attempt.
@@ -176,7 +171,6 @@ export class Connectivity extends Observable {
             relink: kind === 'auth-error' && this.#relink.has(acc),
             replaced: kind === 'auth-error' && this.#replaced.has(acc),
         });
-        if (offline) return pick('offline', offline);
         if (refused) return pick('auth-error', refused);
         return null;
     }
