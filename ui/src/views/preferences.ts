@@ -68,6 +68,7 @@ import {
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
+import { trustedSenders } from '../state/trusted-senders.js';
 import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-only.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
@@ -657,6 +658,8 @@ export class AimPreferences extends LitElement {
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             accountsState(this.store).subscribe(bump),
+            // Data and storage's trusted senders, read late and changed on other devices.
+            trustedSenders(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             // "Keep history on the server": each online account's archive answers late.
             serverHistory(this.store).subscribe(bump),
@@ -1552,6 +1555,7 @@ export class AimPreferences extends LitElement {
                     p.set(AUTOFETCH_FOREIGN, on ? '1' : '0');
                 },
             }),
+            ...this.#trustedRows(),
             choiceRow({
                 title: t('Largest image fetched'),
                 subtitle: t('Larger pictures wait for a tap.'),
@@ -1582,6 +1586,33 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => p.set(FILE_DIRECT_FALLBACK, on ? '1' : '0'),
             }),
         ]);
+    }
+
+    /**
+     * The senders trusted for auto-download (state/trusted-senders.ts; the
+     * user, 2026-11-22), under the switch they follow: each account's, a
+     * row each with Remove; none, no rows. A room's occupant kept by
+     * occupant id says the room.
+     */
+    #trustedRows() {
+        const trust = trustedSenders(this.store);
+        const accounts = this.store.state.accounts;
+        const rows = accounts.flatMap((acc) =>
+            trust.list(acc).map((e) => {
+                const who = e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
+                const name = e.jid ? this.store.state.chats.find((c) => c.jid === e.jid)?.name || e.jid : e.nick || e.occupant_id;
+                const where = e.jid ? (e.jid === name ? '' : e.jid) : t('In {room}', { room: shortJid(e.room) });
+                const subtitle = accounts.length > 1 ? [where, shortJid(acc)].filter(Boolean).join(' · ') : where;
+                return actionRow({
+                    title: name,
+                    ...(subtitle ? { subtitle } : {}),
+                    cls: 'trusted-sender',
+                    trailing: { button: t('Remove') },
+                    onClick: () => void trust.setTrusted(acc, who, false).catch((err: unknown) => this.store.ui.toast(errorText(err))),
+                });
+            }),
+        );
+        return rows.length ? [noteRow(t('Also from these people'), { cls: 'trusted-senders' }), ...rows] : [];
     }
 
     /** Data and storage's Storage card: the cache, where there is one (`#cacheRows`). */

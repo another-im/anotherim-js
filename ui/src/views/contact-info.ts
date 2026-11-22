@@ -20,6 +20,7 @@ import { offersCommands, peerPresence } from '../state/peer-presence.js';
 import { personLine } from '../state/idle.js';
 import { occupantShow } from '../state/presence-dot.js';
 import { bareJid } from './jid.js';
+import { autoDownloadItem } from './trust-sender.js';
 import { byDeviceUse, deviceRow, deviceRowStyles, type DeviceRow } from './device-rows.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { blocking } from '../state/blocking.js';
@@ -1898,6 +1899,15 @@ contribute('contact-info', 105, ({ acc, jid, kind, chat, address }, store) =>
               },
           ]
         : [],
+);
+
+/*
+ * "Auto-download their files" for a stranger or a contact who is not a
+ * mutual one (views/trust-sender.ts): their files come by themselves as a
+ * mutual contact's do.
+ */
+contribute('contact-info', 102, ({ acc, jid, kind }, store) =>
+    kind === 'contact' || kind === 'stranger' ? [autoDownloadItem(store, acc, { jid })] : [],
 );
 
 /*

@@ -3,16 +3,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { ownService } from '../src/state/attachments.js';
 import { Store } from '../src/state/store.js';
+import { trustedSenders } from '../src/state/trusted-senders.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
  * Who counts as a contact for the `contacts` autofetch policy, as the store
- * answers it. A room's sender is `room/nick`, and since 2026-11-08 no
- * contact whoever the room says is behind the nick (the user: "'auto
- * accept' accepts only from contacts"; libtacky 1.2.2 the same): only our
- * own nick, by the real JID the room gave, counts. The files here are on a
- * foreign host with foreign hosts allowed, the one place the sender still
- * decides.
+ * answers it. A room's sender is `room/nick`, judged by the backend by the
+ * real JID the room shows behind it (`file sender_admitted`, libtacky
+ * 1.3.0-beta6; the user, 2026-11-22: "in MUCs, even from my contacts I don't
+ * receive images automatically, and that's a bug"; from 2026-11-08 no
+ * occupant counted). A sender the user trusts for auto-download counts as a
+ * contact. The files here are on a foreign host with foreign hosts allowed,
+ * the one place the sender still decides.
  */
 
 const ACC = 'ann@another.im';
@@ -61,13 +63,13 @@ function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
     };
 }
 
-async function seeded() {
+async function seeded(settings: Record<string, string> = {}, trust: unknown[] | null = []) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const begun = store.begin();
     transport.answer('storage', 'status', 'plaintext');
     await flush();
-    transport.answerSettings((key) => (key === 'attachment_autofetch_foreign' ? '1' : ''));
+    transport.answerSettings((key) => settings[key] ?? (key === 'attachment_autofetch_foreign' ? '1' : ''));
     await flush();
     transport.answer('audio', 'engine', 'native');
     await flush();
@@ -86,6 +88,14 @@ async function seeded() {
     await flush();
     transport.answer('calls', 'list', []);
     await begun;
+    // The trusted senders read (none, unless the case says), so a stranger's
+    // file is judged at once; null leaves the list to be read on first use.
+    if (trust) {
+        void trustedSenders(store).read(ACC);
+        await flush();
+        transport.answer('file', 'trusted_senders', trust as never);
+        await flush();
+    }
     transport.sent = [];
     return { transport, store };
 }
@@ -110,37 +120,88 @@ function fromRoom(nick: string, url: string): Message {
     } as Message;
 }
 
-describe('the contacts policy in a room', () => {
-    it("fetches nothing of a room's occupant by itself, a roster contact's by the real JID neither; our own nick's file comes", async () => {
+describe('the contacts policy in a room (the user, 2026-11-22; libtacky 1.3.0-beta6)', () => {
+    it("asks the backend who the occupant is, by the message's occupant id: a contact's file comes, a stranger's waits", async () => {
+        const { transport, store } = await seeded();
+        for (const [nick, admitted] of [
+            ['fr', 1],
+            ['masked', 0],
+        ] as const) {
+            const m = { ...fromRoom(nick, `https://files.example.org/${nick}.png`), occupant_id: `occ-${nick}` };
+            store.fetchPreview(m, m.content!.attachments![0]!);
+            await flush();
+            const asked = transport.calls('file', 'sender_admitted');
+            expect(asked.at(-1)?.[0]).toEqual({ acc: ACC, from: `${ROOM}/${nick}`, occupant_id: `occ-${nick}` });
+            transport.answer('file', 'sender_admitted', admitted);
+            await flush();
+            if (admitted) transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
+            await flush();
+            expect(store.state.transfers[`https://files.example.org/${nick}.png`]?.state, nick).toBe(admitted ? 'active' : 'idle');
+        }
+        // Before 1.3.0-beta6 no occupant's file came (the page asked the occupants, and only our own nick counted).
+        expect(transport.calls('muc', 'occupants')).toEqual([]);
+        expect(opened).toEqual(['https://files.example.org/fr.png']);
+    });
+
+    it('a backend without sender_admitted: only our own nick, by the real JID it holds', async () => {
         const { transport, store } = await seeded();
         const occupants = [
             { nick: 'fr', jid: `${FRIEND}/phone`, caps: {} },
             { nick: 'me', jid: `${ACC}/laptop`, caps: {} },
-            { nick: 'masked', caps: {} },
         ];
-        for (const nick of ['fr', 'masked']) {
-            const m = fromRoom(nick, `https://files.example.org/${nick}.png`);
+        for (const nick of ['fr', 'me']) {
+            const m = fromRoom(nick, `https://files.example.org/old-${nick}.png`);
             store.fetchPreview(m, m.content!.attachments![0]!);
             await flush();
-            const asked = transport.calls('muc', 'occupants');
-            expect(asked.at(-1)?.[0]).toEqual({ acc: ACC, jid: ROOM });
+            transport.fail('file', 'sender_admitted', 'no such method');
+            await flush();
             transport.answer('muc', 'occupants', occupants as never);
             await flush();
-            expect(store.state.transfers[`https://files.example.org/${nick}.png`]?.state, nick).toBe('idle');
+            if (nick === 'me') transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
+            await flush();
         }
-        expect(opened).toEqual([]);
+        expect(store.state.transfers['https://files.example.org/old-fr.png']?.state).toBe('idle');
+        expect(opened).toEqual(['https://files.example.org/old-me.png']);
+    });
+});
 
-        const mine = fromRoom('me', 'https://files.example.org/me.png');
-        store.fetchPreview(mine, mine.content!.attachments![0]!);
+describe('trusted senders (the user, 2026-11-22: "virtually add them to contacts")', () => {
+    const STRANGER = 'stranger@example.org';
+    function direct(from: string, url: string): Message {
+        return { ...fromRoom('x', url), jid: from, from_jid: from, nick: '' } as Message;
+    }
+
+    it("a trusted stranger's picture comes by itself, the list read first; an untrusted one's waits", async () => {
+        const { transport, store } = await seeded({}, null);
+        const m = direct(STRANGER, 'https://files.example.org/s.png');
+        store.fetchPreview(m, m.content!.attachments![0]!);
         await flush();
-        transport.answer('muc', 'occupants', occupants as never);
+        expect(transport.calls('file', 'trusted_senders').at(-1)?.[0]).toEqual({ acc: ACC });
+        transport.answer('file', 'trusted_senders', [{ jid: STRANGER, room: '', occupant_id: '', nick: '' }] as never);
         await flush();
-        // Allowed: the store is asked for a thumbnail kept from an earlier
-        // run first, and has none.
         transport.answer('file', 'get_thumbnail', { data: '', mime: '', width: 0, height: 0 });
         await flush();
-        expect(opened).toEqual(['https://files.example.org/me.png']);
-        expect(store.state.transfers['https://files.example.org/me.png']?.state).toBe('active');
+        expect(opened).toEqual(['https://files.example.org/s.png']);
+
+        // Known now: another device's list without them, then one more picture of theirs waits.
+        transport.event('file', 'TrustedSenders', { acc: ACC, senders: [] });
+        await flush();
+        const n = direct(STRANGER, 'https://files.example.org/s2.png');
+        store.fetchPreview(n, n.content!.attachments![0]!);
+        await flush();
+        expect(store.state.transfers['https://files.example.org/s2.png']?.state).toBe('idle');
+        expect(transport.calls('file', 'trusted_senders')).toHaveLength(1);
+    });
+
+    it('under "never" nothing comes, a trusted sender\'s neither', async () => {
+        const { transport, store } = await seeded({ attachment_autofetch: 'never' });
+        transport.event('file', 'TrustedSenders', { acc: ACC, senders: [{ jid: STRANGER, room: '', occupant_id: '', nick: '' }] });
+        await flush();
+        const m = direct(STRANGER, 'https://files.example.org/n.png');
+        store.fetchPreview(m, m.content!.attachments![0]!);
+        await flush();
+        expect(store.state.transfers['https://files.example.org/n.png']?.state).toBe('idle');
+        expect(opened).toEqual([]);
     });
 });
 

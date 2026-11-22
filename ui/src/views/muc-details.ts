@@ -37,6 +37,7 @@ import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
 import { bareJid } from './jid.js';
+import { autoDownloadItem } from './trust-sender.js';
 import { openPm } from '../state/muc-pm.js';
 import { statusText } from '../state/one-status.js';
 import { lastSeen } from './format.js';
@@ -1637,6 +1638,10 @@ export class AimMucDetails extends LitElement {
                     });
                 },
             },
+            // Their files by themselves as a contact's (views/trust-sender.ts):
+            // by their real JID where the room shows it, else by the occupant id it vouches for.
+            !self &&
+                autoDownloadItem(this.store, this.acc, { jid: account, room: muc.room, occupantId: o.occupant_id ?? '' }, o.nick),
             can('kick') && {
                 separator: !self,
                 label: t('Kick…'),

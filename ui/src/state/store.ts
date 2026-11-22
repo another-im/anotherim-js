@@ -48,6 +48,7 @@ import { callReach, offlineCallQuestion, type CallReach } from './call-reach.js'
 import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
 import { Staging, type Staged, type StageView } from './staging.js';
+import { trustedSenders } from './trusted-senders.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -360,7 +361,7 @@ export class Store {
             }
         });
         this.#attachments.useOwnDomain(() => this.#state.activeAccount.split('@')[1] ?? '');
-        this.#attachments.useContactTest((from) => this.#isSubscribed(from));
+        this.#attachments.useContactTest((from, occupantId) => this.#isSubscribed(from, occupantId));
         this.#attachments.useAccount(() => this.#state.activeAccount);
         this.#attachments.useMetered(metered);
         // The shells keep a card's file on the backend's disk and hand it
@@ -1256,15 +1257,19 @@ export class Store {
     }
 
     /**
-     * The `contacts` autofetch policy's test: a sender with a subscription
-     * either way. In a room the sender is `room/nick`, never a roster item,
-     * and no contact whoever is behind the nick (the user, 2026-11-08: a
-     * room's pictures and stickers are not downloaded by themselves, as
-     * libtacky has it since 1.2.2): only our own nick, by the real JID the
-     * backend holds when the room gave it, counts. A room's private
-     * message comes from the same `room/nick`.
+     * The `contacts` autofetch policy's test: a mutual contact, ourselves,
+     * or a sender the user trusts for auto-download (`trusted-senders.ts`:
+     * "treat as a contact for auto-download"). In a room the sender is
+     * `room/nick`, never a roster item: the backend says who the occupant
+     * is (`file sender_admitted`, libtacky 1.3.0-beta6: the real JID the
+     * room shows, by the message's occupant id or the occupant now under
+     * the nick, a mutual contact or trusted; or that occupant id trusted in
+     * that room), never the nick (the user, 2026-11-22: "in MUCs, even from
+     * my contacts I don't receive images automatically, and that's a bug";
+     * from 2026-11-08 no occupant counted). A room's private message comes
+     * from the same `room/nick`.
      */
-    #isSubscribed(from: string): boolean | Promise<boolean> {
+    #isSubscribed(from: string, occupantId = ''): boolean | Promise<boolean> {
         // Ourselves too (another device of ours, a carbon; ourselves in a
         // room), as libtacky's SenderIsContact has it; a contact at
         // subscription both since libtacky 1.2.5 (mutual contacts only).
@@ -1277,12 +1282,20 @@ export class Store {
         const nick = slash < 0 ? '' : from.slice(slash + 1);
         const acc = this.#state.activeAccount;
         const room = acc !== '' && this.#state.chats.some((c) => sameChat(c, acc, bareJid) && c.groupchat);
-        if (!room) return subscribed(bareJid);
+        if (!room) {
+            if (subscribed(bareJid)) return true;
+            if (!acc) return false;
+            const trust = trustedSenders(this);
+            return trust.known(acc) ? trust.trusts(acc, { jid: bareJid }) : trust.trustsJid(acc, bareJid);
+        }
         if (!nick) return false;
-        return this.api.mucOccupants(acc, bareJid).then((occupants) => {
-            const real = occupants.find((o) => o.nick === nick)?.jid ?? '';
-            return self !== '' && real.split('/')[0]!.toLowerCase() === self;
-        });
+        return this.api.fileSenderAdmitted(acc, from, occupantId).catch(() =>
+            // A backend from before 1.3.0-beta6: ourselves alone, by the real JID it holds.
+            this.api.mucOccupants(acc, bareJid).then((occupants) => {
+                const real = occupants.find((o) => o.nick === nick)?.jid ?? '';
+                return self !== '' && real.split('/')[0]!.toLowerCase() === self;
+            }),
+        );
     }
 
     /**
@@ -1634,7 +1647,14 @@ export class Store {
      */
     fetchPreview(m: Message, a: Attachment): void {
         if (!a.url) return;
-        this.#attachments.want(a.url, { auto: !m.is_outgoing, draw: true, from: m.from_jid || m.jid || '', mime: a.mime, size: a.size });
+        this.#attachments.want(a.url, {
+            auto: !m.is_outgoing,
+            draw: true,
+            from: m.from_jid || m.jid || '',
+            ...(m.occupant_id ? { occupantId: m.occupant_id } : {}),
+            mime: a.mime,
+            size: a.size,
+        });
     }
 
     /** The full-size image behind an attachment, for opening or saving. */
@@ -2210,6 +2230,8 @@ export class Store {
                 // read and decoded again on every open (`want`'s `draw`).
                 draw: true,
                 from: m.from_jid || m.jid || '',
+                // A room's occupant, known by it after they left or changed nick.
+                ...(m.occupant_id ? { occupantId: m.occupant_id } : {}),
                 mime: a.mime,
                 size: a.size,
                 // Our own file sent by path is read there, not downloaded.

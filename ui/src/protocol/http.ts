@@ -70,6 +70,13 @@ export interface HttpOptions {
      */
     from?: string;
     /**
+     * With `from` a room's `room/nick`: the message's occupant id, by which
+     * the backend tells who the occupant is (the real JID the room showed
+     * with it, or a trust of that id; libtacky 1.3.0-beta6). Ignored by a
+     * browser.
+     */
+    occupantId?: string;
+    /**
      * An automatic sticker fetch (with `auto`): through the backend it is
      * judged by `attachment_autofetch_stickers` rather than the media
      * policy, capped at 512 KiB, https only and dialled to the public
@@ -213,7 +220,7 @@ async function viaBackend(
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
-    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto, from, sticker, onResponse }: HttpOptions,
+    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto, from, occupantId, sticker, onResponse }: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     if (signal?.aborted) throw abortError();
     const id = `h${Date.now().toString(36)}-${++transferSeq}`;
@@ -262,7 +269,14 @@ async function viaBackend(
             ...common,
             path,
             ...(maxBytes > 0 ? { max_bytes: Math.floor(maxBytes) } : {}),
-            ...(auto && acc ? { auto: true, ...(from ? { from } : {}), ...(sticker ? { sticker: true } : {}) } : {}),
+            ...(auto && acc
+                ? {
+                      auto: true,
+                      ...(from ? { from } : {}),
+                      ...(from && occupantId ? { occupant_id: occupantId } : {}),
+                      ...(sticker ? { sticker: true } : {}),
+                  }
+                : {}),
         });
         if (r.status < 200 || r.status >= 300) throw new HttpError(r.status, `the server answered ${r.status}`);
         const got = await files.take(r.path);

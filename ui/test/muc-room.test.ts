@@ -689,6 +689,8 @@ describe('<aim-muc-details>', () => {
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
             'Private message',
             'Mention',
+            // Her files by themselves, as a contact's (views/trust-sender.ts).
+            'Auto-download their files',
             'Kick…',
             'Ban…',
             'Revoke voice',
@@ -822,11 +824,11 @@ describe('<aim-muc-details>', () => {
             root.querySelector<HTMLButtonElement>(`[data-nick=${nick}] .occupant-menu`)!.click();
             return store.ui.state.menu!.items.map((i) => i.label);
         };
-        expect(labels('Bob')).toEqual(['Private message', 'Mention', 'Ban…', 'Revoke moderator', 'Make owner', 'Make admin', 'Hats…', 'Copy address']);
+        expect(labels('Bob')).toEqual(['Private message', 'Mention', 'Auto-download their files', 'Ban…', 'Revoke moderator', 'Make owner', 'Make admin', 'Hats…', 'Copy address']);
         expect(store.ui.state.menu!.items.find((i) => i.label === 'Make owner')!.separator).toBe(true);
         store.ui.state.menu!.items.find((i) => i.label === 'Revoke moderator')!.run();
         store.ui.state.menu!.items.find((i) => i.label === 'Make admin')!.run();
-        expect(labels('pavel')).toEqual(['Private message', 'Mention', 'Ban…', 'Make owner', 'Make member', 'Hats…', 'Copy address']);
+        expect(labels('pavel')).toEqual(['Private message', 'Mention', 'Auto-download their files', 'Ban…', 'Make owner', 'Make member', 'Hats…', 'Copy address']);
         store.ui.state.menu!.items.find((i) => i.label === 'Make member')!.run();
         await flush();
         expect(transport.calls('muc', 'role').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, nick: 'Bob', role: 'participant' });
@@ -954,7 +956,7 @@ describe('<aim-muc-details>', () => {
         store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
         // Bob: no moderation for us to do to him, and still a private message.
         root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Private message', 'Mention', 'Hats…', 'Copy address']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Private message', 'Mention', 'Auto-download their files', 'Hats…', 'Copy address']);
         store.ui.state.menu!.items.find((i) => i.label === 'Private message')!.run();
         await flush();
         expect(store.state.openChat).toBe(`${ROOM}/Bob`);

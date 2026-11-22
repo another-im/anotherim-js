@@ -45,6 +45,17 @@ new words: the end-to-end tests find controls by their English labels.
   "Later"); one press joins a channel and opens it. Picking a channel on
   the room's page closes the page at once instead of waiting for the
   channel to open.
+- Pictures and files a mutual contact sends in a room download by
+  themselves again, as in a one-to-one chat (in rooms, channels and
+  catch-up alike); the room has to show who they are (a non-anonymous
+  room, or one you moderate). Needs libtacky 1.3.0-beta6.
+- "Auto-download their files", a new switch in a person's menu (contact
+  info's More, a room member's menu): their files download by themselves
+  as a mutual contact's do, without adding them to contacts. It follows
+  "Auto-download from mutual contacts": off, nothing downloads by itself.
+  The people you picked are listed under that switch in Settings, Data
+  and storage, each with Remove, and the list syncs to your other
+  devices.
 
 ## 0.9.0-beta5 — 2026-11-22
 

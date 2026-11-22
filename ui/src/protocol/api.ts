@@ -38,6 +38,7 @@ import type {
     ServerInfo,
     SharedPin,
     Status,
+    TrustedSender,
     StorageExportArgs,
     StorageInfoReply,
     VcardCard,
@@ -1146,9 +1147,17 @@ export class TackyApi {
      * itself: the backend judges it under its own autofetch policy and size
      * cap, and one it holds back answers '' with nothing kept, so the
      * `file read` after it fails (an `aescbc://` share from a contact).
+     * `occupantId`, with a room's `room/nick` as `from`, is the message's
+     * occupant id the backend judges the occupant by (libtacky 1.3.0-beta6).
      */
-    async fileDownload(acc: string, url: string, opts: { auto?: boolean; from?: string } = {}): Promise<string> {
-        const gated = opts.auto ? { auto: true, ...(opts.from ? { from: opts.from } : {}) } : {};
+    async fileDownload(acc: string, url: string, opts: { auto?: boolean; from?: string; occupantId?: string } = {}): Promise<string> {
+        const gated = opts.auto
+            ? {
+                  auto: true,
+                  ...(opts.from ? { from: opts.from } : {}),
+                  ...(opts.from && opts.occupantId ? { occupant_id: opts.occupantId } : {}),
+              }
+            : {};
         return String((await this.wire.file.download<string>({ acc, url, ...gated })) ?? '');
     }
 
@@ -1184,6 +1193,41 @@ export class TackyApi {
         const r = await this.wire.file.get_thumbnail<{ data?: string; mime?: string; width?: number; height?: number }>({ acc, url });
         if (!r?.data) return null;
         return { bytes: keptImage(fromBase64(r.data)), mime: r.mime ?? '', width: Number(r.width) || 0, height: Number(r.height) || 0 };
+    }
+
+    /**
+     * The senders trusted for auto-download (`file trusted_senders`,
+     * libtacky 1.3.0-beta6): their files come by themselves as a mutual
+     * contact's do. A bare JID, or a room's occupant by the occupant id that
+     * room vouches for (`jid` '' then).
+     */
+    async fileTrustedSenders(acc: string): Promise<TrustedSender[]> {
+        const r = await this.wire.file.trusted_senders<TrustedSender[]>({ acc });
+        return Array.isArray(r) ? r.map(trustedSender) : [];
+    }
+
+    /** Trust a sender for auto-download (`file trust_sender`): a JID, or a room's occupant by its occupant id. The list. */
+    async fileTrustSender(acc: string, who: SenderRef, nick = ''): Promise<TrustedSender[]> {
+        const r = await this.wire.file.trust_sender<TrustedSender[]>({ acc, ...senderArgs(who), ...(who.room && nick ? { nick } : {}) });
+        return Array.isArray(r) ? r.map(trustedSender) : [];
+    }
+
+    /** No longer (`file untrust_sender`); an occupant the room shows goes by both forms. The list. */
+    async fileUntrustSender(acc: string, who: SenderRef): Promise<TrustedSender[]> {
+        const r = await this.wire.file.untrust_sender<TrustedSender[]>({ acc, ...senderArgs(who) });
+        return Array.isArray(r) ? r.map(trustedSender) : [];
+    }
+
+    /**
+     * Whether the backend's `contacts` auto-download policy admits a
+     * sender's files (`file sender_admitted`): a mutual contact, ourselves,
+     * our own server's service, or a trusted sender; a room's occupant
+     * (`room/nick`) judged by the real JID the room shows, or by the
+     * message's occupant id.
+     */
+    async fileSenderAdmitted(acc: string, from: string, occupantId = ''): Promise<boolean> {
+        const r = await this.wire.file.sender_admitted<boolean | number | string>({ acc, from, ...(occupantId ? { occupant_id: occupantId } : {}) });
+        return r === true || r === 1 || r === '1';
     }
 
     /** Drop what the backend keeps for an attachment, its kept thumbnail included (`file uncache`). */
@@ -1966,4 +2010,22 @@ export function sendOptions(o: SendOptions): { silent?: 1; at?: number } {
         ...(o.silent ? { silent: 1 as const } : {}),
         ...(o.at ? { at: Math.round(o.at) } : {}),
     };
+}
+
+/** Who a trust for auto-download names: a person's JID, or a room's occupant by the occupant id that room vouches for. */
+export interface SenderRef {
+    jid?: string;
+    room?: string;
+    occupantId?: string;
+}
+
+/** `file trust_sender`'s and `untrust_sender`'s naming arguments. */
+function senderArgs(who: SenderRef): { jid?: string; room?: string; occupant_id?: string } {
+    if (who.room && who.occupantId) return { room: who.room, occupant_id: who.occupantId };
+    return { jid: who.jid ?? '' };
+}
+
+/** A TrustedSender with every field a string, whatever the backend left out. */
+function trustedSender(r: Partial<TrustedSender>): TrustedSender {
+    return { jid: String(r?.jid ?? ''), room: String(r?.room ?? ''), occupant_id: String(r?.occupant_id ?? ''), nick: String(r?.nick ?? '') };
 }

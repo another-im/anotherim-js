@@ -68,6 +68,12 @@ interface WantOpts {
     auto?: boolean;
     draw?: boolean;
     from?: string;
+    /**
+     * In a room, the message's occupant id (Message.occupant_id): who the
+     * occupant is, for the contacts test and the backend's gate, after they
+     * left or changed nick (libtacky 1.3.0-beta6).
+     */
+    occupantId?: string;
     mime?: string;
     path?: string;
     size?: number;
@@ -320,7 +326,7 @@ export class Attachments {
     #byHash = new Map<string, string>();
     #keepDecrypted = false;
     #ownDomain: () => string = () => '';
-    #isContact: (jid: string) => boolean | Promise<boolean> = () => false;
+    #isContact: (jid: string, occupantId: string) => boolean | Promise<boolean> = () => false;
     /** Automatic fetches waiting on an asynchronous contact test. */
     #judging = new Set<string>();
     /** Whose page this is, for `file read`; the store knows. */
@@ -484,11 +490,11 @@ export class Attachments {
 
     /**
      * How the `contacts` policy decides; the store knows the roster. Given
-     * the sender as stored -- a bare JID, or `room/nick` in a group chat,
-     * where the answer may need the room's word on the occupant's real JID
-     * and so may come later.
+     * the sender as stored -- a bare JID, or `room/nick` in a group chat
+     * with the message's occupant id, where the answer needs the backend's
+     * word on who the occupant is and so may come later.
      */
-    useContactTest(fn: (jid: string) => boolean | Promise<boolean>): void {
+    useContactTest(fn: (jid: string, occupantId: string) => boolean | Promise<boolean>): void {
         this.#isContact = fn;
     }
 
@@ -652,7 +658,9 @@ export class Attachments {
         // A direct file is already on this device: reading it asks nobody
         // for anything, so the policy about outbound requests does not apply.
         if (opts.auto && !direct) {
-            const ok = opts.sticker ? this.#stickerAllowed(url, opts.from ?? '') : this.#autofetchAllowed(url, opts.from ?? '');
+            const ok = opts.sticker
+                ? this.#stickerAllowed(url, opts.from ?? '', opts.occupantId ?? '')
+                : this.#autofetchAllowed(url, opts.from ?? '', opts.occupantId ?? '');
             if (ok instanceof Promise) {
                 if (this.#judging.has(url)) return;
                 this.#judging.add(url);
@@ -832,7 +840,7 @@ export class Attachments {
         trace('media', 'want: starting', { url: loggable(url), auto: opts.auto === true, mime: opts.mime ?? '', sticker: opts.sticker === true });
         this.#set(url, { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
         const sticker = opts.sticker ? { auto: opts.auto === true, hash: opts.hash ?? '' } : null;
-        void this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '', opts.auto === true || opts.draw === true, sticker);
+        void this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '', opts.auto === true || opts.draw === true, sticker, opts.occupantId ?? '');
     }
 
     /**
@@ -1258,7 +1266,7 @@ export class Attachments {
 
     // -- the fetch -----------------------------------------------------
 
-    async #fetch(url: string, auto: boolean, mime: string, from = '', draw = auto, sticker: StickerFetch | null = null): Promise<void> {
+    async #fetch(url: string, auto: boolean, mime: string, from = '', draw = auto, sticker: StickerFetch | null = null, occupantId = ''): Promise<void> {
         // Whose fetch this is, read before the first await (the account in
         // front may change meanwhile), and its cancel registered before
         // it too, so a release or a cancel meanwhile stops it (the audit
@@ -1267,7 +1275,7 @@ export class Attachments {
         const abort = new AbortController();
         this.#aborts.set(url, abort);
         try {
-            await this.#fetchAs(url, auto, mime, from, draw, acc, abort, sticker);
+            await this.#fetchAs(url, auto, mime, from, draw, acc, abort, sticker, occupantId);
         } finally {
             if (this.#aborts.get(url) === abort) this.#aborts.delete(url);
         }
@@ -1282,6 +1290,7 @@ export class Attachments {
         acc: string,
         abort: AbortController,
         sticker: StickerFetch | null = null,
+        occupantId = '',
     ): Promise<void> {
         // An automatic sticker fetch has its own cap, whatever the media one says.
         const cap = sticker?.auto ? STICKER_MAX : auto ? this.#maxBytes : 0;
@@ -1294,7 +1303,7 @@ export class Attachments {
         // the sender's store does not hold (#47).
         const own = await this.#ownBytes(url);
         if (!own && isDirectUrl(url)) return this.#read(url, mime);
-        if (!own && isGatewayFileUrl(url)) return this.#fetchMtproto(url, mime, auto ? from : null);
+        if (!own && isGatewayFileUrl(url)) return this.#fetchMtproto(url, mime, auto ? from : null, occupantId);
         if (own) {
             trace('media', 'fetch: our own file, from its path', { url: loggable(url), bytes: own.byteLength });
             return this.#finish(url, new Blob([own as BlobPart], { type: safeBlobType(mime) }), mime).catch((err: unknown) =>
@@ -1320,6 +1329,8 @@ export class Attachments {
             // The sender, which the backend's own policy check
             // judges for a host other than the account's.
             ...(auto && from ? { from } : {}),
+            // A room's occupant, by the message's occupant id (libtacky 1.3.0-beta6).
+            ...(auto && from && occupantId ? { occupantId } : {}),
             // The same cap, told to a transport that can act on it
             // before the first byte (the desktop shell does).
             maxBytes: cap,
@@ -1400,8 +1411,10 @@ export class Attachments {
      * Whether an automatic fetch of `url` sent by `from` is made, as
      * libtacky's `AutofetchRefusal` has it. `never` refuses all. Otherwise
      * (`contacts`, the only other the app has) the sender must be on the
-     * roster at subscription both (since libtacky 1.2.5; or ourselves) -- a room's occupant is no contact (the user,
-     * 2026-11-08; libtacky since 1.2.2), ourselves excepted -- wherever the
+     * roster at subscription both (since libtacky 1.2.5; or ourselves), or a
+     * sender the user trusts for auto-download (`trusted-senders.ts`) -- a
+     * room's occupant as the person the room shows behind the nick
+     * (libtacky 1.3.0-beta6; from 1.2.2 no occupant counted) -- wherever the
      * file is (the user, 2026-10-27: strangers
      * never auto-download, not even from our own server); and the file on
      * our own server (the account's domain or a subdomain: the upload
@@ -1412,11 +1425,11 @@ export class Attachments {
      * A sticker is not an attachment, and keeps its own rule and its
      * 512 KiB cap.
      */
-    #autofetchAllowed(url: string, from: string): boolean | Promise<boolean> {
+    #autofetchAllowed(url: string, from: string, occupantId = ''): boolean | Promise<boolean> {
         if (this.#autofetch === 'never') return false;
         if (!this.#onMetered && this.#metered()) return false;
         if (!this.#ownHost(url) && !this.#foreign) return false;
-        return this.#fromContact(from);
+        return this.#fromContact(from, occupantId);
     }
 
     /**
@@ -1431,11 +1444,11 @@ export class Attachments {
      * an address literal of this device or the user's own network; a name
      * is judged where it resolves, by the backend.
      */
-    #stickerAllowed(url: string, from: string): boolean | Promise<boolean> {
+    #stickerAllowed(url: string, from: string, occupantId = ''): boolean | Promise<boolean> {
         if (this.#stickers === 'never') return false;
         const https = parseAesgcmUrl(url)?.url ?? url;
         if (!/^https:\/\//i.test(https) || localHost(https)) return false;
-        return this.#fromContact(from);
+        return this.#fromContact(from, occupantId);
     }
 
     /**
@@ -1448,10 +1461,10 @@ export class Attachments {
      * (the user, 2026-11-09: auto-download from mutual contacts only,
      * "yes, stickers too").
      */
-    #fromContact(from: string): boolean | Promise<boolean> {
+    #fromContact(from: string, occupantId = ''): boolean | Promise<boolean> {
         if (from === '') return false;
         if (ownService(from, this.#ownDomain())) return true;
-        return this.#isContact(from);
+        return this.#isContact(from, occupantId);
     }
 
     /**
@@ -1574,9 +1587,9 @@ export class Attachments {
      * is (`want`): the backend's gate decides (`#autoBytes`), and one it held
      * back is left `idle` for a tap, as a policy refusal is.
      */
-    async #fetchMtproto(url: string, mime: string, auto: string | null = null): Promise<void> {
+    async #fetchMtproto(url: string, mime: string, auto: string | null = null, occupantId = ''): Promise<void> {
         try {
-            const bytes = auto === null ? await this.#mtprotoBytes(url) : await this.#autoBytes(url, auto);
+            const bytes = auto === null ? await this.#mtprotoBytes(url) : await this.#autoBytes(url, auto, occupantId);
             if (!bytes) {
                 // An automatic download the backend's policy held back: the
                 // neutral end, and a tap will start it.
@@ -1612,9 +1625,9 @@ export class Attachments {
      * backend's own autofetch policy and size cap decide; one it held back
      * answers '' and keeps nothing, and that is null here.
      */
-    async #autoBytes(url: string, from: string): Promise<Uint8Array | null> {
+    async #autoBytes(url: string, from: string, occupantId = ''): Promise<Uint8Array | null> {
         const acc = this.#account();
-        await this.#api.fileDownload(acc, url, { auto: true, from });
+        await this.#api.fileDownload(acc, url, { auto: true, from, ...(occupantId ? { occupantId } : {}) });
         try {
             return await this.#api.fileRead(acc, url);
         } catch {

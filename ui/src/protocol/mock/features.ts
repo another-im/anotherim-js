@@ -31,5 +31,6 @@ import './catchup.js';
 import './tags.js';
 import './matrix.js';
 import './muc2.js';
+import './trusted-senders.js';
 
 import 'virtual:optional-mocks';
