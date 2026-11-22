@@ -83,6 +83,40 @@ export class AimOverlays extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* The address under the title, copied on a click; its copy button at the head's end. */
+            .menu-title.with-address {
+                position: relative;
+                padding-inline-end: 44px;
+            }
+
+            .menu-title button.addr:not(.addr-copy) {
+                display: block;
+                max-width: 100%;
+                padding: 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                text-align: start;
+                text-decoration: underline;
+                text-decoration-color: var(--hairline);
+                text-underline-offset: 2px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .menu-title button.addr:not(.addr-copy):hover,
+            .menu-title button.addr:not(.addr-copy):focus-visible {
+                color: var(--text-primary);
+            }
+
+            .menu-title button.addr-copy {
+                position: absolute;
+                top: 50%;
+                inset-inline-end: 8px;
+                transform: translateY(-50%);
+                color: var(--text-dim);
+            }
+
             .menu button.item {
                 display: flex;
                 align-items: center;
@@ -717,7 +751,8 @@ export class AimOverlays extends LitElement {
         el.style.left = `${p.left}px`;
         el.style.top = `${p.top}px`;
         if (document.activeElement !== el && !el.contains(document.activeElement)) {
-            el.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+            // Not the address under the title: Enter on a menu just opened is an item's.
+            el.querySelector<HTMLElement>('button:not(:disabled):not(.addr)')?.focus({ preventScroll: true });
         }
     }
 
@@ -739,8 +774,10 @@ export class AimOverlays extends LitElement {
                 @click=${(e: Event) => e.stopPropagation()}
             >
                 ${m.title
-                    ? html`<div class="menu-title ${m.items.length || m.quick ? '' : 'alone'}">
-                          <strong>${m.title}</strong>${m.subtitle ? html`<span>${m.subtitle}</span>` : nothing}
+                    ? html`<div class="menu-title ${m.items.length || m.quick ? '' : 'alone'} ${m.address ? 'with-address' : ''}">
+                          <strong>${m.title}</strong>${m.address ? this.#menuAddress(m.address) : nothing}${m.subtitle
+                              ? html`<span>${m.subtitle}</span>`
+                              : nothing}
                       </div>`
                     : nothing}
                 ${m.quick
@@ -842,6 +879,23 @@ export class AimOverlays extends LitElement {
                 )}
             </div>
         </div>`;
+    }
+
+    /*
+     * The address under a menu's title (#147: the chat row's, in place of a
+     * "Copy address" item): a click on it, or on the copy button beside it,
+     * puts it on the clipboard and closes the menu.
+     */
+    #menuAddress(address: string) {
+        const copy = () => {
+            this.store.ui.closeMenu();
+            void this.store.ui.copy(address, t('Address copied'));
+        };
+        return html`<button type="button" class="addr" title=${t('Copy address')} @click=${copy}>
+                <bdi dir="ltr">${address}</bdi></button
+            ><button type="button" class="addr addr-copy tool" title=${t('Copy address')} aria-label=${t('Copy address')} @click=${copy}>
+                ${icon('contentCopy', 18)}
+            </button>`;
     }
 
     /*

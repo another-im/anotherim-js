@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
+import type { MenuItem } from '../state/ui.js';
 import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { keyOf } from '../protocol/message-key.js';
@@ -289,12 +290,12 @@ function mixed(store: Store, acc: string, chat: ChatEntry | null, shown: readonl
  * Pin and Unpin in a message's menu; a retracted message has nothing to pin,
  * nor a logged call. Where we may pin for both sides (a 1:1 chat with a
  * mutual subscription: "Pin for both") or for everyone (a room we moderate:
- * "Pin for everyone"), that comes first and the own pin reads "Pin for me"
- * beside it; elsewhere it stays "Pin". A message may be pinned both ways,
- * and each entry acts on its own kind.
+ * "Pin for everyone"), one "Pin…" opens the choice in the menu's own place
+ * (#148): "Pin for me" and the shared one, each acting on its own kind, a
+ * message possibly pinned both ways; Back draws the menu as it was.
+ * Elsewhere it stays the one "Pin" / "Unpin".
  */
-contribute('message', 160, ({ acc, chat, message: m }, store) => {
-    if (m.retracted || !keyOf(m) || m.content?.type === 'call') return [];
+export function pinChoices(store: Store, acc: string, chat: ChatEntry, m: Message): MenuItem[] {
     const p = pins(store);
     const sp = sharedPins(store);
     const k = keyOf(m);
@@ -302,16 +303,40 @@ contribute('message', 160, ({ acc, chat, message: m }, store) => {
     const shared = sp.canPin(acc, chat);
     const sharedOn = shared && sp.isPinned(acc, chat.jid, k);
     const fail = (pinning: boolean) => () => store.ui.toast(pinning ? t('The message could not be pinned.') : t('The message could not be unpinned.'));
+    const own: MenuItem = {
+        label: on ? (shared ? t('Unpin for me') : t('Unpin')) : shared ? t('Pin for me') : t('Pin'),
+        icon: 'pushPin',
+        run: () => void (on ? p.unpin(acc, chat.jid, k) : p.pin(acc, chat.jid, k)).catch(fail(!on)),
+    };
+    if (!shared) return [own];
     return [
-        shared && {
+        own,
+        {
             label: sharedWord(chat) === 'everyone' ? (sharedOn ? t('Unpin for everyone') : t('Pin for everyone')) : sharedOn ? t('Unpin for both') : t('Pin for both'),
-            icon: 'pushPin' as const,
+            icon: 'pushPin',
             run: () => void (sharedOn ? sp.unpin(acc, chat.jid, k) : sp.pin(acc, chat.jid, k)).catch(fail(!sharedOn)),
         },
+    ];
+}
+
+contribute('message', 160, ({ acc, chat, message: m }, store) => {
+    if (m.retracted || !keyOf(m) || m.content?.type === 'call') return [];
+    const choices = pinChoices(store, acc, chat, m);
+    if (choices.length === 1) return choices;
+    const k = keyOf(m);
+    const both = pins(store).isPinned(acc, chat.jid, k) && sharedPins(store).isPinned(acc, chat.jid, k);
+    return [
         {
-            label: on ? (shared ? t('Unpin for me') : t('Unpin')) : shared ? t('Pin for me') : t('Pin'),
-            icon: 'pushPin' as const,
-            run: () => void (on ? p.unpin(acc, chat.jid, k) : p.pin(acc, chat.jid, k)).catch(fail(!on)),
+            label: both ? t('Unpin…') : t('Pin…'),
+            icon: 'pushPin',
+            more: true,
+            stay: true,
+            run: () => {
+                const menu = store.ui.state.menu;
+                const at = menu ? { x: menu.x, y: menu.y } : { x: innerWidth / 2, y: innerHeight / 2 };
+                const back: MenuItem[] = menu ? [{ label: t('Back'), back: true, run: () => store.ui.menu(menu) }] : [];
+                store.ui.menu({ ...at, items: [...back, ...choices] });
+            },
         },
     ];
 });

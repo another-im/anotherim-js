@@ -88,14 +88,14 @@ describe('the thread pane names a 1:1 peer tacky knows no name for (#118)', () =
 });
 
 describe("a row's menu in the thread pane", () => {
-    it('offers Reply, Forward…, Copy and View XML with the reaction bar, each doing its part', async () => {
+    it('offers Reply, Forward…, Copy text and View XML with the reaction bar, each doing its part', async () => {
         const { r, pane, root, rows, fire } = await paneOn();
         expect(rows()).toHaveLength(2);
         const theirs = IN_THREAD[0]!;
         fire(rows()[0]!, 'message-menu', { key: mockId(theirs.timestamp), x: 10, y: 20, long: false });
         const menu = r.store.ui.state.menu!;
         expect(menu).toMatchObject({ x: 10, y: 20 });
-        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'View XML']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy text', 'View XML']);
         expect(menu.quick!.emoji.length).toBeGreaterThan(0);
         expect(menu.quick!.mine).toEqual([]);
 

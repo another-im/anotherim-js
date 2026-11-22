@@ -9,6 +9,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { pins } from '../src/state/pins.js';
 import { sharedPins } from '../src/state/shared-pins.js';
 import { Store } from '../src/state/store.js';
+import type { MenuItem } from '../src/state/ui.js';
 import { menuItems } from '../src/views/menus.js';
 import { pinEntries } from '../src/views/pin-entries.js';
 import '../src/views/pinned-bar.js';
@@ -188,17 +189,34 @@ describe('the shared pins kept here', () => {
 });
 
 describe('the message menu', () => {
-    const labels = (store: Store, chat: ChatEntry, m: Message) => menuItems('message', { acc: ACC, chat, message: m }, store).map((i) => i.label);
+    /**
+     * The pin entries as the reader meets them (#148): where there is a
+     * choice, one "Pin…" whose pick draws the choice in the menu's place,
+     * Back first; the labels of both, else the plain entry's.
+     */
+    const pinMenu = (store: Store, chat: ChatEntry, m: Message): MenuItem[] => {
+        const entry = menuItems('message', { acc: ACC, chat, message: m }, store).find((i) => i.icon === 'pushPin')!;
+        if (!entry.more) return [entry];
+        store.ui.menu({ x: 10, y: 20, items: [entry] });
+        entry.run();
+        const choice = store.ui.state.menu!;
+        expect(choice).toMatchObject({ x: 10, y: 20 });
+        expect(choice.items[0]).toMatchObject({ label: 'Back', back: true });
+        store.ui.closeMenu();
+        return [entry, ...choice.items.slice(1)];
+    };
+    const labels = (store: Store, chat: ChatEntry, m: Message) => pinMenu(store, chat, m).map((i) => i.label);
+    const pick = (store: Store, chat: ChatEntry, m: Message, label: string) => pinMenu(store, chat, m).find((i) => i.label === label)!;
 
-    it('offers "Pin for both" and "Pin for me" together in a 1:1 chat where we may, and "Pin" alone elsewhere', async () => {
+    it('offers one "Pin…" that opens "Pin for me" and "Pin for both" in a 1:1 chat where we may, and "Pin" alone elsewhere', async () => {
         const { store, chat, rows } = await mockStore();
         const [m] = await rows(PAVEL);
         const l = labels(store, chat(PAVEL), m!);
-        expect(l.indexOf('Pin for me')).toBe(l.indexOf('Pin for both') + 1);
+        expect(l).toEqual(['Pin…', 'Pin for me', 'Pin for both']);
         expect(l).not.toContain('Pin');
         expect(l).not.toContain('Pin for everyone');
         const reed = labels(store, { jid: REED, groupchat: false } as ChatEntry, m!);
-        expect(reed).toContain('Pin');
+        expect(reed).toEqual(['Pin']);
         expect(reed).not.toContain('Pin for both');
         expect(reed).not.toContain('Pin for me');
     });
@@ -206,17 +224,16 @@ describe('the message menu', () => {
     it('turns into "Unpin for both" once pinned, and runs the shared verbs', async () => {
         const { store, chat, rows, sent } = await mockStore();
         const [m] = await rows(PAVEL);
-        menuItems('message', { acc: ACC, chat: chat(PAVEL), message: m! }, store)
-            .find((i) => i.label === 'Pin for both')!
-            .run();
+        pick(store, chat(PAVEL), m!, 'Pin for both').run();
         await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, keyOf(m!))).toBe(true));
         expect(sent.some(([x, a]) => x === 'chats.pin_shared' && a.jid === PAVEL)).toBe(true);
         const l = labels(store, chat(PAVEL), m!);
-        expect(l).toContain('Unpin for both');
-        expect(l).toContain('Pin for me');
-        menuItems('message', { acc: ACC, chat: chat(PAVEL), message: m! }, store)
-            .find((i) => i.label === 'Unpin for both')!
-            .run();
+        expect(l).toEqual(['Pin…', 'Pin for me', 'Unpin for both']);
+        pick(store, chat(PAVEL), m!, 'Pin for me').run();
+        await vi.waitFor(() => expect(pins(store).isPinned(ACC, PAVEL, keyOf(m!))).toBe(true));
+        // Pinned both ways, the entry reads Unpin….
+        expect(labels(store, chat(PAVEL), m!)).toEqual(['Unpin…', 'Unpin for me', 'Unpin for both']);
+        pick(store, chat(PAVEL), m!, 'Unpin for both').run();
         await vi.waitFor(() => expect(sharedPins(store).isPinned(ACC, PAVEL, keyOf(m!))).toBe(false));
     });
 
@@ -226,7 +243,7 @@ describe('the message menu', () => {
         sharedPins(store).canPin(ACC, chat(ROOM));
         await vi.waitFor(() => expect(sharedPins(store).canPin(ACC, chat(ROOM))).toBe(true));
         const l = labels(store, chat(ROOM), m!);
-        expect(l.indexOf('Pin for me')).toBe(l.indexOf('Pin for everyone') + 1);
+        expect(l).toEqual(['Pin…', 'Pin for me', 'Pin for everyone']);
         expect(l).not.toContain('Pin for both');
     });
 
@@ -235,9 +252,7 @@ describe('the message menu', () => {
         const [m] = await rows(PAVEL);
         // A stale row of ours says Reed is mutual; tacky knows better.
         store.state.roster.push({ jid: REED, subscription: 'both', approved: true, groups: [] });
-        menuItems('message', { acc: ACC, chat: { jid: REED, groupchat: false } as ChatEntry, message: { ...m!, id: 'm-none' } }, store)
-            .find((i) => i.label === 'Pin for both')!
-            .run();
+        pick(store, { jid: REED, groupchat: false } as ChatEntry, { ...m!, id: 'm-none' }, 'Pin for both').run();
         await vi.waitFor(() => expect(store.ui.state.toast).toBe('The message could not be pinned.'));
     });
 });

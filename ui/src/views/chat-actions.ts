@@ -31,6 +31,7 @@ import './sheets/message-history.js';
 import './sheets/reaction-picker.js';
 import { isSecret } from '../state/secret-chat.js';
 import { dismissRootLayer } from '../state/shell.js';
+import { deletableLocally, deleteLocally } from './local-delete.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -226,11 +227,7 @@ export async function confirmDelete(store: Store, acc: string, chat: string, m: 
         confirm: t('Delete'),
         danger: true,
     });
-    if (!ok) return;
-    // A delete that did not go says so, never nothing (anotherim-js#99).
-    await store.api.messageRetract(acc, chat, keyOf(m)).catch((err: unknown) => {
-        store.ui.toast(t('Message not deleted: {reason}', { reason: reason(err) }));
-    });
+    if (ok) await retract(store, acc, chat, m);
 }
 
 /** Words picked out with the pointer, inside whichever bubble they are. */
@@ -303,94 +300,189 @@ export function linkToCopy(m: Message, at?: string): string {
     return (hit ?? links[0])?.text ?? '';
 }
 
-contribute('message', 100, ({ acc, chat, message: m, link: at }, store) => {
+/*
+ * The message menu, one order for every row (#147's sibling, #148: "one
+ * order of groups for own and received messages, text and image, each group
+ * shown only when it applies"): the views head over it (room-views.ts),
+ * then
+ *
+ * - Reply, Reply in thread or Open thread (threads.ts, 110), Forward…,
+ *   Edit, the copies, Pin… (pinned-bar.ts, 160), Select (170);
+ * - the file's Save…, Share, Download and Copy URL (400);
+ * - Edit history, Delete from cache, View XML (900);
+ * - Delete… for our own, Delete locally for the rest (local-delete.ts, 950).
+ *
+ * A message that did not go out has a menu of its own (`failed-message`
+ * below), with no reactions over it.
+ */
+contribute('message', 100, ({ message: m, acc, chat }, store) => {
     // A logged call (call-log-row.ts) is no stanza anyone sent: nothing to
     // answer, pass on or pick, only its words to copy.
     const call = messageCall(m);
     if (call) return [{ label: t('Copy'), icon: 'contentCopy', run: () => void store.ui.copy(callText(call, m.timestamp)) }];
-    const live = !m.retracted;
+    return [!m.retracted && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) }];
+});
+
+/** The message menu's Edit: "Add caption" on a file of ours with none, else "Edit" (#148). */
+function editItem(store: Store, acc: string, chat: ChatEntry, m: Message): MenuItem | false {
+    // A Telegram secret chat has no edits (mtproto refuses them).
+    return (
+        canEdit(m) &&
+        !isMtproto(chat) && {
+            label: isCaptioned(m) && !messageBody(m) ? t('Add caption') : t('Edit'),
+            icon: 'edit',
+            run: () => drafts(store).edit(acc, chat.jid, m),
+        }
+    );
+}
+
+/**
+ * "Copy text" for the words, "Copy image" for the picture (#148): a picture
+ * with no caption has no "Copy text", whose words would be its file name.
+ * Any other row without words (a file, a sticker) keeps a plain "Copy" of
+ * what stands for it.
+ */
+function copyItems(store: Store, m: Message, at: string | undefined): Array<MenuItem | false | null> {
     const picked = pickedText();
     const image = messageAttachments(m).find((a) => a.type === 'image' && !!a.url);
+    const words = !!messageBody(m);
     return [
-        live && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) },
-        // Nothing is forwarded out of a secret chat, Telegram's or OTR's (both refuse it).
-        live &&
-            !isMtproto(chat) &&
-            !isSecret(chat) && {
-            label: t('Forward…'),
-            icon: 'forwardTo',
-            run: () =>
-                store.ui.open('forward', {
-                    acc,
-                    chat: chat.jid,
-                    messageKey: keyOf(m),
-                    encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
-                    preview: forwardPreview(store, acc, chat.jid, [m]),
-                }),
-        },
         !!picked && { label: t('Copy selection'), icon: 'contentCopy', run: () => void store.ui.copy(picked) },
-        live && {
-            label: picked ? t('Copy message') : t('Copy'),
+        (words || !image) && {
+            label: picked ? t('Copy message') : words ? t('Copy text') : t('Copy'),
             icon: 'contentCopy',
             run: () => void store.ui.copy(copyText(m)),
         },
         // Only the address, not the words around it (the user, 2026-11-18).
-        live && copyLinkItem(store, m, at),
-        // The picture itself, as the viewer's Copy does: Copy alone gives
-        // the words, which for a picture are its file name (#47).
-        live &&
-            !!image && {
-                label: t('Copy image'),
-                icon: 'contentCopy',
-                run: () => void copyImageOf(store, image.url, image.mime),
+        copyLinkItem(store, m, at),
+        // The picture itself, as the viewer's Copy does (#47).
+        !!image && {
+            label: t('Copy image'),
+            icon: 'image',
+            run: () => void copyImageOf(store, image.url, image.mime),
+        },
+    ];
+}
+
+contribute('message', 120, ({ acc, chat, message: m, link: at }, store) => {
+    if (m.retracted || messageCall(m)) return [];
+    return [
+        // Nothing is forwarded out of a secret chat, Telegram's or OTR's (both refuse it).
+        !isMtproto(chat) &&
+            !isSecret(chat) && {
+                label: t('Forward…'),
+                icon: 'forwardTo',
+                run: () =>
+                    store.ui.open('forward', {
+                        acc,
+                        chat: chat.jid,
+                        messageKey: keyOf(m),
+                        encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
+                        preview: forwardPreview(store, acc, chat.jid, [m]),
+                    }),
             },
+        editItem(store, acc, chat, m),
+        ...copyItems(store, m, at),
+    ];
+});
+
+contribute('message', 170, ({ message: m }, store) => {
+    if (m.retracted || messageCall(m)) return [];
+    return [
         // The words in a block of their own for the selection handles: a
         // finger cannot pick them in the bubble, whose long press opens
         // this menu (sheets/message-text.ts). Offered only once the message
         // is picked with Select, so the two never stand side by side (the
         // user, 2026-10-31: "'Select text' should be available only when
         // normal 'Select' is already applied -- otherwise confusion happens").
-        live &&
-            !m.sticker &&
+        !m.sticker &&
             !!messageBody(m) &&
             selection(store).has(keyOf(m)) && {
                 label: t('Select text'),
                 icon: 'contentCopy',
                 run: () => store.ui.open('message-text', { text: messageBody(m) }),
             },
-        live &&
-            !selection(store).has(keyOf(m)) && {
-                label: t('Select'),
-                icon: 'check',
-                run: () => selection(store).toggle(m),
-            },
+        !selection(store).has(keyOf(m)) && {
+            label: t('Select'),
+            icon: 'check',
+            run: () => selection(store).toggle(m),
+        },
     ];
 });
 
-contribute('message', 200, ({ acc, chat, message: m }, store) => [
-    // A Telegram secret chat has no edits (mtproto refuses them).
-    canEdit(m) &&
-        !isMtproto(chat) && {
-            label: isCaptioned(m) ? (messageBody(m) ? t('Edit caption') : t('Add caption')) : t('Edit'),
-            icon: 'edit',
-            separator: true,
-            run: () => drafts(store).edit(acc, chat.jid, m),
-        },
-    canDelete(m, chat) && {
-        label: t('Delete'),
-        icon: 'trash',
+/**
+ * Delete for everyone (a retraction) on our own message, Delete on this
+ * device on any: "Delete…" asks which, the one question standing for both
+ * confirmations (#148: "one 'Delete…' opens a choice"). A row that cannot be
+ * retracted (in a room, where deleting is moderation) keeps the plain
+ * "Delete locally" of local-delete.ts.
+ */
+export async function chooseDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+    const choice = await store.ui.choose({
+        title: t('Delete message?'),
+        text: preservesHistory(store.settings)
+            ? t('For everyone, it will read “Message retracted”; the text stays in its history here.')
+            : t('For everyone, it will read “Message retracted”, and the text is not kept.'),
+        confirm: t('Delete for everyone'),
+        alternate: t('Delete on this device'),
         danger: true,
-        run: () => void confirmDelete(store, acc, chat.jid, m),
+    });
+    if (choice === 'confirm') await retract(store, acc, chat, m);
+    else if (choice === 'alternate') await deleteLocally(store, acc, [{ chat, message: m }], { asked: true });
+}
+
+/** The retraction itself; a delete that did not go says so, never nothing (anotherim-js#99). */
+async function retract(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+    await store.api.messageRetract(acc, chat, keyOf(m)).catch((err: unknown) => {
+        store.ui.toast(t('Message not deleted: {reason}', { reason: reason(err) }));
+    });
+}
+
+/**
+ * "Send without encryption…": the words go out in the clear, asked first.
+ */
+export async function confirmResendPlain(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+    const ok = await store.ui.confirm({
+        title: t('Send without encryption?'),
+        text: t('The server and anyone between can read it.'),
+        confirm: t('Send'),
+        danger: true,
+    });
+    if (ok) store.api.messageResend(acc, chat, keyOf(m), true);
+}
+
+/*
+ * The menu of our own message that did not go out (#148 item 9), with no
+ * reactions over it: Retry (and Send without encryption… where the
+ * encryption refused it); Edit, Copy text; View XML; Delete, at once and on
+ * this device alone, since the message never left it.
+ */
+contribute('failed-message', 100, ({ acc, chat, message: m }, store) => [
+    !uploadGone(store.state.goneFiles, m) && { label: t('Retry'), icon: 'refresh', run: () => retry(store, acc, chat.jid, m) },
+    canResendPlain(m) && {
+        label: t('Send without encryption…'),
+        icon: 'lockOpen',
+        run: () => void confirmResendPlain(store, acc, chat.jid, m),
     },
 ]);
 
-contribute('message', 300, ({ acc, chat, message: m }, store) => [
-    canRetry(m) &&
-        !uploadGone(store.state.goneFiles, m) && { label: t('Retry'), icon: 'refresh', separator: true, run: () => retry(store, acc, chat.jid, m) },
-    canResendPlain(m) && {
-        label: t('Send without encryption'),
-        icon: 'lockOpen',
-        run: () => store.api.messageResend(acc, chat.jid, keyOf(m), true),
+contribute('failed-message', 200, ({ acc, chat, message: m }, store) => {
+    const edit = editItem(store, acc, chat, m);
+    const words = !!messageBody(m);
+    return [
+        edit && { ...edit, separator: true },
+        words && { label: t('Copy text'), icon: 'contentCopy', separator: !edit, run: () => void store.ui.copy(copyText(m)) },
+    ];
+});
+
+contribute('failed-message', 900, ({ acc, chat, message: m }, store) => [
+    { label: t('View XML'), icon: 'code', separator: true, run: () => viewXml(store, acc, chat.jid, m) },
+    deletableLocally(m) && {
+        label: t('Delete'),
+        icon: 'trash',
+        danger: true,
+        separator: true,
+        run: () => void deleteLocally(store, acc, [{ chat: chat.jid, message: m }], { asked: true }),
     },
 ]);
 
@@ -496,84 +588,105 @@ export function copyableUrl(url: string): boolean {
 }
 
 /*
- * The attachment menu of `ChatBubble.qml`, where it applies in a page: Open,
- * Save…, Copy URL, then the cache. The bytes are the page's, so "Delete
- * from cache" empties the browser's copy and a fetch under way can be
- * stopped; one not fetched yet is offered a "Download" instead of Open and
- * Save. "Show in folder" has no folder here. Copy URL is there for every
- * file, greyed for an `aesgcm://` share (the fragment is the key) and for a
- * direct transfer, which has no address at all -- as the Qt menu greys it.
+ * The attachment menu of `ChatBubble.qml`, where it applies in a page:
+ * Save…, Share, Copy URL; one not fetched yet is offered a "Download"
+ * instead, one on its way "Cancel download". No "Open": a click on the
+ * file opens it (#148). Copy URL is there only for a plain web address,
+ * not for an `aesgcm://` share (the fragment is the key) nor a direct
+ * transfer, which has no address at all (#148: hidden, not greyed).
+ * "Delete from cache" empties the page's copy, with the other rare ones
+ * below (900). "Show in folder" has no folder here.
  */
 contribute('message', 400, ({ message: m }, store) => {
     const atts = messageAttachments(m).filter((a) => a.url);
-    return atts.flatMap((a, i) => {
+    const items = atts.flatMap((a, i): Array<MenuItem | false> => {
         const tr = store.state.transfers[a.url];
         const what = atts.length > 1 ? a.name || t('file {n}', { n: i + 1 }) : '';
         const here = tr?.state === 'done';
         const fetching = tr?.state === 'active';
         return [
             here && {
-                label: what ? t('Open ({what})', { what }) : t('Open'),
-                icon: 'openInNew',
-                separator: i === 0,
-                run: () => openAttachment(store, a.url, a.mime, a.name),
-            },
-            here && {
                 label: what ? t('Save… ({what})', { what }) : t('Save…'),
-                icon: 'save',
+                icon: 'save' as const,
                 run: () => void saveAttachment(store, a),
             },
             here &&
                 store.canShareFiles && {
                     label: what ? t('Share ({what})', { what }) : t('Share'),
-                    icon: 'share',
+                    icon: 'share' as const,
                     run: () => void shareAttachment(store, a),
                 },
             !here &&
                 !fetching && {
                     label: what ? t('Download ({what})', { what }) : t('Download'),
-                    icon: 'download',
-                    separator: i === 0,
+                    icon: 'download' as const,
                     run: () => store.loadAttachment(a.url, a.mime, a.size),
                 },
-            {
-                label: what ? t('Copy URL ({what})', { what }) : t('Copy URL'),
-                icon: 'link',
-                separator: i === 0 && fetching,
-                disabled: !copyableUrl(a.url),
-                run: () => void store.ui.copy(a.url),
-            },
-            here && {
-                label: what ? t('Delete from cache ({what})', { what }) : t('Delete from cache'),
-                icon: 'trash',
-                separator: true,
-                run: () => void store.uncacheAttachment(a.url),
-            },
             fetching && {
                 label: what ? t('Cancel download ({what})', { what }) : t('Cancel download'),
-                icon: 'close',
-                separator: true,
+                icon: 'close' as const,
                 run: () => store.cancelDownload(a.url),
+            },
+            copyableUrl(a.url) && {
+                label: what ? t('Copy URL ({what})', { what }) : t('Copy URL'),
+                icon: 'link' as const,
+                run: () => void store.ui.copy(a.url),
             },
         ];
     });
+    return separated(items);
 });
 
+/** The items with a line over the first one left: a group of the menu. */
+function separated(items: Array<MenuItem | false | null | undefined>): MenuItem[] {
+    const out = items.filter((i): i is MenuItem => !!i);
+    if (out[0]) out[0] = { ...out[0], separator: true };
+    return out;
+}
+
 // Ungated: a message with nothing recorded is itself an answer the viewer gives.
-contribute('message', 900, ({ acc, chat, message: m }, store) => [
-    // A logged call was never on the wire: there is no XML to show.
-    hasHistory(m) && {
-        label: t('Edit history'),
-        icon: 'history',
-        separator: true,
-        run: () => store.ui.open('message-history', { acc, chat: chat.jid, messageKey: keyOf(m), disappeared: !!(m.ttl || m.expires_at) }),
-    },
-    m.content?.type !== 'call' && {
-        label: t('View XML'),
-        icon: 'code',
-        separator: !hasHistory(m),
-        run: () => viewXml(store, acc, chat.jid, m),
-    },
+contribute('message', 900, ({ acc, chat, message: m }, store) => {
+    const atts = messageAttachments(m).filter((a) => a.url);
+    return separated([
+        hasHistory(m) && {
+            label: t('Edit history'),
+            icon: 'history',
+            run: () => store.ui.open('message-history', { acc, chat: chat.jid, messageKey: keyOf(m), disappeared: !!(m.ttl || m.expires_at) }),
+        },
+        ...atts.map((a, i) => {
+            const what = atts.length > 1 ? a.name || t('file {n}', { n: i + 1 }) : '';
+            return (
+                store.state.transfers[a.url]?.state === 'done' && {
+                    label: what ? t('Delete from cache ({what})', { what }) : t('Delete from cache'),
+                    icon: 'cacheClear' as const,
+                    run: () => void store.uncacheAttachment(a.url),
+                }
+            );
+        }),
+        // A logged call was never on the wire: there is no XML to show.
+        m.content?.type !== 'call' && {
+            label: t('View XML'),
+            icon: 'code',
+            run: () => viewXml(store, acc, chat.jid, m),
+        },
+    ]);
+});
+
+/*
+ * Last, on its own past a divider: "Delete…" on our own message, which asks
+ * for everyone or on this device (#148), and "Delete locally" on any other
+ * row, ours that cannot be retracted among them (local-delete.ts).
+ */
+contribute('message', 950, ({ acc, chat, message: m }, store) => [
+    canDelete(m, chat)
+        ? { label: t('Delete…'), icon: 'trash', danger: true, separator: true, run: () => void chooseDelete(store, acc, chat.jid, m) }
+        : deletableLocally(m) && {
+              label: t('Delete locally'),
+              icon: 'trash',
+              danger: true,
+              separator: true,
+              run: () => void deleteLocally(store, acc, [{ chat: chat.jid, message: m }]),
+          },
 ]);
 
 contribute('chat-header', 50, (_ctx, store) => [

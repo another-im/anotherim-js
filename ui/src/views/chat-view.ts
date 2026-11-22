@@ -3949,16 +3949,20 @@ export class AimChatView extends LitElement {
         if (!store || !chat || !m) return;
         // A call's bubble takes no reaction.
         const call = m.content?.type === 'call';
-        const items = menuItems('message', { acc: this.acc, chat, message: m, ...(link ? { link } : {}) }, store);
+        // Ours that did not go out: its own short menu, no reactions (#148).
+        const failed = canRetry(m);
+        const items = failed
+            ? menuItems('failed-message', { acc: this.acc, chat, message: m }, store)
+            : menuItems('message', { acc: this.acc, chat, message: m, ...(link ? { link } : {}) }, store);
         // Our room message: how many read it, a tap who (room-views.ts).
-        const head = viewsHead(store, this.acc, chat, m);
+        const head = failed ? null : viewsHead(store, this.acc, chat, m);
         store.ui.menu({
             x,
             y,
             items,
             ...(head ? { head } : {}),
             // A Telegram secret chat has no reactions (mtproto refuses them).
-            quick: m.retracted || call || isMtproto(chat) || isSecret(chat)
+            quick: failed || m.retracted || call || isMtproto(chat) || isSecret(chat)
                 ? undefined
                 : reactionBar(store, this.acc, chat.jid, m),
         });

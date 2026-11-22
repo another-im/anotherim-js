@@ -49,6 +49,7 @@ import './muc-details.js';
 import './overlays.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
+import { rowAddress } from './common-actions.js';
 import { openOrSave } from './chat-actions.js';
 import { type PlayFrom, viewAttachment } from './media-viewer.js';
 import { t, tn } from '../i18n/index.js';
@@ -544,7 +545,8 @@ export class AimAppShell extends LitElement {
         const on = acc || s.activeAccount;
         const chat = s.chats.find((c) => sameChat(c, on, jid));
         if (!chat) return;
-        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || jid });
+        const address = rowAddress(chat);
+        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || jid, ...(address ? { address } : {}) });
     }
 
     /**

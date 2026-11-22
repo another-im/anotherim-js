@@ -117,7 +117,8 @@ describe('a caption goes under its file', () => {
         await until(() => r.store.state.messages.some(mine));
         const row = r.store.state.messages.find(mine)!;
         const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
-        const edit = menuItems('message', { acc: r.acc, chat, message: row }, r.store).find((i) => i.label === 'Edit caption');
+        // "Edit", not "Edit caption" (#148).
+        const edit = menuItems('message', { acc: r.acc, chat, message: row }, r.store).find((i) => i.label === 'Edit');
         expect(edit).toBeDefined();
         edit!.run();
         expect(d.get(r.acc, PAVEL)).toMatchObject({ editing: row.id, caption: true, text: 'first words' });
@@ -200,7 +201,7 @@ describe('cards and the attach menu', () => {
         const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
         const labels = menuItems('message', { acc: r.acc, chat, message: row }, r.store).map((i) => i.label);
         expect(labels).not.toContain('Edit');
-        expect(labels).toContain('Delete');
+        expect(labels).toContain('Delete…');
         await r.stop();
     });
 });

@@ -264,7 +264,7 @@ describe('<aim-chat-view> with threads', () => {
             };
             const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue();
             const l = menu(linked).map((i) => i.label);
-            expect(l.indexOf('Copy link')).toBe(l.indexOf('Copy') + 1);
+            expect(l.indexOf('Copy link')).toBe(l.indexOf('Copy text') + 1);
             menu(linked).find((i) => i.label === 'Copy link')!.run!();
             expect(copy).toHaveBeenLastCalledWith('https://wiki.example/tcl9', 'Link copied');
             menu(linked, 'https://www.tcl.tk/').find((i) => i.label === 'Copy link')!.run!();

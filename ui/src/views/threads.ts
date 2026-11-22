@@ -22,7 +22,8 @@ import './thread-pane.js';
  * message is on the timeline then.
  */
 
-contribute('message', 150, ({ message: m }, store) => {
+// Right under Reply (#148).
+contribute('message', 110, ({ message: m }, store) => {
     if (!threads(store).enabled || m.retracted || m.content?.type === 'call' || isNotice(m)) return [];
     const n = threads(store).countFor(m);
     return [{ label: n > 0 ? t('Open thread') : t('Reply in thread'), icon: 'forum', run: () => void threads(store).open(m) }];

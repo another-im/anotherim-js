@@ -33,6 +33,8 @@ export interface MenuContexts {
      * opened on (a right-click or long press on it), for "Copy link".
      */
     message: { acc: string; chat: ChatEntry; message: Message; link?: string };
+    /** Our own message that did not go out: a short menu of its own, in place of `message`'s (#148). */
+    'failed-message': { acc: string; chat: ChatEntry; message: Message };
     /**
      * The composer's paperclip (attach-menu.ts): File, and what a chat can
      * carry besides (a place, a contact); `pickFiles` opens
@@ -57,21 +59,33 @@ export type MenuName = keyof MenuContexts;
 
 type Contributor<N extends MenuName> = (ctx: MenuContexts[N], store: Store) => Array<MenuItem | false | null | undefined>;
 
-const contributors: { [N in MenuName]?: Array<{ order: number; fn: Contributor<N> }> } = {};
+const contributors: { [N in MenuName]?: Array<{ order: number; fn: Contributor<N>; group?: string }> } = {};
 
-export function contribute<N extends MenuName>(menu: N, order: number, fn: Contributor<N>): void {
-    const list = (contributors[menu] ??= []) as Array<{ order: number; fn: Contributor<N> }>;
-    list.push({ order, fn });
+/**
+ * Add entries to a menu at `order`. A contributor may name the `group` its
+ * entries belong to (#147: the chat row's groups): the first entry of a
+ * group gets the line over it, whoever contributes it, so a group stays one
+ * whichever of its entries a chat has. Without one, the entries draw their
+ * own lines (`separator`).
+ */
+export function contribute<N extends MenuName>(menu: N, order: number, fn: Contributor<N>, group?: string): void {
+    const list = (contributors[menu] ??= []) as Array<{ order: number; fn: Contributor<N>; group?: string }>;
+    list.push({ order, fn, ...(group ? { group } : {}) });
     list.sort((a, b) => a.order - b.order);
 }
 
 /** The items a menu would show, for tests and for callers that draw their own. */
 export function menuItems<N extends MenuName>(menu: N, ctx: MenuContexts[N], store: Store): MenuItem[] {
-    const list = (contributors[menu] ?? []) as Array<{ order: number; fn: Contributor<N> }>;
+    const list = (contributors[menu] ?? []) as Array<{ order: number; fn: Contributor<N>; group?: string }>;
     const out: MenuItem[] = [];
-    for (const { fn } of list) {
+    let last: string | undefined;
+    for (const { fn, group } of list) {
         try {
-            for (const i of fn(ctx, store)) if (i) out.push(i);
+            for (const i of fn(ctx, store)) {
+                if (!i) continue;
+                out.push(group && out.length > 0 && last !== group ? { ...i, separator: true } : i);
+                last = group;
+            }
         } catch (err) {
             console.error(`anotherim: a ${menu} menu contributor threw`, err);
         }
@@ -85,7 +99,7 @@ export function openMenu<N extends MenuName>(
     menu: N,
     ctx: MenuContexts[N],
     at: { x: number; y: number; above?: number },
-    extra: Partial<Pick<MenuSpec, 'title' | 'subtitle' | 'quick'>> = {},
+    extra: Partial<Pick<MenuSpec, 'title' | 'address' | 'subtitle' | 'quick'>> = {},
 ): void {
     store.ui.menu({ x: at.x, y: at.y, ...(at.above === undefined ? {} : { above: at.above }), items: menuItems(menu, ctx, store), ...extra });
 }

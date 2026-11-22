@@ -150,6 +150,8 @@ export interface MenuSpec {
     items: MenuItem[];
     /** A title line over the items, as ChatRowMenu.qml has. */
     title?: string;
+    /** An address under the title, copied on a click (the chat row's, #147). */
+    address?: string;
     subtitle?: string;
     /**
      * Open with the title alone when no item is left: what the padlock of a
@@ -576,7 +578,7 @@ export class Ui {
      * Ask which of two ways to go: `'confirm'` for the default button,
      * `'alternate'` for the one beside it, null on cancel or Esc.
      */
-    choose(opts: { title: string; text?: string; confirm: string; alternate: string }): Promise<'confirm' | 'alternate' | null> {
+    choose(opts: { title: string; text?: string; confirm: string; alternate: string; danger?: boolean }): Promise<'confirm' | 'alternate' | null> {
         return new Promise((resolve) => {
             this.#cancelDialog();
             this.#patch({
@@ -586,6 +588,7 @@ export class Ui {
                     title: opts.title,
                     text: opts.text,
                     confirm: opts.confirm,
+                    danger: opts.danger,
                     alternate: opts.alternate,
                     onAlternate: () => {
                         this.#patch({ dialog: null });

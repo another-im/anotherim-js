@@ -11,7 +11,7 @@ import { menuItems } from '../src/views/menus.js';
 import '../src/views/common-actions.js';
 import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
-import { confirmDelete } from '../src/views/chat-actions.js';
+import { confirmDelete, openAttachment } from '../src/views/chat-actions.js';
 import '../src/views/chat-keys.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { chatKeys } from '../src/state/keys.js';
@@ -167,29 +167,28 @@ describe('the row menu', () => {
     afterEach(() => vi.restoreAllMocks());
 
     const labels = (store: Store, c: ChatEntry) => menuItems('chat-row', { acc: ACC, chat: c }, store).map((i) => i.label);
+    /** The labels in their groups, a group ending where a line is drawn. */
+    const groups = (store: Store, c: ChatEntry) =>
+        menuItems('chat-row', { acc: ACC, chat: c }, store).reduce<string[][]>((out, i, n) => {
+            if (n === 0 || i.separator) out.push([]);
+            out[out.length - 1]!.push(i.label);
+            return out;
+        }, []);
 
     it('offers a contact the contact verbs and a stranger the way in', async () => {
         const { store } = await seeded();
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toEqual([
-            'Open chat',
-            'Start call',
-            'Pin chat',
-            'Mute…',
-            'Rename…',
-            'Remove…',
-            'Refresh avatar',
-            'Copy address',
-            'Close chat',
+        // #147: frequent first, Remove… last; no Open chat (a click opens it),
+        // no Copy address (it is under the menu's title).
+        expect(groups(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toEqual([
+            ['Pin chat', 'Mute…', 'Start call'],
+            ['Rename…', 'Refresh avatar'],
+            ['Close chat', 'Clear history…'],
+            ['Remove…'],
         ]);
-        expect(labels(store, chat({ jid: 'p@x', source: 'free', callable: true }))).toEqual([
-            'Open chat',
-            'Start call',
-            'Pin chat',
-            'Mute…',
-            'Add to contacts',
-            'Refresh avatar',
-            'Copy address',
-            'Close chat',
+        expect(groups(store, chat({ jid: 'p@x', source: 'free', callable: true }))).toEqual([
+            ['Pin chat', 'Mute…', 'Start call', 'Add to contacts'],
+            ['Refresh avatar'],
+            ['Close chat', 'Clear history…'],
         ]);
     });
 
@@ -221,15 +220,13 @@ describe('the row menu', () => {
         expect(transport.calls('notify', 'set')[0]![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '0' });
     });
 
-    it("opens and rings under the row's own account, not the active one (RV18 L4)", async () => {
+    it("rings under the row's own account, not the active one (RV18 L4)", async () => {
         const { store } = await seeded();
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
         const other = 'two@another.im';
         const items = menuItems('chat-row', { acc: other, chat: chat({ jid: 'p@x', acc: other, source: 'roster', callable: true }) }, store);
-        items.find((i) => i.label === 'Open chat')!.run!();
+        expect(items.map((i) => i.label)).not.toContain('Open chat');
         items.find((i) => i.label === 'Start call')!.run!();
-        expect(open).toHaveBeenCalledWith('p@x', other);
         expect(call).toHaveBeenCalledWith('p@x', false, other);
     });
 
@@ -262,17 +259,12 @@ describe('the row menu', () => {
     it('offers a room the bookmark verbs, with Join ticked when it autojoins', async () => {
         const { store } = await seeded();
         const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks' });
-        expect(labels(store, room)).toEqual([
-            'Open chat',
-            'Pin chat',
-            'Mute…',
-            'Join',
-            'Force join request',
-            'Edit name…',
-            'Remove bookmark…',
-            'Refresh avatar',
-            'Copy address',
-            'Leave and close…',
+        expect(groups(store, room)).toEqual([
+            ['Pin chat', 'Mute…'],
+            ['Join', 'Force join request'],
+            ['Edit name…', 'Refresh avatar'],
+            ['Leave and close…', 'Clear history…'],
+            ['Remove bookmark…'],
         ]);
         const items = menuItems('chat-row', { acc: ACC, chat: room }, store);
         expect(items.find((i) => i.label === 'Join')?.icon).toBe('check');
@@ -324,15 +316,12 @@ describe('the row menu', () => {
         expect(transport.sent).toEqual([['bookmarks', 'remove', { acc: ACC, jid: 'r@x?join' }]]);
     });
 
-    it('starts a call and opens the chat through the store', async () => {
+    it('starts a call through the store', async () => {
         const { store } = await seeded();
         const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         const items = menuItems('chat-row', { acc: ACC, chat: chat({ jid: 'p@x', source: 'roster', callable: true }) }, store);
         items.find((i) => i.label === 'Start call')!.run();
-        items.find((i) => i.label === 'Open chat')!.run();
         expect(call).toHaveBeenCalledWith('p@x', false, ACC);
-        expect(open).toHaveBeenCalledWith('p@x', ACC);
     });
 });
 
@@ -864,7 +853,7 @@ describe('the row indicators', () => {
 describe('the attachment menu', () => {
     const PAVEL = 'pavel@another.im';
     const ATT = new Set([
-        'Open', 'Save…', 'Share', 'Download', 'Copy URL', 'Delete from cache', 'Cancel download',
+        'Save…', 'Share', 'Download', 'Copy URL', 'Delete from cache', 'Cancel download',
     ]);
     const done: Transfer = { state: 'done', loaded: 9, total: 9, src: 'blob:fake', width: 0, height: 0, error: '' };
     const active: Transfer = { ...done, state: 'active', src: '' };
@@ -879,6 +868,9 @@ describe('the attachment menu', () => {
             },
         };
     }
+
+    /** What a click on the file does once it is here (no "Open" on the menu since #148): `openAttachment`. */
+    const openFile = (store: Store) => openAttachment(store, 'https://x/notes.pdf', 'application/pdf', 'notes.pdf');
 
     /** The menu of `m`, with the page holding `transfers`; only the attachment entries. */
     async function menu(m: Message, transfers: Record<string, Transfer> = {}) {
@@ -903,7 +895,7 @@ describe('the attachment menu', () => {
             content: { type: 'media', caption, attachments: [attachment({ type: 'image', name: 'sticker.webp', mime: 'image/webp', url: 'https://x/s.webp' })] },
         });
         for (const caption of ['\u{1f986}', 'duck']) {
-            menuItems('message', { acc: ACC, chat, message: sticker(caption) }, store).find((i) => i.label === 'Copy')!.run();
+            menuItems('message', { acc: ACC, chat, message: sticker(caption) }, store).find((i) => i.label === 'Copy text')!.run();
         }
         expect(copied).toEqual(['\u{1f986}', 'Sticker']);
         // The reply banner keeps its words.
@@ -911,11 +903,14 @@ describe('the attachment menu', () => {
         expect(drafts(store).get(ACC, PAVEL).reply?.body).toBe('\u{1f986} Sticker');
     });
 
-    it('offers Open, Save…, Copy URL and the cache for a fetched file, in that order', async () => {
+    // #148: no Open (a click on the file opens it); Delete from cache with
+    // the rare ones, in its own icon, not the trash of Delete.
+    it('offers Save… and Copy URL for a fetched file, and the cache in the group below', async () => {
         const { items, labels } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
-        expect(labels).toEqual(['Open', 'Save…', 'Copy URL', 'Delete from cache']);
-        expect(items.map((i) => !!i.disabled)).toEqual([false, false, false, false]);
-        expect(items.map((i) => !!i.separator)).toEqual([true, false, false, true]);
+        expect(labels).toEqual(['Save…', 'Copy URL', 'Delete from cache']);
+        expect(items.map((i) => !!i.disabled)).toEqual([false, false, false]);
+        expect(items.map((i) => !!i.separator)).toEqual([true, false, true]);
+        expect(items[2]!.icon).toBe('cacheClear');
     });
 
     it('offers Download instead of Open and Save until the bytes are here', async () => {
@@ -928,9 +923,9 @@ describe('the attachment menu', () => {
 
     it('offers only Copy URL and Cancel download while a fetch is under way', async () => {
         const { store, items, labels } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': active });
-        expect(labels).toEqual(['Copy URL', 'Cancel download']);
+        expect(labels).toEqual(['Cancel download', 'Copy URL']);
         const cancel = vi.spyOn(store, 'cancelDownload').mockImplementation(() => {});
-        items[1]!.run();
+        items.find((i) => i.label === 'Cancel download')!.run();
         expect(cancel).toHaveBeenCalledWith('https://x/notes.pdf');
     });
 
@@ -939,16 +934,14 @@ describe('the attachment menu', () => {
         expect(labels).toEqual([]);
     });
 
-    it('greys Copy URL for an encrypted share and for a direct transfer', async () => {
+    it('hides Copy URL for an encrypted share and for a direct transfer, rather than grey it (#148)', async () => {
         for (const url of ['aesgcm://x/notes.pdf#ff00', `aescbc://x/notes.pdf#${'ab'.repeat(48)}`, 'p2p:abc/notes.pdf']) {
             const { items } = await menu(withFiles({ url }), { [url]: done });
-            const copy = items.find((i) => i.label === 'Copy URL')!;
-            expect(copy.disabled).toBe(true);
-            expect(items.map((i) => i.label)).toEqual(['Open', 'Save…', 'Copy URL', 'Delete from cache']);
+            expect(items.map((i) => i.label)).toEqual(['Save…', 'Delete from cache']);
         }
     });
 
-    it('Copy URL puts the address on the clipboard, Save… saves by url and name, Open opens a tab', async () => {
+    it('Copy URL puts the address on the clipboard, Save… saves by url and name, and opening the file opens a tab', async () => {
         const { store, items } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
         const copied: string[] = [];
         vi.spyOn(store.ui, 'copy').mockImplementation(async (text) => void copied.push(text));
@@ -981,7 +974,7 @@ describe('the attachment menu', () => {
         const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
         vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
         vi.spyOn(store, 'openAttachment').mockResolvedValue('blob:full');
-        items.find((i) => i.label === 'Open')!.run();
+        openFile(store);
         await flush();
         expect(tab.opener).toBeNull();
         expect(tab.location.href).toBe('blob:full');
@@ -1001,7 +994,7 @@ describe('the attachment menu', () => {
         it('adds Share after Save…, and Save… puts the plain bytes in Downloads through the shell', async () => {
             const { files } = fakeFileShell();
             const { store, items, labels } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
-            expect(labels).toEqual(['Open', 'Save…', 'Share', 'Copy URL', 'Delete from cache']);
+            expect(labels).toEqual(['Save…', 'Share', 'Copy URL', 'Delete from cache']);
             vi.spyOn(Attachments.prototype, 'bytes').mockResolvedValue(new Uint8Array([1, 2, 3]));
             const toasts: string[] = [];
             vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
@@ -1021,7 +1014,7 @@ describe('the attachment menu', () => {
             vi.spyOn(store.backend, 'files', 'get').mockReturnValue(host);
             items.find((i) => i.label === 'Share')!.run();
             await flush();
-            items.find((i) => i.label === 'Open')!.run();
+            openFile(store);
             await flush();
             expect(files.map((f) => [f.end, f.title])).toEqual([
                 ['shared', 'Share'],
@@ -1038,10 +1031,12 @@ describe('the attachment menu', () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
             const toasts: string[] = [];
             vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
-            for (const label of ['Save…', 'Share', 'Open']) {
+            for (const label of ['Save…', 'Share']) {
                 items.find((i) => i.label === label)!.run();
                 await flush();
             }
+            openFile(store);
+            await flush();
             expect(toasts).toEqual(['Could not save the file.', 'Could not share the file.', 'Could not open the file.']);
         });
 
@@ -1052,7 +1047,7 @@ describe('the attachment menu', () => {
     });
 
     it('Open in the desktop shell saves the file and hands the path to the host opener, and says so when it cannot', async () => {
-        const { store, items } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
+        const { store } = await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done });
         const opened: string[] = [];
         const host = {
             put: async () => '',
@@ -1067,7 +1062,7 @@ describe('the attachment menu', () => {
         const tabs = vi.spyOn(window, 'open');
         const toasts: string[] = [];
         vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
-        items.find((i) => i.label === 'Open')!.run();
+        openFile(store);
         await flush();
         expect(save).toHaveBeenCalledWith('https://x/notes.pdf', 'notes.pdf', '', { quiet: true });
         expect(opened).toEqual(['/home/ann/Downloads/notes.pdf']);
@@ -1080,7 +1075,7 @@ describe('the attachment menu', () => {
             throw new Error('not a file the shell saved');
         };
         vi.spyOn(console, 'error').mockImplementation(() => {});
-        items.find((i) => i.label === 'Open')!.run();
+        openFile(store);
         await flush();
         expect(toasts).toEqual(['Could not open the file.']);
 
@@ -1090,14 +1085,14 @@ describe('the attachment menu', () => {
         host.open = async () => {
             throw 'not opened: invoice.pdf.hta is not a kind of file the shell opens';
         };
-        items.find((i) => i.label === 'Open')!.run();
+        openFile(store);
         await flush();
         expect(toasts.pop()).toBe('Saved to your downloads. Files of this kind are not opened from the app.');
 
         // A browser whose blocker gives no tab is told the same, rather than nothing.
         vi.spyOn(store.backend, 'files', 'get').mockReturnValue(undefined);
         tabs.mockReturnValue(null);
-        items.find((i) => i.label === 'Open')!.run();
+        openFile(store);
         await flush();
         expect(toasts).toEqual(['Could not open the file.', 'Could not open the file.']);
         expect(full).not.toHaveBeenCalled();
@@ -1107,8 +1102,9 @@ describe('the attachment menu', () => {
         const m = withFiles({ url: 'https://x/a.pdf', name: 'a.pdf' }, { url: '', name: 'gone.pdf', p2p: true }, { url: 'https://x/b.pdf', name: 'b.pdf' });
         const { labels } = await menu(m, { 'https://x/a.pdf': done });
         expect(labels).toEqual([
-            'Open (a.pdf)', 'Save… (a.pdf)', 'Copy URL (a.pdf)', 'Delete from cache (a.pdf)',
+            'Save… (a.pdf)', 'Copy URL (a.pdf)',
             'Download (b.pdf)', 'Copy URL (b.pdf)',
+            'Delete from cache (a.pdf)',
         ]);
     });
 });
@@ -1125,11 +1121,12 @@ describe('closing a chat', () => {
     const item = (store: Store, menu: 'chat-row' | 'chat-header', c: ChatEntry, label: string) =>
         menuItems(menu, { acc: ACC, chat: c }, store).find((i) => i.label === label);
 
-    it('offers Close chat last on the row menu and the header menu, and never for the self chat', async () => {
+    it('offers Close chat last on the header menu, on the row menu before Remove… (#147), and never for the self chat', async () => {
         const { store } = await seeded(three());
         for (const menu of ['chat-row', 'chat-header'] as const) {
             const items = menuItems(menu, { acc: ACC, chat: store.state.chats[0]! }, store);
-            expect(items.at(-1)).toMatchObject({ label: 'Close chat', icon: 'close', separator: true });
+            if (menu === 'chat-header') expect(items.at(-1)).toMatchObject({ label: 'Close chat', icon: 'close', separator: true });
+            else expect(items.slice(-3)).toMatchObject([{ label: 'Close chat', icon: 'close', separator: true }, { label: 'Clear history…', icon: 'broom' }, { label: 'Remove…', danger: true, separator: true }]);
             const saved = menuItems(menu, { acc: ACC, chat: chat({ jid: ACC, self: true }) }, store);
             expect(saved.map((i) => i.label)).not.toContain('Close chat');
         }

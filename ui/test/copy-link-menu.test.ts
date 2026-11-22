@@ -63,7 +63,7 @@ describe('Copy link on the message menu', () => {
         const m = text('и если ты написал http://ya.ru то вот');
         const l = labels(store, m);
         expect(l).toContain('Copy link');
-        expect(l.indexOf('Copy link')).toBe(l.indexOf('Copy') + 1);
+        expect(l.indexOf('Copy link')).toBe(l.indexOf('Copy text') + 1);
         items(store, m).find((i) => i.label === 'Copy link')!.run!();
         expect(copy).toHaveBeenCalledWith('http://ya.ru', 'Link copied');
     });

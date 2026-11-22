@@ -889,7 +889,9 @@ describe('<aim-chat-view> with the store', () => {
     it('pins a message from its menu: the pin in its meta line and the bar over the feed, which goes to it and unpins it', async () => {
         const { store, view, rowOf, done } = await page();
         rightClick(rowOf(theirs.timestamp));
-        // Pavel's subscription is mutual: the own pin reads "Pin for me" beside "Pin for both".
+        // Pavel's subscription is mutual: one "Pin…" opens "Pin for me" and "Pin for both" in its place (#148).
+        store.ui.state.menu!.items.find((i) => i.label === 'Pin…')!.run();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Back', 'Pin for me', 'Pin for both']);
         store.ui.state.menu!.items.find((i) => i.label === 'Pin for me')!.run();
         store.ui.closeMenu();
         await settle();
@@ -906,6 +908,7 @@ describe('<aim-chat-view> with the store', () => {
         expect(goto).toHaveBeenCalledWith(theirs.timestamp);
         // The menu now offers Unpin for me.
         rightClick(rowOf(theirs.timestamp));
+        store.ui.state.menu!.items.find((i) => i.label === 'Pin…')!.run();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Unpin for me');
         store.ui.closeMenu();
         bar.shadowRoot!.querySelector<HTMLButtonElement>('.unpin')!.click();
@@ -992,12 +995,25 @@ describe('<aim-chat-view> with the store', () => {
         rightClick(rowOf(theirs.timestamp));
         const menu = store.ui.state.menu!;
         // "Reply in thread" only with "Use threads" on (threads.test.ts).
-        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'Select', 'Pin for both', 'Pin for me', 'View XML', 'Delete locally']);
+        // #148: one order, in groups; Pin… opens the choice.
+        expect(menu.items.map((i) => (i.separator ? '| ' : '') + i.label)).toEqual(['Reply', 'Forward…', 'Copy text', 'Pin…', 'Select', '| View XML', '| Delete locally']);
         expect(menu.quick?.emoji).toHaveLength(6);
         menu.quick!.pick('\u{1f44d}');
         expect(frames('message', 'react')).toEqual([
             { acc: ACC, chat: PAVEL, id: mockId(theirs.timestamp), emoji: '\u{1f44d}' },
         ]);
+        await done();
+    });
+
+    it('opens the short menu of its own for our message that did not go out, with no reaction bar (#148)', async () => {
+        const { store, view, rowOf, done } = await page();
+        view.messages = view.messages.map((m) => (m.timestamp === own.timestamp ? { ...m, server_status: 'failed' } : m));
+        await view.updateComplete;
+        rightClick(rowOf(own.timestamp));
+        const menu = store.ui.state.menu!;
+        expect(menu.items.map((i) => (i.separator ? '| ' : '') + i.label)).toEqual(['Retry', '| Edit', 'Copy text', '| View XML', '| Delete']);
+        expect(menu.quick).toBeUndefined();
+        expect(menu.head).toBeUndefined();
         await done();
     });
 
@@ -1012,15 +1028,17 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('offers Edit and Delete on an own message, and Delete asks first', async () => {
+    it('offers Edit and Delete… on an own message, and Delete… asks for everyone or on this device', async () => {
         const { store, frames, rowOf, done } = await page();
         rightClick(rowOf(own.timestamp));
         const items = store.ui.state.menu!.items;
         expect(items.map((i) => i.label)).toContain('Edit');
-        items.find((i) => i.label === 'Delete')!.run();
+        expect(items.map((i) => i.label)).not.toContain('Delete locally');
+        items.find((i) => i.label === 'Delete…')!.run();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete for everyone? It will read “Message retracted”; the text stays in its history here.');
+        expect(dialog).toMatchObject({ confirm: 'Delete for everyone', alternate: 'Delete on this device', danger: true });
+        expect(dialog.type === 'confirm' && dialog.text).toBe('For everyone, it will read “Message retracted”; the text stays in its history here.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, id: mockId(own.timestamp) }]);
@@ -1099,10 +1117,10 @@ describe('<aim-chat-view> with the store', () => {
         const el = rowOf(own.timestamp);
         rightClick(el);
         expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Edit history');
-        store.ui.state.menu!.items.find((i) => i.label === 'Delete')!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'Delete…')!.run();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete for everyone? It will read “Message retracted”, and the text is not kept.');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('For everyone, it will read “Message retracted”, and the text is not kept.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;

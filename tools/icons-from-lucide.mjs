@@ -39,6 +39,10 @@ const NAMES = {
     compose: 'square-pen',
     trash: 'trash',
     deleteForever: 'trash',
+    // Clear history (a chat's rows off this device) and Delete from cache
+    // (a file's bytes): not the trash of a delete (#147, #148).
+    broom: 'broom',
+    cacheClear: 'database-x',
     pushPin: 'pin',
     star: 'star',
     bookmark: 'bookmark',

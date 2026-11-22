@@ -36,7 +36,9 @@ function failed(over: Partial<Message> = {}): Message {
 }
 
 const items = (store: Awaited<ReturnType<typeof seededStore>>['store'], m: Message) => menuItems('message', { acc: ACC, chat, message: m }, store);
-const item = (store: Awaited<ReturnType<typeof seededStore>>['store'], m: Message, label: string) => items(store, m).find((i) => i.label === label);
+/** Our own message that did not go out has its own menu (#148). */
+const failedItem = (store: Awaited<ReturnType<typeof seededStore>>['store'], m: Message, label: string) =>
+    menuItems('failed-message', { acc: ACC, chat, message: m }, store).find((i) => i.label === label);
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -47,12 +49,22 @@ describe('the message menu, for a send that failed', () => {
     it('resends a failed text with Retry, and an encryption refusal also offers it in the clear', async () => {
         const { transport, store } = await seededStore({ [ACC]: [chat] });
         const plain = failed();
-        expect(item(store, plain, 'Send without encryption')).toBeUndefined();
-        item(store, plain, 'Retry')!.run();
+        expect(failedItem(store, plain, 'Send without encryption…')).toBeUndefined();
+        failedItem(store, plain, 'Retry')!.run();
         expect(transport.calls('message', 'resend').map(([a]) => a)).toEqual([{ acc: ACC, chat: PAVEL, id: 'r42', plaintext: 0 }]);
 
+        // In the clear only once asked (#148: "Send without encryption…").
         const refused = failed({ id: 'r43', timestamp: 43, encryption: 'omemo', fail_reason: 'encrypt' });
-        item(store, refused, 'Send without encryption')!.run();
+        failedItem(store, refused, 'Send without encryption…')!.run();
+        let d = store.ui.state.dialog;
+        expect(d).toMatchObject({ type: 'confirm', title: 'Send without encryption?', danger: true });
+        d!.resolve(false as never);
+        await flush();
+        expect(transport.calls('message', 'resend')).toHaveLength(1);
+        failedItem(store, refused, 'Send without encryption…')!.run();
+        d = store.ui.state.dialog;
+        d!.resolve(true as never);
+        await flush();
         expect(transport.calls('message', 'resend').at(-1)![0]).toEqual({ acc: ACC, chat: PAVEL, id: 'r43', plaintext: 1 });
     });
 
@@ -61,13 +73,13 @@ describe('the message menu, for a send that failed', () => {
         const upload = failed({
             content: { type: 'media', caption: '', attachments: [attachment({ type: 'file', name: 'a.pdf', mime: 'application/pdf', path: '/home/ann/a.pdf', url: '' })] },
         });
-        item(store, upload, 'Retry')!.run();
+        failedItem(store, upload, 'Retry')!.run();
         expect(transport.calls('message', 'retry_upload').map(([a]) => a)).toEqual([{ acc: ACC, chat: PAVEL, id: 'r42' }]);
 
         // The file found gone: the menu has no Retry, and the row's own Retry (chat-view) is told why.
         const real = store.state;
         vi.spyOn(store, 'state', 'get').mockReturnValue({ ...real, goneFiles: { '/home/ann/a.pdf': true } });
-        expect(item(store, upload, 'Retry')).toBeUndefined();
+        expect(failedItem(store, upload, 'Retry')).toBeUndefined();
         const toast = vi.spyOn(store.ui, 'toast');
         transport.sent = [];
         retry(store, ACC, PAVEL, upload);
@@ -77,13 +89,13 @@ describe('the message menu, for a send that failed', () => {
 });
 
 describe('the message menu, around it', () => {
-    it('is still offered when reading the picked text throws, with plain Copy and no Copy selection', async () => {
+    it('is still offered when reading the picked text throws, with Copy text and no Copy selection', async () => {
         const { store } = await seededStore({ [ACC]: [chat] });
         vi.spyOn(window, 'getSelection').mockImplementation(() => {
             throw new Error('no selection here');
         });
         const labels = items(store, failed({ server_status: 'delivered' })).map((i) => i.label);
-        expect(labels).toContain('Copy');
+        expect(labels).toContain('Copy text');
         expect(labels).not.toContain('Copy selection');
         expect(labels).not.toContain('Copy message');
     });

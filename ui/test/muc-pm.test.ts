@@ -16,6 +16,7 @@ import { Store } from '../src/state/store.js';
 import { blocking } from '../src/state/blocking.js';
 import { isPm, pmEntry, pmRoomName, withPmRow } from '../src/state/muc-pm.js';
 import { menuItems } from '../src/views/menus.js';
+import { rowAddress } from '../src/views/common-actions.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import '../src/views/features.js';
@@ -104,7 +105,9 @@ describe('a private message in the chat list', () => {
         await settle();
         const row = store.state.chats.find((c) => c.jid === PM)!;
         const labels = menuItems('chat-row', { acc: ACC, chat: row }, store).map((i) => i.label);
-        expect(labels).toContain('Copy address');
+        // Its address is under the menu's title (#147), and Refresh avatar is the row's.
+        expect(labels).toContain('Refresh avatar');
+        expect(rowAddress(row)).toBe(PM);
         // A free contact's row has both, for comparison.
         const free = { ...store.state.chats.find((c) => c.jid === PAVEL)!, source: 'free' };
         const theirs = menuItems('chat-row', { acc: ACC, chat: free }, store).map((i) => i.label);

@@ -26,22 +26,24 @@ export { rename, remove };
 /*
  * The chat list's verbs: the row menu (`ChatRowMenu.qml`), the list's
  * overflow entries (`ConversationsPage.qml`) and the chat header's way to a
- * contact's or a room's page. The tail of the row menu -- Refresh avatar,
- * Copy address -- is common-actions.ts's; "Open in new window" has no
- * meaning in a page, so it is not offered.
+ * contact's or a room's page. "Open in new window" has no meaning in a page,
+ * so it is not offered.
  *
- * A room gets the bookmark verbs, anything else the contact verbs, and
- * `groupchat` picks between them, exactly as the Tk list's pair of menus do.
+ * The row menu's groups (#147), frequent first, destructive last, each
+ * shown when it has an entry:
+ *
+ * - `act`: Pin chat, Mute… (quiet-actions.ts), Mark read, Start call,
+ *   Start secret chat (secret-chats.ts), Add to contacts;
+ * - a room's Join and follow verbs, a secret chat's own (their own lines);
+ * - `edit`: Rename… (Edit name… for a room), Refresh avatar (common-actions.ts);
+ * - `close`: Close chat (Leave and close… in a room), Clear history…
+ *   (local-delete.ts);
+ * - `remove`: Block… (quiet-actions.ts), Remove… (Remove bookmark… for a
+ *   room), red and last.
+ *
+ * No "Open chat": a click on the row opens it. No "Copy address": the
+ * address is under the menu's title, copied on a click (chat-list.ts).
  */
-
-contribute('chat-row', 100, ({ acc, chat }, store) => [
-    // Under the row's own account, not the active one (RV18 L4).
-    { label: t('Open chat'), icon: 'openInNew', run: () => void store.openChat(chat.jid, acc || chat.acc || undefined) },
-    // A room's calls are its occupants', not the room's; a contact whose
-    // devices take no call is not offered one, and one who appears offline is
-    // rung after a confirm (store.startCall, state/call-reach.ts).
-    !chat.groupchat && store.reachOf(chat, acc || chat.acc || store.state.activeAccount) !== 'no' && { label: t('Start call'), icon: 'call', run: () => store.startCall(chat.jid, false, acc || chat.acc || undefined) },
-]);
 
 /*
  * One entry that flips: the row is pinned or it is not, and offering the
@@ -58,17 +60,54 @@ export function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
     };
 }
 
-/* "Mark read" (the user, 2026-10-12: "we also missing context menu item 'Mark read'"): a chat with unread messages, read up to its newest without opening it. */
-contribute('chat-row', 140, ({ acc, chat }, store) => [
-    chat.unread > 0 &&
-        !!chat.last_message && {
-            label: t('Mark read'),
-            icon: 'doneAll',
-            run: () => store.api.chatMarkRead(acc, chat.jid, keyOf(chat.last_message)),
-        },
-]);
+contribute('chat-row', 110, ({ acc, chat }, store) => [pinEntry(acc, chat, store)], 'act');
 
-contribute('chat-row', 150, ({ acc, chat }, store) => [pinEntry(acc, chat, store)]);
+/* "Mark read" (the user, 2026-10-12: "we also missing context menu item 'Mark read'"): a chat with unread messages, read up to its newest without opening it. */
+contribute(
+    'chat-row',
+    130,
+    ({ acc, chat }, store) => [
+        chat.unread > 0 &&
+            !!chat.last_message && {
+                label: t('Mark read'),
+                icon: 'doneAll',
+                run: () => store.api.chatMarkRead(acc, chat.jid, keyOf(chat.last_message)),
+            },
+    ],
+    'act',
+);
+
+// A room's calls are its occupants', not the room's; a contact whose
+// devices take no call is not offered one, and one who appears offline is
+// rung after a confirm (store.startCall, state/call-reach.ts). Under the
+// row's own account, not the active one (RV18 L4).
+contribute(
+    'chat-row',
+    140,
+    ({ acc, chat }, store) => [
+        !chat.groupchat &&
+            store.reachOf(chat, acc || chat.acc || store.state.activeAccount) !== 'no' && {
+                label: t('Start call'),
+                icon: 'call',
+                run: () => store.startCall(chat.jid, false, acc || chat.acc || undefined),
+            },
+    ],
+    'act',
+);
+
+// Only a chat in neither the roster nor the bookmarks: the rest are already
+// somewhere this would put them. Not a room's private message, whose JID is
+// the occupant's in the room and nobody's address.
+contribute(
+    'chat-row',
+    160,
+    ({ acc, chat }, store) => [
+        !chat.groupchat &&
+            !isPm(chat) &&
+            chat.source === 'free' && { label: t('Add to contacts'), icon: 'personAdd', run: () => chatActions(store).addContact(acc, chat.jid) },
+    ],
+    'act',
+);
 
 // And on contact info's More tile, for a contact or a stranger we have a
 // chat with: Mute first (the user, 2026-10-25: "move 'mute' to 'more'"),
@@ -95,48 +134,51 @@ contribute('chat-row', 200, ({ acc, chat }, store) => {
     ];
 });
 
-contribute('chat-row', 300, ({ acc, chat }, store) => {
-    const actions = chatActions(store);
-    const title = chat.name || roomOf(chat.jid);
-    const items: MenuItem[] = [];
-    // Only a chat in neither the roster nor the bookmarks: the rest are
-    // already somewhere this would put them. Not a room's private message,
-    // whose JID is the occupant's in the room and nobody's address.
-    if (!chat.groupchat && !isPm(chat) && chat.source === 'free') {
-        items.push({ label: t('Add to contacts'), icon: 'personAdd', run: () => actions.addContact(acc, chat.jid) });
-    }
-    if (chat.groupchat || chat.source === 'roster') {
-        items.push({
+/** A chat the roster or the bookmarks hold: the one Rename… and Remove… are for. */
+function kept(chat: ChatEntry): boolean {
+    return !!chat.groupchat || chat.source === 'roster';
+}
+
+contribute(
+    'chat-row',
+    300,
+    ({ acc, chat }, store) => [
+        kept(chat) && {
             label: chat.groupchat ? t('Edit name…') : t('Rename…'),
             icon: 'edit',
-            run: () => void rename(store, acc, chat, title),
-        });
-        items.push({
+            run: () => void rename(store, acc, chat, chat.name || roomOf(chat.jid)),
+        },
+    ],
+    'edit',
+);
+
+/*
+ * Close the chat: "Close chat" takes it off the list with its history kept,
+ * and a new message or opening it again brings it back; a room we are in is
+ * "Leave and close…", which asks first and keeps the bookmark with autojoin
+ * off. The chat with oneself has neither. Last on the chat header's menu;
+ * on the row's, with Clear history… (#147).
+ */
+contribute('chat-row', 400, ({ acc, chat }, store) => [chatActions(store).closeEntry(acc, chat)], 'close');
+
+contribute('chat-header', 1000, ({ acc, chat }, store) => {
+    const item = chatActions(store).closeEntry(acc, chat);
+    return [item && { ...item, separator: true }];
+});
+
+contribute(
+    'chat-row',
+    510,
+    ({ acc, chat }, store) => [
+        kept(chat) && {
             label: chat.groupchat ? t('Remove bookmark…') : t('Remove…'),
             icon: 'trash',
             danger: true,
             run: () => void remove(store, acc, chat),
-        });
-    }
-    if (items[0]) items[0].separator = true;
-    return items;
-});
-
-/*
- * Close the chat, last on the row menu and on the chat header's: "Close
- * chat" takes it off the list with its history kept, and a new message or
- * opening it again brings it back; a room we are in is "Leave and close…",
- * which asks first and keeps the bookmark with autojoin off. The chat with
- * oneself has neither.
- */
-function closeEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | null {
-    const item = chatActions(store).closeEntry(acc, chat);
-    return item && { ...item, separator: true };
-}
-
-contribute('chat-row', 1000, ({ acc, chat }, store) => [closeEntry(acc, chat, store)]);
-
-contribute('chat-header', 1000, ({ acc, chat }, store) => [closeEntry(acc, chat, store)]);
+        },
+    ],
+    'remove',
+);
 
 /*
  * The ways to someone new, first on the list's overflow menu as they are on

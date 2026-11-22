@@ -7,7 +7,7 @@ import { selectAction } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
-import type { Message, Transfer } from '../protocol/model.js';
+import { messageBody, type Message, type Transfer } from '../protocol/model.js';
 import { mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { authorOf, authors, namesWithSelf } from '../state/authors.js';
 import { selfName } from '../state/self-chat.js';
@@ -481,7 +481,7 @@ export class AimThreadPane extends LitElement {
                                       preview: forwardPreview(store, pane.acc, pane.jid, [m]),
                                   }),
                           },
-                          { label: t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(copyText(m)) },
+                          { label: messageBody(m) ? t('Copy text') : t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(copyText(m)) },
                           ...(copyLink ? [copyLink] : []),
                       ]
                     : []),

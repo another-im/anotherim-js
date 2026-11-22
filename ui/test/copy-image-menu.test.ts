@@ -51,7 +51,7 @@ const items = (store: Store, m: Message) =>
     menuItems('message', { acc: ACC, chat: CHATS.find((c) => c.jid === PAVEL)!, message: m }, store);
 
 describe('Copy image on the message menu', () => {
-    it('is offered for a picture, next to Copy, and copies the full picture', async () => {
+    it('is offered for a picture in place of Copy, in its own icon, and copies the full picture', async () => {
         const { store } = await seeded();
         const open = vi.spyOn(store, 'openAttachment').mockResolvedValue('blob:full');
         const copy = vi.spyOn(store, 'copyImage').mockResolvedValue();
@@ -59,7 +59,13 @@ describe('Copy image on the message menu', () => {
         const list = items(store, media('image', 'p2p:beef/pic.png'));
         const labels = list.map((i) => i.label);
         expect(labels).toContain('Copy image');
-        expect(labels.indexOf('Copy image')).toBe(labels.indexOf('Copy') + 1);
+        // #148: no Copy of the file name beside it; a caption would have Copy text.
+        expect(labels).not.toContain('Copy');
+        expect(labels).not.toContain('Copy text');
+        expect(labels.indexOf('Copy image')).toBe(labels.indexOf('Add caption') + 1);
+        expect(list.find((i) => i.label === 'Copy image')!.icon).toBe('image');
+        const captioned = items(store, media('image', 'p2p:beef/pic.png', { content: { type: 'media', caption: 'look', attachments: [attachment({ url: 'p2p:beef/pic.png', type: 'image', name: 'pic.png', mime: 'image/png' })] } } as Partial<Message>)).map((i) => i.label);
+        expect(captioned.indexOf('Copy image')).toBe(captioned.indexOf('Copy text') + 1);
         list.find((i) => i.label === 'Copy image')!.run!();
         await flush();
         await flush();

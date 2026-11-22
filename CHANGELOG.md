@@ -13,6 +13,28 @@ new words: the end-to-end tests find controls by their English labels.
   goes to the pin shown and then steps to older ones (#145).
 - The tag bar scrolls sideways with the mouse wheel when the tags don't
   fit, and fades at an edge with more tags past it (#146).
+- Chat list: a chat's menu is in groups, frequent first: Pin chat,
+  Mute…, Mark read, Start call, Start secret chat, Add to contacts;
+  then Rename…, Refresh avatar; then Close chat, Clear history…; then
+  Block…, Remove… last, in red (#147). "Open chat" is gone (a click
+  opens it) and so is "Copy address": the address is under the name at
+  the top of the menu, and a click on it or its copy button copies it.
+  "Clear history…" is no longer red and has a broom.
+- Message menu: one order for every message (#148): Reply, Reply in
+  thread (or Open thread), Forward…, Edit, Copy text or Copy image,
+  Pin…, Select; then the file's Save… and Copy URL; then Edit history,
+  Delete from cache, View XML; then the delete. "Copy" is now "Copy
+  text", "Edit caption" is now "Edit". Our own message has one
+  "Delete…" (was "Delete" and "Delete locally"), which asks "Delete for
+  everyone" or "Delete on this device". Where a message can be pinned
+  for both or for everyone, "Pin…" opens "Pin for me" and "Pin for
+  both" (or "Pin for everyone"). "Open" is gone (a click on the file
+  opens it), Copy URL is hidden when the file has no address, and
+  Delete from cache has its own icon.
+- A message that failed to send has a short menu of its own, without
+  reactions: Retry, "Send without encryption…" (was "Send without
+  encryption"; now asks first), Edit, Copy text, View XML and Delete
+  (on this device, at once).
 
 - Not connected yet, or reconnecting: Send and the record button are
   greyed, and a press asks "Send when back online?" with "Don't ask

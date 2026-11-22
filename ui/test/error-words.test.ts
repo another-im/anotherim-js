@@ -63,7 +63,7 @@ describe('toasts', () => {
         const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
         const row = r.store.state.messages.find(mine)!;
         menuItems('message', { acc: r.acc, chat, message: row }, r.store)
-            .find((i) => i.label === 'Edit caption')!
+            .find((i) => i.label === 'Edit')!
             .run();
         refuse(r, 'message', 'set_caption', 'too late to edit');
         d.setText(r.acc, PAVEL, 'other words');

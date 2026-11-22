@@ -86,7 +86,7 @@ export function roomModeEntry(acc: string, chat: ChatEntry, store: Store): MenuI
     }
 }
 
-contribute('chat-row', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]);
+contribute('chat-row', 120, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)], 'act');
 contribute('chat-header', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]);
 
 function blockEntry(acc: string, jid: string, store: Store, name: string): MenuItem | false {
@@ -218,7 +218,7 @@ export async function confirmDecline(store: Store, acc: string, jid: string, nam
 }
 
 // A contact's only: not a room, nor one of its occupants in a private message.
-contribute('chat-row', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
+contribute('chat-row', 500, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)], 'remove');
 contribute('chat-header', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
 // Contact info mutes from its Mute / Unmute tile (contact-info.ts), with this same entry.
 

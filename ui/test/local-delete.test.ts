@@ -160,7 +160,7 @@ describe('Clear history…', () => {
 });
 
 describe('Delete locally', () => {
-    it('is on any row’s menu that has an id: ours, theirs, a call, a sticker, a tombstone; in a room and a secret chat too', async () => {
+    it('is on any row’s menu that has an id: theirs, a call, a sticker, a tombstone, ours in a room; in a secret chat too', async () => {
         const { store, chat } = await page();
         const pavel = chat();
         const room = store.state.chats.find((c) => c.jid === ROOM)!;
@@ -172,7 +172,13 @@ describe('Delete locally', () => {
             row({ retracted: true, content: undefined }),
         ];
         for (const c of [pavel, room, { ...pavel, kind: 'secret' } as ChatEntry]) {
-            for (const m of rows) expect(labels(menuItems('message', { acc: ACC, chat: c, message: m }, store))).toContain('Delete locally');
+            for (const m of rows) {
+                const names = labels(menuItems('message', { acc: ACC, chat: c, message: m }, store));
+                // Ours that can be retracted (not in a room): one Delete… that asks which (#148).
+                const retractable = m === rows[0] && c !== room;
+                expect(names).toContain(retractable ? 'Delete…' : 'Delete locally');
+                expect(names).not.toContain(retractable ? 'Delete locally' : 'Delete…');
+            }
         }
         // A scheduled row has no id: there is nothing to name it by.
         const scheduled = row({ id: undefined, is_outgoing: true, schedule_id: 's1', scheduled_at: 9 });
@@ -182,7 +188,7 @@ describe('Delete locally', () => {
     it('asks in the singular with the setting’s words, then deletes the row by its id and the view drops it at once', async () => {
         const { store, frames, chat } = await page();
         const all = store.state.messages;
-        const m = all[1]!;
+        const m = all.find((x) => !x.is_outgoing && !!x.id)!;
         const item = () => menuItems('message', { acc: ACC, chat: chat(), message: m }, store).find((i) => i.label === 'Delete locally')!;
         item().run();
         expect(await answer(store, false)).toEqual({ title: 'Delete the message locally?', text: KEEP_ONE, confirm: 'Delete' });
@@ -215,16 +221,14 @@ describe('Delete locally', () => {
         expect(ids()).toEqual([]);
     });
 
-    it('stands apart from Delete (for everyone): last on the bubble menu past a divider, last on the selection bar', async () => {
-        const { store, view, chat } = await page();
+    it('is one Delete… with Delete (for everyone) on our own message, last past a divider; apart on the selection bar', async () => {
+        const { store, view, chat, frames } = await page();
         const ours = store.state.messages.find((m) => m.is_outgoing && !m.retracted)!;
         const items = menuItems('message', { acc: ACC, chat: chat(), message: ours }, store);
         const names = labels(items);
-        // Interop batch 1: the two one above the other were taken for each other.
-        expect(names).toContain('Delete');
-        expect(names.at(-1)).toBe('Delete locally');
-        expect(items.at(-1)!.separator).toBe(true);
-        expect(Math.abs(names.indexOf('Delete') - names.indexOf('Delete locally'))).toBeGreaterThan(1);
+        // #148: one red item, not two one above the other (interop batch 1: they were taken for each other).
+        expect(names.filter((n) => n.startsWith('Delete'))).toEqual(['Delete…']);
+        expect(items.at(-1)).toMatchObject({ label: 'Delete…', danger: true, separator: true });
         selection(store).toggle(ours);
         await view.updateComplete;
         const bar = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header button.tool')].map((b) => b.title);
@@ -232,6 +236,16 @@ describe('Delete locally', () => {
         expect(bar.at(-1)).toBe('Delete locally');
         expect(bar.indexOf('Delete locally') - bar.indexOf('Delete')).toBeGreaterThan(1);
         selection(store).clear();
+        // Its choice is the only question: on this device, deleted at once.
+        items.at(-1)!.run();
+        await settle();
+        const d = store.ui.state.dialog;
+        expect(d).toMatchObject({ type: 'confirm', title: 'Delete message?', confirm: 'Delete for everyone', alternate: 'Delete on this device' });
+        if (d?.type === 'confirm') d.onAlternate!();
+        await settle();
+        expect(store.ui.state.dialog).toBeNull();
+        expect(frames('message', 'delete')).toEqual([{ acc: ACC, chat: PAVEL, ids: [ours.id] }]);
+        expect(frames('message', 'retract')).toEqual([]);
     });
 
     it('from the selection header: the plural with the count, one call with the picked ids, the selection left', async () => {

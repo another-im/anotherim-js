@@ -59,6 +59,7 @@ import { androidShell } from '../state/android-shell.js';
 import { ACTION_PX, ListSwipe, nextTab, type RowTarget } from './row-swipe.js';
 import { pageShift, TabPager } from './tab-pager.js';
 import { pinEntry } from './contacts.js';
+import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { channelName, isGhost, isHead, type ListItem, type Muc2Ghost, type Muc2Head } from '../protocol/muc2.js';
@@ -2178,15 +2179,19 @@ export class AimChatList extends LitElement {
             );
             return;
         }
+        // The address under the name, copied on a click (#147); a stranger's
+        // hint only where it says more than the address.
+        const address = rowAddress(c);
+        const hint = strangerAddress(this.store, acc, c);
         const subtitle =
             roomStatusLine(c, captchas(this.store).waiting(acc, roomOf(c.jid)), c.groupchat ? destroyedRooms(this.store).get(acc, c.jid) : undefined) ||
-            strangerAddress(this.store, acc, c);
+            (hint && hint !== address ? hint : '');
         openMenu(
             this.store,
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: isSecret(c) ? secretName(c, this.chats) : c.name || c.jid, ...(subtitle ? { subtitle } : {}) },
+            { title: isSecret(c) ? secretName(c, this.chats) : c.name || c.jid, ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
         );
     }
 

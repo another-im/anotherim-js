@@ -326,7 +326,7 @@ function secretEntries(acc: string, chat: ChatEntry, store: Store, header: boole
 }
 
 contribute('chat-header', 120, ({ acc, chat }, store) => secretEntries(acc, chat, store, true));
-contribute('chat-row', 160, ({ acc, chat }, store) => secretEntries(acc, chat, store, false));
+contribute('chat-row', 165, ({ acc, chat }, store) => secretEntries(acc, chat, store, false));
 
 /** The header's Details… on a secret chat is the contact's. */
 export function openSecretDetails(store: Store, acc: string, chat: ChatEntry): void {

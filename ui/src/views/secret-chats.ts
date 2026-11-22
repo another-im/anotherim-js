@@ -282,7 +282,9 @@ function startEntry(store: Store, acc: string, chat: ChatEntry | null): MenuItem
 }
 
 contribute('chat-header', 110, ({ acc, chat }, store) => (isSecret(chat) ? secretVerbs(acc, chat, store) : [startEntry(store, acc, chat)]));
-contribute('chat-row', 155, ({ acc, chat }, store) => (isSecret(chat) ? secretVerbs(acc, chat, store) : [startEntry(store, acc, chat)]));
+// On the row's menu the start is with the other frequent verbs, a secret chat's own verbs a group of theirs (#147).
+contribute('chat-row', 150, ({ acc, chat }, store) => (isSecret(chat) ? [] : [startEntry(store, acc, chat)]), 'act');
+contribute('chat-row', 170, ({ acc, chat }, store) => (isSecret(chat) ? secretVerbs(acc, chat, store) : []));
 contribute('contact-info', 90, ({ acc, jid, chat, kind }, store) => {
     const row = chat ?? ({ jid, name: '', groupchat: false } as unknown as ChatEntry);
     // A stranger is offered only a Telegram secret chat, as before the one entry.

@@ -594,7 +594,7 @@ describe('in the chat page', () => {
         expect(store.ui.state.menu).toBeTruthy();
         expect(picked(selection(store))).toEqual([ts(1)]);
         // An action of that menu leaves the selection alone.
-        store.ui.state.menu!.items.find((i) => i.label === 'Copy')!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'Copy text')!.run();
         store.ui.closeMenu();
         expect(picked(selection(store))).toEqual([ts(1)]);
         selection(store).clear();

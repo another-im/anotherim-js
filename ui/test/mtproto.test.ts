@@ -419,10 +419,10 @@ describe('what a secret chat refuses', () => {
         const secret = store.state.chats.find((c) => c.jid === CHAT)!;
         const plain = store.state.chats.find((c) => c.jid === PEER)!;
         const labels = (chat: ChatEntry) => menuItems('message', { acc: ACC, chat, message: own }, store).map((i) => i.label);
-        expect(labels(plain)).toEqual(expect.arrayContaining(['Edit', 'Forward…', 'Reply', 'Delete']));
+        expect(labels(plain)).toEqual(expect.arrayContaining(['Edit', 'Forward…', 'Reply', 'Delete…']));
         expect(labels(secret)).not.toContain('Edit');
         expect(labels(secret)).not.toContain('Forward…');
-        expect(labels(secret)).toEqual(expect.arrayContaining(['Reply', 'Delete']));
+        expect(labels(secret)).toEqual(expect.arrayContaining(['Reply', 'Delete…']));
     });
 
     it('says why in one line', async () => {

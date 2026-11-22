@@ -60,7 +60,12 @@ export function deletableLocally(m: Message): boolean {
  * "Delete locally": the messages picked, asked first with their count,
  * then one `message delete` per chat with the ids of its rows.
  */
-export async function deleteLocally(store: Store, acc: string, picks: ReadonlyArray<{ chat: string; message: Message }>): Promise<void> {
+export async function deleteLocally(
+    store: Store,
+    acc: string,
+    picks: ReadonlyArray<{ chat: string; message: Message }>,
+    opts: { asked?: boolean } = {},
+): Promise<void> {
     const byChat = new Map<string, Set<string>>();
     for (const { chat, message } of picks) {
         if (!deletableLocally(message)) continue;
@@ -71,7 +76,8 @@ export async function deleteLocally(store: Store, acc: string, picks: ReadonlyAr
     let n = 0;
     for (const ids of byChat.values()) n += ids.size;
     if (!n) return;
-    const ok = await store.ui.confirm({
+    // Asked already, by the choice that led here (chat-actions.ts chooseDelete).
+    const ok = opts.asked || await store.ui.confirm({
         title: n === 1 ? t('Delete the message locally?') : tn('Delete {n} message locally?', 'Delete {n} messages locally?', n),
         text: localDeleteText(store, n),
         confirm: t('Delete'),
@@ -87,33 +93,28 @@ export async function deleteLocally(store: Store, acc: string, picks: ReadonlyAr
     );
 }
 
-/** The menus' "Clear history…", for any chat but a secret one. */
+/**
+ * The menus' "Clear history…", for any chat but a secret one: a broom, not
+ * red, red being for what removes or blocks the contact (#147). On the row's
+ * menu beside Close chat (contacts.ts), on the header's a line of its own.
+ */
 function clearEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
     return (
         !isMtproto(chat) &&
         !isSecret(chat) && {
             label: t('Clear history…'),
-            icon: 'trash',
-            danger: true,
-            separator: true,
+            icon: 'broom',
             run: () => void clearHistoryLocally(store, acc, chat.jid),
         }
     );
 }
 
-contribute('chat-row', 400, ({ acc, chat }, store) => [clearEntry(acc, chat, store)]);
-contribute('chat-header', 400, ({ acc, chat }, store) => [clearEntry(acc, chat, store)]);
+contribute('chat-row', 410, ({ acc, chat }, store) => [clearEntry(acc, chat, store)], 'close');
+contribute('chat-header', 400, ({ acc, chat }, store) => {
+    const item = clearEntry(acc, chat, store);
+    return [item && { ...item, separator: true }];
+});
 
-// Any row of the chat, ours or theirs, a call's, a sticker, a tombstone.
-// Last, on its own past a divider, far from Delete (for everyone) under
-// Edit: one read for the other deletes the wrong thing (interop batch 1:
-// the two one above the other were taken for each other).
-contribute('message', 950, ({ acc, chat, message: m }, store) => [
-    deletableLocally(m) && {
-        label: t('Delete locally'),
-        icon: 'trash',
-        danger: true,
-        separator: true,
-        run: () => void deleteLocally(store, acc, [{ chat: chat.jid, message: m }]),
-    },
-]);
+// The message menu's "Delete locally" (any row we cannot retract, a call's,
+// a sticker, a tombstone, theirs) is chat-actions.ts's, beside our own
+// message's "Delete…".
