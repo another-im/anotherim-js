@@ -328,6 +328,28 @@ describe('a voice call against a transport the test answers', () => {
         expect(toast).toHaveBeenCalledWith('A moderator muted you', 4000);
     });
 
+    it('mutes us with Deafen and puts the microphone back as it was with Undeafen (VJ M1)', async () => {
+        const { transport, store } = await answered();
+        transport.event('groupcall', 'State', live());
+        await flush();
+        const grid = groupCallGrid(store);
+        const k = gridKey(ACC, VOICE);
+        const mutes = () => transport.calls('groupcall', 'set_mute').map(([a]) => a.enabled);
+        await grid.toggleDeafen(k);
+        expect(transport.calls('muc2voice', 'set_deafen').at(-1)![0]).toMatchObject({ enabled: true });
+        expect(grid.call(k)!.muted).toBe(true);
+        expect(mutes()).toEqual([true]);
+        await grid.toggleDeafen(k);
+        expect(grid.call(k)!.muted).toBe(false);
+        expect(mutes()).toEqual([true, false]);
+        // Muted before: Deafen sends no mute, Undeafen leaves it off.
+        grid.toggleMute(k);
+        await grid.toggleDeafen(k);
+        await grid.toggleDeafen(k);
+        expect(grid.call(k)!.muted).toBe(true);
+        expect(mutes()).toEqual([true, false, true]);
+    });
+
     it("raises our hand on a stage until we are a speaker, and the tiles show the others' deafened marks", async () => {
         const { transport, store } = await answered({ 'muc2voice.channel': { room: MUC2_ROOM, name: 'Stage', transport: 'livekit', participants: 2, max: 25, video: false, screen: false, stage: true, e2ee: 'none' } });
         transport.event('groupcall', 'State', live());

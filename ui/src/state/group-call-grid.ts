@@ -345,6 +345,7 @@ export class GroupCallGrid {
         this.#sids.delete(k);
         this.#legPreview.delete(k);
         this.#opened.delete(k);
+        this.#mutedBeforeDeaf.delete(k);
         if (this.#calls.delete(k)) this.#changed();
     }
 
@@ -453,17 +454,34 @@ export class GroupCallGrid {
     }
 
     /** A voice channel's call: hear nobody, or hear them again. */
+    /**
+     * A voice channel's call: hear nobody, or hear them again. Deafened we
+     * are muted too, as Discord has it (libtacky's set_deafen only stops the
+     * sound coming in): the microphone goes off with Deafen, and Undeafen
+     * puts it back as it was before (left off when we had muted it).
+     */
     async toggleDeafen(key: string): Promise<void> {
         const c = this.#calls.get(key);
         if (!c || c.kind !== 'muc2voice') return;
         const on = !c.voice?.self_deaf;
         const mine = c.voice ?? null;
         if (mine) this.#set({ ...c, voice: { ...mine, self_deaf: on } });
+        if (on) {
+            this.#mutedBeforeDeaf.set(key, c.muted);
+            if (!c.muted) this.toggleMute(key);
+        } else {
+            const was = this.#mutedBeforeDeaf.get(key);
+            this.#mutedBeforeDeaf.delete(key);
+            if (was === false && this.#calls.get(key)?.muted) this.toggleMute(key);
+        }
         if (!(await muc2Voice(this.#store).setDeafen(c.acc, c.jid, on))) {
             const now = this.#calls.get(key);
             if (now?.voice) this.#set({ ...now, voice: { ...now.voice, self_deaf: !on } });
         }
     }
+
+    /** Per call: whether our microphone was off when we deafened (Undeafen puts it back so). */
+    #mutedBeforeDeaf = new Map<string, boolean>();
 
     /** A voice channel's call on a stage: raise our hand, or lower it. */
     async toggleHand(key: string): Promise<void> {
