@@ -13,7 +13,8 @@ import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
  * Settings, Notifications (views/notifications-sheet.ts; the user,
- * 2026-10-27: "useful is less than half"): one card with no heading -- in a
+ * 2026-10-27: "useful is less than half"): one card, headed Notifications
+ * since it shares Calls and notifications with the call devices -- in a
  * browser whether it may notify (one switch, or why it cannot), Sound where
  * the app plays one (a picker with Off), Combine notifications, and in the
  * Android app the lock-screen calls row while the system withholds them;
@@ -87,13 +88,13 @@ afterEach(() => {
 });
 
 describe('the Notifications sheet in a browser', () => {
-    it('is one card with no heading and no text-only cards', async () => {
+    it('is one card headed Notifications (beside the call devices since 2026-11-22) and no text-only cards', async () => {
         const { root } = await sheet({ permission: () => 'default' });
         const cards = root.querySelectorAll('.card');
         expect(cards).toHaveLength(1);
         expect(cards[0]!.classList.contains('notices')).toBe(true);
         expect(cards[0]!.getAttribute('aria-label')).toBe('Notifications');
-        expect(cards[0]!.querySelector('header')).toBeNull();
+        expect(cards[0]!.querySelector('header h3')?.textContent?.trim()).toBe('Notifications');
         expect(root.querySelector('.card.browser, .card.desktop, .card.closed')).toBeNull();
     });
 

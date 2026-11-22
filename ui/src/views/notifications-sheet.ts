@@ -17,7 +17,7 @@ import { deliveryLine, stayConnectedRow, vendorPushRow } from './delivery-sheet.
 
 /**
  * Notifications, per device: whether this browser (or the desktop, or the
- * phone) may show notices, on Settings' Notifications page; and whether one
+ * phone) may show notices, on Settings' Calls and notifications page; and whether one
  * account's messages reach it while no tab is open, on that account's page
  * from the account menu (`aim-account-push`, account-page.ts). The user, 2026-10-12: "in
  * the Settings menu, as for Notifications, we may configure here
@@ -213,7 +213,7 @@ export class AimNotificationSettings extends LitElement {
         const shell = TauriTransport.available();
         const android = !!androidShell();
         const sound = noticeSoundOffered();
-        return card({ title: t('Notifications'), cls: 'notices', bare: true }, [
+        return card({ title: t('Notifications'), cls: 'notices' }, [
             ...(shell ? this.#shellPushRow() : this.#browserRows()),
             ...this.#googleRow(),
             ...this.#lockScreenCalls(),

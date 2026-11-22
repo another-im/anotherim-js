@@ -88,10 +88,12 @@ describe('a build without some modules', () => {
         const { el, root } = await prefs(r);
         const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         expect(sub('storage')).toBe('Auto-download, cache, encryption');
-        expect(sub('expert')).toBe('Version, commit, build date, log level');
-        root.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
+        expect(sub('expert')).toBe('Log level, experimental');
+        // No calls: the united page names only the notifications' rows.
+        expect(sub('notifications')).toBe('Sound, combining, muted chats');
+        root.querySelector<HTMLButtonElement>('.category[data-section="behaviour"]')!.click();
         await el.updateComplete;
-        expect(root.querySelector('.show-stickers')).not.toBeNull();
+        expect(root.querySelector('.send-offline')).not.toBeNull();
         expect(root.querySelector('.use-threads')).toBeNull();
         await r.stop();
         document.body.innerHTML = '';

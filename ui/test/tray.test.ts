@@ -363,7 +363,7 @@ describe('The tray in Preferences', () => {
     it('lets "Stay connected when closed" be turned on while the icon is shown, off by default', async () => {
         const { st, el, root } = await prefs({});
         const sw = () => root.querySelector<HTMLButtonElement>('.notices .stay-connected')!;
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Notifications');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Calls and notifications');
         expect(root.querySelector('.notices')!.textContent).toContain('Stay connected when closed');
         expect(sw().disabled).toBe(false);
         expect(sw().getAttribute('aria-checked')).toBe('false');

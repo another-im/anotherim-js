@@ -336,7 +336,7 @@ describe('Esc and the back gesture', () => {
         // Esc in the sheet does the same, one level a press.
         store.ui.open('preferences');
         el = await prefs();
-        await into(el, 'chats');
+        await into(el, 'behaviour');
         el.shadowRoot!.querySelector('aim-sheet')!.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);

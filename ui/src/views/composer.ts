@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { QueuedFile } from '../state/drafts.js';
 import type { StageView } from '../state/staging.js';
+import type { SendHold } from '../state/offline-send.js';
 import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
 import type { LinkMetadata, PreviewKind } from '../protocol/model.js';
 import { safeImage } from './rows/link-card.js';
@@ -406,6 +407,19 @@ export class AimComposer extends LitElement {
             .attach:disabled:hover,
             .stickers:disabled:hover {
                 color: var(--text-dim);
+            }
+
+            /* Held while the account is not connected (hold): looks
+               inactive, still takes a press, which asks first. */
+            .send.held,
+            .mic.held:not(.mic--on) {
+                opacity: 0.4;
+                color: var(--text-dim);
+            }
+
+            .send.held:hover,
+            .mic.held:not(.mic--on):hover {
+                background: none;
             }
 
             /* The voice note: the mic in place of Send, and the bar that
@@ -842,6 +856,23 @@ export class AimComposer extends LitElement {
     @property({ type: Boolean }) disabled = false;
 
     /**
+     * What holds the sends back while the account is not connected
+     * (state/offline-send.ts), null when nothing does: Send and the record
+     * button are drawn inactive, yet stay pressable and focusable
+     * (aria-disabled, not disabled), their title saying why, and a press
+     * asks `sendGate` first. `hard` (the account is off) keeps a note from
+     * being recorded at all. Typing, the draft and the tray are untouched.
+     */
+    @property({ attribute: false }) hold: SendHold | null = null;
+
+    /**
+     * Asked before a held send goes (`hold`): true lets it go, false keeps
+     * the words in the field and throws a recorded note away. Without one a
+     * held send goes as ever.
+     */
+    @property({ attribute: false }) sendGate: (() => Promise<boolean>) | null = null;
+
+    /**
      * The chat's draft, which seeds the field whenever it changes from
      * outside; typing keeps it in step, so the host can bind it with
      * `live()` and leave itself undrawn while the words come.
@@ -1259,10 +1290,12 @@ export class AimComposer extends LitElement {
             ${mic || this.rec
                 ? this.#micButton()
                 : html`<button
-                      class="send"
+                      class="send ${this.hold ? 'held' : ''}"
                       type="submit"
                       ?disabled=${this.disabled || !canSend}
-                      title=${t('Send')}
+                      title=${this.hold?.why || t('Send')}
+                      aria-disabled=${this.hold ? 'true' : nothing}
+                      aria-description=${this.hold?.why || nothing}
                       @pointerdown=${this.#onSendDown}
                       @pointerup=${this.#onSendUp}
                       @pointerleave=${this.#onSendUp}
@@ -1433,6 +1466,8 @@ export class AimComposer extends LitElement {
         const on = !!r;
         const video = (r?.kind ?? this.recordMode) === 'video';
         const level = r ? 1 + r.level * 0.35 : 1;
+        // Held (the account not connected): why, in place of the hint.
+        const held = !on ? this.hold?.why ?? '' : '';
         const label = on
             ? r!.locked
                 ? video
@@ -1456,12 +1491,13 @@ export class AimComposer extends LitElement {
                       >${icon('lock', 16)}${icon('keyboardArrowUp', 16)}</span
                   >`
                 : nothing}<button
-                class="mic ${on ? 'mic--on' : ''} ${video ? 'mic--video' : ''}"
+                class="mic ${on ? 'mic--on' : ''} ${video ? 'mic--video' : ''} ${held ? 'held' : ''}"
                 type="button"
-                title=${hint || label}
+                title=${held || hint || label}
                 aria-label=${label}
+                aria-disabled=${held ? 'true' : nothing}
                 aria-keyshortcuts=${on ? nothing : 'Enter Space Shift+Enter'}
-                aria-description=${hint || nothing}
+                aria-description=${held || hint || nothing}
                 @pointerdown=${this.#micDown}
                 @pointermove=${this.#micMove}
                 @pointerup=${this.#micUp}
@@ -1477,6 +1513,10 @@ export class AimComposer extends LitElement {
                     // A keyboard press (detail 0) records, locked, and the
                     // next one sends; a pointer's click is its down and up.
                     if (e.detail !== 0) return;
+                    if (this.hold?.hard && !this.rec) {
+                        void this.sendGate?.();
+                        return;
+                    }
                     if (this.rec) void this.#stopVoice(true);
                     else void this.#startVoice(true);
                 }}
@@ -1518,6 +1558,11 @@ export class AimComposer extends LitElement {
         this.#keepCaret(e);
         if (e.button !== 0) return;
         if (this.rec?.locked) return;
+        // The account is off: no note can go, so none is recorded.
+        if (this.hold?.hard && !this.rec) {
+            void this.sendGate?.();
+            return;
+        }
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
         this.#press = { x: e.clientX, y: e.clientY, at: Date.now(), id: e.pointerId };
         this.hint = '';
@@ -1619,7 +1664,10 @@ export class AimComposer extends LitElement {
         }
         this.#reset();
         const note = await recorder.stop();
-        if (note) this.#fire(kind === 'video' ? 'video-note' : 'voice-note', note);
+        if (!note) return;
+        // Held: asked first, as Send is; a Cancel throws the note away.
+        if (this.hold && this.sendGate && !(await this.sendGate())) return;
+        this.#fire(kind === 'video' ? 'video-note' : 'voice-note', note);
     }
 
     #reset() {
@@ -2342,12 +2390,36 @@ export class AimComposer extends LitElement {
         if (this.#focused && this.#focused !== this.area) this.area?.focus();
     }
 
+    /** A held send's question is up (`sendGate`): a second press waits for it. */
+    #asking = false;
+
     #send(opts: { silent?: boolean; at?: number } = {}) {
         this.armed = false;
         // A disabled field (a room we are not in) keeps what was typed.
         if (this.disabled) return;
+        if (!this.#sendable()) return;
+        const gate = this.hold ? this.sendGate : null;
+        if (!gate) return this.#sendNow(opts);
+        // Held (the account not connected): asked first, the words left in
+        // the field until the answer; a Cancel keeps them there.
+        if (this.#asking) return;
+        this.#asking = true;
+        void gate()
+            .then((ok) => {
+                if (ok && !this.disabled && this.#sendable()) this.#sendNow(opts);
+            })
+            .finally(() => {
+                this.#asking = false;
+            });
+    }
+
+    /** Words, a file or an empty send this field takes: something for Send to send. */
+    #sendable(): boolean {
+        return !!this.draft.trim() || this.emptySends || (this.tray.length > 0 && !this.editing);
+    }
+
+    #sendNow(opts: { silent?: boolean; at?: number }) {
         const body = this.draft.trim();
-        if (!body && !this.emptySends && (!this.tray.length || this.editing)) return;
         if (this.longAt > 0 && !this.editing && utf8Length(body) > this.longAt) {
             const mentions = mentionsIn(body, this.#pending);
             this.#closePicker();

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StickerPack } from '../src/protocol/generated/api.js';
 import { PACK_MAX_FILES } from '../src/state/stickers.js';
+import { SEND_OFFLINE } from '../src/state/preferences.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/sticker-picker.js';
 import '../src/views/sticker-pack-sheet.js';
@@ -49,6 +50,9 @@ afterEach(() => {
 async function rigged() {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // No session here: Send while offline on, so a send goes without the
+    // offline question (state/offline-send.ts, offline-send.test.ts).
+    store.settings.set(SEND_OFFLINE, '1');
     vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
     return { transport, store };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SEND_OFFLINE } from '../src/state/preferences.js';
 import { Store } from '../src/state/store.js';
 import { REACTION_EXTRAS, REACTION_EXTRAS_MAX, reactionExtras, rememberReaction } from '../src/state/emoji-recents.js';
 import { QUICK_REACTIONS, reactionBar } from '../src/views/chat-actions.js';
@@ -35,6 +36,9 @@ function memSettings(init: Record<string, string> = {}) {
 async function rigged(extras?: string[]) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // No session here: Send while offline on, so a send goes without the
+    // offline question (state/offline-send.ts, offline-send.test.ts).
+    store.settings.set(SEND_OFFLINE, '1');
     vi.spyOn(store.settings, 'load').mockResolvedValue();
     if (extras) store.settings.set(REACTION_EXTRAS, JSON.stringify(extras));
     return { transport, store };
