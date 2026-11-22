@@ -322,3 +322,21 @@ mockHandler('mock.voiceMoved', (args, ctx) => {
     if (to) join(ctx, to);
     return null;
 });
+
+/*
+ * Out of the room, out of its call at once, as libtacky's route does since
+ * 5c053893 (PR 139 M3): our leave or the room's destruction leaves a voice
+ * call of ours there (<State> ended, <Left>) before the room's own answer.
+ */
+function leaveRoomVoice(ctx: MockContext, room: string): void {
+    for (const c of voices(ctx).values()) if (c.joined && mockVoiceChannel(ctx, c.jid)?.room === low(room)) leave(ctx, c, 'left-room');
+}
+
+for (const method of ['muc2.leave', 'muc2.destroy']) {
+    const before = findMockHandler(method);
+    mockHandler(method, (args, ctx) => {
+        const answer = before?.(args, ctx);
+        leaveRoomVoice(ctx, String(args.room ?? ''));
+        return answer;
+    });
+}

@@ -250,6 +250,22 @@ describe('a room page with voice channels (the mock)', () => {
         expect(voiceMenu(store, ACC, STAGE, liis, { x: 0, y: 0 }).map((i) => i.label)).toContain('Make speaker');
     });
 
+    it("drops the voice call's state when leaving the room ends it (<State> ended, VJ M3 with libtacky 5c053893)", async () => {
+        const { store } = await world();
+        // A member (not the owner, who cannot leave): joined by the open room's join.
+        await muc2(store).join(ACC, MUC2_ROOM);
+        const page = await mount<AimMuc2Room>('aim-muc2-room', { store, acc: ACC, jid: MUC2_ROOM });
+        await waitUntil(() => (voiceRow(page, VOICE)?.querySelectorAll('li[data-occupant]').length ?? 0) === 3);
+        await muc2Voice(store).join(ACC, VOICE);
+        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
+        await waitUntil(() => voiceRow(page, VOICE)!.querySelector('.l2')?.textContent === 'You are in this call');
+        expect(await muc2(store).leave(ACC, MUC2_ROOM)).toBe('');
+        await waitUntil(() => !groupCallGrid(store).call(gridKey(ACC, VOICE)));
+        expect(muc2Voice(store).inCall(ACC, VOICE)).toBe(false);
+        expect(muc2Voice(store).ownId(ACC, VOICE)).toBe('');
+        expect(muc2Voice(store).occupants(ACC, VOICE)?.some((o) => o.self || o.occupant_id === 'occ-ann') ?? false).toBe(false);
+    });
+
     it('follows a moderator moving us: <Moved> said in words, the call now the other channel', async () => {
         const { backend, store } = await ownerRoomPage();
         const toast = vi.spyOn(store.ui, 'toast');
