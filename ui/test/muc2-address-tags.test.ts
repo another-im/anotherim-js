@@ -215,7 +215,7 @@ describe("a room's own tag", () => {
         expect(tag.name).toBe('Another IM');
         expect(tag.filter).toMatchObject({
             accounts: [ACC],
-            chats: [MUC2_ROOM, 'another.dev@muc2.another.im', 'another.releases@muc2.another.im', 'another.voice@muc2.another.im'],
+            chats: [MUC2_ROOM, 'another.dev@muc2.another.im', 'another.releases@muc2.another.im', 'another.voice@muc2.another.im', 'another.stage@muc2.another.im'],
         });
         expect(tags(store).tabs.some((x) => x.id === tag.id)).toBe(true);
         // Only one, whatever reads the channels again.
@@ -276,13 +276,11 @@ describe('every channel of a room in the list, one press away', () => {
             el.chats = store.state.chats;
             return !!root.querySelector(`li.muc2-ghost[data-jid="${dev}"]`);
         });
-        // In the room's order: general, dev (not joined), releases, then Voice for later.
+        // In the room's order: general, dev (not joined), releases, then the voice channels (live rows: test/muc2voice.test.ts).
         const names = [...root.querySelectorAll('li.muc2-channel .name')].map((n) => n.textContent);
-        expect(names).toEqual(['general', 'dev', 'releases', 'Voice']);
+        expect(names).toEqual(['general', 'dev', 'releases', 'Voice', 'Stage']);
         expect(root.querySelector(`li.muc2-ghost[data-jid="${dev}"] .preview`)!.textContent).toBe('Not joined');
-        const voice = root.querySelector<HTMLButtonElement>('li.muc2-ghost.later button.row')!;
-        expect(voice.getAttribute('aria-disabled')).toBe('true');
-        voice.click();
+        expect(root.querySelector('li.muc2-ghost.later')).toBeNull();
         root.querySelector<HTMLButtonElement>(`li.muc2-ghost[data-jid="${dev}"] button.row`)!.click();
         // Opened as the list spells its row, once the join made one.
         await waitUntil(() => store.state.openChat === store.state.chats.find((c) => c.muc2_room && c.jid.replace(/\?join$/, '') === dev)?.jid);

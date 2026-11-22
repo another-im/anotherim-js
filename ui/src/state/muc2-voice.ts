@@ -214,6 +214,11 @@ export class Muc2Voice extends Observable {
         return null;
     }
 
+    /** The #info form when already read, never asking (the chat list's rows). */
+    peekInfo(acc: string, jid: string): Muc2VoiceInfo | null {
+        return this.#infos.get(key(acc, jid)) ?? null;
+    }
+
     /** Who is in the channel's call; null before the first list. */
     occupants(acc: string, jid: string): VoiceOccupant[] | null {
         return this.#occupants.get(key(acc, jid)) ?? null;

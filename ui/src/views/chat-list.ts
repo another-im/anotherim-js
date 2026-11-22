@@ -64,6 +64,8 @@ import { holdUntilLift } from './hold-until-lift.js';
 import { channelName, isGhost, isHead, type ListItem, type Muc2Ghost, type Muc2Head } from '../protocol/muc2.js';
 import { roomTags } from '../state/room-tags.js';
 import { muc2 } from '../state/muc2.js';
+import { muc2Voice } from '../state/muc2-voice.js';
+import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -1138,7 +1140,10 @@ export class AimChatList extends LitElement {
                 const offDestroyed = destroyedRooms(this.store).subscribe(() => this.requestUpdate());
                 // A MUC2 room's name and channel order, read late, regroup its rows.
                 const offMuc2 = muc2(this.store).subscribe(() => this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMuc2());
+                // A voice channel's row: who is in its call, and whether we are.
+                const offVoice = muc2Voice(this.store).subscribe(() => this.requestUpdate());
+                const offGrid = groupCallGrid(this.store).subscribe(() => this.requestUpdate());
+                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMuc2(), offVoice(), offGrid());
             } else this.#offSecret = undefined;
         }
     }
@@ -1524,27 +1529,50 @@ export class AimChatList extends LitElement {
 
     /**
      * A channel of the room not joined (Discord's dimmed channel): a press
-     * joins it and opens its chat, no sheet between. A voice channel stays
-     * until calls in channels come, said so.
+     * joins it and opens its chat, no sheet between. A voice channel's
+     * press joins its call into the group-call grid, as the room page's
+     * voice row does (or brings the grid back while we are in it), the row
+     * saying who is in it when that is known without asking (state/
+     * muc2-voice.ts: a watched list, or the #info form read already). A
+     * feed channel stays "Later".
      */
     #ghost(g: Muc2Ghost) {
         const text = g.kind === 'text';
-        return html`<li class="muc2-channel muc2-ghost ${text ? '' : 'later'}" data-jid=${g.jid}>
+        const voice = g.kind === 'voice';
+        const live = text || voice;
+        const line = text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
+        return html`<li class="muc2-channel muc2-ghost ${live ? '' : 'later'} ${voice ? 'voice' : ''}" data-jid=${g.jid}>
             <button
                 class="row"
-                aria-disabled=${text ? 'false' : 'true'}
-                aria-label=${`${g.name}, ${text ? t('Not joined') : t('Later')}`}
+                aria-disabled=${live ? 'false' : 'true'}
+                aria-label=${`${g.name}, ${line}`}
                 @click=${() => {
                     if (text) void muc2(this.store!).openChannel(g.acc, g.jid);
+                    else if (voice) this.#joinVoice(g);
                 }}
             >
                 <span class="face ghost-face">${icon(text ? 'tag' : 'volumeUp', 18)}</span>
                 <span class="who">
                     <span class="line"><span class="title"><span class="name">${g.name}</span></span></span>
-                    <span class="line"><span class="preview">${text ? t('Not joined') : t('Later')}</span></span>
+                    <span class="line"><span class="preview">${line}</span></span>
                 </span>
             </button>
         </li>`;
+    }
+
+    /** A voice channel row's second line: in its call, how many are, else what it is. */
+    #voiceLine(g: Muc2Ghost): string {
+        if (groupCallGrid(this.store!).call(gridKey(g.acc, g.jid))) return t('You are in this call');
+        const v = muc2Voice(this.store!);
+        const n = v.occupants(g.acc, g.jid)?.length ?? v.peekInfo(g.acc, g.jid)?.participants ?? 0;
+        return n ? tn('{n} in voice', '{n} in voice', n) : t('Voice channel');
+    }
+
+    #joinVoice(g: Muc2Ghost): void {
+        const grid = groupCallGrid(this.store!);
+        const k = gridKey(g.acc, g.jid);
+        if (grid.call(k)) grid.open(k);
+        else void muc2Voice(this.store!).join(g.acc, g.jid);
     }
 
     /**

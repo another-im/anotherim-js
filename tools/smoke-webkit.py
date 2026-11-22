@@ -2237,7 +2237,7 @@ SCREENS = [
         ('the room\'s tag in the bar', f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].some((t) => t.textContent.includes('Another IM'))"),
         f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
         "",
-        ('under it the room, its lobby, then dev, releases and Voice not joined, dimmed, in the room\'s order', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('muc2-channel')); return lis[0]?.classList.contains('muc2-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice' && ch.slice(1).every((li) => li.classList.contains('muc2-ghost')) && L.querySelector('li.muc2-ghost.later button.row').getAttribute('aria-disabled') === 'true' && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
+        ('under it the room, its lobby, then dev, releases, Voice and Stage not joined, dimmed, in the room\'s order, the voice rows live', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('muc2-channel')); return lis[0]?.classList.contains('muc2-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('muc2-ghost')) && !L.querySelector('li.muc2-ghost.later') && [...L.querySelectorAll('li.muc2-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
         f"{LIST}.querySelector('li.muc2-ghost[data-jid=\"another.dev@muc2.another.im\"] button.row').click()",
         "",
         ('a press on dev joins it and opens its chat, no sheet', f"anotherim.store.state.openChat === 'another.dev@muc2.another.im' && anotherim.store.ui.state.sheets.length === 0 && !!{SHELL}.querySelector('aim-chat-view')"),
@@ -2253,7 +2253,23 @@ SCREENS = [
         ('the room\'s tag in the bar', f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].some((t) => t.textContent.includes('Another IM'))"),
         f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
         "",
-        ('under it the room, its lobby, then dev, releases and Voice not joined, dimmed, in the room\'s order', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('muc2-channel')); return lis[0]?.classList.contains('muc2-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice' && ch.slice(1).every((li) => li.classList.contains('muc2-ghost')) && L.querySelector('li.muc2-ghost.later button.row').getAttribute('aria-disabled') === 'true' && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
+        ('under it the room, its lobby, then dev, releases, Voice and Stage not joined, dimmed, in the room\'s order, the voice rows live', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('muc2-channel')); return lis[0]?.classList.contains('muc2-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('muc2-ghost')) && !L.querySelector('li.muc2-ghost.later') && [...L.querySelectorAll('li.muc2-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A voice channel's row in the list (lane UIV): live, one press joins
+    # its call into the group-call grid, as the room page's voice row does.
+    *[(f'muc2 voice row{suffix}', width, 720, [
+        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "",
+        f"{sheet('aim-muc2-room')}.querySelector('.join').click()",
+        "",
+        "anotherim.store.ui.closeKind('muc2-room')",
+        "",
+        f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
+        "",
+        ('Voice\'s row is live, Stage\'s too', f"(() => {{ const L = {LIST}; const v = L.querySelector('li.muc2-ghost.voice[data-jid=\"another.voice@muc2.another.im\"] button.row'); return !!v && v.getAttribute('aria-disabled') === 'false' && L.querySelectorAll('li.muc2-ghost.voice').length === 2 && !L.querySelector('li.muc2-ghost.later'); }})()"),
+        f"{LIST}.querySelector('li.muc2-ghost.voice[data-jid=\"another.voice@muc2.another.im\"] button.row').click()",
+        "",
+        ('one press: the grid of Voice, "Not end-to-end encrypted", Deafen among the buttons', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && !!g.querySelector('[data-testid=groupcall-e2ee]') && !!g.querySelector('.controls [data-action=deafen]') && g.querySelectorAll('aim-call-tile').length === 4; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # The room's page: a channel picked closes it and opens the channel.
     *[(f'muc2 room channel click{suffix}', 1100, 720, [

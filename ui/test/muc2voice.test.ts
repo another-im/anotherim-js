@@ -13,6 +13,8 @@ import '../src/views/features.js';
 import '../src/views/calls.js';
 import '../src/views/rows/call-invite-row.js';
 import type { AimMuc2Room } from '../src/views/muc2.js';
+import '../src/views/chat-list.js';
+import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimGroupCallView } from '../src/views/group-call-view.js';
 import type { AimCallTile } from '../src/views/call-tile.js';
 import type { AimCallInviteRow } from '../src/views/rows/call-invite-row.js';
@@ -113,6 +115,40 @@ describe('the occupancy rows', () => {
         expect(voiceWarningText('sfu-down')).toBe('Voice is unavailable right now');
         expect(voiceWarningText('not-member')).toBe('Join the room first');
         expect(voiceWarningText('focus-untrusted')).toBe('');
+    });
+});
+
+describe("a voice channel's row in the chat list (the mock)", () => {
+    it('joins its call with one press into the grid, says how many are in it, and brings the grid back once in', async () => {
+        const { backend, store, asked } = await world();
+        backend.notify('mock', 'muc2_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        // Read once already (as the room page reads it): the row says the count without asking.
+        muc2Voice(store).info(ACC, VOICE);
+        await waitUntil(() => !!muc2Voice(store).peekInfo(ACC, VOICE));
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const root = el.shadowRoot!;
+        const row = () => root.querySelector<HTMLButtonElement>(`li.muc2-ghost[data-jid="${VOICE}"] button.row`);
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!row();
+        });
+        expect(row()!.getAttribute('aria-disabled')).toBe('false');
+        expect(root.querySelector(`li.muc2-ghost[data-jid="${VOICE}"]`)!.classList.contains('later')).toBe(false);
+        expect(root.querySelector(`li.muc2-ghost[data-jid="${VOICE}"] .preview`)!.textContent).toBe('3 in voice');
+        // The Stage, not read yet: what it is, and no request from the list.
+        expect(root.querySelector(`li.muc2-ghost[data-jid="${STAGE}"] .preview`)!.textContent).toBe('Voice channel');
+        expect(asked('muc2voice', 'channel').map((a) => a.jid)).toEqual([VOICE]);
+        row()!.click();
+        await waitUntil(() => store.ui.state.sheets.at(-1)?.kind === 'groupcall');
+        expect(asked('groupcall', 'join')).toEqual([{ acc: ACC, jid: VOICE, video: false }]);
+        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
+        await waitUntil(() => root.querySelector(`li.muc2-ghost[data-jid="${VOICE}"] .preview`)?.textContent === 'You are in this call');
+        store.ui.close();
+        row()!.click();
+        expect(store.ui.state.sheets.at(-1)?.kind).toBe('groupcall');
+        expect(asked('groupcall', 'join')).toHaveLength(1);
     });
 });
 
