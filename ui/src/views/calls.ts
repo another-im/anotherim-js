@@ -4,6 +4,7 @@ import { sameChat } from '../protocol/model.js';
 import type { CallWindowMode } from '../state/call-window.js';
 import { registerDialog } from './sheets/registry.js';
 import './call-view.js';
+import './group-call-view.js';
 import './call-notice.js';
 import './calls-sheet.js';
 import './sheet.js';
@@ -53,3 +54,13 @@ registerDialog('call', { surfaces: ['modal', 'window'], width: '820px', height: 
     </aim-sheet>`;
 });
 
+// A group call we are in (state/group-call-grid.ts), Muji or SFU: its
+// grid in the same bare sheet, minimized by the same corner button; the
+// chat's call card brings it back. A sheet on every platform: the desktop's
+// call window mirrors one-to-one calls only.
+registerDialog('groupcall', { surfaces: ['modal'], width: '960px', height: '680px' }, (props, { store }) => {
+    const key = String(props.key ?? '');
+    return html`<aim-sheet data-sheet="groupcall" heading=${t('Group call')} minimize bare style="--sheet-width:960px; --sheet-height:680px">
+        <aim-group-call-view .store=${store} .key=${key}></aim-group-call-view>
+    </aim-sheet>`;
+});

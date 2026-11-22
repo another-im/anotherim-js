@@ -45,6 +45,12 @@ mockHandler('groupcall.decline', (args, ctx) => {
 
 mockHandler('groupcall.leave', (args, ctx) => {
     const room = String(args.jid ?? '');
+    const call = mockCalls(ctx).get(room);
+    if (call) {
+        mockCalls(ctx).delete(room);
+        ctx.emit('groupcall', 'State', groupState(call, 'ended'));
+        ctx.emit('groupcall', 'Left', { acc: call.acc, jid: room, reason: 'left' });
+    }
     for (const [chat, rows] of Object.entries(ctx.history)) {
         for (const row of rows) {
             const c = row.content as unknown as InviteContent | undefined;
@@ -52,4 +58,93 @@ mockHandler('groupcall.leave', (args, ctx) => {
         }
     }
     return null;
+});
+
+/*
+ * Not a backend method: a group call we are in, drawn by its grid
+ * (state/group-call-grid.ts), for the smoke screens and the console --
+ * `groupcall <State>` live with `n` participants (6 by default), every
+ * other one's camera off, their pictures and our self-view the mock's frame
+ * streams (video-frames.ts), each one's media encrypted but the last's.
+ *
+ *     anotherim.backend.notify('mock', 'groupCall', { chat: 'tacky@conference.another.im', n: 6, kind: 'matrixrtc' })
+ *
+ * `set_video` and `leave` answer it as libtacky does: a new <State>, then
+ * `ended` and <Left>.
+ */
+const MOCK_PEOPLE: Array<[string, string]> = [
+    ['Pavel', 'pavel@another.im'],
+    ['Mira', 'mira@example.org'],
+    ['Kalev', 'kalev@another.im'],
+    ['Liis', 'liis@example.org'],
+    ['Oksana', 'oksana@another.im'],
+    ['Tõnu', 'tonu@example.org'],
+    ['Ines', 'ines@example.org'],
+    ['Dmytro', 'dmytro@another.im'],
+    ['Sofia', 'sofia@example.org'],
+];
+
+type MockGroupCall = { acc: string; jid: string; chat: string; kind: string; n: number; camera: boolean; since: number };
+
+function groupState(call: MockGroupCall, phase = 'live'): Record<string, JsonValue> {
+    const participants =
+        phase === 'ended'
+            ? []
+            : MOCK_PEOPLE.slice(0, call.n).map(([nick, jid], i) => {
+                  const video = i % 2 === 0;
+                  const encrypted = i < call.n - 1;
+                  return {
+                      nick: call.kind === 'matrixrtc' ? `@${nick.toLowerCase()}:matrix.example` : nick,
+                      jid,
+                      joined: true,
+                      leg: 'active',
+                      reason: '',
+                      warning: '',
+                      video,
+                      stream: video ? `mock-remote-grid-${i}` : '',
+                      ...(call.kind === 'matrixrtc' ? { encrypted } : { encryption: encrypted ? 'omemo' : 'none' }),
+                  } as Record<string, JsonValue>;
+              });
+    return {
+        acc: call.acc,
+        jid: call.jid,
+        chat: call.chat,
+        ...(call.kind === 'matrixrtc' ? { kind: 'matrixrtc' } : {}),
+        phase,
+        count: call.n + 1,
+        hosted: false,
+        video: true,
+        camera: call.camera,
+        since: call.since,
+        reason: '',
+        warning: '',
+        preview: call.camera ? { name: 'mock-self-grid' } : {},
+        participants,
+    };
+}
+
+function mockCalls(ctx: MockContext): Map<string, MockGroupCall> {
+    let m = ctx.state.get('groupcall.calls') as Map<string, MockGroupCall> | undefined;
+    if (!m) {
+        m = new Map();
+        ctx.state.set('groupcall.calls', m);
+    }
+    return m;
+}
+
+mockHandler('mock.groupCall', (args, ctx) => {
+    const chat = chatOf(args) || 'tacky@conference.another.im';
+    const n = Math.max(0, Math.min(MOCK_PEOPLE.length, Number(args.n ?? 6)));
+    const call: MockGroupCall = { acc: ctx.acc, jid: chat, chat, kind: String(args.kind ?? ''), n, camera: args.camera !== 0 && args.camera !== false, since: Date.now() * 1000 };
+    mockCalls(ctx).set(chat, call);
+    ctx.emit('groupcall', 'State', groupState(call));
+    return chat;
+});
+
+mockHandler('groupcall.set_video', (args, ctx) => {
+    const call = mockCalls(ctx).get(String(args.jid ?? ''));
+    if (!call) throw new Error('item-not-found: not in that call');
+    call.camera = args.on === true || args.on === 1 || args.on === '1';
+    ctx.emit('groupcall', 'State', groupState(call));
+    return '';
 });

@@ -1,0 +1,413 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { GroupcallWire } from '../protocol/generated/api.js';
+import { roomOf } from '../protocol/model.js';
+import { callDevices } from './call-devices.js';
+import { leaveGroupCall } from './group-calls.js';
+import { errorText } from './observable.js';
+import type { Store } from './store.js';
+import { onStoreOpen } from './store.js';
+import { t } from '../i18n/index.js';
+
+/**
+ * A group call we are in, as its grid draws it: XEP-0272 Muji calls and
+ * MatrixRTC calls alike (design 1.3 §5, "same component as Muji"), from the
+ * one snapshot libtacky gives a host that draws (`groupcall <State>`), plus
+ * the little the snapshot leaves out: each Muji participant's leg sid
+ * (`<PeerJoined>`), which mutes and the page's own streams are found by,
+ * and the self-view of a backend without the call-wide preview (each leg's
+ * `calls <VideoPreview>`).
+ *
+ * What a tile shows comes from the API as it is: a participant's picture is
+ * `participants[].stream` (a frame stream's name with the native engine, a
+ * track's id on the host backend; where the page holds a Muji leg, that
+ * leg's stream), their shield `encrypted` (MatrixRTC) or `encryption:
+ * omemo` (a Muji leg's sealed fingerprint), checked only for a Muji leg's
+ * trusted device (`trust`) and else the unchecked one, their camera off when they
+ * announce no video or turned it off (`video_muted`), their microphone
+ * crossed when `audio_muted`, and who speaks from `groupcall <AudioLevels>`
+ * (libtacky 1.3: a Muji leg's media, the page's reports where it holds the
+ * legs; a MatrixRTC call's server). The camera turns on mid-call in a
+ * MatrixRTC call joined for audio too; a Muji leg refuses it.
+ *
+ * The screen opens as we enter a call (`joining` or `live`) and closes as
+ * it ends; put aside, the chat's call card brings it back.
+ */
+
+export type GridKind = 'muji' | 'matrixrtc';
+
+export interface GridParticipant {
+    /** Their nick in the call's room (MatrixRTC: their Matrix user id): the tile's id. */
+    nick: string;
+    /** Their bare JID, '' when the room hides it. */
+    jid: string;
+    /** What their picture is on: a frame stream's name or a track's id; '' for none. */
+    stream: string;
+    /** The Muji leg's sid ('' for MatrixRTC or before the leg). */
+    sid: string;
+    /** They announce video. */
+    video: boolean;
+    /** Their media is end-to-end protected: a MatrixRTC frame key of theirs, or a Muji leg sealed with OMEMO. */
+    encrypted: boolean;
+    /**
+     * With `encrypted`, whether the key behind it is one the user trusted:
+     * a Muji leg's OMEMO device trust (`trust` `trusted`, as the 1:1 call
+     * says "Verified with a trusted OMEMO key"); a MatrixRTC frame key came
+     * over Olm with no trust word from libtacky, so never.
+     */
+    trusted: boolean;
+    /** Their leg's state (Muji), '' for MatrixRTC. */
+    leg: string;
+    /** They muted their microphone. */
+    audioMuted: boolean;
+    /** They turned their camera off. */
+    videoMuted: boolean;
+}
+
+export interface GridCall {
+    /** `acc\nroom`, the dialog's id. */
+    key: string;
+    acc: string;
+    /** The call's room: the id every groupcall verb takes. */
+    jid: string;
+    /** The chat it belongs to, '' when unknown. */
+    chat: string;
+    kind: GridKind;
+    /** `joining` or `live`. */
+    phase: string;
+    /** We joined with video: the camera can be turned. */
+    video: boolean;
+    /** Our camera is on. */
+    camera: boolean;
+    /** Our microphone is off (this grid's switch). */
+    muted: boolean;
+    /** Our self-view's frame stream, '' for none (the page's own camera where it holds the media). */
+    preview: string;
+    /** When we announced ourselves, in ms since the epoch; 0 before. */
+    since: number;
+    participants: GridParticipant[];
+    /** Each participant's audio level by nick, 0 to 1, as `<AudioLevels>` last said; one left out is silent or unknown. */
+    levels: Record<string, number>;
+    /** Ours, 0 to 1; -1 unknown. */
+    self: number;
+}
+
+type Args = Record<string, JsonValue | undefined>;
+
+function str(v: JsonValue | undefined): string {
+    return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+}
+
+function bool(v: JsonValue | undefined): boolean {
+    return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+/** A participant's name with no chat's for it: a Matrix user id (`@ann:example.org`) as its local part, a nick as it is. */
+export function shownNick(nick: string): string {
+    const m = /^@([^:]+):./.exec(nick);
+    return m ? m[1]! : nick;
+}
+
+export function gridKey(acc: string, jid: string): string {
+    return `${acc}\n${roomOf(jid).toLowerCase()}`;
+}
+
+/** A State event's participants as tiles, in the order libtacky lists them; joined ones only. */
+export function participantsOf(list: JsonValue | undefined, sids: Map<string, string>): GridParticipant[] {
+    if (!Array.isArray(list)) return [];
+    const out: GridParticipant[] = [];
+    for (const p of list) {
+        if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+        const r = p as Record<string, JsonValue>;
+        const nick = str(r.nick);
+        if (!nick || r.joined === false) continue;
+        out.push({
+            nick,
+            jid: str(r.jid),
+            stream: str(r.stream),
+            sid: sids.get(nick) ?? '',
+            video: bool(r.video),
+            encrypted: r.encrypted === true || str(r.encryption) === 'omemo',
+            trusted: str(r.encryption) === 'omemo' && (str(r.trust) === 'trusted' || str(r.trust) === 'verified'),
+            leg: str(r.leg),
+            audioMuted: r.audio_muted === true,
+            videoMuted: r.video_muted === true,
+        });
+    }
+    return out;
+}
+
+/**
+ * How the grid lays its tiles out: every tile alike in a grid, or one big
+ * (the focused one, else the first participant) over a strip of the rest.
+ * Narrow screens (a phone) always take the big one and the strip once
+ * there are two tiles, as a phone's call screen does.
+ */
+export interface GridLayout {
+    mode: 'grid' | 'focus';
+    cols: number;
+    rows: number;
+    /** With `focus`, the big tile's id. */
+    main: string;
+}
+
+/** Under this width (CSS pixels) the grid is one big tile and a strip. */
+export const NARROW_PX = 600;
+
+export function gridLayout(ids: readonly string[], width: number, height: number, focus = ''): GridLayout {
+    const n = ids.length;
+    if (n <= 1) return { mode: 'grid', cols: 1, rows: 1, main: '' };
+    if ((focus && ids.includes(focus)) || (width > 0 && width < NARROW_PX)) {
+        return { mode: 'focus', cols: 1, rows: 1, main: focus && ids.includes(focus) ? focus : ids[0]! };
+    }
+    // The column count whose 16:9 tiles come out biggest in the box.
+    let best = { cols: 1, rows: n, size: 0 };
+    for (let cols = 1; cols <= n; cols++) {
+        const rows = Math.ceil(n / cols);
+        const w = Math.min(width / cols, ((height || width) / rows) * (16 / 9));
+        if (w > best.size + 0.5) best = { cols, rows, size: w };
+    }
+    return { mode: 'grid', cols: best.cols, rows: best.rows, main: '' };
+}
+
+/**
+ * Whether the pinned libtacky has `groupcall set_mute` (since 1.3.0, lane
+ * FU-LT of r13: our microphone muted in the whole call, each Muji leg told
+ * and, in a MatrixRTC call, the call's server, so Element Call shows us
+ * muted). Until then Mute silences our own track and tells the Muji legs
+ * one by one (`calls set_mute`); a MatrixRTC call's server is not told.
+ * Type-checked against the generated wire API: the re-pin that brings the
+ * verb fails to compile until this reads `true` (review13 APP-20).
+ */
+type GroupcallTakesMute = 'set_mute' extends keyof GroupcallWire ? true : false;
+export const GROUPCALL_SET_MUTE: boolean = true satisfies GroupcallTakesMute;
+
+/** The id our own tile goes by (no nick can be empty). */
+export const SELF_ID = '\nself';
+
+export class GroupCallGrid {
+    #store: Store;
+    #calls = new Map<string, GridCall>();
+    /** Per call: nick → its Muji leg's sid, from <PeerJoined>/<PeerLeft>. */
+    #sids = new Map<string, Map<string, string>>();
+    /** Per call: a leg's own self-view (`calls <VideoPreview>` of a leg sid), for a backend with no call-wide one. */
+    #legPreview = new Map<string, string>();
+    /** The calls whose screen was opened once already: put aside, it is not pushed up again. */
+    #opened = new Set<string>();
+    #listeners = new Set<() => void>();
+    /** Whether Mute is `groupcall set_mute` (`GROUPCALL_SET_MUTE`); a test sets it. */
+    canSetMute = GROUPCALL_SET_MUTE;
+
+    constructor(store: Store) {
+        this.#store = store;
+        const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
+            store.backend.on(module, name, (args) => {
+                const a = (args ?? {}) as Args;
+                fn(str(a.acc) || store.state.activeAccount, a);
+            });
+        on('groupcall', 'State', (acc, a) => this.#state(acc, a));
+        on('groupcall', 'Left', (acc, a) => this.#drop(gridKey(acc, str(a.jid))));
+        on('groupcall', 'AudioLevels', (acc, a) => this.#levels(gridKey(acc, str(a.jid)), a));
+        on('groupcall', 'PeerJoined', (acc, a) => {
+            const k = gridKey(acc, str(a.jid));
+            const sid = str(a.sid);
+            const nick = str(a.nick);
+            if (!nick || !sid || str(a.kind) === 'matrixrtc') return;
+            const m = this.#sids.get(k) ?? new Map<string, string>();
+            m.set(nick, sid);
+            this.#sids.set(k, m);
+            this.#patchParticipants(k);
+        });
+        on('groupcall', 'PeerLeft', (acc, a) => {
+            const k = gridKey(acc, str(a.jid));
+            if (this.#sids.get(k)?.delete(str(a.nick))) this.#patchParticipants(k);
+        });
+        on('groupcall', 'VideoPreview', (acc, a) => {
+            const k = gridKey(acc, str(a.jid));
+            const c = this.#calls.get(k);
+            const name = str(a.name);
+            if (c && name && c.preview !== name) this.#set({ ...c, preview: name });
+        });
+        // A leg's own self-view, where the backend has no call-wide one.
+        on('calls', 'VideoPreview', (acc, a) => {
+            const sid = str(a.sid);
+            const name = str(a.name);
+            if (!sid || !name) return;
+            for (const [k, m] of this.#sids) {
+                if (!k.startsWith(`${acc}\n`) || ![...m.values()].includes(sid)) continue;
+                this.#legPreview.set(k, name);
+                const c = this.#calls.get(k);
+                if (c && !c.preview) this.#changed();
+            }
+        });
+        // The page's own legs (the remote engine): a track came or went.
+        store.callEngine.onLegs(() => this.#changed());
+        // The page's camera for a MatrixRTC call would not open after libtacky turned it on: off again, and said.
+        store.callEngine.onCameraFailed((acc, why) => void this.#cameraFailed(acc, why));
+    }
+
+    #state(acc: string, a: Args): void {
+        const jid = str(a.jid);
+        if (!jid) return;
+        const k = gridKey(acc, jid);
+        const phase = str(a.phase);
+        if (phase !== 'joining' && phase !== 'live') {
+            this.#drop(k);
+            return;
+        }
+        const was = this.#calls.get(k);
+        const preview = a.preview && typeof a.preview === 'object' && !Array.isArray(a.preview) ? (a.preview as Record<string, JsonValue>) : {};
+        const since = Number(a.since ?? 0);
+        const next: GridCall = {
+            key: k,
+            acc,
+            jid: roomOf(jid),
+            chat: str(a.chat),
+            kind: str(a.kind) === 'matrixrtc' ? 'matrixrtc' : 'muji',
+            phase,
+            video: bool(a.video),
+            camera: bool(a.camera),
+            muted: was?.muted ?? false,
+            preview: str(preview.name) || str(preview.id),
+            since: since > 0 ? Math.floor(since / 1000) : 0,
+            participants: participantsOf(a.participants, this.#sids.get(k) ?? new Map()),
+            levels: was?.levels ?? {},
+            self: was?.self ?? -1,
+        };
+        this.#set(next);
+        // Brought up once, by the window that holds the calls (not a call window mirroring them).
+        if (!this.#opened.has(k) && !this.#store.callsMirrored) {
+            this.#opened.add(k);
+            this.open(k);
+        }
+    }
+
+    /** Who speaks: the levels replace the last ones whole (one left out is silent). */
+    #levels(k: string, a: Args): void {
+        const c = this.#calls.get(k);
+        if (!c) return;
+        const levels: Record<string, number> = {};
+        if (Array.isArray(a.levels)) {
+            for (const l of a.levels) {
+                if (!l || typeof l !== 'object' || Array.isArray(l)) continue;
+                const r = l as Record<string, JsonValue>;
+                const level = Number(r.level);
+                if (str(r.nick) && Number.isFinite(level)) levels[str(r.nick)] = level;
+            }
+        }
+        const self = Number(a.self);
+        this.#set({ ...c, levels, self: Number.isFinite(self) ? self : -1 });
+    }
+
+    #patchParticipants(k: string): void {
+        const c = this.#calls.get(k);
+        if (!c) return;
+        const sids = this.#sids.get(k) ?? new Map<string, string>();
+        this.#set({ ...c, participants: c.participants.map((p) => ({ ...p, sid: sids.get(p.nick) ?? '' })) });
+    }
+
+    #set(c: GridCall): void {
+        this.#calls.set(c.key, c);
+        this.#changed();
+    }
+
+    #drop(k: string): void {
+        this.#sids.delete(k);
+        this.#legPreview.delete(k);
+        this.#opened.delete(k);
+        if (this.#calls.delete(k)) this.#changed();
+    }
+
+    #changed(): void {
+        for (const fn of [...this.#listeners]) fn();
+    }
+
+    subscribe(fn: () => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /** The call by its key, null when we are in none there. */
+    call(key: string): GridCall | null {
+        return this.#calls.get(key) ?? null;
+    }
+
+    /** The call of a chat or room we are in, null for none. */
+    callOf(acc: string, jid: string): GridCall | null {
+        const k = gridKey(acc, jid);
+        const c = this.#calls.get(k);
+        if (c) return c;
+        const room = roomOf(jid).toLowerCase();
+        for (const x of this.#calls.values()) if (x.acc === acc && roomOf(x.chat).toLowerCase() === room) return x;
+        return null;
+    }
+
+    /** Our self-view's frame stream: the call-wide one, else a leg's. */
+    previewOf(c: GridCall): string {
+        return c.preview || this.#legPreview.get(c.key) || '';
+    }
+
+    /** Bring the call's screen up (the dialog `groupcall`). */
+    open(key: string): void {
+        if (this.#calls.has(key)) this.#store.ui.open('groupcall', { key });
+    }
+
+    /**
+     * Our microphone off or on: the backend's gain where it holds it, the
+     * page's tracks where the page does. The call is told by `groupcall
+     * set_mute` where libtacky has it (every Muji leg and a MatrixRTC
+     * call's server); before that each Muji leg is told by `calls set_mute`
+     * and a MatrixRTC call only hears silence.
+     */
+    toggleMute(key: string): void {
+        const c = this.#calls.get(key);
+        if (!c) return;
+        const muted = !c.muted;
+        this.#set({ ...c, muted });
+        if (this.#store.state.mediaEngine === 'native') callDevices(this.#store).setMuted('capture', muted);
+        else this.#store.callEngine.setLegsMuted(muted);
+        if (this.canSetMute) {
+            this.#store.backend.request('groupcall', 'set_mute', { acc: c.acc, jid: c.jid, enabled: muted }).catch(() => undefined);
+            return;
+        }
+        for (const p of c.participants) if (p.sid) this.#store.api.callsSetMute(c.acc, p.sid, 'audio', muted).catch(() => undefined);
+    }
+
+    /** Our camera off or on in every leg (`groupcall set_video`), on a call joined with video. */
+    async toggleCamera(key: string): Promise<void> {
+        const c = this.#calls.get(key);
+        // A MatrixRTC call joined for audio takes the camera too (its
+        // publisher gains a video line); a Muji call's legs cannot.
+        if (!c || (!c.video && c.kind !== 'matrixrtc')) return;
+        const on = !c.camera;
+        this.#set({ ...c, camera: on, video: c.video || on });
+        if (this.#store.state.mediaEngine !== 'native') this.#store.callEngine.setLegsCamera(on);
+        try {
+            await this.#store.api.wire.groupcall.set_video({ acc: c.acc, jid: c.jid, on });
+        } catch (err) {
+            const now = this.#calls.get(key);
+            if (now) this.#set({ ...now, camera: !on });
+            this.#store.ui.toast(t('Camera failed: {why}', { why: errorText(err) }), 4000);
+        }
+    }
+
+    async #cameraFailed(acc: string, why: string): Promise<void> {
+        const c = [...this.#calls.values()].find((x) => x.acc === acc && x.kind === 'matrixrtc' && x.camera);
+        if (!c) return;
+        this.#set({ ...c, camera: false });
+        this.#store.ui.toast(t('Camera failed: {why}', { why }), 4000);
+        await this.#store.api.wire.groupcall.set_video({ acc: c.acc, jid: c.jid, on: false }).catch(() => undefined);
+    }
+
+    /** Leave the call. */
+    async leave(key: string): Promise<void> {
+        const c = this.#calls.get(key);
+        if (c) await leaveGroupCall(this.#store, c.acc, c.jid);
+    }
+}
+
+export function groupCallGrid(store: Store): GroupCallGrid {
+    return store.feature('group-call-grid', (s) => new GroupCallGrid(s));
+}
+
+// A call's first <State> before any view looked is not lost.
+onStoreOpen((store) => void groupCallGrid(store));

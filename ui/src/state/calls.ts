@@ -244,6 +244,22 @@ interface Peer {
     negotiated: boolean;
     /** A group call's leg: its sound went to `legAudio`, not to a card. */
     leg?: boolean;
+    /** The account and sid the pc was opened under (an SFU leg's track reports, the legs' levels). */
+    acc?: string;
+    sid?: string;
+    /**
+     * An SFU call's leg (`<MediaOpen> -sfu`, libtacky 1.3): the publisher
+     * sends our media and takes nothing back, the subscriber sends nothing
+     * and takes the server's offers of everyone else's tracks.
+     */
+    sfu?: SfuLeg;
+}
+
+/** An SFU call's leg as `<MediaOpen> -sfu` names it; '' for any other pc. */
+export type SfuLeg = 'publisher' | 'subscriber' | '';
+
+function sfuLeg(v: JsonValue | undefined): SfuLeg {
+    return v === 'publisher' || v === 'subscriber' ? v : '';
 }
 
 type Args = Record<string, JsonValue | undefined>;
@@ -1070,6 +1086,8 @@ export class Calls {
     /** Close every peer connection; the cards stay until dismissed. */
     release(): void {
         for (const key of [...this.#peers.keys()]) this.#close(key);
+        if (this.#levelTimer) clearInterval(this.#levelTimer);
+        this.#levelTimer = null;
     }
 
     // -- what the backend says -----------------------------------------
@@ -1204,7 +1222,7 @@ export class Calls {
                     return;
                 }
                 this.#update(key, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
-                this.#open(key, sid, acc, str(args.role) === 'offer', bool(args.video), servers(args.ice_servers), bool(args.relay_only));
+                this.#open(key, sid, acc, str(args.role) === 'offer', bool(args.video), servers(args.ice_servers), sfuLeg(args.sfu), bool(args.relay_only));
                 return;
             case 'MediaRemote':
                 this.#remote(key, sid, acc, str(args.type) as RTCSdpType, str(args.sdp));
@@ -1214,6 +1232,9 @@ export class Calls {
                 return;
             case 'MediaClose':
                 this.#close(key);
+                return;
+            case 'MediaAddVideo':
+                this.#addVideo(key, acc, sid);
                 return;
             case 'MediaData':
                 this.#sendData(key, str(args.b64));
@@ -1361,9 +1382,11 @@ export class Calls {
      * Relay-only (libtacky's `ice_relay_only`, <MediaOpen> relay_only:
      * "Hide my IP address from contacts") takes iceTransportPolicy
      * 'relay' and never the retry, which would gather every address.
+     * `extra` joins the configuration both times (a MatrixRTC call's
+     * encodedInsertableStreams).
      */
-    #peerConnection(acc: string, sid: string, iceServers: RTCIceServer[], relay: boolean, what: string): RTCPeerConnection | null {
-        const config: RTCConfiguration = relay ? { iceServers, iceTransportPolicy: 'relay' } : { iceServers };
+    #peerConnection(acc: string, sid: string, iceServers: RTCIceServer[], relay: boolean, what: string, extra: RTCConfiguration = {}): RTCPeerConnection | null {
+        const config: RTCConfiguration = relay ? { iceServers, iceTransportPolicy: 'relay', ...extra } : { iceServers, ...extra };
         try {
             return this.#deps.peerConnection(config);
         } catch (first) {
@@ -1372,7 +1395,7 @@ export class Calls {
                 return null;
             }
             try {
-                const pc = this.#deps.peerConnection({ iceServers: [] });
+                const pc = this.#deps.peerConnection({ iceServers: [], ...extra });
                 console.warn(`anotherim: ICE servers refused, ${what} without them`, message(first), iceServers);
                 return pc;
             } catch (second) {
@@ -1382,14 +1405,14 @@ export class Calls {
         }
     }
 
-    #open(key: string, sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[], relay = false): void {
+    #open(key: string, sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[], sfu: SfuLeg = '', relay = false): void {
         // The backend never opens twice, but a page that missed a close
         // would otherwise leak a live microphone.
         this.#close(key);
         const pc = this.#peerConnection(acc, sid, iceServers, relay, 'calling');
         if (!pc) return;
         const remote = new MediaStream();
-        const peer: Peer = { pc, remote, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false, screen: null, pending: null, negotiated: false };
+        const peer: Peer = { pc, remote, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false, screen: null, pending: null, negotiated: false, acc, sid, sfu };
         this.#peers.set(key, peer);
 
         pc.onicecandidate = (e) => {
@@ -1407,12 +1430,17 @@ export class Calls {
         };
         pc.ontrack = (e) => {
             remote.addTrack(e.track);
+            // An SFU subscriber's tracks are everyone's: each one said, so
+            // libtacky names its participant's stream by this id.
+            if (sfu === 'subscriber') this.api.callsMediaTrack(acc, sid, e.track.id, e.track.kind, (e as { transceiver?: RTCRtpTransceiver }).transceiver?.mid ?? '');
             // A group call's leg (no card: handle() makes cards from
             // <Outgoing>/<Incoming> only, which a leg never has) is heard
             // all the same.
             if (!this.#calls[key]) {
                 peer.leg = true;
                 this.#deps.legAudio(key, remote);
+                this.#legsChanged();
+                this.#levelsOn();
                 return;
             }
             // A new object, or lit sees the same stream and draws nothing new.
@@ -1420,6 +1448,16 @@ export class Calls {
         };
 
         this.#enqueue(key, async () => {
+            // An SFU call's subscriber sends nothing: no microphone, no
+            // camera, every line the server offers answered recvonly.
+            if (sfu === 'subscriber') {
+                if (!this.#calls[key]) this.#legsChanged();
+                if (!offer) return;
+                const description = await pc.createOffer();
+                await pc.setLocalDescription(description);
+                this.api.callsLocalDescription(acc, sid, pc.localDescription?.sdp ?? description.sdp ?? '', 'offer');
+                return;
+            }
             let local: MediaStream;
             try {
                 local = await bounded(this.#deps.userMedia(this.#constraints(video)), stopStream);
@@ -1435,10 +1473,15 @@ export class Calls {
                 return;
             }
             peer.local = local;
-            for (const t of local.getTracks()) pc.addTrack(t, local);
+            // A group call's leg (no card) starts as the grid's microphone stands.
+            if (!this.#calls[key]) for (const t of local.getAudioTracks()) t.enabled = !this.#legsMuted;
+            // An SFU call's publisher only sends: each track on a sendonly line.
+            if (sfu === 'publisher') for (const t of local.getTracks()) pc.addTransceiver(t, { direction: 'sendonly', streams: [local] });
+            else for (const t of local.getTracks()) pc.addTrack(t, local);
             // No camera on an audio call: the button reads off, and turning it on adds video.
             this.#update(key, (c) => ({ ...c, localStream: video ? local : null, cameraOff: c.cameraOff || !video }));
             this.#applyTracks(key);
+            if (!this.#calls[key]) this.#legsChanged();
             if (!offer) return;
             const description = await pc.createOffer();
             await pc.setLocalDescription(description);
@@ -1460,7 +1503,9 @@ export class Calls {
                 // The peer adding video to a call that is up (its content-add):
                 // taken, as Conversations takes it, its picture shown, our
                 // camera still off until the button (a track then, no second round).
-                if (peer.negotiated) for (const tr of newVideoTransceivers(pc)) tr.direction = 'sendrecv';
+                // Not on an SFU call's leg: the server's offers there are
+                // everyone else's tracks, taken recvonly as they come.
+                if (peer.negotiated && !peer.sfu) for (const tr of newVideoTransceivers(pc)) tr.direction = 'sendrecv';
                 const answer = await pc.createAnswer();
                 await pc.setLocalDescription(answer);
                 peer.negotiated = true;
@@ -1497,6 +1542,7 @@ export class Calls {
         if (!peer) return;
         peer.closed = true;
         this.#peers.delete(key);
+        this.#levelSaid.delete(key);
         const data = this.#dataAcc.get(key);
         this.#dataAcc.delete(key);
         // A file's pc has no card to be dismissed with: its key goes with it.
@@ -1513,6 +1559,7 @@ export class Calls {
         peer.pc.ontrack = null;
         peer.pc.ondatachannel = null;
         if (peer.leg) this.#deps.legAudio(key, null);
+        if (!this.#calls[key] && !peer.channel) this.#legsChanged();
         if (peer.channel) {
             peer.channel.onopen = null;
             peer.channel.onclose = null;
@@ -1526,6 +1573,158 @@ export class Calls {
         }
         peer.pc.close();
         this.#update(key, (c) => ({ ...c, remoteStream: null, localStream: null, screen: false }));
+    }
+
+    // -- a group call's legs, for its grid (state/group-call-grid.ts) ----
+
+    /** The grid's microphone: every leg's audio track off while true. */
+    #legsMuted = false;
+    #legListeners = new Set<() => void>();
+    /** One stream per received track, so a tile's `srcObject` stays the same object. */
+    #trackStreams = new WeakMap<MediaStreamTrack, MediaStream>();
+
+    #legsChanged(): void {
+        for (const fn of [...this.#legListeners]) fn();
+    }
+
+    /**
+     * Our camera onto an SFU call's publisher that was opened without it
+     * (`<MediaAddVideo>`, libtacky 1.3: the camera turned on in a MatrixRTC
+     * call joined for audio): a sendonly line, and the new offer reported.
+     */
+    #addVideo(key: string, acc: string, sid: string): void {
+        this.#enqueue(key, async () => {
+            const peer = this.#peers.get(key);
+            if (!peer || peer.closed) return;
+            let fresh: MediaStream;
+            try {
+                fresh = await bounded(this.#deps.userMedia(this.#constraints(true, 'camera')), stopStream);
+            } catch (err) {
+                console.warn('anotherim: the camera did not open for the call', message(err));
+                // libtacky has the camera on already: the group call's grid turns it back off and says why.
+                for (const fn of [...this.#cameraFailListeners]) fn(acc, message(err));
+                return;
+            }
+            const track = fresh.getVideoTracks()[0];
+            if (peer.closed || !track) {
+                for (const t of fresh.getTracks()) t.stop();
+                return;
+            }
+            if (!peer.local) peer.local = new MediaStream();
+            peer.local.addTrack(track);
+            peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [peer.local] });
+            this.#legsChanged();
+            const offer = await peer.pc.createOffer();
+            await peer.pc.setLocalDescription(offer);
+            this.api.callsLocalDescription(acc, sid, peer.pc.localDescription?.sdp ?? offer.sdp ?? '', 'offer');
+        });
+    }
+
+    /** The legs' audio levels go to the backend at most this often (libtacky's own bound: four a second). */
+    static readonly LEVEL_MS = 250;
+    #levelTimer: ReturnType<typeof setInterval> | null = null;
+    /** What each leg last said, `local remote` at two decimals: a level is said again only when it changed. */
+    #levelSaid = new Map<string, string>();
+
+    /**
+     * A Muji call's speaking indicator where the page holds its legs: each
+     * leg's levels from its statistics (our capture's media-source, the
+     * loudest audio it receives), four a second while there is a leg. An
+     * SFU's legs say none: a MatrixRTC call's speakers come from its server.
+     */
+    #levelsOn(): void {
+        if (this.#levelTimer) return;
+        this.#levelTimer = setInterval(() => void this.#levels(), Calls.LEVEL_MS);
+        (this.#levelTimer as { unref?: () => void }).unref?.();
+    }
+
+    async #levels(): Promise<void> {
+        let any = false;
+        for (const [key, peer] of this.#peers) {
+            if (this.#calls[key] || peer.channel || peer.closed || peer.sfu || !peer.leg || peer.acc === undefined || peer.sid === undefined) continue;
+            any = true;
+            let local = -1;
+            let remote = -1;
+            try {
+                const stats = await peer.pc.getStats();
+                stats.forEach((r: { type?: string; kind?: string; audioLevel?: number }) => {
+                    if (r.kind !== 'audio' || typeof r.audioLevel !== 'number') return;
+                    if (r.type === 'media-source') local = Math.max(local, r.audioLevel);
+                    else if (r.type === 'inbound-rtp') remote = Math.max(remote, r.audioLevel);
+                });
+            } catch {
+                continue;
+            }
+            if (peer.closed || (local < 0 && remote < 0)) continue;
+            const said = `${local.toFixed(2)} ${remote.toFixed(2)}`;
+            if (this.#levelSaid.get(key) === said) continue;
+            this.#levelSaid.set(key, said);
+            this.api.callsAudioLevel(peer.acc, peer.sid, Number(local.toFixed(2)), Number(remote.toFixed(2)));
+        }
+        if (!any && this.#levelTimer) {
+            clearInterval(this.#levelTimer);
+            this.#levelTimer = null;
+            this.#levelSaid.clear();
+        }
+    }
+
+    /** Hear a leg's media come or go (a track received, our capture added, a pc closed). */
+    #cameraFailListeners = new Set<(acc: string, why: string) => void>();
+
+    /** The camera an SFU call's `<MediaAddVideo>` asked for would not open (refused, no device): the account and why. */
+    onCameraFailed(fn: (acc: string, why: string) => void): () => void {
+        this.#cameraFailListeners.add(fn);
+        return () => this.#cameraFailListeners.delete(fn);
+    }
+
+    onLegs(fn: () => void): () => void {
+        this.#legListeners.add(fn);
+        return () => this.#legListeners.delete(fn);
+    }
+
+    /** The peer connections that are a group call's (no card, not a file's). */
+    *#legPeers(): Generator<Peer> {
+        for (const [key, peer] of this.#peers) if (!this.#calls[key] && !peer.channel && !peer.closed) yield peer;
+    }
+
+    /** What a Muji leg (`acc`, `sid`) receives, where the page holds it; null for none. */
+    legStream(acc: string, sid: string): MediaStream | null {
+        const peer = this.#peers.get(this.#keyOf(acc, sid));
+        return peer && !peer.closed && !this.#calls[this.#keyOf(acc, sid)] ? peer.remote : null;
+    }
+
+    /** A received track of any leg by its id (a host backend's participants[].stream), as a stream of its own. */
+    legTrack(id: string): MediaStream | null {
+        if (!id) return null;
+        for (const peer of this.#legPeers()) {
+            const track = peer.remote?.getTracks().find((t) => t.id === id);
+            if (!track) continue;
+            let s = this.#trackStreams.get(track);
+            if (!s) {
+                s = new MediaStream([track]);
+                this.#trackStreams.set(track, s);
+            }
+            return s;
+        }
+        return null;
+    }
+
+    /** Our camera on a leg, for the grid's self-view where the page captures it; null without one. */
+    legLocalVideo(): MediaStream | null {
+        for (const peer of this.#legPeers()) if (peer.local?.getVideoTracks().some((t) => t.readyState === 'live')) return peer.local;
+        return null;
+    }
+
+    /** The grid's microphone onto every leg's audio track (the page's own capture). */
+    setLegsMuted(muted: boolean): void {
+        this.#legsMuted = muted;
+        for (const peer of this.#legPeers()) for (const t of peer.local?.getAudioTracks() ?? []) t.enabled = !muted;
+    }
+
+    /** The grid's camera onto every leg's video track (the page's own capture). */
+    setLegsCamera(on: boolean): void {
+        for (const peer of this.#legPeers()) for (const t of peer.local?.getVideoTracks() ?? []) t.enabled = on;
+        this.#legsChanged();
     }
 
     /** Mute and camera state onto the tracks, whenever either changes. */

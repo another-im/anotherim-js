@@ -1,0 +1,517 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
+import type { MediaEngine } from '../src/protocol/model.js';
+import type { TackyApi } from '../src/protocol/api.js';
+import { Store } from '../src/state/store.js';
+import { Calls } from '../src/state/calls.js';
+import { GroupCallGrid, gridKey, gridLayout, groupCallGrid, participantsOf } from '../src/state/group-call-grid.js';
+import { useFrameSource } from '../src/protocol/video-frames.js';
+import { shownNick, type AimGroupCallView } from '../src/views/group-call-view.js';
+import type { AimCallTile } from '../src/views/call-tile.js';
+import '../src/views/calls.js';
+import { FakeTransport, flush } from './fake-transport.js';
+
+/*
+ * The group call's grid (state/group-call-grid.ts, views/group-call-view.ts,
+ * views/call-tile.ts): Muji and MatrixRTC calls from `groupcall <State>`,
+ * the layout for 1..N tiles and narrow screens, the buttons' requests, and
+ * tiles that keep their picture's element through every render.
+ */
+
+const ACC = 'ann@example.test';
+const ROOM = 'team@conference.example.test';
+
+class BootTransport extends FakeTransport {
+    constructor(private readonly engine: MediaEngine) {
+        super();
+    }
+    override send(frame: OutboundFrame) {
+        super.send(frame);
+        const [module, method, , token] = frame as [string, string, Record<string, JsonValue>, number | undefined];
+        if (token === undefined) return;
+        const answers: Record<string, JsonValue> = {
+            'storage.status': 'plaintext',
+            'audio.engine': this.engine,
+            'account.list': [ACC],
+            'audio.enumerate_devices': { capture: [], playback: [] },
+            'video.enumerate_cameras': [
+                { id: '/dev/video0', name: 'Front', facing: 1 },
+                { id: '/dev/video1', name: 'Back', facing: 2 },
+            ],
+            'audio.get_volume': 0.8,
+            'chatlist.get': [{ jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1 }],
+        };
+        const key = `${module}.${method}`;
+        const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
+        queueMicrotask(() => this.deliver(['result', token, value]));
+    }
+}
+
+async function booted(engine: MediaEngine = 'native') {
+    const transport = new BootTransport(engine);
+    const backend = new Backend(transport, { timeoutMs: 1000 });
+    const store = new Store(backend);
+    await backend.start();
+    await store.begin();
+    return { transport, store };
+}
+
+function state(extra: Record<string, JsonValue> = {}): Record<string, JsonValue> {
+    return {
+        acc: ACC,
+        jid: ROOM,
+        chat: ROOM,
+        phase: 'live',
+        count: 3,
+        hosted: false,
+        video: true,
+        camera: true,
+        since: 1_700_000_000_000_000,
+        reason: '',
+        warning: '',
+        preview: { name: 'self-frames' },
+        participants: [
+            { nick: 'Pavel', jid: 'pavel@example.test', joined: true, leg: 'active', video: true, stream: 'pavel-frames', encryption: 'omemo', reason: '', warning: '' },
+            { nick: 'Mira', jid: '', joined: true, leg: 'connecting', video: false, stream: '', reason: '', warning: '' },
+            { nick: 'Late', jid: '', joined: false, leg: 'expected', video: false, stream: '', reason: '', warning: '' },
+        ],
+        ...extra,
+    };
+}
+
+afterEach(() => {
+    document.body.replaceChildren();
+    useFrameSource(async () => 'gone');
+    vi.unstubAllGlobals();
+});
+
+describe('participantsOf', () => {
+    it('keeps joined participants, their stream, video, shield and leg sid', () => {
+        const sids = new Map([['Pavel', 'sid-p']]);
+        const list = participantsOf(state().participants, sids);
+        expect(list.map((p) => [p.nick, p.stream, p.video, p.encrypted, p.sid])).toEqual([
+            ['Pavel', 'pavel-frames', true, true, 'sid-p'],
+            ['Mira', '', false, false, ''],
+        ]);
+    });
+
+    it('takes their microphone and camera muted (libtacky 1.3), off when unsaid', () => {
+        const list = participantsOf([
+            { nick: 'A', joined: true, video: true, stream: 's', audio_muted: true, video_muted: true },
+            { nick: 'B', joined: true, video: true, stream: 't' },
+        ], new Map());
+        expect(list.map((p) => [p.nick, p.audioMuted, p.videoMuted])).toEqual([
+            ['A', true, true],
+            ['B', false, false],
+        ]);
+    });
+
+    // review13 APP-3: the shield follows the sealing device's trust, as the 1:1 call does; a MatrixRTC key is never "trusted".
+    it('trusts a Muji leg only for a trusted OMEMO device, a MatrixRTC participant never', () => {
+        const list = participantsOf([
+            { nick: 'A', joined: true, encryption: 'omemo', trust: 'trusted' },
+            { nick: 'B', joined: true, encryption: 'omemo', trust: 'undecided' },
+            { nick: '@c:m.org', joined: true, encrypted: true },
+        ], new Map());
+        expect(list.map((p) => [p.nick, p.encrypted, p.trusted])).toEqual([
+            ['A', true, true],
+            ['B', true, false],
+            ['@c:m.org', true, false],
+        ]);
+    });
+
+    it('takes a MatrixRTC participant’s encrypted', () => {
+        const list = participantsOf([{ nick: '@a:m.org', jid: 'a@gw', joined: true, encrypted: true, video: true, stream: 'TR_1' }], new Map());
+        expect(list[0]).toMatchObject({ nick: '@a:m.org', encrypted: true, stream: 'TR_1', leg: '' });
+        expect(participantsOf(undefined, new Map())).toEqual([]);
+    });
+});
+
+describe('shownNick', () => {
+    it('a Matrix user id by its local part, a nick as it is', () => {
+        expect(shownNick('@mira:matrix.example')).toBe('mira');
+        expect(shownNick('Mira')).toBe('Mira');
+        expect(shownNick('@odd')).toBe('@odd');
+    });
+});
+
+describe('gridLayout', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+
+    it('one tile alone fills the screen', () => {
+        expect(gridLayout(['a'], 900, 600)).toEqual({ mode: 'grid', cols: 1, rows: 1, main: '' });
+    });
+
+    it('picks the columns whose tiles come out biggest', () => {
+        expect(gridLayout(ids(2), 1200, 600)).toMatchObject({ mode: 'grid', cols: 2, rows: 1 });
+        expect(gridLayout(ids(4), 960, 600)).toMatchObject({ mode: 'grid', cols: 2, rows: 2 });
+        expect(gridLayout(ids(6), 1200, 600)).toMatchObject({ mode: 'grid', cols: 3, rows: 2 });
+        expect(gridLayout(ids(9), 1200, 700)).toMatchObject({ mode: 'grid', cols: 3, rows: 3 });
+        // Tall and narrow-ish (but past a phone): more rows than columns.
+        expect(gridLayout(ids(4), 640, 1000)).toMatchObject({ mode: 'grid', cols: 1, rows: 4 });
+    });
+
+    it('a narrow screen is one big tile and the strip, the first one big', () => {
+        expect(gridLayout(ids(3), 360, 640)).toEqual({ mode: 'focus', cols: 1, rows: 1, main: 'p0' });
+    });
+
+    it('a tapped tile goes big anywhere; one no longer there is forgotten', () => {
+        expect(gridLayout(ids(4), 1200, 700, 'p2')).toMatchObject({ mode: 'focus', main: 'p2' });
+        expect(gridLayout(ids(4), 1200, 700, 'gone')).toMatchObject({ mode: 'grid' });
+        expect(gridLayout(ids(3), 360, 640, 'p1')).toMatchObject({ mode: 'focus', main: 'p1' });
+    });
+});
+
+describe('GroupCallGrid', () => {
+    it('opens the grid once as we enter the call, and drops it at the end', async () => {
+        const { transport, store } = await booted();
+        const grid = groupCallGrid(store);
+        transport.event('groupcall', 'State', state({ phase: 'joining', since: 0 }));
+        await flush();
+        const key = gridKey(ACC, ROOM);
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['groupcall', { key }]]);
+        expect(grid.call(key)).toMatchObject({ phase: 'joining', kind: 'muji', camera: true, preview: 'self-frames' });
+        store.ui.close();
+        transport.event('groupcall', 'State', state());
+        await flush();
+        // Put aside, it stays aside.
+        expect(store.ui.state.sheets).toEqual([]);
+        expect(grid.callOf(ACC, ROOM)?.key).toBe(key);
+        transport.event('groupcall', 'State', state({ phase: 'ended', participants: [] }));
+        await flush();
+        expect(grid.call(key)).toBeNull();
+    });
+
+    it('a call we are not in (idle) is not drawn; a MatrixRTC call is the same grid', async () => {
+        const { transport, store } = await booted();
+        const grid = groupCallGrid(store);
+        transport.event('groupcall', 'State', state({ phase: 'idle' }));
+        await flush();
+        expect(grid.call(gridKey(ACC, ROOM))).toBeNull();
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', participants: [{ nick: '@a:m.org', jid: 'a@gw', joined: true, encrypted: true, video: true, stream: 's' }] }));
+        await flush();
+        expect(grid.call(gridKey(ACC, ROOM))).toMatchObject({ kind: 'matrixrtc', participants: [{ nick: '@a:m.org', encrypted: true }] });
+    });
+
+    // review13 APP-19: a camera that would not open after <MediaAddVideo> is turned back off at libtacky and said.
+    it('turns a MatrixRTC camera that would not open back off, and says why', async () => {
+        const { transport, store } = await booted('remote');
+        let fail: (acc: string, why: string) => void = () => undefined;
+        vi.spyOn(store.callEngine, 'onCameraFailed').mockImplementation((fn) => {
+            fail = fn;
+            return () => undefined;
+        });
+        const grid = new GroupCallGrid(store);
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: true, camera: true, participants: [] }));
+        await flush();
+        const key = gridKey(ACC, ROOM);
+        expect(grid.call(key)?.camera).toBe(true);
+        transport.sent = [];
+        fail(ACC, 'Permission denied');
+        await flush();
+        expect(grid.call(key)?.camera).toBe(false);
+        expect(transport.calls('groupcall', 'set_video').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM, on: false }]);
+        expect(store.ui.state.toast).toBe('Camera failed: Permission denied');
+    });
+
+    it('mute is groupcall set_mute, camera is groupcall set_video, Leave leaves', async () => {
+        const { transport, store } = await booted('remote');
+        const grid = groupCallGrid(store);
+        const legs = vi.spyOn(store.callEngine, 'setLegsMuted');
+        transport.event('groupcall', 'State', state());
+        transport.event('groupcall', 'PeerJoined', { acc: ACC, jid: ROOM, nick: 'Pavel', peer: 'pavel@example.test/a', sid: 'sid-p', video: true });
+        await flush();
+        const key = gridKey(ACC, ROOM);
+        expect(grid.call(key)?.participants[0]?.sid).toBe('sid-p');
+        grid.toggleMute(key);
+        expect(grid.call(key)?.muted).toBe(true);
+        expect(legs).toHaveBeenCalledWith(true);
+        // With libtacky's groupcall set_mute (this pin) the legs are libtacky's to tell: one verb, no per-leg calls set_mute.
+        expect(transport.calls('groupcall', 'set_mute').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM, enabled: true }]);
+        expect(transport.calls('calls', 'set_mute')).toEqual([]);
+        void grid.toggleCamera(key);
+        await flush();
+        expect(transport.calls('groupcall', 'set_video').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM, on: false }]);
+        expect(grid.call(key)?.camera).toBe(false);
+        void grid.leave(key);
+        await flush();
+        expect(transport.calls('groupcall', 'leave').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM }]);
+        transport.event('groupcall', 'PeerLeft', { acc: ACC, jid: ROOM, nick: 'Pavel', peer: '', reason: 'left the call', sid: 'sid-p' });
+        transport.event('groupcall', 'Left', { acc: ACC, jid: ROOM, reason: 'left' });
+        await flush();
+        expect(grid.call(key)).toBeNull();
+    });
+
+    // review13 APP-20: the call is told of our mute by groupcall set_mute where libtacky has it, a MatrixRTC call's server too.
+    it('mute is groupcall set_mute for Muji and MatrixRTC calls once the library has it, the page\'s track muted either way', async () => {
+        for (const kind of ['muji', 'matrixrtc']) {
+            const { transport, store } = await booted('remote');
+            const grid = new GroupCallGrid(store);
+            const legs = vi.spyOn(store.callEngine, 'setLegsMuted');
+            transport.event('groupcall', 'State', state(kind === 'matrixrtc' ? { kind, participants: [{ nick: '@a:m.org', jid: 'a@gw', joined: true, encrypted: true, video: true, stream: 's' }] } : {}));
+            transport.event('groupcall', 'PeerJoined', { acc: ACC, jid: ROOM, nick: 'Pavel', peer: 'pavel@example.test/a', sid: 'sid-p', video: true });
+            await flush();
+            const key = gridKey(ACC, ROOM);
+            // Before the verb (this pin): a MatrixRTC call's server is told nothing, only the page's track goes quiet.
+            grid.canSetMute = false;
+            grid.toggleMute(key);
+            expect(legs).toHaveBeenLastCalledWith(true);
+            expect(transport.calls('groupcall', 'set_mute')).toEqual([]);
+            if (kind === 'matrixrtc') expect(transport.calls('calls', 'set_mute')).toEqual([]);
+            grid.toggleMute(key);
+            transport.sent = [];
+            grid.canSetMute = true;
+            grid.toggleMute(key);
+            expect(legs).toHaveBeenLastCalledWith(true);
+            expect(transport.calls('groupcall', 'set_mute').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM, enabled: true }]);
+            // libtacky tells the legs itself: no second mute per leg.
+            expect(transport.calls('calls', 'set_mute')).toEqual([]);
+            grid.toggleMute(key);
+            expect(transport.calls('groupcall', 'set_mute').map(([a]) => a).at(-1)).toEqual({ acc: ACC, jid: ROOM, enabled: false });
+        }
+    });
+
+    it('keeps who speaks from <AudioLevels>, each one replacing the last; a call we are not in takes none', async () => {
+        const { transport, store } = await booted();
+        const grid = groupCallGrid(store);
+        const key = gridKey(ACC, ROOM);
+        transport.event('groupcall', 'AudioLevels', { acc: ACC, jid: ROOM, self: 0.5, levels: [{ nick: 'Pavel', jid: '', level: 0.3 }] });
+        transport.event('groupcall', 'State', state());
+        await flush();
+        expect(grid.call(key)).toMatchObject({ levels: {}, self: -1 });
+        transport.event('groupcall', 'AudioLevels', { acc: ACC, jid: ROOM, self: 0.5, levels: [{ nick: 'Pavel', jid: 'pavel@example.test', level: 0.3 }] });
+        await flush();
+        expect(grid.call(key)).toMatchObject({ levels: { Pavel: 0.3 }, self: 0.5 });
+        transport.event('groupcall', 'State', state({ count: 4 }));
+        transport.event('groupcall', 'AudioLevels', { acc: ACC, jid: ROOM, self: -1, levels: [{ nick: 'Mira', jid: '', level: 0.2 }] });
+        await flush();
+        expect(grid.call(key)).toMatchObject({ levels: { Mira: 0.2 }, self: -1 });
+    });
+
+    it('a MatrixRTC call joined for audio turns the camera on; a Muji one does not', async () => {
+        const { transport, store } = await booted('remote');
+        const grid = groupCallGrid(store);
+        const key = gridKey(ACC, ROOM);
+        transport.event('groupcall', 'State', state({ video: false, camera: false }));
+        await flush();
+        await grid.toggleCamera(key);
+        expect(transport.calls('groupcall', 'set_video')).toEqual([]);
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false, participants: [] }));
+        await flush();
+        await grid.toggleCamera(key);
+        expect(transport.calls('groupcall', 'set_video').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM, on: true }]);
+        expect(grid.call(key)).toMatchObject({ video: true, camera: true });
+    });
+
+    it('a leg’s own self-view stands in where the call has none', async () => {
+        const { transport, store } = await booted();
+        const grid = groupCallGrid(store);
+        transport.event('groupcall', 'State', state({ preview: {} }));
+        transport.event('groupcall', 'PeerJoined', { acc: ACC, jid: ROOM, nick: 'Pavel', peer: 'p@x/a', sid: 'sid-p', video: true });
+        transport.event('calls', 'VideoPreview', { acc: ACC, sid: 'sid-p', direction: 'preview', name: 'leg-self' });
+        await flush();
+        expect(grid.previewOf(grid.call(gridKey(ACC, ROOM))!)).toBe('leg-self');
+    });
+});
+
+describe('<aim-group-call-view>', () => {
+    async function view(engine: MediaEngine = 'native') {
+        const w = await booted(engine);
+        useFrameSource(() => new Promise(() => undefined));
+        w.transport.event('groupcall', 'State', state());
+        await flush();
+        const el = document.createElement('aim-group-call-view') as AimGroupCallView;
+        el.store = w.store;
+        el.key = gridKey(ACC, ROOM);
+        document.body.append(el);
+        await el.updateComplete;
+        return { ...w, el };
+    }
+    const tiles = (el: AimGroupCallView) => [...el.shadowRoot!.querySelectorAll('aim-call-tile')] as AimCallTile[];
+
+    it('draws a tile per participant and ours, with their pictures, marks and the buttons', async () => {
+        const { el } = await view();
+        const list = tiles(el);
+        expect(list.map((t) => [t.dataset.tile, t.name, t.stream, t.video, t.encrypted])).toEqual([
+            ['Pavel', 'Pavel', 'pavel-frames', true, true],
+            ['Mira', 'Mira', '', false, false],
+            ['self', 'You', 'self-frames', true, false],
+        ]);
+        await Promise.all(list.map((t) => t.updateComplete));
+        expect(list[0]!.native.name).toBe('pavel-frames');
+        expect(list[1]!.shadowRoot!.querySelector('[data-mark="camera-off"]')).not.toBeNull();
+        expect(list[1]!.shadowRoot!.querySelector('aim-avatar')).not.toBeNull();
+        // Pavel's leg is sealed by a device nobody decided about (no `trust`): the unchecked shield, not the trusted one.
+        const mark = list[0]!.shadowRoot!.querySelector('[data-mark="encrypted"]')!;
+        expect(mark.getAttribute('data-trust')).toBe('unchecked');
+        expect(mark.getAttribute('aria-label')).toBe('Encrypted, not verified');
+        expect(mark.querySelector('svg.shield')!.getAttribute('data-trust')).toBe('unchecked');
+        const actions = [...el.shadowRoot!.querySelectorAll('.controls button')].map((b) => b.getAttribute('data-action'));
+        expect(actions).toEqual(['camera', 'mute', 'flip-camera', 'leave']);
+    });
+
+    it('rings who speaks, ours too unless muted; crosses their microphone and camera when they turned them off', async () => {
+        const { el, transport } = await view();
+        transport.event('groupcall', 'State', state({
+            participants: [
+                { nick: 'Pavel', jid: 'pavel@example.test', joined: true, leg: 'active', video: true, stream: 'pavel-frames', audio_muted: true, video_muted: true, reason: '', warning: '' },
+                { nick: 'Mira', jid: '', joined: true, leg: 'active', video: false, stream: '', reason: '', warning: '' },
+            ],
+        }));
+        transport.event('groupcall', 'AudioLevels', { acc: ACC, jid: ROOM, self: 0.4, levels: [{ nick: 'Mira', jid: '', level: 0.6 }, { nick: 'Pavel', jid: '', level: 0.01 }] });
+        await flush();
+        await el.updateComplete;
+        const [pavel, mira, self] = tiles(el);
+        await Promise.all([pavel, mira, self].map((t) => t!.updateComplete));
+        expect([pavel!.speaking, mira!.speaking, self!.speaking]).toEqual([false, true, true]);
+        expect(mira!.hasAttribute('speaking')).toBe(true);
+        expect(pavel!.shadowRoot!.querySelector('[data-mark="muted"]')).not.toBeNull();
+        expect(pavel!.shadowRoot!.querySelector('[data-mark="camera-off"]')).not.toBeNull();
+        expect(pavel!.video).toBe(false);
+        expect(mira!.shadowRoot!.querySelector('[data-mark="muted"]')).toBeNull();
+        (el.shadowRoot!.querySelector('[data-action="mute"]') as HTMLElement).click();
+        await el.updateComplete;
+        await self!.updateComplete;
+        expect(self!.speaking).toBe(false);
+    });
+
+    it('a MatrixRTC call joined for audio has the camera button', async () => {
+        const { el, transport } = await view();
+        transport.event('groupcall', 'State', state({ kind: 'matrixrtc', video: false, camera: false }));
+        await flush();
+        await el.updateComplete;
+        const actions = [...el.shadowRoot!.querySelectorAll('.controls button')].map((b) => b.getAttribute('data-action'));
+        expect(actions).toEqual(['camera', 'mute', 'leave']);
+    });
+
+    it('a new snapshot re-renders no tile whose participant did not change, and keeps its canvas', async () => {
+        const { el, transport } = await view();
+        const before = tiles(el);
+        const canvas = before[0]!.native.canvas;
+        const spy = vi.spyOn(before[0]!, 'render');
+        transport.event('groupcall', 'State', state({ count: 4 }));
+        await flush();
+        await el.updateComplete;
+        await before[0]!.updateComplete;
+        expect(tiles(el)[0]).toBe(before[0]);
+        expect(spy).not.toHaveBeenCalled();
+        expect(before[0]!.native.canvas).toBe(canvas);
+        expect(before[0]!.shadowRoot!.contains(canvas)).toBe(true);
+    });
+
+    it('a tap makes a tile big over the strip, a second tap brings the grid back', async () => {
+        const { el } = await view();
+        const area = () => el.shadowRoot!.querySelector('.area') as HTMLElement;
+        expect(area().dataset.mode).toBe('grid');
+        tiles(el)[1]!.click();
+        await el.updateComplete;
+        expect(area().dataset.mode).toBe('focus');
+        expect(el.shadowRoot!.querySelector('.main aim-call-tile')?.getAttribute('data-tile')).toBe('Mira');
+        expect([...el.shadowRoot!.querySelectorAll('.strip aim-call-tile')].map((t) => t.getAttribute('data-tile'))).toEqual(['Pavel', 'self']);
+        (el.shadowRoot!.querySelector('.main aim-call-tile') as HTMLElement).click();
+        await el.updateComplete;
+        expect(area().dataset.mode).toBe('grid');
+    });
+
+    it('the mute button marks our tile and the camera button turns the camera', async () => {
+        const { el, transport } = await view();
+        (el.shadowRoot!.querySelector('[data-action="mute"]') as HTMLElement).click();
+        await el.updateComplete;
+        const self = tiles(el).find((t) => t.self)!;
+        await self.updateComplete;
+        expect(self.muted).toBe(true);
+        expect(self.shadowRoot!.querySelector('[data-mark="muted"]')).not.toBeNull();
+        (el.shadowRoot!.querySelector('[data-action="camera"]') as HTMLElement).click();
+        await flush();
+        expect(transport.calls('groupcall', 'set_video').map(([a]) => a.on)).toEqual([false]);
+    });
+
+    it('closes its sheet when the call is over', async () => {
+        const { el, transport } = await view();
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        transport.event('groupcall', 'State', state({ phase: 'ended', participants: [] }));
+        await flush();
+        await el.updateComplete;
+        expect(closed).toHaveBeenCalled();
+    });
+});
+
+describe('Calls: a group call’s legs in the page', () => {
+    class FakeTrack {
+        enabled = true;
+        readyState = 'live';
+        constructor(
+            readonly kind: 'audio' | 'video',
+            readonly id: string,
+        ) {}
+        stop() {}
+    }
+    const Base = MediaStream as unknown as new () => object;
+    class FakeStream extends Base {
+        tracks: FakeTrack[];
+        constructor(tracks: FakeTrack[] = []) {
+            super();
+            this.tracks = [...tracks];
+        }
+        addTrack = (t: FakeTrack) => void this.tracks.push(t);
+        getTracks = () => this.tracks;
+        getAudioTracks = () => this.tracks.filter((t) => t.kind === 'audio');
+        getVideoTracks = () => this.tracks.filter((t) => t.kind === 'video');
+    }
+    class FakePc {
+        static last: FakePc | null = null;
+        ontrack: ((e: { track: FakeTrack }) => void) | null = null;
+        onicecandidate: unknown = null;
+        onconnectionstatechange: unknown = null;
+        ondatachannel: unknown = null;
+        constructor() {
+            FakePc.last = this;
+        }
+        addTrack() {}
+        async createOffer() {
+            return { type: 'offer', sdp: '' };
+        }
+        async setLocalDescription() {}
+        close() {}
+    }
+
+    it('finds a leg’s stream, a track by id and our camera; mutes every leg and hears them change', async () => {
+        vi.stubGlobal('MediaStream', FakeStream);
+        const api = new Proxy({}, { get: () => () => Promise.resolve(null) }) as unknown as TackyApi;
+        const mic = new FakeTrack('audio', 'mic');
+        const cam = new FakeTrack('video', 'cam');
+        const eng = new Calls(api, () => undefined, {
+            peerConnection: () => new FakePc() as unknown as RTCPeerConnection,
+            userMedia: () => Promise.resolve(new FakeStream([mic, cam]) as unknown as MediaStream),
+            legAudio: () => undefined,
+        });
+        const changed = vi.fn();
+        eng.onLegs(changed);
+        eng.setLegsMuted(true);
+        eng.handle('MediaOpen', { acc: 'a@x', sid: 'leg-1', role: 'answer', video: true, ice_servers: [] });
+        await new Promise((r) => setTimeout(r, 0));
+        // Opened while muted: its microphone starts off.
+        expect(mic.enabled).toBe(false);
+        expect(eng.legLocalVideo()).not.toBeNull();
+        const theirs = new FakeTrack('video', 'TR_9');
+        FakePc.last!.ontrack?.({ track: theirs });
+        expect(changed).toHaveBeenCalled();
+        expect((eng.legStream('a@x', 'leg-1') as unknown as FakeStream).tracks).toContain(theirs);
+        const one = eng.legTrack('TR_9');
+        expect((one as unknown as FakeStream).tracks).toEqual([theirs]);
+        expect(eng.legTrack('TR_9')).toBe(one);
+        expect(eng.legTrack('nope')).toBeNull();
+        eng.setLegsMuted(false);
+        expect(mic.enabled).toBe(true);
+        eng.setLegsCamera(false);
+        expect(cam.enabled).toBe(false);
+        changed.mockClear();
+        eng.handle('MediaClose', { acc: 'a@x', sid: 'leg-1' });
+        expect(changed).toHaveBeenCalled();
+        expect(eng.legStream('a@x', 'leg-1')).toBeNull();
+    });
+});
+

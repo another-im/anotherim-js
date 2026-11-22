@@ -61,6 +61,9 @@ class FakePeerConnection {
     addTrack(track: FakeTrack, stream: FakeMediaStream) {
         this.log.push(['addTrack', { track, stream }]);
     }
+    addTransceiver(track: FakeTrack, init: RTCRtpTransceiverInit) {
+        this.log.push(['addTransceiver', { track, direction: init.direction }]);
+    }
     async createOffer() {
         this.log.push(['createOffer', undefined]);
         return { type: 'offer' as const, sdp: 'v=0\r\no=offer\r\n' };
@@ -586,6 +589,145 @@ describe("a group call's leg", () => {
         expect(calls[sid]?.remoteStream).not.toBeNull();
         transport.emit('calls', 'MediaClose', { acc: ACC, sid });
         expect(fed).toEqual([]);
+    });
+});
+
+
+describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
+    /** The camera refused while set (a user who said no, no device). */
+    let deny = false;
+    let engine: Calls | null = null;
+    async function legs() {
+        const asked: MediaStreamConstraints[] = [];
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        await backend.start();
+        const eng = new Calls(new TackyApi(backend), () => undefined, {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia: (c) => {
+                asked.push(c);
+                if (deny && c.video) return Promise.reject(new Error('Permission denied'));
+                return userMedia(c);
+            },
+            legAudio: () => undefined,
+        });
+        engine = eng;
+        backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+        return { transport, asked };
+    }
+
+    it('the publisher sends our microphone and camera on sendonly lines and offers', async () => {
+        const { transport, asked } = await legs();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: true, ice_servers: [], sfu: 'publisher' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        expect(asked).toHaveLength(1);
+        expect(pc.calls('addTrack')).toEqual([]);
+        expect(pc.calls('addTransceiver').map((a) => [(a as { track: FakeTrack }).track.kind, (a as { direction: string }).direction])).toEqual([
+            ['audio', 'sendonly'],
+            ['video', 'sendonly'],
+        ]);
+        expect(transport.notifies('calls', 'local_description')).toHaveLength(1);
+    });
+
+    it('the subscriber reports each track it receives (calls media_track) with its mid', async () => {
+        const { transport } = await legs();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const track = Object.assign(new FakeTrack('video'), { id: 'TR_v' });
+        (pc.ontrack as unknown as (e: object) => void)({ track, transceiver: { mid: '3' } });
+        expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_track').map((f) => f[2])).toEqual([
+            { acc: ACC, sid: 'sub', track: 'TR_v', kind: 'video', mid: '3' },
+        ]);
+    });
+
+    it('<MediaAddVideo> puts our camera on the publisher on a sendonly line and offers again', async () => {
+        const { transport, asked } = await legs();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        await settle();
+        transport.emit('calls', 'MediaAddVideo', { acc: ACC, sid: 'pub' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        expect(asked.map((c) => Boolean(c.video))).toEqual([false, true]);
+        expect(pc.calls('addTransceiver').map((a) => [(a as { track: FakeTrack }).track.kind, (a as { direction: string }).direction])).toEqual([
+            ['audio', 'sendonly'],
+            ['video', 'sendonly'],
+        ]);
+        expect(transport.notifies('calls', 'local_description').map((d) => d.type)).toEqual(['offer', 'offer']);
+    });
+
+    it('<MediaAddVideo> with a camera that will not open adds no line and tells who listens', async () => {
+        const { transport } = await legs();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const failed: string[] = [];
+        engine!.onCameraFailed((acc, why) => failed.push(`${acc}: ${why}`));
+        deny = true;
+        transport.emit('calls', 'MediaAddVideo', { acc: ACC, sid: 'pub' });
+        await settle();
+        deny = false;
+        expect(failed).toEqual([`${ACC}: Permission denied`]);
+        expect(pc.calls('addTransceiver').map((a) => (a as { track: FakeTrack }).track.kind)).toEqual(['audio']);
+    });
+
+    it('the subscriber asks for no device, adds no media, and answers the server\'s offers as they come', async () => {
+        const { transport, asked } = await legs();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'sub', type: 'offer', sdp: OFFER_SDP });
+        await settle();
+        transport.emit('calls', 'MediaRemote', { acc: ACC, sid: 'sub', type: 'offer', sdp: OFFER_SDP });
+        await settle();
+        expect(asked).toEqual([]);
+        expect(pc.calls('addTrack')).toEqual([]);
+        expect(pc.calls('addTransceiver')).toEqual([]);
+        expect(pc.calls('createAnswer')).toHaveLength(2);
+        expect(transport.notifies('calls', 'local_description').map((d) => d.type)).toEqual(['answer', 'answer']);
+    });
+});
+
+describe("a Muji leg's audio levels (the speaking indicator)", () => {
+    it('reports each leg\'s capture and loudest received level four a second, only when they changed', async () => {
+        vi.useFakeTimers();
+        try {
+            const transport = new StubTransport();
+            const backend = new Backend(transport, { timeoutMs: 1000 });
+            await backend.start();
+            const eng = new Calls(new TackyApi(backend), () => undefined, {
+                peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+                userMedia,
+                legAudio: () => undefined,
+            });
+            backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+            transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'leg-1', role: 'answer', video: false, ice_servers: [] });
+            await vi.advanceTimersByTimeAsync(0);
+            const pc = FakePeerConnection.made[0]!;
+            let stats = [
+                { id: 'm', type: 'media-source', kind: 'audio', audioLevel: 0.25 },
+                { id: 'i1', type: 'inbound-rtp', kind: 'audio', audioLevel: 0.1 },
+                { id: 'i2', type: 'inbound-rtp', kind: 'audio', audioLevel: 0.4 },
+                { id: 'v', type: 'inbound-rtp', kind: 'video' },
+            ];
+            pc.getStats = async () => new Map(stats.map((r) => [r.id, r])) as never;
+            pc.ontrack?.({ track: new FakeTrack('audio') });
+            await vi.advanceTimersByTimeAsync(Calls.LEVEL_MS);
+            await vi.advanceTimersByTimeAsync(Calls.LEVEL_MS);
+            stats = [{ id: 'm', type: 'media-source', kind: 'audio', audioLevel: 0 }];
+            await vi.advanceTimersByTimeAsync(Calls.LEVEL_MS);
+            const said = () => transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'audio_level').map((f) => f[2]);
+            expect(said()).toEqual([
+                { acc: ACC, sid: 'leg-1', local: 0.25, remote: 0.4 },
+                { acc: ACC, sid: 'leg-1', local: 0, remote: -1 },
+            ]);
+            transport.emit('calls', 'MediaClose', { acc: ACC, sid: 'leg-1' });
+            await vi.advanceTimersByTimeAsync(Calls.LEVEL_MS * 2);
+            expect(said()).toHaveLength(2);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

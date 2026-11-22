@@ -4,6 +4,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { callInvite, roomOf, type CallInvite, type Message } from '../../protocol/model.js';
 import { t } from '../../i18n/index.js';
 import { declineGroupCall, inviteActions, joinGroupCall, leaveGroupCall } from '../../state/group-calls.js';
+import type { GroupCallGrid } from '../../state/group-call-grid.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
@@ -118,6 +119,45 @@ export class AimCallInviteRow extends LitElement {
 
     /** A request on its way: the buttons wait for it. */
     @state() private busy = false;
+    /** Bumped when the grid's calls change. */
+    @state() private rtc = 0;
+    #unsubscribe: (() => void) | null = null;
+
+    override connectedCallback(): void {
+        super.connectedCallback();
+        this.#listen();
+    }
+
+    override disconnectedCallback(): void {
+        super.disconnectedCallback();
+        this.#unsubscribe?.();
+        this.#unsubscribe = null;
+    }
+
+    override updated(changed: Map<string, unknown>): void {
+        if (changed.has('store')) this.#listen();
+    }
+
+    /** The store's group-call grid, made as the store opened (state/group-call-grid.ts). */
+    #grids(): GroupCallGrid | undefined {
+        return this.store?.peekFeature?.<GroupCallGrid>('group-call-grid');
+    }
+
+    /** The key of the grid of this card's call while we are in it, '' for none. */
+    #grid(inv: CallInvite): string {
+        return this.#grids()?.callOf(this.acc, inv.room || this.chat)?.key ?? '';
+    }
+
+    #listen(): void {
+        this.#unsubscribe?.();
+        this.#unsubscribe = this.isConnected ? (this.#grids()?.subscribe(() => this.rtc++) ?? null) : null;
+    }
+
+    #show = () => {
+        const inv = this.message ? callInvite(this.message) : null;
+        const key = inv ? this.#grid(inv) : '';
+        if (key) this.#grids()?.open(key);
+    };
 
     override render() {
         const m = this.message;
@@ -147,6 +187,7 @@ export class AimCallInviteRow extends LitElement {
                           ? html`<button class="btn btn--quiet" data-action="decline" ?disabled=${this.busy} @click=${this.#decline}>${t('Decline')}</button>`
                           : nothing}
                       ${can.join ? html`<button class="btn" data-action="join" ?disabled=${this.busy} @click=${this.#join}>${t('Join')}</button>` : nothing}
+                      ${can.leave && this.#grid(inv) ? html`<button class="btn" data-action="show-call" @click=${this.#show}>${t('Return to call')}</button>` : nothing}
                       ${can.leave ? html`<button class="btn btn--quiet" data-action="leave" ?disabled=${this.busy} @click=${this.#leave}>${t('Leave')}</button>` : nothing}
                   </span>`}
         </div>`;

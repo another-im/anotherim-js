@@ -1,0 +1,355 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
+import type { Store } from '../state/store.js';
+import { callDevices, type DevicesState } from '../state/call-devices.js';
+import { SELF_ID, gridLayout, groupCallGrid, shownNick, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
+import { sameChat } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
+import { duration } from './format.js';
+import { sharedStyles } from './shared-styles.js';
+import { callButtonStyles } from './call-buttons.js';
+import { icon, type IconName } from './icon.js';
+import { nextCamera } from './call-view.js';
+import './call-tile.js';
+
+/**
+ * A group call we are in: XEP-0272 Muji and MatrixRTC alike (design 1.3
+ * §5), one tile per participant and one for us (call-tile.ts), the
+ * one-to-one call's band and round buttons (call-view.ts,
+ * call-buttons.ts): the camera on a call joined with video, the
+ * microphone, Switch camera while the camera is on and there is another
+ * one, and Leave.
+ *
+ * The tiles are a grid of equal tiles sized to the screen, or one big tile
+ * over a strip of the rest: on a narrow screen (a phone) once there are two,
+ * and anywhere once a tile is tapped (tapped again, the grid comes back).
+ *
+ * Drawn in the sheet every call has (views/calls.ts `groupcall`); closing
+ * it leaves the call running, and the chat's call card brings it back.
+ */
+@customElement('aim-group-call-view')
+export class AimGroupCallView extends LitElement {
+    static override styles = [
+        sharedStyles,
+        callButtonStyles,
+        css`
+            :host {
+                position: relative;
+                display: flex;
+                flex-direction: column;
+                flex: 1 1 auto;
+                min-height: 360px;
+                height: 100%;
+                overflow: hidden;
+                color: var(--text-primary);
+                background: var(--background);
+                --call-ink: var(--text-primary);
+                --call-ink-dim: var(--text-dim);
+                --call-disc: color-mix(in srgb, var(--text-primary) 12%, transparent);
+                --call-disc-hover: color-mix(in srgb, var(--text-primary) 20%, transparent);
+                --call-ground: var(--background);
+            }
+
+            .band {
+                display: grid;
+                justify-items: center;
+                gap: 2px;
+                padding: 16px 64px 8px;
+                text-align: center;
+            }
+
+            .title {
+                max-width: 100%;
+                font-size: 18px;
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .status {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .area {
+                position: relative;
+                flex: 1 1 auto;
+                min-height: 0;
+                padding: 8px;
+            }
+
+            .grid {
+                display: grid;
+                gap: 8px;
+                width: 100%;
+                height: 100%;
+            }
+
+            .focus {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                width: 100%;
+                height: 100%;
+            }
+
+            .focus .main {
+                flex: 1 1 auto;
+                min-height: 0;
+            }
+
+            .strip {
+                display: flex;
+                flex: 0 0 auto;
+                gap: 8px;
+                overflow-x: auto;
+                overscroll-behavior-x: contain;
+                scrollbar-width: thin;
+            }
+
+            .strip aim-call-tile {
+                flex: 0 0 auto;
+                width: 128px;
+                height: 96px;
+            }
+
+            .controls {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                align-items: flex-start;
+                gap: 16px;
+                padding: 12px 16px 20px;
+            }
+
+            @media (max-width: 600px) {
+                .band {
+                    padding: 14px 56px 6px;
+                }
+
+                .controls {
+                    gap: 12px;
+                    padding-bottom: max(16px, env(safe-area-inset-bottom));
+                }
+
+                .controls .cbtn {
+                    width: 68px;
+                }
+
+                .strip aim-call-tile {
+                    width: 96px;
+                    height: 128px;
+                }
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+    /** The call's key (state/group-call-grid.ts `gridKey`). */
+    @property() key = '';
+
+    @state() private call: GridCall | null = null;
+    @state() private spotlight = '';
+    @state() private width = 0;
+    @state() private height = 0;
+    @state() private devices!: DevicesState;
+    @state() private tick = 0;
+
+    @query('.area') private area?: HTMLElement;
+
+    #unsubscribe: Array<() => void> = [];
+    #timer: ReturnType<typeof setInterval> | undefined;
+    #resize: ResizeObserver | null = null;
+    #seen = false;
+
+    override connectedCallback(): void {
+        super.connectedCallback();
+        const grid = groupCallGrid(this.store);
+        const d = callDevices(this.store);
+        this.devices = d.state;
+        this.call = grid.call(this.key);
+        this.#unsubscribe = [
+            grid.subscribe(() => {
+                this.call = grid.call(this.key);
+                // Their picture may have come with the same snapshot: the tiles' streams are read at render.
+                this.requestUpdate();
+            }),
+            d.subscribe((s) => (this.devices = s)),
+            this.store.subscribe(() => this.requestUpdate()),
+        ];
+        this.#timer = setInterval(() => this.tick++, 1000);
+    }
+
+    override disconnectedCallback(): void {
+        super.disconnectedCallback();
+        for (const u of this.#unsubscribe) u();
+        this.#unsubscribe = [];
+        clearInterval(this.#timer);
+        this.#resize?.disconnect();
+        this.#resize = null;
+    }
+
+    /** The tiles' box measured as it changes, for the layout; watched from the first render that has it. */
+    #observe(): void {
+        if (this.#resize || !this.area || typeof ResizeObserver === 'undefined') return;
+        this.#resize = new ResizeObserver((entries) => {
+            const r = entries[0]?.contentRect;
+            if (!r) return;
+            const w = Math.round(r.width);
+            const h = Math.round(r.height);
+            if (w !== this.width) this.width = w;
+            if (h !== this.height) this.height = h;
+        });
+        this.#resize.observe(this.area);
+    }
+
+    override updated(): void {
+        this.#observe();
+        // The call is over (or we left): the sheet goes with it.
+        if (this.call) this.#seen = true;
+        else if (this.#seen) {
+            this.#seen = false;
+            this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+        }
+    }
+
+    override render() {
+        const c = this.call;
+        if (!c) return nothing;
+        const ids = [...c.participants.map((p) => p.nick), SELF_ID];
+        const layout = gridLayout(ids, this.width || this.clientWidth, this.height || this.clientHeight, this.spotlight);
+        return html`<div class="band">
+                <span class="title" data-testid="groupcall-title">${this.#title(c)}</span>
+                <span class="status" role="status">${this.#status(c)}</span>
+            </div>
+            <div class="area" data-mode=${layout.mode} data-count=${ids.length}>${this.#tiles(c, ids, layout)}</div>
+            <div class="controls">${this.#buttons(c)}</div>`;
+    }
+
+    #title(c: GridCall): string {
+        const chat = c.chat || c.jid;
+        const entry = this.store.state.chats.find((x) => sameChat(x, c.acc, chat));
+        return entry?.name || t('Group call');
+    }
+
+    #status(c: GridCall): string {
+        if (c.phase !== 'live' || !c.since) return t('Connecting…');
+        void this.tick;
+        return duration(Math.max(0, Date.now() - c.since));
+    }
+
+    #tiles(c: GridCall, ids: string[], layout: GridLayout) {
+        const byId = new Map(c.participants.map((p) => [p.nick, p]));
+        const tile = (id: string, compact: boolean) => this.#tile(c, id, id === SELF_ID ? null : (byId.get(id) ?? null), compact, id === layout.main);
+        if (layout.mode === 'focus') {
+            const rest = ids.filter((id) => id !== layout.main);
+            return html`<div class="focus">
+                <div class="main">${tile(layout.main, false)}</div>
+                <div class="strip" role="list">${repeat(rest, (id) => id, (id) => tile(id, true))}</div>
+            </div>`;
+        }
+        return html`<div class="grid" style=${`grid-template-columns: repeat(${layout.cols}, minmax(0, 1fr)); grid-template-rows: repeat(${layout.rows}, minmax(0, 1fr))`}>
+            ${repeat(ids, (id) => id, (id) => tile(id, false))}
+        </div>`;
+    }
+
+    #tile(c: GridCall, id: string, p: GridParticipant | null, compact: boolean, main: boolean) {
+        const native = this.store.state.mediaEngine === 'native';
+        const engine = this.store.callEngine;
+        const focused = main && this.spotlight === id;
+        const tap = () => (this.spotlight = this.spotlight === id ? '' : id);
+        if (!p) {
+            const grid = groupCallGrid(this.store);
+            const media = native ? null : withVideo(engine.legLocalVideo());
+            return html`<aim-call-tile
+                data-tile="self"
+                class=${main ? 'main' : ''}
+                .acc=${c.acc}
+                .jid=${c.acc}
+                .name=${t('You')}
+                .stream=${native ? grid.previewOf(c) : ''}
+                .media=${media}
+                ?video=${c.video && c.camera}
+                ?muted=${c.muted}
+                ?speaking=${!c.muted && speaks(c.self)}
+                self
+                ?compact=${compact}
+                ?focused=${focused}
+                role=${compact ? 'listitem' : nothing}
+                style=${main ? 'width:100%;height:100%' : ''}
+                @click=${tap}
+            ></aim-call-tile>`;
+        }
+        let media: MediaStream | null = null;
+        if (!native) media = withVideo(c.kind === 'muji' && p.sid ? engine.legStream(c.acc, p.sid) : engine.legTrack(p.stream));
+        const entry = p.jid ? this.store.state.chats.find((x) => sameChat(x, c.acc, p.jid)) : undefined;
+        return html`<aim-call-tile
+            data-tile=${p.nick}
+            .acc=${c.acc}
+            .jid=${p.jid}
+            .name=${entry?.name || shownNick(p.nick)}
+            .stream=${native ? p.stream : ''}
+            .media=${media}
+            ?video=${p.video && !p.videoMuted}
+            ?muted=${p.audioMuted}
+            ?speaking=${!p.audioMuted && speaks(c.levels[p.nick])}
+            ?encrypted=${p.encrypted}
+            ?trusted=${p.trusted}
+            ?compact=${compact}
+            ?focused=${focused}
+            role=${compact ? 'listitem' : nothing}
+            style=${main ? 'width:100%;height:100%' : ''}
+            @click=${tap}
+        ></aim-call-tile>`;
+    }
+
+    #buttons(c: GridCall) {
+        const grid = groupCallGrid(this.store);
+        const { camera } = this.devices;
+        return html`
+            ${c.video || c.kind === 'matrixrtc' ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}
+            ${this.#button('mute', c.muted ? 'micOff' : 'mic', t('Mute'), '', c.muted, () => grid.toggleMute(c.key))}
+            ${c.video && c.camera && camera.devices.length > 1
+                ? this.#button('flip-camera', 'switchCamera', t('Switch camera'), '', undefined, () =>
+                      callDevices(this.store).setDevice('camera', nextCamera(camera.devices, camera.id)),
+                  )
+                : nothing}
+            ${this.#button('leave', 'callEnd', t('Leave'), 'negative', undefined, () => void grid.leave(c.key))}
+        `;
+    }
+
+    #button(action: string, glyph: IconName, label: string, tone: '' | 'negative', pressed: boolean | undefined, act: () => void) {
+        return html`<button
+            class="cbtn ${tone ? `cbtn--${tone}` : ''}"
+            data-action=${action}
+            title=${label}
+            aria-pressed=${pressed === undefined ? nothing : pressed ? 'true' : 'false'}
+            @click=${act}
+        >
+            <span class="disc">${icon(glyph, 24)}</span><span class="label">${label}</span>
+        </button>`;
+    }
+}
+
+export { shownNick };
+
+/** A level (0 to 1, -1 or none unknown) loud enough to light a tile's ring. */
+export const SPEAKING_LEVEL = 0.05;
+
+function speaks(level: number | undefined): boolean {
+    return level !== undefined && level >= SPEAKING_LEVEL;
+}
+
+/** The stream when it carries a picture, else null: a tile shows its picture only then. */
+function withVideo(s: MediaStream | null): MediaStream | null {
+    return (s?.getVideoTracks?.().length ?? 0) > 0 ? s : null;
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-group-call-view': AimGroupCallView;
+    }
+}

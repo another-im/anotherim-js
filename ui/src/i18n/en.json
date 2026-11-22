@@ -260,6 +260,8 @@
   "Calls fail on accounts whose server has no relay.": "",
   "Calls still reach you while your messages are locked.": "",
   "Camera": "",
+  "Camera failed: {why}": "",
+  "Camera off": "",
   "Camera or microphone access is off for another.im.": "",
   "Camera {n}": "",
   "Can't call: your server has no relay": "",

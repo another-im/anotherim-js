@@ -264,6 +264,8 @@
   "Calls fail on accounts whose server has no relay.": "Звонки не пройдут там, где на сервере нет ретранслятора.",
   "Calls still reach you while your messages are locked.": "Звонки доходят до вас, даже когда сообщения заблокированы.",
   "Camera": "Камера",
+  "Camera failed: {why}": "Камера не переключилась: {why}",
+  "Camera off": "Камера выключена",
   "Camera or microphone access is off for another.im.": "Доступ к камере или микрофону для another.im выключен.",
   "Camera {n}": "Камера {n}",
   "Can't call: your server has no relay": "Нельзя позвонить: на вашем сервере нет ретранслятора",

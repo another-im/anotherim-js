@@ -260,6 +260,8 @@
   "Calls fail on accounts whose server has no relay.": "Kõned ei õnnestu kontodel, mille serveril pole releed.",
   "Calls still reach you while your messages are locked.": "Kõned jõuavad sinuni ka siis, kui sõnumid on lukus.",
   "Camera": "Kaamera",
+  "Camera failed: {why}": "Kaamera ei lülitunud: {why}",
+  "Camera off": "Kaamera väljas",
   "Camera or microphone access is off for another.im.": "another.im-il pole ligipääsu kaamerale või mikrofonile.",
   "Camera {n}": "Kaamera {n}",
   "Can't call: your server has no relay": "Ei saa helistada: sinu serveril pole releed",

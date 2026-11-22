@@ -14,6 +14,7 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { adoptVideo, parkVideo } from './call-media.js';
+import { callButtonStyles } from './call-buttons.js';
 import { failureText, outcomeText, stripStatus } from './call-dock.js';
 import { debugRows, debugText } from './call-debug.js';
 import './audio-level-row.js';
@@ -75,6 +76,7 @@ export class AimCallView extends LitElement {
     static override styles = [
         sharedStyles,
         addressStyles,
+        callButtonStyles,
         css`
             :host {
                 position: relative;
@@ -608,70 +610,6 @@ export class AimCallView extends LitElement {
 
             .why--failed {
                 color: var(--negative);
-            }
-
-            /* The round buttons: CallButton.qml's disc, Signal's size. */
-            /* Every one labelled, Telegram's way; a long word wraps under
-               its own disc rather than pushing the row apart. */
-            .cbtn {
-                display: grid;
-                justify-items: center;
-                align-content: start;
-                gap: 6px;
-                width: 72px;
-                font-size: var(--font-size-small);
-                line-height: 1.2;
-                text-align: center;
-                overflow-wrap: anywhere;
-                color: var(--call-ink);
-            }
-
-            .cbtn .disc {
-                display: grid;
-                place-items: center;
-                width: 56px;
-                height: 56px;
-                border-radius: 50%;
-                color: var(--call-ink);
-                background: var(--call-disc);
-                backdrop-filter: blur(12px);
-                transition: background 0.15s ease;
-            }
-
-            .cbtn:hover .disc,
-            .cbtn:focus-visible .disc {
-                background: var(--call-disc-hover);
-            }
-
-            /* One language for every switch in the row, Telegram's: pressed
-               (muted, the camera on, the loudspeaker on) is a solid disc in
-               the ink with the glyph cut out of it; not pressed, the
-               translucent disc every other button has. Its label never
-               changes: aria-pressed says the state. */
-            .cbtn[aria-pressed='true'] .disc,
-            .cbtn[aria-pressed='true']:hover .disc {
-                background: var(--call-ink);
-                color: var(--call-ground);
-            }
-
-            .cbtn--positive .disc,
-            .cbtn--positive:hover .disc {
-                background: var(--positive);
-                color: #fff;
-            }
-
-            .cbtn--negative .disc,
-            .cbtn--negative:hover .disc {
-                background: var(--negative);
-                color: var(--text-on-negative);
-            }
-
-            .cbtn:hover .disc {
-                filter: brightness(1.05);
-            }
-
-            .cbtn .label {
-                text-shadow: inherit;
             }
 
             /* The debug button: a ring in the corner the minimize ring is

@@ -1888,6 +1888,20 @@ export class TackyApi {
         this.wire.tell.calls.media_failed({ acc, sid, reason });
     }
 
+    /**
+     * A track an SFU call's subscriber pc receives (libtacky 1.3): the
+     * participant it is then shows `track` as their stream, the id the
+     * grid's tile finds it by.
+     */
+    callsMediaTrack(acc: string, sid: string, track: string, kind: string, mid: string): void {
+        this.wire.calls.media_track({ acc, sid, track, kind, ...(mid ? { mid } : {}) }).catch(() => undefined);
+    }
+
+    /** A leg's audio levels now, 0 to 1 (-1 unknown), for a group call's speaking indicator (libtacky 1.3). */
+    callsAudioLevel(acc: string, sid: string, local: number, remote: number): void {
+        this.wire.calls.audio_level({ acc, sid, local, remote }).catch(() => undefined);
+    }
+
     /*
      * The data channel's three reports (JINGLE-FT.md §2.3), for a peer
      * connection the backend opened with `data 1`: it carries a file, not a

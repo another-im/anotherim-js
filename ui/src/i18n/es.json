@@ -262,6 +262,8 @@
   "Calls fail on accounts whose server has no relay.": "Las llamadas fallan en cuentas cuyo servidor no tiene relé.",
   "Calls still reach you while your messages are locked.": "Las llamadas te siguen llegando mientras tus mensajes están bloqueados.",
   "Camera": "Cámara",
+  "Camera failed: {why}": "La cámara falló: {why}",
+  "Camera off": "Cámara apagada",
   "Camera or microphone access is off for another.im.": "El acceso a la cámara o al micrófono está desactivado para another.im.",
   "Camera {n}": "Cámara {n}",
   "Can't call: your server has no relay": "No se puede llamar: tu servidor no tiene relé",
