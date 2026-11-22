@@ -517,12 +517,12 @@ describe('a voice call against a transport the test answers', () => {
         expect(transport.calls('groupcall', 'leave').map(([a]) => a.jid)).toEqual([VOICE]);
     });
 
-    it('offers Share screen where the backend captures it or the page can (getDisplayMedia), not in a WebView without it', async () => {
+    it('offers Share screen only where the backend holds the media: not on the web page yet, getDisplayMedia or not (beta6)', async () => {
         const info = { room: MUC2_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
         const md = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
         for (const [engine, display, offered] of [
             ['native', false, true],
-            ['remote', true, true],
+            ['remote', true, false],
             ['remote', false, false],
         ] as const) {
             Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: display ? { getDisplayMedia: () => Promise.reject(new Error('no')) } : {} });

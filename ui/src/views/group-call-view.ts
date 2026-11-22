@@ -445,8 +445,9 @@ export class AimGroupCallView extends LitElement {
         const info = voice ? muc2Voice(this.store).info(c.acc, c.jid) : null;
         // A voice channel's camera and screen as the channel allows them (its #info form); its hand on a stage, until a speaker.
         const cameraOk = voice ? info?.video !== false : c.video || c.kind === 'matrixrtc';
-        // The screen where the backend captures it (the desktop and Android webrtc engine) or the page can (getDisplayMedia: not in a phone's WebView).
-        const screenOk = voice && info?.screen !== false && (this.store.state.mediaEngine === 'native' || this.store.callEngine.canShareScreen);
+        // The screen only where the backend holds the media (the desktop and Android webrtc engine). The page's own capture
+        // (getDisplayMedia, <MediaAddScreen>) is in place but not offered yet: the web build's libtacky has no LiveKit to try it on.
+        const screenOk = voice && info?.screen !== false && this.store.state.mediaEngine === 'native';
         const deaf = !!c.voice?.self_deaf;
         return html`
             ${cameraOk ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}
