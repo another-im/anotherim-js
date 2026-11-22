@@ -386,6 +386,23 @@ describe('a voice call against a transport the test answers', () => {
         expect(transport.calls('groupcall', 'leave').map(([a]) => a.jid)).toEqual([VOICE]);
     });
 
+    it('offers Share screen only where the backend holds the media, not on the web page (VJ L1)', async () => {
+        const info = { room: MUC2_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
+        for (const [engine, offered] of [
+            ['native', true],
+            ['remote', false],
+        ] as const) {
+            const { transport, store } = await answered({ 'audio.engine': engine, 'muc2voice.channel': info });
+            transport.event('groupcall', 'State', live());
+            await flush();
+            const el = await mount<AimGroupCallView>('aim-group-call-view', { store, key: gridKey(ACC, VOICE) });
+            await waitUntil(() => !!muc2Voice(store).info(ACC, VOICE));
+            await el.updateComplete;
+            expect(!!el.shadowRoot!.querySelector('.controls [data-action="screen"]'), engine).toBe(offered);
+            el.remove();
+        }
+    });
+
     it("raises our hand on a stage until we are a speaker, and the tiles show the others' deafened marks", async () => {
         const { transport, store } = await answered({ 'muc2voice.channel': { room: MUC2_ROOM, name: 'Stage', transport: 'livekit', participants: 2, max: 25, video: false, screen: false, stage: true, e2ee: 'none' } });
         transport.event('groupcall', 'State', live());

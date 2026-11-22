@@ -346,7 +346,8 @@ export class AimGroupCallView extends LitElement {
         const info = voice ? muc2Voice(this.store).info(c.acc, c.jid) : null;
         // A voice channel's camera and screen as the channel allows them (its #info form); its hand on a stage, until a speaker.
         const cameraOk = voice ? info?.video !== false : c.video || c.kind === 'matrixrtc';
-        const screenOk = voice && info?.screen !== false;
+        // The screen only where the backend holds the media (the desktop and Android webrtc engine): the web page captures none for an SFU call (<MediaAddScreen> is not handled there).
+        const screenOk = voice && info?.screen !== false && this.store.state.mediaEngine === 'native';
         const deaf = !!c.voice?.self_deaf;
         return html`
             ${cameraOk ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}
