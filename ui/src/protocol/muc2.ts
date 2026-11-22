@@ -162,16 +162,54 @@ export interface Muc2Preview {
     expire?: number;
 }
 
-/** A slug for a channel from its name (`[a-z0-9_-]{1,32}`, muc2-0 §3); '' when nothing is left. */
-export function slugOf(name: string, max = 32): string {
-    return name
+/** The longest slug a service takes when its policy does not say (muc2-0 §5.1 `slug-max-length`). */
+export const SLUG_MAX = 32;
+
+/** Cyrillic letters in Latin (Russian, Ukrainian and Belarusian, passport style), for a slug made from a name. */
+const CYRILLIC: Record<string, string> = {
+    а: 'a', б: 'b', в: 'v', г: 'g', ґ: 'g', д: 'd', е: 'e', ё: 'e', є: 'ye', ж: 'zh', з: 'z', и: 'i', і: 'i', ї: 'yi', й: 'y',
+    к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ў: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch',
+    ш: 'sh', щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+};
+
+/** `s` in lower case with its Cyrillic letters in Latin, everything else as it was. */
+export function transliterate(s: string): string {
+    return [...s.toLowerCase()].map((ch) => CYRILLIC[ch] ?? ch).join('');
+}
+
+/**
+ * A slug from a room's or a channel's name (`[a-z0-9_-]{1,max}`, muc2-0
+ * §3): lower case, Cyrillic in Latin, accents off, every run of anything
+ * else one `-`, trimmed to `max`; '' when nothing is left.
+ */
+export function slugOf(name: string, max = SLUG_MAX): string {
+    // Cyrillic first: NFKD would take й and ё apart.
+    return transliterate(name)
         .normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
+        .replace(/[̀-ͯ]/g, '')
         .replace(/[^a-z0-9_-]+/g, '-')
         .replace(/^-+|-+$/g, '')
         .slice(0, max)
         .replace(/-+$/, '');
+}
+
+/** Whether `s` is a slug a service takes: 1 to `max` of a-z, 0-9, `_` and `-`, no dot. */
+export function isSlug(s: string, max = SLUG_MAX): boolean {
+    return s.length >= 1 && s.length <= max && /^[a-z0-9_-]+$/.test(s);
+}
+
+/**
+ * What a create's refusal says of the address asked for: `taken` (the
+ * service's `conflict`: taken, or used before), `malformed`
+ * (`jid-malformed`), else ''. libtacky hands the page words, not the
+ * condition -- the service's own text, else its sentence per condition --
+ * so both are read here.
+ */
+export function addressRefusal(words: string): 'taken' | 'malformed' | '' {
+    const w = words.toLowerCase();
+    if (/\bconflict\b|\btaken\b|used before/.test(w)) return 'taken';
+    if (/jid-malformed|not a slug|not a valid address|not an address|address is (?:letters|1 to)/.test(w)) return 'malformed';
+    return '';
 }
 
 /** Whether a chat row is a MUC2 channel (the lobby included). */
@@ -291,10 +329,34 @@ export interface Muc2Head {
     members: ChatEntry[];
 }
 
-export type ListItem = ChatEntry | Muc2Head;
+/**
+ * A channel of a room we are in that is not in the chat list (never joined,
+ * or a voice channel): drawn dimmed under its room, Discord's way; a press
+ * joins and opens a text one.
+ */
+export interface Muc2Ghost {
+    muc2_ghost: true;
+    acc: string;
+    room: string;
+    jid: string;
+    name: string;
+    /** `text`, `voice`, `feed`, or a kind this version does not know. */
+    kind: string;
+}
+
+export type ListItem = ChatEntry | Muc2Head | Muc2Ghost;
 
 export function isHead(x: ListItem): x is Muc2Head {
     return (x as Muc2Head).muc2_head === true;
+}
+
+export function isGhost(x: ListItem): x is Muc2Ghost {
+    return (x as Muc2Ghost).muc2_ghost === true;
+}
+
+/** A chat row of the list: neither a room's head nor a channel not joined. */
+export function isRow(x: ListItem): x is ChatEntry {
+    return !isHead(x) && !isGhost(x);
 }
 
 /** Whether `groupRooms` puts a row under its room: a MUC2 channel that is not pinned (a pin keeps its own place). */
@@ -320,6 +382,12 @@ export function groupRooms(
         order: (acc: string, room: string) => readonly string[] | null;
         muted?: (c: ChatEntry) => boolean;
         total?: (acc: string, room: string) => number | null;
+        /**
+         * The room's channels when read, for the ones not in the list (a
+         * {@link Muc2Ghost} each, in the room's order among the rows); none
+         * when absent or null.
+         */
+        channels?: (acc: string, room: string) => readonly Muc2Channel[] | null;
     },
 ): ListItem[] {
     const groups = new Map<string, ChatEntry[]>();
@@ -367,7 +435,24 @@ export function groupRooms(
             collapsed,
             members: sorted,
         });
-        if (!collapsed) out.push(...sorted);
+        if (collapsed) continue;
+        const all = opts.channels?.(acc, room);
+        const listed = new Set(members.map((r) => roomOf(r.jid).toLowerCase()));
+        const ghosts: Muc2Ghost[] = (all ?? [])
+            .filter((ch) => !listed.has(ch.jid.toLowerCase()))
+            .map((ch) => ({ muc2_ghost: true, acc, room, jid: ch.jid.toLowerCase(), name: ch.name || ch.jid.split('@')[0]!, kind: ch.kind ?? 'text' }));
+        if (!ghosts.length) {
+            out.push(...sorted);
+            continue;
+        }
+        // The lobby first, then every channel in the room's order, the ones not joined among them.
+        const place = (x: ChatEntry | Muc2Ghost) => {
+            const jid = isGhost(x) ? x.jid : roomOf(x.jid).toLowerCase();
+            if (jid === room.toLowerCase()) return -1;
+            const i = order ? order.indexOf(jid) : -1;
+            return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+        };
+        out.push(...[...sorted, ...ghosts].map((x, i) => ({ x, i })).sort((a, b) => place(a.x) - place(b.x) || a.i - b.i).map(({ x }) => x));
     }
     return out;
 }

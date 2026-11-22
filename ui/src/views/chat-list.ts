@@ -61,7 +61,8 @@ import { pageShift, TabPager } from './tab-pager.js';
 import { pinEntry } from './contacts.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
-import { channelName, isHead, type ListItem, type Muc2Head } from '../protocol/muc2.js';
+import { channelName, isGhost, isHead, type ListItem, type Muc2Ghost, type Muc2Head } from '../protocol/muc2.js';
+import { roomTags } from '../state/room-tags.js';
 import { muc2 } from '../state/muc2.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
@@ -623,6 +624,25 @@ export class AimChatList extends LitElement {
             ul.chats li.muc2-channel button.row .face,
             ul.chats li.muc2-channel button.row aim-avatar {
                 --size: 30px;
+            }
+
+            /* A channel not joined: dimmed, its glyph where a picture would be. */
+            ul.chats li.muc2-ghost .ghost-face {
+                display: grid;
+                place-items: center;
+                width: 30px;
+                height: 30px;
+                flex: none;
+                color: var(--text-dim);
+            }
+
+            ul.chats li.muc2-ghost .name,
+            ul.chats li.muc2-ghost .preview {
+                color: var(--text-dim);
+            }
+
+            ul.chats li.muc2-ghost.later button.row {
+                cursor: default;
             }
 
             ul.chats li.swiping,
@@ -1423,7 +1443,11 @@ export class AimChatList extends LitElement {
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul class="chats" style=${shown.windowed ? `padding-top:${shown.before}px;padding-bottom:${shown.after}px` : nothing}>
                               ${repeat(shown.rows, this.#itemKey, (c, i) =>
-                                  isHead(c) ? this.#head(c) : this.#row(c, many, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
+                                  isHead(c)
+                                      ? this.#head(c)
+                                      : isGhost(c)
+                                        ? this.#ghost(c)
+                                        : this.#row(c, many, shown.windowed ? [shown.first + i + 1, items.length] : null, true),
                               )}
                           </ul>`
                     : this.store && this.filter
@@ -1477,7 +1501,7 @@ export class AimChatList extends LitElement {
         this.#roomNames.clear();
         const grouping = !!this.store && !this.filter.trim() && rows.some((c) => !!c.muc2_room);
         if (!grouping) return rows;
-        const items = muc2(this.store!).group(rows, (c) => chatAcc(c, this.acc));
+        const items = muc2(this.store!).group(rows, (c) => chatAcc(c, this.acc), this.#ghostsShown());
         // Each grouped channel's room name, once per list, for its row (#row).
         for (const x of items) if (isHead(x)) for (const c of x.members) this.#roomNames.set(this.#key(c), x.name);
         return items;
@@ -1486,7 +1510,42 @@ export class AimChatList extends LitElement {
     /** The grouped channel rows of the last list drawn, by row key: their room's name. */
     #roomNames = new Map<string, string>();
 
-    #itemKey = (x: ListItem) => (isHead(x) ? `muc2\u001f${x.acc}\u001f${x.room}` : this.#key(x));
+    #itemKey = (x: ListItem) => (isHead(x) ? `muc2\u001f${x.acc}\u001f${x.room}` : isGhost(x) ? `muc2-ghost\u001f${x.acc}\u001f${x.jid}` : this.#key(x));
+
+    /**
+     * Whether a room's channels not in the list are drawn under it: in the
+     * whole list, under Groups and under a room's own tag; not under a tag
+     * that narrows by anything else (Unread, a user's tag).
+     */
+    #ghostsShown(): boolean {
+        const tag = tags(this.store!).narrowing;
+        return !tag || (tag.builtin && tag.id === 'groupchats') || roomTags(this.store!).isRoomTag(tag.id);
+    }
+
+    /**
+     * A channel of the room not joined (Discord's dimmed channel): a press
+     * joins it and opens its chat, no sheet between. A voice channel stays
+     * until calls in channels come, said so.
+     */
+    #ghost(g: Muc2Ghost) {
+        const text = g.kind === 'text';
+        return html`<li class="muc2-channel muc2-ghost ${text ? '' : 'later'}" data-jid=${g.jid}>
+            <button
+                class="row"
+                aria-disabled=${text ? 'false' : 'true'}
+                aria-label=${`${g.name}, ${text ? t('Not joined') : t('Later')}`}
+                @click=${() => {
+                    if (text) void muc2(this.store!).openChannel(g.acc, g.jid);
+                }}
+            >
+                <span class="face ghost-face">${icon(text ? 'tag' : 'volumeUp', 18)}</span>
+                <span class="who">
+                    <span class="line"><span class="title"><span class="name">${g.name}</span></span></span>
+                    <span class="line"><span class="preview">${text ? t('Not joined') : t('Later')}</span></span>
+                </span>
+            </button>
+        </li>`;
+    }
 
     /**
      * A MUC2 room's row above its channels: its picture and name, the

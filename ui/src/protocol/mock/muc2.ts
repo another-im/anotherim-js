@@ -452,11 +452,16 @@ mockHandler('muc2.destroy', (args, ctx) => {
     return '';
 });
 
-/** The smoke test's room: the account owns `another`, its three text channels in the list, one unread in dev. */
-mockHandler('mock.muc2_room', (_args, ctx) => {
+/**
+ * The smoke test's room: the account owns `another`, its three text
+ * channels in the list, one unread in dev; `unjoined` (channel JIDs) leaves
+ * those out of the list, channels of the room never joined.
+ */
+mockHandler('mock.muc2_room', (args, ctx) => {
     const r = world(ctx).rooms.get(MUC2_ROOM)!;
     r.me = 'owner';
-    for (const c of r.channels.filter((x) => (x.kind ?? 'text') === 'text')) {
+    const out = new Set(Array.isArray(args.unjoined) ? args.unjoined.map((j) => low(String(j))) : []);
+    for (const c of r.channels.filter((x) => (x.kind ?? 'text') === 'text' && !out.has(low(x.jid)))) {
         const row = channelRow(ctx, MUC2_ROOM, r, c);
         row.room_state = 'joined';
         row.autojoin = true;

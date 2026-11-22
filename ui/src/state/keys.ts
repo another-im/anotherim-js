@@ -1,7 +1,7 @@
 import { chatAcc, sameChat, type ChatEntry } from '../protocol/model.js';
 import { chatActions } from './chat-actions.js';
 import { muc2 } from './muc2.js';
-import { isHead } from '../protocol/muc2.js';
+import { isRow } from '../protocol/muc2.js';
 import type { Store } from './store.js';
 
 /**
@@ -51,7 +51,7 @@ export class ChatKeys {
         const acc = this.#store.state.activeAccount;
         return muc2(this.#store)
             .group(rows, (c) => chatAcc(c, acc))
-            .filter((x): x is ChatEntry => !isHead(x));
+            .filter(isRow);
     }
 
     /** Ctrl+Tab (+1) and Ctrl+Shift+Tab (-1). True when a chat was opened. */

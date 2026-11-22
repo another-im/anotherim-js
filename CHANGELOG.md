@@ -30,6 +30,21 @@ new words: the end-to-end tests find controls by their English labels.
   would load from the network (`@import`, remote `url()`) is removed.
   Safe mode: `?nocss` in a browser, `--no-custom-css` on the desktop.
   How-to, the custom properties and part names: docs/customization.md.
+- Rooms with channels: a new room and a new channel get an address of
+  your choosing, `lovesyou@muc2.another.im` rather than a random string.
+  The new "Address" field fills in from the name as you type (a Russian
+  name in Latin letters) and can be changed; left empty, the server
+  picks a random one. A taken address says "This address is taken" under
+  the field and the dialog stays.
+- A room you join or make gets a tag of its own, named after the room,
+  with all its channels; it follows new and removed channels, goes when
+  you leave the room, and is not made again once you remove it. Nothing
+  is made with "Use tags" off.
+- Every channel of a room you are in shows under the room in the chat
+  list, the ones you have not joined dimmed ("Not joined", voice channels
+  "Later"); one press joins a channel and opens it. Picking a channel on
+  the room's page closes the page at once instead of waiting for the
+  channel to open.
 
 ## 0.9.0-beta5 — 2026-11-22
 

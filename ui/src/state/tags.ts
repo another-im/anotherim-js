@@ -67,12 +67,14 @@ export class Tags extends Observable {
     #gen = 0;
     #listAt = 0;
     #activeAt = 0;
+    #loaded = false;
 
     constructor(store: Store) {
         super();
         this.#store = store;
         store.backend.on('tags', 'Changed', (args) => {
             this.#wire = tagList(args.tags);
+            this.#loaded = true;
             this.#listAt = ++this.#gen;
             this.#prunePicked();
             if (typeof args.active === 'string' && args.active) {
@@ -158,6 +160,11 @@ export class Tags extends Observable {
         this.#store.settings.set(TAG_ONLINE, ids.size ? JSON.stringify([...ids]) : '');
     }
 
+    /** Whether the list was read (or told) at least once: a tag missing from it is gone. */
+    get loaded(): boolean {
+        return this.#loaded;
+    }
+
     /** Every tag the backend has, the built-in ones first; [] until read. */
     get list(): readonly Tag[] {
         return this.#list;
@@ -238,6 +245,7 @@ export class Tags extends Observable {
             this.#store.settings.read(TAG_PICKED_ON).catch(() => ''),
         ]);
         if (this.#listAt < gen) this.#wire = tagList(list);
+        this.#loaded = true;
         if (typeof active === 'string' && active && this.#activeAt < gen) this.#active = active;
         this.changed();
     }

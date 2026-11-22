@@ -23,6 +23,7 @@ import {
     type ListItem,
 } from '../protocol/muc2.js';
 import { isMuted } from './mute.js';
+import { roomTags } from './room-tags.js';
 import { chatActions } from './chat-actions.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -93,6 +94,9 @@ export function isKnock(condition: string, app: string): boolean {
     return condition === 'registration-required' && app === 'approval-required';
 }
 
+/** How long a channel's row is waited for after its first join before its chat opens anyway. */
+const ROW_WAIT_MS = 1500;
+
 /** How long a failed permissions read waits before it is asked again. */
 const PERMS_RETRY_MS = 30_000;
 
@@ -124,6 +128,7 @@ export class Muc2 extends Observable {
             if (a.gone === true || a.gone === 1) {
                 s.rooms.delete(room);
                 s.channels.delete(room);
+                void roomTags(store).left(String(a.acc ?? ''), room);
             } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
         });
         // Told before the join's error frame, so the join's catch finds it.
@@ -224,6 +229,7 @@ export class Muc2 extends Observable {
             const s = this.#account(acc);
             s.membership.set(low(room), false);
             for (const c of this.rowsOf(acc, room)) chatActions(this.#store).removeBookmark(acc, c.jid);
+            void roomTags(this.#store).left(acc, room);
             this.changed();
         }
         return why;
@@ -337,6 +343,8 @@ export class Muc2 extends Observable {
         try {
             const list = await this.#ask<Muc2Channel[]>('channels', { acc, room: k });
             s.channels.set(k, Array.isArray(list) ? list : []);
+            // The room's tag follows its channels (made now when the room was just joined).
+            if (this.member(acc, k)) void roomTags(this.#store).sync(acc, k, this.order(acc, k) ?? [], this.roomName(acc, k));
         } catch {
             if (!s.channels.has(k)) s.channels.set(k, []);
         } finally {
@@ -392,6 +400,8 @@ export class Muc2 extends Observable {
         s.rooms.set(room, { jid: room, name: o.name, description: o.description ?? '', join_model: o.join_model, public: o.public, is_room: true });
         s.membership.set(room, true);
         this.changed();
+        // Its tag, made once the channels are read.
+        roomTags(this.#store).joined(acc, room);
         // <created/> names the channels; their places come with the space node.
         await this.refreshChannels(acc, room);
         // The creator is its owner and a member: its lobby joins as any room.
@@ -421,6 +431,9 @@ export class Muc2 extends Observable {
             s.membership.set(k, true);
             this.changed();
             chatActions(this.#store).joinRoom(acc, k, joined?.nick ?? opts.nick ?? '');
+            // Every channel of it under the room in the list, and its tag, once the channels are read.
+            roomTags(this.#store).joined(acc, k);
+            void this.refreshChannels(acc, k);
             // A channel the token was scoped to, joined too.
             for (const sub of joined?.subscriptions ?? []) {
                 if (low(sub.channel) !== k && sub.level !== 'none') chatActions(this.#store).joinRoom(acc, low(sub.channel));
@@ -452,6 +465,7 @@ export class Muc2 extends Observable {
             s.perms.delete(low(room));
             s.membership.set(low(room), false);
             for (const c of this.rowsOf(acc, room)) chatActions(this.#store).leaveRoom(acc, c.jid);
+            void roomTags(this.#store).left(acc, room);
             this.changed();
         }
         return why;
@@ -495,9 +509,27 @@ export class Muc2 extends Observable {
     /** Open a channel's chat: joined through its bookmark first when it is not. */
     async openChannel(acc: string, channel: string): Promise<void> {
         const k = low(channel);
-        const row = this.#store.state.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === k && chatAcc(c, this.#store.state.activeAccount) === acc);
+        const find = () => this.#store.state.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === k && chatAcc(c, this.#store.state.activeAccount) === acc);
+        let row = find();
         if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);
+        // A channel never joined: its row comes with the bookmark, opened as the list spells it.
+        if (!row) row = await this.#rowComing(find, ROW_WAIT_MS);
         await this.#store.openChat(row?.jid ?? `${k}?join`, acc);
+    }
+
+    /** The row `find` finds once the list has it, or undefined after `ms`. */
+    #rowComing(find: () => ChatEntry | undefined, ms: number): Promise<ChatEntry | undefined> {
+        return new Promise((resolve) => {
+            let off = () => undefined as void;
+            const timer = setTimeout(() => (off(), resolve(find())), ms);
+            off = this.#store.subscribe(() => {
+                const row = find();
+                if (!row) return;
+                clearTimeout(timer);
+                off();
+                resolve(row);
+            });
+        });
     }
 
     /** Make an invite link. */
@@ -565,7 +597,7 @@ export class Muc2 extends Observable {
      * head (protocol/muc2.ts groupRooms), folded ones left out. The list and
      * the keys that step through it (state/keys.ts) both take this.
      */
-    group(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
+    group(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string, ghosts = false): ListItem[] {
         return groupRooms(rows, {
             acc: accOf,
             collapsed: (acc, room) => this.collapsed(acc, room),
@@ -573,6 +605,8 @@ export class Muc2 extends Observable {
             order: (acc, room) => this.order(acc, room),
             muted: (c) => isMuted(c),
             total: (acc, room) => this.channelCount(acc, room),
+            // The channels not in the list, of a room whose list was read (never asked here, RV-PR138 M5).
+            ...(ghosts ? { channels: (acc: string, room: string) => (this.member(acc, room) ? (this.#account(acc).channels.get(low(room)) ?? null) : null) } : {}),
         });
     }
 

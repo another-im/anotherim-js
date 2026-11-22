@@ -7,8 +7,12 @@ import { roomOf } from '../protocol/model.js';
 import {
     JOIN_MODELS,
     PRESETS,
+    SLUG_MAX,
     TEMPLATES,
+    addressRefusal,
     isLobby,
+    isSlug,
+    slugOf,
     presetOf,
     tokenOfLink,
     type Muc2Channel,
@@ -102,6 +106,37 @@ function permissionLabels(allow: string[]): string[] {
 const styles = css`
     :host {
         display: contents;
+    }
+
+    /* A new room's or channel's address: the slug between its room and service. */
+    .field > .address-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        font-size: inherit;
+    }
+
+    .address-row .affix {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--text-dim);
+    }
+
+    .address-row input.slug {
+        flex: 1 1 6em;
+        min-width: 4em;
+    }
+
+    .address-row input.slug[aria-invalid='true'] {
+        border-color: var(--negative);
+    }
+
+    .field > .field-error {
+        color: var(--negative);
     }
 
     .head {
@@ -356,7 +391,7 @@ export class AimMuc2Room extends LitElement {
                     ${chans.map((c) => {
                         const text = (c.kind ?? 'text') === 'text';
                         return html`<li class=${text ? 'text' : 'later'} data-jid=${c.jid}>
-                            <button type="button" class="pick" ?disabled=${!text} @click=${() => void this.#open(c)}>
+                            <button type="button" class="pick" ?disabled=${!text} @click=${() => this.#open(c)}>
                                 ${icon(text ? 'tag' : c.kind === 'voice' ? 'volumeUp' : 'forum', 16)}
                                 <span class="two"><span class="l1">${c.name || c.jid}</span>${text ? nothing : html`<span class="l2">${t('Later')}</span>`}</span>
                             </button>
@@ -378,9 +413,10 @@ export class AimMuc2Room extends LitElement {
         </section>`;
     }
 
-    async #open(c: Muc2Channel) {
-        await muc2(this.store).openChannel(this.acc, c.jid);
+    /** A channel picked: the page goes at once and the channel opens, joined first when it is not. */
+    #open(c: Muc2Channel) {
         this.close();
+        void muc2(this.store).openChannel(this.acc, c.jid);
     }
 
     async #join() {
@@ -487,7 +523,51 @@ export class AimMuc2Settings extends LitElement {
     };
 }
 
-/** A new text channel in the room: its name, and a category if wanted. */
+/** The longest slug the service takes: its policy's `slug-max-length`, else 32. */
+function slugMax(policy: { slug_max_length?: number } | undefined): number {
+    const n = Number(policy?.slug_max_length);
+    return Number.isInteger(n) && n > 0 ? n : SLUG_MAX;
+}
+
+/** What is wrong with a typed address: '' for a slug, or empty (the service picks one). */
+function slugProblem(slug: string, max: number): string {
+    if (!slug || isSlug(slug, max)) return '';
+    return slug.length > max ? t('At most {n} characters', { n: max }) : t('Letters, digits, - and _ only');
+}
+
+function refusalText(kind: 'taken' | 'malformed'): string {
+    return kind === 'taken' ? t('This address is taken') : t('Letters, digits, - and _ only');
+}
+
+/**
+ * The address field of a new room or channel: the slug between what the
+ * service puts around it (`<room>.` for a channel, `@<service>`), its
+ * problem under it, else a hint.
+ */
+function addressField(o: { slug: string; prefix?: string; domain: string; max: number; error: string; hint: string; onInput: (value: string) => void }): TemplateResult {
+    return html`<label class="field address"
+        ><span>${t('Address')}</span>
+        <span class="address-row" dir="ltr">
+            ${o.prefix ? html`<span class="affix">${o.prefix}</span>` : nothing}
+            <input
+                type="text"
+                class="slug"
+                maxlength=${o.max}
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                inputmode="url"
+                aria-invalid=${o.error ? 'true' : 'false'}
+                .value=${o.slug}
+                @input=${(e: Event) => o.onInput((e.target as HTMLInputElement).value)}
+            />
+            <span class="affix">@${o.domain}</span>
+        </span>
+        ${o.error ? html`<span class="field-error" role="alert">${o.error}</span>` : o.hint ? html`<span class="hint">${o.hint}</span>` : nothing}
+    </label>`;
+}
+
+/** A new text channel in the room: its name, its address, and a category if wanted. */
 @customElement('aim-muc2-channel-new')
 export class AimMuc2ChannelNew extends LitElement {
     static override styles = [sharedStyles, formStyles, styles];
@@ -498,16 +578,34 @@ export class AimMuc2ChannelNew extends LitElement {
     @property({ attribute: false }) close: () => void = () => undefined;
     @state() private name = '';
     @state() private category = '';
+    /** The channel's address, `<room>.<slug>@<service>`; made from the name until edited. */
+    @state() private slug = '';
+    @state() private slugEdited = false;
+    @state() private slugError = '';
     @state() private error = '';
     @state() private saving = false;
 
+    #max(): number {
+        return slugMax(muc2(this.store).policyOf(this.acc, this.jid));
+    }
+
     override render() {
+        const [local = '', domain = ''] = this.jid.toLowerCase().split('@');
         return html`<aim-sheet data-sheet="muc2-channel-new" heading=${t('New channel')}>
             <form id="muc2-channel-new" @submit=${this.#save}>
                 <label class="field"
                     ><span>${t('Name')}</span>
-                    <input type="text" class="name" maxlength="100" autocomplete="off" .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
+                    <input type="text" class="name" maxlength="100" autocomplete="off" .value=${this.name} @input=${this.#name}
                 /></label>
+                ${addressField({
+                    slug: this.slug,
+                    prefix: `${local}.`,
+                    domain,
+                    max: this.#max(),
+                    error: this.slugError,
+                    hint: '',
+                    onInput: this.#slug,
+                })}
                 <label class="field"
                     ><span>${t('Category')}</span>
                     <input
@@ -522,20 +620,42 @@ export class AimMuc2ChannelNew extends LitElement {
             </form>
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
-            <button slot="actions" type="submit" form="muc2-channel-new" class="btn create" ?disabled=${this.saving || !this.name.trim()}>${t('Create')}</button>
+            <button slot="actions" type="submit" form="muc2-channel-new" class="btn create" ?disabled=${this.saving || !this.name.trim() || !!this.slugError}>
+                ${t('Create')}
+            </button>
         </aim-sheet>`;
     }
 
+    #name = (e: Event) => {
+        this.name = (e.target as HTMLInputElement).value;
+        if (this.slugEdited) return;
+        this.slug = slugOf(this.name, this.#max());
+        this.slugError = '';
+    };
+
+    #slug = (value: string) => {
+        this.slug = value;
+        this.slugEdited = value !== '';
+        this.slugError = slugProblem(value, this.#max());
+    };
+
     #save = async (e: Event) => {
         e.preventDefault();
-        if (this.saving || !this.name.trim()) return;
+        if (this.saving || !this.name.trim() || this.slugError) return;
         this.saving = true;
         this.error = '';
         try {
-            await muc2(this.store).createChannel(this.acc, this.jid, { name: this.name.trim(), ...(this.category.trim() ? { category: this.category.trim() } : {}) });
+            await muc2(this.store).createChannel(this.acc, this.jid, {
+                name: this.name.trim(),
+                ...(this.slug ? { slug: this.slug } : {}),
+                ...(this.category.trim() ? { category: this.category.trim() } : {}),
+            });
             this.close();
         } catch (err) {
-            this.error = errorText(err);
+            const why = errorText(err);
+            const kind = addressRefusal(why);
+            if (kind) this.slugError = refusalText(kind);
+            else this.error = why;
         } finally {
             this.saving = false;
         }
@@ -666,6 +786,11 @@ export class AimMuc2Create extends LitElement {
     @state() private listed = false;
     @state() private model: Muc2JoinModel = 'invite';
     @state() private template: Muc2Template = 'private-group';
+    /** The address asked for, `<slug>@<service>`; made from the name until edited. */
+    @state() private slug = '';
+    @state() private slugEdited = false;
+    /** The address's own refusal (taken, not a slug), under its field. */
+    @state() private slugError = '';
     @state() private error = '';
     @state() private saving = false;
     #off: (() => void) | null = null;
@@ -700,8 +825,16 @@ export class AimMuc2Create extends LitElement {
                             : nothing}
                         <label class="field"
                             ><span>${t('Name')}</span>
-                            <input type="text" class="name" maxlength="100" autocomplete="off" .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
+                            <input type="text" class="name" maxlength="100" autocomplete="off" .value=${this.name} @input=${this.#name}
                         /></label>
+                        ${addressField({
+                            slug: this.slug,
+                            domain: service,
+                            max: slugMax(services.find((s) => s.jid === service)?.policy),
+                            error: this.slugError,
+                            hint: this.template === 'private-group' ? t('Leave empty for a random address') : '',
+                            onInput: this.#slug,
+                        })}
                         <label class="field"
                             ><span>${t('Description')}</span>
                             <input
@@ -732,22 +865,43 @@ export class AimMuc2Create extends LitElement {
                     </form>`}
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
-            <button slot="actions" type="submit" form="muc2-create" class="btn create" ?disabled=${this.saving || !service || !this.name.trim()}>
+            <button slot="actions" type="submit" form="muc2-create" class="btn create" ?disabled=${this.saving || !service || !this.name.trim() || !!this.slugError}>
                 ${this.saving ? t('Creating…') : t('Create')}
             </button>
         </aim-sheet>`;
     }
 
+    #max(): number {
+        const services = muc2(this.store).creatable(this.acc) ?? [];
+        const service = this.service || services[0]?.jid || '';
+        return slugMax(services.find((s) => s.jid === service)?.policy);
+    }
+
+    #name = (e: Event) => {
+        this.name = (e.target as HTMLInputElement).value;
+        if (this.slugEdited) return;
+        this.slug = slugOf(this.name, this.#max());
+        this.slugError = '';
+    };
+
+    #slug = (value: string) => {
+        this.slug = value;
+        // Emptied, it follows the name again.
+        this.slugEdited = value !== '';
+        this.slugError = slugProblem(value, this.#max());
+    };
+
     #save = async (e: Event) => {
         e.preventDefault();
         const service = this.service || muc2(this.store).creatable(this.acc)?.[0]?.jid || '';
-        if (this.saving || !service || !this.name.trim()) return;
+        if (this.saving || !service || !this.name.trim() || this.slugError) return;
         this.saving = true;
         this.error = '';
         try {
             const room = await muc2(this.store).create(this.acc, {
                 service,
                 name: this.name.trim(),
+                ...(this.slug ? { slug: this.slug } : {}),
                 ...(this.description.trim() ? { description: this.description.trim() } : {}),
                 public: this.listed,
                 join_model: this.model,
@@ -756,7 +910,10 @@ export class AimMuc2Create extends LitElement {
             this.close();
             this.store.ui.open('muc2-room', { acc: this.acc, jid: room });
         } catch (err) {
-            this.error = errorText(err);
+            const why = errorText(err);
+            const kind = this.slug ? addressRefusal(why) : '';
+            if (kind) this.slugError = refusalText(kind);
+            else this.error = why;
         } finally {
             this.saving = false;
         }
