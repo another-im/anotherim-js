@@ -490,6 +490,8 @@ export interface MessageContent {
     active?: boolean;
     /** `call_invite`: whether anyone is in the call, as its room last said; absent while not known. */
     live?: boolean;
+    /** `call_invite`: an invite to a MUC2 voice channel ("come to voice", XEP-0482 with <voice channel/>), `room` the channel. */
+    voice?: boolean;
 }
 
 /** The counts of a day's run of unreadable OMEMO messages. */
@@ -638,6 +640,8 @@ export interface CallInvite {
     active: boolean;
     /** Anyone is in the call, as its room last said: true, false, or null while the room has not answered. */
     live: boolean | null;
+    /** A MUC2 voice channel's ("come to voice"): `room` is the channel; absent otherwise. */
+    voice?: boolean;
 }
 
 /** How an invitation to a room stands (libtacky's `invite` state): `joined` while the room is bookmarked to join. */
@@ -678,6 +682,7 @@ export function callInvite(m: Message): CallInvite | null {
         state: (states.includes(state) ? state : 'pending') as CallInviteState,
         active: c.active === true,
         live: typeof c.live === 'boolean' ? c.live : null,
+        ...((c as { voice?: unknown }).voice === true ? { voice: true } : {}),
     };
 }
 

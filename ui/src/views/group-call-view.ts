@@ -11,6 +11,8 @@ import { sharedStyles } from './shared-styles.js';
 import { callButtonStyles } from './call-buttons.js';
 import { icon, type IconName } from './icon.js';
 import { nextCamera } from './call-view.js';
+import { muc2Voice } from '../state/muc2-voice.js';
+import { mayModerate, openVoiceMenu } from './muc2-voice.js';
 import './call-tile.js';
 
 /**
@@ -24,6 +26,12 @@ import './call-tile.js';
  * The tiles are a grid of equal tiles sized to the screen, or one big tile
  * over a strip of the rest: on a narrow screen (a phone) once there are two,
  * and anywhere once a tile is tapped (tapped again, the grid comes back).
+ *
+ * A MUC2 voice channel's call (kind muc2voice) has Deafen beside Mute,
+ * Share screen where the channel allows it, Raise hand on a stage, the
+ * occupancy's marks on each tile, a moderator's menu on the others' tiles
+ * (views/muc2-voice.ts), and says under its title that it is not end-to-end
+ * encrypted (the channel's e2ee `none`).
  *
  * Drawn in the sheet every call has (views/calls.ts `groupcall`); closing
  * it leaves the call running, and the chat's call card brings it back.
@@ -66,6 +74,14 @@ export class AimGroupCallView extends LitElement {
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+            }
+
+            .e2ee {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
             }
 
             .status {
@@ -224,6 +240,9 @@ export class AimGroupCallView extends LitElement {
         return html`<div class="band">
                 <span class="title" data-testid="groupcall-title">${this.#title(c)}</span>
                 <span class="status" role="status">${this.#status(c)}</span>
+                ${c.kind === 'muc2voice' && c.e2ee !== 'mls'
+                    ? html`<span class="e2ee" data-testid="groupcall-e2ee">${icon('lockOpen', 14)}${t('Not end-to-end encrypted')}</span>`
+                    : nothing}
             </div>
             <div class="area" data-mode=${layout.mode} data-count=${ids.length}>${this.#tiles(c, ids, layout)}</div>
             <div class="controls">${this.#buttons(c)}</div>`;
@@ -232,6 +251,7 @@ export class AimGroupCallView extends LitElement {
     #title(c: GridCall): string {
         const chat = c.chat || c.jid;
         const entry = this.store.state.chats.find((x) => sameChat(x, c.acc, chat));
+        if (!entry?.name && c.kind === 'muc2voice') return muc2Voice(this.store).info(c.acc, c.jid)?.name || t('Voice channel');
         return entry?.name || t('Group call');
     }
 
@@ -274,6 +294,9 @@ export class AimGroupCallView extends LitElement {
                 .media=${media}
                 ?video=${c.video && c.camera}
                 ?muted=${c.muted}
+                ?deaf=${!!c.voice?.self_deaf || !!c.voice?.server_deaf}
+                ?hand=${!!c.voice?.hand}
+                ?sharing=${c.screen}
                 ?speaking=${!c.muted && speaks(c.self)}
                 self
                 ?compact=${compact}
@@ -286,15 +309,25 @@ export class AimGroupCallView extends LitElement {
         let media: MediaStream | null = null;
         if (!native) media = withVideo(c.kind === 'muji' && p.sid ? engine.legStream(c.acc, p.sid) : engine.legTrack(p.stream));
         const entry = p.jid ? this.store.state.chats.find((x) => sameChat(x, c.acc, p.jid)) : undefined;
+        // A shared screen takes the tile's picture (an SFU call's), their camera otherwise.
+        const screen = !!p.screen;
+        if (!native && screen) media = withVideo(engine.legTrack(p.screen));
+        const voice = p.voice;
+        const may = c.kind === 'muc2voice' && !!voice ? mayModerate(this.store, c.acc, c.jid) : null;
         return html`<aim-call-tile
             data-tile=${p.nick}
             .acc=${c.acc}
             .jid=${p.jid}
             .name=${entry?.name || shownNick(p.nick)}
-            .stream=${native ? p.stream : ''}
+            .stream=${native ? (screen ? p.screen : p.stream) : ''}
             .media=${media}
-            ?video=${p.video && !p.videoMuted}
+            ?video=${screen || ((p.video || !!voice?.camera) && !p.videoMuted)}
             ?muted=${p.audioMuted}
+            ?deaf=${!!voice?.self_deaf || !!voice?.server_deaf}
+            ?hand=${!!voice?.hand}
+            ?sharing=${screen || !!voice?.screen}
+            ?menu=${!!may && (may.mute || may.move)}
+            @tile-menu=${(e: CustomEvent<{ x: number; y: number; top: number }>) => voice && openVoiceMenu(this.store, c.acc, c.jid, voice, e.detail)}
             ?speaking=${!p.audioMuted && speaks(c.levels[p.nick])}
             ?encrypted=${p.encrypted}
             ?trusted=${p.trusted}
@@ -309,9 +342,20 @@ export class AimGroupCallView extends LitElement {
     #buttons(c: GridCall) {
         const grid = groupCallGrid(this.store);
         const { camera } = this.devices;
+        const voice = c.kind === 'muc2voice';
+        const info = voice ? muc2Voice(this.store).info(c.acc, c.jid) : null;
+        // A voice channel's camera and screen as the channel allows them (its #info form); its hand on a stage, until a speaker.
+        const cameraOk = voice ? info?.video !== false : c.video || c.kind === 'matrixrtc';
+        const screenOk = voice && info?.screen !== false;
+        const deaf = !!c.voice?.self_deaf;
         return html`
-            ${c.video || c.kind === 'matrixrtc' ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}
+            ${cameraOk ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}
             ${this.#button('mute', c.muted ? 'micOff' : 'mic', t('Mute'), '', c.muted, () => grid.toggleMute(c.key))}
+            ${voice ? this.#button('deafen', deaf ? 'headphonesOff' : 'headphones', t('Deafen'), '', deaf, () => void grid.toggleDeafen(c.key)) : nothing}
+            ${screenOk ? this.#button('screen', 'screenShare', t('Share screen'), '', c.screen, () => void grid.toggleScreen(c.key)) : nothing}
+            ${voice && info?.stage && !c.voice?.speaker
+                ? this.#button('hand', 'hand', t('Raise hand'), '', !!c.voice?.hand, () => void grid.toggleHand(c.key))
+                : nothing}
             ${c.video && c.camera && camera.devices.length > 1
                 ? this.#button('flip-camera', 'switchCamera', t('Switch camera'), '', undefined, () =>
                       callDevices(this.store).setDevice('camera', nextCamera(camera.devices, camera.id)),

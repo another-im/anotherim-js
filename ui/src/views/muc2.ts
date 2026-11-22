@@ -34,6 +34,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import './sheet.js';
+import './muc2-voice.js';
 import './avatar.js';
 import './qr-code.js';
 // Hats… opens the room's hats sheet (XEP-0317 at the room JID).
@@ -182,6 +183,10 @@ const styles = css`
         background: var(--menu-hover);
     }
 
+    .channels li.voice {
+        align-items: stretch;
+    }
+
     .channels li.later button.pick {
         color: var(--text-dim);
     }
@@ -273,7 +278,8 @@ function byCategory(list: Muc2Channel[]): Array<[string, Muc2Channel[]]> {
 
 /**
  * A room's page: who it is, how one gets in, its channels (text ones open
- * their chat; voice and feed ones are shown, for later), what we may do
+ * their chat, voice ones join their call and list who is in it,
+ * views/muc2-voice.ts; feed ones are shown, for later), what we may do
  * there, and the verbs our permissions allow. Not a member: Join, or
  * "Request sent" once a knock is filed.
  */
@@ -390,9 +396,13 @@ export class AimMuc2Room extends LitElement {
                     ([cat, chans]) => html`${cat ? html`<li class="cat">${cat}</li>` : nothing}
                     ${chans.map((c) => {
                         const text = (c.kind ?? 'text') === 'text';
+                        if (c.kind === 'voice')
+                            return html`<li class="voice" data-jid=${c.jid}>
+                                <aim-muc2-voice-channel .store=${this.store} .acc=${this.acc} .channel=${c}></aim-muc2-voice-channel>
+                            </li>`;
                         return html`<li class=${text ? 'text' : 'later'} data-jid=${c.jid}>
                             <button type="button" class="pick" ?disabled=${!text} @click=${() => this.#open(c)}>
-                                ${icon(text ? 'tag' : c.kind === 'voice' ? 'volumeUp' : 'forum', 16)}
+                                ${icon(text ? 'tag' : 'forum', 16)}
                                 <span class="two"><span class="l1">${c.name || c.jid}</span>${text ? nothing : html`<span class="l2">${t('Later')}</span>`}</span>
                             </button>
                             ${manage && text

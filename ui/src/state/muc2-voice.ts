@@ -1,0 +1,316 @@
+import { t } from '../i18n/index.js';
+import type { JsonValue } from '../protocol/frames.js';
+import type { GroupcallVoice, Muc2VoiceInfo } from '../protocol/generated/api.js';
+import { roomOf } from '../protocol/model.js';
+import { Observable, errorText } from './observable.js';
+import type { Store } from './store.js';
+import { onStoreOpen } from './store.js';
+
+/*
+ * MUC2 voice channels (the MUC2 design §7, the service's muc2-voice-0):
+ * a channel of kind `voice` is a standing call on the room's LiveKit, its
+ * occupancy a pubsub node anyone who sees the channel can follow without
+ * joining. libtacky's `muc2voice` module follows it (`watch`), reads the
+ * channel's #info form (`channel`), and carries the verbs a voice channel
+ * has beyond groupcall's: deafen, the raised hand and a moderator's
+ * actions. Joining, leaving, the microphone, the camera and the screen are
+ * groupcall's on the channel's JID; the call is then the group-call grid's
+ * (state/group-call-grid.ts, kind `muc2voice`).
+ *
+ * This keeps, per account and channel, the #info form and who is in the
+ * call: the `watch` answer first, then every groupcall `<State>` of kind
+ * muc2voice (idle while we are out, joining or live while we are in, our
+ * own row then from its `voice`). The room page watches its voice channels
+ * while it is open (refcounted) and unwatches them when it closes.
+ */
+
+export const VOICE_NS = 'https://ns.another.im/muc2/voice/0';
+
+/** One participant of a voice channel as the room page lists them. */
+export interface VoiceOccupant {
+    occupant_id: string;
+    nick: string;
+    /** Our own row (from the call's `voice` while we are in it). */
+    self?: boolean;
+    self_mute: boolean;
+    self_deaf: boolean;
+    server_mute: boolean;
+    server_deaf: boolean;
+    server_mute_camera: boolean;
+    server_mute_screen: boolean;
+    camera: boolean;
+    screen: boolean;
+    hand: boolean;
+    speaker: boolean;
+}
+
+/** A moderator's action (`muc2voice moderate`), as the participant's menu offers them. */
+export type VoiceAction =
+    | { action: 'server_mute'; value: boolean; media?: 'camera' | 'screen' }
+    | { action: 'server_deaf'; value: boolean }
+    | { action: 'disconnect' }
+    | { action: 'move'; to: string }
+    | { action: 'speaker'; value: boolean };
+
+type Args = Record<string, JsonValue | undefined>;
+
+function str(v: JsonValue | undefined): string {
+    return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+}
+
+function bool(v: JsonValue | undefined): boolean {
+    return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+function key(acc: string, jid: string): string {
+    return `${acc}\n${roomOf(jid).toLowerCase()}`;
+}
+
+/** A GroupcallVoice (a `watch` row, a <State> row's `voice`) as a row of the page; null without an occupant id. */
+export function occupantOf(v: JsonValue | undefined, nick = ''): VoiceOccupant | null {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const r = v as Record<string, JsonValue>;
+    const id = str(r.occupant_id);
+    if (!id) return null;
+    return {
+        occupant_id: id,
+        nick: str(r.nick) || nick,
+        self_mute: bool(r.self_mute),
+        self_deaf: bool(r.self_deaf),
+        server_mute: bool(r.server_mute),
+        server_deaf: bool(r.server_deaf),
+        server_mute_camera: bool(r.server_mute_camera),
+        server_mute_screen: bool(r.server_mute_screen),
+        camera: bool(r.camera),
+        screen: bool(r.screen),
+        hand: bool(r.hand),
+        speaker: bool(r.speaker),
+    };
+}
+
+/**
+ * Who is in a voice channel by a groupcall <State> of kind muc2voice: its
+ * participants' `voice` rows, and ours from the State's own `voice` while
+ * we are in the call (its participants leave us out). Our nick is the one
+ * the channel's last list gave our occupant id, else "You".
+ */
+export function occupantsOfState(a: Args, before: readonly VoiceOccupant[] = []): VoiceOccupant[] {
+    const out: VoiceOccupant[] = [];
+    const list = Array.isArray(a.participants) ? a.participants : [];
+    for (const p of list) {
+        if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+        const r = p as Record<string, JsonValue>;
+        const o = occupantOf(r.voice, str(r.nick));
+        if (o) out.push(o);
+        else if (str(r.occupant_id)) out.push({ ...EMPTY, occupant_id: str(r.occupant_id), nick: str(r.nick) });
+    }
+    const phase = str(a.phase);
+    if (phase === 'joining' || phase === 'live') {
+        const mine = occupantOf(a.voice);
+        if (mine && !out.some((o) => o.occupant_id === mine.occupant_id)) {
+            const known = before.find((o) => o.occupant_id === mine.occupant_id)?.nick;
+            out.push({ ...mine, nick: mine.nick || known || t('You'), self: true });
+        }
+    }
+    return out;
+}
+
+const EMPTY: Omit<VoiceOccupant, 'occupant_id' | 'nick'> = {
+    self_mute: false,
+    self_deaf: false,
+    server_mute: false,
+    server_deaf: false,
+    server_mute_camera: false,
+    server_mute_screen: false,
+    camera: false,
+    screen: false,
+    hand: false,
+    speaker: false,
+};
+
+/** A voice call's <Warning> code in the reader's words; '' to show libtacky's own. */
+export function voiceWarningText(code: string): string {
+    switch (code) {
+        case 'not-member':
+            return t('Join the room first');
+        case 'banned':
+            return t('You are banned from this voice channel');
+        case 'channel-full':
+            return t('The voice channel is full');
+        case 'sfu-down':
+            return t('Voice is unavailable right now');
+        case 'resource-constraint':
+            return t('Too many tries, wait a minute');
+        default:
+            return '';
+    }
+}
+
+export class Muc2Voice extends Observable {
+    #store: Store;
+    #infos = new Map<string, Muc2VoiceInfo>();
+    #asking = new Set<string>();
+    #occupants = new Map<string, VoiceOccupant[]>();
+    /** How many views watch a channel: watched on the first, unwatched after the last. */
+    #watching = new Map<string, number>();
+    /** Channels whose call we are in, by key (a <State> joining or live), with our occupant id. */
+    #inCall = new Map<string, string>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
+            store.backend.on(module, name, (args) => {
+                const a = (args ?? {}) as Args;
+                fn(str(a.acc) || store.state.activeAccount, a);
+            });
+        on('groupcall', 'State', (acc, a) => {
+            if (str(a.kind) !== 'muc2voice') return;
+            const k = key(acc, str(a.jid));
+            const phase = str(a.phase);
+            const mine = occupantOf(a.voice);
+            if ((phase === 'joining' || phase === 'live') && mine) this.#inCall.set(k, mine.occupant_id);
+            else if (phase === 'ended') this.#inCall.delete(k);
+            // An ended call says nothing of who stays: the next idle <State> or a watch does.
+            if (phase === 'ended' && !this.#watching.has(k)) this.#occupants.delete(k);
+            else if (phase !== 'ended') this.#occupants.set(k, occupantsOfState(a, this.#occupants.get(k)));
+            this.changed();
+        });
+        on('groupcall', 'Warning', (_acc, a) => {
+            if (str(a.kind) !== 'muc2voice') return;
+            const words = voiceWarningText(str(a.code)) || str(a.reason);
+            if (words) store.ui.toast(words, 5000);
+        });
+        on('muc2voice', 'Moved', (acc, a) => {
+            const to = str(a.to);
+            const name = to ? this.#info(acc, to)?.name || to.split('@')[0]! : '';
+            store.ui.toast(to ? t('A moderator moved you to {channel}', { channel: name }) : t('A moderator moved you out of the voice channel'), 5000);
+        });
+    }
+
+    /** The channel's #info form, asked once; null until it came (or when it failed). */
+    info(acc: string, jid: string): Muc2VoiceInfo | null {
+        return this.#info(acc, jid);
+    }
+
+    #info(acc: string, jid: string): Muc2VoiceInfo | null {
+        const k = key(acc, jid);
+        const i = this.#infos.get(k);
+        if (i) return i;
+        if (acc && !this.#asking.has(k)) {
+            this.#asking.add(k);
+            this.#store.backend
+                .request<Muc2VoiceInfo>('muc2voice', 'channel', { acc, jid: roomOf(jid).toLowerCase() })
+                .then((v) => {
+                    if (v && typeof v === 'object') {
+                        this.#infos.set(k, v);
+                        this.changed();
+                    }
+                })
+                .catch(() => undefined)
+                // A failed read is asked again by the next view that wants it.
+                .finally(() => this.#asking.delete(k));
+        }
+        return null;
+    }
+
+    /** Who is in the channel's call; null before the first list. */
+    occupants(acc: string, jid: string): VoiceOccupant[] | null {
+        return this.#occupants.get(key(acc, jid)) ?? null;
+    }
+
+    /** Whether we are in the channel's call. */
+    inCall(acc: string, jid: string): boolean {
+        return this.#inCall.has(key(acc, jid));
+    }
+
+    /** Our occupant id in a call we are in, '' otherwise. */
+    ownId(acc: string, jid: string): string {
+        return this.#inCall.get(key(acc, jid)) ?? '';
+    }
+
+    /** Follow a channel's occupancy (the room page, while it is open). */
+    watch(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        const n = this.#watching.get(k) ?? 0;
+        this.#watching.set(k, n + 1);
+        if (n) return;
+        this.#store.backend
+            .request<GroupcallVoice[]>('muc2voice', 'watch', { acc, jid: roomOf(jid).toLowerCase() })
+            .then((rows) => {
+                if (!this.#watching.has(k)) return;
+                const list = (Array.isArray(rows) ? rows : []).map((r) => occupantOf(r as unknown as JsonValue)).filter((o): o is VoiceOccupant => !!o);
+                // Our own row stays ours while we are in the call.
+                const own = this.#inCall.get(k);
+                this.#occupants.set(k, own ? list.map((o) => (o.occupant_id === own ? { ...o, self: true } : o)) : list);
+                this.changed();
+            })
+            .catch(() => {
+                if (this.#watching.has(k) && !this.#occupants.has(k)) {
+                    this.#occupants.set(k, []);
+                    this.changed();
+                }
+            });
+    }
+
+    /** Stop following it once the last view let go; the list goes with it unless we are in the call. */
+    unwatch(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        const n = this.#watching.get(k) ?? 0;
+        if (n > 1) {
+            this.#watching.set(k, n - 1);
+            return;
+        }
+        if (!n) return;
+        this.#watching.delete(k);
+        if (!this.#inCall.has(k)) this.#occupants.delete(k);
+        this.#store.backend.request('muc2voice', 'unwatch', { acc, jid: roomOf(jid).toLowerCase() }).catch(() => undefined);
+    }
+
+    /** Join the channel's call (groupcall join on its JID), the camera off; the grid opens as it comes up. */
+    async join(acc: string, jid: string): Promise<boolean> {
+        try {
+            await this.#store.backend.request('groupcall', 'join', { acc, jid: roomOf(jid).toLowerCase(), video: false });
+            return true;
+        } catch (err) {
+            this.#store.ui.toast(t('Could not join the call: {why}', { why: errorText(err) }), 5000);
+            return false;
+        }
+    }
+
+    /** Hear nobody, or hear them again (`muc2voice set_deafen`): false when refused. */
+    async setDeafen(acc: string, jid: string, on: boolean): Promise<boolean> {
+        return this.#run('set_deafen', { acc, jid: roomOf(jid).toLowerCase(), enabled: on });
+    }
+
+    /** Raise or lower our hand on a stage channel (`muc2voice set_hand`). */
+    async setHand(acc: string, jid: string, raised: boolean): Promise<boolean> {
+        return this.#run('set_hand', { acc, jid: roomOf(jid).toLowerCase(), raised });
+    }
+
+    /** A moderator's action on a participant; refusals are toasted in libtacky's words. */
+    async moderate(acc: string, jid: string, occupant: string, a: VoiceAction): Promise<boolean> {
+        const args: Record<string, JsonValue> = { acc, jid: roomOf(jid).toLowerCase(), occupant_id: occupant, action: a.action };
+        if ('value' in a) args.value = a.value;
+        if (a.action === 'server_mute' && a.media) args.media = a.media;
+        if (a.action === 'move') args.to = roomOf(a.to).toLowerCase();
+        return this.#run('moderate', args);
+    }
+
+    async #run(method: string, args: Record<string, JsonValue>): Promise<boolean> {
+        try {
+            await this.#store.backend.request('muc2voice', method, args);
+            return true;
+        } catch (err) {
+            this.#store.ui.toast(errorText(err), 5000);
+            return false;
+        }
+    }
+}
+
+export function muc2Voice(store: Store): Muc2Voice {
+    return store.feature('muc2-voice', (s) => new Muc2Voice(s));
+}
+
+// A <State> or <Moved> that comes before any view looked is not lost.
+onStoreOpen((store) => void muc2Voice(store));

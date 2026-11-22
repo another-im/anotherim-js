@@ -10,7 +10,7 @@ import { mockAddRoom } from './rooms.js';
  * A MUC2 service as the component answers (the MUC2 design §2-§5,
  * muc2-0/muc2-perm-0): `muc2.another.im` beside the server, where the mock
  * account may create rooms, with three public rooms -- `another` (open,
- * four channels, one of them announcements and one voice), `tcl9` (knock)
+ * five channels, one of them announcements and two voice (Voice, and Stage, a stage)), `tcl9` (knock)
  * and `pond` (invite only; the link below gets in). The account joins
  * what it is let into, as a member, and owns what it makes; nothing is
  * joined until asked, or until `anotherim.backend.notify('mock',
@@ -23,9 +23,9 @@ export const MUC2_ROOM = 'another@muc2.another.im';
 /** The link `pond` is entered by: `xmpp:pond@muc2.another.im?join;password=<this>`. */
 export const MUC2_TOKEN = 'Zk3vQm9xT1bR4yW8nA2cEg';
 
-const ALL = 'view read-history send react attach send-polls pin mention-everyone change-topic invite manage-messages kick ban timeout manage-room manage-channels manage-hats view-jids change-nick'.split(' ');
-const MEMBER = 'view read-history send react attach send-polls change-nick invite'.split(' ');
-const ADMIN = [...MEMBER, 'manage-messages', 'pin', 'mention-everyone', 'change-topic', 'kick', 'timeout', 'ban', 'manage-channels', 'manage-hats', 'view-jids'];
+const ALL = 'view read-history send react attach send-polls pin mention-everyone change-topic invite manage-messages kick ban timeout manage-room manage-channels manage-hats view-jids change-nick connect speak video share-screen request-to-speak mute-members move-members'.split(' ');
+const MEMBER = 'view read-history send react attach send-polls change-nick invite connect speak video share-screen request-to-speak'.split(' ');
+const ADMIN = [...MEMBER, 'manage-messages', 'pin', 'mention-everyone', 'change-topic', 'kick', 'timeout', 'ban', 'manage-channels', 'manage-hats', 'view-jids', 'mute-members', 'move-members'];
 
 interface World {
     rooms: Map<string, MockMuc2Room>;
@@ -57,6 +57,7 @@ function world(ctx: MockContext): World {
             channel('another.dev@muc2.another.im', 'dev', 10, 'Text'),
             channel('another.releases@muc2.another.im', 'releases', 20, 'Text'),
             channel('another.voice@muc2.another.im', 'Voice', 30, 'Voice', 'voice'),
+            channel('another.stage@muc2.another.im', 'Stage', 40, 'Voice', 'voice'),
         ],
         me: '',
         overwrites: new Map([
@@ -470,3 +471,19 @@ mockHandler('mock.muc2_room', (args, ctx) => {
     }
     return null;
 });
+
+/** A voice channel of the world (for mock/muc2-voice.ts): its room, its name and whether we are a member there; null for none. */
+export function mockVoiceChannel(ctx: MockContext, jid: string): { room: string; name: string; member: boolean; owner: boolean; others: Array<{ jid: string; name: string }> } | null {
+    for (const [k, r] of world(ctx).rooms) {
+        const c = r.channels.find((x) => low(x.jid) === low(jid) && x.kind === 'voice');
+        if (c)
+            return {
+                room: k,
+                name: c.name ?? '',
+                member: r.me !== '',
+                owner: r.me === 'owner' || r.me === 'admin',
+                others: r.channels.filter((x) => x.kind === 'voice' && x !== c).map((x) => ({ jid: low(x.jid), name: x.name ?? '' })),
+            };
+    }
+    return null;
+}

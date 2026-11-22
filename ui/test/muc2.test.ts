@@ -344,18 +344,20 @@ describe('MUC2 rooms against the mock', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc2-room', props: { acc: ACC, jid: MUC2_ROOM } });
     });
 
-    it("draws the room's page with its channels, voice for later, our standing and the owner's verbs", async () => {
+    it("draws the room's page with its channels, the voice ones as rows to join, our standing and the owner's verbs", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'muc2_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
         const el = await mount<AimMuc2Room>('aim-muc2-room', { store, acc: ACC, jid: MUC2_ROOM });
         const root = el.shadowRoot!;
-        await waitUntil(() => !!root.querySelector('.channels li.later') && !!root.querySelector('.perms'));
+        await waitUntil(() => !!root.querySelector('.channels li.voice') && !!root.querySelector('.perms'));
         expect(root.querySelector('.room-name')!.textContent).toBe('Another IM');
         expect(root.querySelector('.members')!.textContent).toBe('42 members');
         expect(root.querySelector('.join-model')!.textContent).toBe('Anyone can join');
         expect([...root.querySelectorAll('.channels li.text .l1')].map((n) => n.textContent)).toEqual(['general', 'dev', 'releases']);
-        expect(root.querySelector<HTMLButtonElement>('.channels li.later button.pick')!.disabled).toBe(true);
+        // Voice channels are no "Later" any more: each one a row of its own (test/muc2voice.test.ts has the rest).
+        expect(root.querySelector('.channels li.later')).toBeNull();
+        expect([...root.querySelectorAll('.channels li.voice')].map((n) => n.getAttribute('data-jid'))).toEqual(['another.voice@muc2.another.im', 'another.stage@muc2.another.im']);
         for (const cls of ['new-channel', 'invite-link', 'settings', 'hats']) expect(root.querySelector(`.actions .${cls}`), cls).not.toBeNull();
         // The only owner has no Leave, but a way out: Delete room… (RV-PR138 L6).
         expect(root.querySelector('.actions .leave')).toBeNull();

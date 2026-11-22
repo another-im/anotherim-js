@@ -5,6 +5,7 @@ import { callInvite, roomOf, type CallInvite, type Message } from '../../protoco
 import { t } from '../../i18n/index.js';
 import { declineGroupCall, inviteActions, joinGroupCall, leaveGroupCall } from '../../state/group-calls.js';
 import type { GroupCallGrid } from '../../state/group-call-grid.js';
+import type { Muc2Voice } from '../../state/muc2-voice.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
@@ -143,6 +144,11 @@ export class AimCallInviteRow extends LitElement {
         return this.store?.peekFeature?.<GroupCallGrid>('group-call-grid');
     }
 
+    /** The store's voice channels, made as the store opened (state/muc2-voice.ts). */
+    #voices(): Muc2Voice | undefined {
+        return this.store?.peekFeature?.<Muc2Voice>('muc2-voice');
+    }
+
     /** The key of the grid of this card's call while we are in it, '' for none. */
     #grid(inv: CallInvite): string {
         return this.#grids()?.callOf(this.acc, inv.room || this.chat)?.key ?? '';
@@ -150,7 +156,13 @@ export class AimCallInviteRow extends LitElement {
 
     #listen(): void {
         this.#unsubscribe?.();
-        this.#unsubscribe = this.isConnected ? (this.#grids()?.subscribe(() => this.rtc++) ?? null) : null;
+        if (!this.isConnected || !this.store) {
+            this.#unsubscribe = null;
+            return;
+        }
+        // The grid's calls (Return to call) and, for a voice invite, the channel's #info coming.
+        const offs = [this.#grids()?.subscribe(() => this.rtc++), this.#voices()?.subscribe(() => this.rtc++)];
+        this.#unsubscribe = () => offs.forEach((u) => u?.());
     }
 
     #show = () => {
@@ -166,6 +178,7 @@ export class AimCallInviteRow extends LitElement {
         const own = m.is_outgoing;
         const can = inviteActions(inv, own);
         const over = !can.join && !can.leave && !can.decline;
+        if (inv.voice) return this.#voice(inv, own);
         const title = own
             ? inv.video
                 ? t('You started a video group call')
@@ -192,6 +205,45 @@ export class AimCallInviteRow extends LitElement {
                   </span>`}
         </div>`;
     }
+
+    /**
+     * "Come to voice": an invite to a MUC2 voice channel (`room` the
+     * channel). Join is offered once the channel's #info says it is a
+     * voice channel with a media server (the service's word, asked through
+     * muc2voice channel), and joins as any call invite does.
+     */
+    #voice(inv: CallInvite, own: boolean) {
+        void this.rtc;
+        const info = this.#voices()?.info(this.acc, inv.room) ?? null;
+        const can = inviteActions(inv, own);
+        const ok = !!info && info.transport !== 'none';
+        const join = can.join && ok;
+        const title = t('Voice channel');
+        const over = !join && !can.leave && !can.decline;
+        return html`<div class="card" role="group" aria-label=${title} data-voice="1">
+            <span class="glyph ${over ? 'glyph--over' : ''}">${icon('volumeUp', 18)}</span>
+            <span class="words">
+                <span class="title">${title}</span>
+                <span class="status">${this.#status(inv, own)}</span>
+                ${info?.name ? html`<span class="where">${info.name}</span>` : nothing}
+            </span>
+            ${over
+                ? nothing
+                : html`<span class="actions">
+                      ${can.decline
+                          ? html`<button class="btn btn--quiet" data-action="decline" ?disabled=${this.busy} @click=${this.#decline}>${t('Decline')}</button>`
+                          : nothing}
+                      ${join ? html`<button class="btn" data-action="join" ?disabled=${this.busy} @click=${this.#joinVoice}>${t('Join')}</button>` : nothing}
+                      ${can.leave && this.#grid(inv) ? html`<button class="btn" data-action="show-call" @click=${this.#show}>${t('Return to call')}</button>` : nothing}
+                      ${can.leave ? html`<button class="btn btn--quiet" data-action="leave" ?disabled=${this.busy} @click=${this.#leave}>${t('Leave')}</button>` : nothing}
+                  </span>`}
+        </div>`;
+    }
+
+    #joinVoice = () => {
+        const m = this.message;
+        if (m) void this.#act((s) => joinGroupCall(s, this.acc, this.chat, keyOf(m)));
+    };
 
     /** How the invite stands, in a few words. */
     #status(inv: CallInvite, own: boolean): string {

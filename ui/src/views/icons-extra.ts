@@ -42,4 +42,19 @@ export const extraIcons = {
         ['path', { d: 'M8 12h13' }],
         ['path', { d: 'M8 19h13' }],
     ],
+    /* Lucide's `headphone-off`: a voice channel's deafen. */
+    headphonesOff: [
+        ['path', { d: 'M21 14h-1.343' }],
+        ['path', { d: 'M9.128 3.47A9 9 0 0 1 21 12v3.343' }],
+        ['path', { d: 'm2 2 20 20' }],
+        ['path', { d: 'M20.414 20.414A2 2 0 0 1 19 21h-1a2 2 0 0 1-2-2v-3' }],
+        ['path', { d: 'M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 2.636-6.364' }],
+    ],
+    /* Lucide's `hand`: a raised hand on a voice channel's stage. */
+    hand: [
+        ['path', { d: 'M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2' }],
+        ['path', { d: 'M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2' }],
+        ['path', { d: 'M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8' }],
+        ['path', { d: 'M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15' }],
+    ],
 } satisfies Record<string, IconNode>;

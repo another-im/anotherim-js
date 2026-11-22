@@ -12,7 +12,9 @@ import './avatar.js';
  * or their avatar with their name, and the marks the API gives: the shield
  * when their media is end-to-end protected, a crossed camera when they send
  * none or turned it off, a crossed microphone while they (or we) are muted,
- * and a green ring while they speak.
+ * and a green ring while they speak. A voice channel's call adds its
+ * occupancy item's marks: deafened, a raised hand, a shared screen, and a
+ * menu button for a moderator (the grid opens the participant's menu).
  *
  * A tile owns its picture and nothing else draws it: the native engine's
  * frame stream on a canvas of its own (native-video.ts, which draws each
@@ -121,6 +123,31 @@ export class AimCallTile extends LitElement {
                 flex: none;
             }
 
+            .more {
+                position: absolute;
+                top: 6px;
+                right: 6px;
+                display: grid;
+                place-items: center;
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                background: rgb(0 0 0 / 55%);
+                color: #fff;
+            }
+
+            .more:hover,
+            .more:focus-visible {
+                background: rgb(0 0 0 / 75%);
+            }
+
+            :host([compact]) .more {
+                top: 2px;
+                right: 2px;
+                width: 24px;
+                height: 24px;
+            }
+
             :host([compact]) .name {
                 left: 4px;
                 bottom: 4px;
@@ -150,6 +177,14 @@ export class AimCallTile extends LitElement {
     @property({ type: Boolean, reflect: true }) focused = false;
     /** A tile in the strip: smaller marks. */
     @property({ type: Boolean, reflect: true }) compact = false;
+    /** A voice channel's: they hear nobody (themselves or a moderator). */
+    @property({ type: Boolean }) deaf = false;
+    /** A voice channel's stage: their hand is raised. */
+    @property({ type: Boolean }) hand = false;
+    /** They share their screen. */
+    @property({ type: Boolean }) sharing = false;
+    /** A menu button in the corner (a moderator's actions on them): it fires `tile-menu`. */
+    @property({ type: Boolean }) menu = false;
 
     readonly #native = new NativeVideo(Object.assign(document.createElement('canvas'), { className: 'pic native' }));
     readonly #video = (() => {
@@ -201,6 +236,13 @@ export class AimCallTile extends LitElement {
         return this.video && (!!this.stream || !!this.media);
     }
 
+    #menu = (e: MouseEvent) => {
+        // The tile's own tap is the spotlight: not this one.
+        e.stopPropagation();
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        this.dispatchEvent(new CustomEvent('tile-menu', { bubbles: true, composed: true, detail: { x: r.right, y: r.bottom, top: r.top } }));
+    };
+
     /** The tile's shield: checked for a key the user trusted, else the unchecked one, as the 1:1 call tells them apart. */
     #shieldMark(size: number) {
         const word = this.trusted ? t('Encrypted') : t('Encrypted, not verified');
@@ -223,10 +265,18 @@ export class AimCallTile extends LitElement {
                 ${this.encrypted ? this.#shieldMark(size) : nothing}
                 <span class="text" title=${this.name}>${this.name}</span>
                 ${this.muted ? html`<span class="mark" data-mark="muted" role="img" aria-label=${t('Muted')} title=${t('Muted')}>${icon('micOff', size)}</span>` : nothing}
+                ${this.deaf ? html`<span class="mark" data-mark="deaf" role="img" aria-label=${t('Deafened')} title=${t('Deafened')}>${icon('headphonesOff', size)}</span>` : nothing}
+                ${this.sharing ? html`<span class="mark" data-mark="screen" role="img" aria-label=${t('Sharing screen')} title=${t('Sharing screen')}>${icon('screenShare', size)}</span>` : nothing}
+                ${this.hand ? html`<span class="mark" data-mark="hand" role="img" aria-label=${t('Hand raised')} title=${t('Hand raised')}>${icon('hand', size)}</span>` : nothing}
                 ${this.video
                     ? nothing
                     : html`<span class="mark" data-mark="camera-off" role="img" aria-label=${t('Camera off')} title=${t('Camera off')}>${icon('videoCamOff', size)}</span>`}
-            </div>`;
+            </div>
+            ${this.menu
+                ? html`<button type="button" class="more" data-action="tile-menu" aria-label=${t('Actions for {name}', { name: this.name })} title=${t('Actions')} @click=${this.#menu}>
+                      ${icon('moreHoriz', this.compact ? 14 : 16)}
+                  </button>`
+                : nothing}`;
     }
 }
 
