@@ -737,7 +737,9 @@ SCREENS = [
             "anotherim.store.history.resetToBottom()",
             ('back at the bottom', f"{ROWS}.some((r) => r.message?.id === window.__pinned[2])"),
             f"{ROWS}.find((r) => r.message?.id === window.__pinned[2]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
-            ('its menu: "Unpin for everyone" and "Pin for me"', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Unpin for everyone') && t.indexOf('Pin for me') === t.indexOf('Unpin for everyone') + 1; }})()"),
+            ('its menu has one Pin…', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].filter((b) => /pin/i.test(b.textContent)).map((b) => b.textContent.trim()).join() === 'Pin…'"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Pin…').click()",
+            ('Pin… opens "Pin for me" and "Unpin for everyone" in its place (#148)', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Back,Pin for me,Unpin for everyone'"),
             "anotherim.store.ui.closeMenu()",
         ] if name == 'chat shared pins' else [
             f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.list').click()",
@@ -771,7 +773,8 @@ SCREENS = [
         ('the rows pinned for me have the outline', f"window.__mine.every((id) => {{ const r = {ROWS}.find((x) => x.message?.id === id); const s = r?.shadowRoot.querySelector('.meta .pinned:not(.shared) svg'); return !!s && getComputedStyle(s).fill === 'none'; }})"),
         *([
             f"{ROWS}.find((r) => r.message?.id === window.__both[1]).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 300}}))",
-            ('its menu: "Unpin for both" and "Pin for me"', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Unpin for both') && t.indexOf('Pin for me') === t.indexOf('Unpin for both') + 1 && !t.includes('Pin for everyone'); }})()"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Pin…').click()",
+            ('Pin… opens "Pin for me" and "Unpin for both" in its place (#148)', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Back,Pin for me,Unpin for both'"),
             "anotherim.store.ui.closeMenu()",
         ] if 'phone' not in suffix else [
             f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.list').click()",
@@ -1339,12 +1342,12 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'text', body: 'и если ты написал http://ya.ru или https://example.org/a?b=1 то вот' } } })",
         "",
         f"(() => {{ const r = {ROWS}.find((r) => r.message?.content?.body?.includes('http://ya.ru')); const a = r.shadowRoot.querySelectorAll('.body a.link')[1]; const b = a.getBoundingClientRect(); a.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 4, clientY: b.top + 4 }})); }})()",
-        ('Copy link stands right after Copy', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.indexOf('Copy link') > 0 && t.indexOf('Copy link') === t.indexOf('Copy') + 1; }})()"),
+        ('Copy link stands right after Copy text', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.indexOf('Copy link') > 0 && t.indexOf('Copy link') === t.indexOf('Copy text') + 1; }})()"),
         ('with the link icon', f"!![...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Copy link')?.querySelector('svg')"),
         ('and copies the link pressed, as written', "(() => { const c = []; const keep = anotherim.store.ui.copy; anotherim.store.ui.copy = (t) => { c.push(t); return Promise.resolve(); }; try { anotherim.store.ui.state.menu.items.find((i) => i.label === 'Copy link').run(); } finally { anotherim.store.ui.copy = keep; } return c.join() === 'https://example.org/a?b=1'; })()"),
         "anotherim.store.ui.closeMenu()",
         f"{ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type === 'text' && !/https?:|www\\.|mailto:|xmpp:/.test(r.message.content.body || '')).at(-1).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 700, clientY: 420}}))",
-        ('a message without a link has no Copy link', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy') && !t.includes('Copy link'); }})()"),
+        ('a message without a link has no Copy link', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy text') && !t.includes('Copy link'); }})()"),
         f"(() => {{ anotherim.store.ui.closeMenu(); const r = {ROWS}.find((r) => r.message?.content?.body?.includes('http://ya.ru')); r.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 700, clientY: 420 }})); }})()",
         ('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
@@ -7291,29 +7294,89 @@ def local_delete_screens(theme, w=1100):
 
 SCREENS += [s for _t in ('night', 'day') for _w in (1100, 380) for s in local_delete_screens(_t, _w)]
 
-# Delete (for everyone) and Delete locally apart (interop batch 1: one above
-# the other, the two were taken for each other): on our own message's
-# menu, Delete under Edit and Delete locally last, past a divider; in a
-# 1280x800 window and on a 360 px phone.
+# The message menu's one order (#148): on our own message Reply, Forward…,
+# Edit, Copy text, Pin…, Select; Edit history, View XML; one Delete… last,
+# past a divider (once two red deletes one above the other, interop batch 1),
+# which asks "Delete for everyone" or "Delete on this device"; Pin… opens Pin
+# for me / Pin for both in the menu's place with Back. A message that did not
+# go out has its own short menu, no reactions. In a 1280x800 window and on a
+# 360 px phone.
 OWN_LAST = f"{ROWS}.filter((r) => r.message && r.message.is_outgoing && !r.message.retracted && r.message.content?.type === 'text').at(-1)"
 MENU_ITEMS = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')]"
+MENU_GROUPS = f"(() => {{ const out = []; for (const el of {OVERLAYS}.querySelector('.menu').children) {{ if (el.classList.contains('sep') || !out.length) out.push([]); if (el.matches('button.item')) out.at(-1).push((el.querySelector('.line1') ?? el.querySelector('.label')).textContent.trim()); }} return out.filter((g) => g.length).map((g) => g.join(',')).join('|'); }})()"
+OWN_MENU = f"(() => {{ const b = {OWN_LAST}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {OWN_LAST}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()"
+MENU_INSIDE = ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()")
+MENU_ITEM = "[...{o}.querySelectorAll('.menu button.item')].find((b) => b.querySelector('.label').textContent.trim() === '{label}')"
 
 
-def delete_apart_screens(theme):
-    return [(f'message menu deletes apart{kind} {theme}', w, h, [
-        OPEN_PAVEL,
-        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-        f"{OWN_LAST}.scrollIntoView({{ block: 'center' }})",
+def message_menu_screens(theme):
+    out = []
+    for kind, w, h in (('', 1280, 800), (' phone', 360, 720)):
+        start = [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            f"{OWN_LAST}.scrollIntoView({{ block: 'center' }})",
+            '',
+            OWN_MENU,
+            '',
+        ]
+        out.append((f'message menu own{kind} {theme}', w, h, [
+            *start,
+            ('one order: Reply … Select | View XML | Delete…', f"/^Reply,(Reply in thread,)?Forward…,Edit,Copy text,Pin…,Select\\|(Edit history,)?View XML\\|Delete…$/.test({MENU_GROUPS})"),
+            ('Delete… red and alone, no Delete locally', f"(() => {{ const n = {MENU_ITEMS}; return n.at(-1).classList.contains('danger') && !n.some((b) => b.textContent.trim() === 'Delete locally'); }})()"),
+            MENU_INSIDE,
+        ], '', None, theme))
+        out.append((f'message menu pin choice{kind} {theme}', w, h, [
+            *start,
+            f"{MENU_ITEM.format(o=OVERLAYS, label='Pin…')}.click()",
+            ('Pin… turns the menu into the choice, Back first', f"{MENU_ITEMS}.map((b) => b.querySelector('.label').textContent.trim()).join() === 'Back,Pin for me,Pin for both'"),
+            MENU_INSIDE,
+        ], '', None, theme))
+        out.append((f'message menu delete choice{kind} {theme}', w, h, [
+            *start,
+            f"{MENU_ITEM.format(o=OVERLAYS, label='Delete…')}.click()",
+            ('Delete… asks for everyone or on this device', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); if (!d) return false; const b = [...d.querySelectorAll('.buttons button')].map((x) => x.textContent.trim()); return b.join() === 'Cancel,Delete on this device,Delete for everyone' && d.querySelector('button[type=submit]').classList.contains('btn--danger'); }})()"),
+            ('the dialog inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.dialog').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }})()"),
+        ], '', None, theme))
+        out.append((f'message menu failed{kind} {theme}', w, h, [
+            *start[:4],
+            f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view'); const k = {OWN_LAST}.message.id; v.messages = v.messages.map((m) => m.id === k ? {{ ...m, server_status: 'failed', encryption: 'omemo', fail_reason: 'encrypt' }} : m); }})()",
+            '',
+            OWN_MENU,
+            '',
+            ('its own short menu: Retry, Send without encryption… | Edit, Copy text | View XML | Delete', f"{MENU_GROUPS} === 'Retry,Send without encryption…|Edit,Copy text|View XML|Delete'"),
+            ('no reactions over it', f"!{OVERLAYS}.querySelector('.menu .quick')"),
+            MENU_INSIDE,
+        ], '', None, theme))
+    return out
+
+
+SCREENS += message_menu_screens('night') + message_menu_screens('day')
+
+
+# The chat row's menu in groups (#147): Pin chat, Mute…, Mark read, Start
+# call, Start secret chat | Rename…, Refresh avatar | Close chat, Clear
+# history… (a broom, not red) | Block…, Remove… red and last; the address
+# under the name in the head, with its copy button. Pavel's row, in a
+# 1100x720 window and on a 380 px phone.
+PAVEL_ROW = f"[...{LIST}.querySelectorAll('li')].find((li) => li.querySelector('.name')?.textContent.trim() === 'Pavel').querySelector('button.row')"
+
+
+def chat_row_menu_screens(theme):
+    return [(f'chat row menu{kind} {theme}', w, 720, [
+        f"anotherim.store.feature('blocking').ensure('ann@another.im')",
         '',
-        f"(() => {{ const b = {OWN_LAST}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {OWN_LAST}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()",
-        '',
-        ('Delete and Delete locally both there, Delete locally last', f"(() => {{ const n = {MENU_ITEMS}.map((b) => b.textContent.trim()); return n.includes('Delete') && n.at(-1) === 'Delete locally' && n.indexOf('Delete locally') - n.indexOf('Delete') > 1; }})()"),
-        ('a divider before Delete locally', f"{MENU_ITEMS}.at(-1).previousElementSibling?.classList.contains('sep')"),
-        ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth && m.bottom <= innerHeight + 1; }})()"),
-    ], '', None, theme) for kind, w, h in (('', 1280, 800), (' phone', 360, 720))]
+        f"(() => {{ const b = {PAVEL_ROW}.getBoundingClientRect(); {PAVEL_ROW}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 40, clientY: b.top + 10 }})); }})()",
+        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Mute…(,Mark read)?(,Start call)?(,Start secret chat)?\\|Rename…,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
+        ('no Open chat, no Copy address', f"!{MENU_ITEMS}.some((b) => /^(Open chat|Copy address)$/.test(b.textContent.trim()))"),
+        ('red only for Block… and Remove…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Block…,Remove…'"),
+        ('the address under the name, with its copy button', f"(() => {{ const h = {OVERLAYS}.querySelector('.menu-title'); return h.querySelector('strong').textContent === 'Pavel' && h.querySelector('.addr:not(.addr-copy)').textContent.trim() === 'pavel@another.im' && !!h.querySelector('.addr-copy svg'); }})()"),
+        ('the head fits: copy button inside it', f"(() => {{ const h = {OVERLAYS}.querySelector('.menu-title').getBoundingClientRect(); const c = {OVERLAYS}.querySelector('.menu-title .addr-copy').getBoundingClientRect(); return c.right <= h.right + 0.5 && c.top >= h.top - 0.5 && c.bottom <= h.bottom + 0.5; }})()"),
+        MENU_INSIDE,
+    ], '', None, theme) for kind, w in (('', 1100), (' phone', 380))]
 
 
-SCREENS += delete_apart_screens('night') + delete_apart_screens('day')
+SCREENS += chat_row_menu_screens('night') + chat_row_menu_screens('day')
 
 # A file downloaded before is not offered for download again (interop batch
 # 1: "after restarts aim offers Download again on Kaidan files it had
