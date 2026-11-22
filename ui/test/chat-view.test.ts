@@ -922,6 +922,8 @@ describe('<aim-chat-view> with the store', () => {
         const { store, view, rowOf, done } = await page();
         const pinIt = async (ts: number) => {
             rightClick(rowOf(ts));
+            // Pin… opens the choice in the menu's place (#148).
+            store.ui.state.menu!.items.find((i) => i.label === 'Pin…')!.run();
             store.ui.state.menu!.items.find((i) => i.label === 'Pin for me')!.run();
             store.ui.closeMenu();
             await settle();
