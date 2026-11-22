@@ -418,6 +418,9 @@ export class GroupCallGrid {
     }
 
     #drop(k: string): void {
+        // A screen picked for this call and not yet taken (<MediaAddScreen> never came) stops capturing with it.
+        const acc = this.#calls.get(k)?.acc;
+        if (acc !== undefined && this.#calls.get(k)?.kind !== 'muji') this.#store.callEngine.dropScreen(acc);
         this.#sids.delete(k);
         this.#legPreview.delete(k);
         this.#opened.delete(k);

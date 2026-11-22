@@ -623,6 +623,17 @@ describe('a voice call against a transport the test answers', () => {
         expect(transport.calls('groupcall', 'watch_stream').at(-1)![0]).toEqual({ acc: ACC, jid: VOICE, occupant_id: 'op', enabled: true });
     });
 
+    it('stops a picked screen that no <MediaAddScreen> took when the call ends', async () => {
+        const { transport, store } = await answered({ 'audio.engine': 'remote' });
+        transport.event('groupcall', 'State', live());
+        await flush();
+        const drop = vi.spyOn(store.callEngine, 'dropScreen');
+        transport.event('groupcall', 'State', live({ phase: 'ended', participants: [] }));
+        await flush();
+        expect(groupCallGrid(store).call(gridKey(ACC, VOICE))).toBeNull();
+        expect(drop).toHaveBeenCalledWith(ACC);
+    });
+
     it('asks before "Call again" while in voice, and leaves nothing when the caller hangs up while the question is open (VJ round 2)', async () => {
         const { transport, store } = await answered();
         type Ask = { type: string; title: string; resolve: (ok: boolean) => void };
