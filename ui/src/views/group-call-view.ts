@@ -267,7 +267,7 @@ export class AimGroupCallView extends LitElement {
 
     override willUpdate(): void {
         // A screen newly watched comes up focused (Discord's stream view); one let go leaves the grid as it was.
-        const now = new Set(this.call ? watchedScreens(this.call).map((p) => screenTileId(p.nick)) : []);
+        const now = new Set(this.call ? watchedScreens(this.call).map((p) => screenTileId(p.occupantId || p.nick)) : []);
         for (const id of now) if (!this.#screens.has(id)) this.spotlight = id;
         this.#screens = now;
     }
@@ -275,7 +275,7 @@ export class AimGroupCallView extends LitElement {
     override render() {
         const c = this.call;
         if (!c) return nothing;
-        const ids = [...watchedScreens(c).map((p) => screenTileId(p.nick)), ...c.participants.map((p) => p.nick), SELF_ID];
+        const ids = [...watchedScreens(c).map((p) => screenTileId(p.occupantId || p.nick)), ...c.participants.map((p) => p.nick), SELF_ID];
         const layout = gridLayout(ids, this.width || this.clientWidth, this.height || this.clientHeight, this.spotlight);
         return html`<div class="band">
                 <span class="title" data-testid="groupcall-title">${this.#title(c)}</span>
@@ -311,14 +311,14 @@ export class AimGroupCallView extends LitElement {
         return html`<div class="shares" role="list">
             ${repeat(
                 sharers,
-                (p) => p.nick,
+                (p) => p.occupantId || p.nick,
                 (p) => html`<div class="share" role="listitem" data-share=${p.nick}>
                     ${icon('screenShare', 16)}<span class="who">${t('{name} is sharing their screen', { name: this.#name(c, p) })}</span>
                     <button
                         type="button"
                         class="btn ${p.watching ? 'btn--quiet' : ''}"
                         data-action=${p.watching ? 'unwatch' : 'watch'}
-                        @click=${() => void grid.watchStream(c.key, p.nick, !p.watching)}
+                        @click=${() => void grid.watchStream(c.key, p.occupantId, !p.watching)}
                     >
                         ${p.watching ? t('Stop watching') : t('Watch')}
                     </button>
@@ -334,7 +334,7 @@ export class AimGroupCallView extends LitElement {
 
     #tiles(c: GridCall, ids: string[], layout: GridLayout) {
         const byId = new Map(c.participants.map((p) => [p.nick, p]));
-        const screens = new Map(watchedScreens(c).map((p) => [screenTileId(p.nick), p]));
+        const screens = new Map(watchedScreens(c).map((p) => [screenTileId(p.occupantId || p.nick), p]));
         const tile = (id: string, compact: boolean) => {
             const shared = screens.get(id);
             if (shared) return this.#screenTile(c, id, shared, compact, id === layout.main);

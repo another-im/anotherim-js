@@ -237,7 +237,7 @@ describe('a room page with voice channels (the mock)', () => {
         const kalev = () => groupCallGrid(store).call(k)!.participants.find((p) => p.nick === 'kalev')!;
         expect(kalev()).toMatchObject({ sharing: true, watching: false, screen: '' });
         g.querySelector<HTMLButtonElement>('.share[data-share="kalev"] [data-action="watch"]')!.click();
-        expect(asked('groupcall', 'watch_stream')).toEqual([{ acc: ACC, jid: VOICE, nick: 'kalev', enabled: true }]);
+        expect(asked('groupcall', 'watch_stream')).toEqual([{ acc: ACC, jid: VOICE, occupant_id: 'occ-kalev', enabled: true }]);
         // Up once <StreamWatch> brings the stream: a tile of its own, focused, the cameras in the strip.
         await waitUntil(() => kalev().screen === 'mock-remote-grid-2');
         await grid.updateComplete;
@@ -250,12 +250,12 @@ describe('a room page with voice channels (the mock)', () => {
         expect(g.querySelector('.share[data-share="kalev"] [data-action="unwatch"]')!.textContent!.trim()).toBe('Stop watching');
         // Stop watching: the screen's tile gone, the grid back.
         g.querySelector<HTMLButtonElement>('.share[data-share="kalev"] [data-action="unwatch"]')!.click();
-        expect(asked('groupcall', 'watch_stream').at(-1)).toEqual({ acc: ACC, jid: VOICE, nick: 'kalev', enabled: false });
+        expect(asked('groupcall', 'watch_stream').at(-1)).toEqual({ acc: ACC, jid: VOICE, occupant_id: 'occ-kalev', enabled: false });
         await grid.updateComplete;
         expect(g.querySelector('aim-call-tile[data-screen]')).toBeNull();
         expect(g.querySelector('.area')!.getAttribute('data-mode')).toBe('grid');
         // Watched again, then Kalev stops sharing: the tile and the line go (<StreamWatch> 0, <ScreenShare> stopped).
-        await groupCallGrid(store).watchStream(k, 'kalev', true);
+        await groupCallGrid(store).watchStream(k, 'occ-kalev', true);
         await waitUntil(() => kalev().screen !== '');
         backend.notify('mock', 'voiceShare', { jid: VOICE, nick: 'kalev', enabled: false });
         await waitUntil(() => !kalev().sharing);
@@ -281,10 +281,10 @@ describe('a room page with voice channels (the mock)', () => {
         const g = grid.shadowRoot!;
         backend.notify('mock', 'voiceShare', { jid: VOICE, nick: 'pavel', enabled: true });
         await waitUntil(() => groupCallGrid(store).call(k)!.participants.filter((p) => p.sharing).length === 2);
-        await groupCallGrid(store).watchStream(k, 'kalev', true);
+        await groupCallGrid(store).watchStream(k, 'occ-kalev', true);
         await waitUntil(() => groupCallGrid(store).call(k)!.participants.find((p) => p.nick === 'kalev')!.screen !== '');
         await grid.updateComplete;
-        await groupCallGrid(store).watchStream(k, 'pavel', true);
+        await groupCallGrid(store).watchStream(k, 'occ-pavel', true);
         await waitUntil(() => groupCallGrid(store).call(k)!.participants.find((p) => p.nick === 'pavel')!.screen !== '');
         await grid.updateComplete;
         // The newest focused, the other screen in the strip; a tap there focuses it.
@@ -294,7 +294,7 @@ describe('a room page with voice channels (the mock)', () => {
         await grid.updateComplete;
         expect(g.querySelector('.focus .main aim-call-tile')!.getAttribute('data-screen')).toBe('kalev');
         // Mira shares nothing: refused (not-sharing), undone and said.
-        await groupCallGrid(store).watchStream(k, 'mira', true);
+        await groupCallGrid(store).watchStream(k, 'occ-mira', true);
         expect(groupCallGrid(store).call(k)!.participants.find((p) => p.nick === 'mira')!.watching).toBe(false);
         expect(toast).toHaveBeenCalledWith('No longer sharing', 4000);
         // Our leave ends every watch.
@@ -592,12 +592,12 @@ describe('a voice call against a transport the test answers', () => {
         transport.event('groupcall', 'State', sharer({ watching: true, screen: 'TR_s' }));
         await flush();
         expect(pavel()).toMatchObject({ sharing: true, watching: true, screen: 'TR_s' });
-        transport.event('groupcall', 'StreamWatch', { acc: ACC, jid: VOICE, nick: 'pavel', watching: false, stream: '' });
+        transport.event('groupcall', 'StreamWatch', { acc: ACC, jid: VOICE, nick: 'pavel', occupant_id: 'op', watching: false, stream: '' });
         transport.event('groupcall', 'State', sharer({}));
         await flush();
         expect(pavel()).toMatchObject({ sharing: true, watching: false, screen: '' });
         // The stream said before the next <State>: drawn at once.
-        transport.event('groupcall', 'StreamWatch', { acc: ACC, jid: VOICE, nick: 'pavel', watching: true, stream: 'TR_t' });
+        transport.event('groupcall', 'StreamWatch', { acc: ACC, jid: VOICE, nick: 'pavel', occupant_id: 'op', watching: true, stream: 'TR_t' });
         await flush();
         expect(pavel()).toMatchObject({ watching: true, screen: 'TR_t' });
         // A share <ScreenShare> stops ends the watching with it.
@@ -609,6 +609,18 @@ describe('a voice call against a transport the test answers', () => {
         transport.event('groupcall', 'ScreenShare', { acc: ACC, jid: VOICE, nick: 'pavel', peer: '', sid: 'op', enabled: true, self: false });
         await flush();
         expect(pavel()).toMatchObject({ sharing: true, watching: false });
+        // Two members with one nick: <StreamWatch> goes to the tile its occupant id names, and Watch names that one.
+        const twin = (id: string) => ({ nick: 'pavel', jid: '', joined: true, leg: 'active', video: false, stream: '', reason: '', warning: '', occupant_id: id, voice: { occupant_id: id, screen: true } });
+        transport.event('groupcall', 'State', live({ participants: [twin('op'), twin('op2')] }));
+        transport.event('groupcall', 'StreamWatch', { acc: ACC, jid: VOICE, nick: 'pavel', occupant_id: 'op2', watching: true, stream: 'TR_2' });
+        await flush();
+        const rows = () => groupCallGrid(store).call(k)!.participants.map((p) => [p.occupantId, p.watching, p.screen]);
+        expect(rows()).toEqual([
+            ['op', false, ''],
+            ['op2', true, 'TR_2'],
+        ]);
+        await groupCallGrid(store).watchStream(k, 'op', true);
+        expect(transport.calls('groupcall', 'watch_stream').at(-1)![0]).toEqual({ acc: ACC, jid: VOICE, occupant_id: 'op', enabled: true });
     });
 
     it('asks before "Call again" while in voice, and leaves nothing when the caller hangs up while the question is open (VJ round 2)', async () => {

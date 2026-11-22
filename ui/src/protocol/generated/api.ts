@@ -5447,8 +5447,10 @@ export type GroupcallWatchStreamArgs = {
     enabled: boolean | 0 | 1;
     /** The voice channel's JID. */
     jid: Jid;
-    /** The sharer's nick, as their <State> row and <ScreenShare> name them. */
-    nick: string;
+    /** The sharer's nick, as their <State> row and <ScreenShare> name them: the first member with it. One of nick and occupant_id is required; occupant_id wins. */
+    nick?: string;
+    /** The sharer's occupant id, as their <State> row's occupant_id: exact, so two members with one nick are told apart. One of nick and occupant_id is required. */
+    occupant_id?: string;
 };
 
 export type HistoryrelayAskArgs = {
@@ -10703,8 +10705,10 @@ export type GroupcallStreamWatchEvent = {
     jid: Jid;
     /** `muc2voice`. */
     kind?: string;
-    /** The sharer's nick. */
+    /** The sharer's nick, as their <State> row names them. */
     nick: string;
+    /** The sharer's occupant id, as their <State> row's occupant_id: the tile the stream belongs to when two members share a nick. */
+    occupant_id: string;
     /** Their screen's incoming video, as GroupcallStateParticipant.screen names it; `""` with watching 0. */
     stream: string;
     /** Watching (1) or no longer (0). */
@@ -14057,7 +14061,7 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'status', args);
     }
 
-    /** Watch a member's shared screen in a MUC2 voice channel's call, or stop (since 1.3.0-beta6; Discord's "Watch"): a voice channel shows a screen only to whoever asks, while microphones and cameras come by themselves. Enabled, the member's screen tracks (its video and its sound, the sound not while deafened) are subscribed at the call's server, and <StreamWatch> -watching 1 names its stream once it plays; disabled, they are unsubscribed and <StreamWatch> -watching 0. A watch lasts until it is stopped, the share ends, the member or we leave, or a full rejoin; several screens may be watched at once. Errors: outside a call we are in, on another call (`watch_stream: a MUC2 voice channel's call only`), and `not-sharing` ({TACKY GROUPCALL NOT_SHARING}) when the member shares no screen. */
+    /** Watch a member's shared screen in a MUC2 voice channel's call, or stop (since 1.3.0-beta6; Discord's "Watch"): a voice channel shows a screen only to whoever asks, while microphones and cameras come by themselves. The member is named by occupant_id (exact, as the <State> rows carry it) or by nick (the first member with it). Enabled, the member's screen tracks (its video and its sound, the sound not while deafened) are subscribed at the call's server, and <StreamWatch> -watching 1 names its stream once it plays; disabled, they are unsubscribed and <StreamWatch> -watching 0. A watch lasts until it is stopped, the share ends, the member or we leave, or a full rejoin; several screens may be watched at once. Errors: outside a call we are in, on another call (`watch_stream: a MUC2 voice channel's call only`), and `not-sharing` ({TACKY GROUPCALL NOT_SHARING}) when the member shares no screen. */
     watch_stream<T = string>(args: GroupcallWatchStreamArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'watch_stream', args);
     }

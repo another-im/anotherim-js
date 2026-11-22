@@ -219,9 +219,9 @@ export const GROUPCALL_SET_MUTE: boolean = true satisfies GroupcallTakesMute;
 /** The id our own tile goes by (no nick can be empty). */
 export const SELF_ID = '\nself';
 
-/** The id a watched screen's tile goes by (a voice channel's), beside its sharer's own. */
-export function screenTileId(nick: string): string {
-    return `\nscreen\n${nick}`;
+/** The id a watched screen's tile goes by (a voice channel's, by its sharer's occupant id), beside its sharer's own. */
+export function screenTileId(occupantId: string): string {
+    return `\nscreen\n${occupantId}`;
 }
 
 export class GroupCallGrid {
@@ -234,7 +234,7 @@ export class GroupCallGrid {
     /** Per call: each participant list as the last <State> gave it, for the watched screens laid over it. */
     #rawParticipants = new Map<string, JsonValue | undefined>();
     /**
-     * Per voice call: nick → the screen's stream we watch (<StreamWatch>),
+     * Per voice call: occupant id → the screen's stream we watch (<StreamWatch>),
      * '' while asked and not up yet, null once we stopped: what the events
      * and our own asking said, over a <State> that may not have caught up.
      */
@@ -292,10 +292,10 @@ export class GroupCallGrid {
         // A voice channel's screen watched or no longer (watch_stream, the share ended, a leave).
         on('groupcall', 'StreamWatch', (acc, a) => {
             const k = gridKey(acc, str(a.jid));
-            const nick = str(a.nick);
-            if (!nick || !this.#calls.has(k)) return;
+            const id = str(a.occupant_id);
+            if (!id || !this.#calls.has(k)) return;
             const m = this.#watched.get(k) ?? new Map<string, string | null>();
-            m.set(nick, bool(a.watching) ? str(a.stream) : null);
+            m.set(id, bool(a.watching) ? str(a.stream) : null);
             this.#watched.set(k, m);
             this.#patchParticipants(k);
         });
@@ -308,7 +308,8 @@ export class GroupCallGrid {
             if (bool(a.enabled)) set.add(nick);
             else {
                 set.delete(nick);
-                this.#watched.get(k)?.delete(nick);
+                const watched = this.#watched.get(k);
+                for (const p of this.#calls.get(k)!.participants) if (p.nick === nick) watched?.delete(p.occupantId);
             }
             this.#sharing.set(k, set);
             this.#patchParticipants(k);
@@ -395,9 +396,9 @@ export class GroupCallGrid {
             const shares = p.sharing || !!sharing?.has(p.nick);
             // A MatrixRTC call's screens come by themselves: their stream is the picture.
             if (kind !== 'muc2voice') return { ...p, sharing: shares, watching: false };
-            const said = watched?.get(p.nick);
+            const said = watched?.get(p.occupantId);
             if (!shares && !said) {
-                watched?.delete(p.nick);
+                watched?.delete(p.occupantId);
                 return { ...p, sharing: false, watching: false, screen: '' };
             }
             const watching = said === undefined ? p.watching || !!p.screen : said !== null;
@@ -570,26 +571,27 @@ export class GroupCallGrid {
      * A voice channel's call: watch a participant's shared screen, or stop
      * (`groupcall watch_stream`). Watched at once with no picture; the
      * screen's stream comes with `<StreamWatch>`. A refusal undoes it and
-     * is said (`not-sharing`: their share already ended).
+     * is said (`not-sharing`: their share already ended). The sharer is
+     * named by their occupant id, exact where two members share a nick.
      */
-    async watchStream(key: string, nick: string, on: boolean): Promise<void> {
+    async watchStream(key: string, occupantId: string, on: boolean): Promise<void> {
         const c = this.#calls.get(key);
-        if (!c || c.kind !== 'muc2voice') return;
+        if (!c || c.kind !== 'muc2voice' || !occupantId) return;
         const m = this.#watched.get(key) ?? new Map<string, string | null>();
         this.#watched.set(key, m);
-        const before = m.get(nick);
+        const before = m.get(occupantId);
         if (on) {
             if (typeof before === 'string') return;
-            m.set(nick, '');
-        } else m.set(nick, null);
+            m.set(occupantId, '');
+        } else m.set(occupantId, null);
         this.#patchParticipants(key);
         try {
-            await this.#store.api.wire.groupcall.watch_stream({ acc: c.acc, jid: c.jid, nick, enabled: on });
+            await this.#store.api.wire.groupcall.watch_stream({ acc: c.acc, jid: c.jid, occupant_id: occupantId, enabled: on });
         } catch (err) {
             const now = this.#watched.get(key);
             if (now) {
-                if (before === undefined) now.delete(nick);
-                else now.set(nick, before);
+                if (before === undefined) now.delete(occupantId);
+                else now.set(occupantId, before);
                 this.#patchParticipants(key);
             }
             const words = errorText(err);
