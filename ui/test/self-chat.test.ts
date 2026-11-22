@@ -15,6 +15,7 @@ import { Store } from '../src/state/store.js';
 import { isSelfChat, openSelfChat, selfEntry, selfName, withSelfRow } from '../src/state/self-chat.js';
 import { accountMenuItems } from '../src/views/account-menu.js';
 import { ownPresence } from '../src/state/own-presence.js';
+import { blocking } from '../src/state/blocking.js';
 import { matchesFilter } from '../src/state/chat-actions.js';
 import { menuItems } from '../src/views/menus.js';
 import type { AimAvatar } from '../src/views/avatar.js';
@@ -278,5 +279,26 @@ describe('our status in the self chat\'s header (the user, 2026-10-29: "in chat 
         await view.updateComplete;
         await vi.waitFor(() => expect(nameDot()?.classList.contains('dot--good')).toBe(true));
         view.remove();
+    });
+});
+
+describe('the self chat\'s menus (#140: "Block…", "Mute notifications…", "Rename…" and "Remove…" make no sense for it)', () => {
+    const labels = (store: Store, menu: 'chat-row' | 'chat-header', c: ChatEntry) => menuItems(menu, { acc: ACC, chat: c }, store).map((i) => i.label);
+
+    it('offers neither a contact\'s verbs nor a stranger\'s, from the row or the header, whether or not we are in our own roster', async () => {
+        const { transport, store } = await seeded([chat({ jid: ACC, self: 1, source: 'roster', callable: true }), chat({ jid: PAVEL, source: 'roster', callable: true })]);
+        // A server with blocking (XEP-0191), so Block… is there to be withheld.
+        blocking(store);
+        transport.event('blocking', 'Changed', { acc: ACC, list: [] });
+        await flush();
+        const rostered = store.state.chats.find((c) => c.jid === ACC)!;
+        for (const self of [rostered, selfEntry(ACC)]) {
+            expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Refresh avatar', 'Clear history…']);
+            for (const verb of ['Start call', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts']) expect(labels(store, 'chat-header', self)).not.toContain(verb);
+        }
+        // A contact keeps them all.
+        const pavel = store.state.chats.find((c) => c.jid === PAVEL)!;
+        expect(labels(store, 'chat-row', pavel)).toEqual(expect.arrayContaining(['Start call', 'Mute…', 'Rename…', 'Remove…', 'Block…']));
+        expect(labels(store, 'chat-header', pavel)).toEqual(expect.arrayContaining(['Mute…', 'Block…']));
     });
 });

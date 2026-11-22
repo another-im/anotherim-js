@@ -19,6 +19,7 @@ import './command-sheet.js';
 import './room-follow-actions.js';
 import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
 import { isSecret, personOf } from '../state/secret-chat.js';
+import { isSelfChat } from '../state/self-chat.js';
 
 // Rename… and Remove…, kept in contact-edits.ts so a page can use them without this module's views.
 export { rename, remove };
@@ -80,12 +81,14 @@ contribute(
 // A room's calls are its occupants', not the room's; a contact whose
 // devices take no call is not offered one, and one who appears offline is
 // rung after a confirm (store.startCall, state/call-reach.ts). Under the
-// row's own account, not the active one (RV18 L4).
+// row's own account, not the active one (RV18 L4). Nor the chat with
+// ourselves, which nobody answers (#140).
 contribute(
     'chat-row',
     140,
     ({ acc, chat }, store) => [
         !chat.groupchat &&
+            !isSelfChat(chat, acc) &&
             store.reachOf(chat, acc || chat.acc || store.state.activeAccount) !== 'no' && {
                 label: t('Start call'),
                 icon: 'call',
@@ -97,13 +100,15 @@ contribute(
 
 // Only a chat in neither the roster nor the bookmarks: the rest are already
 // somewhere this would put them. Not a room's private message, whose JID is
-// the occupant's in the room and nobody's address.
+// the occupant's in the room and nobody's address. Nor the chat with
+// ourselves, which is no stranger (#140).
 contribute(
     'chat-row',
     160,
     ({ acc, chat }, store) => [
         !chat.groupchat &&
             !isPm(chat) &&
+            !isSelfChat(chat, acc) &&
             chat.source === 'free' && { label: t('Add to contacts'), icon: 'personAdd', run: () => chatActions(store).addContact(acc, chat.jid) },
     ],
     'act',
@@ -134,16 +139,21 @@ contribute('chat-row', 200, ({ acc, chat }, store) => {
     ];
 });
 
-/** A chat the roster or the bookmarks hold: the one Rename… and Remove… are for. */
-function kept(chat: ChatEntry): boolean {
-    return !!chat.groupchat || chat.source === 'roster';
+/**
+ * A chat the roster or the bookmarks hold: the one Rename… and Remove… are
+ * for. Not the chat with ourselves: it is named after our profile, so
+ * Rename… would do nothing, and Remove… would be about our own roster
+ * entry, if any (#140).
+ */
+function kept(acc: string, chat: ChatEntry): boolean {
+    return !!chat.groupchat || (chat.source === 'roster' && !isSelfChat(chat, acc));
 }
 
 contribute(
     'chat-row',
     300,
     ({ acc, chat }, store) => [
-        kept(chat) && {
+        kept(acc, chat) && {
             label: chat.groupchat ? t('Edit name…') : t('Rename…'),
             icon: 'edit',
             run: () => void rename(store, acc, chat, chat.name || roomOf(chat.jid)),
@@ -170,7 +180,7 @@ contribute(
     'chat-row',
     510,
     ({ acc, chat }, store) => [
-        kept(chat) && {
+        kept(acc, chat) && {
             label: chat.groupchat ? t('Remove bookmark…') : t('Remove…'),
             icon: 'trash',
             danger: true,

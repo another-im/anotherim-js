@@ -18,6 +18,7 @@ import { choiceRow, settingsStyles } from './settings-rows.js';
 import './sheet.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
+import { isSelfChat } from '../state/self-chat.js';
 
 /*
  * Muting and blocking, from the menus (NOTIFY.md §2, §4): "Mute…" opens a
@@ -86,8 +87,9 @@ export function roomModeEntry(acc: string, chat: ChatEntry, store: Store): MenuI
     }
 }
 
-contribute('chat-row', 120, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)], 'act');
-contribute('chat-header', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]);
+// Not the chat with ourselves: nobody there to be quiet about (#140).
+contribute('chat-row', 120, ({ acc, chat }, store) => (isSelfChat(chat, acc) ? [] : [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]), 'act');
+contribute('chat-header', 155, ({ acc, chat }, store) => (isSelfChat(chat, acc) ? [] : [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]));
 
 function blockEntry(acc: string, jid: string, store: Store, name: string): MenuItem | false {
     const b = blocking(store);
@@ -217,9 +219,11 @@ export async function confirmDecline(store: Store, acc: string, jid: string, nam
     return true;
 }
 
-// A contact's only: not a room, nor one of its occupants in a private message.
-contribute('chat-row', 500, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)], 'remove');
-contribute('chat-header', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
+// A contact's only: not a room, nor one of its occupants in a private
+// message, nor ourselves (#140).
+const blocks = (acc: string, chat: ChatEntry) => !chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && !isSelfChat(chat, acc);
+contribute('chat-row', 500, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)], 'remove');
+contribute('chat-header', 350, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
 // Contact info mutes from its Mute / Unmute tile (contact-info.ts), with this same entry.
 
 /** The composer of a blocked contact: nothing goes out until they are unblocked. */
