@@ -1245,6 +1245,7 @@
   "None.": "Ninguno.",
   "Not a sticker picture.": "No es una imagen de sticker.",
   "Not a time zone: write a name like Europe/Tallinn or an offset like +02:00.": "No es una zona horaria: escribe un nombre como Europe/Tallinn o un desfase como +02:00.",
+  "Not a voice channel": "No es un canal de voz",
   "Not allowed for your role": "No permitido para tu rol",
   "Not an address this server can reach: someone@server or a phone number.": "No es una dirección que este servidor pueda alcanzar: alguien@servidor o un número de teléfono.",
   "Not available": "No disponible",

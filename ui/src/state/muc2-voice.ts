@@ -198,21 +198,35 @@ export class Muc2Voice extends Observable {
         const k = key(acc, jid);
         const i = this.#infos.get(k);
         if (i) return i;
-        if (acc && !this.#asking.has(k)) {
-            this.#asking.add(k);
-            this.#store.backend
-                .request<Muc2VoiceInfo>('muc2voice', 'channel', { acc, jid: roomOf(jid).toLowerCase() })
-                .then((v) => {
-                    if (v && typeof v === 'object') {
-                        this.#infos.set(k, v);
-                        this.changed();
-                    }
-                })
-                .catch(() => undefined)
-                // A failed read is asked again by the next view that wants it.
-                .finally(() => this.#asking.delete(k));
-        }
+        // A failed read is not asked again by a render (each voice <State> re-renders): only a press (`resolve`) asks again.
+        if (acc && !this.#asking.has(k) && !this.#failed.has(k)) void this.resolve(acc, jid);
         return null;
+    }
+
+    /** Channels whose #info read failed (not a voice channel, gone, unreachable), by key. */
+    #failed = new Set<string>();
+
+    /**
+     * Read the channel's #info form now, a failed one too: what a press
+     * (a "come to voice" invite's Join) asks before it joins. The form, or
+     * null when the channel answered none.
+     */
+    async resolve(acc: string, jid: string): Promise<Muc2VoiceInfo | null> {
+        const k = key(acc, jid);
+        this.#asking.add(k);
+        try {
+            const v = await this.#store.backend.request<Muc2VoiceInfo>('muc2voice', 'channel', { acc, jid: roomOf(jid).toLowerCase() });
+            if (!v || typeof v !== 'object') throw new Error('no form');
+            this.#infos.set(k, v);
+            this.#failed.delete(k);
+            return v;
+        } catch {
+            this.#failed.add(k);
+            return null;
+        } finally {
+            this.#asking.delete(k);
+            this.changed();
+        }
     }
 
     /** The #info form when already read, never asking (the chat list's rows). */

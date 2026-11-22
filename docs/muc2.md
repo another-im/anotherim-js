@@ -72,8 +72,10 @@ to it through libtacky's `muc2voice` module and its `groupcall` route:
   The grid came from the 0.9 Matrix line (rel/0.9) without its frame
   E2EE: develop had no screen for a call held on a media server.
 - `ui/src/views/rows/call-invite-row.ts`: a `call_invite` row with
-  `voice` ("come to voice", XEP-0482 with `<voice/>`) offers Join once
-  the channel's #info says it has a media server.
+  `voice` ("come to voice", XEP-0482 with `<voice/>`) shows the channel's
+  address and asks it nothing until Join, which reads its #info and joins
+  only a voice channel with a media server. A failed #info read is not
+  asked again by a render.
 - `ui/src/protocol/mock/muc2-voice.ts`: Voice (pavel, mira, kalev) and
   Stage (oksana a speaker, liis's hand up) in `another`; `anotherim.backend
   .notify('mock', 'voiceMoved', {jid, to})` moves us as a moderator would.

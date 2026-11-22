@@ -450,26 +450,54 @@ describe('a "come to voice" invite', () => {
         } as unknown as Message;
     }
 
-    it('is read as a voice invite, and offers Join once the channel says it is a voice channel with a media server', async () => {
+    it('is read as a voice invite; drawn without asking the channel, its address shown; Join asks then and joins only a voice channel with a media server (VJ L2, L3)', async () => {
         expect(callInvite(invite())).toMatchObject({ room: VOICE, voice: true });
         expect(callInvite({ ...invite(), content: { ...invite().content!, voice: undefined } } as unknown as Message)!.voice).toBeUndefined();
-        for (const [transportWord, offered] of [
-            ['livekit', true],
-            ['none', false],
+        const form = (transportWord: string) => ({ room: MUC2_ROOM, name: 'Voice', transport: transportWord, participants: 1, max: 25, video: true, screen: true, stage: false, e2ee: 'none' });
+        for (const [answer, joins, words] of [
+            [form('livekit'), true, ''],
+            [form('none'), false, 'Voice is unavailable right now'],
+            [new Error('muc2voice.channel: item-not-found'), false, 'Not a voice channel'],
         ] as const) {
-            const { transport, store } = await answered({ 'muc2voice.channel': { room: MUC2_ROOM, name: 'Voice', transport: transportWord, participants: 1, max: 25, video: true, screen: true, stage: false, e2ee: 'none' } });
+            const { transport, store } = await answered({ 'muc2voice.channel': answer as JsonValue | Error });
+            const toast = vi.spyOn(store.ui, 'toast');
             const el = await mount<AimCallInviteRow>('aim-call-invite-row', { store, acc: ACC, chat: MUC2_ROOM, message: invite() });
-            await waitUntil(() => !!el.shadowRoot!.querySelector('.where'));
+            await flush();
+            await el.updateComplete;
             const r = el.shadowRoot!;
             expect(r.querySelector('.title')!.textContent).toBe('Voice channel');
-            expect(r.querySelector('.where')!.textContent).toBe('Voice');
-            expect(!!r.querySelector('[data-action="join"]'), transportWord).toBe(offered);
-            if (offered) {
-                r.querySelector<HTMLButtonElement>('[data-action="join"]')!.click();
+            expect(r.querySelector('.channel-address')!.textContent).toBe(VOICE);
+            // Nothing asked of a JID the inviter chose just to draw the card.
+            expect(transport.calls('muc2voice', 'channel')).toEqual([]);
+            r.querySelector<HTMLButtonElement>('[data-action="join"]')!.click();
+            await waitUntil(() => transport.calls('muc2voice', 'channel').length === 1);
+            await flush();
+            await flush();
+            if (joins) {
                 await waitUntil(() => transport.calls('groupcall', 'join').length === 1);
                 expect(transport.calls('groupcall', 'join')[0]![0]).toMatchObject({ acc: ACC, chat: MUC2_ROOM, message_id: 'inv-1' });
+                await el.updateComplete;
+                expect(r.querySelector('.channel-name')!.textContent).toBe('Voice');
+            } else {
+                await waitUntil(() => toast.mock.calls.length > 0);
+                expect(toast.mock.calls[0]![0]).toBe(words);
+                expect(transport.calls('groupcall', 'join')).toEqual([]);
             }
             el.remove();
         }
+    });
+
+    it('asks a failed channel once: a render after it sends nothing (VJ L2)', async () => {
+        const { transport, store } = await answered({ 'muc2voice.channel': new Error('muc2voice.channel: remote-server-not-found') });
+        const v = muc2Voice(store);
+        expect(v.info(ACC, 'gone.voice@elsewhere.example')).toBeNull();
+        await waitUntil(() => transport.calls('muc2voice', 'channel').length === 1);
+        await flush();
+        for (let n = 0; n < 5; n++) expect(v.info(ACC, 'gone.voice@elsewhere.example')).toBeNull();
+        await flush();
+        expect(transport.calls('muc2voice', 'channel')).toHaveLength(1);
+        // A press asks again.
+        expect(await v.resolve(ACC, 'gone.voice@elsewhere.example')).toBeNull();
+        expect(transport.calls('muc2voice', 'channel')).toHaveLength(2);
     });
 });

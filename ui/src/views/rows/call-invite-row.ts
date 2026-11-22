@@ -5,7 +5,7 @@ import { callInvite, roomOf, type CallInvite, type Message } from '../../protoco
 import { t } from '../../i18n/index.js';
 import { declineGroupCall, inviteActions, joinGroupCall, leaveGroupCall } from '../../state/group-calls.js';
 import type { GroupCallGrid } from '../../state/group-call-grid.js';
-import type { Muc2Voice } from '../../state/muc2-voice.js';
+import { voiceWarningText, type Muc2Voice } from '../../state/muc2-voice.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
@@ -208,16 +208,18 @@ export class AimCallInviteRow extends LitElement {
 
     /**
      * "Come to voice": an invite to a MUC2 voice channel (`room` the
-     * channel). Join is offered once the channel's #info says it is a
-     * voice channel with a media server (the service's word, asked through
-     * muc2voice channel), and joins as any call invite does.
+     * channel). Drawing it asks nothing of the channel (an address the
+     * inviter chose: a query would tell them the message was shown); the
+     * card shows the channel's address under its name when the name is
+     * known already. Join asks the channel's #info then (muc2voice channel)
+     * and joins only a voice channel with a media server, as any call
+     * invite is joined.
      */
     #voice(inv: CallInvite, own: boolean) {
         void this.rtc;
-        const info = this.#voices()?.info(this.acc, inv.room) ?? null;
+        const info = this.#voices()?.peekInfo(this.acc, inv.room) ?? null;
         const can = inviteActions(inv, own);
-        const ok = !!info && info.transport !== 'none';
-        const join = can.join && ok;
+        const join = can.join;
         const title = t('Voice channel');
         const over = !join && !can.leave && !can.decline;
         return html`<div class="card" role="group" aria-label=${title} data-voice="1">
@@ -225,7 +227,8 @@ export class AimCallInviteRow extends LitElement {
             <span class="words">
                 <span class="title">${title}</span>
                 <span class="status">${this.#status(inv, own)}</span>
-                ${info?.name ? html`<span class="where">${info.name}</span>` : nothing}
+                ${info?.name ? html`<span class="where channel-name">${info.name}</span>` : nothing}
+                <span class="where channel-address">${roomOf(inv.room)}</span>
             </span>
             ${over
                 ? nothing
@@ -242,7 +245,21 @@ export class AimCallInviteRow extends LitElement {
 
     #joinVoice = () => {
         const m = this.message;
-        if (m) void this.#act((s) => joinGroupCall(s, this.acc, this.chat, keyOf(m)));
+        const inv = m ? callInvite(m) : null;
+        const voices = this.#voices();
+        if (!m || !inv || !voices) return;
+        void this.#act(async (s) => {
+            const info = await voices.resolve(this.acc, inv.room);
+            if (!info) {
+                s.ui.toast(t('Not a voice channel'), 4000);
+                return;
+            }
+            if (info.transport === 'none') {
+                s.ui.toast(voiceWarningText('sfu-down'), 4000);
+                return;
+            }
+            await joinGroupCall(s, this.acc, this.chat, keyOf(m));
+        });
     };
 
     /** How the invite stands, in a few words. */
