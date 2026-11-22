@@ -342,6 +342,8 @@ export class MockTransport implements Transport {
         try {
             giveIds(this.#history);
             idsToStamps(module, method, args, this.#history);
+            // What a feature's corner of the world does first, before the switch's own answer ("calls.accept:before").
+            findMockHandler(`${module}.${method}:before`)?.(args, this.#context(module, args));
             let result: JsonValue | typeof UNIMPLEMENTED | Promise<JsonValue> = this.#call(module, method, args);
             if (module === 'message' && method === 'upload_file') result = this.#uploadFile(args);
             if (result instanceof Promise) {

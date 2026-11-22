@@ -340,3 +340,15 @@ for (const method of ['muc2.leave', 'muc2.destroy']) {
         return answer;
     });
 }
+
+/*
+ * A one-to-one call answered or placed leaves the account's voice call
+ * first, as libtacky's `calls accept` and `calls start` do since 60276409
+ * (the native Answer of Android's notification, Telecom or a headset goes
+ * straight to the backend, past the page's question).
+ */
+for (const method of ['calls.accept', 'calls.start']) {
+    mockHandler(`${method}:before`, (_args, ctx) => {
+        for (const c of voices(ctx).values()) if (c.joined) leave(ctx, c, 'call');
+    });
+}

@@ -289,6 +289,18 @@ describe('a room page with voice channels (the mock)', () => {
         expect(asked('muc2voice', 'channel')).toEqual([]);
     });
 
+    it("ends the voice call's state when a one-to-one call is answered past the page (a native Answer; libtacky 60276409 leaves voice in calls accept)", async () => {
+        const { backend, store } = await ownerRoomPage();
+        await muc2Voice(store).join(ACC, VOICE);
+        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
+        // Android's notification Answer: `calls accept` straight to the backend, no page question.
+        await backend.request('calls', 'accept', { acc: ACC, sid: 'tk-native' });
+        await waitUntil(() => !groupCallGrid(store).call(gridKey(ACC, VOICE)));
+        expect(muc2Voice(store).inCall(ACC, VOICE)).toBe(false);
+        expect(muc2Voice(store).occupants(ACC, VOICE)?.some((o) => o.self) ?? false).toBe(false);
+        expect(store.ui.state.dialog).toBeNull();
+    });
+
     it('follows a moderator moving us: <Moved> said in words, the call now the other channel', async () => {
         const { backend, store } = await ownerRoomPage();
         const toast = vi.spyOn(store.ui, 'toast');
