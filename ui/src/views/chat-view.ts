@@ -55,7 +55,7 @@ import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { serviceActor } from './rows/service-row.js';
 import { personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
-import { isSelfChat, selfName } from '../state/self-chat.js';
+import { isSelfChat, onSavedMessages, selfMark, selfName, selfTitle } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import { callReach, offlineCallTitle } from '../state/call-reach.js';
@@ -1755,6 +1755,8 @@ export class AimChatView extends LitElement {
             destroyedRooms(store).subscribe(bump),
             // Our own name heads the chat with ourselves.
             ownPresence(store).subscribe(bump),
+            // ... or "Saved messages", by Appearance's switch.
+            onSavedMessages(store, bump),
             // A secret chat's header line and padlock follow its session.
             secretChats(store).subscribe(bump),
             // A Telegram secret chat's lock turns blue once the chat is set up.
@@ -2474,7 +2476,7 @@ export class AimChatView extends LitElement {
         const self = isSelfChat(this.chat, this.acc);
         const secret = isSecret(this.chat);
         const name = self
-            ? selfName(this.store, this.acc)
+            ? selfTitle(this.store, this.acc)
             : isPm(this.chat)
               ? pmNick(this.chat)
               : secret
@@ -2641,6 +2643,7 @@ export class AimChatView extends LitElement {
                     .nick=${pm ? name : ''}
                     .name=${name}
                     ?room=${chat.groupchat}
+                    .mark=${self ? selfMark(store) : ''}
                 ></aim-avatar>
                 <span class="who">
                     <span class="title">

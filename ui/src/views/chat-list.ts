@@ -10,7 +10,7 @@ import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tc, tn } from '../i18n/index.js';
-import { isSelfChat, selfName } from '../state/self-chat.js';
+import { isSelfChat, selfMark, selfName, selfTitle } from '../state/self-chat.js';
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
@@ -1631,9 +1631,10 @@ export class AimChatList extends LitElement {
         const otr = isSecret(c);
         const peer = otr ? secretPeer(c) : c.jid;
         // A private message is the occupant's in the room they are in: "nick
-        // · Room". The chat with oneself is ours: our name and picture.
+        // · Room". The chat with oneself is ours: our name and picture, or
+        // "Saved messages" and a bookmark with Appearance's switch on.
         const name = self
-            ? selfName(this.store, acc)
+            ? selfTitle(this.store, acc)
             : pm
               ? `${pmNick(c)} · ${pmRoomName(c)}`
               : otr
@@ -1785,6 +1786,7 @@ export class AimChatList extends LitElement {
                         .nick=${pm ? pmNick(c) : ''}
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
+                        .mark=${self ? selfMark(this.store) : ''}
                     ></aim-avatar>
                     ${presenceDotMark(dot)}
                 </span>
@@ -1880,7 +1882,7 @@ export class AimChatList extends LitElement {
         const self = selfFirst(this.acc);
         const active = this.chats.filter(isListed).sort((a, b) => self(a, b) || byPin(a, b));
         if (!q) return active;
-        return active.filter((c) => matchesFilter(c, q, this.acc, '', isSelfChat(c, chatAcc(c, this.acc)) ? selfName(this.store, chatAcc(c, this.acc)) : ''));
+        return active.filter((c) => matchesFilter(c, q, this.acc, '', isSelfChat(c, chatAcc(c, this.acc)) ? selfTitle(this.store, chatAcc(c, this.acc)) : ''));
     }
 
     /**
@@ -1994,20 +1996,21 @@ export class AimChatList extends LitElement {
      * are in asking first, "Leave and close…"), Mute or Unmute (Mute… asking
      * how long, as the menu's does), and Pin or Unpin at the corner; each
      * the row menu's own entry, its short word on the button and the
-     * menu's words for a reader. The self chat has no close, and no pin,
-     * being first whatever is pinned.
+     * menu's words for a reader. The self chat has no close, no pin,
+     * being first whatever is pinned, and no mute (#140): no swipe at all.
      */
     #swipeTarget(acc: string, c: ChatEntry, key: string): (RowTarget & { actions: RowAction[] }) | null {
         const store = this.store;
         if (!store) return null;
         const self = isSelfChat(c, acc);
         const close = chatActions(store).closeEntry(acc, c);
-        const mute = muteEntry(acc, c, store);
+        // No mute for the chat with ourselves either, as its menus have none (#140).
+        const mute = self ? null : muteEntry(acc, c, store);
         const pin = self ? null : pinEntry(acc, c, store);
         const pinned = (c.pinned ?? 0) > 0;
         const actions: RowAction[] = [];
         if (close) actions.push({ kind: 'close', label: close.label, word: t('Close'), icon: 'close', run: () => close.run() });
-        actions.push({
+        if (mute) actions.push({
             kind: 'mute',
             label: mute.label,
             // Words short enough for the button (the menu's, "Отключить уведомления…", are not).
@@ -2016,6 +2019,7 @@ export class AimChatList extends LitElement {
             run: () => mute.run(),
         });
         if (pin) actions.push({ kind: 'pin', label: pin.label, word: pinned ? t('Unpin') : t('Pin'), icon: pin.icon ?? 'pushPin', run: () => pin.run() });
+        if (!actions.length) return null;
         return { key, width: actions.length * ACTION_PX, actions };
     }
 
@@ -2191,7 +2195,7 @@ export class AimChatList extends LitElement {
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: isSecret(c) ? secretName(c, this.chats) : c.name || c.jid, ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
+            { title: isSecret(c) ? secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc) : c.name || c.jid, ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
         );
     }
 

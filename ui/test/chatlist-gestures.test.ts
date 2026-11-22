@@ -490,11 +490,14 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(closes(transport)).toEqual([]);
     });
 
-    it('the self chat has no close and no pin: Mute alone', async () => {
+    it('the self chat has no close, no pin and no mute (#140): no swipe at all', async () => {
         const { el, root } = await list();
-        await revealRow(el, root, ACC);
-        expect(words(root, ACC)).toEqual(['Mute']);
-        expect(liOf(root, ACC).style.getPropertyValue('--reveal-w')).toBe(`${ACTION_PX}px`);
+        drag(rowOf(root, ACC), END_X(), END_X() - 3 * ACTION_PX - 20)();
+        await el.updateComplete;
+        await settle();
+        await el.updateComplete;
+        expect(revealed(root)).toEqual([]);
+        expect(words(root, ACC)).toEqual([]);
     });
 
     it("on Android, a drag from the right edge's band is the system's", async () => {

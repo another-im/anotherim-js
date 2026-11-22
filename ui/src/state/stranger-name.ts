@@ -3,6 +3,7 @@ import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
 import { networkKnown, networkName, networkOfKind, type Network } from './network-badge.js';
+import { isSelfChat, selfTitle } from './self-chat.js';
 
 /*
  * A stranger's self-chosen name, with their address beside it (the user,
@@ -168,6 +169,8 @@ export function plainName(store: Store | null | undefined, acc: string, c: Named
  * the messages): the shade's title from the shortcut, the sender's line
  * from the notice.
  */
-export function chatTitle(store: Store | null | undefined, acc: string, c: Named): string {
+export function chatTitle(store: Store | null | undefined, acc: string, c: Named & Partial<Pick<ChatEntry, 'self'>>): string {
+    // The chat with ourselves as the list names it: our name, or "Saved messages".
+    if (isSelfChat(c, acc)) return selfTitle(store, acc);
     return c.name ? plainName(store, acc, c) : roomOf(c.jid);
 }

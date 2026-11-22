@@ -8,7 +8,7 @@ import { AddressResolver, gateways, resolutionText, startResolved, type ResolveS
 import { isActive } from '../state/chat-actions.js';
 import { bookmarks, openRoom } from '../state/bookmarks.js';
 import { isPm } from '../state/muc-pm.js';
-import { isSelfChat, selfEntry, selfName } from '../state/self-chat.js';
+import { isSelfChat, selfEntry, selfMark, selfTitle } from '../state/self-chat.js';
 import { registerDialog } from './sheets/registry.js';
 import type { DialogMeta } from '../state/dialogs.js';
 import { onStatusDots, presenceDot, type DotSource } from '../state/presence-dot.js';
@@ -547,7 +547,7 @@ export class AimChatPicker extends LitElement {
             out.push({
                 acc,
                 jid: self.jid,
-                name: selfName(this.store, acc),
+                name: selfTitle(this.store, acc),
                 sub: foreign ? t('Another account') : self.jid,
                 groupchat: false,
                 self: true,
@@ -954,6 +954,7 @@ export class AimChatPicker extends LitElement {
                         .jid=${r.jid}
                         .name=${r.name}
                         ?room=${r.groupchat}
+                        .mark=${r.self ? selfMark(this.store) : ''}
                     ></aim-avatar>
                     ${this.#dot(r)}
                 </span>

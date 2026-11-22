@@ -242,6 +242,18 @@ export const SEND_OFFLINE = 'send_offline';
  */
 export const USE_TAGS = 'use_tags';
 /**
+ * Appearance's "Show self contact as Saved messages" (the user, 2026-11-23:
+ * "Saved Messages is a myself contact ... If it is enabled, then we have
+ * self contact as Saved messages that can't be blocked, muted etc. While it
+ * is not a setting, we show normal contact, as we just write to myself, with
+ * my name and avatar, no Saved messages ever"): `0` (the default, the look
+ * since 2026-10-27) draws the chat with ourselves as a contact's, our name
+ * and picture; `1` names it "Saved messages" with a bookmark for a face
+ * (state/self-chat.ts selfTitle, selfMark). Kept on this device, like the
+ * other Appearance switches.
+ */
+export const SAVED_MESSAGES = 'saved_messages';
+/**
  * The chat list's order, `activity` or `name`, from the account menu's
  * "Sort by name" check. Kept like the other preferences. What the list
  * shows -- one-to-one chats, rooms, offline contacts -- is the tags' work
@@ -392,6 +404,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [CONTACT_TIME_IN_CHAT]: '0',
     [SEND_OFFLINE]: '0',
     [USE_TAGS]: '1',
+    [SAVED_MESSAGES]: '0',
     [CHATLIST_SORT]: 'activity',
     [NOTIFY_SOUND]: '1',
     [NOTIFY_SOUND_NAME]: 'rising-pair',

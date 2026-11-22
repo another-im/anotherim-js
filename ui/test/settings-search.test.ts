@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { ENTER_MODE, preferences } from '../src/state/preferences.js';
+import { ENTER_MODE, SAVED_MESSAGES, preferences } from '../src/state/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
@@ -98,6 +98,21 @@ describe('the settings search', () => {
         await search(el, 'calls camera');
         expect(shown(root).pages).toEqual(['Calls and notifications']);
         expect(root.querySelector('.no-results')!.hasAttribute('hidden')).toBe(true);
+        await backend.stop();
+    });
+
+    it('finds "Show self contact as Saved messages" on Appearance, and the switch found works (the user, 2026-11-23)', async () => {
+        const { backend, store, root, el } = await prefsOf(true);
+        for (const words of ['saved messages', 'self contact']) {
+            await search(el, words);
+            expect(shown(root).rows).toContain('Show self contact as Saved messages');
+            expect(shown(root).pages).toEqual(['Appearance']);
+        }
+        const sw = root.querySelector<HTMLButtonElement>('.switch.saved-messages')!;
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        sw.click();
+        await wait(20);
+        expect(preferences(store).get(SAVED_MESSAGES)).toBe('1');
         await backend.stop();
     });
 

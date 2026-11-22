@@ -2,6 +2,8 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { ownPresence } from './own-presence.js';
 import { shortJid } from '../views/format.js';
+import { t } from '../i18n/index.js';
+import { DEFAULTS, SAVED_MESSAGES } from './preferences.js';
 
 /**
  * The self chat: the chat with one's own bare JID (STORAGE.md §6.2). The
@@ -11,10 +13,16 @@ import { shortJid } from '../views/format.js';
  * draws a synthetic one (`withSelfRow`) so My profile's Open chat opens a
  * chat and not the blank pane, and the first message makes it real.
  *
- * It looks like any contact's chat, the contact being oneself: our name
- * (`selfName`), our picture and our address, no "Saved messages" and no
- * bookmark for a face (the user, 2026-10-27: "rename "Saved messages" - let
- * it look like just like self raw contact"). Nothing changes on the wire.
+ * By default it looks like any contact's chat, the contact being oneself:
+ * our name (`selfName`), our picture and our address, no "Saved messages"
+ * and no bookmark for a face (the user, 2026-10-27: "rename "Saved
+ * messages" - let it look like just like self raw contact"). Appearance's
+ * "Show self contact as Saved messages" (SAVED_MESSAGES, the user,
+ * 2026-11-23) names it "Saved messages" with a bookmark for a face
+ * instead, wherever the chat is named: `selfTitle` and `selfMark`. Either
+ * way its menus offer nothing that is about another person -- no Block…,
+ * Mute…, Start call, secret chat, Add to contacts, Rename… or Remove…
+ * (#140). Nothing changes on the wire.
  */
 export function isSelfChat(chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'self'>, acc: string): boolean {
     if (chat.self === 1 || chat.self === true) return true;
@@ -24,6 +32,31 @@ export function isSelfChat(chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'self'>, 
 /** What the self chat is called: our nick or vCard name, else our address's local part. */
 export function selfName(store: Store | null | undefined, acc: string): string {
     return (store ? ownPresence(store).name(acc) : '') || shortJid(acc);
+}
+
+/** Whether the chat with ourselves is shown as "Saved messages" (SAVED_MESSAGES on), not as our own contact. */
+export function savedMessages(store: Store | null | undefined): boolean {
+    return !!store && store.settings.get(SAVED_MESSAGES, DEFAULTS[SAVED_MESSAGES]!) === '1';
+}
+
+/** Call `fn` when the switch is flipped, so a view naming the self chat redraws. Returns the unsubscribe. */
+export function onSavedMessages(store: Store, fn: () => void): () => void {
+    return store.settings.subscribe((key) => key === SAVED_MESSAGES && fn());
+}
+
+/**
+ * The self chat's title where a chat is named (the list's row, the chat's
+ * header, the pickers, the search, a notice): "Saved messages" with the
+ * switch on, else our own name (`selfName`). Not for our name as an
+ * author, which is `selfName` either way.
+ */
+export function selfTitle(store: Store | null | undefined, acc: string): string {
+    return savedMessages(store) ? t('Saved messages') : selfName(store, acc);
+}
+
+/** The self chat's face: the bookmark in place of our picture with the switch on, else none (our picture). */
+export function selfMark(store: Store | null | undefined): 'bookmark' | '' {
+    return savedMessages(store) ? 'bookmark' : '';
 }
 
 /** The synthetic row of a self chat that has no history yet. */

@@ -6,13 +6,20 @@
  * "Saved messages" and no bookmark, and no entry of its own in the pencil's
  * menu (My profile's Open chat opens it). Since 2026-10-29 the account menu's
  * Saved messages opens it too, an entry alone, and its header says our own
- * status under our name.
+ * status under our name. Since 2026-11-23 Appearance's "Show self contact as
+ * Saved messages" (SAVED_MESSAGES, off by default) names it "Saved messages"
+ * with a bookmark instead; off, the words are nowhere, the account menu's
+ * entry being "Chat with myself". Either way its menus offer nothing about
+ * another person (#140).
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { isSelfChat, openSelfChat, selfEntry, selfName, withSelfRow } from '../src/state/self-chat.js';
+import { isSelfChat, openSelfChat, savedMessages, selfEntry, selfMark, selfName, selfTitle, withSelfRow } from '../src/state/self-chat.js';
+import { SAVED_MESSAGES } from '../src/state/preferences.js';
+import { chatTitle } from '../src/state/stranger-name.js';
+import { chatActions } from '../src/state/chat-actions.js';
 import { accountMenuItems } from '../src/views/account-menu.js';
 import { ownPresence } from '../src/state/own-presence.js';
 import { blocking } from '../src/state/blocking.js';
@@ -176,21 +183,31 @@ describe('the list and the header', () => {
     });
 });
 
-describe('Saved messages in the account menu (the user, 2026-10-29)', () => {
-    it('comes right after My profile, a bookmark, and opens the chat with ourselves, the synthetic row standing in', async () => {
+describe('the account menu\'s way to the chat with ourselves (the user, 2026-10-29; named by the switch since 2026-11-23)', () => {
+    it('comes right after My profile as "Chat with myself" while the switch is off, and opens the chat with ourselves, the synthetic row standing in', async () => {
         const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
+        const items = accountMenuItems(store, ACC);
+        expect(items.map((i) => i.label).slice(0, 5)).toEqual(['Set status…', 'My profile', 'Chat with myself', 'Calls', 'Contacts']);
+        expect(items.map((i) => i.label)).not.toContain('Saved messages');
+        const entry = items.find((i) => i.label === 'Chat with myself')!;
+        expect(entry).toMatchObject({ icon: 'chatBubble', disabled: false });
+        entry.run();
+        await vi.waitFor(() => expect(store.state.openChat).toBe(ACC));
+        expect(store.state.activeAccount).toBe(ACC);
+        // No row from the backend yet: the list draws the synthetic one.
+        expect(withSelfRow(store.state.chats, ACC, store.state.openChat)[0]).toMatchObject({ jid: ACC, self: 1 });
+        expect(selfName(store, ACC)).toBe('ann');
+    });
+
+    it('is "Saved messages" with the bookmark while the switch is on, opening the same chat', async () => {
+        const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
+        store.settings.set(SAVED_MESSAGES, '1');
         const items = accountMenuItems(store, ACC);
         expect(items.map((i) => i.label).slice(0, 5)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts']);
         const saved = items.find((i) => i.label === 'Saved messages')!;
         expect(saved).toMatchObject({ icon: 'bookmark', disabled: false });
         saved.run();
         await vi.waitFor(() => expect(store.state.openChat).toBe(ACC));
-        expect(store.state.activeAccount).toBe(ACC);
-        // No row from the backend yet: the list draws the synthetic one.
-        expect(withSelfRow(store.state.chats, ACC, store.state.openChat)[0]).toMatchObject({ jid: ACC, self: 1 });
-        // Not pinned, not named: the chat stays a contact's.
-        expect(saved.label).toBe('Saved messages');
-        expect(selfName(store, ACC)).toBe('ann');
     });
 
     it('opens nothing without an account', async () => {
@@ -198,7 +215,7 @@ describe('Saved messages in the account menu (the user, 2026-10-29)', () => {
         const open = vi.spyOn(store, 'openChat');
         await openSelfChat(store, '');
         expect(open).not.toHaveBeenCalled();
-        expect(accountMenuItems(store, '').find((i) => i.label === 'Saved messages')!.disabled).toBe(true);
+        expect(accountMenuItems(store, '').find((i) => i.label === 'Chat with myself')!.disabled).toBe(true);
     });
 });
 
@@ -300,5 +317,92 @@ describe('the self chat\'s menus (#140: "Block…", "Mute notifications…", "Re
         const pavel = store.state.chats.find((c) => c.jid === PAVEL)!;
         expect(labels(store, 'chat-row', pavel)).toEqual(expect.arrayContaining(['Start call', 'Mute…', 'Rename…', 'Remove…', 'Block…']));
         expect(labels(store, 'chat-header', pavel)).toEqual(expect.arrayContaining(['Mute…', 'Block…']));
+    });
+});
+
+describe('"Show self contact as Saved messages" (Appearance, the user, 2026-11-23)', () => {
+    const labels = (store: Store, menu: 'chat-row' | 'chat-header', c: ChatEntry) => menuItems(menu, { acc: ACC, chat: c }, store).map((i) => i.label);
+
+    it('is off by default: the chat is ours by name and picture wherever it is named, never "Saved messages"', async () => {
+        const { store } = await seeded([selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })]);
+        vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
+        expect(savedMessages(store)).toBe(false);
+        expect(selfTitle(store, ACC)).toBe('Ann Lee');
+        expect(selfMark(store)).toBe('');
+        // A notice's title and the Android shortcut's name (chatTitle), whatever name the row carries.
+        expect(chatTitle(store, ACC, chat({ jid: ACC, self: 1, name: 'ann@another.im' }))).toBe('Ann Lee');
+        expect(chatTitle(store, ACC, chat({ jid: PAVEL, name: 'Pavel', name_source: 'roster', source: 'roster' }))).toBe('Pavel');
+        // The list's search finds it by our name, not by the words.
+        const actions = chatActions(store);
+        actions.setFilter('saved');
+        expect(actions.visible(store.state.chats, ACC).map((c) => c.jid)).not.toContain(ACC);
+        actions.setFilter('lee');
+        expect(actions.visible(store.state.chats, ACC).map((c) => c.jid)).toContain(ACC);
+        actions.setFilter('');
+    });
+
+    it('on, names the row, the header, a notice and the search "Saved messages" with a bookmark for a face, and follows the switch live', async () => {
+        const { store } = await seeded([selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })]);
+        vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
+        const list = document.createElement('aim-chat-list') as AimChatList;
+        list.store = store;
+        list.acc = ACC;
+        list.chats = [selfEntry(ACC), chat({ jid: PAVEL, name: 'Pavel' })];
+        await mount(list);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        view.store = store;
+        view.acc = ACC;
+        view.chat = selfEntry(ACC);
+        view.messages = [];
+        await mount(view);
+        const rowName = () => list.shadowRoot!.querySelector('li .name')?.textContent?.trim();
+        const rowMark = () => (list.shadowRoot!.querySelector('li aim-avatar') as AimAvatar).mark;
+        const header = () => view.shadowRoot!.querySelector('header')!;
+        expect(rowName()).toBe('Ann Lee');
+        expect(rowMark()).toBe('');
+        expect(header().querySelector('.name')?.textContent?.trim()).toBe('Ann Lee');
+
+        store.settings.set(SAVED_MESSAGES, '1');
+        await flush();
+        await list.updateComplete;
+        await view.updateComplete;
+        expect(rowName()).toBe('Saved messages');
+        expect(rowMark()).toBe('bookmark');
+        // Pavel keeps his own.
+        expect((list.shadowRoot!.querySelectorAll('li aim-avatar')[1] as AimAvatar).mark).toBe('');
+        expect(header().querySelector('.name')?.textContent?.trim()).toBe('Saved messages');
+        expect((header().querySelector('aim-avatar') as AimAvatar).mark).toBe('bookmark');
+        // Our status stays under it (2026-10-29).
+        expect(header().querySelector('.subject.self-line')).not.toBeNull();
+        expect(chatTitle(store, ACC, chat({ jid: ACC, self: 1 }))).toBe('Saved messages');
+        const actions = chatActions(store);
+        actions.setFilter('saved');
+        expect(actions.visible(store.state.chats, ACC).map((c) => c.jid)).toEqual([ACC]);
+        actions.setFilter('');
+        // Our name as an author is ours either way.
+        expect(selfName(store, ACC)).toBe('Ann Lee');
+
+        store.settings.set(SAVED_MESSAGES, '0');
+        await flush();
+        await list.updateComplete;
+        await view.updateComplete;
+        expect(rowName()).toBe('Ann Lee');
+        expect(header().querySelector('.name')?.textContent?.trim()).toBe('Ann Lee');
+        list.remove();
+        view.remove();
+    });
+
+    it('leaves the menus as they are either way: nothing about another person, from the row or the header (#140)', async () => {
+        const { transport, store } = await seeded([chat({ jid: ACC, self: 1, source: 'roster', callable: true }), chat({ jid: PAVEL, source: 'roster', callable: true })]);
+        blocking(store);
+        transport.event('blocking', 'Changed', { acc: ACC, list: [] });
+        await flush();
+        const self = store.state.chats.find((c) => c.jid === ACC)!;
+        for (const on of ['0', '1']) {
+            store.settings.set(SAVED_MESSAGES, on);
+            expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Refresh avatar', 'Clear history…']);
+            const header = labels(store, 'chat-header', self);
+            for (const verb of ['Start call', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts', 'Start secret chat']) expect(header).not.toContain(verb);
+        }
     });
 });

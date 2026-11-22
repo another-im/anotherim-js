@@ -8,7 +8,7 @@ import { isPm } from '../state/muc-pm.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
 import { errorText } from '../state/observable.js';
-import { isSelfChat, selfName } from '../state/self-chat.js';
+import { isSelfChat, selfTitle } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
 import { normJid, type KindTagFilter, type OnlineTagFilter, type PickedOn } from '../state/tag-filter.js';
 import { chatKeyOf, tags } from '../state/tags.js';
@@ -619,8 +619,8 @@ export class AimTagEditorSheet extends LitElement {
     }
 
     #name(c: ChatEntry): string {
-        // The chat with ourselves goes by our own name (the user, 2026-10-27).
-        if (isSelfChat(c, chatAcc(c, this.#acc))) return selfName(this.store, chatAcc(c, this.#acc));
+        // The chat with ourselves goes by our own name (the user, 2026-10-27), or "Saved messages" (2026-11-23).
+        if (isSelfChat(c, chatAcc(c, this.#acc))) return selfTitle(this.store, chatAcc(c, this.#acc));
         return c.name || shortJid(c.jid);
     }
 

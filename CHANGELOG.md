@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The chat with yourself: Appearance has "Show self contact as Saved
+  messages", off by default. Off, the chat is your own contact, your
+  name and picture everywhere, and the account menu's "Saved messages"
+  is now "Chat with myself". On, it is "Saved messages" with a bookmark
+  in the list, the header, the forward picker, the search and
+  notifications, and the account menu says "Saved messages" again.
+  Either way its menus no longer offer Block…, Mute…, Start call, Add
+  to contacts, Rename… or Remove…, and its row has no swipe (#140, with
+  thanks to desa, #141).
 - The pinned bar follows the scroll: it shows the nearest pin above
   where you are, and the newest one at the end of the chat. A tap still
   goes to the pin shown and then steps to older ones (#145).

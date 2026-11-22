@@ -5,7 +5,7 @@ import type { DestroyedRoom } from './destroyed-rooms.js';
 import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
-import { isSelfChat, selfName } from './self-chat.js';
+import { isSelfChat, selfTitle } from './self-chat.js';
 import { tagShows, tags } from './tags.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
@@ -423,7 +423,7 @@ export class ChatActions {
 
     /** Our name for the chat with ourselves, which the search finds it by; '' for any other row (and nothing asked for it). */
     #selfName(c: ChatEntry, acc: string): string {
-        return isSelfChat(c, chatAcc(c, acc)) ? selfName(this.#store, chatAcc(c, acc)) : '';
+        return isSelfChat(c, chatAcc(c, acc)) ? selfTitle(this.#store, chatAcc(c, acc)) : '';
     }
 
     #edit(module: string, method: string, acc: string, args: Args): void {

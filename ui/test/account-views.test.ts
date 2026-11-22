@@ -94,19 +94,19 @@ describe('the account menu', () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const items = accountMenuItems(store, ACCOUNT);
-        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery']);
+        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Chat with myself', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery']);
         expect(items.some((i) => i.separator)).toBe(false);
         expect(items.some((i) => i.avatar)).toBe(false);
-        // My profile wears one person, Saved messages a bookmark, Calls the telephone, Contacts two.
+        // My profile wears one person, Chat with myself a speech bubble (Saved messages' bookmark is the switch's, self-chat.test.ts), Calls the telephone, Contacts two.
         expect(items[1]).toMatchObject({ icon: 'person' });
-        expect(items[2]).toMatchObject({ icon: 'bookmark' });
+        expect(items[2]).toMatchObject({ icon: 'chatBubble' });
         expect(items[3]).toMatchObject({ icon: 'call' });
         expect(items[4]).toMatchObject({ icon: 'group' });
         items[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'presence', props: { acc: ACCOUNT } });
         items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
-        // Saved messages (the user, 2026-10-29): the chat with ourselves.
+        // Chat with myself, once Saved messages (the user, 2026-10-29, 2026-11-23): the chat with ourselves.
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         items[2]!.run();
         expect(open).toHaveBeenCalledWith(ACCOUNT, ACCOUNT);
@@ -147,7 +147,7 @@ describe('the account menu', () => {
         expect(items.map((i) => i.label)).toEqual([
             'Set status…',
             'My profile',
-            'Saved messages',
+            'Chat with myself',
             'Calls',
             'Contacts',
             'Bookmarks',

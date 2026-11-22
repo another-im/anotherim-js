@@ -10,7 +10,7 @@ import { unreadTotal } from '../state/unread.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { shortJid } from './format.js';
-import { openSelfChat } from '../state/self-chat.js';
+import { openSelfChat, savedMessages } from '../state/self-chat.js';
 import { confirmRemove } from './account-fields.js';
 import { contribute, menuItems } from './menus.js';
 import { shortcut } from './shortcuts.js';
@@ -234,8 +234,13 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         // Saved messages is back as an entry only (the user, 2026-10-29: "the
         // button in account menu should stay. It should open chat with
         // myself"): the chat with ourselves, as My profile's Open chat opens
-        // it, drawn there as any contact's (state/self-chat.ts).
-        { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) },
+        // it, drawn there as any contact's (state/self-chat.ts). Named as
+        // the chat is: "Saved messages" with Appearance's switch on, else
+        // "Chat with myself" -- never "Saved messages" while the chat is
+        // drawn as our own contact (the user, 2026-11-23).
+        savedMessages(store)
+            ? { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) }
+            : { label: t('Chat with myself'), icon: 'chatBubble', disabled: !has, run: () => void openSelfChat(store, acc) },
         // Calls, from the list header's "…" (the user, 2026-11-01: 'lets move
         // "Calls" from "..." menu to account menu - above Contacts; it shoudl
         // represent calls only from one account'): this account's log alone.

@@ -43,6 +43,7 @@ import {
     mobileEnter,
     STATUS_DOTS,
     NETWORK_BADGES,
+    SAVED_MESSAGES,
     USE_TAGS,
     useTags,
     preferences,
@@ -1334,6 +1335,15 @@ export class AimPreferences extends LitElement {
                 checked: p.get(NETWORK_BADGES) !== '0',
                 cls: 'network-badges',
                 onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
+            }),
+            // The chat with ourselves as "Saved messages" with a bookmark, or,
+            // off (the default), as our own contact: our name and picture
+            // (state/self-chat.ts; the user, 2026-11-23).
+            toggleRow({
+                title: t('Show self contact as Saved messages'),
+                checked: p.get(SAVED_MESSAGES) === '1',
+                cls: 'saved-messages',
+                onChange: (on) => p.set(SAVED_MESSAGES, on ? '1' : '0'),
             }),
             // Off by default: their time lives in Contact info (the user, 2026-11-19).
             toggleRow({

@@ -32,7 +32,7 @@ import { WAIT } from './timing.js';
 const OWN = [
     'Set status…',
     'My profile',
-    'Saved messages',
+    'Chat with myself',
     'Calls',
     'Contacts',
     'Bookmarks',

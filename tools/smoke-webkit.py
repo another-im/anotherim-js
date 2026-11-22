@@ -3850,7 +3850,7 @@ SCREENS = [
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode') && !{PICKER}.querySelector('.theme')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, on Appearance since 2026-11-12 (the user: "status dots and network badges (as well as show avatars) should go to appearance. as well as where dialogs open"); text formatting and stickers shown since 2026-11-22 (Appearance is how things look, Behaviour what they do).
-        ('Appearance ends with a Chats card: avatars, status dots, network badges, contact time, text formatting, stickers, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chat-avatars,status-dots,network-badges,contact-time-in-chat,message-styling,show-stickers' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
+        ('Appearance ends with a Chats card: avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
         ('nothing of what a chat does on Appearance: no Enter, offline send, threads or stickers download', f"!{PREFS}.querySelector('.pane .double-enter, .pane .send-offline, .pane .use-threads, .pane .autofetch-stickers')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"behaviour\"]').click()",
         # Behaviour, once Chats (the user, 2026-11-22): what a chat does.
@@ -4656,11 +4656,11 @@ def account_screens(theme):
         # account › either, so nothing wears ›.
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status through Service discovery with Calls above Contacts, and nothing else with one account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery'; }})()"),
+            ('Set status through Service discovery with Calls above Contacts, and nothing else with one account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Chat with myself|Calls|Contacts|Bookmarks|Stickers|Service discovery'; }})()"),
             ('Service discovery wears the glass', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Service discovery').querySelector('.icon-slot [data-icon]').dataset.icon === 'search'"),
             ('no account, no Night mode, nothing wears ›', f"!{MENU}.querySelector('.icon-slot aim-avatar') && {MENU}.querySelectorAll('.more-mark svg').length === 0 && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
             ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
-            ('My profile wears one person, Saved messages a bookmark, Calls the telephone, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Saved messages') === 'bookmark' && of('Calls') === 'call' && of('Contacts') === 'group'; }})()"),
+            ('My profile wears one person, Chat with myself a speech bubble, Calls the telephone, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Chat with myself') === 'chatBubble' && of('Calls') === 'call' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
             f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Service discovery').click()",
             "",
@@ -4790,6 +4790,12 @@ SCREENS += account_screens('night') + account_screens('day')
 # missing now") the account menu's Saved messages opens that chat, and its
 # header says our status under our name. Desktop and phone, Night and Day.
 SELF_LI = f"{LIST}.querySelector('li[data-jid=\"ann@another.im\"]')"
+# The account menu's way to the chat with ourselves, right after My profile:
+# "Chat with myself" with a speech bubble while Appearance's "Show self
+# contact as Saved messages" is off, "Saved messages" with a bookmark on
+# (the user, 2026-11-23).
+def SELF_ENTRY_CHECK(label, glyph):
+    return (f'{label} right after My profile, with its glyph', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()); return k.indexOf('{label}') === k.indexOf('My profile') + 1 && [...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === '{label}').querySelector('.icon-slot [data-icon]').dataset.icon === '{glyph}'; }})()")
 OPEN_SELF = f"{CI}.querySelector('.tile.message').click()"
 MY_PROFILE = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })"
 # My profile's Sessions card (own-sessions.ts).
@@ -4844,7 +4850,7 @@ def self_contact_screens(theme):
         (f'self contact menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('Saved messages right after My profile, with a bookmark', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()); return k.indexOf('Saved messages') === k.indexOf('My profile') + 1 && [...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Saved messages').querySelector('.icon-slot [data-icon]').dataset.icon === 'bookmark'; }})()"),
+            SELF_ENTRY_CHECK('Chat with myself', 'chatBubble'),
         ], '', None, theme),
         (f'self contact profile phone {theme}', 360, 720, [
             MY_PROFILE,
@@ -4871,13 +4877,87 @@ def self_contact_screens(theme):
         (f'self contact menu phone {theme}', 360, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('Saved messages right after My profile, with a bookmark', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()); return k.indexOf('Saved messages') === k.indexOf('My profile') + 1 && [...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Saved messages').querySelector('.icon-slot [data-icon]').dataset.icon === 'bookmark'; }})()"),
+            SELF_ENTRY_CHECK('Chat with myself', 'chatBubble'),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         ], '', None, theme),
     ]
 SCREENS += self_contact_screens('night') + self_contact_screens('day')
 
-# Saved messages from the account menu opens the chat with ourselves, whose
+# The chat with ourselves and Appearance's "Show self contact as Saved
+# messages" (the user, 2026-11-23: "If it is enabled, then we have self
+# contact as Saved messages that can't be blocked, muted etc. While it is
+# not a setting, we show normal contact ... no Saved messages ever"): the
+# switch, off by default; on, the list's row, the header and the account
+# menu say "Saved messages" with a bookmark; either way the row's menu and
+# the header's are Pin chat | Refresh avatar | Clear history… with nothing
+# about another person (#140). Desktop and phone, Night and Day.
+SAVED_ON = "anotherim.store.settings.set('saved_messages', '1')"
+SELF_NOTE = "anotherim.store.api.messageSend('ann@another.im', 'ann@another.im', 'A note to myself')"
+SELF_ROW_MENU = f"(() => {{ const b = {SELF_LI}.querySelector('button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()"
+NOT_ABOUT_OTHERS = ('nothing about another person: no Block…, Mute…, Start call, secret chat, Add to contacts, Rename…, Remove…', f"!{OVERLAYS}.querySelector('.menu') ? false : ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => /^(Block…|Mute…|Unmute|Start call|Start secret chat|Add to contacts|Rename…|Remove…)/.test(b.textContent.trim()))")
+def saved_messages_screens(theme):
+    out = [
+        (f'saved messages setting {theme}', 1100, 720, [
+            "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+            "",
+            f"{PREFS}.querySelector('.saved-messages').scrollIntoView({{ block: 'center' }})",
+            "",
+            ('"Show self contact as Saved messages" on Appearance, off, no subtitle', f"(() => {{ const s = {PREFS}.querySelector('.saved-messages'); return !!s && s.getAttribute('aria-checked') === 'false' && s.closest('.row').querySelector('.title').textContent === 'Show self contact as Saved messages' && !s.closest('.row').querySelector('.sub'); }})()"),
+            f"{PREFS}.querySelector('.saved-messages').click()",
+            "",
+            ('on: kept, and the list says Saved messages', f"anotherim.store.settings.get('saved_messages') === '1' && {PREFS}.querySelector('.saved-messages').getAttribute('aria-checked') === 'true'"),
+        ], '', None, theme),
+    ]
+    for name, w in (('', 1100), (' phone', 380)):
+        out += [
+            (f'saved messages on{name} {theme}', w, 720, [
+                SAVED_ON,
+                SELF_NOTE,
+                "",
+                "anotherim.store.openChat('ann@another.im')",
+                "",
+                "",
+                ('the header says Saved messages, with a bookmark for a face and our status under it', f"(() => {{ const h = {CHAT}.querySelector('header'); return h.querySelector('.name').textContent.trim() === 'Saved messages' && h.querySelector('.who-button aim-avatar').mark === 'bookmark' && !!h.querySelector('.subject.self-line'); }})()"),
+                *([] if name else [('the list row says Saved messages, with a bookmark, no dot', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() === 'Saved messages' && l.querySelector('aim-avatar').mark === 'bookmark' && !l.querySelector('.face .dot'); }})()")]),
+                f"{CHAT}.querySelector('header .tools .tool[title=\"Conversation details\"]').click()",
+                "",
+                NOT_ABOUT_OTHERS,
+            ], '', None, theme),
+            (f'saved messages row menu{name} {theme}', w, 720, [
+                SAVED_ON,
+                SELF_NOTE,
+                "",
+                ('the list row says Saved messages, with a bookmark', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() === 'Saved messages' && l.querySelector('aim-avatar').mark === 'bookmark'; }})()"),
+                SELF_ROW_MENU,
+                "",
+                ('the groups: Pin chat | Refresh avatar | Clear history…', f"/^(Pin|Unpin) chat\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
+                ("the menu's head says Saved messages over our address", f"{OVERLAYS}.querySelector('.menu-title strong').textContent === 'Saved messages' && {OVERLAYS}.querySelector('.menu-title .addr:not(.addr-copy)').textContent.trim() === 'ann@another.im'"),
+                NOT_ABOUT_OTHERS,
+                MENU_INSIDE,
+            ], '', None, theme),
+            (f'self contact row menu{name} {theme}', w, 720, [
+                SELF_NOTE,
+                "",
+                ('the list row is ours, no Saved messages', f"(() => {{ const l = {SELF_LI}; return !!l && l.querySelector('.name').textContent.trim() !== 'Saved messages' && !l.querySelector('aim-avatar').mark && !{LIST}.textContent.includes('Saved messages'); }})()"),
+                SELF_ROW_MENU,
+                "",
+                ('the groups: Pin chat | Refresh avatar | Clear history…', f"/^(Pin|Unpin) chat\\|Refresh avatar\\|Clear history…$/.test({MENU_GROUPS})"),
+                ("the menu's head is our name, not Saved messages", f"{OVERLAYS}.querySelector('.menu-title strong').textContent.trim() === 'ann'"),
+                NOT_ABOUT_OTHERS,
+                MENU_INSIDE,
+            ], '', None, theme),
+            (f'saved messages account menu{name} {theme}', w, 720, [
+                SAVED_ON,
+                "",
+                f"{LIST}.querySelector('.title .me').click()",
+                "",
+                SELF_ENTRY_CHECK('Saved messages', 'bookmark'),
+            ], '', None, theme),
+        ]
+    return out
+
+# The account menu's Chat with myself (Saved messages until 2026-11-23,
+# still so with Appearance's switch on) opens the chat with ourselves, whose
 # header says our status, the dot and the words, and follows a change at
 # once (the user, 2026-10-29). Desktop and phone, Night and Day.
 def saved_status_screens(theme):
@@ -4899,10 +4979,10 @@ def saved_status_screens(theme):
             *set_status('🌴', 'On vacation'),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Saved messages').click()",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Chat with myself').click()",
             "",
             "",
-            ('Saved messages opened the chat with ourselves', "anotherim.store.state.openChat === 'ann@another.im'"),
+            ('Chat with myself opened the chat with ourselves', "anotherim.store.state.openChat === 'ann@another.im'"),
             ('our status under our name, the dot after the name', f"{line}.textContent.trim() === '🌴 On vacation' && !{line}.querySelector('.dot') && !!{CHAT}.querySelector('header .who .title > .name + .dot')"),
             ('the line fits the header', f"{line}.getBoundingClientRect().right <= innerWidth + 0.5"),
             *set_status('🎧', 'Recording'),
@@ -7423,6 +7503,8 @@ def chat_row_menu_screens(theme):
 
 
 SCREENS += chat_row_menu_screens('night') + chat_row_menu_screens('day')
+# The chat with ourselves (saved_messages_screens above), once the menu helpers are here.
+SCREENS += saved_messages_screens('night') + saved_messages_screens('day')
 
 # A file downloaded before is not offered for download again (interop batch
 # 1: "after restarts aim offers Download again on Kaidan files it had
