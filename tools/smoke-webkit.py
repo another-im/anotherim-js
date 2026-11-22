@@ -2144,9 +2144,43 @@ SCREENS = [
         "",
         "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",
-        ('the room: its name, members, how one joins; its channels by category, voice greyed for later', f"(() => {{ const r = {sheet('aim-muc2-room')}; return r.querySelector('.room-name')?.textContent === 'Another IM' && r.querySelector('.members').textContent === '42 members' && r.querySelector('.join-model').textContent === 'Anyone can join' && [...r.querySelectorAll('.channels li.text .l1')].map((x) => x.textContent).join() === 'general,dev,releases' && r.querySelector('.channels li.later button.pick').disabled && [...r.querySelectorAll('.channels .cat')].map((x) => x.textContent).join() === 'Text,Voice'; }})()"),
+        ('the room: its name, members, how one joins; its channels by category, the voice ones rows of their own', f"(() => {{ const r = {sheet('aim-muc2-room')}; return r.querySelector('.room-name')?.textContent === 'Another IM' && r.querySelector('.members').textContent === '42 members' && r.querySelector('.join-model').textContent === 'Anyone can join' && [...r.querySelectorAll('.channels li.text .l1')].map((x) => x.textContent).join() === 'general,dev,releases' && !r.querySelector('.channels li.later') && r.querySelectorAll('.channels li.voice aim-muc2-voice-channel').length === 2 && [...r.querySelectorAll('.channels .cat')].map((x) => x.textContent).join() === 'Text,Voice'; }})()"),
         ('the owner\'s verbs, each inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-room')}; const b = [...r.querySelectorAll('.actions .btn')]; return b.map((x) => x.textContent.trim()).join() === 'New channel…,Invite link…,Room settings…,Hats…,Delete room…' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
         ('a lock on each text channel for who may see and write', f"{sheet('aim-muc2-room')}.querySelectorAll('.channels li.text .access').length === 3"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # MUC2 voice channels (lane UIV, gc3): the room page's two voice
+    # channels with who is in each call (the mock's Voice: Pavel's camera,
+    # Mira muted, Kalev live; Stage: Liis's hand), an owner's menu button on
+    # each row; then Voice joined into the group-call grid -- "Not
+    # end-to-end encrypted" under its title, Camera, Mute, Deafen, Share
+    # screen and Leave, four tiles with their marks, Pavel's menu with the
+    # moderator's actions. Night and Day, a phone's width too.
+    *[(f'muc2 voice room{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "",
+        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "",
+        ('Voice: three in it, each with their marks, a Live badge for the screen', f"(() => {{ const v = {sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel')?.shadowRoot; if (!v) return false; const m = (id) => [...v.querySelectorAll(`li[data-occupant=${{id}}] [data-mark]`)].map((x) => x.dataset.mark).join(); return v.querySelector('.l2')?.textContent === '3 in voice' && m('occ-pavel') === 'camera' && m('occ-mira') === 'muted' && m('occ-kalev') === 'screen' && v.querySelector('li[data-occupant=occ-kalev] .live')?.textContent === 'Live'; }})()"),
+        ('Stage: a raised hand', f"!!{sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.stage@muc2.another.im\"] aim-muc2-voice-channel')?.shadowRoot.querySelector('li[data-occupant=occ-liis] [data-mark=hand]')"),
+        ('an owner\'s menu button on each row, inside the sheet, nothing sideways', f"(() => {{ const v = {sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel').shadowRoot; const b = [...v.querySelectorAll('[data-action=occupant-menu]')]; return b.length === 3 && b.every((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right <= innerWidth) && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'muc2 voice call{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "",
+        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "",
+        ('the Voice row is there to join', f"!!{sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel')?.shadowRoot.querySelector('li[data-occupant=occ-pavel]')"),
+        f"{sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel').shadowRoot.querySelector('button.pick').click()",
+        "",
+        ('the grid: Voice, live, "Not end-to-end encrypted" under the title', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && g.querySelector('[data-testid=groupcall-e2ee]')?.textContent.trim() === 'Not end-to-end encrypted' && /\\d:\\d\\d$/.test(g.querySelector('.status').textContent.trim()); }})()"),
+        ('Camera, Mute, Deafen, Share screen and Leave, inside the window', f"(() => {{ const b = [...{sheet('aim-group-call-view')}.querySelectorAll('.controls [data-action]')]; return b.map((x) => x.dataset.action).join() === 'camera,mute,deafen,screen,leave' && b.every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().bottom <= innerHeight); }})()"),
+        ('four tiles, Mira muted, Kalev sharing, a menu on the others\' tiles', f"(() => {{ const g = {sheet('aim-group-call-view')}; const t = (n) => g.querySelector(`aim-call-tile[data-tile=${{n}}]`); return g.querySelectorAll('aim-call-tile').length === 4 && !!t('mira').shadowRoot.querySelector('[data-mark=muted]') && !!t('kalev').shadowRoot.querySelector('[data-mark=screen]') && ['pavel', 'mira', 'kalev'].every((n) => !!t(n).shadowRoot.querySelector('.more')) && !t('self').shadowRoot.querySelector('.more'); }})()"),
+        f"{sheet('aim-group-call-view')}.querySelector('[data-action=deafen]').click()",
+        "",
+        ('Deafen pressed, our tile deafened', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-action=deafen]').getAttribute('aria-pressed') === 'true' && !!g.querySelector('aim-call-tile[data-tile=self]').shadowRoot.querySelector('[data-mark=deaf]'); }})()"),
+        f"{sheet('aim-group-call-view')}.querySelector('aim-call-tile[data-tile=pavel]').shadowRoot.querySelector('.more').click()",
+        "",
+        ('Pavel\'s menu: Mute, Stop camera, Deafen, Move to…, Disconnect, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return l.map((b) => b.textContent.trim()).join('|') === 'Mute|Stop camera|Deafen|Move to…|Disconnect' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'muc2 access{suffix}', 1100, 720, [
         "anotherim.backend.notify('mock', 'muc2_room', {})",

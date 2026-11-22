@@ -43,6 +43,8 @@ interface Channel {
     rows: Row[];
     /** We are in its call. */
     joined: boolean;
+    /** When we joined it (µs). */
+    since?: number;
 }
 
 const SELF = 'occ-ann';
@@ -132,7 +134,7 @@ function state(ctx: MockContext, c: Channel, phase?: string): Record<string, Jso
         camera: !!mine?.camera,
         screen: !!mine?.screen,
         muted: !!mine && (mine.self_mute || mine.server_mute),
-        since: c.joined ? Date.UTC(2026, 10, 22, 12, 5) * 1000 : 0,
+        since: c.joined ? (c.since ?? 0) : 0,
         reason: '',
         warning: '',
         preview: {},
@@ -188,6 +190,7 @@ function join(ctx: MockContext, c: Channel): void {
     // One voice channel per room: joining this one leaves the other.
     for (const o of voices(ctx).values()) if (o !== c && o.joined && mockVoiceChannel(ctx, o.jid)?.room === at.room) leave(ctx, o, 'moved');
     c.joined = true;
+    c.since = Date.now() * 1000;
     if (!c.rows.some((r) => r.occupant_id === SELF)) c.rows.push(row(SELF, 'ann', { speaker: !c.stage || at.owner }));
     ctx.emit('groupcall', 'State', state(ctx, c, 'joining'));
     ctx.later(() => {
