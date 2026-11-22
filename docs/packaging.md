@@ -40,3 +40,32 @@ looks there after its own directory). Still on the network here: `npm ci`
 for the UI and cargo for the shell's crates (`cargo fetch --locked --manifest-path
 src-tauri/Cargo.toml` and `cd ui && npm ci` in a prepare step that may use
 the network, then the build offline).
+
+## Nix
+
+The repository is a flake (`flake.nix`, `nix/`) that builds the desktop
+shell the way this page describes, x86_64 Linux only: libtacky is the
+release package `LIBTACKY_VERSION` names, fetched prebuilt
+(`nix/libtacky.nix`), and the UI's and the shell's dependencies come from
+`ui/package-lock.json` and `src-tauri/Cargo.lock`. The `libtacky/`
+submodule is not used.
+
+```sh
+nix run git+https://dev.another.im/another-im/anotherim-js           # develop
+nix run 'git+https://dev.another.im/another-im/anotherim-js?ref=refs/tags/v0.9.0'
+```
+
+In a NixOS configuration:
+
+```nix
+inputs.anotherim.url = "git+https://dev.another.im/another-im/anotherim-js";
+# then, in a module:
+environment.systemPackages = [ inputs.anotherim.packages.x86_64-linux.default ];
+```
+
+`overlays.default` adds it as `pkgs.anotherim`, built with the system's own
+nixpkgs. `nix flake update anotherim` moves to the newest commit.
+
+One hash is kept by hand: when `LIBTACKY_VERSION` changes, `sha256` in
+`nix/libtacky.nix` becomes the `libtacky-<version>-linux-x86_64.tar.zst`
+line of that libtacky release's `SHA256SUMS`. `nix build` checks it.
