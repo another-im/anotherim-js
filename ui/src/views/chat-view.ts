@@ -2571,6 +2571,7 @@ export class AimChatView extends LitElement {
                             @wheel=${this.#unpinListener}
                             @touchmove=${this.#unpinListener}
                             @keydown=${this.#unpinListener}
+                            @pointerdown=${this.#barDown}
                         >
                             <div class="rows">${this.#body()}</div>
                         </div>
@@ -3442,6 +3443,7 @@ export class AimChatView extends LitElement {
     #toLatest = () => {
         const el = this.scroller;
         if (!this.store || !el) return;
+        this.#handAt = performance.now();
         this.unseen = 0;
         if (this.hist?.atTail) {
             this.#pin(el);
@@ -3557,7 +3559,30 @@ export class AimChatView extends LitElement {
         // The newest row reached again: nothing is unseen any more.
         if (atBottom && this.unseen && (this.hist?.atTail ?? true)) this.unseen = 0;
         this.#edges();
+        this.#followPins(el);
     };
+
+    /** When the reader last moved the feed by hand (`#unpinListener`, the scrollbar, the arrow to the newest), for the pinned strip. */
+    #handAt = 0;
+
+    /** A press on the feed's own box, not a row in it: its scrollbar. */
+    #barDown = (e: PointerEvent) => {
+        if (e.target === e.currentTarget) this.#handAt = performance.now();
+    };
+
+    /**
+     * The pinned strip told where the reader is (#145): the stamp of the
+     * newest row on screen, Infinity at the newest row of all, so it shows
+     * the newest pin at or above that. Asked on the scroll frame, its rows
+     * found by halving (`bottomRow`), and drawn again only when the pin
+     * shown changes.
+     */
+    #followPins(el: HTMLElement) {
+        const bar = this.renderRoot.querySelector('aim-pinned-bar');
+        if (!bar) return;
+        const end = (this.hist?.atTail ?? true) && el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        bar.follow(end ? Infinity : Number(bottomRowEl(el)?.dataset.ts) || Infinity, this.#handAt);
+    }
 
     /**
      * Rule 3: our own message, sent from this device to this chat, takes the
@@ -3711,6 +3736,7 @@ export class AimChatView extends LitElement {
         handleEvent: (e: Event) => {
             // Any move of the reader's own ends a held placement, down as up.
             this.#hold = null;
+            this.#handAt = performance.now();
             this.#movedSinceOpen = true;
             if (e instanceof WheelEvent && e.deltaY >= 0) return;
             if (e.type === 'keydown' && !UP_KEYS.has((e as KeyboardEvent).key)) return;
@@ -5348,6 +5374,11 @@ function topRow(el: HTMLElement): { key: string; ts: number; offset: number } | 
 
 /** The key of the last row whose top is above the viewport's bottom edge; '' for none. */
 function bottomRow(el: HTMLElement): string {
+    return bottomRowEl(el)?.dataset.key ?? '';
+}
+
+/** The last row whose top is above the viewport's bottom edge, found by halving. */
+function bottomRowEl(el: HTMLElement): HTMLElement | undefined {
     const bottom = el.scrollTop + el.clientHeight;
     const rows = el.querySelectorAll<HTMLElement>('[data-key]');
     let lo = 0;
@@ -5357,7 +5388,7 @@ function bottomRow(el: HTMLElement): string {
         if (rows[mid]!.offsetTop >= bottom) hi = mid;
         else lo = mid + 1;
     }
-    return rows[lo - 1]?.dataset.key ?? '';
+    return rows[lo - 1];
 }
 
 /** The first row drawn at or after `ts`, else the newest; null for a stamp no row carries. */

@@ -915,6 +915,54 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
+    it('tells the pinned bar where the reader is on a scroll: the newest row on screen, or the end (#145)', async () => {
+        const { store, view, rowOf, done } = await page();
+        const pinIt = async (ts: number) => {
+            rightClick(rowOf(ts));
+            store.ui.state.menu!.items.find((i) => i.label === 'Pin for me')!.run();
+            store.ui.closeMenu();
+            await settle();
+            await view.updateComplete;
+        };
+        const texts = view.messages.filter((m) => !m.is_outgoing && !m.retracted && m.content?.type === 'text');
+        const older = texts[0]!;
+        const newer = texts[texts.length - 1]!;
+        expect(newer.timestamp).toBeGreaterThan(older.timestamp);
+        await pinIt(older.timestamp);
+        await pinIt(newer.timestamp);
+        const bar = view.shadowRoot!.querySelector('aim-pinned-bar')!;
+        await bar.updateComplete;
+        const shown = () => bar.shadowRoot!.querySelector('.label')!.textContent;
+        expect(shown()).toBe('Pinned for me 1 of 2');
+        // The feed laid out: rows 40px apart, 120px of it on screen, scrolled to the top.
+        const el = view.shadowRoot!.querySelector<HTMLElement>('.scroll')!;
+        const rows = [...el.querySelectorAll<HTMLElement>('[data-key]')];
+        rows.forEach((r, i) => Object.defineProperty(r, 'offsetTop', { configurable: true, get: () => i * 40 }));
+        Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => rows.length * 40 });
+        Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 120 });
+        const follow = vi.spyOn(bar, 'follow');
+        const scrollTo = async (top: number) => {
+            el.scrollTop = top;
+            el.dispatchEvent(new WheelEvent('wheel', { deltaY: top ? 100 : -100 }));
+            el.dispatchEvent(new Event('scroll'));
+            await settle();
+            await bar.updateComplete;
+        };
+        // The older pin's row on screen, the newer far below: the older one shows.
+        const at = rows.findIndex((r) => Number(r.dataset.ts) === older.timestamp);
+        await scrollTo(Math.max(0, at * 40 - 40));
+        expect(follow).toHaveBeenCalled();
+        const place = follow.mock.lastCall![0];
+        expect(place).toBeGreaterThanOrEqual(older.timestamp);
+        expect(place).toBeLessThan(newer.timestamp);
+        expect(shown()).toBe('Pinned for me 2 of 2');
+        // At the end: the newest.
+        await scrollTo(rows.length * 40 - 120);
+        expect(follow.mock.lastCall![0]).toBe(Infinity);
+        expect(shown()).toBe('Pinned for me 1 of 2');
+        await done();
+    });
+
     it('gives a call row the pictures gutter where a message on its side has one, so it lines up', async () => {
         // The user, 2026-10-23: "loook at call items: they look inconssistent. use standart items".
         const { view, rows, done } = await page();

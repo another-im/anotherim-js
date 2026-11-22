@@ -377,6 +377,81 @@ describe('the pinned strip', () => {
     });
 });
 
+/*
+ * #145: the strip follows the reader's place. It showed the pin it was
+ * tapped to last whatever the feed did, so back at the bottom after two
+ * taps it still showed an older pin, and the newest was reached only by
+ * tapping through them all.
+ */
+describe('the pinned strip following the scroll (#145)', () => {
+    const q = (bar: AimPinnedBar, sel: string) => bar.shadowRoot!.querySelector<HTMLElement>(sel);
+    for (const [where, jid] of [
+        ['a 1:1 chat', PAVEL],
+        ['a room', ROOM],
+    ] as const) {
+        it(`in ${where} shows the newest pin at or above the place, the newest at the end, and steps older on a tap`, async () => {
+            const { store, transport } = await fakeStore();
+            // Pinned out of the feed's order: the oldest message pinned last.
+            transport.event('chats', 'SharedPins', {
+                acc: ACC,
+                jid,
+                pins: [
+                    { id: 's1', by: ACC, own: true, at: 30, timestamp: 100, message_id: 'm100' },
+                    { id: 's3', by: ACC, own: true, at: 20, timestamp: 300, message_id: 'm300' },
+                ],
+            });
+            transport.event('chats', 'PinnedMessages', { acc: ACC, jid, pins: [{ id: 'o2', at: 10, timestamp: 200, message_id: 'm200' }] });
+            const msgs = [100, 200, 300, 400].map((ts) => row(ts, `words ${ts}`, { from_jid: jid === ROOM ? `${jid}/bob` : jid }));
+            const bar = document.createElement('aim-pinned-bar') as AimPinnedBar;
+            bar.store = store;
+            bar.acc = ACC;
+            bar.jid = jid;
+            bar.messages = msgs;
+            document.body.append(bar);
+            await bar.updateComplete;
+            const text = async () => {
+                await bar.updateComplete;
+                return q(bar, '.text')!.textContent;
+            };
+            // At the end: the newest pinned message, counted first.
+            expect(await text()).toBe('words 300');
+            expect(q(bar, '.label')!.textContent).toMatch(/ 1 of 3$/);
+            // The hand moves before the taps: stamps far older than any tap.
+            let hand = 0;
+            // Up the feed by hand: the newest pin at or above the newest row on screen.
+            bar.follow(250, ++hand);
+            expect(await text()).toBe('words 200');
+            expect(q(bar, '.label')!.textContent).toMatch(/ 2 of 3$/);
+            bar.follow(200, ++hand);
+            expect(await text()).toBe('words 200');
+            bar.follow(150, ++hand);
+            expect(await text()).toBe('words 100');
+            // Above every pin: the oldest.
+            bar.follow(50, ++hand);
+            expect(await text()).toBe('words 100');
+            bar.follow(Infinity, ++hand);
+            expect(await text()).toBe('words 300');
+            // The issue's steps: two taps, to the newest pin and on to the second.
+            const goto = vi.spyOn(store.history, 'gotoTimestamp');
+            q(bar, 'button.go')!.click();
+            expect(goto).toHaveBeenLastCalledWith(300);
+            expect(await text()).toBe('words 200');
+            // The jump of ours moves the place: the strip stays on the one before.
+            bar.follow(320, hand);
+            expect(await text()).toBe('words 200');
+            q(bar, 'button.go')!.click();
+            expect(goto).toHaveBeenLastCalledWith(200);
+            expect(await text()).toBe('words 100');
+            bar.follow(220, hand);
+            expect(await text()).toBe('words 100');
+            // Scrolled to the bottom by hand: the newest pin again.
+            bar.follow(Infinity, performance.now() + 1);
+            expect(await text()).toBe('words 300');
+            expect(q(bar, '.label')!.textContent).toMatch(/ 1 of 3$/);
+        });
+    }
+});
+
 describe('the list of every pin', () => {
     it('lists them newest first with their kind, goes to one and closes, and unpins where we may', async () => {
         const { store, transport } = await fakeStore();

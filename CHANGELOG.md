@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The pinned bar follows the scroll: it shows the nearest pin above
+  where you are, and the newest one at the end of the chat. A tap still
+  goes to the pin shown and then steps to older ones (#145).
+
 - Not connected yet, or reconnecting: Send and the record button are
   greyed, and a press asks "Send when back online?" with "Don't ask
   again". The same question comes before a sticker, a quick response

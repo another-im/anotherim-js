@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { pins } from '../state/pins.js';
@@ -15,18 +15,21 @@ import './sheets/pinned-list.js';
 /**
  * The pinned messages of the open chat, as one strip under its header (the
  * user, 2026-10-05: "Implement 'pinned messages'"; 0.9: "Pin for
- * everyone"): the newest pin's sender and one line of its words with
- * "Pinned message" over them -- "Pinned message 2 of 3" when there are more
- * -- a tap going to it and, on the next tap, to the one pinned before, a
- * list button opening every pin (sheets/pinned-list.ts) and a cross that
- * unpins the one shown where we may. Both kinds share the strip, newest
- * pinned first: the chat's shared pins (state/shared-pins.ts, everyone in
- * the chat sees them) and the account's own (state/pins.ts, the peer sees
- * nothing), which read "Pinned for me" where the chat has shared pins or
- * lets us make them; a message pinned both ways is listed once, as shared.
- * A pin of a message this device has not fetched yet is neither shown nor
- * counted. The words come from the row the chat has loaded, else from the
- * row pins.ts reads from the store and keeps.
+ * everyone"): a pin's sender and one line of its words with "Pinned
+ * message" over them -- "Pinned message 2 of 3" when there are more,
+ * counted newest message first. The pin shown follows the reader's place
+ * (#145): the newest pinned at or above the newest row on screen, the
+ * newest of all at the end of the chat. A tap goes to it and the strip
+ * shows the one before it, for the next tap, until the reader moves the
+ * feed again. A list button opens every pin (sheets/pinned-list.ts) and a
+ * cross unpins the one shown where we may. Both kinds share the strip: the
+ * chat's shared pins (state/shared-pins.ts, everyone in the chat sees them)
+ * and the account's own (state/pins.ts, the peer sees nothing), which read
+ * "Pinned for me" where the chat has shared pins or lets us make them; a
+ * message pinned both ways is listed once, as shared. A pin of a message
+ * this device has not fetched yet is neither shown nor counted. The words
+ * come from the row the chat has loaded, else from the row pins.ts reads
+ * from the store and keeps.
  */
 @customElement('aim-pinned-bar')
 export class AimPinnedBar extends LitElement {
@@ -116,8 +119,19 @@ export class AimPinnedBar extends LitElement {
     /** The rows the chat has loaded, for the shown pin's words (else pins.ts reads and keeps the row). */
     @property({ attribute: false }) messages: readonly Message[] = [];
 
-    /** Which pin is shown: 0 the newest, 1 the one pinned before it, ... */
-    @state() private at = 0;
+    /**
+     * The pin last tapped, by its row key: the strip shows the one before
+     * it until the reader moves the feed by hand (`follow`). '' for none:
+     * the strip follows the reader's place.
+     */
+    #stepped = '';
+
+    /**
+     * Where the reader is in the feed (#145): the stamp of the newest row
+     * on screen, Infinity at the newest row of all (the chat view tells it,
+     * `follow`). The strip shows the newest pin at or above it.
+     */
+    #place = Infinity;
 
     #off: Array<() => void> = [];
 
@@ -140,16 +154,62 @@ export class AimPinnedBar extends LitElement {
 
     override willUpdate(changed: Map<string, unknown>) {
         if (changed.has('store') && this.isConnected) this.#listen();
-        if (changed.has('jid')) this.at = 0;
+        if (changed.has('jid')) {
+            this.#stepped = '';
+            this.#place = Infinity;
+        }
+    }
+
+    /** When the pin was tapped (`performance.now()`). */
+    #steppedAt = 0;
+
+    /**
+     * The reader's place in the feed, told by the chat view on every
+     * scroll frame (#145): the stamp of the newest row on screen, Infinity
+     * at the newest row of all. `handAt` is when the reader last moved the
+     * feed by their own hand -- a wheel, a finger, a key, the scrollbar, the
+     * arrow to the newest: a place that moved after a hand since the tap
+     * lets go of the tapped pin, so the strip follows again; the jump of
+     * ours to the pin tapped keeps it. Draws only when the pin shown
+     * changes: a frame's place is mostly the last one's pin.
+     */
+    follow(place: number, handAt = 0) {
+        if (place === this.#place) return;
+        const shown = this.#entries();
+        const was = shown[this.#index(shown)]?.key;
+        if (this.#stepped && handAt > this.#steppedAt) this.#stepped = '';
+        this.#place = place;
+        // Same pin: the new place kept without a redraw.
+        if (shown[this.#index(shown)]?.key !== was) this.requestUpdate();
+    }
+
+    /** The strip's pins, newest message first (#145: the feed's order, so the place picks one). */
+    #entries(): PinEntry[] {
+        const store = this.store;
+        if (!store || !this.acc || !this.jid) return [];
+        return byPlace(pinEntries(store, this.acc, this.jid));
+    }
+
+    /** The index of the pin shown among `shown`. */
+    #index(shown: readonly PinEntry[]): number {
+        if (!shown.length) return 0;
+        if (this.#stepped) {
+            const at = shown.findIndex((e) => e.key === this.#stepped);
+            // The one before the pin tapped; past the oldest, the newest again.
+            if (at >= 0) return (at + 1) % shown.length;
+        }
+        const at = shown.findIndex((e) => (Number(e.pin.timestamp) || 0) <= this.#place);
+        // Above every pin: the oldest.
+        return at >= 0 ? at : shown.length - 1;
     }
 
     override render() {
         const store = this.store;
         if (!store || !this.acc || !this.jid) return nothing;
         const chat = this.chat ?? chatOf(store, this.acc, this.jid);
-        const shown = pinEntries(store, this.acc, this.jid);
+        const shown = this.#entries();
         if (!shown.length) return nothing;
-        const at = this.at % shown.length;
+        const at = this.#index(shown);
         const entry = shown[at]!;
         const line = pinLine(store, this.acc, this.jid, entry, this.messages);
         const forMe = entry.kind === 'own' && mixed(store, this.acc, chat, shown);
@@ -169,7 +229,7 @@ export class AimPinnedBar extends LitElement {
                 class="go"
                 data-kind=${entry.kind}
                 title=${both ? pinnedLabel(entry, chat) : t('Go to the pinned message')}
-                @click=${() => this.#go(entry.pin.timestamp, shown.length)}
+                @click=${() => this.#go(entry)}
             >
                 <span class="glyph">${icon('pushPin', 16)}</span>
                 <span class="label">${label}</span>
@@ -200,11 +260,24 @@ export class AimPinnedBar extends LitElement {
         </div>`;
     }
 
-    /** To the pin shown, and the next tap to the one pinned before it. */
-    #go(ts: number, count: number) {
-        this.store?.history.gotoTimestamp(ts);
-        this.at = (this.at + 1) % count;
+    /** To the pin shown; the strip then shows the one before it, for the next tap, until the reader moves the feed. */
+    #go(entry: PinEntry) {
+        this.store?.history.gotoTimestamp(entry.pin.timestamp);
+        this.#stepped = entry.key;
+        this.#steppedAt = performance.now();
+        this.requestUpdate();
     }
+}
+
+/**
+ * The pins in the feed's order, newest message first; at the same stamp
+ * the order `pinEntries` gave (newest pinned first). Sorted stably.
+ */
+function byPlace(list: PinEntry[]): PinEntry[] {
+    return list
+        .map((e, i) => ({ e, i }))
+        .sort((a, b) => (Number(b.e.pin.timestamp) || 0) - (Number(a.e.pin.timestamp) || 0) || a.i - b.i)
+        .map(({ e }) => e);
 }
 
 /** Whether own pins sit beside shared ones here: the chat has shared pins, or lets us make them. */

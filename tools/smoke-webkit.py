@@ -388,6 +388,13 @@ GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
 ROWS = f"[...{CHAT}.querySelectorAll('aim-message-row')]"
+# The pinned strip's label and words, and the feed moved by hand (#145):
+# a wheel turned, then a pinned row put at the viewport's bottom, or the
+# viewport at the end.
+PIN_LABEL = f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.label')?.textContent"
+PIN_TEXT = f"{CHAT}.querySelector('aim-pinned-bar')?.shadowRoot.querySelector('.text')?.textContent"
+PIN_SCROLL = f"((id) => {{ const s = {CHAT}.querySelector('.scroll'); s.dispatchEvent(new WheelEvent('wheel', {{ deltaY: -100, bubbles: true }})); [...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message?.id === id).scrollIntoView({{ block: 'end' }}); }})"
+PIN_END = f"(() => {{ const s = {CHAT}.querySelector('.scroll'); s.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 100, bubbles: true }})); s.scrollTop = s.scrollHeight; }})"
 
 # The reply-mention palette screens' rows (tools/smoke-webkit.py
 # `reply mention palette`), sent into the room (OMEMO, as the room is) through the mock's
@@ -771,6 +778,33 @@ SCREENS = [
             ('the shared ones with the filled pin', f"[...{OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelectorAll('li')].every((li) => (getComputedStyle(li.querySelector('.kind svg')).fill !== 'none') === (li.dataset.kind === 'shared'))"),
             ('the list stays in the window', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-pinned-list').shadowRoot.querySelector('ol').getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; }})()"),
         ]),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # #145: the strip follows the scroll. In the room three messages
+    # pinned out of the feed (the oldest drawn and the newest for everyone,
+    # one in the middle for ann alone); the strip shows the newest pin at or
+    # above the newest row on screen: the middle one with it at the
+    # viewport's bottom, the oldest with that one there, the newest at the
+    # end. Two taps step to the older ones, and scrolling back to the end
+    # by hand shows the newest again (the issue's steps). Night and Day,
+    # desktop and phone.
+    *[(f'pinned bar follows scroll{suffix}', width, 720, [
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.filter((r) => r.message?.id && !r.message.retracted && r.message.content?.type === 'text').length >= 5"),
+        f"(() => {{ const acc = 'ann@another.im', room = 'tacky@conference.another.im'; const ms = {ROWS}.map((r) => r.message).filter((m) => m && m.id && !m.retracted && m.content?.type === 'text'); const a = ms[0], b = ms[Math.floor(ms.length / 2)], c = ms[ms.length - 1]; window.__fp = [a.id, b.id, c.id]; const sp = anotherim.store.feature('shared-pins'); const own = anotherim.store.feature('pins'); void sp.pin(acc, room, c.id).then(() => own.pin(acc, room, b.id)).then(() => sp.pin(acc, room, a.id)); }})()",
+        ('at the end the strip shows the newest pinned message', f"{PIN_LABEL} === 'Pinned message 1 of 3' && !!{PIN_TEXT}"),
+        f"{PIN_SCROLL}(window.__fp[1])",
+        ('the middle pin at the viewport\'s bottom: the strip shows it', f"{PIN_LABEL} === 'Pinned for me 2 of 3'"),
+        f"{PIN_SCROLL}(window.__fp[0])",
+        ('the oldest at the bottom: the strip shows the oldest', f"{PIN_LABEL} === 'Pinned message 3 of 3'"),
+        f"{PIN_END}()",
+        ('back at the end by hand: the newest again', f"({PIN_END}(), {PIN_LABEL} === 'Pinned message 1 of 3')"),
+        f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.go').click()",
+        ('a tap goes to the newest and shows the one before it', f"{PIN_LABEL} === 'Pinned for me 2 of 3'"),
+        f"{CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('button.go').click()",
+        ('a second tap, the oldest, though the jump moved the feed', f"{PIN_LABEL} === 'Pinned message 3 of 3'"),
+        f"{PIN_END}()",
+        ('scrolled to the end by hand: the newest pinned message, not the one tapped to last', f"({PIN_END}(), {PIN_LABEL} === 'Pinned message 1 of 3')"),
+        ('the strip sits in the window, one line high', f"(() => {{ const b = {CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.bar'); const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.height <= 60 && b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('menu', 1100, 720, [
         f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 1050, clientY: 700}}))",
