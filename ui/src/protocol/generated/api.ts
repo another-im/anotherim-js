@@ -831,7 +831,7 @@ export type GroupcallCall = {
     hosted: boolean;
     /** The call's room: the id every groupcall method and event uses. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** `mesh`. Since 1.3.0 `sfu` for a MatrixRTC call. */
     mode: string;
@@ -897,13 +897,15 @@ export type GroupcallState = {
     count: number;
     /** Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call. */
     declined?: Jid[];
+    /** Since 1.3.0, a MUC2 voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything). */
+    e2ee?: string;
     /** Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen. */
     focus?: GroupcallFocus;
     /** The call has a room of its own (see GroupcallCall.hosted). */
     hosted: boolean;
     /** The call's room: the id every groupcall method and event uses. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** Since 1.3.0: our microphone is muted (set_mute). */
     muted?: boolean;
@@ -921,6 +923,8 @@ export type GroupcallState = {
     since: TimestampUs;
     /** We joined with video. */
     video: boolean;
+    /** Since 1.3.0, a MUC2 voice channel's call: our own voice state, the occupancy item's with our own self_mute, self_deaf and hand as we set them (set_mute, muc2voice set_deafen, set_hand). */
+    voice?: GroupcallVoice;
     /** The call's last <Warning>, `""` when none. */
     warning: string;
 };
@@ -945,6 +949,8 @@ export type GroupcallStateParticipant = {
     leg: string;
     /** Their nick in the call's room. */
     nick: string;
+    /** Since 1.3.0, a MUC2 voice channel's call: their occupant id, what muc2voice moderate takes. */
+    occupant_id?: string;
     /** With `ended` or `failed`, why; `""` otherwise. */
     reason: string;
     /** Since 1.0.7. The leg's short authentication string once both DTLS fingerprints are known: seven indices into the SAS emoji, as calls <Security> gives them, sealed or not. Absent before. */
@@ -963,6 +969,8 @@ export type GroupcallStateParticipant = {
     video: boolean;
     /** Since 1.3.0. They turned their camera off, as audio_muted says it of the microphone. */
     video_muted?: boolean;
+    /** Since 1.3.0, a MUC2 voice channel's call: their occupancy item (muted, deafened, by a moderator or themselves, camera, screen, hand, speaker). */
+    voice?: GroupcallVoice;
     /** The leg's last calls <Warning>, cleared when its media comes up again. */
     warning: string;
 };
@@ -975,10 +983,46 @@ export type GroupcallStatus = {
     count: number;
     /** We are in it and have announced ourselves (past preparing). */
     joined: boolean;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** How the media flows: `mesh` (one session per pair of participants) for a Muji call; since 1.3.0 `sfu` (every participant to the call's server) for a MatrixRTC call. */
     mode: string;
+};
+
+/** Since 1.3.0. A participant of a MUC2 voice channel as its occupancy node says (the component publishes it; the client-reported flags are their word, the server ones are enforced at the SFU). Other fields may arrive, as strings. */
+export type GroupcallVoice = {
+    /** They send their camera. */
+    camera: boolean;
+    /** Their hand is raised (a stage channel). */
+    hand: boolean;
+    /** Since when, 0 when not said. */
+    hand_since?: TimestampUs;
+    /** Their nick, in `muc2voice watch` rows only (a <State> row has its own). */
+    nick?: string;
+    /** Their occupant id in the room (XEP-0421), the occupancy item's id and their identity at the SFU. */
+    occupant_id: string;
+    /** They share their screen (the sidebar's live badge). */
+    screen: boolean;
+    /** They say they hear nobody (<state/>). */
+    self_deaf: boolean;
+    /** They say they muted their microphone (<state/>). */
+    self_mute: boolean;
+    /** A moderator deafened them: the SFU sends them nobody. */
+    server_deaf: boolean;
+    /** The moderator's occupant id, '' when not said. */
+    server_deaf_by?: string;
+    /** A moderator muted their microphone: the SFU takes none of theirs. */
+    server_mute: boolean;
+    /** The moderator's occupant id, '' when not said. */
+    server_mute_by?: string;
+    /** A moderator stopped their camera: the SFU takes none of theirs. */
+    server_mute_camera?: boolean;
+    /** A moderator stopped their screen sharing. */
+    server_mute_screen?: boolean;
+    /** When they joined the voice channel, 0 when the component did not say. */
+    since: TimestampUs;
+    /** A stage channel: they may speak. */
+    speaker: boolean;
 };
 
 /** A XEP-0317 hat: a named role beyond MUC's own (a meeting's host, a class's teacher) that a room puts on occupants, shown as a badge. Read from occupants' presence since 1.2.0 (Occupant.hats) and listed by muc hats and assigned_hats. */
@@ -1093,7 +1137,7 @@ export type LastActivity = {
 export type LibraryVersion = {
     /** Every protocol this version of the library may carry; the ones not in `protocols` were left out of this build. */
     known: string[];
-    /** The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), matrixrtc (MatrixRTC calls' frame encryption, not built before its crate is in the tree), openpgp (OpenPGP for Delta Chat's chatmail and XEP-0373, tacky::crypto::openpgp). A later library may name more. */
+    /** The end-to-end encryption protocols this build carries, in the order of `known`: omemo (OMEMO 0.3 and 2), olm (Matrix's Olm and Megolm through a gateway), otr (OTR version 3 secret chats), mtproto (MTProto 2.0 secret chats), livekit (since 1.3.0, the LiveKit client calls on a LiveKit SFU run on: MatrixRTC's and MUC2 voice channels'), matrixrtc (MatrixRTC calls, over livekit; not built before tacky-livekit is in the tree), openpgp (OpenPGP for Delta Chat's chatmail and XEP-0373, tacky::crypto::openpgp). A later library may name more. */
     protocols: string[];
     /** The release, as XEP-0092 answers it (::tacky::version when the host set one). */
     version: string;
@@ -1589,6 +1633,8 @@ export type MessageContent = {
     uri?: string;
     /** `call`; and `call_invite`: whether the inviter started it as a video call. */
     video?: boolean;
+    /** Since 1.3.0. `call_invite` only: an invite to a MUC2 voice channel (XEP-0482 with <voice channel/>), `room` the channel; groupcall join takes it as for any call invite. Absent otherwise. */
+    voice?: boolean;
 };
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
@@ -2211,6 +2257,28 @@ export type Muc2Subscription = {
     channel: Jid;
     /** all, mentions, none or presence. */
     level: string;
+};
+
+/** Since 1.3.0. A MUC2 voice channel's disco#info form https://ns.another.im/muc2/voice/0#info. Other fields may arrive, as strings. */
+export type Muc2VoiceInfo = {
+    /** The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `mls` (not joined by this release). */
+    e2ee: string;
+    /** How many it takes, 0 when not said. */
+    max: number;
+    /** Its name (the conference identity's). */
+    name: string;
+    /** How many are in it. */
+    participants: number;
+    /** The MUC2 room it belongs to. */
+    room: Jid;
+    /** Screen sharing is allowed. */
+    screen: boolean;
+    /** A stage: only speakers speak, the others raise a hand. */
+    stage: boolean;
+    /** `livekit`; `none` while the service has no media server (grey the channel out: a join answers sfu-down). */
+    transport: string;
+    /** Cameras are allowed. */
+    video: boolean;
 };
 
 /** Since 1.2.0: a room member found by muc search. */
@@ -7692,6 +7760,64 @@ export type Muc2UpdateRoomArgs = {
     room: Jid;
 };
 
+export type Muc2voiceChannelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The voice channel's bare JID. */
+    jid: Jid;
+};
+
+export type Muc2voiceModerateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** server_mute, server_deaf, disconnect, ban, move or speaker. */
+    action: string;
+    /** The voice channel's bare JID. */
+    jid: Jid;
+    /** server_mute: camera or screen to stop that source instead of the microphone. */
+    media?: string;
+    /** The participant's occupant id (GroupcallVoice.occupant_id). */
+    occupant_id: string;
+    /** move: the voice channel to move them to. */
+    to?: Jid;
+    /** ban: until when; absent or 0 for good. */
+    until?: TimestampUs;
+    /** server_mute, server_deaf, ban, speaker: false lifts it (default true). */
+    value?: boolean | 0 | 1;
+};
+
+export type Muc2voiceSetDeafenArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** true deafens, false undeafens. */
+    enabled: boolean | 0 | 1;
+    /** The voice channel's bare JID. */
+    jid: Jid;
+};
+
+export type Muc2voiceSetHandArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The voice channel's bare JID. */
+    jid: Jid;
+    /** true raises it. */
+    raised: boolean | 0 | 1;
+};
+
+export type Muc2voiceUnwatchArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The voice channel's bare JID. */
+    jid: Jid;
+};
+
+export type Muc2voiceWatchArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The voice channel's bare JID. */
+    jid: Jid;
+};
+
 export type MucsubSubscribeArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -10356,7 +10482,7 @@ export type GroupcallAudioLevelsEvent = {
     acc: Jid;
     /** The call's room. */
     jid: Jid;
-    /** `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** Each participant whose level is known (a Muji call) or who speaks (a MatrixRTC call); one left out is silent or not known. */
     levels: GroupcallLevel[];
@@ -10378,7 +10504,7 @@ export type GroupcallChangedEvent = {
     jid: Jid;
     /** We are in it. */
     joined: boolean;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
 };
 
@@ -10394,7 +10520,7 @@ export type GroupcallInvitedEvent = {
     id?: string;
     /** The call's room. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** The invite message's timestamp. */
     timestamp: TimestampUs;
@@ -10412,7 +10538,7 @@ export type GroupcallJoinedEvent = {
     focus?: GroupcallFocus;
     /** The call's room. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
 };
 
@@ -10424,7 +10550,7 @@ export type GroupcallLeftEvent = {
     chat?: Jid;
     /** The call's room. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** `left`, `left the room`, `disconnected`, or why the join failed: `not connected`, `you are not on this call's guest list`, `the call has ended`, `you are not allowed into this call`, `the room never showed our call presence`, `media backend failed: ...`, ...; since 1.3.0 `declined` when the peer of a MatrixRTC call we started in a Matrix DM declined our ring (MSC4310; the chat's call row reads declined). */
     reason: string;
@@ -10436,7 +10562,7 @@ export type GroupcallPeerJoinedEvent = {
     acc: Jid;
     /** The call's room. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** Their nick in the call's room. For a MatrixRTC call, their Matrix user id. */
     nick: string;
@@ -10454,7 +10580,7 @@ export type GroupcallPeerLeftEvent = {
     acc: Jid;
     /** The call's room. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** Their nick. */
     nick: string;
@@ -10492,7 +10618,7 @@ export type GroupcallStartFailedEvent = {
     acc: Jid;
     /** The chat it was started from. */
     chat: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** Why, in words for the user. */
     reason: string;
@@ -10508,7 +10634,7 @@ export type GroupcallStartedEvent = {
     focus?: GroupcallFocus;
     /** The call's room. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
 };
 
@@ -10524,13 +10650,15 @@ export type GroupcallStateEvent = {
     count: number;
     /** Since 1.3.0, a MatrixRTC call in a room that we started: the members who declined our ring (MSC4310), their JIDs at the gateway; the call goes on. Absent for a Muji call. */
     declined?: Jid[];
+    /** Since 1.3.0, a MUC2 voice channel's call: its media's end-to-end encryption, `none` (show that the SFU operator hears everything). */
+    e2ee?: string;
     /** Since 1.3.0, a MatrixRTC call's: the server the call runs on, once chosen. */
     focus?: GroupcallFocus;
     /** The call has a room of its own (see GroupcallCall.hosted). */
     hosted: boolean;
     /** The call's room: the id every groupcall method and event uses. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** Since 1.3.0: our microphone is muted (set_mute). */
     muted?: boolean;
@@ -10548,6 +10676,8 @@ export type GroupcallStateEvent = {
     since: TimestampUs;
     /** We joined with video. */
     video: boolean;
+    /** Since 1.3.0, a MUC2 voice channel's call: our own voice state, the occupancy item's with our own self_mute, self_deaf and hand as we set them (set_mute, muc2voice set_deafen, set_hand). */
+    voice?: GroupcallVoice;
     /** The call's last <Warning>, `""` when none. */
     warning: string;
 };
@@ -10574,7 +10704,7 @@ export type GroupcallWarningEvent = {
     code?: string;
     /** The call's room. */
     jid: Jid;
-    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC); absent for a Muji call. */
+    /** Since 1.3.0. `matrixrtc` for a Matrix chat's call (MatrixRTC), `muc2voice` for a MUC2 voice channel's (muc2voice); absent for a Muji call. */
     kind?: string;
     /** In words for the user: a participant whose JID the room hides (no session can be made with them), a camera that did not open, since 1.2.1 an answer to the call's chat withheld because nothing there can read it encrypted (`the contact's client cannot receive an encrypted call invite, ...`), ... */
     reason: string;
@@ -11671,6 +11801,18 @@ export type Muc2RoomChangedEvent = {
     room: Jid;
 };
 
+/** The component moved us out of the voice channel of our call (a moderator's move): groupcall <Left> for it, and, when `to` is a channel of the same room, a join of that channel follows (groupcall <Joined>, or <Warning> and <Left>). */
+export type Muc2voiceMovedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The moderator's occupant id, '' when not said. */
+    by?: string;
+    /** The channel we were in. */
+    jid: Jid;
+    /** The channel we were moved to; '' when it is none we follow (another room's). */
+    to?: Jid;
+};
+
 /** A stored subscription was added, replaced (the reconcile with the server's list) or dropped, whatever the cause; one event for a listener that only re-reads the room (chatlist). */
 export type MucsubChangedEvent = {
     /** The account the event is about. */
@@ -12590,6 +12732,7 @@ export interface TackyEvents {
     'muc2.Left': Muc2LeftEvent;
     'muc2.PermissionsChanged': Muc2PermissionsChangedEvent;
     'muc2.RoomChanged': Muc2RoomChangedEvent;
+    'muc2voice.Moved': Muc2voiceMovedEvent;
     'mucsub.Changed': MucsubChangedEvent;
     'mucsub.Subscribed': MucsubSubscribedEvent;
     'mucsub.SubscriberChanged': MucsubSubscriberChangedEvent;
@@ -13811,7 +13954,7 @@ export class GeolocWire {
     }
 }
 
-/** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0 set_mute, and set_screen_share for it alone; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. */
+/** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. Since 1.2.1, in a chat whose OMEMO is on, our XEP-0482 invites and answers (start's and invite's <invite/>, join's accept, decline's reject, leave's left or retract) go inside an OMEMO 2 envelope (XEP-0420), nothing of them beside the ciphertext, never in the clear: to the chat's devices on an OMEMO 2 list and ours, a device on the OMEMO 0.3 list alone (Dino's today) left out, since 0.3 seals a body's text and nothing else. A chat with no OMEMO 2 device to reach gets nothing: `start` and `invite` refuse it (errorcode {TACKY GROUPCALL ENCRYPTED}), an answer is withheld with a <Warning>. A contact with no OMEMO at all, where the chat's default turned it off, and a chat whose OMEMO is off get them in the clear as before. An enveloped invite or answer is read as a clear one is, and clear ones are still read. Since 1.3.0 a call in a Matrix chat (a chat through a gateway whose disco#info carries https://ns.another.im/matrix-rtc/0, docs/protocol/matrix-rtc-0.md) is a MatrixRTC call, Element Call's and Element X's: the room's membership events, a LiveKit SFU (the call's focus) and frames encrypted end to end with keys sent over Olm; every verb here works on it with the chat's bare JID as `jid` (start, join, leave, decline, set_video, status, participants, list, in_call, get, since 1.3.0 set_mute, and set_screen_share for it alone; invite is refused, a Matrix call has none), and its events carry `kind` `matrixrtc` and the `focus`. Work in progress: it needs the native tacky::matrixrtc and a media backend with frame access (media ABI 1.6); without them `start` and `join` refuse. Since 1.3.0 a MUC2 voice channel (a channel whose disco#info says https://ns.another.im/muc2/voice/0, the MUC2 service's docs/protocol/muc2-voice-0.md) is a group call the same way: its token from the channel (<join/>), its media on the LiveKit SFU the token names (the LiveKit client, tacky::livekit, as a MatrixRTC call's, without the MatrixRTC module: camera and screen share as there), its participants the channel's occupancy node, frame E2EE none (a channel that encrypts is refused); its events carry `kind` `muc2voice`, its <State> rows `voice` and `occupant_id`, and `invite` sends XEP-0482 with <voice/>. The voice-only verbs are module muc2voice's. */
 export class GroupcallWire {
     readonly #backend: WireBackend;
 
@@ -14006,7 +14149,7 @@ export class JinglefileWire {
     }
 }
 
-/** Since 1.3.0. What this library is: its version and the end-to-end encryption protocols the build carries. Each protocol is a build option (libtacky's protocols.mk: WITH_OMEMO, WITH_OLM, WITH_OTR, WITH_MTPROTO, WITH_MATRIXRTC, WITH_OPENPGP, all on by default); one left out is not in the library at all. Its module stays in the schema, and every method of it (omemo, otr, mtproto, and matrix for olm; for openpgp the verbs of ox and chatmail that need a key: ox ensure, backup, restore, chatmail invite, join and the group verbs, while their status says built false) answers an error with errorcode {TACKY NOT_BUILT <protocol>} and a message naming it; nothing of it is advertised, published or subscribed to, its settings are ignored, and what arrives of it is handled as by a client without it (a foreign-encryption notice, an OTR message as text). The C ABI's tacky_protocols() (embed/tacky.h) answers the same set as bits. Pure, needs no account. */
+/** Since 1.3.0. What this library is: its version and the end-to-end encryption protocols the build carries. Each protocol is a build option (libtacky's protocols.mk: WITH_OMEMO, WITH_OLM, WITH_OTR, WITH_MTPROTO, WITH_LIVEKIT, WITH_MATRIXRTC, WITH_OPENPGP, all on by default); one left out is not in the library at all. Its module stays in the schema, and every method of it (omemo, otr, mtproto, and matrix for olm; for openpgp the verbs of ox and chatmail that need a key: ox ensure, backup, restore, chatmail invite, join and the group verbs, while their status says built false) answers an error with errorcode {TACKY NOT_BUILT <protocol>} and a message naming it; nothing of it is advertised, published or subscribed to, its settings are ignored, and what arrives of it is handled as by a client without it (a foreign-encryption notice, an OTR message as text). The C ABI's tacky_protocols() (embed/tacky.h) answers the same set as bits. Pure, needs no account. */
 export class LibraryWire {
     readonly #backend: WireBackend;
 
@@ -15258,6 +15401,45 @@ export class Muc2Wire {
     /** Change a MUC2 room's settings (<update/> to the room JID; manage-room). Only the arguments given are sent; none is an error. Answers ""; <RoomChanged> follows. */
     update_room<T = string>(args: Muc2UpdateRoomArgs): Promise<T> {
         return this.#backend.request<T>('muc2', 'update_room', args);
+    }
+}
+
+/** MUC2 voice channels (https://ns.another.im/muc2/voice/0, the MUC2 service's docs/protocol/muc2-voice-0.md), since 1.3.0: the verbs a voice channel has beyond groupcall's (which join, leave, mute, camera and screen share on the channel's JID): following a channel's occupancy without joining (the sidebar), its #info form, deafen, the raised hand, and a moderator's actions. Work in progress: frame E2EE (MLS) is not built, so a channel that encrypts its media is refused. */
+export class Muc2voiceWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** A voice channel's disco#info form: transport, size, what is allowed, encryption. */
+    channel<T = Muc2VoiceInfo>(args: Muc2voiceChannelArgs): Promise<T> {
+        return this.#backend.request<T>('muc2voice', 'channel', args);
+    }
+
+    /** A moderator's action on a participant (<moderate/>; the component enforces it at the SFU and mirrors it in the occupancy item): `server_mute` (value false lifts it; the participant unmutes themselves, there is no remote unmute; media camera or screen stops that instead), `server_deaf`, `disconnect`, `ban` (until a time, or for good; value false lifts it), `move` (to another voice channel of the room; the member's client follows) or `speaker` (a stage; value false back to the audience). Refused without the room's mute-members or move-members permission over that member (the hierarchy), and for oneself; disconnect, move and speaker need the member in the call. */
+    moderate<T = string>(args: Muc2voiceModerateArgs): Promise<T> {
+        return this.#backend.request<T>('muc2voice', 'moderate', args);
+    }
+
+    /** Hear nobody in the voice channel we are in, or hear them again: every participant's audio unsubscribed at the SFU (no bandwidth spent on it), and said in our <state/> so the others see it. The microphone is set_mute's. An error outside a voice call. */
+    set_deafen<T = string>(args: Muc2voiceSetDeafenArgs): Promise<T> {
+        return this.#backend.request<T>('muc2voice', 'set_deafen', args);
+    }
+
+    /** Raise or lower our hand in the voice channel we are in (a stage channel's request to speak), said in our <state/>. */
+    set_hand<T = string>(args: Muc2voiceSetHandArgs): Promise<T> {
+        return this.#backend.request<T>('muc2voice', 'set_hand', args);
+    }
+
+    /** Stop following a voice channel's occupancy (unsubscribe). */
+    unwatch<T = string>(args: Muc2voiceUnwatchArgs): Promise<T> {
+        return this.#backend.request<T>('muc2voice', 'unwatch', args);
+    }
+
+    /** Follow a voice channel's occupancy without joining it: subscribe to its node (https://ns.another.im/muc2/voice/0#participants on the channel's JID; kept across sessions and read again after every reconnect) and read it. groupcall <State> (phase idle, count, participants with `voice`) and <Changed> follow it from then on. */
+    watch<T = GroupcallVoice[]>(args: Muc2voiceWatchArgs): Promise<T> {
+        return this.#backend.request<T>('muc2voice', 'watch', args);
     }
 }
 
@@ -18764,6 +18946,39 @@ export class Muc2Tell {
     }
 }
 
+/** `muc2voice` with every method sent as a notify (no token, no reply). */
+export class Muc2voiceTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    channel(args: Muc2voiceChannelArgs): void {
+        this.#backend.notify('muc2voice', 'channel', args);
+    }
+
+    moderate(args: Muc2voiceModerateArgs): void {
+        this.#backend.notify('muc2voice', 'moderate', args);
+    }
+
+    set_deafen(args: Muc2voiceSetDeafenArgs): void {
+        this.#backend.notify('muc2voice', 'set_deafen', args);
+    }
+
+    set_hand(args: Muc2voiceSetHandArgs): void {
+        this.#backend.notify('muc2voice', 'set_hand', args);
+    }
+
+    unwatch(args: Muc2voiceUnwatchArgs): void {
+        this.#backend.notify('muc2voice', 'unwatch', args);
+    }
+
+    watch(args: Muc2voiceWatchArgs): void {
+        this.#backend.notify('muc2voice', 'watch', args);
+    }
+}
+
 /** `mucsub` with every method sent as a notify (no token, no reply). */
 export class MucsubTell {
     readonly #backend: WireBackend;
@@ -19933,6 +20148,7 @@ export class TackyTell {
     readonly mtproto: MtprotoTell;
     readonly muc: MucTell;
     readonly muc2: Muc2Tell;
+    readonly muc2voice: Muc2voiceTell;
     readonly mucsub: MucsubTell;
     readonly nick: NickTell;
     readonly notify: NotifyTell;
@@ -20006,6 +20222,7 @@ export class TackyTell {
         this.mtproto = new MtprotoTell(backend);
         this.muc = new MucTell(backend);
         this.muc2 = new Muc2Tell(backend);
+        this.muc2voice = new Muc2voiceTell(backend);
         this.mucsub = new MucsubTell(backend);
         this.nick = new NickTell(backend);
         this.notify = new NotifyTell(backend);
@@ -20083,6 +20300,7 @@ export class TackyWire {
     readonly mtproto: MtprotoWire;
     readonly muc: MucWire;
     readonly muc2: Muc2Wire;
+    readonly muc2voice: Muc2voiceWire;
     readonly mucsub: MucsubWire;
     readonly nick: NickWire;
     readonly notify: NotifyWire;
@@ -20157,6 +20375,7 @@ export class TackyWire {
         this.mtproto = new MtprotoWire(backend);
         this.muc = new MucWire(backend);
         this.muc2 = new Muc2Wire(backend);
+        this.muc2voice = new Muc2voiceWire(backend);
         this.mucsub = new MucsubWire(backend);
         this.nick = new NickWire(backend);
         this.notify = new NotifyWire(backend);
@@ -20630,6 +20849,12 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc2.summary': 'request',
     'muc2.update_channel': 'request',
     'muc2.update_room': 'request',
+    'muc2voice.channel': 'request',
+    'muc2voice.moderate': 'request',
+    'muc2voice.set_deafen': 'request',
+    'muc2voice.set_hand': 'request',
+    'muc2voice.unwatch': 'request',
+    'muc2voice.watch': 'request',
     'mucsub.subscribe': 'request',
     'mucsub.subscribe_user': 'request',
     'mucsub.subscribed': 'request',
