@@ -317,9 +317,22 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
         }
     }
 
-    run(Command::new("ar").arg("x").arg(archive).args(&rust).current_dir(&work))?;
+    // The archive is several Rust staticlibs merged (tacky-core, tacky-omemo
+    // and the protocol crates), so a member name comes once per staticlib that
+    // carries it -- the std's objects seven times in libtacky 1.3 -- and each
+    // staticlib brings its own allocator shim. One toolchain built them all:
+    // members of one name are the same object, linked once, and of the shims'
+    // equal definitions the first is kept, as a link of the archive keeps it.
+    let once: BTreeSet<&str> = rust.iter().copied().collect();
+    run(Command::new("ar").arg("x").arg(archive).args(&once).current_dir(&work))?;
     let joined = out.join("tacky-rust.o");
-    run(Command::new("ld").arg("-r").arg("-o").arg(&joined).args(&rust).current_dir(&work))?;
+    run(Command::new("ld")
+        .arg("-r")
+        .arg("--allow-multiple-definition")
+        .arg("-o")
+        .arg(&joined)
+        .args(&once)
+        .current_dir(&work))?;
 
     let defined = run(Command::new("nm").args(["-g", "--defined-only", "--format=posix"]).arg(&joined))?;
     let keep: Vec<&str> = defined
@@ -341,7 +354,9 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
         .arg(&hidden))?;
 
     let copy = out.join("libtacky.a");
-    std::fs::copy(archive, &copy).ok()?;
+    // The bytes, not the mode with them: an archive in a read-only prefix
+    // (a Nix store path) would give a copy `ar` cannot rewrite.
+    std::io::copy(&mut std::fs::File::open(archive).ok()?, &mut std::fs::File::create(&copy).ok()?).ok()?;
     run(Command::new("ar").arg("d").arg(&copy).args(&rust))?;
     run(Command::new("ar").arg("rs").arg(&copy).arg(&hidden))?;
     let _ = std::fs::remove_dir_all(&work);
