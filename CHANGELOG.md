@@ -92,12 +92,18 @@ new words: the end-to-end tests find controls by their English labels.
   get each participant's menu: Mute, Stop camera, Stop screen sharing,
   Deafen, Make speaker, Move to…, Disconnect. A "come to voice" invite
   offers Join. Needs a libtacky with muc2voice and a MUC2 service with
-  LiveKit. Known limit: the web app cannot share a screen in a voice
-  call yet (its page does not capture one for the media server); the
-  desktop and Android apps share screens. Known limit on Android: a
+  LiveKit. Known limit: web screen sharing is not yet offered (Share
+  screen is in the desktop and Android apps only); the web app can
+  watch a shared screen. Known limit on Android: a
   group or voice call has no ongoing notification yet, so with the app in
   the background the microphone goes quiet and there is no Hang up
   outside the app; keep the app open during the call.
+- Voice channels: a shared screen is watched only when you ask, as on
+  Discord. The call screen says "N is sharing their screen" with Watch;
+  the screen then comes up big, with everyone's tile in the strip
+  beside it, and "Stop watching" puts the grid back. Several screens
+  can be watched, one big at a time (tap another to swap). Needs
+  libtacky's watch_stream (1.3.0-beta6).
 - The group call screen (from the 0.9 Matrix line) for calls held on a
   media server: one tile per person, Camera, Mute and Leave.
 
