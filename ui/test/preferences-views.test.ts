@@ -391,7 +391,7 @@ describe('the preferences sheet', () => {
         await go(el, 'storage');
         expect(labels()).toEqual(['Network', 'Encryption', 'Backup']);
         await go(el, 'expert');
-        expect(labels()).toEqual(['Log', 'Experimental']);
+        expect(labels()).toEqual(['Log', 'Experimental', 'Custom CSS']);
         // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
@@ -1455,7 +1455,7 @@ describe('Data and storage', () => {
         const { backend, store, el, root, rows } = await page({ hostUploads: true }, 'expert');
         expect(root.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Expert settings');
         // The version lines are the categories' foot since 2026-11-22.
-        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Log', 'Experimental']);
+        expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Log', 'Experimental', 'Custom CSS']);
         // The log first, off: its switch alone; then the experimental switches.
         expect(rows('logs')).toEqual(['Write a log file']);
         expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Always send files directly', 'Follow rooms for push']);
@@ -1681,7 +1681,7 @@ describe('the settings categories', () => {
         expect(sub('calls')).toBeUndefined();
         expect(sub('privacy')).toBe('Strangers, contact requests, typing, read receipts, last active, link previews, IP address, history');
         expect(sub('storage')).toBe('Auto-download, encryption, backup');
-        expect(sub('expert')).toBe('Log level, experimental');
+        expect(sub('expert')).toBe('Log level, experimental, custom CSS');
         await backend.stop();
     });
 

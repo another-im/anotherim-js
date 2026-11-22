@@ -1,5 +1,8 @@
 import './styles/theme.css';
 import './styles/app.css';
+// First of the modules: its Lit hook must be in place before any view's
+// class is defined (state/custom-css.ts).
+import { installCustomCss } from './state/custom-css.js';
 import { applyTheme, watchSystemTheme } from './state/theme.js';
 import { startAccent } from './state/accent.js';
 import { applyScale } from './state/scale.js';
@@ -26,6 +29,9 @@ async function start(): Promise<void> {
     // The browser's offer to install the page as an app (`state/install.ts`)
     // can come before the first paint, so it is listened for first of all.
     captureInstallPrompt();
+    // The user's own stylesheet (Expert settings, Custom CSS), unless the
+    // address asks for a start without it (`?nocss`).
+    installCustomCss();
     // Night until a theme is picked, or the system's choice (`state/theme.ts`),
     // and the accent picked over it (`state/accent.ts`).
     applyTheme();

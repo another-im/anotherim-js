@@ -55,6 +55,7 @@ import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange, type Theme } from '../state/theme.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
+import { CUSTOM_CSS_MAX, customCss, customCssRemoved, customCssSafeMode, onCustomCss, resetCustomCss, setCustomCss } from '../state/custom-css.js';
 import {
     WallpaperError,
     chooseWallpaperImage,
@@ -171,6 +172,9 @@ const THEME_OPTIONS: ReadonlyArray<{ label: string; value: 'system' | Theme }> =
 function browserTab(): boolean {
     return !TauriTransport.available() && !androidShell();
 }
+
+/** How long after the last key the Custom CSS text is applied. */
+const CSS_APPLY_MS = 400;
 
 // The interface scale's four steps (`state/scale.ts`), labelled in per cent; a number is no one's word to translate.
 const SCALE_OPTIONS = SCALES.map((value) => ({ label: `${value}%`, value }));
@@ -318,6 +322,31 @@ export class AimPreferences extends LitElement {
                 border-radius: var(--radius-control);
                 background: var(--field);
                 color: var(--accent);
+            }
+
+            /* Expert settings' Custom CSS: a code field, a few lines tall, the rows' width. */
+            textarea.custom-css-text {
+                display: block;
+                width: 100%;
+                min-height: 160px;
+                padding: 8px 10px;
+                box-sizing: border-box;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background-color: var(--field);
+                color: var(--text-primary);
+                font-family: var(--font-mono);
+                font-size: var(--font-size-small);
+                line-height: 1.4;
+                resize: vertical;
+                tab-size: 4;
+                white-space: pre;
+                overflow: auto;
+            }
+
+            textarea.custom-css-text:focus-visible {
+                border-color: var(--accent);
+                outline: none;
             }
 
             /* Back, at the head of a category's page, ahead of its title. */
@@ -637,6 +666,7 @@ export class AimPreferences extends LitElement {
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
+            onCustomCss(bump),
         );
         // Esc and the back gesture on a category's page return to the list;
         // only from the list do they close the sheet (the user, 2026-10-10:
@@ -708,6 +738,7 @@ export class AimPreferences extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         for (const off of this.#off.splice(0)) off();
+        this.#cssFlush();
     }
 
     /**
@@ -834,9 +865,9 @@ export class AimPreferences extends LitElement {
                 // (`#versionFoot`; the user, 2026-11-22).
                 id: 'expert',
                 title: t('Expert settings'),
-                subtitle: TauriTransport.available() ? t('Log file, log level, experimental') : t('Log level, experimental'),
+                subtitle: TauriTransport.available() ? t('Log file, log level, experimental, custom CSS') : t('Log level, experimental, custom CSS'),
                 icon: 'terminal',
-                cards: () => [this.#logCard(p), this.#experimental(p)],
+                cards: () => [this.#logCard(p), this.#experimental(p), this.#customCssCard()],
             },
         ];
     }
@@ -1641,6 +1672,71 @@ export class AimPreferences extends LitElement {
                 checked: p.get(FOLLOW_ROOMS) !== '0',
                 cls: 'follow-rooms',
                 onChange: (on) => p.set(FOLLOW_ROOMS, on ? '1' : '0'),
+            }),
+        ]);
+    }
+
+    #cssTimer: ReturnType<typeof setTimeout> | undefined;
+    #cssArea: HTMLTextAreaElement | null = null;
+
+    /** A pending edit of the Custom CSS text applied now (the sheet closing, Reset). */
+    #cssFlush(): void {
+        if (this.#cssTimer === undefined) return;
+        clearTimeout(this.#cssTimer);
+        this.#cssTimer = undefined;
+        if (this.#cssArea) setCustomCss(this.#cssArea.value);
+    }
+
+    /**
+     * Expert settings' last card, Custom CSS (the user, 2026-11-22): the
+     * user's own stylesheet over the whole app, on this device only
+     * (state/custom-css.ts), applied as it is typed, a moment after the
+     * last key; what was taken out because it would load something is said
+     * under it, and Reset clears it. docs/customization.md says how.
+     */
+    #customCssCard() {
+        const text = customCss();
+        const removed = customCssRemoved();
+        return card({ title: t('Custom CSS'), cls: 'custom-css', desc: t('Unsupported; may break after updates.') }, [
+            blockRow(
+                html`<textarea
+                    class="custom-css-text"
+                    aria-label=${t('Custom CSS')}
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    maxlength=${CUSTOM_CSS_MAX}
+                    placeholder=":root { --radius-bubble: 12px; }"
+                    .value=${text}
+                    @input=${(e: Event) => {
+                        this.#cssArea = e.target as HTMLTextAreaElement;
+                        clearTimeout(this.#cssTimer);
+                        this.#cssTimer = setTimeout(() => {
+                            this.#cssTimer = undefined;
+                            if (this.#cssArea) setCustomCss(this.#cssArea.value);
+                        }, CSS_APPLY_MS);
+                    }}
+                    @blur=${() => this.#cssFlush()}
+                ></textarea>`,
+                'custom-css-field',
+            ),
+            removed.length
+                ? noteRow(t('Removed (loads from the network): {what}', { what: removed.join(', ') }), { cls: 'custom-css-removed', error: true })
+                : nothing,
+            customCssSafeMode() ? noteRow(t('Off for this start (safe mode).'), { cls: 'custom-css-safe' }) : nothing,
+            actionRow({
+                title: t('Reset'),
+                cls: 'custom-css-reset',
+                trailing: 'none',
+                danger: true,
+                disabled: !text,
+                onClick: () => {
+                    clearTimeout(this.#cssTimer);
+                    this.#cssTimer = undefined;
+                    resetCustomCss();
+                    const area = this.renderRoot.querySelector<HTMLTextAreaElement>('textarea.custom-css-text');
+                    if (area) area.value = '';
+                },
             }),
         ]);
     }

@@ -1654,6 +1654,7 @@ export class AimChatList extends LitElement {
                 : nothing}
             <button
                 class="row"
+                part=${open ? 'chat-row chat-row-open' : 'chat-row'}
                 @click=${(e: MouseEvent) => {
                     if (this.#pinDrag.swallows(e)) return;
                     if (this.#rowSwipe.swallows(e)) return;

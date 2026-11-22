@@ -464,7 +464,7 @@ export class AimAppShell extends LitElement {
             ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}
             <aim-call-dock .store=${this.store}></aim-call-dock>
             <div class="panes">
-                <div class="list-column">
+                <div class="list-column" part="sidebar">
                     <aim-chat-list
                         .store=${this.store}
                         .acc=${s.activeAccount}

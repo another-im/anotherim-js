@@ -88,7 +88,7 @@ describe('a build without some modules', () => {
         const { el, root } = await prefs(r);
         const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         expect(sub('storage')).toBe('Auto-download, cache, encryption');
-        expect(sub('expert')).toBe('Log level, experimental');
+        expect(sub('expert')).toBe('Log level, experimental, custom CSS');
         // No calls: the united page names only the notifications' rows.
         expect(sub('notifications')).toBe('Sound, combining, muted chats');
         root.querySelector<HTMLButtonElement>('.category[data-section="behaviour"]')!.click();

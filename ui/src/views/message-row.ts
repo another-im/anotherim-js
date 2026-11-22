@@ -1892,6 +1892,7 @@ export class AimMessageRow extends LitElement {
             ${own ? nothing : gutter}
             <div
                 data-testid="message-bubble"
+                part=${own ? 'bubble bubble-out' : 'bubble bubble-in'}
                 class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''} ${reactions ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
@@ -3036,7 +3037,7 @@ export class AimMessageRow extends LitElement {
               >`
             : nothing;
         return html`<div class="row row--own" data-testid="message" data-direction="out" data-status="sending">
-            <div class="bubble" data-testid="message-bubble">
+            <div class="bubble" part="bubble bubble-out" data-testid="message-bubble">
                 ${shot
                     ? this.#sendingShot(shot, u.name, u, () => this.#cancelUpload(u), u.error ? retry : undefined)
                     : picture

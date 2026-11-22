@@ -1211,6 +1211,7 @@ export class AimComposer extends LitElement {
             ${this.#pickerList()} ${this.#commandList()}
             <slot name="popover"></slot>
             <form
+            part="composer"
             @submit=${this.#onSubmit}
             @pointerdown=${this.#disarm}
             @focusin=${this.#onFocusIn}
@@ -1242,6 +1243,7 @@ export class AimComposer extends LitElement {
                   </button>`}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <div class="words" ?hidden=${!!this.rec}><textarea
+                part="composer-field"
                 ?hidden=${!!this.rec}
                 id="draft"
                 rows="1"
