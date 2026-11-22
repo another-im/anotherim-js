@@ -7,7 +7,7 @@ import { MUC2_ROOM } from '../src/protocol/mock/muc2.js';
 import { callInvite, type Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { gridKey, groupCallGrid } from '../src/state/group-call-grid.js';
-import { muc2Voice, occupantOf, occupantsOfState, voiceWarningText } from '../src/state/muc2-voice.js';
+import { INFO_RETRY_MS, muc2Voice, occupantOf, occupantsOfState, voiceWarningText } from '../src/state/muc2-voice.js';
 import { muc2 } from '../src/state/muc2.js';
 import '../src/views/features.js';
 import '../src/views/calls.js';
@@ -266,6 +266,29 @@ describe('a room page with voice channels (the mock)', () => {
         expect(muc2Voice(store).occupants(ACC, VOICE)?.some((o) => o.self || o.occupant_id === 'occ-ann') ?? false).toBe(false);
     });
 
+    it("switches from the room's Voice to its Stage from the chat list without asking (VJ round 2)", async () => {
+        const { backend, store, asked } = await world();
+        backend.notify('mock', 'muc2_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const root = el.shadowRoot!;
+        const row = (jid: string) => root.querySelector<HTMLButtonElement>(`li.muc2-ghost[data-jid="${jid}"] button.row`);
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!row(VOICE) && !!row(STAGE);
+        });
+        row(VOICE)!.click();
+        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
+        store.ui.close();
+        row(STAGE)!.click();
+        await waitUntil(() => asked('groupcall', 'join').length === 2);
+        expect(store.ui.state.dialog).toBeNull();
+        expect(asked('groupcall', 'join').map((a) => a.jid)).toEqual([VOICE, STAGE]);
+        // The info the list never read is still unread: the room came from the row.
+        expect(asked('muc2voice', 'channel')).toEqual([]);
+    });
+
     it('follows a moderator moving us: <Moved> said in words, the call now the other channel', async () => {
         const { backend, store } = await ownerRoomPage();
         const toast = vi.spyOn(store.ui, 'toast');
@@ -417,6 +440,57 @@ describe('a voice call against a transport the test answers', () => {
             expect(!!el.shadowRoot!.querySelector('.controls [data-action="screen"]'), engine).toBe(offered);
             el.remove();
         }
+    });
+
+    it('asks before "Call again" while in voice, and leaves nothing when the caller hangs up while the question is open (VJ round 2)', async () => {
+        const { transport, store } = await answered();
+        type Ask = { type: string; title: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        transport.event('groupcall', 'State', live());
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 'old', from: 'pavel@another.im', video: false });
+        transport.event('calls', 'Ended', { acc: ACC, sid: 'old' });
+        await flush();
+        store.callAction('old', 'again');
+        await waitUntil(() => ask()?.type === 'confirm');
+        expect(ask()!.title).toBe('Leave the current call?');
+        ask()!.resolve(false);
+        await flush();
+        expect(transport.calls('groupcall', 'leave')).toEqual([]);
+        // An incoming call answered, then hung up by the caller while we read the question.
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 'in3', from: 'mira@another.im', video: false });
+        await flush();
+        store.callAction('in3', 'accept');
+        await waitUntil(() => ask()?.type === 'confirm');
+        transport.event('calls', 'Ended', { acc: ACC, sid: 'in3' });
+        await flush();
+        ask()!.resolve(true);
+        await flush();
+        await flush();
+        expect(transport.calls('groupcall', 'leave')).toEqual([]);
+        expect(transport.calls('calls', 'accept')).toEqual([]);
+        expect(groupCallGrid(store).call(gridKey(ACC, VOICE))).not.toBeNull();
+    });
+
+    it('asks a failed channel lookup again after a while and at a reconnect (VJ round 2)', async () => {
+        const { transport, store } = await answered({ 'muc2voice.channel': new Error('muc2voice.channel: remote-server-timeout') });
+        const v = muc2Voice(store);
+        let now = 1_000_000;
+        vi.spyOn(Date, 'now').mockImplementation(() => now);
+        v.info(ACC, VOICE);
+        await waitUntil(() => transport.calls('muc2voice', 'channel').length === 1);
+        await flush();
+        v.info(ACC, VOICE);
+        expect(transport.calls('muc2voice', 'channel')).toHaveLength(1);
+        now += INFO_RETRY_MS;
+        v.info(ACC, VOICE);
+        await waitUntil(() => transport.calls('muc2voice', 'channel').length === 2);
+        await flush();
+        v.info(ACC, VOICE);
+        expect(transport.calls('muc2voice', 'channel')).toHaveLength(2);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        v.info(ACC, VOICE);
+        await waitUntil(() => transport.calls('muc2voice', 'channel').length === 3);
     });
 
     it("raises our hand on a stage until we are a speaker, and the tiles show the others' deafened marks", async () => {

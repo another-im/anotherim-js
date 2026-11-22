@@ -228,6 +228,8 @@ export class AimMuc2VoiceChannel extends LitElement {
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
     @property({ attribute: false }) channel!: Muc2Channel;
+    /** The room the channel is of (the page's). */
+    @property({ type: String }) room = '';
 
     #off: Array<() => void> = [];
     #watched = '';
@@ -307,7 +309,7 @@ export class AimMuc2VoiceChannel extends LitElement {
         const grid = groupCallGrid(this.store);
         const k = gridKey(this.acc, this.channel.jid);
         if (grid.call(k)) grid.open(k);
-        else void muc2Voice(this.store).join(this.acc, this.channel.jid);
+        else void muc2Voice(this.store).join(this.acc, this.channel.jid, this.room);
     };
 
     #menu(e: MouseEvent, o: VoiceOccupant) {

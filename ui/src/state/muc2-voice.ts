@@ -27,6 +27,9 @@ import { onStoreOpen } from './store.js';
 
 export const VOICE_NS = 'https://ns.another.im/muc2/voice/0';
 
+/** How long a failed #info read waits before a render asks it again. */
+export const INFO_RETRY_MS = 60_000;
+
 /** One participant of a voice channel as the room page lists them. */
 export interface VoiceOccupant {
     occupant_id: string;
@@ -182,6 +185,13 @@ export class Muc2Voice extends Observable {
             const words = voiceWarningText(str(a.code)) || str(a.reason);
             if (words) store.ui.toast(words, 5000);
         });
+        // A reconnect: the channels that failed to be read may answer now.
+        on('conn', 'State', (acc, a) => {
+            if (str(a.state) !== 'connected') return;
+            let any = false;
+            for (const k of [...this.#failed.keys()]) if (k.startsWith(`${acc}\n`)) any = this.#failed.delete(k) || any;
+            if (any) this.changed();
+        });
         on('muc2voice', 'Moved', (acc, a) => {
             const to = str(a.to);
             const name = to ? this.#info(acc, to)?.name || to.split('@')[0]! : '';
@@ -198,13 +208,14 @@ export class Muc2Voice extends Observable {
         const k = key(acc, jid);
         const i = this.#infos.get(k);
         if (i) return i;
-        // A failed read is not asked again by a render (each voice <State> re-renders): only a press (`resolve`) asks again.
-        if (acc && !this.#asking.has(k) && !this.#failed.has(k)) void this.resolve(acc, jid);
+        // A failed read is not asked again by every render (each voice <State> re-renders): only after a while, at a reconnect, or by a press (`resolve`).
+        const failed = this.#failed.get(k);
+        if (acc && !this.#asking.has(k) && (failed === undefined || Date.now() - failed >= INFO_RETRY_MS)) void this.resolve(acc, jid);
         return null;
     }
 
-    /** Channels whose #info read failed (not a voice channel, gone, unreachable), by key. */
-    #failed = new Set<string>();
+    /** Channels whose #info read failed (not a voice channel, gone, unreachable), by key: when (ms). */
+    #failed = new Map<string, number>();
 
     /**
      * Read the channel's #info form now, a failed one too: what a press
@@ -221,13 +232,20 @@ export class Muc2Voice extends Observable {
             this.#failed.delete(k);
             return v;
         } catch {
-            this.#failed.add(k);
+            this.#failed.set(k, Date.now());
             return null;
         } finally {
             this.#asking.delete(k);
             this.changed();
         }
     }
+
+    /** A voice channel's room as far as known: its #info's, else the room of the row that joined it. */
+    #room(acc: string, jid: string): string {
+        return this.peekInfo(acc, jid)?.room?.toLowerCase() || this.#roomOf.get(key(acc, jid)) || '';
+    }
+
+    #roomOf = new Map<string, string>();
 
     /** The #info form when already read, never asking (the chat list's rows). */
     peekInfo(acc: string, jid: string): Muc2VoiceInfo | null {
@@ -288,14 +306,17 @@ export class Muc2Voice extends Observable {
     }
 
     /** Join the channel's call (groupcall join on its JID), the camera off; the grid opens as it comes up. */
-    async join(acc: string, jid: string): Promise<boolean> {
+    async join(acc: string, jid: string, roomHint = ''): Promise<boolean> {
         // One call at a time: a one-to-one call, a group call or another
         // room's voice is left first, once the user agrees (a voice channel
-        // of the same room libtacky leaves by itself).
-        const room = this.peekInfo(acc, jid)?.room?.toLowerCase();
+        // of the same room libtacky leaves by itself). A channel's room is
+        // its #info's, else what the row that joined it knew (the chat list
+        // reads no #info).
+        if (roomHint) this.#roomOf.set(key(acc, jid), roomOf(roomHint).toLowerCase());
+        const room = this.#room(acc, jid);
         const sameRoom = (k: string) => {
             const [a, other] = k.split('\n');
-            return a === acc && !!room && this.peekInfo(acc, other ?? '')?.room?.toLowerCase() === room;
+            return a === acc && !!room && this.#room(acc, other ?? '') === room;
         };
         if (!(await oneCallAtATime(this.#store, { gridKey: key(acc, jid), keep: sameRoom }))) return false;
         try {

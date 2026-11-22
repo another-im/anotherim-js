@@ -1913,14 +1913,19 @@ export class Store {
                 // The same gate as `startCall`: the peer may have gone since
                 // the call that is over, and that is often why it is over.
                 {
-                    const reach = this.peerReach(call.acc, call.peer);
-                    if (reach === 'no') {
-                        this.#calls.notice(call.acc, call.peer, CANNOT_CALL);
-                        return;
-                    }
-                    const again = () => detach(this.#calls.again(sid, remote, this.videoCalls), 'calls.start');
-                    if (reach === 'yes') again();
-                    else void this.#confirmOfflineCall(call.acc, call.peer).then((ok) => ok && again());
+                    const redial = () => {
+                        const reach = this.peerReach(call.acc, call.peer);
+                        if (reach === 'no') {
+                            this.#calls.notice(call.acc, call.peer, CANNOT_CALL);
+                            return;
+                        }
+                        const again = () => detach(this.#calls.again(sid, remote, this.videoCalls), 'calls.start');
+                        if (reach === 'yes') again();
+                        else void this.#confirmOfflineCall(call.acc, call.peer).then((ok) => ok && again());
+                    };
+                    // One call at a time, as a new call: a group or voice call we are in is left first, once the user agrees.
+                    if (!otherCalls(this, { sid }).groups.length) redial();
+                    else void oneCallAtATime(this, { sid }).then((ok) => ok && redial());
                 }
                 return;
             case 'expand':
@@ -1930,7 +1935,8 @@ export class Store {
             case 'accept':
                 // One call at a time: a group or voice call we are in is left first, once the user agrees.
                 if (!otherCalls(this, { sid }).groups.length) this.#calls.accept(sid);
-                else void oneCallAtATime(this, { sid }).then((ok) => (ok ? this.#calls.accept(sid) : undefined));
+                // The caller may hang up while the question is open: then nothing is left and nothing accepted.
+                else void oneCallAtATime(this, { sid, still: () => this.#state.calls[sid]?.state === 'ringing' }).then((ok) => (ok ? this.#calls.accept(sid) : undefined));
                 return;
             case 'reject':
                 this.#calls.reject(sid);

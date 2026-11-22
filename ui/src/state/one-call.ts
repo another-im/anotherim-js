@@ -19,6 +19,10 @@ export interface OtherCalls {
     groups: string[];
 }
 
+function hasOthers(o: OtherCalls): boolean {
+    return o.direct.length > 0 || o.groups.length > 0;
+}
+
 /** The calls besides the one about to start: a one-to-one sid and a grid key to leave out. */
 export function otherCalls(store: Store, except: { sid?: string; gridKey?: string; keep?: (key: string) => boolean } = {}): OtherCalls {
     const direct = Object.values(store.state?.calls ?? {})
@@ -34,11 +38,14 @@ export function otherCalls(store: Store, except: { sid?: string; gridKey?: strin
  * to go on (nothing else was up, or it was ended), false when they kept the
  * call they are in.
  */
-export async function oneCallAtATime(store: Store, except: Parameters<typeof otherCalls>[1] = {}): Promise<boolean> {
-    const others = otherCalls(store, except);
-    if (!others.direct.length && !others.groups.length) return true;
+export async function oneCallAtATime(store: Store, except: Parameters<typeof otherCalls>[1] & { still?: () => boolean } = {}): Promise<boolean> {
+    if (!hasOthers(otherCalls(store, except))) return true;
     const ok = await store.ui.confirm({ title: t('Leave the current call?'), confirm: t('Leave'), danger: true });
     if (!ok) return false;
+    // While the question was open the new call may have gone (the caller hung up): nothing is left for it.
+    if (except.still && !except.still()) return false;
+    // And the others are read again: one that ended meanwhile is not ended twice, one that started is.
+    const others = otherCalls(store, except);
     for (const sid of others.direct) store.callAction(sid, 'hangup');
     const grid = store.peekFeature?.<GroupCallGrid>('group-call-grid');
     if (grid) await Promise.all(others.groups.map((k) => grid.leave(k)));

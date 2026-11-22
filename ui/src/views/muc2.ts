@@ -398,7 +398,7 @@ export class AimMuc2Room extends LitElement {
                         const text = (c.kind ?? 'text') === 'text';
                         if (c.kind === 'voice')
                             return html`<li class="voice" data-jid=${c.jid}>
-                                <aim-muc2-voice-channel .store=${this.store} .acc=${this.acc} .channel=${c}></aim-muc2-voice-channel>
+                                <aim-muc2-voice-channel .store=${this.store} .acc=${this.acc} .room=${roomOf(this.jid)} .channel=${c}></aim-muc2-voice-channel>
                             </li>`;
                         return html`<li class=${text ? 'text' : 'later'} data-jid=${c.jid}>
                             <button type="button" class="pick" ?disabled=${!text} @click=${() => this.#open(c)}>

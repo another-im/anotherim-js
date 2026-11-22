@@ -1572,7 +1572,7 @@ export class AimChatList extends LitElement {
         const grid = groupCallGrid(this.store!);
         const k = gridKey(g.acc, g.jid);
         if (grid.call(k)) grid.open(k);
-        else void muc2Voice(this.store!).join(g.acc, g.jid);
+        else void muc2Voice(this.store!).join(g.acc, g.jid, g.room);
     }
 
     /**
