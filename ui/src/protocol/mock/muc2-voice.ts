@@ -16,6 +16,15 @@ import { mockVoiceChannel } from './muc2.js';
  *     anotherim.backend.notify('mock', 'voiceMoved', { jid: 'another.voice@muc2.another.im', to: 'another.stage@muc2.another.im' })
  *
  * moves us as a moderator would (<Moved>, then the join of `to`).
+ *
+ * A shared screen is watched only when asked (libtacky's opt-in streams):
+ * `groupcall watch_stream` says <StreamWatch> watching 1 with the screen's
+ * stream, and only then does the participant's row carry `screen`; it says
+ * 0 when we stop watching, the sharer stops or leaves, or we leave.
+ *
+ *     anotherim.backend.notify('mock', 'voiceShare', { jid: 'another.voice@muc2.another.im', nick: 'pavel', enabled: true })
+ *
+ * starts or stops someone's share (<ScreenShare>).
  */
 
 interface Row {
@@ -45,6 +54,8 @@ interface Channel {
     joined: boolean;
     /** When we joined it (µs). */
     since?: number;
+    /** The nicks whose screen we watch. */
+    watching?: Set<string>;
 }
 
 const SELF = 'occ-ann';
@@ -149,7 +160,8 @@ function state(ctx: MockContext, c: Channel, phase?: string): Record<string, Jso
             warning: '',
             video: r.camera,
             stream: r.camera ? 'mock-remote-grid-0' : '',
-            screen: r.screen ? 'mock-remote-grid-2' : '',
+            screen: r.screen && c.watching?.has(r.nick) ? 'mock-remote-grid-2' : '',
+            watching: r.screen && !!c.watching?.has(r.nick),
             audio_muted: r.self_mute || r.server_mute,
             occupant_id: r.occupant_id,
             voice: r as unknown as JsonValue,
@@ -199,7 +211,14 @@ function join(ctx: MockContext, c: Channel): void {
     }, 20);
 }
 
+/** Our watching of NICK's screen ended (unwatched, their share or our call over): <StreamWatch> 0. */
+function unwatch(ctx: MockContext, c: Channel, nick: string): void {
+    if (!c.watching?.delete(nick)) return;
+    ctx.emit('groupcall', 'StreamWatch', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice', nick, watching: false, stream: '' });
+}
+
 function leave(ctx: MockContext, c: Channel, reason = ''): void {
+    for (const nick of [...(c.watching ?? [])]) unwatch(ctx, c, nick);
     c.joined = false;
     c.rows = c.rows.filter((r) => r.occupant_id !== SELF);
     ctx.emit('groupcall', 'State', state(ctx, c, 'ended'));
@@ -255,6 +274,40 @@ mockHandler('groupcall.set_screen_share', (args, ctx) => {
     return '';
 });
 
+mockHandler('groupcall.watch_stream', (args, ctx) => {
+    const [c] = inCall(ctx, String(args.jid ?? ''));
+    const nick = String(args.nick ?? '');
+    const r = c.rows.find((x) => x.nick === nick && x.occupant_id !== SELF);
+    if (!r?.screen) throw new Error('not-sharing: they share no screen');
+    const on = args.enabled === true || args.enabled === 1;
+    if (!on) {
+        unwatch(ctx, c, nick);
+        tell(ctx, c);
+        return '';
+    }
+    if (c.watching?.has(nick)) return '';
+    (c.watching ??= new Set()).add(nick);
+    // The subscription comes up a moment later, as the SFU's track does.
+    ctx.later(() => {
+        if (!c.watching?.has(nick)) return;
+        ctx.emit('groupcall', 'StreamWatch', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice', nick, watching: true, stream: 'mock-remote-grid-2' });
+        tell(ctx, c);
+    }, 20);
+    return '';
+});
+
+/** Not a backend method: someone starts or stops sharing their screen (<ScreenShare>; a watched one stops being watched). */
+mockHandler('mock.voiceShare', (args, ctx) => {
+    const c = need(ctx, String(args.jid ?? ''));
+    const r = c.rows.find((x) => x.nick === String(args.nick ?? ''));
+    if (!r) throw new Error('item-not-found: not in the call');
+    r.screen = args.enabled === true || args.enabled === 1;
+    if (!r.screen) unwatch(ctx, c, r.nick);
+    ctx.emit('groupcall', 'ScreenShare', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice', nick: r.nick, peer: '', sid: r.occupant_id, enabled: r.screen, self: false });
+    tell(ctx, c);
+    return null;
+});
+
 mockHandler('muc2voice.set_deafen', (args, ctx) => {
     const [c, mine] = inCall(ctx, String(args.jid ?? ''));
     mine.self_deaf = args.enabled === true || args.enabled === 1;
@@ -283,19 +336,26 @@ mockHandler('muc2voice.moderate', (args, ctx) => {
     switch (String(args.action ?? '')) {
         case 'server_mute':
             if (args.media === 'camera') (r.server_mute_camera = value), value && (r.camera = false);
-            else if (args.media === 'screen') (r.server_mute_screen = value), value && (r.screen = false);
-            else (r.server_mute = value), (r.server_mute_by = value ? SELF : '');
+            else if (args.media === 'screen') {
+                r.server_mute_screen = value;
+                if (value) {
+                    r.screen = false;
+                    unwatch(ctx, c, r.nick);
+                }
+            } else (r.server_mute = value), (r.server_mute_by = value ? SELF : '');
             break;
         case 'server_deaf':
             r.server_deaf = value;
             r.server_deaf_by = value ? SELF : '';
             break;
         case 'disconnect':
+            unwatch(ctx, c, r.nick);
             c.rows = c.rows.filter((x) => x !== r);
             break;
         case 'move': {
             const to = channelAt(ctx, String(args.to ?? ''));
             if (!to || to === c) throw new Error('bad-request: not another voice channel of the room');
+            unwatch(ctx, c, r.nick);
             c.rows = c.rows.filter((x) => x !== r);
             to.rows.push({ ...r, hand: false, speaker: !to.stage });
             tell(ctx, to);

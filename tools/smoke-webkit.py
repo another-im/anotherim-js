@@ -2207,8 +2207,10 @@ SCREENS = [
     # Mira muted, Kalev live; Stage: Liis's hand), an owner's menu button on
     # each row; then Voice joined into the group-call grid -- "Not
     # end-to-end encrypted" under its title, Camera, Mute, Deafen, Share
-    # screen and Leave, four tiles with their marks, Pavel's menu with the
-    # moderator's actions. Night and Day, a phone's width too.
+    # screen and Leave, four tiles with their marks, Kalev's screen watched
+    # only on Watch (a tile of its own, focused) until Stop watching,
+    # Pavel's menu with the moderator's actions. Night and Day, a phone's
+    # width too.
     *[(f'muc2 voice room{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'muc2_room', {})",
         "",
@@ -2229,6 +2231,13 @@ SCREENS = [
         ('the grid: Voice, live, "Not end-to-end encrypted" under the title', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && g.querySelector('[data-testid=groupcall-e2ee]')?.textContent.trim() === 'Not end-to-end encrypted' && /\\d:\\d\\d$/.test(g.querySelector('.status').textContent.trim()); }})()"),
         ('Camera, Mute, Deafen, Share screen and Leave, inside the window', f"(() => {{ const b = [...{sheet('aim-group-call-view')}.querySelectorAll('.controls [data-action]')]; return b.map((x) => x.dataset.action).join() === 'camera,mute,deafen,screen,leave' && b.every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().bottom <= innerHeight); }})()"),
         ('four tiles, Mira muted, Kalev sharing, a menu on the others\' tiles', f"(() => {{ const g = {sheet('aim-group-call-view')}; const t = (n) => g.querySelector(`aim-call-tile[data-tile=${{n}}]`); return g.querySelectorAll('aim-call-tile').length === 4 && !!t('mira').shadowRoot.querySelector('[data-mark=muted]') && !!t('kalev').shadowRoot.querySelector('[data-mark=screen]') && ['pavel', 'mira', 'kalev'].every((n) => !!t(n).shadowRoot.querySelector('.more')) && !t('self').shadowRoot.querySelector('.more'); }})()"),
+        ('"kalev is sharing their screen" with Watch, inside the window, no screen tile yet', f"(() => {{ const g = {sheet('aim-group-call-view')}; const b = g.querySelector('.share[data-share=kalev] [data-action=watch]'); return g.querySelector('.share[data-share=kalev] .who')?.textContent === 'kalev is sharing their screen' && !!b && b.getBoundingClientRect().right <= innerWidth && !g.querySelector('aim-call-tile[data-screen]'); }})()"),
+        f"{sheet('aim-group-call-view')}.querySelector('.share[data-share=kalev] [data-action=watch]').click()",
+        "",
+        ('watched: the screen a tile of its own, big, the four others in the strip, Stop watching', f"(() => {{ const g = {sheet('aim-group-call-view')}; const m = g.querySelector('.focus .main aim-call-tile'); return m?.dataset.screen === 'kalev' && m.getBoundingClientRect().width > 0 && g.querySelectorAll('.strip aim-call-tile').length === 4 && g.querySelector('.share[data-share=kalev] [data-action=unwatch]')?.textContent.trim() === 'Stop watching' && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        f"{sheet('aim-group-call-view')}.querySelector('.share[data-share=kalev] [data-action=unwatch]').click()",
+        "",
+        ('Stop watching: the screen tile gone, the grid back', f"(() => {{ const g = {sheet('aim-group-call-view')}; return !g.querySelector('aim-call-tile[data-screen]') && g.querySelectorAll('aim-call-tile').length === 4 && !!g.querySelector('.share[data-share=kalev] [data-action=watch]'); }})()"),
         f"{sheet('aim-group-call-view')}.querySelector('[data-action=deafen]').click()",
         "",
         ('Deafen pressed, our tile deafened', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-action=deafen]').getAttribute('aria-pressed') === 'true' && !!g.querySelector('aim-call-tile[data-tile=self]').shadowRoot.querySelector('[data-mark=deaf]'); }})()"),

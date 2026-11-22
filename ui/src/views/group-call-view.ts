@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../state/store.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
-import { SELF_ID, gridLayout, groupCallGrid, shownNick, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
+import { SELF_ID, gridLayout, groupCallGrid, screenTileId, shownNick, type GridCall, type GridLayout, type GridParticipant } from '../state/group-call-grid.js';
 import { sameChat } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { duration } from './format.js';
@@ -31,7 +31,11 @@ import './call-tile.js';
  * Share screen where the channel allows it, Raise hand on a stage, the
  * occupancy's marks on each tile, a moderator's menu on the others' tiles
  * (views/muc2-voice.ts), and says under its title that it is not end-to-end
- * encrypted (the channel's e2ee `none`).
+ * encrypted (the channel's e2ee `none`). A screen shared there is watched
+ * only when asked, as Discord's streams: a line per sharer, "N is sharing
+ * their screen" with Watch; watched, the screen is a tile of its own,
+ * focused when it comes (one big tile, the cameras in the strip beside
+ * it), and Stop watching takes it away, the grid back.
  *
  * Drawn in the sheet every call has (views/calls.ts `groupcall`); closing
  * it leaves the call running, and the chat's call card brings it back.
@@ -132,6 +136,33 @@ export class AimGroupCallView extends LitElement {
                 height: 96px;
             }
 
+            .shares {
+                display: grid;
+                gap: 4px;
+                padding: 0 16px;
+            }
+
+            .share {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                min-width: 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .share .who {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .share .btn {
+                flex: none;
+            }
+
             .controls {
                 display: flex;
                 flex-wrap: wrap;
@@ -173,6 +204,8 @@ export class AimGroupCallView extends LitElement {
     @state() private height = 0;
     @state() private devices!: DevicesState;
     @state() private tick = 0;
+    /** The watched screens' tiles the last render had: a new one is focused as it comes. */
+    #screens = new Set<string>();
 
     @query('.area') private area?: HTMLElement;
 
@@ -232,10 +265,17 @@ export class AimGroupCallView extends LitElement {
         }
     }
 
+    override willUpdate(): void {
+        // A screen newly watched comes up focused (Discord's stream view); one let go leaves the grid as it was.
+        const now = new Set(this.call ? watchedScreens(this.call).map((p) => screenTileId(p.nick)) : []);
+        for (const id of now) if (!this.#screens.has(id)) this.spotlight = id;
+        this.#screens = now;
+    }
+
     override render() {
         const c = this.call;
         if (!c) return nothing;
-        const ids = [...c.participants.map((p) => p.nick), SELF_ID];
+        const ids = [...watchedScreens(c).map((p) => screenTileId(p.nick)), ...c.participants.map((p) => p.nick), SELF_ID];
         const layout = gridLayout(ids, this.width || this.clientWidth, this.height || this.clientHeight, this.spotlight);
         return html`<div class="band">
                 <span class="title" data-testid="groupcall-title">${this.#title(c)}</span>
@@ -244,6 +284,7 @@ export class AimGroupCallView extends LitElement {
                     ? html`<span class="e2ee" data-testid="groupcall-e2ee">${icon('lockOpen', 14)}${t('Not end-to-end encrypted')}</span>`
                     : nothing}
             </div>
+            ${this.#shares(c)}
             <div class="area" data-mode=${layout.mode} data-count=${ids.length}>${this.#tiles(c, ids, layout)}</div>
             <div class="controls">${this.#buttons(c)}</div>`;
     }
@@ -261,9 +302,44 @@ export class AimGroupCallView extends LitElement {
         return duration(Math.max(0, Date.now() - c.since));
     }
 
+    /** A voice channel's sharers, each "N is sharing their screen" with Watch, or Stop watching while watched. */
+    #shares(c: GridCall) {
+        if (c.kind !== 'muc2voice') return nothing;
+        const sharers = c.participants.filter((p) => p.sharing);
+        if (!sharers.length) return nothing;
+        const grid = groupCallGrid(this.store);
+        return html`<div class="shares" role="list">
+            ${repeat(
+                sharers,
+                (p) => p.nick,
+                (p) => html`<div class="share" role="listitem" data-share=${p.nick}>
+                    ${icon('screenShare', 16)}<span class="who">${t('{name} is sharing their screen', { name: this.#name(c, p) })}</span>
+                    <button
+                        type="button"
+                        class="btn ${p.watching ? 'btn--quiet' : ''}"
+                        data-action=${p.watching ? 'unwatch' : 'watch'}
+                        @click=${() => void grid.watchStream(c.key, p.nick, !p.watching)}
+                    >
+                        ${p.watching ? t('Stop watching') : t('Watch')}
+                    </button>
+                </div>`,
+            )}
+        </div>`;
+    }
+
+    #name(c: GridCall, p: GridParticipant): string {
+        const entry = p.jid ? this.store.state.chats.find((x) => sameChat(x, c.acc, p.jid)) : undefined;
+        return entry?.name || shownNick(p.nick);
+    }
+
     #tiles(c: GridCall, ids: string[], layout: GridLayout) {
         const byId = new Map(c.participants.map((p) => [p.nick, p]));
-        const tile = (id: string, compact: boolean) => this.#tile(c, id, id === SELF_ID ? null : (byId.get(id) ?? null), compact, id === layout.main);
+        const screens = new Map(watchedScreens(c).map((p) => [screenTileId(p.nick), p]));
+        const tile = (id: string, compact: boolean) => {
+            const shared = screens.get(id);
+            if (shared) return this.#screenTile(c, id, shared, compact, id === layout.main);
+            return this.#tile(c, id, id === SELF_ID ? null : (byId.get(id) ?? null), compact, id === layout.main);
+        };
         if (layout.mode === 'focus') {
             const rest = ids.filter((id) => id !== layout.main);
             return html`<div class="focus">
@@ -274,6 +350,29 @@ export class AimGroupCallView extends LitElement {
         return html`<div class="grid" style=${`grid-template-columns: repeat(${layout.cols}, minmax(0, 1fr)); grid-template-rows: repeat(${layout.rows}, minmax(0, 1fr))`}>
             ${repeat(ids, (id) => id, (id) => tile(id, false))}
         </div>`;
+    }
+
+    /** A watched screen's own tile (a voice channel's): its stream once <StreamWatch> brought it, the sharer's name on it. */
+    #screenTile(c: GridCall, id: string, p: GridParticipant, compact: boolean, main: boolean) {
+        const native = this.store.state.mediaEngine === 'native';
+        const media = native || !p.screen ? null : withVideo(this.store.callEngine.legTrack(p.screen));
+        return html`<aim-call-tile
+            data-tile=${id}
+            data-screen=${p.nick}
+            class=${main ? 'main' : ''}
+            .acc=${c.acc}
+            .jid=${p.jid}
+            .name=${t("{name}'s screen", { name: this.#name(c, p) })}
+            .stream=${native ? p.screen : ''}
+            .media=${media}
+            ?video=${!!p.screen}
+            sharing
+            ?compact=${compact}
+            ?focused=${main && this.spotlight === id}
+            role=${compact ? 'listitem' : nothing}
+            style=${main ? 'width:100%;height:100%' : ''}
+            @click=${() => (this.spotlight = this.spotlight === id ? '' : id)}
+        ></aim-call-tile>`;
     }
 
     #tile(c: GridCall, id: string, p: GridParticipant | null, compact: boolean, main: boolean) {
@@ -309,8 +408,8 @@ export class AimGroupCallView extends LitElement {
         let media: MediaStream | null = null;
         if (!native) media = withVideo(c.kind === 'muji' && p.sid ? engine.legStream(c.acc, p.sid) : engine.legTrack(p.stream));
         const entry = p.jid ? this.store.state.chats.find((x) => sameChat(x, c.acc, p.jid)) : undefined;
-        // A shared screen takes the tile's picture (an SFU call's), their camera otherwise.
-        const screen = !!p.screen;
+        // A shared screen takes the tile's picture (a MatrixRTC call's), their camera otherwise; a voice channel's watched screen has a tile of its own.
+        const screen = !!p.screen && c.kind !== 'muc2voice';
         if (!native && screen) media = withVideo(engine.legTrack(p.screen));
         const voice = p.voice;
         const may = c.kind === 'muc2voice' && !!voice ? mayModerate(this.store, c.acc, c.jid) : null;
@@ -325,7 +424,7 @@ export class AimGroupCallView extends LitElement {
             ?muted=${p.audioMuted}
             ?deaf=${!!voice?.self_deaf || !!voice?.server_deaf}
             ?hand=${!!voice?.hand}
-            ?sharing=${screen || !!voice?.screen}
+            ?sharing=${screen || p.sharing}
             ?menu=${!!may && (may.mute || may.move)}
             @tile-menu=${(e: CustomEvent<{ x: number; y: number; top: number }>) => voice && openVoiceMenu(this.store, c.acc, c.jid, voice, e.detail)}
             ?speaking=${!p.audioMuted && speaks(c.levels[p.nick])}
@@ -346,8 +445,8 @@ export class AimGroupCallView extends LitElement {
         const info = voice ? muc2Voice(this.store).info(c.acc, c.jid) : null;
         // A voice channel's camera and screen as the channel allows them (its #info form); its hand on a stage, until a speaker.
         const cameraOk = voice ? info?.video !== false : c.video || c.kind === 'matrixrtc';
-        // The screen only where the backend holds the media (the desktop and Android webrtc engine): the web page captures none for an SFU call (<MediaAddScreen> is not handled there).
-        const screenOk = voice && info?.screen !== false && this.store.state.mediaEngine === 'native';
+        // The screen where the backend captures it (the desktop and Android webrtc engine) or the page can (getDisplayMedia: not in a phone's WebView).
+        const screenOk = voice && info?.screen !== false && (this.store.state.mediaEngine === 'native' || this.store.callEngine.canShareScreen);
         const deaf = !!c.voice?.self_deaf;
         return html`
             ${cameraOk ? this.#button('camera', c.camera ? 'videoCam' : 'videoCamOff', t('Camera'), '', c.camera, () => void grid.toggleCamera(c.key)) : nothing}
@@ -386,6 +485,11 @@ export const SPEAKING_LEVEL = 0.05;
 
 function speaks(level: number | undefined): boolean {
     return level !== undefined && level >= SPEAKING_LEVEL;
+}
+
+/** A voice channel's screens we watch, as their sharers (a MatrixRTC call's screen is its sharer's picture instead). */
+function watchedScreens(c: GridCall): GridParticipant[] {
+    return c.kind === 'muc2voice' ? c.participants.filter((p) => p.watching) : [];
 }
 
 /** The stream when it carries a picture, else null: a tile shows its picture only then. */

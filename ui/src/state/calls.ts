@@ -233,8 +233,10 @@ interface Peer {
     /** The serialisation point for everything done to `pc`. */
     queue: Promise<void>;
     closed: boolean;
-    /** Our screen's track while it is shared (on the video sender instead of the camera). */
+    /** Our screen's track while it is shared (on the video sender instead of the camera; an SFU publisher's own line). */
     screen: MediaStreamTrack | null;
+    /** An SFU publisher's screen line (`<MediaAddScreen>`), what `<MediaRemoveScreen>` takes off. */
+    screenSender?: RTCRtpSender | null;
     /**
      * The video we offered mid-call (CONTRACT-video.md case 1) and what it
      * was for, until `<Renegotiated>` says how it went: one at a time.
@@ -1236,6 +1238,12 @@ export class Calls {
             case 'MediaAddVideo':
                 this.#addVideo(key, acc, sid);
                 return;
+            case 'MediaAddScreen':
+                this.#addScreen(key, acc, sid);
+                return;
+            case 'MediaRemoveScreen':
+                this.#removeScreen(key, acc, sid);
+                return;
             case 'MediaData':
                 this.#sendData(key, str(args.b64));
                 return;
@@ -1614,10 +1622,126 @@ export class Calls {
             peer.local.addTrack(track);
             peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [peer.local] });
             this.#legsChanged();
-            const offer = await peer.pc.createOffer();
-            await peer.pc.setLocalDescription(offer);
-            this.api.callsLocalDescription(acc, sid, peer.pc.localDescription?.sdp ?? offer.sdp ?? '', 'offer');
+            await this.#offerPublisher(peer, acc, sid);
         });
+    }
+
+    /** A publisher's new offer, reported with its screen's line named `screen` (screenMsid). */
+    async #offerPublisher(peer: Peer, acc: string, sid: string): Promise<void> {
+        const offer = await peer.pc.createOffer();
+        await peer.pc.setLocalDescription(offer);
+        const sdp = peer.pc.localDescription?.sdp ?? offer.sdp ?? '';
+        this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id) : sdp, 'offer');
+    }
+
+    /** Screens picked inside the click that shares (`pickScreen`), by account, for the `<MediaAddScreen>` that follows. */
+    #pickedScreens = new Map<string, MediaStream>();
+
+    /**
+     * Ask for the screen to share in an SFU call now, inside the click:
+     * getDisplayMedia wants the gesture, and libtacky's `<MediaAddScreen>`
+     * comes after a round trip. Rejects as getDisplayMedia does (the
+     * picker closed is a NotAllowedError or an AbortError); the screen
+     * waits for the account's `<MediaAddScreen>` (`dropScreen` lets it go).
+     */
+    pickScreen(acc: string): Promise<void> {
+        let asked: Promise<MediaStream>;
+        try {
+            asked = this.#deps.displayMedia({ video: true, audio: false });
+        } catch (err) {
+            asked = Promise.reject(err);
+        }
+        return asked.then((stream) => {
+            this.dropScreen(acc);
+            this.#pickedScreens.set(acc, stream);
+        });
+    }
+
+    /** A picked screen no `<MediaAddScreen>` took (the share refused): stopped. */
+    dropScreen(acc: string): void {
+        const s = this.#pickedScreens.get(acc);
+        this.#pickedScreens.delete(acc);
+        if (s) stopStream(s);
+    }
+
+    /**
+     * Our screen onto an SFU call's publisher (`<MediaAddScreen>`, libtacky
+     * 1.3: groupcall set_screen_share on the page's media): the screen the
+     * click picked, else asked now; one more sendonly line, reported with
+     * its msid track id `screen` (the cid libtacky told the call's server),
+     * and the new offer. Ended from the browser's own bar, the share stops
+     * (`onScreenEnded`, the grid's set_screen_share off).
+     */
+    #addScreen(key: string, acc: string, sid: string): void {
+        const picked = this.#pickedScreens.get(acc);
+        this.#pickedScreens.delete(acc);
+        this.#enqueue(key, async () => {
+            const peer = this.#peers.get(key);
+            if (!peer || peer.closed || peer.sfu !== 'publisher' || peer.screen) {
+                if (picked) stopStream(picked);
+                return;
+            }
+            let stream = picked;
+            if (!stream) {
+                try {
+                    stream = await bounded(this.#deps.displayMedia({ video: true, audio: false }), stopStream);
+                } catch (err) {
+                    const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+                    this.#screenEnded(acc, name === 'NotAllowedError' || name === 'AbortError' ? '' : message(err));
+                    return;
+                }
+            }
+            const track = stream.getVideoTracks()[0];
+            for (const t of stream.getTracks()) if (t !== track) t.stop();
+            if (!track || peer.closed) {
+                track?.stop();
+                return;
+            }
+            // A screen of text: sharp rather than smooth.
+            if ('contentHint' in track) track.contentHint = 'detail';
+            track.onended = () => {
+                if (peer.screen === track) this.#screenEnded(acc, '');
+            };
+            peer.screen = track;
+            const tr = peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [new MediaStream([track])] }) as RTCRtpTransceiver | undefined;
+            peer.screenSender = tr?.sender ?? null;
+            await this.#offerPublisher(peer, acc, sid);
+        });
+    }
+
+    /** `<MediaRemoveScreen>`: the screen's line off the publisher, the capture stopped, the new offer reported. */
+    #removeScreen(key: string, acc: string, sid: string): void {
+        this.dropScreen(acc);
+        this.#enqueue(key, async () => {
+            const peer = this.#peers.get(key);
+            const track = peer?.screen;
+            if (!peer || peer.closed || !track || peer.sfu !== 'publisher') return;
+            peer.screen = null;
+            track.onended = null;
+            track.stop();
+            const sender = peer.screenSender;
+            peer.screenSender = null;
+            if (sender) {
+                try {
+                    peer.pc.removeTrack(sender);
+                } catch (err) {
+                    console.warn('anotherim: the screen line did not leave the call', message(err));
+                }
+            }
+            await this.#offerPublisher(peer, acc, sid);
+        });
+    }
+
+    #screenEndListeners = new Set<(acc: string, why: string) => void>();
+
+    #screenEnded(acc: string, why: string): void {
+        for (const fn of [...this.#screenEndListeners]) fn(acc, why);
+    }
+
+    /** An SFU call's screen ended on the page: stopped from the browser's bar or the picker closed (why ''), or it would not open (why). */
+    onScreenEnded(fn: (acc: string, why: string) => void): () => void {
+        this.#screenEndListeners.add(fn);
+        return () => this.#screenEndListeners.delete(fn);
     }
 
     /** The legs' audio levels go to the backend at most this often (libtacky's own bound: four a second). */
@@ -1907,6 +2031,20 @@ function str(v: JsonValue | undefined): string {
 /** The schema makes these booleans; older backends sent `"1"`. */
 function bool(v: JsonValue | undefined): boolean {
     return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+/**
+ * An SFU publisher's offer with the screen's track id (`track`, the
+ * browser's own) as `screen` in its a=msid and a=ssrc msid lines: the cid
+ * libtacky announced the screen under (add_track -cid screen), by which
+ * the call's server knows the line as the screen and not the camera.
+ */
+export function screenMsid(sdp: string, track: string): string {
+    if (!track || track === 'screen') return sdp;
+    return sdp
+        .split('\r\n')
+        .map((line) => (/^a=(msid|ssrc):/.test(line) ? line.split(' ').map((w) => (w === track ? 'screen' : w)).join(' ') : line))
+        .join('\r\n');
 }
 
 function message(err: unknown): string {

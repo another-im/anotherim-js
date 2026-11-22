@@ -3,7 +3,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { TackyApi } from '../src/protocol/api.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
-import { Calls, MEDIA_TIMEOUT_MS, type Call } from '../src/state/calls.js';
+import { Calls, MEDIA_TIMEOUT_MS, screenMsid, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
 
 /*
@@ -20,6 +20,10 @@ import { CANNOT_CALL, Store } from '../src/state/store.js';
 class FakeTrack {
     enabled = true;
     stopped = false;
+    contentHint = '';
+    onended: (() => void) | null = null;
+    static #n = 0;
+    id = `track-${++FakeTrack.#n}`;
     constructor(readonly kind: 'audio' | 'video') {}
     stop() {
         this.stopped = true;
@@ -61,12 +65,22 @@ class FakePeerConnection {
     addTrack(track: FakeTrack, stream: FakeMediaStream) {
         this.log.push(['addTrack', { track, stream }]);
     }
+    /** The tracks on lines that send, for the offer's a=msid lines. */
+    senders: Array<{ track: FakeTrack | null }> = [];
     addTransceiver(track: FakeTrack, init: RTCRtpTransceiverInit) {
         this.log.push(['addTransceiver', { track, direction: init.direction }]);
+        const sender = { track };
+        this.senders.push(sender);
+        return { sender, mid: null };
+    }
+    removeTrack(sender: { track: FakeTrack | null }) {
+        this.log.push(['removeTrack', sender.track]);
+        sender.track = null;
     }
     async createOffer() {
         this.log.push(['createOffer', undefined]);
-        return { type: 'offer' as const, sdp: 'v=0\r\no=offer\r\n' };
+        const msids = this.senders.filter((x) => x.track).map((x) => `a=msid:S ${x.track!.id}\r\n`);
+        return { type: 'offer' as const, sdp: `v=0\r\no=offer\r\n${msids.join('')}` };
     }
     async createAnswer() {
         this.log.push(['createAnswer', undefined]);
@@ -670,6 +684,94 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         deny = false;
         expect(failed).toEqual([`${ACC}: Permission denied`]);
         expect(pc.calls('addTransceiver').map((a) => (a as { track: FakeTrack }).track.kind)).toEqual(['audio']);
+    });
+
+    /** A publisher open on an engine whose getDisplayMedia the test answers. */
+    async function publisher(display: () => Promise<MediaStream>) {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        await backend.start();
+        const eng = new Calls(new TackyApi(backend), () => undefined, {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia,
+            displayMedia: display,
+            legAudio: () => undefined,
+        });
+        backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        await settle();
+        const ended: string[] = [];
+        eng.onScreenEnded((acc, why) => ended.push(`${acc}:${why}`));
+        return { transport, eng, pc: FakePeerConnection.made[0]!, ended };
+    }
+
+    function screen(): MediaStream {
+        const s = new FakeMediaStream();
+        s.addTrack(new FakeTrack('video'));
+        return s as unknown as MediaStream;
+    }
+
+    it('<MediaAddScreen> asks for a screen, puts it on a sendonly line, and offers it as msid track `screen`', async () => {
+        let asked = 0;
+        const shown = screen();
+        const { transport, pc, ended } = await publisher(() => (asked++, Promise.resolve(shown)));
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub' });
+        await settle();
+        const track = (shown as unknown as FakeMediaStream).tracks[0]!;
+        expect(asked).toBe(1);
+        expect(track.contentHint).toBe('detail');
+        expect(pc.calls('addTransceiver').map((a) => [(a as { track: FakeTrack }).track, (a as { direction: string }).direction])).toEqual([
+            [expect.objectContaining({ kind: 'audio' }), 'sendonly'],
+            [track, 'sendonly'],
+        ]);
+        const offers = transport.notifies('calls', 'local_description');
+        expect(offers.map((d) => d.type)).toEqual(['offer', 'offer']);
+        expect(String(offers[1]!.sdp)).toContain('a=msid:S screen\r\n');
+        expect(String(offers[1]!.sdp)).not.toContain(track.id);
+        // Ended from the browser's own bar: said to whoever listens, quietly.
+        track.onended?.();
+        expect(ended).toEqual([`${ACC}:`]);
+        // <MediaRemoveScreen>: the line off, the capture stopped, offered again.
+        transport.emit('calls', 'MediaRemoveScreen', { acc: ACC, sid: 'pub' });
+        await settle();
+        expect(pc.calls('removeTrack')).toEqual([track]);
+        expect(track.stopped).toBe(true);
+        expect(transport.notifies('calls', 'local_description')).toHaveLength(3);
+    });
+
+    it('<MediaAddScreen> takes the screen the click picked (pickScreen) without asking again', async () => {
+        let asked = 0;
+        const { transport, eng, pc } = await publisher(() => (asked++, Promise.resolve(screen())));
+        await eng.pickScreen(ACC);
+        expect(asked).toBe(1);
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub' });
+        await settle();
+        expect(asked).toBe(1);
+        expect(pc.calls('addTransceiver')).toHaveLength(2);
+        // A second pick replaced by dropScreen stops it.
+        await eng.pickScreen(ACC);
+        const picked = FakePeerConnection.made.length;
+        eng.dropScreen(ACC);
+        expect(picked).toBe(1);
+    });
+
+    it('<MediaAddScreen> with the picker closed adds nothing and says it quietly; a failure says why', async () => {
+        let fail: Error = Object.assign(new Error('closed'), { name: 'NotAllowedError' });
+        const { transport, pc, ended } = await publisher(() => Promise.reject(fail));
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub' });
+        await settle();
+        fail = Object.assign(new Error('no screen here'), { name: 'NotFoundError' });
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub' });
+        await settle();
+        expect(ended).toEqual([`${ACC}:`, `${ACC}:no screen here`]);
+        expect(pc.calls('addTransceiver')).toHaveLength(1);
+        expect(transport.notifies('calls', 'local_description')).toHaveLength(1);
+    });
+
+    it("screenMsid names the screen's track `screen` in a=msid and a=ssrc msid lines only", () => {
+        const sdp = 'v=0\r\na=msid:S cam1\r\na=msid:S scr9\r\na=ssrc:1 msid:S scr9\r\na=label:scr9\r\n';
+        expect(screenMsid(sdp, 'scr9')).toBe('v=0\r\na=msid:S cam1\r\na=msid:S screen\r\na=ssrc:1 msid:S screen\r\na=label:scr9\r\n');
+        expect(screenMsid(sdp, '')).toBe(sdp);
     });
 
     it('the subscriber asks for no device, adds no media, and answers the server\'s offers as they come', async () => {

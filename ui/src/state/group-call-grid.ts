@@ -40,6 +40,10 @@ import { t } from '../i18n/index.js';
  * moderator's action names), our own `voice` and the call's `e2ee`
  * (`none`: said on the screen). Deafen and the raised hand are
  * state/muc2-voice.ts's verbs; the screen is groupcall set_screen_share.
+ * There a shared screen is watched only when asked (Discord's streams):
+ * `<ScreenShare>` and the occupancy say who shares, `watchStream` is
+ * groupcall watch_stream, and `<StreamWatch>` brings the screen's stream
+ * (and takes it away when the share or our watching ends).
  */
 
 export type GridKind = 'muji' | 'matrixrtc' | 'muc2voice';
@@ -70,8 +74,12 @@ export interface GridParticipant {
     audioMuted: boolean;
     /** They turned their camera off. */
     videoMuted: boolean;
-    /** Their shared screen's stream (an SFU call's), '' while they share none. */
+    /** Their shared screen's stream (an SFU call's), '' while they share none (a voice channel's: while we do not watch it). */
     screen: string;
+    /** They share a screen (a voice channel's occupancy, `<ScreenShare>`, or its stream). */
+    sharing: boolean;
+    /** A voice channel's call: we watch their screen (`watch_stream`), asked or up. */
+    watching: boolean;
     /** A voice channel's call: their occupant id, what a moderator's action names; '' otherwise. */
     occupantId: string;
     /** A voice channel's call: their occupancy item; null otherwise. */
@@ -154,6 +162,8 @@ export function participantsOf(list: JsonValue | undefined, sids: Map<string, st
             audioMuted: r.audio_muted === true || !!voice?.self_mute || !!voice?.server_mute,
             videoMuted: r.video_muted === true,
             screen: str(r.screen),
+            sharing: !!str(r.screen) || !!voice?.screen,
+            watching: bool(r.watching),
             occupantId: str(r.occupant_id) || (voice?.occupant_id ?? ''),
             voice,
         });
@@ -209,6 +219,11 @@ export const GROUPCALL_SET_MUTE: boolean = true satisfies GroupcallTakesMute;
 /** The id our own tile goes by (no nick can be empty). */
 export const SELF_ID = '\nself';
 
+/** The id a watched screen's tile goes by (a voice channel's), beside its sharer's own. */
+export function screenTileId(nick: string): string {
+    return `\nscreen\n${nick}`;
+}
+
 export class GroupCallGrid {
     #store: Store;
     #calls = new Map<string, GridCall>();
@@ -216,6 +231,16 @@ export class GroupCallGrid {
     #sids = new Map<string, Map<string, string>>();
     /** Per call: a leg's own self-view (`calls <VideoPreview>` of a leg sid), for a backend with no call-wide one. */
     #legPreview = new Map<string, string>();
+    /** Per call: each participant list as the last <State> gave it, for the watched screens laid over it. */
+    #rawParticipants = new Map<string, JsonValue | undefined>();
+    /**
+     * Per voice call: nick → the screen's stream we watch (<StreamWatch>),
+     * '' while asked and not up yet, null once we stopped: what the events
+     * and our own asking said, over a <State> that may not have caught up.
+     */
+    #watched = new Map<string, Map<string, string | null>>();
+    /** Per call: the nicks whose screen <ScreenShare> says is shared. */
+    #sharing = new Map<string, Set<string>>();
     /** The calls whose screen was opened once already: put aside, it is not pushed up again. */
     #opened = new Set<string>();
     #listeners = new Set<() => void>();
@@ -264,6 +289,32 @@ export class GroupCallGrid {
                 if (c && !c.preview) this.#changed();
             }
         });
+        // A voice channel's screen watched or no longer (watch_stream, the share ended, a leave).
+        on('groupcall', 'StreamWatch', (acc, a) => {
+            const k = gridKey(acc, str(a.jid));
+            const nick = str(a.nick);
+            if (!nick || !this.#calls.has(k)) return;
+            const m = this.#watched.get(k) ?? new Map<string, string | null>();
+            m.set(nick, bool(a.watching) ? str(a.stream) : null);
+            this.#watched.set(k, m);
+            this.#patchParticipants(k);
+        });
+        // Someone else's screen shared or stopped: a voice channel's "is sharing — Watch".
+        on('groupcall', 'ScreenShare', (acc, a) => {
+            const k = gridKey(acc, str(a.jid));
+            const nick = str(a.nick);
+            if (!nick || bool(a.self) || !this.#calls.has(k)) return;
+            const set = this.#sharing.get(k) ?? new Set<string>();
+            if (bool(a.enabled)) set.add(nick);
+            else {
+                set.delete(nick);
+                this.#watched.get(k)?.delete(nick);
+            }
+            this.#sharing.set(k, set);
+            this.#patchParticipants(k);
+        });
+        // The page's screen for an SFU call ended there (the browser's own Stop, the picker closed): the share off.
+        store.callEngine.onScreenEnded((acc, why) => void this.#screenEnded(acc, why));
         // The page's own legs (the remote engine): a track came or went.
         store.callEngine.onLegs(() => this.#changed());
         // The page's camera for a MatrixRTC call would not open after libtacky turned it on: off again, and said.
@@ -283,6 +334,7 @@ export class GroupCallGrid {
         const preview = a.preview && typeof a.preview === 'object' && !Array.isArray(a.preview) ? (a.preview as Record<string, JsonValue>) : {};
         const since = Number(a.since ?? 0);
         const kind: GridKind = str(a.kind) === 'matrixrtc' ? 'matrixrtc' : str(a.kind) === 'muc2voice' ? 'muc2voice' : 'muji';
+        this.#rawParticipants.set(k, a.participants);
         const voice = kind === 'muc2voice' ? occupantOf(a.voice) : null;
         const next: GridCall = {
             key: k,
@@ -297,7 +349,7 @@ export class GroupCallGrid {
             muted: kind === 'muc2voice' && typeof a.muted === 'boolean' ? a.muted || !!voice?.server_mute : (was?.muted ?? false),
             preview: str(preview.name) || str(preview.id),
             since: since > 0 ? Math.floor(since / 1000) : 0,
-            participants: participantsOf(a.participants, this.#sids.get(k) ?? new Map()),
+            participants: this.#participants(k, kind, a.participants),
             levels: was?.levels ?? {},
             self: was?.self ?? -1,
             screen: bool(a.screen),
@@ -329,11 +381,34 @@ export class GroupCallGrid {
         this.#set({ ...c, levels, self: Number.isFinite(self) ? self : -1 });
     }
 
+    /**
+     * The tiles of a <State>'s participants, with what the events say
+     * beside it: each Muji leg's sid, who shares a screen (<ScreenShare>),
+     * and in a voice channel the screens we watch (<StreamWatch>; one
+     * asked and not up yet is watched with no stream). A participant
+     * that shares no more is watched no more.
+     */
+    #participants(k: string, kind: GridKind, list: JsonValue | undefined): GridParticipant[] {
+        const sharing = this.#sharing.get(k);
+        const watched = this.#watched.get(k);
+        return participantsOf(list, this.#sids.get(k) ?? new Map()).map((p) => {
+            const shares = p.sharing || !!sharing?.has(p.nick);
+            // A MatrixRTC call's screens come by themselves: their stream is the picture.
+            if (kind !== 'muc2voice') return { ...p, sharing: shares, watching: false };
+            const said = watched?.get(p.nick);
+            if (!shares && !said) {
+                watched?.delete(p.nick);
+                return { ...p, sharing: false, watching: false, screen: '' };
+            }
+            const watching = said === undefined ? p.watching || !!p.screen : said !== null;
+            return { ...p, sharing: true, watching, screen: watching ? said || p.screen : '' };
+        });
+    }
+
     #patchParticipants(k: string): void {
         const c = this.#calls.get(k);
         if (!c) return;
-        const sids = this.#sids.get(k) ?? new Map<string, string>();
-        this.#set({ ...c, participants: c.participants.map((p) => ({ ...p, sid: sids.get(p.nick) ?? '' })) });
+        this.#set({ ...c, participants: this.#participants(k, c.kind, this.#rawParticipants.get(k)) });
     }
 
     #set(c: GridCall): void {
@@ -346,6 +421,9 @@ export class GroupCallGrid {
         this.#legPreview.delete(k);
         this.#opened.delete(k);
         this.#mutedBeforeDeaf.delete(k);
+        this.#rawParticipants.delete(k);
+        this.#watched.delete(k);
+        this.#sharing.delete(k);
         if (this.#calls.delete(k)) this.#changed();
     }
 
@@ -443,18 +521,79 @@ export class GroupCallGrid {
         await this.#store.api.wire.groupcall.set_video({ acc: c.acc, jid: c.jid, on: false }).catch(() => undefined);
     }
 
-    /** Our screen shared or not (`groupcall set_screen_share`), an SFU call's. */
+    /**
+     * Our screen shared or not (`groupcall set_screen_share`), an SFU
+     * call's. Where the page holds the media the screen is picked first,
+     * inside the click (getDisplayMedia wants it): the picker closed shares
+     * nothing, and libtacky's `<MediaAddScreen>` takes the picked screen.
+     */
     async toggleScreen(key: string): Promise<void> {
         const c = this.#calls.get(key);
         if (!c || c.kind === 'muji') return;
         const on = !c.screen;
-        this.#set({ ...c, screen: on });
+        const page = on && this.#store.state.mediaEngine !== 'native';
+        if (page) {
+            try {
+                await this.#store.callEngine.pickScreen(c.acc);
+            } catch (err) {
+                const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+                if (name !== 'NotAllowedError' && name !== 'AbortError') this.#store.ui.toast(t('Could not share the screen: {why}', { why: errorText(err) }), 4000);
+                return;
+            }
+        }
+        const now0 = this.#calls.get(key);
+        if (!now0) {
+            if (page) this.#store.callEngine.dropScreen(c.acc);
+            return;
+        }
+        this.#set({ ...now0, screen: on });
         try {
             await this.#store.backend.request('groupcall', 'set_screen_share', { acc: c.acc, jid: c.jid, enabled: on });
         } catch (err) {
+            if (page) this.#store.callEngine.dropScreen(c.acc);
             const now = this.#calls.get(key);
             if (now) this.#set({ ...now, screen: !on });
             this.#store.ui.toast(t('Could not share the screen: {why}', { why: errorText(err) }), 4000);
+        }
+    }
+
+    /** The page's screen for an SFU call ended (stopped from the browser, refused): the share off at libtacky, and why said. */
+    async #screenEnded(acc: string, why: string): Promise<void> {
+        const c = [...this.#calls.values()].find((x) => x.acc === acc && x.kind !== 'muji' && x.screen);
+        if (!c) return;
+        this.#set({ ...c, screen: false });
+        if (why) this.#store.ui.toast(t('Could not share the screen: {why}', { why }), 4000);
+        await this.#store.backend.request('groupcall', 'set_screen_share', { acc: c.acc, jid: c.jid, enabled: false }).catch(() => undefined);
+    }
+
+    /**
+     * A voice channel's call: watch a participant's shared screen, or stop
+     * (`groupcall watch_stream`). Watched at once with no picture; the
+     * screen's stream comes with `<StreamWatch>`. A refusal undoes it and
+     * is said (`not-sharing`: their share already ended).
+     */
+    async watchStream(key: string, nick: string, on: boolean): Promise<void> {
+        const c = this.#calls.get(key);
+        if (!c || c.kind !== 'muc2voice') return;
+        const m = this.#watched.get(key) ?? new Map<string, string | null>();
+        this.#watched.set(key, m);
+        const before = m.get(nick);
+        if (on) {
+            if (typeof before === 'string') return;
+            m.set(nick, '');
+        } else m.set(nick, null);
+        this.#patchParticipants(key);
+        try {
+            await this.#store.backend.request('groupcall', 'watch_stream', { acc: c.acc, jid: c.jid, nick, enabled: on });
+        } catch (err) {
+            const now = this.#watched.get(key);
+            if (now) {
+                if (before === undefined) now.delete(nick);
+                else now.set(nick, before);
+                this.#patchParticipants(key);
+            }
+            const words = errorText(err);
+            this.#store.ui.toast(/not-sharing/.test(words) ? t('No longer sharing') : words, 4000);
         }
     }
 
