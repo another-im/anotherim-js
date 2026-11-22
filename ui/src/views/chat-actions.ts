@@ -1,5 +1,5 @@
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
-import type { ChatEntry, Message } from '../protocol/model.js';
+import type { Attachment, ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isNotice, isReply, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
@@ -15,9 +15,9 @@ import { threads } from '../state/threads.js';
 import { modules } from '../build-config.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem, MenuSpec } from '../state/ui.js';
-import { failure, saveAttachment, shareAttachment } from './file-actions.js';
+import { failure, saveAll, saveAttachment, shareAttachment } from './file-actions.js';
 import { callText } from './call-log-row.js';
-import { contribute } from './menus.js';
+import { contribute, type MenuScope } from './menus.js';
 import { isMtproto } from '../state/mtproto.js';
 import { shortcut } from './shortcuts.js';
 import { listSearchOf } from './list-search.js';
@@ -312,6 +312,11 @@ export function linkToCopy(m: Message, at?: string): string {
  * - Edit history, Delete from cache, View XML (900);
  * - Delete… for our own, Delete locally for the rest (local-delete.ts, 950).
  *
+ * Which file's items it has is where it was opened (#143, #144; `menuFiles`):
+ * on a file, that file's alone; on the words, none; elsewhere on a message
+ * of one file, that file's, and on a message of several, none of any one
+ * but "Save all".
+ *
  * A message that did not go out has a menu of its own (`failed-message`
  * below), with no reactions over it.
  */
@@ -337,18 +342,43 @@ function editItem(store: Store, acc: string, chat: ChatEntry, m: Message): MenuI
 }
 
 /**
+ * The files a message menu has items for, each with its index (#143,
+ * #144): the one it was opened on; none when opened on the words; else
+ * the one file of a message of one, and none of a message of several,
+ * whose menu would otherwise list every file's items (36 for 9 files).
+ * Only files with an address: one with none has nothing to save or copy.
+ */
+export function menuFiles(m: Message, scope: MenuScope = {}): Array<[Attachment, number]> {
+    const all = messageAttachments(m);
+    if (scope.text) return [];
+    if (scope.file !== undefined) {
+        const a = all[scope.file];
+        return a?.url ? [[a, scope.file]] : [];
+    }
+    return all.length === 1 && all[0]!.url ? [[all[0]!, 0]] : [];
+}
+
+/**
  * "Copy text" for the words, "Copy image" for the picture (#148): a picture
  * with no caption has no "Copy text", whose words would be its file name.
  * Any other row without words (a file, a sticker) keeps a plain "Copy" of
- * what stands for it.
+ * what stands for it. Opened on a file, only its picture's Copy image; on
+ * the words, only theirs (#143).
  */
-function copyItems(store: Store, m: Message, at: string | undefined): Array<MenuItem | false | null> {
+function copyItems(store: Store, m: Message, at: string | undefined, scope: MenuScope = {}): Array<MenuItem | false | null> {
+    const image = menuFiles(m, scope).find(([a]) => a.type === 'image')?.[0];
+    const copyImage = !!image && {
+        label: t('Copy image'),
+        icon: 'image' as const,
+        run: () => void copyImageOf(store, image.url, image.mime),
+    };
+    if (scope.file !== undefined) return [copyImage];
     const picked = pickedText();
-    const image = messageAttachments(m).find((a) => a.type === 'image' && !!a.url);
     const words = !!messageBody(m);
+    const pictured = messageAttachments(m).some((a) => a.type === 'image' && !!a.url);
     return [
         !!picked && { label: t('Copy selection'), icon: 'contentCopy', run: () => void store.ui.copy(picked) },
-        (words || !image) && {
+        (words || !pictured) && {
             label: picked ? t('Copy message') : words ? t('Copy text') : t('Copy'),
             icon: 'contentCopy',
             run: () => void store.ui.copy(copyText(m)),
@@ -356,15 +386,11 @@ function copyItems(store: Store, m: Message, at: string | undefined): Array<Menu
         // Only the address, not the words around it (the user, 2026-11-18).
         copyLinkItem(store, m, at),
         // The picture itself, as the viewer's Copy does (#47).
-        !!image && {
-            label: t('Copy image'),
-            icon: 'image',
-            run: () => void copyImageOf(store, image.url, image.mime),
-        },
+        copyImage,
     ];
 }
 
-contribute('message', 120, ({ acc, chat, message: m, link: at }, store) => {
+contribute('message', 120, ({ acc, chat, message: m, link: at, file, text }, store) => {
     if (m.retracted || messageCall(m)) return [];
     return [
         // Nothing is forwarded out of a secret chat, Telegram's or OTR's (both refuse it).
@@ -382,7 +408,7 @@ contribute('message', 120, ({ acc, chat, message: m, link: at }, store) => {
                     }),
             },
         editItem(store, acc, chat, m),
-        ...copyItems(store, m, at),
+        ...copyItems(store, m, at, { file, text }),
     ];
 });
 
@@ -595,43 +621,30 @@ export function copyableUrl(url: string): boolean {
  * not for an `aesgcm://` share (the fragment is the key) nor a direct
  * transfer, which has no address at all (#148: hidden, not greyed).
  * "Delete from cache" empties the page's copy, with the other rare ones
- * below (900). "Show in folder" has no folder here.
+ * below (900). "Show in folder" has no folder here. The file is the one
+ * the menu is about (`menuFiles`); a message of several, opened beside
+ * its files, has "Save all" instead (#144).
  */
-contribute('message', 400, ({ message: m }, store) => {
-    const atts = messageAttachments(m).filter((a) => a.url);
-    const items = atts.flatMap((a, i): Array<MenuItem | false> => {
+contribute('message', 400, ({ message: m, file, text }, store) => {
+    const several = file === undefined && !text ? messageAttachments(m).filter((a) => a.url) : [];
+    if (several.length > 1) {
+        return separated([{ label: t('Save all'), icon: 'save', run: () => void saveAll(store, several) }]);
+    }
+    const items = menuFiles(m, { file, text }).flatMap(([a]): Array<MenuItem | false> => {
         const tr = store.state.transfers[a.url];
-        const what = atts.length > 1 ? a.name || t('file {n}', { n: i + 1 }) : '';
         const here = tr?.state === 'done';
         const fetching = tr?.state === 'active';
         return [
-            here && {
-                label: what ? t('Save… ({what})', { what }) : t('Save…'),
-                icon: 'save' as const,
-                run: () => void saveAttachment(store, a),
-            },
-            here &&
-                store.canShareFiles && {
-                    label: what ? t('Share ({what})', { what }) : t('Share'),
-                    icon: 'share' as const,
-                    run: () => void shareAttachment(store, a),
-                },
+            here && { label: t('Save…'), icon: 'save' as const, run: () => void saveAttachment(store, a) },
+            here && store.canShareFiles && { label: t('Share'), icon: 'share' as const, run: () => void shareAttachment(store, a) },
             !here &&
                 !fetching && {
-                    label: what ? t('Download ({what})', { what }) : t('Download'),
+                    label: t('Download'),
                     icon: 'download' as const,
                     run: () => store.loadAttachment(a.url, a.mime, a.size),
                 },
-            fetching && {
-                label: what ? t('Cancel download ({what})', { what }) : t('Cancel download'),
-                icon: 'close' as const,
-                run: () => store.cancelDownload(a.url),
-            },
-            copyableUrl(a.url) && {
-                label: what ? t('Copy URL ({what})', { what }) : t('Copy URL'),
-                icon: 'link' as const,
-                run: () => void store.ui.copy(a.url),
-            },
+            fetching && { label: t('Cancel download'), icon: 'close' as const, run: () => store.cancelDownload(a.url) },
+            copyableUrl(a.url) && { label: t('Copy URL'), icon: 'link' as const, run: () => void store.ui.copy(a.url) },
         ];
     });
     return separated(items);
@@ -645,24 +658,21 @@ function separated(items: Array<MenuItem | false | null | undefined>): MenuItem[
 }
 
 // Ungated: a message with nothing recorded is itself an answer the viewer gives.
-contribute('message', 900, ({ acc, chat, message: m }, store) => {
-    const atts = messageAttachments(m).filter((a) => a.url);
+contribute('message', 900, ({ acc, chat, message: m, file, text }, store) => {
     return separated([
         hasHistory(m) && {
             label: t('Edit history'),
             icon: 'history',
             run: () => store.ui.open('message-history', { acc, chat: chat.jid, messageKey: keyOf(m), disappeared: !!(m.ttl || m.expires_at) }),
         },
-        ...atts.map((a, i) => {
-            const what = atts.length > 1 ? a.name || t('file {n}', { n: i + 1 }) : '';
-            return (
+        ...menuFiles(m, { file, text }).map(
+            ([a]) =>
                 store.state.transfers[a.url]?.state === 'done' && {
-                    label: what ? t('Delete from cache ({what})', { what }) : t('Delete from cache'),
+                    label: t('Delete from cache'),
                     icon: 'cacheClear' as const,
                     run: () => void store.uncacheAttachment(a.url),
-                }
-            );
-        }),
+                },
+        ),
         // A logged call was never on the wire: there is no XML to show.
         m.content?.type !== 'call' && {
             label: t('View XML'),

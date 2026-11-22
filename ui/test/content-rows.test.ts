@@ -442,9 +442,11 @@ describe('files and their captions', () => {
         const kids = [...el.shadowRoot!.querySelector('.bubble')!.children].map((c) => c.className.split(' ')[0]);
         const at = (c: string) => kids.indexOf(c);
         expect(at('album')).toBeGreaterThanOrEqual(0);
-        expect(at('album')).toBeLessThan(at('attachment'));
-        expect(at('attachment')).toBeLessThan(at('body'));
-        expect(el.shadowRoot!.querySelectorAll('.album > *').length).toBe(2);
+        // Each file in its box (#144: its own menu), which draws nothing.
+        expect(at('album')).toBeLessThan(at('file'));
+        expect(at('file')).toBeLessThan(at('body'));
+        expect(el.shadowRoot!.querySelector('.bubble > .file > .attachment')).not.toBeNull();
+        expect(el.shadowRoot!.querySelectorAll('.album > .file').length).toBe(2);
     });
 
     it('one picture with a file is no grid', () => {

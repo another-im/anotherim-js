@@ -3,7 +3,7 @@ import { saveCancelled } from '../protocol/transport.js';
 import { FileTooLarge, androidFiles } from '../state/android-files.js';
 import { mtprotoFileName, UndecryptableAttachment } from '../state/attachments.js';
 import type { Store } from '../state/store.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 
 /*
  * Save and Share for an attachment, with the word the reader gets either
@@ -29,6 +29,29 @@ export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
         if (saveCancelled(err)) return;
         store.ui.toast(err instanceof FileTooLarge ? t('This file is too large to save from here.') : failure(err, t('Could not save the file.')), 5000);
     }
+}
+
+/**
+ * "Save all": every file of a message of several (#144), one after the
+ * other, without a dialog each: into the downloads folder, as Open puts a
+ * file there (`quiet`), the Android app's Downloads, or the page's own
+ * downloads. One word at the end says how many went; a file that did not
+ * is what the word says, the rest still go.
+ */
+export async function saveAll(store: Store, files: readonly FileRef[]): Promise<void> {
+    let saved = 0;
+    let failed: unknown = null;
+    for (const a of files) {
+        try {
+            await store.saveAttachment(a.url, a.name || mtprotoFileName(a.url) || t('file'), a.mime ?? '', { quiet: true });
+            saved++;
+        } catch (err) {
+            if (saveCancelled(err)) return;
+            failed ??= err;
+        }
+    }
+    if (failed) store.ui.toast(failed instanceof FileTooLarge ? t('This file is too large to save from here.') : failure(failed, t('Could not save the file.')), 5000);
+    else if (saved) store.ui.toast(tn('{n} file saved to your downloads', '{n} files saved to your downloads', saved));
 }
 
 /** Share: the Android share sheet (`store.canShareFiles`). */

@@ -31,6 +31,15 @@ new words: the end-to-end tests find controls by their English labels.
   both" (or "Pin for everyone"). "Open" is gone (a click on the file
   opens it), Copy URL is hidden when the file has no address, and
   Delete from cache has its own icon.
+- A right-click or a long press on a picture or a file opens that file's
+  menu: its Copy image, Save…, Copy URL and Delete from cache beside the
+  message's actions, in the same order (#143, #144). On the words it
+  opens their menu: Copy text (Copy selection with words picked), no
+  file's items. The menu key or Shift+F10 on a focused picture or file
+  opens its menu too. The menu of a message with several files has no
+  item of any one file ("Save… (name)", "Copy URL (name)", "Delete from
+  cache (name)" and the like are gone) and has "Save all", which puts
+  every file in the downloads folder.
 - A message that failed to send has a short menu of its own, without
   reactions: Retry, "Send without encryption…" (was "Send without
   encryption"; now asks first), Edit, Copy text, View XML and Delete

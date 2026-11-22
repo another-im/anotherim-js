@@ -145,6 +145,6 @@ describe('the pressed link reaches the menu', () => {
             sweeping: () => {},
         });
         ds.press(new CustomEvent('message-press', { detail: { key: keyOf(m), x: 1, y: 2, pointerId: 3, link: 'https://a.example/x' }, cancelable: true }));
-        expect(menus).toEqual([[keyOf(m), 1, 2, 'https://a.example/x']]);
+        expect(menus).toEqual([[keyOf(m), 1, 2, 'https://a.example/x', { file: undefined, text: undefined }]]);
     });
 });

@@ -1351,6 +1351,43 @@ SCREENS = [
         f"(() => {{ anotherim.store.ui.closeMenu(); const r = {ROWS}.find((r) => r.message?.content?.body?.includes('http://ya.ru')); r.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 700, clientY: 420 }})); }})()",
         ('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
+    # A file's own menu and the words' (#143, #144): Pavel sends three
+    # pictures (two named alike) with a caption. A right-click on the third
+    # is its menu alone (one Save…/Copy URL, its own url); on the caption,
+    # the words' (no picture's items); on the bubble's edge, the message's,
+    # with Save all and no one file's items. The menu key on a focused
+    # picture opens its menu too. Each shot ends on a menu.
+    *[(f'file menus {what}{suffix} {theme}', w, 720, [
+        OPEN_PAVEL,
+        "(() => { const pic = (c) => { const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 160, 120); return k.toDataURL('image/png'); }; "
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { is_outgoing: false, content: { type: 'media', caption: 'Three from the pond', attachments: ["
+        "{ type: 'image', url: 'https://example.org/upload/fm-1.png', name: 'pond.png', mime: 'image/png', size: 4, path: '', thumb: pic('#3a7bd5'), thumb_width: 160, thumb_height: 120 }, "
+        "{ type: 'image', url: 'https://example.org/upload/fm-2.png', name: 'reeds.png', mime: 'image/png', size: 4, path: '', thumb: pic('#d53a7b'), thumb_width: 160, thumb_height: 120 }, "
+        "{ type: 'image', url: 'https://example.org/upload/fm-3.png', name: 'pond.png', mime: 'image/png', size: 4, path: '', thumb: pic('#7bd53a'), thumb_width: 160, thumb_height: 120 }] } } }); })()",
+        "",
+        f"window.__fm = () => {ROWS}.find((r) => r.message?.content?.caption === 'Three from the pond').shadowRoot",
+        ('the album draws its three pictures in its grid', "window.__fm().querySelectorAll('.album > .file img.shot').length === 3"),
+        *({
+            'file': [
+                "(() => { const i = window.__fm().querySelectorAll('.album img.shot')[2]; const b = i.getBoundingClientRect(); i.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()",
+                ('the picture’s menu: Copy image and one Copy URL, the message’s actions around them, no Save all, no Copy text', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('Forward…') && t.includes('Copy image') && t.filter((x) => x === 'Copy URL').length === 1 && !t.includes('Save all') && !t.includes('Copy text') && !t.some((x) => x.includes('(')); }})()"),
+                ('its Copy URL is that picture’s', "(() => { const c = []; const keep = anotherim.store.ui.copy; anotherim.store.ui.copy = (t) => { c.push(t); return Promise.resolve(); }; try { anotherim.store.ui.state.menu.items.find((i) => i.label === 'Copy URL').run(); } finally { anotherim.store.ui.copy = keep; } return c.join() === 'https://example.org/upload/fm-3.png'; })()"),
+            ],
+            'caption': [
+                "(() => { const e = window.__fm().querySelector('.body'); const b = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: b.left + 4, clientY: b.top + 4 })); })()",
+                ('the words’ menu: Copy text, none of the pictures’ items', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('Copy text') && !t.includes('Copy image') && !t.includes('Copy URL') && !t.includes('Save all') && !t.includes('Delete from cache'); }})()"),
+            ],
+            'message': [
+                "window.__fm().querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 700, clientY: 420 }))",
+                ('the message’s menu: Save all, no one file’s items', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('Save all') && !t.includes('Copy image') && !t.includes('Copy URL') && !t.includes('Save…') && !t.includes('Delete from cache'); }})()"),
+            ],
+            'key': [
+                "(() => { const i = window.__fm().querySelectorAll('.album img.shot')[1]; i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, composed: true, cancelable: true })); })()",
+                ('the menu key on a focused picture: its menu', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Copy image') && t.filter((x) => x === 'Copy URL').length === 1 && !t.includes('Save all'); }})()"),
+            ],
+        }[what]),
+        ('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0; }})()"),
+    ], '', None, theme) for what in ('file', 'caption', 'message', 'key') for w, suffix in ((1100, ''), (360, ' phone')) for theme in ('day', 'night')],
     # The last five picked from the picker after the quick six (the user,
     # 2026-11-16, r12 RX): still one row, the whole bar in the menu on a
     # desktop, scrolling sideways under a "+" that stays put on a phone.
@@ -9012,7 +9049,7 @@ def content_screens(theme, width=1100):
             ('the service lines are centred notices, in our words', CENTRED),
             ('the pin line names what was pinned and is a button to it', f"{SERVICE}.some((x) => x.shadowRoot.querySelector('button.pill')?.textContent.includes('pinned “See you at 8'))"),
             ('the timer line words the period', f"{SERVICE}.some((x) => x.shadowRoot.textContent.includes('auto-delete after 1 day'))"),
-            ('the album waits: two veiled tiles in a grid, the PDF under it, the caption last', f"(() => {{ const r = {ROW_WITH('.shot--pending')}.shadowRoot; const kids = [...r.querySelector('.bubble').children].map((k) => k.classList[0]); return r.querySelectorAll('.album .shot--pending').length === 2 && !!r.querySelector('.attachment--pending') && kids.indexOf('album') < kids.indexOf('attachment') && kids.indexOf('attachment') < kids.indexOf('body'); }})()"),
+            ('the album waits: two veiled tiles in a grid, the PDF under it, the caption last', f"(() => {{ const r = {ROW_WITH('.shot--pending')}.shadowRoot; const kids = [...r.querySelector('.bubble').children].map((k) => k.classList[0]); return r.querySelectorAll('.album .shot--pending').length === 2 && !!r.querySelector('.bubble > .file > .attachment--pending') && kids.indexOf('album') < kids.indexOf('file') && kids.indexOf('file') < kids.indexOf('body'); }})()"),
             ('the hidden link is a link over its words, the spoiler veiled', f"(() => {{ const r = {ROW_WITH('.spoiler')}.shadowRoot; return r.querySelector('a.link--hidden').textContent === 'the manual' && !r.querySelector('.spoiler').classList.contains('revealed') && getComputedStyle(r.querySelector('.spoiler')).filter.includes('blur'); }})()"),
             f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').click()",
             ('a tap shows the spoiler', f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').classList.contains('revealed')"),

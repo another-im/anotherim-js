@@ -853,7 +853,7 @@ describe('the row indicators', () => {
 describe('the attachment menu', () => {
     const PAVEL = 'pavel@another.im';
     const ATT = new Set([
-        'Save…', 'Share', 'Download', 'Copy URL', 'Delete from cache', 'Cancel download',
+        'Save…', 'Share', 'Download', 'Copy URL', 'Delete from cache', 'Cancel download', 'Save all',
     ]);
     const done: Transfer = { state: 'done', loaded: 9, total: 9, src: 'blob:fake', width: 0, height: 0, error: '' };
     const active: Transfer = { ...done, state: 'active', src: '' };
@@ -873,11 +873,11 @@ describe('the attachment menu', () => {
     const openFile = (store: Store) => openAttachment(store, 'https://x/notes.pdf', 'application/pdf', 'notes.pdf');
 
     /** The menu of `m`, with the page holding `transfers`; only the attachment entries. */
-    async function menu(m: Message, transfers: Record<string, Transfer> = {}) {
+    async function menu(m: Message, transfers: Record<string, Transfer> = {}, scope: { file?: number; text?: boolean } = {}) {
         const { store } = await seeded();
         vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, transfers });
         const chat = CHATS.find((c) => c.jid === PAVEL)!;
-        const items = menuItems('message', { acc: ACC, chat, message: m }, store).filter((i) => {
+        const items = menuItems('message', { acc: ACC, chat, message: m, ...scope }, store).filter((i) => {
             const bare = i.label.replace(/ \(.*\)$/, '');
             return ATT.has(bare);
         });
@@ -1098,14 +1098,35 @@ describe('the attachment menu', () => {
         expect(full).not.toHaveBeenCalled();
     });
 
-    it('names each file when a message carries several, and skips one with no address', async () => {
+    // #144: a message of several files listed every file's items (36 for
+    // 9 files); its own menu now has none of any one file but Save all, and
+    // a file's menu (opened on it) has that file's alone.
+    it('a message of several files: Save all on its own menu, one file’s items on that file’s', async () => {
         const m = withFiles({ url: 'https://x/a.pdf', name: 'a.pdf' }, { url: '', name: 'gone.pdf', p2p: true }, { url: 'https://x/b.pdf', name: 'b.pdf' });
-        const { labels } = await menu(m, { 'https://x/a.pdf': done });
-        expect(labels).toEqual([
-            'Save… (a.pdf)', 'Copy URL (a.pdf)',
-            'Download (b.pdf)', 'Copy URL (b.pdf)',
-            'Delete from cache (a.pdf)',
+        const here = { 'https://x/a.pdf': done };
+        expect((await menu(m, here)).labels).toEqual(['Save all']);
+        expect((await menu(m, here, { file: 0 })).labels).toEqual(['Save…', 'Copy URL', 'Delete from cache']);
+        expect((await menu(m, here, { file: 2 })).labels).toEqual(['Download', 'Copy URL']);
+        // The file with no address has nothing to save or copy.
+        expect((await menu(m, here, { file: 1 })).labels).toEqual([]);
+        // On the words, no file's items.
+        expect((await menu(m, here, { text: true })).labels).toEqual([]);
+    });
+
+    it('Save all saves every file with an address, one by one into the downloads, and says how many', async () => {
+        const m = withFiles({ url: 'https://x/a.pdf', name: 'a.pdf' }, { url: '', name: 'gone.pdf', p2p: true }, { url: 'https://x/b.pdf', name: 'b.pdf' });
+        const { store, items } = await menu(m);
+        const save = vi.spyOn(store, 'saveAttachment').mockResolvedValue('');
+        const toasts: string[] = [];
+        vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
+        items.find((i) => i.label === 'Save all')!.run();
+        await flush();
+        await flush();
+        expect(save.mock.calls).toEqual([
+            ['https://x/a.pdf', 'a.pdf', 'application/pdf', { quiet: true }],
+            ['https://x/b.pdf', 'b.pdf', 'application/pdf', { quiet: true }],
         ]);
+        expect(toasts).toEqual(['2 files saved to your downloads']);
     });
 });
 

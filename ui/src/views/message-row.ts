@@ -44,6 +44,7 @@ import type { PlayFrom } from './media-viewer.js';
 import { readTickLabel, type SeenFace } from './room-views.js';
 import { hatPills, hatStyles } from './hats.js';
 import type { OccupantHat } from '../protocol/model.js';
+import type { MenuScope } from './menus.js';
 
 /** The faces a room eye's hover card shows at most, then "+N more". */
 export const SEEN_FACES = 5;
@@ -1225,6 +1226,11 @@ export class AimMessageRow extends LitElement {
              * difference. The width and max-width here are only the fallback
              * for a picture whose size nobody knows.
              */
+            img.shot:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: -2px;
+            }
+
             .shot {
                 display: block;
                 margin-top: 4px;
@@ -1272,13 +1278,17 @@ export class AimMessageRow extends LitElement {
                 border-radius: var(--radius-control);
                 overflow: hidden;
             }
-            .album[data-n='3'] > :first-child {
+            /* Each cell in its file's box (#file), which draws nothing. */
+            .file {
+                display: contents;
+            }
+            .album[data-n='3'] > :first-child > * {
                 grid-column: 1 / -1;
                 aspect-ratio: 2 / 1 !important;
             }
             /* The cell is the square, whatever the picture's own shape (a
                bare <img> carries its shape inline, from shotBox). */
-            .album > * {
+            .album > .file > * {
                 min-width: 0;
                 aspect-ratio: 1 / 1 !important;
                 margin: 0 !important;
@@ -1293,8 +1303,8 @@ export class AimMessageRow extends LitElement {
             }
             /* A picture or clip inside a frame (one being fetched, a clip's
                player) fills the cell the frame is. */
-            .album > * img,
-            .album > * video {
+            .album > .file > * img,
+            .album > .file > * video {
                 display: block;
                 margin: 0 !important;
                 width: 100% !important;
@@ -1895,6 +1905,7 @@ export class AimMessageRow extends LitElement {
                 part=${own ? 'bubble bubble-out' : 'bubble bubble-in'}
                 class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''} ${reactions ? 'has-reactions' : ''}"
                 @contextmenu=${this.#onContextMenu}
+                @keydown=${this.#onMenuKey}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
                 @pointercancel=${this.#onPointerCancel}
@@ -1950,8 +1961,18 @@ export class AimMessageRow extends LitElement {
         if (sticker) return messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker));
         const { grid, list } = mediaLayout(m);
         return html`${grid.length
-                ? html`<div class="album" data-n=${Math.min(grid.length, 4)}>${grid.map(([a, i]) => this.#attachment(a, i))}</div>`
-                : nothing}${list.map(([a, i]) => this.#attachment(a, i))}${this.#body(m, true)}`;
+                ? html`<div class="album" data-n=${Math.min(grid.length, 4)}>${grid.map(([a, i]) => this.#file(a, i))}</div>`
+                : nothing}${list.map(([a, i]) => this.#file(a, i))}${this.#body(m, true)}`;
+    }
+
+    /**
+     * One attachment in a box that names it (`data-att`, its index in the
+     * row), which draws nothing of its own (display: contents): a
+     * right-click, a long press or the menu key on it opens that file's
+     * menu, not the message's (#143, #144; `scopeAt`).
+     */
+    #file(a: Attachment, i: number) {
+        return html`<div class="file" data-att=${i}>${this.#attachment(a, i)}</div>`;
     }
 
     /**
@@ -2170,8 +2191,28 @@ export class AimMessageRow extends LitElement {
             releaseField(document);
             return;
         }
-        this.#menu(e.clientX, e.clientY, false, linkAt(e));
+        // The menu key (or Shift+F10) on a focused file says no point:
+        // the menu goes by the element focused.
+        const keyed = e.clientX === 0 && e.clientY === 0 && e.target instanceof Element;
+        const r = keyed ? (e.composedPath()[0] as Element).getBoundingClientRect() : null;
+        this.#menu(r ? r.left : e.clientX, r ? r.bottom : e.clientY, false, linkAt(e), scopeAt(e));
     }
+
+    /**
+     * The menu key and Shift+F10 on something focused in the bubble (a
+     * file's picture or name, a link): its menu under it, the file's when
+     * it is in one (#144), whether or not the engine follows the key
+     * with a contextmenu of its own (that one is then taken as the same).
+     */
+    #onMenuKey = (e: KeyboardEvent) => {
+        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+        const el = e.composedPath()[0];
+        if (!(el instanceof Element) || this.selecting) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const r = el.getBoundingClientRect();
+        this.#menu(r.left, r.bottom, false, linkAt(e), scopeAt(e));
+    };
 
     /**
      * A touch that rests is a long press. It is offered first as
@@ -2187,6 +2228,7 @@ export class AimMessageRow extends LitElement {
         if (e.pointerType !== 'touch') return;
         const { clientX: x, clientY: y, pointerId } = e;
         const link = linkAt(e);
+        const scope = scopeAt(e);
         this.#touching = true;
         this.#cancelPress();
         this.#press = setTimeout(() => {
@@ -2195,12 +2237,12 @@ export class AimMessageRow extends LitElement {
             this.#swipe = null;
             if (!this.message) return;
             const press = new CustomEvent('message-press', {
-                detail: { key: keyOf(this.message), x, y, pointerId, ...(link ? { link } : {}) },
+                detail: { key: keyOf(this.message), x, y, pointerId, ...(link ? { link } : {}), ...scope },
                 bubbles: true,
                 composed: true,
                 cancelable: true,
             });
-            if (this.dispatchEvent(press)) this.#menu(x, y, true, link);
+            if (this.dispatchEvent(press)) this.#menu(x, y, true, link, scope);
             holdUntilLift();
         }, LONG_PRESS_MS);
         // The right edge's band is the close swipe's at phone width (swipe-close.ts): no reply starts there.
@@ -2306,9 +2348,9 @@ export class AimMessageRow extends LitElement {
         if (!e.repeat) this.#fire('toggle-select', { key: keyOf(this.message) });
     };
 
-    #menu(x: number, y: number, long: boolean, link?: string) {
+    #menu(x: number, y: number, long: boolean, link?: string, scope: MenuScope = {}) {
         if (!this.message) return;
-        this.#fire('message-menu', { key: keyOf(this.message), x, y, long, ...(link ? { link } : {}) });
+        this.#fire('message-menu', { key: keyOf(this.message), x, y, long, ...(link ? { link } : {}), ...scope });
     }
 
     #gotoReply(e: Event) {
@@ -2893,7 +2935,14 @@ export class AimMessageRow extends LitElement {
                 decoding="async"
                 loading="lazy"
                 title=${tr?.state === 'done' ? t('Open') : a.name || t('Attached image')}
+                tabindex="0"
                 @click=${() => this.#open(a, tr)}
+                @keydown=${(e: KeyboardEvent) => {
+                    // Focusable, so the menu key reaches the picture's own menu (#144); Enter opens it as a click does.
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    this.#open(a, tr);
+                }}
             />`;
             // While it is fetched the bar lies over the thumbnail, so the
             // bubble is the same height before, during and after. The frame
@@ -3806,6 +3855,23 @@ export function linkAt(e: Event): string | undefined {
         if (n instanceof HTMLElement && n.localName === 'aim-message-row') return undefined;
     }
     return undefined;
+}
+
+/**
+ * Where in the bubble a right-click, a long press or the menu key landed
+ * (#143, #144): on a file (`file`, its index, from its box's `data-att`),
+ * on the words (`text`), or on neither (`{}`), which is the message's own
+ * menu. Read off the event's path, as `linkAt` is.
+ */
+export function scopeAt(e: Event): MenuScope {
+    for (const n of e.composedPath()) {
+        if (!(n instanceof HTMLElement)) continue;
+        if (n.localName === 'aim-message-row') break;
+        const at = n.dataset.att;
+        if (at !== undefined && /^\d+$/.test(at)) return { file: Number(at) };
+        if (n.classList.contains('body')) return { text: true };
+    }
+    return {};
 }
 
 declare global {

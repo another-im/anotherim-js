@@ -14,6 +14,12 @@ import type { ChatEntry, Message } from '../protocol/model.js';
  * tile's of contact info (contact-info.ts), about any person, oneself too.
  */
 
+/** Where in a bubble a message menu was opened: a file by its index, or the words (#143, #144). */
+export interface MenuScope {
+    file?: number;
+    text?: boolean;
+}
+
 /** What each menu is opened about. */
 export interface MenuContexts {
     /** The list header's pencil (chat-list.ts): New chat, then the ways to find or make one. */
@@ -31,8 +37,14 @@ export interface MenuContexts {
     /**
      * A message bubble; `link` the href of the link in it the menu was
      * opened on (a right-click or long press on it), for "Copy link".
+     * Where in the bubble it was opened (#143, #144): `file` the index of
+     * the attachment pressed, whose menu it is then (its Copy image, Save…,
+     * Copy URL and Delete from cache beside the message's actions, no other
+     * file's); `text` the words, whose menu has their copies and no file's
+     * items. Neither: the message's own menu, which names no one file of
+     * several.
      */
-    message: { acc: string; chat: ChatEntry; message: Message; link?: string };
+    message: { acc: string; chat: ChatEntry; message: Message; link?: string; file?: number; text?: boolean };
     /** Our own message that did not go out: a short menu of its own, in place of `message`'s (#148). */
     'failed-message': { acc: string; chat: ChatEntry; message: Message };
     /**
