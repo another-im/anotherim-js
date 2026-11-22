@@ -41,8 +41,8 @@ new words: the end-to-end tests find controls by their English labels.
   you leave the room, and is not made again once you remove it. Nothing
   is made with "Use tags" off.
 - Every channel of a room you are in shows under the room in the chat
-  list, the ones you have not joined dimmed ("Not joined", voice channels
-  "Later"); one press joins a channel and opens it. Picking a channel on
+  list, the ones you have not joined dimmed ("Not joined"); one press joins a channel and opens it, and
+  a voice channel's row joins its call. Picking a channel on
   the room's page closes the page at once instead of waiting for the
   channel to open.
 - Pictures and files a mutual contact sends in a room download by
@@ -56,6 +56,19 @@ new words: the end-to-end tests find controls by their English labels.
   The people you picked are listed under that switch in Settings, Data
   and storage, each with Remove, and the list syncs to your other
   devices.
+- Voice channels in rooms with channels (MUC2): a room's voice channel
+  is a row on the room's page with who is in it (muted, deafened,
+  camera, Live screen, raised hand) and "N in voice"; a tap joins it in
+  the group call screen, which adds Deafen, Share screen and, on a
+  stage, Raise hand, and says "Not end-to-end encrypted". Moderators
+  get each participant's menu: Mute, Stop camera, Stop screen sharing,
+  Deafen, Make speaker, Move to…, Disconnect. A "come to voice" invite
+  offers Join. Needs a libtacky with muc2voice and a MUC2 service with
+  LiveKit. Known limit: the web app cannot share a screen in a voice
+  call yet (its page does not capture one for the media server); the
+  desktop and Android apps share screens.
+- The group call screen (from the 0.9 Matrix line) for calls held on a
+  media server: one tile per person, Camera, Mute and Leave.
 
 ## 0.9.0-beta5 — 2026-11-22
 

@@ -26,7 +26,8 @@ and the bookmarks for each channel's chat.
   link whose token the room previews opens the `muc2-join` card instead
   of the plain join question.
 - `ui/src/protocol/mock/muc2.ts`: the dev server's MUC2 service
-  `muc2.another.im` with an open room (`another`, four channels), a knock
+  `muc2.another.im` with an open room (`another`, five channels: three
+  text, Voice and Stage), a knock
   room (`tcl9`) and an invite-only one (`pond`, link token
   `Zk3vQm9xT1bR4yW8nA2cEg`). `anotherim.backend.notify('mock',
   'muc2_room', {})` makes the account owner of `another` with its text
@@ -47,8 +48,42 @@ and the bookmarks for each channel's chat.
   (everyone may not view, admins may). Anything else reads "Custom" and
   is only replaced when a preset is picked.
 
+## Voice channels
+
+A channel of kind `voice` (the MUC2 design §7, the service's
+`muc2-voice-0`) is a standing call on the room's LiveKit. The app talks
+to it through libtacky's `muc2voice` module and its `groupcall` route:
+
+- `ui/src/state/muc2-voice.ts`: the `Muc2Voice` feature: the channel's
+  #info form (`muc2voice channel`: transport, max, video, screen, stage,
+  e2ee), who is in the call (`muc2voice watch`, then every groupcall
+  `<State>` of kind `muc2voice`, our own row from its `voice`), join
+  (`groupcall join -jid CHANNEL`), deafen, hand, a moderator's
+  `moderate`, `<Moved>` and the voice `<Warning>` codes said in words.
+- `ui/src/views/muc2-voice.ts`: the room page's voice row (it watches
+  its channel while the page is open and unwatches it when it closes)
+  with the occupants and their marks, and the participant's menu
+  (`voiceMenu`) for a member with `mute-members` or `move-members`.
+- `ui/src/state/group-call-grid.ts` and `views/group-call-view.ts`: the
+  call itself, kind `muc2voice`: Deafen, Share screen (where the channel
+  allows it), the camera (where it allows video), Raise hand on a stage
+  until we are a speaker, the marks on each tile, the moderator's menu
+  on the others' tiles, and "Not end-to-end encrypted" (e2ee `none`).
+  The grid came from the 0.9 Matrix line (rel/0.9) without its frame
+  E2EE: develop had no screen for a call held on a media server.
+- `ui/src/views/rows/call-invite-row.ts`: a `call_invite` row with
+  `voice` ("come to voice", XEP-0482 with `<voice/>`) offers Join once
+  the channel's #info says it has a media server.
+- `ui/src/protocol/mock/muc2-voice.ts`: Voice (pavel, mira, kalev) and
+  Stage (oksana a speaker, liis's hand up) in `another`; `anotherim.backend
+  .notify('mock', 'voiceMoved', {jid, to})` moves us as a moderator would.
+
+The media is the platform's: the desktop and Android shells' webrtc
+backend runs the LiveKit legs; the web page holds an SFU call's legs
+itself (state/calls.ts) but does not capture a screen for one yet.
+
 ## Not in this beta
 
-Voice and feed channels are listed, greyed, as "Later". Channel order and
+Feed channels are listed, greyed, as "Later". Channel order and
 renames (`update_channel`), subscriptions per channel, the participant
 list and the catch-up summary are in the module but not drawn yet.
