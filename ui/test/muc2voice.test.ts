@@ -634,6 +634,32 @@ describe('a voice call against a transport the test answers', () => {
         expect(drop).toHaveBeenCalledWith(ACC);
     });
 
+    it('tells two members with one nick apart by occupant id: who shares, and whose watch a stopped share ends', async () => {
+        const { transport, store } = await answered();
+        const k = gridKey(ACC, VOICE);
+        const twin = (id: string) => ({ nick: 'pavel', jid: '', joined: true, leg: 'active', video: false, stream: '', reason: '', warning: '', occupant_id: id, voice: { occupant_id: id } });
+        transport.event('groupcall', 'State', live({ participants: [twin('op'), twin('op2')] }));
+        await flush();
+        const rows = () => groupCallGrid(store).call(k)!.participants.map((p) => [p.occupantId, p.sharing, p.watching, p.screen]);
+        // <ScreenShare> names the sharer by its sid (their occupant id): the twin is not sharing.
+        transport.event('groupcall', 'ScreenShare', { acc: ACC, jid: VOICE, kind: 'muc2voice', nick: 'pavel', peer: '', sid: 'op2', enabled: true, self: false });
+        await flush();
+        expect(rows()).toEqual([
+            ['op', false, false, ''],
+            ['op2', true, false, ''],
+        ]);
+        // Both share and both are watched; op stops: only op's watch ends.
+        transport.event('groupcall', 'ScreenShare', { acc: ACC, jid: VOICE, kind: 'muc2voice', nick: 'pavel', peer: '', sid: 'op', enabled: true, self: false });
+        transport.event('groupcall', 'StreamWatch', { acc: ACC, jid: VOICE, nick: 'pavel', occupant_id: 'op', watching: true, stream: 'TR_1' });
+        transport.event('groupcall', 'StreamWatch', { acc: ACC, jid: VOICE, nick: 'pavel', occupant_id: 'op2', watching: true, stream: 'TR_2' });
+        transport.event('groupcall', 'ScreenShare', { acc: ACC, jid: VOICE, kind: 'muc2voice', nick: 'pavel', peer: '', sid: 'op', enabled: false, self: false });
+        await flush();
+        expect(rows()).toEqual([
+            ['op', false, false, ''],
+            ['op2', true, true, 'TR_2'],
+        ]);
+    });
+
     it('asks before "Call again" while in voice, and leaves nothing when the caller hangs up while the question is open (VJ round 2)', async () => {
         const { transport, store } = await answered();
         type Ask = { type: string; title: string; resolve: (ok: boolean) => void };

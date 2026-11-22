@@ -239,7 +239,7 @@ export class GroupCallGrid {
      * and our own asking said, over a <State> that may not have caught up.
      */
     #watched = new Map<string, Map<string, string | null>>();
-    /** Per call: the nicks whose screen <ScreenShare> says is shared. */
+    /** Per call: whose screen <ScreenShare> says is shared, by occupant id in a voice channel (its LiveKit identity, the event's sid), else by nick. */
     #sharing = new Map<string, Set<string>>();
     /** The calls whose screen was opened once already: put aside, it is not pushed up again. */
     #opened = new Set<string>();
@@ -302,14 +302,15 @@ export class GroupCallGrid {
         // Someone else's screen shared or stopped: a voice channel's "is sharing — Watch".
         on('groupcall', 'ScreenShare', (acc, a) => {
             const k = gridKey(acc, str(a.jid));
-            const nick = str(a.nick);
-            if (!nick || bool(a.self) || !this.#calls.has(k)) return;
+            const c = this.#calls.get(k);
+            const who = c?.kind === 'muc2voice' ? str(a.sid) || str(a.nick) : str(a.nick);
+            if (!who || bool(a.self) || !c) return;
             const set = this.#sharing.get(k) ?? new Set<string>();
-            if (bool(a.enabled)) set.add(nick);
+            if (bool(a.enabled)) set.add(who);
             else {
-                set.delete(nick);
-                const watched = this.#watched.get(k);
-                for (const p of this.#calls.get(k)!.participants) if (p.nick === nick) watched?.delete(p.occupantId);
+                set.delete(who);
+                // Only that member's watch ends: a member with the same nick keeps theirs.
+                if (c.kind === 'muc2voice') this.#watched.get(k)?.delete(who);
             }
             this.#sharing.set(k, set);
             this.#patchParticipants(k);
@@ -393,7 +394,7 @@ export class GroupCallGrid {
         const sharing = this.#sharing.get(k);
         const watched = this.#watched.get(k);
         return participantsOf(list, this.#sids.get(k) ?? new Map()).map((p) => {
-            const shares = p.sharing || !!sharing?.has(p.nick);
+            const shares = p.sharing || !!sharing?.has(kind === 'muc2voice' ? p.occupantId || p.nick : p.nick);
             // A MatrixRTC call's screens come by themselves: their stream is the picture.
             if (kind !== 'muc2voice') return { ...p, sharing: shares, watching: false };
             const said = watched?.get(p.occupantId);
