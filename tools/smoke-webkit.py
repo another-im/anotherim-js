@@ -1982,6 +1982,51 @@ SCREENS = [
         "",
         ('the hat lines, then Hats… before Copy address', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); const g = t.findIndex((x) => /^(Give hat|Take off) /.test(x)); return g >= 0 && t.at(-2) === 'Hats…' && t.indexOf('Hats…') > g && t.at(-1) === 'Copy address'; }})()"),
     ]),
+    # "Auto-download their files" (the user, 2026-11-22): on contact info's
+    # More for Reed, who is no mutual contact; picked, it shows checked and
+    # Data and storage lists him under the auto-download switch with Remove.
+    # In a room member's menu: offered for Reed, not for Mira (a mutual
+    # contact), nor for Kalev (the room shows neither a JID nor an id).
+    *[(f'trusted senders{suffix}', width, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'reed@example.net' })",
+        "",
+        f"{CI}.querySelector('.tile.more').click()",
+        "",
+        ('More offers Auto-download their files, a switch, off', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Auto-download their files'); return !!b && b.getAttribute('role') === 'menuitemcheckbox' && b.getAttribute('aria-checked') === 'false'; }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Auto-download their files').click()",
+        "",
+        f"{CI}.querySelector('.tile.more').click()",
+        "",
+        ('picked, it shows on', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Auto-download their files')?.getAttribute('aria-checked') === 'true'"),
+        ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
+        "anotherim.store.ui.closeMenu(); anotherim.store.ui.closeAll(); anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=reed] .occupant-menu').click()",
+        "",
+        ("Reed's member menu has it after Mention, on", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const i = t.findIndex((x) => x.textContent.trim() === 'Auto-download their files'); return i > 0 && t[i - 1].textContent.trim() === 'Mention' && t[i].getAttribute('aria-checked') === 'true'; }})()"),
+        "anotherim.store.ui.closeMenu()",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
+        "",
+        ("Mira's has none: a mutual contact's files come anyway", f"{OVERLAYS}.querySelectorAll('.menu button.item').length > 2 && ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((x) => x.textContent.trim() === 'Auto-download their files')"),
+        "anotherim.store.ui.closeMenu()",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=Kalev] .occupant-menu').click()",
+        "",
+        ("Kalev's has none: the room shows neither his JID nor an id", f"{OVERLAYS}.querySelectorAll('.menu button.item').length > 0 && ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((x) => x.textContent.trim() === 'Auto-download their files')"),
+        "anotherim.store.ui.closeMenu(); anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
+        "",
+        ('Data and storage lists Reed, his address under his name, below the auto-download switch, with Remove', f"(() => {{ const c = {PREFS}.querySelector('.attachments'); const rows = [...c.querySelectorAll('.row')]; const a = rows.findIndex((r) => r.matches('.autofetch') || !!r.querySelector('.autofetch')); const n = rows.findIndex((r) => r.classList.contains('trusted-senders')); const t = c.querySelector('.trusted-sender'); return a >= 0 && n === a + 1 && !!t && rows.indexOf(t) === n + 1 && t.textContent.includes('Reed') && t.textContent.includes('reed@example.net') && t.querySelector('.trail .btn').textContent.trim() === 'Remove'; }})()"),
+        ('the row inside the card', f"(() => {{ const c = {PREFS}.querySelector('.attachments').getBoundingClientRect(); const r = {PREFS}.querySelector('.trusted-sender').getBoundingClientRect(); return r.left >= c.left - 1 && r.right <= c.right + 1; }})()"),
+        f"{PREFS}.querySelector('.trusted-sender').scrollIntoView({{ block: 'center' }})",
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # The same switch as the menus show it, for the eye: Reed's member menu.
+    *[(f'trusted senders menu{suffix}', width, 720, [
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        f"{sheet('aim-muc-details')}.querySelector('[data-nick=reed] .occupant-menu').click()",
+        "",
+        ('Auto-download their files, off, its glyph drawn', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')].find((x) => x.textContent.trim() === 'Auto-download their files'); return !!b && b.getAttribute('aria-checked') === 'false' && !!b.querySelector('svg'); }})()"),
+        ('the menu inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 1 && m.top >= 0 && m.bottom <= innerHeight + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
     ('occupant menu phone', 380, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         "",
