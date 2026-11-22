@@ -2,6 +2,8 @@
   description = "another.im, an XMPP chat client: the Tauri desktop shell";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  # The backend is the libtacky/ submodule, built from the commit this tree pins.
+  inputs.self.submodules = true;
 
   outputs =
     { self, nixpkgs }:
@@ -10,7 +12,11 @@
       # is x86_64 Linux only.
       system = "x86_64-linux";
       packagesFor = pkgs: rec {
-        libtacky = pkgs.callPackage ./nix/libtacky.nix { };
+        webrtc = pkgs.callPackage ./nix/webrtc.nix { src = ./libtacky; };
+        libtacky = pkgs.callPackage ./nix/libtacky.nix {
+          src = ./libtacky;
+          inherit webrtc;
+        };
         anotherim = pkgs.callPackage ./nix/package.nix {
           inherit libtacky;
           rev = self.shortRev or self.dirtyShortRev or "unknown";

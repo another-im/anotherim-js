@@ -7,6 +7,7 @@
   importNpmLock,
   nodejs,
   pkg-config,
+  removeReferencesTo,
   wrapGAppsHook3,
   glib-networking,
   gst_all_1,
@@ -49,6 +50,7 @@ rustPlatform.buildRustPackage {
   npmDeps = importNpmLock { npmRoot = ../ui; };
 
   nativeBuildInputs = [
+    removeReferencesTo
     nodejs
     importNpmLock.npmConfigHook
     pkg-config
@@ -77,7 +79,10 @@ rustPlatform.buildRustPackage {
   };
 
   preBuild = ''
-    export ANOTHER_IM_TACKY_VERSION="${libtacky.version} ($(sed -n 's/.*"commit": "\(.\{8\}\).*/\1/p' ${libtacky}/share/libtacky/manifest.json))"
+    # The package's commit when it names one (a release package does; a build
+    # from the submodule has no git to ask).
+    commit=$(sed -n 's/.*"commit": "\([0-9a-f]\{8\}\).*/\1/p' ${libtacky}/share/libtacky/manifest.json)
+    export ANOTHER_IM_TACKY_VERSION="${libtacky.version}''${commit:+ ($commit)}"
     (cd ui && npm run build)
   '';
 
@@ -95,6 +100,17 @@ rustPlatform.buildRustPackage {
     install -Dm644 src-tauri/dbus/im.another.messenger.service -t $out/share/dbus-1/services
     substituteInPlace $out/share/dbus-1/services/im.another.messenger.service \
       --replace-fail /usr/bin/anotherim $out/bin/anotherim
+  '';
+
+  # Wrapped by hand, so the media library below is not taken for a program.
+  dontWrapGApps = true;
+  postFixup = ''
+    wrapGApp $out/bin/anotherim
+    # The media library beside the executable, where the shell looks first;
+    # the libtacky prefix build.rs baked in is then no run-time dependency,
+    # nor are the paths of libtacky's crates its panic messages name.
+    ln -s ${libtacky.webrtc}/lib/libtackymedia_webrtc.so $out/bin/libtackymedia_webrtc.so
+    remove-references-to -t ${libtacky} -t ${libtacky.cargoVendor} $out/bin/.anotherim-wrapped
   '';
 
   # tray-icon opens libayatana-appindicator3 by name.
