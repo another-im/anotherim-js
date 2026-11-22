@@ -44,27 +44,42 @@ let
     )
   );
 
-  tclVer = pin tclMk "TCL_VER";
-  tcllibVer = pin tclMk "TCLLIB_VER";
-  libresslVer = pin depsMk "LIBRESSL_VER";
-  sqlcipherVer = pin depsMk "SQLCIPHER_VER";
+  # A pin's value with the $(NAME)s in it expanded from the same makefile.
+  expand =
+    text: value:
+    lib.concatMapStrings (
+      x: if builtins.isList x then expand text (pin text (builtins.head x)) else x
+    ) (builtins.split "\\$[(]([A-Z0-9_]+)[)]" value);
+  var = text: name: expand text (pin text name);
+  # The LibreSSL URL is written into its fetch rule, not a variable.
+  libresslUrl =
+    let
+      m = builtins.match ".*call fetch,(https://[^,]*libressl-)[$][(]LIBRESSL_VER[)](\\.tar\\.gz),.*" depsMk;
+    in
+    if m == null then
+      throw "libtacky: no LibreSSL fetch rule in deps.mk"
+    else
+      "${builtins.elemAt m 0}${var depsMk "LIBRESSL_VER"}${builtins.elemAt m 1}";
 
+  # Where each tarball goes: the build trees the Makefile looks in, under
+  # _build. A download libtacky adds to `make lib` fails the offline build
+  # by name (TCL_OFFLINE) until it is listed here.
   tarballs = {
-    "_build/deps/tcl${tclVer}-src.tar.gz" = fetchurl {
-      url = "https://prdownloads.sourceforge.net/tcl/tcl${tclVer}-src.tar.gz";
+    "_build/deps/${var tclMk "TCL_TAR"}" = fetchurl {
+      url = var tclMk "TCL_URL";
       sha256 = pin tclMk "TCL_SHA256";
     };
-    "_build/deps/tcllib-${tcllibVer}.tar.gz" = fetchurl {
-      url = "https://core.tcl-lang.org/tcllib/uv/tcllib-${tcllibVer}.tar.gz";
+    "_build/deps/${var tclMk "TCLLIB_TAR"}" = fetchurl {
+      url = var tclMk "TCLLIB_URL";
       sha256 = pin tclMk "TCLLIB_SHA256";
     };
-    "_build/libressl/libressl-${libresslVer}.tar.gz" = fetchurl {
-      url = "https://cdn.openbsd.org/pub/OpenBSD/LibreSSL/libressl-${libresslVer}.tar.gz";
+    "_build/libressl/libressl-${var depsMk "LIBRESSL_VER"}.tar.gz" = fetchurl {
+      url = libresslUrl;
       sha256 = pin depsMk "LIBRESSL_SHA256";
     };
-    "_build/sqlcipher/sqlcipher-${sqlcipherVer}.tar.gz" = fetchurl {
-      name = "sqlcipher-${sqlcipherVer}.tar.gz";
-      url = "https://github.com/sqlcipher/sqlcipher/archive/refs/tags/v${sqlcipherVer}.tar.gz";
+    "_build/sqlcipher/sqlcipher-${var depsMk "SQLCIPHER_VER"}.tar.gz" = fetchurl {
+      name = "sqlcipher-${var depsMk "SQLCIPHER_VER"}.tar.gz";
+      url = var depsMk "SQLCIPHER_URL";
       sha256 = pin depsMk "SQLCIPHER_SHA256";
     };
   };
@@ -150,7 +165,7 @@ stdenv.mkDerivation {
     runHook postInstall
   '';
 
-  passthru = { inherit webrtc cargoVendor; };
+  passthru = { inherit webrtc cargoVendor tarballs; };
 
   meta = {
     description = "The Tacky XMPP client library";

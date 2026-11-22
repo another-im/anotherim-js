@@ -44,9 +44,10 @@ the network, then the build offline).
 ## Nix
 
 The repository is a flake (`flake.nix`, `nix/`) that builds the desktop
-shell the way this page describes, x86_64 Linux only, with libtacky built
-from the `libtacky/` submodule at the commit this tree pins
-(`inputs.self.submodules`, Nix 2.27 or later):
+shell the way this page describes, for NixOS on x86_64, with libtacky
+built from the `libtacky/` submodule at the commit this tree pins
+(`inputs.self.submodules`: Nix 2.27 or later, and the repository fetched
+as git, not as a tarball):
 
 - `nix/libtacky.nix`: libtacky's own `make lib` and `make install`,
   offline. The Tcl, tcllib, LibreSSL and SQLCipher tarballs are fetched by
@@ -59,8 +60,10 @@ from the `libtacky/` submodule at the commit this tree pins
 - `nix/package.nix`: the UI and the shell, their dependencies from
   `ui/package-lock.json` and `src-tauri/Cargo.lock`.
 
-No hash is kept in the flake: a new libtacky pin, or a new pin inside
-libtacky, is followed on the next build.
+No hash or version is kept in the flake: a new libtacky pin, or a new
+version or checksum inside libtacky, is followed on the next build. What
+does need the flake changed: a download libtacky's `make lib` adds (the
+offline build names it), or a new layout of the libwebrtc prebuilt.
 
 ```sh
 nix run git+https://dev.another.im/another-im/anotherim-js
@@ -69,7 +72,11 @@ nix run git+https://dev.another.im/another-im/anotherim-js
 In a NixOS configuration:
 
 ```nix
-inputs.anotherim.url = "git+https://dev.another.im/another-im/anotherim-js";
+inputs.anotherim = {
+  url = "git+https://dev.another.im/another-im/anotherim-js";
+  # The system's own GTK and WebKit, and their updates.
+  inputs.nixpkgs.follows = "nixpkgs";
+};
 # then, in a module:
 environment.systemPackages = [ inputs.anotherim.packages.x86_64-linux.default ];
 ```

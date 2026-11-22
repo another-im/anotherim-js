@@ -8,13 +8,34 @@
   outputs =
     { self, nixpkgs }:
     let
-      # libtacky's release package, which the build links (nix/libtacky.nix),
-      # is x86_64 Linux only.
+      # libwebrtc's prebuilt and Chromium's clang (nix/webrtc.nix) are
+      # x86_64 Linux only.
       system = "x86_64-linux";
+      # Without the submodule ./libtacky is empty: Lix, Nix before 2.27, or a
+      # tarball fetch of this repository.
+      libtackySrc =
+        if builtins.pathExists ./libtacky/tcl.mk then
+          ./libtacky
+        else
+          throw "anotherim: libtacky/ is empty; this flake needs its submodule (Nix 2.27 or later, fetched as git)";
       packagesFor = pkgs: rec {
-        webrtc = pkgs.callPackage ./nix/webrtc.nix { src = ./libtacky; };
+        # What libtackymedia_webrtc.so is built from, so that only a change
+        # there rebuilds it.
+        webrtc = pkgs.callPackage ./nix/webrtc.nix {
+          src = nixpkgs.lib.fileset.toSource {
+            root = libtackySrc + "/tacky-media";
+            fileset = nixpkgs.lib.fileset.unions (
+              map (p: libtackySrc + "/tacky-media/${p}") [
+                "webrtc.mk"
+                "include"
+                "src"
+                "webrtc"
+              ]
+            );
+          };
+        };
         libtacky = pkgs.callPackage ./nix/libtacky.nix {
-          src = ./libtacky;
+          src = libtackySrc;
           inherit webrtc;
         };
         anotherim = pkgs.callPackage ./nix/package.nix {

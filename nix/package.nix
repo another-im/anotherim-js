@@ -8,8 +8,11 @@
   nodejs,
   pkg-config,
   removeReferencesTo,
+  makeBinaryWrapper,
   wrapGAppsHook3,
+  glib,
   glib-networking,
+  xdg-utils,
   gst_all_1,
   gtk3,
   libayatana-appindicator,
@@ -51,6 +54,7 @@ rustPlatform.buildRustPackage {
 
   nativeBuildInputs = [
     removeReferencesTo
+    makeBinaryWrapper
     nodejs
     importNpmLock.npmConfigHook
     pkg-config
@@ -62,11 +66,14 @@ rustPlatform.buildRustPackage {
     gtk3
     libsoup_3
     webkitgtk_4_1
-    # What the webview plays voice messages and video with.
+    # What the webview plays and records voice messages and video with;
+    # gst-libav for a phone's H.264 and AAC (docker/appimage.sh checks the
+    # same for the AppImage).
     gst_all_1.gstreamer
     gst_all_1.gst-plugins-base
     gst_all_1.gst-plugins-good
     gst_all_1.gst-plugins-bad
+    gst_all_1.gst-libav
   ];
 
   env = {
@@ -102,20 +109,29 @@ rustPlatform.buildRustPackage {
       --replace-fail /usr/bin/anotherim $out/bin/anotherim
   '';
 
-  # Wrapped by hand, so the media library below is not taken for a program.
+  # The binary and the media library it looks for beside itself go to
+  # libexec, and only the wrapper to bin, so the library is on no PATH. The
+  # libtacky prefix build.rs baked in is then no run-time dependency, nor are
+  # the paths of libtacky's crates its panic messages name.
   dontWrapGApps = true;
-  postFixup = ''
-    wrapGApp $out/bin/anotherim
-    # The media library beside the executable, where the shell looks first;
-    # the libtacky prefix build.rs baked in is then no run-time dependency,
-    # nor are the paths of libtacky's crates its panic messages name.
-    ln -s ${libtacky.webrtc}/lib/libtackymedia_webrtc.so $out/bin/libtackymedia_webrtc.so
-    remove-references-to -t ${libtacky} -t ${libtacky.cargoVendor} $out/bin/.anotherim-wrapped
-  '';
-
-  # tray-icon opens libayatana-appindicator3 by name.
   preFixup = ''
-    gappsWrapperArgs+=(--prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ libayatana-appindicator ]})
+    mkdir -p $out/libexec/anotherim
+    mv $out/bin/anotherim $out/libexec/anotherim/anotherim
+    ln -s ${libtacky.webrtc}/lib/libtackymedia_webrtc.so $out/libexec/anotherim/libtackymedia_webrtc.so
+    # tray-icon opens libayatana-appindicator3 by name; links and files open
+    # with xdg-open, the clock format is asked of gsettings.
+    makeBinaryWrapper $out/libexec/anotherim/anotherim $out/bin/anotherim \
+      "''${gappsWrapperArgs[@]}" \
+      --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ libayatana-appindicator ]} \
+      --suffix PATH : ${
+        lib.makeBinPath [
+          xdg-utils
+          glib.bin
+        ]
+      }
+  '';
+  postFixup = ''
+    remove-references-to -t ${libtacky} -t ${libtacky.cargoVendor} $out/libexec/anotherim/anotherim
   '';
 
   meta = {

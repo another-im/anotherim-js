@@ -1,5 +1,6 @@
 # libtackymedia_webrtc.so, the media library libtacky's binding loads by path,
-# built as libtacky's tacky-media/webrtc.mk builds it: tacky-media/webrtc/
+# built as libtacky's tacky-media/webrtc.mk builds it (src is libtacky's
+# tacky-media/, the parts of it this build reads): tacky-media/webrtc/
 # over the pinned prebuilt libwebrtc, compiled by the Chromium clang and
 # against the libc++ sources that archive was built with. Every pin is read
 # from the libtacky/ submodule: the release and checksums from webrtc.mk, the
@@ -21,7 +22,7 @@
 }:
 
 let
-  webrtcMk = builtins.readFile (src + "/tacky-media/webrtc.mk");
+  webrtcMk = builtins.readFile (src + "/webrtc.mk");
   pin =
     name:
     let
@@ -67,12 +68,15 @@ let
     dontConfigure = true;
     dontBuild = true;
     dontStrip = true;
-    # Its runtimes for other targets (Android, Fuchsia) link those systems' libraries.
-    autoPatchelfIgnoreMissingDeps = [
-      "liblog.so"
-      "libzircon.so"
-    ];
+    # Its runtimes for other targets (Android, Fuchsia, ...) link those
+    # systems' libraries; what this build runs is checked below instead.
+    autoPatchelfIgnoreMissingDeps = true;
     installPhase = "mkdir $out && cp -r bin lib $out/";
+    doInstallCheck = true;
+    installCheckPhase = ''
+      $out/bin/clang++ --version
+      $out/bin/ld.lld --version
+    '';
   };
 
   # The libc++ trees, at the commits the prebuilt names (VERSIONS).
@@ -97,7 +101,7 @@ stdenv.mkDerivation {
   pname = "libtackymedia-webrtc";
   version = release;
   inherit src;
-  setSourceRoot = "sourceRoot=$(echo */tacky-media/webrtc)";
+  setSourceRoot = "sourceRoot=$(echo */webrtc)";
 
   nativeBuildInputs = [
     cmake
