@@ -254,6 +254,39 @@ describe('<aim-composer> held', () => {
         expect((sent.mock.calls[1]![0] as CustomEvent<{ silent?: boolean }>).detail.silent).toBe(true);
     });
 
+    it('asks before a tray of files already going up is sent, an album too, and leaves their uploads alone', async () => {
+        // Upload-on-pick (state/staging.ts) starts a file's upload while the
+        // account connects; the question comes at Send, as for words.
+        let answer!: (ok: boolean) => void;
+        const gate = vi.fn(() => new Promise<boolean>((r) => (answer = r)));
+        const file = (id: string, name: string) => ({ id, file: new File(['x'], name), name, size: 1, mime: 'image/png', preview: '' });
+        const el = await composer({
+            hold: { why: 'Connecting…', hard: false },
+            sendGate: gate,
+            tray: [file('q-1', 'a.png'), file('q-2', 'b.png')],
+            staged: {
+                'q-1': { state: 'done', loaded: 100, total: 100, error: '' },
+                'q-2': { state: 'uploading', loaded: 40, total: 100, error: '' },
+            },
+        });
+        const sent = vi.fn();
+        el.addEventListener('compose', sent);
+        q<HTMLButtonElement>(el, '.send')!.click();
+        expect(gate).toHaveBeenCalledTimes(1);
+        answer(false);
+        await flush();
+        expect(sent).not.toHaveBeenCalled();
+        // Still in the tray, the second one's ring still going.
+        expect(el.shadowRoot!.querySelectorAll('.tray .tile').length).toBe(2);
+        expect(q(el, '.tray .tile .up[role=progressbar]')?.getAttribute('aria-valuenow')).toBe('40');
+
+        q<HTMLButtonElement>(el, '.send')!.click();
+        expect(gate).toHaveBeenCalledTimes(2);
+        answer(true);
+        await flush();
+        expect(sent).toHaveBeenCalledTimes(1);
+    });
+
     it('sends without asking when nothing holds it', async () => {
         const gate = vi.fn(async () => false);
         const el = await composer({ sendGate: gate });
