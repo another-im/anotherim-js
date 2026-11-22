@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallVoice, Muc2VoiceInfo } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
 import { Observable, errorText } from './observable.js';
+import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 
@@ -274,6 +275,15 @@ export class Muc2Voice extends Observable {
 
     /** Join the channel's call (groupcall join on its JID), the camera off; the grid opens as it comes up. */
     async join(acc: string, jid: string): Promise<boolean> {
+        // One call at a time: a one-to-one call, a group call or another
+        // room's voice is left first, once the user agrees (a voice channel
+        // of the same room libtacky leaves by itself).
+        const room = this.peekInfo(acc, jid)?.room?.toLowerCase();
+        const sameRoom = (k: string) => {
+            const [a, other] = k.split('\n');
+            return a === acc && !!room && this.peekInfo(acc, other ?? '')?.room?.toLowerCase() === room;
+        };
+        if (!(await oneCallAtATime(this.#store, { gridKey: key(acc, jid), keep: sameRoom }))) return false;
         try {
             await this.#store.backend.request('groupcall', 'join', { acc, jid: roomOf(jid).toLowerCase(), video: false });
             return true;

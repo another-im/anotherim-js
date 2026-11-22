@@ -358,6 +358,11 @@ export class GroupCallGrid {
         return () => this.#listeners.delete(fn);
     }
 
+    /** The keys of the calls we are in. */
+    keys(): string[] {
+        return [...this.#calls.keys()];
+    }
+
     /** The call by its key, null when we are in none there. */
     call(key: string): GridCall | null {
         return this.#calls.get(key) ?? null;

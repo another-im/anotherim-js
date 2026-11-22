@@ -2,6 +2,7 @@ import { t } from '../i18n/index.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import type { CallInvite } from '../protocol/model.js';
 import { errorText } from './observable.js';
+import { oneCallAtATime } from './one-call.js';
 import type { Store } from './store.js';
 
 /**
@@ -37,6 +38,8 @@ export function inviteActions(inv: CallInvite, own: boolean): InviteActions {
 
 /** Join the call of the invite `key` in `chat`, the camera off. */
 export async function joinGroupCall(store: Store, acc: string, chat: string, key: MsgKey): Promise<void> {
+    // One call at a time: the call we are in is left first, once the user agrees.
+    if (!(await oneCallAtATime(store))) return;
     await run(store, () => store.api.wire.groupcall.join({ acc, chat, ...keyArgs(key, 'message_id'), video: false }), (why) => t('Could not join the call: {why}', { why }));
 }
 

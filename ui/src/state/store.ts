@@ -49,6 +49,7 @@ import { outbox } from './outbox.js';
 import { heldOf, type HeldFile } from './held-file.js';
 import { Staging, type Staged, type StageView } from './staging.js';
 import { trustedSenders } from './trusted-senders.js';
+import { oneCallAtATime, otherCalls } from './one-call.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -1846,9 +1847,14 @@ export class Store {
             this.#calls.notice(acc, jid, CANNOT_CALL);
             return;
         }
-        const place = () => {
+        const placeNow = () => {
             const remote = this.#state.mediaEngine === 'remote';
             detach(this.#calls.place(acc, jid, video && this.videoCalls, remote), 'calls.start');
+        };
+        // One call at a time: a group or voice call we are in is left first, once the user agrees.
+        const place = () => {
+            if (!otherCalls(this).groups.length) placeNow();
+            else void oneCallAtATime(this).then((ok) => ok && placeNow());
         };
         if (reach === 'yes') {
             place();
@@ -1922,7 +1928,9 @@ export class Store {
                 this.ui.open('call', { sid });
                 return;
             case 'accept':
-                this.#calls.accept(sid);
+                // One call at a time: a group or voice call we are in is left first, once the user agrees.
+                if (!otherCalls(this, { sid }).groups.length) this.#calls.accept(sid);
+                else void oneCallAtATime(this, { sid }).then((ok) => (ok ? this.#calls.accept(sid) : undefined));
                 return;
             case 'reject':
                 this.#calls.reject(sid);

@@ -350,6 +350,42 @@ describe('a voice call against a transport the test answers', () => {
         expect(mutes()).toEqual([true, false, true]);
     });
 
+    it('runs one call at a time: joining voice during a one-to-one call asks first and ends it, and so does answering one while in voice (VJ M2)', async () => {
+        const { transport, store } = await answered();
+        type Ask = { type: string; title: string; resolve: (ok: boolean) => void };
+        const ask = () => store.ui.state.dialog as unknown as Ask | null;
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 'in', from: 'pavel@another.im', video: false });
+        transport.event('calls', 'Active', { acc: ACC, sid: 'in' });
+        await flush();
+        expect(store.state.calls.in!.state).toBe('active');
+        // Kept: no join, the call goes on.
+        const kept = muc2Voice(store).join(ACC, VOICE);
+        await waitUntil(() => ask()?.type === 'confirm');
+        expect(ask()!.title).toBe('Leave the current call?');
+        ask()!.resolve(false);
+        expect(await kept).toBe(false);
+        expect(transport.calls('groupcall', 'join')).toEqual([]);
+        expect(store.state.calls.in!.state).toBe('active');
+        // Left: the one-to-one call ends, then the voice join goes.
+        const left = muc2Voice(store).join(ACC, VOICE);
+        await waitUntil(() => ask()?.type === 'confirm');
+        ask()!.resolve(true);
+        expect(await left).toBe(true);
+        expect(transport.calls('calls', 'hangup').map(([a]) => a.sid)).toEqual(['in']);
+        expect(store.state.calls.in!.state).toBe('ended');
+        expect(transport.calls('groupcall', 'join').map(([a]) => a.jid)).toEqual([VOICE]);
+        // In voice now; a one-to-one call rings and is answered: voice is left first.
+        transport.event('groupcall', 'State', live());
+        transport.event('calls', 'Incoming', { acc: ACC, sid: 'in2', from: 'mira@another.im', video: false });
+        await flush();
+        store.callAction('in2', 'accept');
+        await waitUntil(() => ask()?.type === 'confirm');
+        expect(transport.calls('calls', 'accept')).toEqual([]);
+        ask()!.resolve(true);
+        await waitUntil(() => transport.calls('calls', 'accept').length === 1);
+        expect(transport.calls('groupcall', 'leave').map(([a]) => a.jid)).toEqual([VOICE]);
+    });
+
     it("raises our hand on a stage until we are a speaker, and the tiles show the others' deafened marks", async () => {
         const { transport, store } = await answered({ 'muc2voice.channel': { room: MUC2_ROOM, name: 'Stage', transport: 'livekit', participants: 2, max: 25, video: false, screen: false, stage: true, e2ee: 'none' } });
         transport.event('groupcall', 'State', live());
