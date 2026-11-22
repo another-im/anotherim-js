@@ -200,6 +200,51 @@ describe('the tag bar', () => {
         expect(tags(store).active).toBe('all');
     });
 
+    it('scrolls sideways with the mouse wheel while the tabs overflow, and fades an edge with tabs past it (#146)', async () => {
+        const { store, list } = await opened();
+        store.settings.set(USE_TAGS, '1');
+        const b = (await bar(list))!;
+        const tablist = root(b).querySelector<HTMLElement>('[role="tablist"]')!;
+        let width = 300;
+        Object.defineProperty(tablist, 'clientWidth', { configurable: true, get: () => 300 });
+        Object.defineProperty(tablist, 'scrollWidth', { configurable: true, get: () => width });
+        const wheel = (init: WheelEventInit) => {
+            const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+            // happy-dom's WheelEvent carries no modifier keys.
+            if (init.shiftKey) Object.defineProperty(e, 'shiftKey', { value: true });
+            tablist.dispatchEvent(e);
+            return e.defaultPrevented;
+        };
+        // Everything fits: the wheel is the list's, and no edge fades.
+        b.requestUpdate();
+        await b.updateComplete;
+        expect(wheel({ deltaY: 100 })).toBe(false);
+        expect(tablist.scrollLeft).toBe(0);
+        expect(tablist.dataset.more).toBeUndefined();
+        // Too many for the width: down moves the bar along, the hidden end fades.
+        width = 500;
+        b.requestUpdate();
+        await b.updateComplete;
+        expect(tablist.dataset.more).toBe('right');
+        expect(wheel({ deltaY: 100 })).toBe(true);
+        expect(tablist.scrollLeft).toBe(100);
+        expect(tablist.dataset.more).toBe('left right');
+        // A line-mode notch, as Firefox and some mice send it.
+        expect(wheel({ deltaY: 3, deltaMode: 1 })).toBe(true);
+        expect(tablist.scrollLeft).toBe(200);
+        expect(tablist.dataset.more).toBe('left');
+        // At the end the wheel goes on to the list under it.
+        expect(wheel({ deltaY: 100 })).toBe(false);
+        // A trackpad's sideways swipe and Shift with the wheel are the engine's own.
+        expect(wheel({ deltaX: -50, deltaY: 5 })).toBe(false);
+        expect(wheel({ deltaY: -100, shiftKey: true })).toBe(false);
+        expect(tablist.scrollLeft).toBe(200);
+        // Up moves it back.
+        expect(wheel({ deltaY: -150 })).toBe(true);
+        expect(tablist.scrollLeft).toBe(50);
+        expect(tablist.dataset.more).toBe('left right');
+    });
+
     it('offers only New tag on All chats, and Edit, the moves and Delete on a tag of one’s own', async () => {
         const { store, list } = await opened();
         store.settings.set(USE_TAGS, '1');

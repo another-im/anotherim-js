@@ -360,11 +360,14 @@ describe('the attached columns', () => {
         vi.stubGlobal(
             'ResizeObserver',
             class {
+                #fn: () => void;
                 constructor(fn: () => void) {
-                    observed = fn;
+                    this.#fn = fn;
                 }
                 observe(el: Element) {
                     watched.push(el);
+                    // The tag bar watches its own tab row for its edge fade (#146), apart from this.
+                    if (el.getAttribute('role') !== 'tablist') observed = this.#fn;
                 }
                 disconnect() {}
             },
@@ -390,7 +393,7 @@ describe('the attached columns', () => {
         try {
             const { store, shell, root } = await mounted();
             await settle(shell);
-            expect(watched.map((e) => e.localName || e.className)).toEqual(['div', 'aim-chat-list']);
+            expect(watched.filter((e) => e.getAttribute('role') !== 'tablist').map((e) => e.localName || e.className)).toEqual(['div', 'aim-chat-list']);
             expect(store.ui.room).toBe(1100 - 320 - 1 - 380);
             sizes.panes = 1000;
             observed!();

@@ -11,6 +11,8 @@ new words: the end-to-end tests find controls by their English labels.
 - The pinned bar follows the scroll: it shows the nearest pin above
   where you are, and the newest one at the end of the chat. A tap still
   goes to the pin shown and then steps to older ones (#145).
+- The tag bar scrolls sideways with the mouse wheel when the tags don't
+  fit, and fades at an edge with more tags past it (#146).
 
 - Not connected yet, or reconnecting: Send and the record button are
   greyed, and a press asks "Send when back online?" with "Don't ask

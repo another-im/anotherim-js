@@ -347,6 +347,8 @@ LIST_DRAG = "window.__listDrag = (sel, x0, x1) => { const L = document.querySele
 # The same drag left down mid way (no pointerup): the tab swipe's pages caught following the finger.
 LIST_HOLD = "window.__listHold = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); }"
 LIST_TAB = f"{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelector('.tab[aria-selected=\"true\"]')?.dataset.tag"
+# The tag bar's row of tabs (#146).
+TAG_ROW = f"{LIST}.querySelector('aim-tag-bar')?.shadowRoot.querySelector('[role=tablist]')"
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 # Contact info (contact-info.ts), one page for every person, oneself too.
 CI = f"{OVERLAYS}.querySelector('aim-contact-info').shadowRoot"
@@ -805,6 +807,21 @@ SCREENS = [
         f"{PIN_END}()",
         ('scrolled to the end by hand: the newest pinned message, not the one tapped to last', f"({PIN_END}(), {PIN_LABEL} === 'Pinned message 1 of 3')"),
         ('the strip sits in the window, one line high', f"(() => {{ const b = {CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.bar'); const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.height <= 60 && b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # #146: the tag bar with more tags than fit. The mouse wheel over it
+    # scrolls it sideways, and an edge with tabs hidden past it fades out.
+    # Night and Day, desktop and phone.
+    *[(f'tag bar wheel{suffix}', width, 720, [
+        ('the tags\' tabs are out', f"!!{TAG_ROW}"),
+        "void ['Family', 'Friends', 'Travel', 'Books', 'Music', 'Neighbours'].reduce((p, name) => p.then(() => anotherim.store.feature('tags').save({ name, filter: {} })), Promise.resolve())",
+        ('the tabs overflow, the far edge fades', f"(() => {{ const t = {TAG_ROW}; const cs = getComputedStyle(t); return t.querySelectorAll('.tab').length >= 11 && t.scrollWidth > t.clientWidth + 1 && t.scrollLeft === 0 && t.dataset.more === 'right' && (cs.maskImage || cs.webkitMaskImage || '').includes('gradient'); }})()"),
+        f"(() => {{ const t = {TAG_ROW}; window.__wheel = t.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 120, bubbles: true, cancelable: true }})); }})()",
+        ('the wheel took it: the tabs moved along, the near edge fades too', f"window.__wheel === false && {TAG_ROW}.scrollLeft > 0 && ({TAG_ROW}.dataset.more ?? '').includes('left')"),
+        f"(() => {{ const t = {TAG_ROW}; for (let i = 0; i < 40; i++) t.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 120, bubbles: true, cancelable: true }})); }})()",
+        ('at the end, only the near edge fades, the last tab whole in view', f"(() => {{ const t = {TAG_ROW}; const last = [...t.querySelectorAll('.tab')].pop().getBoundingClientRect(); const r = t.getBoundingClientRect(); return t.dataset.more === 'left' && last.right <= r.right + 0.5; }})()"),
+        f"{TAG_ROW}.dispatchEvent(new WheelEvent('wheel', {{ deltaY: -120, bubbles: true, cancelable: true }}))",
+        ('a notch up moves it back: both edges fade (the picture)', f"{TAG_ROW}.dataset.more === 'left right'"),
+        ('the page does not scroll sideways', "document.documentElement.scrollWidth <= innerWidth"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('menu', 1100, 720, [
         f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 1050, clientY: 700}}))",

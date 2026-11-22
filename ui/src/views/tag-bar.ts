@@ -19,7 +19,8 @@ import { sharedStyles } from './shared-styles.js';
  * three built-ins first -- All chats, Unread, Groups, in every account
  * (the user, 2026-11-16) -- and then the user's own tags, the one in front underlined,
  * each with the count of its chats that wait unread (the muted ones dim when
- * nothing else waits). Too many for the width scroll sideways.
+ * nothing else waits). Too many for the width scroll sideways, with the
+ * mouse wheel too, and an edge with tabs hidden past it fades out.
  *
  * A tab's menu -- a long press, the right button, the menu key or
  * Shift+F10 -- edits, moves or deletes the tag and makes a new one; a
@@ -52,6 +53,20 @@ export class AimTagBar extends LitElement {
 
             [role='tablist']::-webkit-scrollbar {
                 display: none;
+            }
+
+            /* Tabs hidden past an edge (#146): that edge fades out. */
+            [role='tablist'][data-more~='left'] {
+                --fade-left: 28px;
+            }
+
+            [role='tablist'][data-more~='right'] {
+                --fade-right: 28px;
+            }
+
+            [role='tablist'][data-more] {
+                -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px)), transparent);
+                mask-image: linear-gradient(to right, transparent, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px)), transparent);
             }
 
             .tab {
@@ -135,6 +150,7 @@ export class AimTagBar extends LitElement {
     #press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
     #swallowClick = false;
     #shownActive = '';
+    #resize: ResizeObserver | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -146,9 +162,68 @@ export class AimTagBar extends LitElement {
         this.#off?.();
         this.#off = undefined;
         this.#cancelPress();
+        this.#resize?.disconnect();
+        this.#resize = undefined;
     }
 
+    override firstUpdated() {
+        const list = this.#list();
+        if (!list) return;
+        // Not passive: a wheel turned over the bar is the bar's.
+        list.addEventListener('wheel', this.#wheel, { passive: false });
+        list.addEventListener('scroll', this.#edges, { passive: true });
+        if (typeof ResizeObserver !== 'undefined') {
+            this.#resize = new ResizeObserver(this.#edges);
+            this.#resize.observe(list);
+        }
+    }
+
+    #list(): HTMLElement | null {
+        return this.renderRoot.querySelector<HTMLElement>("[role='tablist']");
+    }
+
+    /**
+     * A mouse wheel turned over the bar scrolls it sideways (#146), as a
+     * tab strip does: an engine scrolls a row that overflows sideways only
+     * with Shift held. Only while the tabs overflow and the bar can still
+     * move that way -- at its end the wheel goes on to the list under it --
+     * and not a sideways swipe of a trackpad, nor Shift or Ctrl with the
+     * wheel, which the engine already answers.
+     */
+    #wheel = (e: WheelEvent) => {
+        const list = e.currentTarget as HTMLElement;
+        if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || !e.deltaY) return;
+        const max = list.scrollWidth - list.clientWidth;
+        if (max <= 1) return;
+        const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? list.clientWidth : 1;
+        // Down is forward along the tabs: leftwards in a right-to-left page.
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        const by = e.deltaY * unit * (rtl ? -1 : 1);
+        const pos = list.scrollLeft;
+        // scrollLeft runs 0..max, or -max..0 right to left.
+        const lo = rtl ? -max : 0;
+        const hi = rtl ? 0 : max;
+        if ((by > 0 && pos >= hi - 1) || (by < 0 && pos <= lo + 1)) return;
+        e.preventDefault();
+        list.scrollLeft = Math.max(lo, Math.min(hi, pos + by));
+        this.#edges();
+    };
+
+    /** Which edges hide tabs past them (`data-more`: left, right), for the fade (#146). */
+    #edges = () => {
+        const list = this.#list();
+        if (!list) return;
+        const max = list.scrollWidth - list.clientWidth;
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        // From the left edge, whichever way the page runs.
+        const pos = rtl ? max + list.scrollLeft : list.scrollLeft;
+        const more = [max > 1 && pos > 1 ? 'left' : '', max > 1 && pos < max - 1 ? 'right' : ''].filter(Boolean).join(' ');
+        if (more) list.dataset.more = more;
+        else delete list.dataset.more;
+    };
+
     override updated() {
+        this.#edges();
         // The tab in front in view, once whenever it moves (a long list).
         const active = tags(this.store).active;
         if (active === this.#shownActive) return;
