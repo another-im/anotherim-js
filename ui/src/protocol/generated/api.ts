@@ -959,7 +959,7 @@ export type GroupcallStateParticipant = {
     sas_emoji?: string[];
     /** Since 1.0.7. The SAS emoji's names (calls <Security> sas_names). */
     sas_names?: string[];
-    /** Since 1.3.0, a MatrixRTC call's: their shared screen's incoming video, as `stream` names the camera's (a frame stream's name, or the page's track id); `""` while they share none or before it plays. */
+    /** Since 1.3.0, a MatrixRTC call's: their shared screen's incoming video, as `stream` names the camera's (a frame stream's name, or the page's track id); `""` while they share none or before it plays. Since 1.3.0-beta6 a MUC2 voice channel's call's too, only while we watch it (`watching`). */
     screen?: string;
     /** Their incoming video: a frame stream's name, or on the host backend the track's id, or (since 1.3.0, a MatrixRTC call) on the page the track id it reported with calls media_track; `""` without. */
     stream: string;
@@ -973,6 +973,8 @@ export type GroupcallStateParticipant = {
     voice?: GroupcallVoice;
     /** The leg's last calls <Warning>, cleared when its media comes up again. */
     warning: string;
+    /** Since 1.3.0-beta6, a MUC2 voice channel's call: we watch their shared screen (groupcall watch_stream); their `screen` is empty otherwise. */
+    watching?: boolean;
 };
 
 /** A room's group call as we see it, in it or not. Other fields may arrive, as strings. */
@@ -5436,6 +5438,17 @@ export type GroupcallStatusArgs = {
     acc: Jid;
     /** The call's room (bare JID), as <Started>, <Changed>, <Invited> or a `call_invite` message's `room` named it. */
     jid: Jid;
+};
+
+export type GroupcallWatchStreamArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Watch (1) or stop (0). */
+    enabled: boolean | 0 | 1;
+    /** The voice channel's JID. */
+    jid: Jid;
+    /** The sharer's nick, as their <State> row and <ScreenShare> name them. */
+    nick: string;
 };
 
 export type HistoryrelayAskArgs = {
@@ -10592,7 +10605,7 @@ export type GroupcallPeerLeftEvent = {
     sid: string;
 };
 
-/** Someone in a MatrixRTC call started or stopped sharing a screen (since 1.3.0): ours after set_screen_share, a participant's as the call's server says their screen-share track came, went or was muted. Their screen's stream is GroupcallStateParticipant.screen once it plays. */
+/** Someone in a MatrixRTC call started or stopped sharing a screen (since 1.3.0): ours after set_screen_share, a participant's as the call's server says their screen-share track came, went or was muted. Their screen's stream is GroupcallStateParticipant.screen once it plays. In a MUC2 voice channel's call (since 1.3.0-beta6) it fires as well, watched or not, and the screen plays only once watched (watch_stream, <StreamWatch>). */
 export type GroupcallScreenShareEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -10600,7 +10613,7 @@ export type GroupcallScreenShareEvent = {
     enabled: boolean;
     /** The call's id. */
     jid: Jid;
-    /** `matrixrtc`. */
+    /** `matrixrtc`, or (since 1.3.0-beta6) `muc2voice`. */
     kind?: string;
     /** Their Matrix user id (ours for our own). */
     nick: string;
@@ -10680,6 +10693,22 @@ export type GroupcallStateEvent = {
     voice?: GroupcallVoice;
     /** The call's last <Warning>, `""` when none. */
     warning: string;
+};
+
+/** A member's shared screen is watched or no longer (since 1.3.0-beta6, a MUC2 voice channel's call; watch_stream): watching 1 once its video plays, with the stream the host renders (the participant row's `screen`); watching 0 when the watch ends: we stopped it, the member stopped sharing (then also <ScreenShare> off), left, or we left the call or rejoined it. */
+export type GroupcallStreamWatchEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The voice channel's JID. */
+    jid: Jid;
+    /** `muc2voice`. */
+    kind?: string;
+    /** The sharer's nick. */
+    nick: string;
+    /** Their screen's incoming video, as GroupcallStateParticipant.screen names it; `""` with watching 0. */
+    stream: string;
+    /** Watching (1) or no longer (0). */
+    watching: boolean;
 };
 
 /** Our self-view for the whole call is up (a backend with the `preview` capability): it runs while we are alone in the call and outlives every leg. Without the capability each leg's `calls <VideoPreview>` is the self-view. */
@@ -12643,6 +12672,7 @@ export interface TackyEvents {
     'groupcall.StartFailed': GroupcallStartFailedEvent;
     'groupcall.Started': GroupcallStartedEvent;
     'groupcall.State': GroupcallStateEvent;
+    'groupcall.StreamWatch': GroupcallStreamWatchEvent;
     'groupcall.VideoPreview': GroupcallVideoPreviewEvent;
     'groupcall.Warning': GroupcallWarningEvent;
     'historyrelay.Relayed': HistoryrelayRelayedEvent;
@@ -14025,6 +14055,11 @@ export class GroupcallWire {
     /** The room's call: whether anyone is in it, whether we are, and how many. */
     status<T = GroupcallStatus>(args: GroupcallStatusArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'status', args);
+    }
+
+    /** Watch a member's shared screen in a MUC2 voice channel's call, or stop (since 1.3.0-beta6; Discord's "Watch"): a voice channel shows a screen only to whoever asks, while microphones and cameras come by themselves. Enabled, the member's screen tracks (its video and its sound, the sound not while deafened) are subscribed at the call's server, and <StreamWatch> -watching 1 names its stream once it plays; disabled, they are unsubscribed and <StreamWatch> -watching 0. A watch lasts until it is stopped, the share ends, the member or we leave, or a full rejoin; several screens may be watched at once. Errors: outside a call we are in, on another call (`watch_stream: a MUC2 voice channel's call only`), and `not-sharing` ({TACKY GROUPCALL NOT_SHARING}) when the member shares no screen. */
+    watch_stream<T = string>(args: GroupcallWatchStreamArgs): Promise<T> {
+        return this.#backend.request<T>('groupcall', 'watch_stream', args);
     }
 }
 
@@ -17809,6 +17844,10 @@ export class GroupcallTell {
     status(args: GroupcallStatusArgs): void {
         this.#backend.notify('groupcall', 'status', args);
     }
+
+    watch_stream(args: GroupcallWatchStreamArgs): void {
+        this.#backend.notify('groupcall', 'watch_stream', args);
+    }
 }
 
 /** `historyrelay` with every method sent as a notify (no token, no reply). */
@@ -20608,6 +20647,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'groupcall.set_video': 'request',
     'groupcall.start': 'request',
     'groupcall.status': 'request',
+    'groupcall.watch_stream': 'request',
     'historyrelay.ask': 'request',
     'historytransfer.cancel': 'request',
     'historytransfer.confirm': 'request',

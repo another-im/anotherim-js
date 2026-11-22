@@ -584,7 +584,7 @@ export class GroupCallGrid {
         } else m.set(nick, null);
         this.#patchParticipants(key);
         try {
-            await this.#store.backend.request('groupcall', 'watch_stream', { acc: c.acc, jid: c.jid, nick, enabled: on });
+            await this.#store.api.wire.groupcall.watch_stream({ acc: c.acc, jid: c.jid, nick, enabled: on });
         } catch (err) {
             const now = this.#watched.get(key);
             if (now) {
