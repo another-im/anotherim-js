@@ -133,6 +133,75 @@ describe('the presence sheet (PresencePopover.qml)', () => {
         el.remove();
     });
 
+    it('opens the full emoji picker from the row\'s last button, and its pick is the status emoji (beta7 STE)', async () => {
+        const { transport, store, el, root } = await mounted();
+        transport.answer('presence', 'own', { show: 'available', status: '', priority: 0 });
+        await flush();
+        await el.updateComplete;
+        expect(root().querySelector('aim-emoji-picker')).toBeNull();
+        root().querySelector<HTMLButtonElement>('.emoji.more')!.click();
+        await el.updateComplete;
+        const picker = root().querySelector('aim-emoji-picker')!;
+        expect(picker).not.toBeNull();
+        expect(root().querySelector('.emoji-grid')).toBeNull();
+        picker.dispatchEvent(new CustomEvent('pick', { detail: { emoji: '🦄' }, bubbles: true, composed: true }));
+        await el.updateComplete;
+        // Back to the row, which now leads with the unicorn, pressed.
+        expect(root().querySelector('aim-emoji-picker')).toBeNull();
+        expect(root().querySelector('.picked')!.textContent!.trim()).toBe('🦄');
+        expect(root().querySelector('.emoji[aria-pressed="true"]')!.getAttribute('data-emoji')).toBe('🦄');
+        const input = root().querySelector<HTMLInputElement>('#presence-status')!;
+        input.value = 'Magic';
+        input.dispatchEvent(new Event('input'));
+        root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        expect(transport.calls('status', 'set')[0]![0]).toEqual({ acc: ACC, emoji: '🦄', text: 'Magic' });
+        transport.answer('status', 'set', '');
+        await flush();
+        transport.answer('presence', 'set', null);
+        await flush();
+        // Remembered: the next sheet's row starts with it.
+        expect(store.settings.get('status_emoji_recents', '[]')).toBe('["🦄"]');
+        el.remove();
+        const again = document.createElement('aim-presence-sheet');
+        again.store = store;
+        again.acc = ACC;
+        document.body.appendChild(again);
+        await again.updateComplete;
+        expect(again.shadowRoot!.querySelector('.emoji')!.getAttribute('data-emoji')).toBe('🦄');
+        again.remove();
+    });
+
+    it('takes an emoji pasted at the head of the text as the status emoji, and sends a keycap in the text (beta7 STE)', async () => {
+        const { transport, el, root } = await mounted();
+        transport.answer('presence', 'own', { show: 'available', status: '', priority: 0 });
+        await flush();
+        await el.updateComplete;
+        const input = root().querySelector<HTMLInputElement>('#presence-status')!;
+        input.value = '🧑🏽‍💻 Coding';
+        input.dispatchEvent(new Event('input'));
+        root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        expect(transport.calls('status', 'set')[0]![0]).toEqual({ acc: ACC, emoji: '🧑🏽‍💻', text: 'Coding' });
+        transport.answer('status', 'set', '');
+        await flush();
+        transport.answer('presence', 'set', null);
+        await flush();
+        el.remove();
+
+        const two = await mounted();
+        two.transport.answer('presence', 'own', { show: 'available', status: '', priority: 0 });
+        await flush();
+        const field = two.root().querySelector<HTMLInputElement>('#presence-status')!;
+        field.value = '1️⃣ First in line';
+        field.dispatchEvent(new Event('input'));
+        two.root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        // libtacky's -emoji takes no keycap; the text makes the same line.
+        expect(two.transport.calls('status', 'set')[0]![0]).toEqual({ acc: ACC, text: '1️⃣ First in line' });
+        two.el.remove();
+    });
+
     it('offers no Clear status while there is none', async () => {
         const { transport, el, root } = await mounted();
         transport.answer('presence', 'own', { show: 'available', status: '', priority: 0 });

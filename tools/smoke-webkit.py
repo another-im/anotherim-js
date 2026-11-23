@@ -5738,6 +5738,41 @@ def saved_status_screens(theme):
     return out
 SCREENS += saved_status_screens('night') + saved_status_screens('day')
 
+# Any emoji as the status (the user, 2026-11-23: "why can't I set any
+# unicode emoji? Only 20 pre-defined"): the row's last button opens the
+# composer's and the reactions' picker inside the sheet; its pick is the
+# status emoji and leads the row from then on. Desktop and phone.
+def status_any_emoji_screens(theme):
+    st = sheet('aim-presence-sheet')
+    pk = f"{st}.querySelector('aim-emoji-picker').shadowRoot"
+    out = []
+    for name, w in (('', 1100), ('phone ', 360)):
+        out.append((f'status any emoji {name}{theme}', w, 720, [
+            "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
+            "",
+            ('the row ends with a More emoji button', f"{st}.querySelector('.emoji-grid > button:last-child').matches('.more[aria-label=\"More emoji\"]')"),
+            f"{st}.querySelector('.emoji.more').click()",
+            "",
+            ('the full picker opens in place of the row', f"!!{pk}.querySelector('.grid button') && !{st}.querySelector('.emoji-grid')"),
+            ('the picker fits the sheet, nothing sideways', f"(() => {{ const h = {st}.querySelector('aim-emoji-picker').getBoundingClientRect(); const f = {st}.querySelector('form').getBoundingClientRect(); return h.left >= f.left - 0.5 && h.right <= f.right + 0.5 && h.right <= innerWidth + 0.5 && h.height >= 200; }})()"),
+            f"(() => {{ const i = {pk}.querySelector('.top input'); i.value = 'unicorn'; i.dispatchEvent(new Event('input')); }})()",
+            "",
+            ('the search finds the unicorn', f"{pk}.querySelector('.grid button')?.dataset.emoji === '\\u{{1F984}}'"),
+        ], '', None, theme))
+        out.append((f'status any emoji picked {name}{theme}', w, 720, [
+            "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
+            "",
+            f"{st}.querySelector('.emoji.more').click()",
+            "",
+            f"(() => {{ const i = {pk}.querySelector('.top input'); i.value = 'unicorn'; i.dispatchEvent(new Event('input')); }})()",
+            "",
+            f"{pk}.querySelector('.grid button').click()",
+            "",
+            ('the pick is the status emoji, first in the row and pressed', f"{st}.querySelector('.picked').textContent.trim() === '\\u{{1F984}}' && {st}.querySelector('.emoji-grid .emoji').dataset.emoji === '\\u{{1F984}}' && {st}.querySelector('.emoji-grid .emoji').getAttribute('aria-pressed') === 'true'"),
+        ], '', None, theme))
+    return out
+SCREENS += status_any_emoji_screens('night') + status_any_emoji_screens('day')
+
 # Sessions in My profile (the user, 2026-10-27, for 0.7.8: "in App it should
 # go as a button in my profile (or like we're seeing devices of our contact -
 # but with more details and close button?)", then "For now just show active

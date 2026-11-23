@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STATUS_EMOJI, isEmoji, joinStatus, splitStatus } from '../src/state/one-status.js';
+import { STATUS_EMOJI, STATUS_RECENTS, isEmoji, joinStatus, quickStatusEmoji, rememberStatusEmoji, splitStatus, statusRecents, tackyEmoji } from '../src/state/one-status.js';
 import { activeAgo, deviceSeen } from '../src/state/idle.js';
 
 /*
@@ -21,9 +21,42 @@ describe('a status line apart and together (state/one-status.ts)', () => {
         expect(splitStatus('🇪🇪 Tallinn').emoji).toBe('🇪🇪');
         expect(splitStatus('✈️ Flying').emoji).toBe('✈️');
         expect(splitStatus('-- at lunch')).toEqual({ emoji: '', text: '-- at lunch' });
-        expect(splitStatus('1️⃣ first').emoji).toBe('');
+        expect(splitStatus('1 first').emoji).toBe('');
         expect(splitStatus('ok👍 fine').emoji).toBe('');
         expect(isEmoji('🎧🎧🎧🎧🎧🎧🎧🎧🎧🎧🎧🎧🎧🎧🎧🎧🎧')).toBe(false);
+    });
+
+    it('takes any emoji, not only the sheet\'s: joined with tones, tag flags, keycaps, presentation selectors (beta7 STE)', () => {
+        for (const e of ['👩🏻‍❤️‍💋‍👨🏼', '🧑🏽‍💻', '👍🏿', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', '🇺🇦', '🏳️‍🌈', '1️⃣', '#️⃣', '*⃣', '©️', '‼️', '〰️', '🫠', '🪿', '❤️‍🔥']) {
+            expect(splitStatus(`${e} words here`), e).toEqual({ emoji: e, text: 'words here' });
+        }
+        expect(splitStatus('12 apples').emoji).toBe('');
+        expect(splitStatus('1️⃣a b').emoji).toBe('');
+        expect(splitStatus('# heading').emoji).toBe('');
+    });
+
+    it('knows which libtacky takes as -emoji: every one but a keycap', () => {
+        expect(tackyEmoji('🦄')).toBe(true);
+        expect(tackyEmoji('🏴󠁧󠁢󠁳󠁣󠁴󠁿')).toBe(true);
+        expect(tackyEmoji('1️⃣')).toBe(false);
+        expect(tackyEmoji('#️⃣')).toBe(false);
+        expect(tackyEmoji('word')).toBe(false);
+    });
+
+    it('leads the quick row with the emoji we have and the ones set last, each once, as long as STATUS_EMOJI', () => {
+        expect(quickStatusEmoji([])).toEqual([...STATUS_EMOJI]);
+        const row = quickStatusEmoji(['🦄', '☕'], '🫠');
+        expect(row.slice(0, 3)).toEqual(['🫠', '🦄', '☕']);
+        expect(row).toHaveLength(STATUS_EMOJI.length);
+        expect(new Set(row).size).toBe(row.length);
+        expect(quickStatusEmoji([], '☕')).toEqual([...STATUS_EMOJI]);
+        const kept = new Map<string, string>();
+        const settings = { get: (k: string, d: string) => kept.get(k) ?? d, set: (k: string, v: string) => void kept.set(k, v) };
+        for (const e of ['🦄', '☕', '🦄', 'nope', '1️⃣', 'a', 'b', 'c', 'd', 'e']) rememberStatusEmoji(settings, e);
+        expect(statusRecents(settings)).toEqual(['1️⃣', '🦄', '☕']);
+        for (const e of ['🎉', '🎧', '📚', '🎮', '🏃']) rememberStatusEmoji(settings, e);
+        expect(statusRecents(settings)).toEqual(['🏃', '🎮', '📚', '🎧', '🎉', '1️⃣']);
+        expect(kept.has(STATUS_RECENTS)).toBe(true);
     });
 
     it('joins the two with one space and nothing for neither', () => {
