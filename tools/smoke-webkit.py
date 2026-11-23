@@ -9274,13 +9274,11 @@ SCREENS += poll_screens('night') + poll_screens('day') + poll_screens('night', 3
 # "Quick replies" last in the paperclip's menu (a right click), its sheet with
 # the composer's words, two reply chips and two buttons added; and the chat
 # with such a message of ours sent, its buttons and chips disabled under our
-# bubble and the peer's press as one line under them. The entry waits for
-# libtacky's `message send -responses`, so each screen turns it on first.
+# bubble and the peer's press as one line under them.
 QRS = sheet('aim-quick-reply-sheet')
 QR_ON = [
     OPEN_PAVEL,
     "void 0",
-    "anotherim.store.feature('quick-replies', () => null).canSend = true",
     "anotherim.store.feature('drafts', () => null).setText('ann@another.im', 'pavel@another.im', 'Lunch at noon?')",
     "void 0",
 ]

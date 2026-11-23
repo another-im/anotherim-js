@@ -8,11 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Quick replies (XEP-0439): "Quick replies" in the paperclip's menu
-  sends your message with reply chips and buttons, up to eight of each.
-  Your own message shows them, and who pressed which under it
-  ("Pavel pressed Yes"; a count per button in a room). Chips over the
-  composer now go once you answered.
+- Quick replies (XEP-0439): "Quick replies" in the paperclip's menu of a
+  one-to-one chat sends your message with reply chips and buttons, up to
+  eight of each. Your own message shows them, and who pressed which under
+  it ("Pavel pressed Yes"). Chips over the composer now go once you
+  answered.
 - Polls: "Poll" in the paperclip's menu (right click or long press) of
   a chat or a room asks a question with 2 to 20 options, Multiple
   answers, Hide results until voted and an optional end. A poll draws

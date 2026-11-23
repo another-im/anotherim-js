@@ -24,12 +24,11 @@ export const QUICK_LABEL_MAX = 64;
 
 /**
  * Whether the pinned libtacky's `message send` takes `responses` and
- * `actions` (1.3.0). Read off the generated schema types: false while the
- * pin lacks them (the attach menu then offers no Quick replies), and the
- * line below fails to compile once the pin has them, to be flipped to `true`.
+ * `actions` (1.3.0). Read off the generated schema types: the line below
+ * fails to compile should a pin lack them again.
  */
 type SendTakesQuick = 'responses' extends keyof MessageSendArgs ? true : false;
-export const SEND_QUICK_RESPONSES: boolean = false satisfies SendTakesQuick;
+export const SEND_QUICK_RESPONSES: boolean = true satisfies SendTakesQuick;
 
 /** A label as sent: spaces folded, control characters gone, cut to the bound. */
 export function cleanLabel(s: string): string {
@@ -69,12 +68,12 @@ export function quickSendArgs(
 }
 
 /**
- * Whether a chat can be sent buttons: not a Telegram or OTR secret chat
- * (their protocols carry none) and not a Matrix chat, where only the
- * fallback text would arrive.
+ * Whether a chat can be sent buttons: not a room (libtacky refuses them in
+ * a room's chat), not a Telegram or OTR secret chat (their protocols carry
+ * none) and not a Matrix chat, where only the fallback text would arrive.
  */
 export function quickChat(chat: ChatEntry): boolean {
-    return !isMtproto(chat) && !isSecret(chat) && !chat.matrix;
+    return !chat.groupchat && !isMtproto(chat) && !isSecret(chat) && !chat.matrix;
 }
 
 /** Who pressed what under one of our rows: action id by sender, the latest press of each. */

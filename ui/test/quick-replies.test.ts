@@ -9,7 +9,6 @@ import { drafts } from '../src/state/drafts.js';
 import { offeredResponses, ownOffer } from '../src/state/quick-responses.js';
 import {
     QUICK_MAX,
-    SEND_QUICK_RESPONSES,
     actionsOf,
     addLabel,
     cleanLabel,
@@ -104,24 +103,20 @@ describe('labels, ids and the send arguments', () => {
         expect(quickSendArgs(ACC, PAVEL, 'Merge?', [], ['Yes', 'No'], 'r9')).toEqual({ acc: ACC, chat: PAVEL, body: 'Merge?', reply_to_id: 'r9', actions: YES_NO });
     });
 
-    it('offers buttons to a plain chat or a room, not a secret or Matrix chat', () => {
+    it('offers buttons to a plain chat, not a room, a secret or a Matrix chat', () => {
         const chat = { jid: PAVEL } as ChatEntry;
         expect(quickChat(chat)).toBe(true);
-        expect(quickChat({ ...chat, groupchat: true })).toBe(true);
+        expect(quickChat({ ...chat, groupchat: true })).toBe(false);
         expect(quickChat({ ...chat, kind: 'mtproto' } as ChatEntry)).toBe(false);
         expect(quickChat({ ...chat, matrix: {} } as ChatEntry)).toBe(false);
-    });
-
-    it('stays hidden while the pinned libtacky cannot send them', () => {
-        // Flipped to true with the re-pin that has `message send -responses`.
-        expect(SEND_QUICK_RESPONSES).toBe(false);
     });
 });
 
 describe('the attach menu', () => {
-    it('has Quick replies only once libtacky can send them, opening the sheet', async () => {
+    it('has Quick replies last, opening the sheet, and none once sending them is off', async () => {
         const { store, backend, acc } = await rig();
         const chat = store.state.chats.find((c) => c.jid === PAVEL)!;
+        quickReplies(store).canSend = false;
         openAttachMenu(store, acc, chat, { x: 0, y: 0 }, () => undefined);
         expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Quick replies');
         quickReplies(store).canSend = true;
