@@ -222,15 +222,33 @@ export class AimMessageRow extends LitElement {
                 transition: transform 160ms cubic-bezier(0.33, 1, 0.68, 1);
             }
 
-            /* A jump landed here: tinted for the length of the fade. */
-            :host([highlighted]) .bubble {
-                box-shadow:
-                    0 0 0 2px var(--accent),
-                    0 1px 0 rgb(0 0 0 / 10%);
-            }
-
             :host([selected]) {
                 background: var(--selection);
+            }
+
+            /* A jump landed here -- a quote tapped, a pin's or a search hit's
+               row, Ctrl+Up's reply target (state/history.ts, highlight): the
+               whole row banded in a wash of the accent, the window's width,
+               for HIGHLIGHT_MS, then faded out. A band, not the ring the
+               bubble wore before (#152): our own bubble is the accent itself,
+               so a ring in it was invisible on a run of our own pictures. The
+               wash is translucent, so it reads over the window's ground, a
+               wallpaper and an album, in Day and Night and with a chat's own
+               accent; it comes on at once and leaves on the transition below. */
+            :host {
+                transition: background-color 400ms ease-out;
+            }
+
+            :host([highlighted]) {
+                background-color: color-mix(in srgb, var(--accent) 25%, transparent);
+                transition: none;
+            }
+
+            /* Less motion asked for: the band stands for its moment and goes, no fade. */
+            @media (prefers-reduced-motion: reduce) {
+                :host {
+                    transition: none;
+                }
             }
 
             :host([selecting]) .row {

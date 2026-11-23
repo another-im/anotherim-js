@@ -23,6 +23,13 @@ new words: the end-to-end tests find controls by their English labels.
   messages). Needs libtacky 1.3.0-beta7.
 - Rooms: the members count stays beside the people button in the
   chat header while the members list is open, as it is when closed.
+- Jumping to a message (a tap on a reply's quote, a pinned message, a
+  search hit) lights its whole row with a band in the accent colour
+  that fades out after a moment, instead of a ring round the bubble,
+  which on your own messages was the bubble's own colour and could not
+  be seen: among several of your own photos it now shows which one was
+  quoted. With reduced motion asked of the system the band comes and
+  goes without the fade (#152).
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).

@@ -454,6 +454,31 @@ PAL_JS = ("window.__pal = (() => { "
           "const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }; "
           "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
+# The quote-jump screens' rows (`quote jump ...`), put into Pavel's chat
+# through the mock's `mock.message`: his question, three pictures of ours in
+# a row (own_id q-a, q-b, q-c), his reply quoting the second, and our reply
+# quoting his question. The ids are the quotes' targets (`reply_id`), as the
+# mock's `message goto_reply` finds a row by its own_id.
+QJ_MESSAGES = ("(() => { const jid = 'pavel@another.im'; const base = Date.now() * 1000; "
+               "const say = (message) => anotherim.backend.notify('mock', 'message', { jid, message: { encryption: 'omemo', ...message } }); "
+               "const pic = (fill) => { const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d'); "
+               "g.fillStyle = fill; g.fillRect(0, 0, 160, 120); g.fillStyle = '#ffd166'; g.fillRect(0, 105, 160, 15); return c.toDataURL('image/png'); }; "
+               "const photo = (id, fill) => ({ type: 'image', url: `https://another.im/f/${id}.png`, name: `${id}.png`, mime: 'image/png', size: 90000, path: '', thumb: pic(fill), thumb_width: 160, thumb_height: 120 }); "
+               "say({ timestamp: base + 1, from_jid: jid, own_id: 'q-p', content: { type: 'text', body: 'Which one is the heron?' } }); "
+               "[['q-a', '#3a7bd5'], ['q-b', '#2a9d8f'], ['q-c', '#8a5cd6']].forEach(([id, fill], i) => say({ timestamp: base + 2 + i, is_outgoing: true, from_jid: '', server_status: 'acked', remote_status: 'read', own_id: id, content: { type: 'media', caption: '', attachments: [photo(id, fill)] } })); "
+               "say({ timestamp: base + 5, from_jid: jid, own_id: 'q-his', reply_to_ts: base + 3, reply_body: 'Photo', reply_author_jid: '', reply_id: 'q-b', reply_to: '', content: { type: 'text', body: 'This one, the second' } }); "
+               "say({ timestamp: base + 6, is_outgoing: true, from_jid: '', server_status: 'acked', remote_status: 'read', own_id: 'q-ours', reply_to_ts: base + 1, reply_body: 'Which one is the heron?', reply_author_jid: jid, reply_id: 'q-p', reply_to: '', content: { type: 'text', body: 'The second, by the reeds' } }); "
+               "})()")
+QJ_ROW = f"((id) => {ROWS}.find((r) => r.message?.own_id === id))"
+QJ_LIT = f"{ROWS}.find((r) => r.hasAttribute('highlighted'))"
+# The row a jump lit, whole (#152): its id the one asked, a band the feed's
+# width on the row itself (its host), none of the old ring on the bubble.
+QJ_BANDED = ("((id) => { const r = " + QJ_LIT + "; if (!r || r.message?.own_id !== id) return false; const s = " + CHAT + ".querySelector('.scroll'); "
+             "const bg = getComputedStyle(r).backgroundColor; return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && Math.abs(r.getBoundingClientRect().width - s.clientWidth) <= 2 "
+             "&& !getComputedStyle(r.shadowRoot.querySelector('.bubble')).boxShadow.includes('0px 0px 0px 2px'); })")
+# The band as drawn over whatever is behind the row, apart from that ground.
+QJ_READS = ("((id) => { const r = " + QJ_ROW + "(id); const p = __pal; const under = p.px(HAT_GROUND(r.parentElement)); "
+            "return p.cr(p.px(getComputedStyle(r).backgroundColor, under), under) >= 1.2; })")
 # A picture and a document queued over Pavel's composer (the tray), each
 # going up at once: the picture a 1600x1000 blue PNG drawn here.
 TRAY_FILES = (
@@ -840,6 +865,42 @@ SCREENS = [
         ("our own reply's bar, name and chip in our bubble's words", f"(() => {{ const p = __pal; const r = {PAL_ROW}('found it').shadowRoot; const b = r.querySelector('.bubble'); const words = p.css(b, 'color'); return p.same(p.css(r.querySelector('.quote'), 'border-left-color'), words) && p.same(p.css(r.querySelector('.quote .who'), 'color'), words) && p.same(p.css(r.querySelector('.body .mention'), 'color'), words) && p.ratio(r.querySelector('.quote .who'), b) >= 4.5; }})()"),
         ("tlasol's name in its own hue at the theme's lightness, 4.5:1 on the tint", f"(() => {{ const p = __pal; const r = {PAL_ROW}('so that is how').shadowRoot; const n = r.querySelector('.nick'); const tint = n.style.getPropertyValue('--tint'); return n.classList.contains('hued') && !!tint && !p.same(p.css(n, 'color'), p.px(tint)) && p.ratio(n, r.querySelector('.bubble')) >= 4.5 && ((d) => Math.min(d, 360 - d))(Math.abs(p.hue(p.css(n, 'color')) - p.hue(p.px(tint)))) < 25; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # The row a quote's tap lands on (#152: the ring round the bubble was the
+    # accent, as our own bubble is, so on a run of our own pictures nothing
+    # showed which was quoted): the whole row banded in the accent's wash, the
+    # feed's width, our own picture's row as a contact's text's, then faded.
+    # Pavel's reply quotes the second of our three pictures, ours quotes his
+    # question. Night and Day, the desktop and the phone; the band is held on
+    # for the picture, as the live one fades within two seconds.
+    *[(f'quote jump own photo{suffix}', width, 720, [
+        OPEN_PAVEL,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        QJ_MESSAGES,
+        ("his question, our three pictures, his reply quoting the second and ours quoting him are in", f"['q-p', 'q-a', 'q-b', 'q-c', 'q-his', 'q-ours'].every((id) => !!{QJ_ROW}(id))"),
+        f"{QJ_ROW}('q-ours').scrollIntoView({{ block: 'end' }})",
+        HAT_GROUND_JS,
+        PAL_JS,
+        ('no row is lit before the tap', f"!{QJ_LIT}"),
+        f"{QJ_ROW}('q-his').shadowRoot.querySelector('.quote').click()",
+        ("a tap on his quote bands our second picture's whole row, the feed's width, no ring on the bubble", f"{QJ_BANDED}('q-b')"),
+        ('the band fades out by itself', f"!{QJ_LIT}"),
+        f"{QJ_ROW}('q-b').highlighted = true",
+        ('held lit, the band reads off the ground behind the row', f"{QJ_READS}('q-b')"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'quote jump theirs{suffix}', width, 720, [
+        OPEN_PAVEL,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        QJ_MESSAGES,
+        ("the rows are in", f"['q-p', 'q-his', 'q-ours'].every((id) => !!{QJ_ROW}(id))"),
+        f"{QJ_ROW}('q-ours').scrollIntoView({{ block: 'end' }})",
+        HAT_GROUND_JS,
+        PAL_JS,
+        f"{QJ_ROW}('q-ours').shadowRoot.querySelector('.quote').click()",
+        ("a tap on our quote bands his question's whole row", f"{QJ_BANDED}('q-p')"),
+        ('the band fades out by itself', f"!{QJ_LIT}"),
+        f"{QJ_ROW}('q-p').highlighted = true",
+        ('held lit, the band reads off the ground behind the row', f"{QJ_READS}('q-p')"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
     # A pin older than the window the chat loaded (the user, 2026-10-31: "it
     # is present in our local database ... even if I click to this message
     # and it shows up, scroll bottom down and it is again 'further up'"):
