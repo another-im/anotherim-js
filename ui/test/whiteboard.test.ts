@@ -11,7 +11,7 @@ import { omemoRooms } from '../src/state/omemo-room.js';
 import { menuItems } from '../src/views/menus.js';
 import { boardChat, boardShown, type AimWhiteboardBar } from '../src/views/whiteboard-bar.js';
 import { paperBox, shapeOp, strokePath, type AimWhiteboardView } from '../src/views/whiteboard-view.js';
-import { allowedValue, BoardLayer, ELEMENTS, MAX_COORD, MAX_DRAWN_CHARS, MAX_DRAWN_PIXELS, MAX_VALUE, pictureSize } from '../src/views/whiteboard-svg.js';
+import { allowedValue, BoardLayer, ELEMENTS, MAX_COORD, MAX_GIF_BLOCKS, MAX_DRAWN_CHARS, MAX_DRAWN_PIXELS, MAX_VALUE, pictureSize } from '../src/views/whiteboard-svg.js';
 import type { WhiteboardOp } from '../src/protocol/whiteboard.js';
 import { BoardDoc } from '../src/state/whiteboard-doc.js';
 import '../src/views/whiteboard-bar.js';
@@ -728,6 +728,19 @@ describe('the third check (WBR3)', () => {
         expect(g.children[0]!.hasAttribute('r')).toBe(false);
         expect(g.children[0]!.hasAttribute('stroke-width')).toBe(false);
         expect(g.children[0]!.getAttribute('cx')).toBe('300');
+    });
+
+    // M-A (libtacky's; mirrored): a GIF of more than 65536 sub-blocks is refused, as libtacky refuses it.
+    it('refuses a GIF of more than MAX_GIF_BLOCKS sub-blocks', () => {
+        const le16 = (n: number) => String.fromCharCode(n & 255, (n >> 8) & 255);
+        const gif = (blocks: number) =>
+            'data:image/gif;base64,' +
+            btoa('GIF89a' + le16(10) + le16(10) + '\0\0\0' + '\x2c' + le16(0) + le16(0) + le16(10) + le16(10) + '\0\x02' + '\x01\0'.repeat(blocks) + '\0\x3b');
+        expect(MAX_GIF_BLOCKS).toBe(65536);
+        expect(pictureSize(gif(1000))).toEqual({ w: 10, h: 10 });
+        expect(pictureSize(gif(MAX_GIF_BLOCKS - 2))).toEqual({ w: 10, h: 10 });
+        expect(pictureSize(gif(MAX_GIF_BLOCKS + 10))).toBeNull();
+        expect(allowedValue('image', 'href', gif(MAX_GIF_BLOCKS + 10))).toBe(false);
     });
 
     // L-h: a picture left out by the pixel budget is measured once, not on every sync.

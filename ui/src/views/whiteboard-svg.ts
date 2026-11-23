@@ -47,6 +47,8 @@ const XLINK_NS = 'http://www.w3.org/1999/xlink';
 export const MAX_VALUE = 256 * 1024;
 /** A data: picture of at most this many characters (Psi scales pictures to 1600 px). */
 export const MAX_PICTURE = 4 * 1024 * 1024;
+/** A GIF of more sub-blocks than this is refused (an honest 3 MB one has about 12,000; 1-byte blocks make the walk slow; WBR3 M-A). */
+export const MAX_GIF_BLOCKS = 65536;
 /** A picture of at most this many pixels a side, by its header. */
 export const MAX_PICTURE_SIDE = 4096;
 /** Groups nested deeper than this are not drawn. */
@@ -259,9 +261,12 @@ function gifSize(b: string): { w: number; h: number } | null {
     const packed = u8(10);
     let i = 13 + (packed & 0x80 ? 3 << ((packed & 7) + 1) : 0);
     let frames = 0;
-    // The index after the sub-blocks starting at j (a zero size ends them), -1 past the end.
+    let blocks = 0;
+    // The index after the sub-blocks starting at j (a zero size ends them), -1 past the end,
+    // -2 past MAX_GIF_BLOCKS sub-blocks in all (refused, as libtacky does).
     const skip = (j: number): number => {
         while (j < n) {
+            if (++blocks > MAX_GIF_BLOCKS) return -2;
             const size = u8(j++);
             if (size === 0) return j;
             j += size;
@@ -273,6 +278,7 @@ function gifSize(b: string): { w: number; h: number } | null {
         if (tag === 0x3b) break;
         if (tag === 0x21) {
             i = skip(i + 2);
+            if (i === -2) return null;
             if (i < 0) break;
         } else if (tag === 0x2c) {
             if (i + 10 > n) break;
@@ -282,6 +288,7 @@ function gifSize(b: string): { w: number; h: number } | null {
             const fp = u8(i + 9);
             i += 10 + (fp & 0x80 ? 3 << ((fp & 7) + 1) : 0);
             i = skip(i + 1);
+            if (i === -2) return null;
             if (i < 0) break;
         } else {
             break;
