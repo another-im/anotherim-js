@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room message's "Read by" list shows each reader's current name and
+  picture, not the ones they had when they read it, and follows a
+  name change while it is open (#160).
+
 ## 0.9.0-beta7 — 2026-11-23
 
 Built on libtacky 1.3.0-rc1.

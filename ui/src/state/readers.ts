@@ -1,6 +1,8 @@
 import type { Store } from './store.js';
 import type { MessageReader } from '../protocol/generated/api.js';
 import { Observable } from './observable.js';
+import { mentionRooms } from './mentions.js';
+import { roomOf } from '../protocol/model.js';
 
 /**
  * A room's reader with when they read (`read_at`, microseconds), which
@@ -10,6 +12,12 @@ import { Observable } from './observable.js';
 export type ReaderRow = MessageReader & {
     /** The app's own: a 1:1 peer's name, for the readers' list (views/room-views.ts). */
     name?: string;
+    /**
+     * The app's own: whose picture stands for a room's reader -- `room/nick`
+     * under the nick they have now (views/room-views.ts `presentReaders`,
+     * #160), '' for none -- where it is not `room/nick` of the row's nick.
+     */
+    face?: string;
 };
 
 /** libtacky's setting: "0" sends no XEP-0333 marker, 1:1 or room. */
@@ -73,6 +81,17 @@ export class Readers extends Observable {
         store.settings.read(SEND_CHAT_MARKERS).catch(() => '');
         store.settings.subscribe((k) => {
             if (k === SEND_CHAT_MARKERS) this.changed();
+        });
+        // A room's people moved by name (#160): its readers' list shows each
+        // reader under the nick they have now, found by occupant id or real
+        // JID among those here (views/room-views.ts), so it is drawn again.
+        mentionRooms(store).onPeople((acc, room) => {
+            for (const [k, list] of this.#lists) {
+                if (!list.length || !k.startsWith(`${acc}\n`)) continue;
+                if (roomOf(k.slice(acc.length + 1)) !== room) continue;
+                this.changed();
+                return;
+            }
         });
         // What came while we were away is read again.
         store.onConnected((acc) => {
