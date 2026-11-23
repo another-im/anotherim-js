@@ -2100,10 +2100,11 @@ SCREENS = [
     # a headerbar, between encryption and search, people button that opens
     # sidebar with MUC participants"): the room's people in the column.
     # A room opens with them up (the user, 2026-10-20: "we have too much
-    # empty space nowadays"). The count is in the column's heading, not on
-    # the button, and the header's line under the name is the room's
-    # subject (the user, 2026-10-25).
-    ('room people beside the chat', 1100, 720, [
+    # empty space nowadays"). The count is in the column's heading and,
+    # with the column up as well as away, beside the button's icon (the
+    # user, 2026-11-23: "move the counter back into the chat header"); the
+    # header's line under the name is the room's subject (2026-10-25).
+    *[(f'room people beside the chat{suffix}', 1100, 720, [
         OPEN_ROOM,
         "",
         ('People sits right after the padlock, before search', f"(() => {{ const t = [...{CHAT}.querySelectorAll('header .tools .tool')]; const i = t.findIndex((b) => b.classList.contains('people')); return i > 0 && t[i - 1].classList.contains('lock') && t.findIndex((b) => b.title === 'Search this chat') > i; }})()"),
@@ -2113,7 +2114,7 @@ SCREENS = [
         ('the header keeps the whole width over the column, down to the window\'s bottom under it', f"(() => {{ const h = {CHAT}.querySelector('header').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details.members').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); const m = {CHAT}.querySelector('.main').getBoundingClientRect(); return Math.abs(h.right - c.right) <= 1 && Math.abs(a.top - h.bottom) <= 1 && Math.abs(a.right - h.right) <= 1 && Math.abs(a.bottom - c.bottom) <= 1 && Math.abs(m.right - a.left) <= 1; }})()"),
         ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant:not(.absent)').length === 6"),
         ('Invite… in the column\'s bar too', f"(() => {{ const b = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('.action.invite').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); return b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
-        ('the button is pressed, with no count beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && !{CHAT}.querySelector('header .tool.people .people-count') && {CHAT}.querySelector('header .tool.people').getBoundingClientRect().width <= 40"),
+        ('the button is pressed, the count beside the icon in its accent', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return b.getAttribute('aria-pressed') === 'true' && !!c && c.textContent === '6' && getComputedStyle(c).color === getComputedStyle(b.querySelector('svg')).color && c.getBoundingClientRect().left >= b.querySelector('svg').getBoundingClientRect().right && b.title === '6 members'; }})()"),
         ('the count beside the column\'s heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); const c = h.querySelector('.heading-count'); const w = h.querySelector('.heading-text').getBoundingClientRect(); const r = c && c.getBoundingClientRect(); return h.querySelector('.heading-text').textContent === 'Members' && c.textContent === '6' && r.left >= w.right && r.left - w.right <= 12 && Math.abs((r.top + r.bottom) / 2 - (w.top + w.bottom) / 2) <= 3; }})()"),
         ('the room\'s subject under its name, on one line', f"(() => {{ const l = {CHAT}.querySelector('header .subject.room-line'); return l.textContent.trim() === 'Tacky in the browser -- stage 5 is the crux' && l.getBoundingClientRect().height <= 20; }})()"),
         f"{CHAT}.querySelector('header .tool.people').click()",
@@ -2122,7 +2123,8 @@ SCREENS = [
         ('put away, the button says how many beside the icon, in its colour (the user, 2026-11-10)', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return !!c && c.textContent === '6' && getComputedStyle(c).color === getComputedStyle(b.querySelector('svg')).color && b.getAttribute('aria-pressed') === 'false' && c.getBoundingClientRect().left >= b.querySelector('svg').getBoundingClientRect().right; }})()"),
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
-    ]),
+        ('back up, the count stays beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Who belongs to the room and is not in it (the user, 2026-11-20: "i cant
     # @tag member of our chat which is currently offline, nor it shows in the
     # participants"; "backport the behaviour from fluux messenger"): Fluux's
@@ -3486,14 +3488,16 @@ SCREENS = [
         ('the subject under the name, cut to one line inside the header', f"(() => {{ const l = {CHAT}.querySelector('header .subject.room-line'); const r = l.getBoundingClientRect(); return l.textContent.trim().startsWith('Tacky in the browser') && r.height <= 20 && r.right <= innerWidth && l.scrollWidth > l.clientWidth; }})()"),
         ('the People button says how many, inside the header', f"(() => {{ const b = {CHAT}.querySelector('header .tool.people'); const c = b.querySelector('.people-count'); return !!c && c.textContent === '6' && b.getBoundingClientRect().right <= innerWidth; }})()"),
     ]),
-    ('phone room members', 380, 720, [
+    *[(f'phone room members{suffix}', 380, 720, [
         OPEN_ROOM,
         "",
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('Members with its count beside it', f"(() => {{ const h = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '6'; }})()"),
+        # The user, 2026-11-23: the count stays in the chat header with the members up.
+        ('the header\'s People button keeps its count', f"{CHAT}.querySelector('header .tool.people .people-count')?.textContent === '6'"),
         ('the search button and the close in the header, inside the screen, no field yet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('.find-toggle').getBoundingClientRect(); return !r.querySelector('#occupant-filter') && b.left >= 0 && b.right <= innerWidth && b.width >= 28; }})()"),
         ('Offline members with what each is, inside the screen', f"(() => {{ const r = {sheet('aim-muc-details')}; const s = r.querySelector('[data-section=offline]'); return s.querySelector('.label').textContent === 'Offline members' && [...s.querySelectorAll('.l2.what')].every((l) => l.getBoundingClientRect().right <= innerWidth); }})()"),
-    ]),
+    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Settings, Notifications: the notices themselves, no push state.
     ('notifications', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",

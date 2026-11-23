@@ -603,7 +603,7 @@ export class AimChatView extends LitElement {
                 color: var(--accent);
             }
 
-            /* The count beside the icon, in its colour, while the pane is away. */
+            /* The count beside the icon, in its colour, the pane up or away. */
             .tool.people--count {
                 display: inline-flex;
                 gap: 3px;
@@ -5421,11 +5421,12 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const up = d.visible && d.panel === 'people';
-        // How many are in, beside the icon in its colour, while the members
-        // pane is away (the user, 2026-11-10); with the pane up the button is
-        // the accent and the count is the Members heading's alone (2026-10-25).
-        // The header's own watcher (state/room-headcount.ts), ignored not counted.
-        const n = up ? null : roomHeadcount(store).count(this.acc, chat.jid);
+        // How many are in, beside the icon in its colour (the user,
+        // 2026-11-10), with the members pane up as well as away (2026-11-23:
+        // "move the counter back into the chat header"); up, the button and
+        // its count are the accent. The header's own watcher
+        // (state/room-headcount.ts), ignored not counted.
+        const n = roomHeadcount(store).count(this.acc, chat.jid);
         const label = n ? tn('{n} member', '{n} members', n, { n }) : t('People');
         return html`<button
             class="tool people ${n ? 'people--count' : ''}"

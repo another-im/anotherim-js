@@ -1968,26 +1968,27 @@ describe('<aim-chat-view> opening a chat', () => {
         expect(d.shown && d.panel).toBe('people');
         expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
         await settle();
-        // With the members up, no count beside the icon (the user, 2026-10-25):
-        // the Members heading has it.
+        // With the members up the count stays beside the icon in the header
+        // (the user, 2026-11-23: "move the counter back into the chat header").
         await vi.waitFor(() => expect(roomHeadcount(store).count(ACC, ROOM)).toBe(6), WAIT);
         await view.updateComplete;
         const button = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
-        expect(button.querySelector('.people-count')).toBeNull();
-        expect(button.textContent!.trim()).toBe('People');
-        expect(button.title).toBe('People');
-        // Put away, the button says how many beside the icon, in its colour
-        // (the user, 2026-11-10), and loses it again when they come back.
+        expect(button.getAttribute('aria-pressed')).toBe('true');
+        expect(button.querySelector('.people-count')!.textContent).toBe('6');
+        expect(button.title).toBe('6 members');
+        expect(button.querySelector('.sr-only')!.textContent).toBe('6 members');
+        // Put away, the button still says how many beside the icon, in its
+        // colour (the user, 2026-11-10), and keeps it when they come back.
         button.click();
         await view.updateComplete;
         const away = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
         expect(away.getAttribute('aria-pressed')).toBe('false');
         expect(away.querySelector('.people-count')!.textContent).toBe('6');
         expect(away.title).toBe('6 members');
-        expect(away.querySelector('.sr-only')!.textContent).toBe('6 members');
         away.click();
         await view.updateComplete;
-        expect(view.shadowRoot!.querySelector('.tool.people .people-count')).toBeNull();
+        expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
+        expect(view.shadowRoot!.querySelector('.tool.people .people-count')!.textContent).toBe('6');
         await done();
         vi.unstubAllGlobals();
     });

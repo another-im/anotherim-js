@@ -21,6 +21,8 @@ new words: the end-to-end tests find controls by their English labels.
   messages are opened a little slower once after this update (libtacky
   builds its new message indexes; about five seconds for 400,000
   messages). Needs libtacky 1.3.0-beta7.
+- Rooms: the members count stays beside the people button in the
+  chat header while the members list is open, as it is when closed.
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).
