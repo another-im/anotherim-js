@@ -67,6 +67,7 @@ import { roomTags } from '../state/room-tags.js';
 import { muc2 } from '../state/muc2.js';
 import { muc2Voice } from '../state/muc2-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
+import { shownJid } from '../protocol/jid.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -2195,7 +2196,7 @@ export class AimChatList extends LitElement {
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: isSecret(c) ? secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc) : c.name || c.jid, ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
+            { title: isSecret(c) ? secretName(c, this.chats) : isSelfChat(c, acc) ? selfTitle(this.store, acc) : c.name || shownJid(c.jid), ...(address ? { address } : {}), ...(subtitle ? { subtitle } : {}) },
         );
     }
 

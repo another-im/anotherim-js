@@ -20,6 +20,7 @@ import './room-follow-actions.js';
 import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
 import { isSecret, personOf } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
+import { shownJid } from '../protocol/jid.js';
 
 // Rename… and Remove…, kept in contact-edits.ts so a page can use them without this module's views.
 export { rename, remove };
@@ -261,7 +262,7 @@ contribute('chat-header', 100, ({ acc, chat }, store) => [
         offersCommands(store, acc, chat.jid) && {
             label: t('Commands'),
             icon: 'terminal',
-            run: () => store.ui.open('adhoc', { acc, jid: chat.jid, name: chat.name || chat.jid }),
+            run: () => store.ui.open('adhoc', { acc, jid: chat.jid, name: chat.name || shownJid(chat.jid) }),
         },
     pinEntry(acc, chat, store),
 ]);

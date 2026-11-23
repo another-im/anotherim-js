@@ -23,7 +23,7 @@ import { chatRowStyles } from './chat-row-styles.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import { bareJid, plausibleJid } from './jid.js';
-import { sameJid } from '../protocol/jid.js';
+import { sameJid, shownJid } from '../protocol/jid.js';
 import { MucRoom } from '../state/muc-room.js';
 import { gatewayContacts, type GatewayContact, type GatewayHits } from '../state/gateway-contacts.js';
 import { networkName } from '../state/gateways.js';
@@ -609,7 +609,7 @@ export class AimChatPicker extends LitElement {
         const byJid = new Map(chats.map((c) => [c.jid, c]));
         const person = (jid: string, name: string, section: Section): Row => {
             const c = byJid.get(jid);
-            return { acc, jid, name: name || shortJid(jid), sub: jid, groupchat: false, self: false, section, disabled: false, presence: c ? this.#seen(c) : null };
+            return { acc, jid, name: name || shortJid(jid), sub: shownJid(jid), groupchat: false, self: false, section, disabled: false, presence: c ? this.#seen(c) : null };
         };
         const people = new Map<string, string>();
         for (const r of roster) if (r.jid !== acc) people.set(r.jid, r.name ?? '');
@@ -620,8 +620,8 @@ export class AimChatPicker extends LitElement {
         const room = (jid: string, name: string): Row => ({
             acc,
             jid,
-            name: name || jid.split('@')[0] || jid,
-            sub: jid,
+            name: name || shortJid(jid),
+            sub: shownJid(jid),
             groupchat: true,
             self: false,
             section: 'rooms',

@@ -12,6 +12,7 @@ import { icon } from './icon.js';
 import './avatar.js';
 import './sheet.js';
 import './sheets/disco-browser.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * "Add contact", from the Contacts window (contacts-sheet.ts): one field,
@@ -184,7 +185,7 @@ export class AimAddContactSheet extends LitElement {
                 ${known
                     ? html`<span class="l2">${t('In your contacts')}</span>`
                     : c.label !== r.jid
-                      ? html`<span class="l2">${r.jid}</span>`
+                      ? html`<span class="l2">${shownJid(r.jid)}</span>`
                       : nothing}
             </span>
             ${net}

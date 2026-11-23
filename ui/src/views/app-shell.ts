@@ -59,6 +59,7 @@ import { backMayChange, onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { muc2 } from '../state/muc2.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -547,7 +548,7 @@ export class AimAppShell extends LitElement {
         const chat = s.chats.find((c) => sameChat(c, on, jid));
         if (!chat) return;
         const address = rowAddress(chat);
-        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || jid, ...(address ? { address } : {}) });
+        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || shownJid(jid), ...(address ? { address } : {}) });
     }
 
     /**

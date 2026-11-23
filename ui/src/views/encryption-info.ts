@@ -27,6 +27,7 @@ import type { MatrixDevice, MatrixMember, MatrixTrust } from '../protocol/genera
 import { fromBase64 } from '../protocol/bytes.js';
 import { deltaChat, mailAddressOf, pgpWhy, pgpWord, type PgpState } from '../state/deltachat.js';
 import { matrixShieldFill, matrixShieldTrust, shield, shieldStyles } from './shield.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * A Matrix device's trust menu, in Matrix's words (Element's): Verified,
@@ -750,7 +751,7 @@ export class AimEncryptionInfo extends LitElement {
 
     #memberName(jid: string): string {
         const item = this.store.state.roster.find((r) => r.jid === jid);
-        return item?.name || jid;
+        return item?.name || shownJid(jid);
     }
 
     #renderRoom() {
@@ -806,7 +807,7 @@ export class AimEncryptionInfo extends LitElement {
                                     <div class="card-head">
                                         <h4 class="member-name">
                                             ${this.#memberName(m.jid)}
-                                            ${this.#memberName(m.jid) !== m.jid ? html`<span class="member-jid">${m.jid}</span>` : nothing}
+                                            ${this.#memberName(m.jid) !== shownJid(m.jid) ? html`<span class="member-jid">${shownJid(m.jid)}</span>` : nothing}
                                         </h4>
                                         <button
                                             class="tool verify"

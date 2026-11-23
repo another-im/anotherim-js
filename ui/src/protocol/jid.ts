@@ -35,3 +35,36 @@ export function knownSpelling(known: Iterable<string>, jid: string): string {
     for (const k of known) if (sameJid(k, jid)) return k;
     return normJid(jid);
 }
+
+/** XEP-0106's ten escapes, `\40` for `@` and the rest, by their hex. */
+const ESCAPES: Record<string, string> = {
+    '20': ' ',
+    '22': '"',
+    '26': '&',
+    '27': "'",
+    '2f': '/',
+    '3a': ':',
+    '3c': '<',
+    '3e': '>',
+    '40': '@',
+    '5c': '\\',
+};
+
+/** A localpart with XEP-0106's escapes undone (`bob\40example.org` is `bob@example.org`); any other backslash stays. */
+export function unescapeNode(node: string): string {
+    return node.replace(/\\([0-9a-fA-F]{2})/g, (all, hex: string) => ESCAPES[hex.toLowerCase()] ?? all);
+}
+
+/**
+ * A JID as a person reads it: the localpart unescaped (XEP-0106), the domain,
+ * resource and a room's `?join` as they are. A gateway's contact
+ * `bob\40example.org@delta.example` reads `bob@example.org@delta.example`.
+ * For showing only: every protocol use, key and copy keeps the JID itself.
+ */
+export function shownJid(jid: string): string {
+    const slash = jid.indexOf('/');
+    const bare = slash < 0 ? jid : jid.slice(0, slash);
+    const at = bare.lastIndexOf('@');
+    if (at <= 0 || !bare.includes('\\')) return jid;
+    return unescapeNode(bare.slice(0, at)) + jid.slice(at);
+}

@@ -3067,6 +3067,8 @@ SCREENS = [
             DELTA,
             f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
             ('the Encryption tile says no key yet (OpenPGP), not the gateway', f"(() => {{ const t = {CI}.querySelector('.tile.encryption'); return !!t && t.classList.contains('openpgp') && t.classList.contains('none') && t.textContent.includes('No key yet (OpenPGP)') && !{CI}.textContent.includes('Not encrypted'); }})()"),
+            # XEP-0106: the escaped JID (bob\40example.org@...) is shown unescaped.
+            ('the heading and the address read unescaped', f"(() => {{ const h = {CI}.querySelector('.name'); const a = {CI}.querySelector('.copyable.jid'); return !!h && h.textContent.trim() === 'bob@example.org' && !!a && a.textContent === 'bob@example.org@delta.another.im' && !{CI}.textContent.includes('\\\\40'); }})()"),
         ]),
         (f'encryption info delta chat{phone}', w, 720, [
             DELTA,

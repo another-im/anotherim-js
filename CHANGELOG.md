@@ -36,6 +36,9 @@ new words: the end-to-end tests find controls by their English labels.
 - Private rooms show who joined, left, was removed or banned, and nick
   changes, as short centred lines; several at once share one line
   ("Anna, Bob and 3 others joined"). Not unread, not in the chat list.
+- An address with an escaped @ (a Delta Chat contact's
+  bob\40example.org@…) reads bob@example.org on its card, in lists,
+  menus and notices.
 
 ## 0.9.0-beta6 — 2026-11-23
 

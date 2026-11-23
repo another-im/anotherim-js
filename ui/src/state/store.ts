@@ -3,6 +3,7 @@ import { eventKey, type MsgKey } from '../protocol/message-key.js';
 import type { Backend } from '../protocol/backend.js';
 import { FRONT_KEY } from './local-keys.js';
 import { knownSpelling, normJid, sameJid } from '../protocol/jid.js';
+import { shortJid } from '../views/format.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type {
     Attachment,
@@ -1866,7 +1867,7 @@ export class Store {
     /** "<name> appears to be offline. Call anyway?" -- Call / Cancel. */
     #confirmOfflineCall(acc: string, jid: string): Promise<boolean> {
         const chat = this.#state.chats.find((c) => sameChat(c, acc, jid));
-        const name = chat?.name || jid.split('@')[0] || jid;
+        const name = chat?.name || shortJid(jid);
         return this.ui.confirm(offlineCallQuestion(name));
     }
 

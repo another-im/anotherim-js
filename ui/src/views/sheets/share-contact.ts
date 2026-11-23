@@ -12,6 +12,7 @@ import '../sheet.js';
 import '../avatar.js';
 import { errorText } from '../../state/observable.js';
 import { isSecret } from '../../state/secret-chat.js';
+import { shownJid } from '../../protocol/jid.js';
 
 /** The roster's people a search names, by name: the chat's own peer left out (sharing them with themselves says nothing). */
 export function shareable(roster: readonly RosterItem[], query: string, chat: string): RosterItem[] {
@@ -91,8 +92,8 @@ export class AimShareContact extends LitElement {
                       ${people.map(
                           (r) => html`<li>
                               <button class="pick" data-jid=${r.jid} @click=${() => this.#send(r)}>
-                                  <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${r.name || r.jid}></aim-avatar>
-                                  <span class="two"><span class="l1">${r.name || r.jid}</span>${r.name ? html`<span class="l2">${r.jid}</span>` : nothing}</span>
+                                  <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${r.name || shownJid(r.jid)}></aim-avatar>
+                                  <span class="two"><span class="l1">${r.name || shownJid(r.jid)}</span>${r.name ? html`<span class="l2">${shownJid(r.jid)}</span>` : nothing}</span>
                               </button>
                           </li>`,
                       )}
@@ -117,8 +118,8 @@ export class AimShareContact extends LitElement {
                       ${chats.map(
                           (c) => html`<li>
                               <button class="pick" data-jid=${c.jid} @click=${() => this.#sendTo(c)}>
-                                  <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${c.name || c.jid} ?room=${c.groupchat}></aim-avatar>
-                                  <span class="two"><span class="l1">${c.name || c.jid}</span>${c.name ? html`<span class="l2">${c.jid}</span>` : nothing}</span>
+                                  <aim-avatar .acc=${this.acc} .jid=${c.jid} .name=${c.name || shownJid(c.jid)} ?room=${c.groupchat}></aim-avatar>
+                                  <span class="two"><span class="l1">${c.name || shownJid(c.jid)}</span>${c.name ? html`<span class="l2">${shownJid(c.jid)}</span>` : nothing}</span>
                               </button>
                           </li>`,
                       )}

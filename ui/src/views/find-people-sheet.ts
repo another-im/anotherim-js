@@ -11,6 +11,7 @@ import { formStyles } from './form-styles.js';
 import './avatar.js';
 import './sheet.js';
 import { askContactName } from '../state/contact-name.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * "Find people", from the Contacts window and the pencil's menu: the server's
@@ -161,12 +162,12 @@ export class AimFindPeopleSheet extends LitElement {
 
     /** Someone found: picture, name over address, Open chat and Add. */
     #hit(h: PersonHit) {
-        const title = h.name || h.jid;
+        const title = h.name || shownJid(h.jid);
         return html`<li class="hit" data-jid=${h.jid}>
             <aim-avatar .acc=${this.acc} .jid=${h.jid} .name=${title}></aim-avatar>
             <span class="two">
                 <span class="l1">${title}</span>
-                ${title !== h.jid ? html`<span class="l2">${h.jid}</span>` : nothing}
+                ${title !== shownJid(h.jid) ? html`<span class="l2">${shownJid(h.jid)}</span>` : nothing}
             </span>
             <button class="btn btn--quiet open-chat" @click=${() => void this.#start(h, false)}>${t('Open chat')}</button>
             <button class="btn add" @click=${() => void this.#start(h, true)}>${t('Add')}</button>

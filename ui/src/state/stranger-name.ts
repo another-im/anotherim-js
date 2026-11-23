@@ -4,6 +4,7 @@ import { bareJid } from '../views/jid.js';
 import { gatewayChats, gatewayName, type GatewayChat } from './gateway-chat.js';
 import { networkKnown, networkName, networkOfKind, type Network } from './network-badge.js';
 import { isSelfChat, selfTitle } from './self-chat.js';
+import { shownJid } from '../protocol/jid.js';
 
 /*
  * A stranger's self-chosen name, with their address beside it (the user,
@@ -89,7 +90,7 @@ export function hinted(h: StrangerHint): boolean {
 /** The hint for someone at `jid`: the bare JID, the Matrix ID behind a Matrix gateway, the network's mark behind any other. */
 export function addressHint(jid: string, gateway: GatewayChat | null): StrangerHint {
     const bare = bareJid(jid);
-    if (!gateway) return { address: bare, network: null, label: '' };
+    if (!gateway) return { address: shownJid(bare), network: null, label: '' };
     // A gateway of no type yet (network-badge.ts `networkKnown`): no mark until it says.
     if (!networkKnown(gateway)) return { address: '', network: null, label: gatewayName(gateway) };
     const network = networkOfKind(gateway.kind);
@@ -155,7 +156,7 @@ export function withAddress(name: string, address: string): string {
 
 /** A row's name for plain text: the name, with the address beside it when nobody vouched for it. */
 export function plainName(store: Store | null | undefined, acc: string, c: Named): string {
-    const name = c.name || c.jid;
+    const name = c.name || shownJid(c.jid);
     return withAddress(name, strangerAddress(store, acc, c));
 }
 
@@ -172,5 +173,5 @@ export function plainName(store: Store | null | undefined, acc: string, c: Named
 export function chatTitle(store: Store | null | undefined, acc: string, c: Named & Partial<Pick<ChatEntry, 'self'>>): string {
     // The chat with ourselves as the list names it: our name, or "Saved messages".
     if (isSelfChat(c, acc)) return selfTitle(store, acc);
-    return c.name ? plainName(store, acc, c) : roomOf(c.jid);
+    return c.name ? plainName(store, acc, c) : shownJid(roomOf(c.jid));
 }

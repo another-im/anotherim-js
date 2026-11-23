@@ -558,6 +558,21 @@ describe('a Delta Chat contact’s card and Encryption information', () => {
         await el.updateComplete;
     };
 
+    // A gateway contact's JID is XEP-0106-escaped: shown unescaped, kept whole for the protocol and the copy.
+    it('names the contact by the unescaped address, copying the real JID', async () => {
+        const { store } = await listed();
+        const copy = vi.spyOn(store.ui, 'copy').mockImplementation(() => Promise.resolve() as never);
+        const card = await shown('aim-contact-info', store);
+        await redraw(card);
+        const root = card.shadowRoot!;
+        expect(root.querySelector('.name')!.textContent!.trim()).toBe('bob@example.org');
+        const address = root.querySelector<HTMLButtonElement>('.copyable.jid')!;
+        expect(address.textContent).toBe(`bob@example.org@${GW}`);
+        expect(root.textContent).not.toContain('\\40');
+        address.click();
+        expect(copy).toHaveBeenCalledWith(BOB, expect.any(String));
+    });
+
     it('says no key yet, then the key known, then verified', async () => {
         const { transport, store } = await listed();
         // OMEMO stays off for the gateway's chat, as before.

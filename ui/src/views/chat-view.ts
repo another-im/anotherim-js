@@ -148,6 +148,7 @@ import { secretChats } from '../state/otr.js';
 import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -2984,7 +2985,7 @@ export class AimChatView extends LitElement {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
         const rows = p?.resources ?? [];
         return html`<span class="presence-pop" role="tooltip">
-            <span class="pop-jid">${chat.jid}</span>
+            <span class="pop-jid">${shownJid(chat.jid)}</span>
             ${rows.length
                 ? rows.map((r) => html`<span class="res">${deviceRow(this.store, this.acc, chat.jid, r, chat.name)}</span>`)
                 : html`<span class="res res--none">${showText('offline')}</span>`}
@@ -4280,7 +4281,7 @@ export class AimChatView extends LitElement {
 
     /** Under our own row with buttons, who pressed which (state/quick-replies.ts). */
     #pressed(store: Store, chat: ChatEntry, m: Message): string {
-        return pressedLine(quickReplies(store).presses(this.acc, chat.jid, keyOf(m)), m, !!chat.groupchat, chat.name || chat.jid, {
+        return pressedLine(quickReplies(store).presses(this.acc, chat.jid, keyOf(m)), m, !!chat.groupchat, chat.name || shownJid(chat.jid), {
             one: (name, label) => t('{name} pressed {label}', { name, label }),
             many: (list) => t('Pressed: {list}', { list }),
         });
@@ -4888,7 +4889,7 @@ export class AimChatView extends LitElement {
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
         const item = this.store?.state.roster.find((r) => r.jid === jid);
-        return item?.name || jid;
+        return item?.name || shownJid(jid);
     }
 
     /** A membership row's person: the nick the room named, else the contact's name, else the JID's local part. */

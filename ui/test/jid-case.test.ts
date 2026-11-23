@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { knownSpelling, normJid, sameJid } from '../src/protocol/jid.js';
+import { knownSpelling, normJid, sameJid, shownJid, unescapeNode } from '../src/protocol/jid.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { parseXmppUri } from '../src/protocol/xmpp-uri.js';
 import { classify } from '../src/state/deep-link.js';
@@ -9,6 +9,7 @@ import { accountsState } from '../src/state/accounts.js';
 import { Store } from '../src/state/store.js';
 import { bareJid } from '../src/views/jid.js';
 import { jidOf } from '../src/views/signin-card.js';
+import { shortJid } from '../src/views/format.js';
 import { FRONT_KEY } from '../src/state/local-keys.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
@@ -167,5 +168,24 @@ describe('a chat opened by an address with capitals', () => {
         expect(store.state.openChat).toBe('new@x');
         void store.openChat('Room@Conf.X/Some Nick');
         expect(store.state.openChat).toBe('room@conf.x/Some Nick');
+    });
+});
+
+describe('a JID as shown (XEP-0106)', () => {
+    it('unescapes the localpart only, and only the ten escapes', () => {
+        expect(unescapeNode('bob\\40example.org')).toBe('bob@example.org');
+        expect(unescapeNode('d\\27artagnan\\20the\\5cgreat')).toBe("d'artagnan the\\great");
+        expect(unescapeNode('a\\41b\\zz')).toBe('a\\41b\\zz');
+        expect(shownJid('bob\\40example.org@delta.example')).toBe('bob@example.org@delta.example');
+        expect(shownJid('bob\\40example.org@delta.example/phone\\40x')).toBe('bob@example.org@delta.example/phone\\40x');
+        expect(shownJid('room\\20one@muc.example?join')).toBe('room one@muc.example?join');
+        expect(shownJid('ann@another.im')).toBe('ann@another.im');
+        expect(shownJid('another.im')).toBe('another.im');
+    });
+
+    it('gives the short form unescaped too', () => {
+        expect(shortJid('bob\\40example.org@delta.example')).toBe('bob@example.org');
+        expect(shortJid('ann@another.im/phone')).toBe('ann');
+        expect(shortJid('another.im')).toBe('another.im');
     });
 });
