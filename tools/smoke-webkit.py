@@ -760,6 +760,15 @@ def history_transfer_screens():
     return out
 
 
+# A room made from a sheet lengthens the chat list behind it, and
+# WebKitGTK paints the list's overlay scrollbar over the sheet until it
+# fades (about two seconds): a grey bar down the dialog in the shot, not
+# an element of ours (lane GLR: gone with the list's overflow hidden, and
+# by itself once faded). The shot waits it out.
+LIST_SCROLLBAR_FADED = ("the list's overlay scrollbar faded (WebKitGTK paints it over a sheet for a moment)",
+                        "(window.__glrFade ??= Date.now()) && Date.now() - window.__glrFade > 2800")
+
+
 def sheet(tag):
     """
     The shadow root of the sheet element `tag` on top of the overlays, or of
@@ -2917,6 +2926,7 @@ SCREENS = [
         "",
         f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
         "",
+        LIST_SCROLLBAR_FADED,
         ('the xmpp: link alone with its code and when it expires, no https page (the mock answers as mux 0.1, with a landing_url)', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.uri')?.value ?? ''; return l.startsWith('xmpp:another@mux.another.im?join;password=') && !r.querySelector('input.landing') && r.querySelectorAll('input').length === 1 && r.querySelector('aim-qr-code')?.value === l && !/https?:\\/\\//.test(r.innerHTML) && !!r.querySelector('.expires'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # Guest links (lane GL2, 2026-11-23): the same token as a browser link
@@ -2931,6 +2941,7 @@ SCREENS = [
         "",
         f"{sheet('aim-mux-invite')}.querySelector('.segmented.which button.web').click()",
         "",
+        LIST_SCROLLBAR_FADED,
         ('Browser picked: the guest page\'s link with the xmpp: link\'s token, its code, the one-line note', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.another\\.im\\/m\\/another@mux\\.another\\.im\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w && !!r.querySelector('.guest-note') && r.querySelector('.segmented.which button.web').getAttribute('aria-checked') === 'true' && [...r.querySelectorAll('.segmented.which button')].every((b) => b.getBoundingClientRect().right <= innerWidth); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'guest invite{suffix}', width, 720, [
@@ -2939,7 +2950,28 @@ SCREENS = [
         ('the form: a name, one use by default, no room yet', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('aim-sheet').getAttribute('data-sheet') === 'guest-invite' && r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.uses')?.value === '1' && !r.querySelector('.links'); }})()"),
         f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
         "",
+        LIST_SCROLLBAR_FADED,
         ('a meeting made and its personal link shared, the browser link first', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.another\\.im\\/m\\/[^/]+@mux\\.another\\.im\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w; }})()"),
+        ('its expiry as the app writes a time, no seconds', f"(() => {{ const e = {sheet('aim-mux-invite')}.querySelector('.expires')?.textContent ?? ''; return e.startsWith('Expires ') && !/\\d:\\d\\d:\\d\\d/.test(e); }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # The Invite a guest form before its link: a name, how long, how many uses.
+    *[(f'guest invite form{suffix}', width, 720, [
+        "anotherim.store.ui.open('guest-invite', { acc: 'ann@another.im', service: 'mux.another.im' })",
+        "",
+        ('the form: Name, Expires after a day, one use, Make link', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.expire')?.value === '86400' && r.querySelector('select.uses')?.value === '1' && !!r.querySelector('button.make'); }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
+    # A room's links made before, under its invite form (lane GLR): live
+    # ones with their uses and their date, each with Revoke.
+    *[(f'mux invite active links{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.store.backend.request('mux', 'invite', { acc: 'ann@another.im', room: 'another@mux.another.im', uses: 5, label: 'friends' })",
+        "anotherim.store.backend.request('mux', 'invite', { acc: 'ann@another.im', room: 'another@mux.another.im', expire: 3600 })",
+        "",
+        "anotherim.store.ui.open('mux-invite', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        LIST_SCROLLBAR_FADED,
+        ('Active links: friends 0 of 5 used and the unlabelled one, each with Revoke, dates without seconds', f"(() => {{ const r = {sheet('aim-mux-invite')}; const rows = [...r.querySelectorAll('.links .invite-row')]; const t = rows.map((x) => x.querySelector('.l2').textContent).join('|'); return rows.length === 2 && rows.some((x) => x.querySelector('.l1').textContent === 'friends' && x.querySelector('.l2').textContent.includes('0 of 5 used')) && rows.every((x) => !!x.querySelector('button.revoke')) && !/\\d:\\d\\d:\\d\\d/.test(t); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     ('guest invite menu', 1100, 720, [
         f"{LIST}.querySelector('.title .compose').click()",

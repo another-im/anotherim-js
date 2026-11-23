@@ -492,7 +492,17 @@ mockHandler('mux.invites', (args, ctx) => {
     roomAt(ctx, room);
     return [...world(ctx).tokens.values()]
         .filter((t) => t.room === room)
-        .map((t) => ({ id: t.id, label: t.label, uses: t.uses, counter: t.counter, expire: t.expire, grant: t.grant, ...(t.scope ? { scope: t.scope } : {}) })) as unknown as JsonValue;
+        // As the service lists them: `counter` the uses left (uses_left beside it from libtacky), none for an unbounded link.
+        .map((t) => ({
+            id: t.id,
+            label: t.label,
+            uses: t.uses,
+            counter: t.counter ? Math.max(0, t.counter - t.uses) : 0,
+            ...(t.counter ? { uses_left: Math.max(0, t.counter - t.uses) } : {}),
+            expire: t.expire,
+            grant: t.grant,
+            ...(t.scope ? { scope: t.scope } : {}),
+        })) as unknown as JsonValue;
 });
 
 mockHandler('mux.revoke_invite', (args, ctx) => {

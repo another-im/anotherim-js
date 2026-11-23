@@ -2303,7 +2303,7 @@ export type MuxHat = {
 
 /** A MUX invite (a XEP-0488 token with MUX's extension). */
 export type MuxInvite = {
-    /** Its uses as granted; 0 for unlimited. */
+    /** Its `counter` as the room says it: the uses granted on a link just made, the uses left in `invites`; 0 also when unbounded (see uses_left). */
     counter?: number;
     /** Who made it. */
     creator?: Jid;
@@ -2329,6 +2329,8 @@ export type MuxInvite = {
     uri?: string;
     /** How many times it was used. */
     uses?: number;
+    /** How many more people it admits (its `counter`), 0 once used up; absent when it has no count. Since 1.3.0-beta7. */
+    uses_left?: number;
 };
 
 /** A MUX room's answer to our native join. */

@@ -32,6 +32,7 @@ import { contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { readAt } from './format.js';
 import './sheet.js';
 import './mux-voice.js';
 import './avatar.js';
@@ -1037,7 +1038,8 @@ export class AimMuxInvite extends LitElement {
     /** The links made before (ours; an admin's: all), live ones, each with Revoke. */
     #linksList() {
         const now = Date.now() * 1000;
-        const live = (this.links ?? []).filter((x) => x.id && !(x as { revoked?: boolean }).revoked && (!x.expire || x.expire > now) && !(x.counter && (x.uses ?? 0) >= x.counter));
+        // A listed link's `counter` is the uses it has left, so uses_left (absent: no count) says what is spent.
+        const live = (this.links ?? []).filter((x) => x.id && !x.revoked && (!x.expire || x.expire > now) && x.uses_left !== 0);
         if (!live.length) return nothing;
         return html`<section class="links">
             <div class="cat">${t('Active links')}</div>
@@ -1047,9 +1049,9 @@ export class AimMuxInvite extends LitElement {
                         <span class="two"
                             ><span class="l1">${x.label || t('Link')}</span
                             ><span class="l2"
-                                >${x.counter ? t('{n} of {m} used', { n: x.uses ?? 0, m: x.counter }) : tn('{n} use', '{n} uses', x.uses ?? 0, { n: x.uses ?? 0 })}${x.expire
-                                    ? html` · ${t('until {when}', { when: new Date(x.expire / 1000).toLocaleDateString() })}`
-                                    : nothing}</span
+                                >${x.uses_left !== undefined
+                                    ? t('{n} of {m} used', { n: x.uses ?? 0, m: (x.uses ?? 0) + x.uses_left })
+                                    : tn('{n} use', '{n} uses', x.uses ?? 0, { n: x.uses ?? 0 })}${x.expire ? html` · ${t('until {when}', { when: readAt(x.expire) })}` : nothing}</span
                             ></span
                         >
                         <button type="button" class="btn btn--quiet revoke" ?disabled=${this.#revoking.has(x.id!)} @click=${() => void this.#revoke(x.id!)}>${t('Revoke')}</button>
@@ -1098,7 +1100,7 @@ export class AimMuxInvite extends LitElement {
                 <input type="text" class="link ${which === 'web' ? 'web' : 'uri'}" readonly .value=${link}
             /></label>
             ${which === 'web' ? html`<p class="caption guest-note">${t('Opens in a browser. No account needed.')}</p>` : nothing}
-            ${inv.expire ? html`<p class="caption expires">${t('Expires {when}', { when: new Date(inv.expire / 1000).toLocaleString() })}</p>` : nothing}
+            ${inv.expire ? html`<p class="caption expires">${t('Expires {when}', { when: readAt(inv.expire) })}</p>` : nothing}
             ${share && link
                 ? html`<button
                       slot="actions"

@@ -130,10 +130,15 @@ welcome.
   else the built-in `WEB_APPS`, another.im → https://web.another.im/).
   The invite sheet then shows "Browser" | "XMPP app"; "Invite a guest…"
   (the pencil's menu, `guest-invite`, on `Mux.guestService`) makes a
-  `meeting` room (`mux create -template meeting -guests 1`) and a
+  `meeting` room (`mux create -template meeting -guests 1 -join_model
+  invite`: the template's own open join model lets anyone with the
+  room's address in without a token, so a link's uses, expiry and
+  revocation would bind no one, lane GLR on the component) and a
   personal link (`mux invite`), the meeting's own link revoked by its
   token unless no limit and the longest life were asked. The sheet
-  lists live links with Revoke (`mux invites`, `revoke_invite`); room
+  lists live links with Revoke (`mux invites`, `revoke_invite`; a
+  listed link's `counter` is the uses it has left, so the count reads
+  `uses` of `uses` + `uses_left`, and `uses_left` 0 is used up); room
   settings carry "Guests can join" (`update_room -guests`). A classic
   MUC room never gets a guest link.
 - The proof of work a guest solves before the server takes the session

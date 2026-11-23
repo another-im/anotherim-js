@@ -433,12 +433,16 @@ export class Mux extends Observable {
 
     /**
      * Make a meeting for guests (Invite a guest): template `meeting` (the
-     * lobby and a voice channel, open, guests let in), joined as any room
-     * we make. Answers the room and the link the service made with it.
+     * lobby and a voice channel, guests let in), joined as any room we
+     * make. Joined by invitation, not the template's open: in an open room
+     * anyone with its address (which every link carries) comes in without a
+     * token, so a link's uses, expiry and revocation would bind no one
+     * (lane GLR, proven on the component). Answers the room and the link
+     * the service made with it.
      */
     async createMeeting(acc: string, service: string, name: string): Promise<{ room: string; invite: MuxInvite | null }> {
-        const created = await this.#ask<MuxCreated>('create', { acc, service, name, template: 'meeting', guests: true });
-        return this.#created(acc, created, { name, description: '', join_model: 'open', public: false, guests: true });
+        const created = await this.#ask<MuxCreated>('create', { acc, service, name, template: 'meeting', guests: true, join_model: 'invite' });
+        return this.#created(acc, created, { name, description: '', join_model: 'invite', public: false, guests: true });
     }
 
     async #created(acc: string, created: MuxCreated, facts: Omit<MuxRoom, 'jid'>): Promise<{ room: string; invite: MuxInvite | null }> {

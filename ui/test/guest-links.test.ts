@@ -198,6 +198,35 @@ describe("a room's invite sheet", () => {
     });
 });
 
+describe('the live links a room lists (lane GLR)', () => {
+    it("count a listed link's uses against what it has left, hide a used-up one and keep an unbounded one, dated as the app dates", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
+        const until = Date.UTC(2031, 2, 12, 14, 5) * 1000;
+        // As the service lists them: `counter` is the uses left, libtacky's uses_left says it apart from "no count".
+        const request = backend.request.bind(backend);
+        backend.request = (<T>(module: string, method: string, args: Record<string, JsonValue>) =>
+            module === 'mux' && method === 'invites'
+                ? Promise.resolve([
+                      { id: 'a', label: 'two', uses: 1, counter: 1, uses_left: 1, expire: until },
+                      { id: 'b', label: 'spent', uses: 1, counter: 0, uses_left: 0, expire: until },
+                      { id: 'c', label: 'open', uses: 3, counter: 0, expire: until },
+                  ] as unknown as T)
+                : request<T>(module, method, args)) as typeof backend.request;
+        const el = await mount<AimMuxInvite>('aim-mux-invite', { store, acc: ACC, jid: MUX_ROOM });
+        const root = el.shadowRoot!;
+        await waitUntil(() => !!root.querySelector('.links .invite-row'));
+        const rows = [...root.querySelectorAll<HTMLElement>('.links .invite-row')];
+        expect(rows.map((r) => r.dataset.id)).toEqual(['a', 'c']);
+        expect(rows[0]!.querySelector('.l2')!.textContent).toContain('1 of 2 used');
+        expect(rows[1]!.querySelector('.l2')!.textContent).toContain('3 uses');
+        // The app's short date and clock, no seconds (format.ts readAt).
+        expect(rows[0]!.querySelector('.l2')!.textContent).not.toMatch(/\d:\d\d:\d\d/);
+        expect(rows[0]!.querySelector('.l2')!.textContent).toMatch(/2031/);
+    });
+});
+
 describe('Invite a guest (the New chat menu)', () => {
     it('is offered where a meeting for guests can be made, and opens its sheet on that service', async () => {
         const { store } = await world();
@@ -224,7 +253,8 @@ describe('Invite a guest (the New chat menu)', () => {
         expect(m).not.toBeNull();
         const room = decodeURIComponent(m[1]!);
         expect(room).toMatch(/@mux\.another\.im$/);
-        expect(mux(store).room(ACC, room)).toMatchObject({ guests: true });
+        // Joined by invitation: in the template's open room a link's terms would bind no one.
+        expect(mux(store).room(ACC, room)).toMatchObject({ guests: true, join_model: 'invite' });
         expect(mux(store).channels(ACC, room)!.map((c) => c.kind)).toEqual(['text', 'voice']);
         // The xmpp: link carries the same token.
         root.querySelector<HTMLButtonElement>('.segmented.which button.xmpp')!.click();
@@ -237,7 +267,9 @@ describe('Invite a guest (the New chat menu)', () => {
             links = await mux(store).invites(ACC, room);
         }
         expect(links).toHaveLength(1);
-        expect(links[0]).toMatchObject({ counter: 1 });
+        expect(links[0]).toMatchObject({ counter: 1, uses_left: 1 });
+        // Its expiry as the app writes a time: no seconds.
+        expect(root.querySelector('.expires')!.textContent).not.toMatch(/\d:\d\d:\d\d/);
         // The chat with the guest opens: the meeting's lobby.
         await waitUntil(() => store.state.chats.some((c) => c.jid.replace(/\?join$/, '') === room));
     });

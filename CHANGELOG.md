@@ -15,11 +15,12 @@ new words: the end-to-end tests find controls by their English labels.
   ("Browser" | "XMPP app"; the code, Copy link and Share… follow the
   choice): `https://<web app>/m/ROOM/CODE`, the guest page, no account
   needed. New in the pencil's menu: "Invite a guest…" makes a meeting
-  (a chat and a voice channel) and its personal link, one use and a
+  (a chat and a voice channel, joined by invitation only, so the
+  link's uses and expiry hold) and its personal link, one use and a
   day by default, the browser link first. "Expires after" gains
   "1 hour" and "Longest allowed" (the service's longest; "Never" where
-  it has none). The sheet lists the links still live, each with
-  "Revoke". Room settings: "Guests can join". Classic rooms keep their
+  it has none). The sheet lists the links still live, with how many
+  of their uses are spent and until when, each with "Revoke". Room settings: "Guests can join". Classic rooms keep their
   plain `xmpp:` link.
 
 - Picked messages: "Delete…" deletes all of them. The selection bar's

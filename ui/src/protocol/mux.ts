@@ -156,8 +156,14 @@ export interface MuxInvite {
     expire?: number;
     /** Its lifetime in seconds. */
     delay?: number;
+    /** How many times it was used. */
     uses?: number;
+    /** Its `counter`: the uses granted on a link just made, the uses left in a listing; 0 also when unbounded. */
     counter?: number;
+    /** The uses it has left, 0 once used up; absent when it has no count (libtacky 1.3.0-beta7). */
+    uses_left?: number;
+    /** Revoked (a listing keeps it, marked). */
+    revoked?: boolean;
     label?: string;
     grant?: 'member' | 'admin' | (string & {});
     scope?: string;
