@@ -36,6 +36,8 @@ export type AccountInfo = {
     enabled: boolean;
     /** How many times the account's XEP-0484 FAST token has been presented (its last `count`); null when no token is held or it was never presented. */
     fast_token_count?: number;
+    /** Since 1.3.0-beta7. 1 for an anonymous account: its joins of MUC2 rooms (native, voice, or a channel joined as a MUC room) carry MUC2's `<guest/>`, and the room treats the session as a guest (fewer rights than everyone). */
+    guest?: boolean;
     /** A TCP endpoint named by hand (schema v8), for a server whose XMPP host is not its domain: the host dialled in place of the domain ("" for none), its port (a number; null or absent for the default, 5222 or 5223 under direct TLS) and `tls`, `starttls` or `direct`, "" meaning STARTTLS. The URL above outranks them; with all of them unset the backend looks the domain up (SRV) and falls back to the domain. */
     host?: string;
     /** Since 1.0.0-rc8. Whether the account's connections go through I2P (account add's `i2p`). */
@@ -3761,7 +3763,7 @@ export type XmppLink = {
 export type AccountAddArgs = {
     /** The account's bare JID; for the anonymous form, the server's domain, which stays the account's key (every event's `acc`) whatever JID the server assigns. */
     acc: Jid;
-    /** Since 1.3.0-beta7. 1: the anonymous form. No password, token or OAuth token (each refused), no username; `acc` is the domain and at most one anonymous account per domain is held (a second add updates its nick and endpoint). Nothing of it is stored: no account row, its store a temporary file deleted with its client, no OMEMO device published and nothing encrypted, no roster, bookmarks or archive of the account read, no push registered. Each fresh bind's JID comes with account <Ready>. A server that offers no ANONYMOUS refuses the first connect with conn <AuthError> `code` NO_ANONYMOUS: guests cannot join there. */
+    /** Since 1.3.0-beta7. 1: the anonymous form. No password, token or OAuth token (each refused), no username; `acc` is the domain and at most one anonymous account per domain is held (a second add updates its nick and endpoint). Nothing of it is stored: no account row, its store a temporary file deleted with its client, no OMEMO device published and nothing encrypted, no roster, bookmarks or archive of the account read, no push registered. Each fresh bind's JID comes with account <Ready> (ejabberd's: 16 or more digits on the domain). The sign-in is RFC 6120 SASL with no `from` in the stream header, never SASL2, Bind 2 or FAST. Every MUC2 join (native, voice, or a channel joined as a MUC room) carries `<guest/>`. A server that offers no ANONYMOUS refuses the first connect with conn <AuthError> `code` NO_ANONYMOUS: guests cannot join there. A server that asks for a proof of work first (`<pow xmlns='https://ns.another.im/pow/0'/>` beside the mechanisms) has it solved and sent as the ANONYMOUS trace `pow:LABEL:COUNTER`, with conn <PowProgress> meanwhile. */
     anonymous?: boolean | 0 | 1;
     /** Accepted for old hosts and ignored: the domain is the JID's. */
     domain?: string;
@@ -9690,6 +9692,8 @@ export type AccountReadyEvent = {
     acc: Jid;
     /** The full JID bound. */
     full: string;
+    /** 1: the session joins MUC2 rooms as a guest (`<guest/>`); always 1 for an anonymous account. */
+    guest: boolean;
     /** The bare JID the server assigned. */
     jid: Jid;
     /** The account's nick. */
@@ -10303,7 +10307,7 @@ export type ChatsUpdatedEvent = {
 export type ConnAuthErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Since 1.3.0-beta7: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent), "" for every other refusal. */
+    /** Since 1.3.0-beta7: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent); `POW_REQUIRED` when the server asks an anonymous login for a proof of work (`https://ns.another.im/pow/0`) and none was sent: its refusal says "proof of work required", or this client could not solve the challenge (malformed, too hard, another algorithm, past the 90 s cap); `POW_REJECTED` when the solution sent was refused; "" for every other refusal. */
     code?: string;
     message?: string;
     /** 1 when the account's only credential, its FAST token (a device linked by QR code, no password and no OAuth token), was refused as dead: the device has to be linked again (`account add_from_uri` with a new link replaces the token). The token is kept, so a refusal that was the server's mistake does not lock the device out. 0 for every other refusal. */
@@ -10339,6 +10343,20 @@ export type ConnFeaturesEvent = {
     /** The account the event is about. */
     acc: Jid;
     features?: string;
+};
+
+/** Since 1.3.0-beta7: an anonymous login's proof of work, which the server asked for in its stream features (`<pow xmlns='https://ns.another.im/pow/0'/>`, the registration CAPTCHA's SHA-256 hashcash): `solving` when it starts, `progress` about every half second, then `solved` (the ANONYMOUS sign-in follows) or `failed` (conn <AuthError> `code` POW_REQUIRED follows). Solved in slices of the event loop (the browser build's worker), at most 90 s; the connect timeout waits for it. A host shows a short wait ("Checking your browser…"). */
+export type ConnPowProgressEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The hex digits the digest must end with: about 16^difficulty tries expected. */
+    difficulty: number;
+    /** Milliseconds since the solve began. */
+    elapsed_ms: number;
+    /** `solving`, `progress`, `solved` or `failed`. */
+    state: string;
+    /** Counters tried so far (0 when not known). */
+    tries: number;
 };
 
 /** The session's state changed; `waiting` carries retry_in and attempt. */
@@ -12677,6 +12695,7 @@ export interface TackyEvents {
     'conn.ConnError': ConnConnErrorEvent;
     'conn.Disconnected': ConnDisconnectedEvent;
     'conn.Features': ConnFeaturesEvent;
+    'conn.PowProgress': ConnPowProgressEvent;
     'conn.State': ConnStateEvent;
     'debugtap.Stanza': DebugtapStanzaEvent;
     'disco.Empty': DiscoEmptyEvent;

@@ -283,7 +283,7 @@ describe("the guest's proof of work", () => {
         await until(() => expect(inPage(shell, '.checking')?.textContent?.trim()).toBe('Checking your browser\u2026'));
         await typeName(shell, 'Kati');
         expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
-        await until(() => expect(guest(store).checkProgress).toBeGreaterThan(0));
+        await until(() => expect(guest(store).powTries).toBeGreaterThan(0));
         await until(() => expect(guest(store).connected).toBe(true));
         await pageOf(shell)!.updateComplete;
         expect(inPage(shell, '.checking')).toBeNull();
@@ -294,7 +294,7 @@ describe("the guest's proof of work", () => {
     it('keeps the button held while the solve goes on', async () => {
         const { backend, shell, store } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN));
         await typeName(shell, 'Kati');
-        await until(() => expect(guest(store).checkProgress).toBe(0.7));
+        await until(() => expect(guest(store).powTries).toBe(90000));
         await pageOf(shell)!.updateComplete;
         expect(inPage(shell, '.checking')).not.toBeNull();
         expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);

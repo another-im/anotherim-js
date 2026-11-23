@@ -30,7 +30,7 @@ import {
  */
 export type GuestPhase = 'none' | 'page' | 'joining' | 'in' | 'left';
 
-/** The `account` event libtacky reports the guest's proof of work with (lane GL's DONE2). */
+/** The `conn` event libtacky reports the guest's proof of work with (since lane GL's DONE2): `state` solving, progress, solved or failed, `tries`. */
 export const GUEST_POW_EVENT = 'PowProgress';
 
 /** How long the anonymous sign-in may take before the page says the server cannot be reached. */
@@ -69,11 +69,11 @@ export class Guest extends Observable {
     reading = false;
     /**
      * Whether the proof of work libtacky solves inside the anonymous add
-     * runs (from the add to the session up or refused), and how far, 0..1
-     * when it says, else null.
+     * runs (from the add to the session up or refused), and the tries so
+     * far by its last `conn <PowProgress>`.
      */
     checking = false;
-    checkProgress: number | null = null;
+    powTries = 0;
     problem: GuestProblem = '';
     name = rememberedName();
     /** The room's voice and text channels, once in. */
@@ -106,14 +106,13 @@ export class Guest extends Observable {
             this.#fail(noAnonymous(a) ? 'no-anonymous' : powRefused(a) ? 'pow' : 'failed');
         });
         // The proof of work's progress (libtacky solves it inside the anonymous add).
-        b.on('account', GUEST_POW_EVENT, (a: Record<string, JsonValue>) => {
+        b.on('conn', GUEST_POW_EVENT, (a: Record<string, JsonValue>) => {
             if (!mine(a) || this.connected) return;
             this.checking = true;
             // A solve that is moving is no server out of reach: its time is not the connect's.
             clearTimeout(this.#timer);
             this.#timer = setTimeout(() => this.#fail('unreachable'), GUEST_CONNECT_MS);
-            const p = Number(a.progress);
-            this.checkProgress = Number.isFinite(p) ? Math.max(0, Math.min(1, p)) : null;
+            this.powTries = Number(a.tries) || 0;
             this.changed();
         });
         b.on('conn', 'Disconnected', (a: Record<string, JsonValue>) => {
@@ -167,7 +166,7 @@ export class Guest extends Observable {
 
     #checked(): void {
         this.checking = false;
-        this.checkProgress = null;
+        this.powTries = 0;
     }
 
     /** Open the join page for a link, and sign in anonymously for its card. */
@@ -220,7 +219,7 @@ export class Guest extends Observable {
             this.problem = '';
             // The proof of work runs from the add until the session is up or refused.
             this.checking = true;
-            this.checkProgress = null;
+            this.powTries = 0;
             markGuestAccount(acc, true);
             writeStale(acc);
             // libtacky's anonymous account (since 1.3.0-beta7): no password,

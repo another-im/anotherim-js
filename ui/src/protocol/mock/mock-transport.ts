@@ -651,8 +651,8 @@ export class MockTransport implements Transport {
                     this.#featureState.set(`conn:${acc}`, 'connecting');
                     // The guest's proof of work, solved inside the add (mock/guests.ts):
                     // progress, then the session; `slowpow.` keeps solving, `powfail.` is refused.
-                    for (const [i, at] of [[0.3, 60], [0.7, 150]] as const) {
-                        this.#later(() => this.#emit('account', 'PowProgress', { acc, progress: i }), at);
+                    for (const [state, tries, at] of [['solving', 0, 20], ['progress', 40000, 80], ['progress', 90000, 150]] as const) {
+                        this.#later(() => this.#emit('conn', 'PowProgress', { acc, state, difficulty: 4, tries, elapsed_ms: at }), at);
                     }
                     if (/(^|\.)slowpow\./.test(acc)) return null;
                     if (/(^|\.)powfail\./.test(acc)) {
@@ -672,6 +672,7 @@ export class MockTransport implements Transport {
                         }, 200);
                         return null;
                     }
+                    this.#later(() => this.#emit('conn', 'PowProgress', { acc, state: 'solved', difficulty: 4, tries: 120000, elapsed_ms: 250 }), 250);
                     this.#later(() => {
                         this.#featureState.set(`conn:${acc}`, 'connected');
                         this.#emit('conn', 'Bound', { acc, jid: `guest-7f3a2c@${acc}/web` });

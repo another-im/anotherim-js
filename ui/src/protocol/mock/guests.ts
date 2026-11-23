@@ -13,7 +13,7 @@
  *     #xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj  (the proof of work still solving)
  *     #xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj  (the proof of work refused)
  *
- * Every anonymous sign-in reports its proof of work (`account <PowProgress>`)
+ * Every anonymous sign-in reports its proof of work (`conn <PowProgress>`)
  * before the session comes up.
  */
 export function mockAnonymous(state: Map<string, unknown>): Map<string, string> {
