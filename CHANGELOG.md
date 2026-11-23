@@ -8,6 +8,27 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Import encrypted history (on the account page): another device of
+  yours sends the encrypted messages it has once both screens show the
+  same seven emoji and you say they match on both. On Android the
+  sending device asks for your fingerprint or screen lock first; on the
+  desktop and in the browser it does not yet. Closing the sheet while it
+  works only hides it. A message another device handed over wears its
+  own mark, "Handed over by your other device". Contributed (#116).
+- Missed messages between your devices: a device you verified gets the
+  messages it could not read from another of yours by itself. On by
+  default; a switch on the account page, under Encrypted history,
+  turns it off. Contributed (#122).
+- Join room: one field, "Room name or address", with your server's
+  rooms listed under it at once and filtered as you type; a name alone
+  joins that room on your server, or "Create room" makes it. "Rooms on
+  another server…" needs only the server's domain, and the servers used
+  stay as chips. Nickname and password are under "More", and a room that
+  wants a password asks for it again in place. The "Service" field and
+  its "Discover" button are gone.
+- An invite link with a token (XEP-0488), pasted in Join room or opened
+  from outside, joins once with it; the token is no longer kept as the
+  room's password, which failed every later join once it expired.
 - Quick replies (XEP-0439): "Quick replies" in the paperclip's menu of a
   one-to-one chat sends your message with reply chips and buttons, up to
   eight of each. Your own message shows them, and who pressed which under

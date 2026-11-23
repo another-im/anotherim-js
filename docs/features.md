@@ -32,6 +32,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## Group chats
 
 - Join, discover, bookmark with autojoin
+- Join room in one field: your server's rooms listed and filtered as
+  you type, a name alone joins it there, another server by its domain,
+  invite links with a token (XEP-0488)
 - Members with roles; kick, ban, invite
 - @-mentions, rooms on "mentions only"
 
@@ -58,6 +61,11 @@ libtacky; its `docs/features.md` lists every specification with its status.
   remove unused keys; chat encryption and key trust sync only with an own
   device you marked Verified, which the list says while none is
 - Telegram secret chats through the gateway (apps only)
+- Import encrypted history from another device of yours, both screens
+  showing the same seven emoji; the sending device asks for the screen
+  lock first on Android only (work in progress)
+- Missed messages between your verified devices, fetched by themselves;
+  a switch on the account page (work in progress)
 - Local store encrypted by default with the system keyring
 - Messages lock with the device (Android, macOS, Windows)
 - Screenshot protection (Android, macOS)
