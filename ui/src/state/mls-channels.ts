@@ -3,7 +3,7 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import { FEATURE_NAMES, MLS1_NS, MLS_API, serviceAtFault, chatIsMls, isConflict, missingOf, requiresMls, requiresOf, type MlsChannelDevice, type MlsChannelStatus, type MlsVoiceKeys } from '../protocol/mls-channel.js';
 import { t } from '../i18n/index.js';
-import { muc2 } from './muc2.js';
+import { mux } from './mux.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 
@@ -107,7 +107,7 @@ export class MlsChannels extends Observable {
         if (typeof chat !== 'string') {
             if (chatIsMls(chat)) return true;
             if (!chat.mux_room) return false;
-            return requiresMls(muc2(this.#store).channel(acc, chat.mux_room, chat.jid));
+            return requiresMls(mux(this.#store).channel(acc, chat.mux_room, chat.jid));
         }
         const row = this.#row(acc, chat);
         if (row) return this.isMls(acc, row);
@@ -123,7 +123,7 @@ export class MlsChannels extends Observable {
         if (!c) return [];
         let req = requiresOf(c);
         const room = (c as ChatEntry).mux_room;
-        if (!req.length && room) req = requiresOf(muc2(this.#store).channel(acc, room, c.jid));
+        if (!req.length && room) req = requiresOf(mux(this.#store).channel(acc, room, c.jid));
         if (!req.length) return [];
         return missingOf(req, req.includes(MLS1_NS) ? this.available(acc) : true);
     }
@@ -229,7 +229,7 @@ export class MlsChannels extends Observable {
     async enable(acc: string, jid: string): Promise<string> {
         const why = await this.#run(acc, MLS_API.enable, { jid: low(jid), on: 1 });
         const room = this.#row(acc, jid)?.mux_room;
-        if (!why && room) await muc2(this.#store).refreshChannels(acc, room);
+        if (!why && room) await mux(this.#store).refreshChannels(acc, room);
         return why;
     }
 

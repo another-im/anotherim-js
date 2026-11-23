@@ -1,8 +1,8 @@
 import type { ChatEntry } from './model.js';
 
 /*
- * MLS in MUC2 channels (https://ns.another.im/mls/1, muc2-mls-1.md; the
- * MUC2 design §9 with docs/mls-addendum.md): the ONE place that names
+ * MLS in MUX channels (https://ns.another.im/mls/1, mux-mls-1.md; the
+ * MUX design §9 with docs/mls-addendum.md): the ONE place that names
  * libtacky's MLS channel API -- the module, its verbs, its event, the
  * fields of its answers, the chat row's flag and the notice rows. The
  * rest of the app (state/mls-channels.ts, the views) speaks only through
@@ -24,11 +24,11 @@ export const MLS_API = {
     status: 'channel_status',
     /** The channel group's devices, {@link MlsChannelDevice}[]. */
     members: 'channel_members',
-    /** Join: the MUC2 native join, GroupInfo, the external commit (a `conflict` retried by libtacky, then here). */
+    /** Join: the MUX native join, GroupInfo, the external commit (a `conflict` retried by libtacky, then here). */
     join: 'channel_join',
     /** Leave the group (SelfRemove). */
     leave: 'channel_leave',
-    /** An owner turns MLS on (`-on 1`) or off for a channel: mls/1 in or out of its `requires` (muc2 update_channel). */
+    /** An owner turns MLS on (`-on 1`) or off for a channel: mls/1 in or out of its `requires` (mux update_channel). */
     enable: 'channel_enable',
     /** Ask the service to remove a leaf (`<remove reason='unvouched'/>`). */
     remove: 'channel_remove',
@@ -43,11 +43,11 @@ export const MLS_API = {
      * ordinary invite row (`muc accept_invite`) and their own device joins.
      */
     invite: 'channel_invite',
-    /** A voice channel's frame keys over its own MLS group (muc2-mls-1 §12): polled on each groupcall <State>, no event of its own. */
+    /** A voice channel's frame keys over its own MLS group (mux-mls-1 §12): polled on each groupcall <State>, no event of its own. */
     voice: 'voice_keys',
     /** The event: a channel's status changed (fields as {@link MlsChannelStatus}, plus acc and jid). */
     event: 'ChannelStatus',
-    /** `muc2 create_channel`'s list of the features a client must have to join (a new MLS channel: [MLS1_NS]). */
+    /** `mux create_channel`'s list of the features a client must have to join (a new MLS channel: [MLS1_NS]). */
     requiresArg: 'requires',
 } as const;
 
@@ -190,7 +190,7 @@ export type MlsNoticeKind = 'joined' | 'enabled' | 'disabled' | 'removed' | 'lef
 
 /**
  * The features a refusal names, or null for any other refusal: libtacky's
- * `missing_features` (muc2 join: the service's not-acceptable with
+ * `missing_features` (mux join: the service's not-acceptable with
  * `<requires/>`) and `no_muc_face` (muc join of a channel with
  * requirements, refused locally), each the word then one feature var per
  * line; a room row's `room_error` / `room_reason` the same, or a service

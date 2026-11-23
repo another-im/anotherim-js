@@ -2,9 +2,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { MUC2_ROOM } from '../src/protocol/mock/muc2.js';
-import { addressRefusal, isGhost, isSlug, slugOf } from '../src/protocol/muc2.js';
-import { muc2 } from '../src/state/muc2.js';
+import { MUX_ROOM } from '../src/protocol/mock/mux.js';
+import { addressRefusal, isGhost, isSlug, slugOf } from '../src/protocol/mux.js';
+import { mux } from '../src/state/mux.js';
 import { USE_TAGS } from '../src/state/preferences.js';
 import { roomTags } from '../src/state/room-tags.js';
 import { tags } from '../src/state/tags.js';
@@ -12,12 +12,12 @@ import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
-import type { AimMuc2ChannelNew, AimMuc2Create, AimMuc2Room } from '../src/views/muc2.js';
+import type { AimMuxChannelNew, AimMuxCreate, AimMuxRoom } from '../src/views/mux.js';
 import { waitUntil } from './timing.js';
 
 /*
- * A MUC2 room's address (the user, 2026-11-22: "why is it impossible to use
- * a 'beautiful' name for the muc2 room such as lovesyou@muc2.another.im"),
+ * A MUX room's address (the user, 2026-11-22: "why is it impossible to use
+ * a 'beautiful' name for the mux room such as lovesyou@mux.another.im"),
  * the room's own tag (the same day: "after joining a room it should
  * automatically become a separate tag"), and every channel of a room in the
  * list, one press joining one not joined ("it's almost impossible to join
@@ -55,18 +55,18 @@ function type(input: HTMLInputElement, value: string) {
 }
 
 async function createDialog(store: Store, closed: { n: number } = { n: 0 }) {
-    const el = await mount<AimMuc2Create>('aim-muc2-create', { store, acc: ACC, close: () => closed.n++ });
+    const el = await mount<AimMuxCreate>('aim-mux-create', { store, acc: ACC, close: () => closed.n++ });
     const root = el.shadowRoot!;
     await waitUntil(() => !!root.querySelector('input.slug'));
     return { el, root, closed };
 }
 
-async function submitCreate(el: AimMuc2Create, root: ShadowRoot) {
+async function submitCreate(el: AimMuxCreate, root: ShadowRoot) {
     await el.updateComplete;
     root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
 }
 
-const opened = (store: Store) => store.ui.state.sheets.find((s) => s.kind === 'muc2-room')?.props.jid as string | undefined;
+const opened = (store: Store) => store.ui.state.sheets.find((s) => s.kind === 'mux-room')?.props.jid as string | undefined;
 
 describe("a room's address from its name", () => {
     it('lower case, punctuation one dash, Cyrillic in Latin, trimmed to the service\'s length', () => {
@@ -85,7 +85,7 @@ describe("a room's address from its name", () => {
     });
 
     it("reads a refusal's words as the address taken or not an address, whoever said them", () => {
-        // The mock, libtacky's own words, the muc2 service's text.
+        // The mock, libtacky's own words, the mux service's text.
         expect(addressRefusal('conflict: that address is taken')).toBe('taken');
         expect(addressRefusal('That address is taken or was used before')).toBe('taken');
         expect(addressRefusal('The address lovesyou is taken or was used before')).toBe('taken');
@@ -103,7 +103,7 @@ describe('a new room with an address of its own', () => {
         type(root.querySelector<HTMLInputElement>('input.name')!, 'Loves you');
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('loves-you');
-        expect([...root.querySelectorAll('.address-row .affix')].map((x) => x.textContent)).toEqual(['@muc2.another.im']);
+        expect([...root.querySelectorAll('.address-row .affix')].map((x) => x.textContent)).toEqual(['@mux.another.im']);
         type(root.querySelector<HTMLInputElement>('input.slug')!, 'lovesyou');
         // Edited: the name no longer moves it.
         type(root.querySelector<HTMLInputElement>('input.name')!, 'Loves you too');
@@ -111,7 +111,7 @@ describe('a new room with an address of its own', () => {
         expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('lovesyou');
         await submitCreate(el, root);
         await waitUntil(() => !!opened(store));
-        expect(opened(store)).toBe('lovesyou@muc2.another.im');
+        expect(opened(store)).toBe('lovesyou@mux.another.im');
     });
 
     it('makes a Latin address from a Russian name', async () => {
@@ -122,7 +122,7 @@ describe('a new room with an address of its own', () => {
         expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('lyubit-tebya');
         await submitCreate(el, root);
         await waitUntil(() => !!opened(store));
-        expect(opened(store)).toBe('lyubit-tebya@muc2.another.im');
+        expect(opened(store)).toBe('lyubit-tebya@mux.another.im');
     });
 
     it('leaves the address to the service when emptied, and says so for a private group', async () => {
@@ -139,12 +139,12 @@ describe('a new room with an address of its own', () => {
         expect(root.querySelector('.address .hint')).toBeNull();
         await submitCreate(el, root);
         await waitUntil(() => !!opened(store));
-        expect(opened(store)).toMatch(/^r[0-9a-z]+x[0-9a-z]+@muc2\.another\.im$/);
+        expect(opened(store)).toMatch(/^r[0-9a-z]+x[0-9a-z]+@mux\.another\.im$/);
     });
 
     it('says a taken address under its field and keeps the dialog', async () => {
         const { store } = await world();
-        await muc2(store).create(ACC, { service: 'muc2.another.im', name: 'First', slug: 'pond-club', public: false, join_model: 'invite', template: 'private-group' });
+        await mux(store).create(ACC, { service: 'mux.another.im', name: 'First', slug: 'pond-club', public: false, join_model: 'invite', template: 'private-group' });
         const { el, root, closed } = await createDialog(store);
         type(root.querySelector<HTMLInputElement>('input.name')!, 'Pond club');
         await submitCreate(el, root);
@@ -180,16 +180,16 @@ describe('a new channel with an address of its own', () => {
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         let closed = 0;
-        const el = await mount<AimMuc2ChannelNew>('aim-muc2-channel-new', { store, acc: ACC, jid: MUC2_ROOM, close: () => closed++ });
+        const el = await mount<AimMuxChannelNew>('aim-mux-channel-new', { store, acc: ACC, jid: MUX_ROOM, close: () => closed++ });
         const root = el.shadowRoot!;
         type(root.querySelector<HTMLInputElement>('input.name')!, 'Новости');
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('novosti');
-        expect([...root.querySelectorAll('.address-row .affix')].map((x) => x.textContent)).toEqual(['another.', '@muc2.another.im']);
+        expect([...root.querySelectorAll('.address-row .affix')].map((x) => x.textContent)).toEqual(['another.', '@mux.another.im']);
         root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await waitUntil(() => closed === 1);
-        await waitUntil(() => !!muc2(store).channel(ACC, MUC2_ROOM, 'another.novosti@muc2.another.im'));
-        const again = await mount<AimMuc2ChannelNew>('aim-muc2-channel-new', { store, acc: ACC, jid: MUC2_ROOM, close: () => closed++ });
+        await waitUntil(() => !!mux(store).channel(ACC, MUX_ROOM, 'another.novosti@mux.another.im'));
+        const again = await mount<AimMuxChannelNew>('aim-mux-channel-new', { store, acc: ACC, jid: MUX_ROOM, close: () => closed++ });
         const r2 = again.shadowRoot!;
         type(r2.querySelector<HTMLInputElement>('input.name')!, 'dev');
         await again.updateComplete;
@@ -208,86 +208,86 @@ describe("a room's own tag", () => {
 
     it('comes with a room we join, named as the room, with every channel of it, and follows new channels', async () => {
         const { store } = await world();
-        const r = await muc2(store).join(ACC, MUC2_ROOM);
+        const r = await mux(store).join(ACC, MUX_ROOM);
         expect(r.ok).toBe(true);
-        await waitUntil(() => !!roomTag(store, MUC2_ROOM));
-        const tag = roomTag(store, MUC2_ROOM)!;
+        await waitUntil(() => !!roomTag(store, MUX_ROOM));
+        const tag = roomTag(store, MUX_ROOM)!;
         expect(tag.name).toBe('Another IM');
         expect(tag.filter).toMatchObject({
             accounts: [ACC],
-            chats: [MUC2_ROOM, 'another.dev@muc2.another.im', 'another.releases@muc2.another.im', 'another.voice@muc2.another.im', 'another.stage@muc2.another.im'],
+            chats: [MUX_ROOM, 'another.dev@mux.another.im', 'another.releases@mux.another.im', 'another.voice@mux.another.im', 'another.stage@mux.another.im'],
         });
         expect(tags(store).tabs.some((x) => x.id === tag.id)).toBe(true);
         // Only one, whatever reads the channels again.
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
         expect(tags(store).custom.filter((x) => x.name === 'Another IM')).toHaveLength(1);
     });
 
     it('comes with a room we make, and is gone when we leave', async () => {
         const { store } = await world();
-        const room = await muc2(store).create(ACC, { service: 'muc2.another.im', name: 'Bike club', slug: 'bikes', public: false, join_model: 'invite', template: 'team' });
+        const room = await mux(store).create(ACC, { service: 'mux.another.im', name: 'Bike club', slug: 'bikes', public: false, join_model: 'invite', template: 'team' });
         await waitUntil(() => !!roomTag(store, room));
-        expect(roomTag(store, room)!.filter.chats).toEqual(['bikes@muc2.another.im', 'bikes.random@muc2.another.im', 'bikes.voice@muc2.another.im']);
-        await muc2(store).createChannel(ACC, room, { name: 'Rides', slug: 'rides' });
-        await waitUntil(() => !!roomTag(store, room)?.filter.chats?.includes('bikes.rides@muc2.another.im'));
+        expect(roomTag(store, room)!.filter.chats).toEqual(['bikes@mux.another.im', 'bikes.random@mux.another.im', 'bikes.voice@mux.another.im']);
+        await mux(store).createChannel(ACC, room, { name: 'Rides', slug: 'rides' });
+        await waitUntil(() => !!roomTag(store, room)?.filter.chats?.includes('bikes.rides@mux.another.im'));
 
-        await muc2(store).join(ACC, MUC2_ROOM);
-        await waitUntil(() => !!roomTag(store, MUC2_ROOM));
-        const id = roomTags(store).tagOf(ACC, MUC2_ROOM);
-        expect(await muc2(store).leave(ACC, MUC2_ROOM)).toBe('');
+        await mux(store).join(ACC, MUX_ROOM);
+        await waitUntil(() => !!roomTag(store, MUX_ROOM));
+        const id = roomTags(store).tagOf(ACC, MUX_ROOM);
+        expect(await mux(store).leave(ACC, MUX_ROOM)).toBe('');
         await waitUntil(() => !tags(store).custom.some((x) => x.id === id));
-        expect(roomTags(store).tagOf(ACC, MUC2_ROOM)).toBe('');
+        expect(roomTags(store).tagOf(ACC, MUX_ROOM)).toBe('');
     });
 
     it('is not made again once the user removed it', async () => {
         const { store } = await world();
-        await muc2(store).join(ACC, MUC2_ROOM);
-        await waitUntil(() => !!roomTag(store, MUC2_ROOM));
-        await tags(store).remove(roomTags(store).tagOf(ACC, MUC2_ROOM));
-        await waitUntil(() => roomTags(store).tagOf(ACC, MUC2_ROOM) === '-');
-        await muc2(store).join(ACC, MUC2_ROOM);
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await mux(store).join(ACC, MUX_ROOM);
+        await waitUntil(() => !!roomTag(store, MUX_ROOM));
+        await tags(store).remove(roomTags(store).tagOf(ACC, MUX_ROOM));
+        await waitUntil(() => roomTags(store).tagOf(ACC, MUX_ROOM) === '-');
+        await mux(store).join(ACC, MUX_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
         expect(tags(store).custom.some((x) => x.name === 'Another IM')).toBe(false);
     });
 
     it('is not made while "Use tags" is off', async () => {
         const { store } = await world();
         store.settings.set(USE_TAGS, '0');
-        await muc2(store).join(ACC, MUC2_ROOM);
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await mux(store).join(ACC, MUX_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
         expect(tags(store).custom.some((x) => x.name === 'Another IM')).toBe(false);
-        expect(roomTags(store).tagOf(ACC, MUC2_ROOM)).toBe('');
+        expect(roomTags(store).tagOf(ACC, MUX_ROOM)).toBe('');
     });
 });
 
 describe('every channel of a room in the list, one press away', () => {
-    const dev = 'another.dev@muc2.another.im';
+    const dev = 'another.dev@mux.another.im';
 
     it('draws a channel not joined dimmed under its room; a press joins and opens it, no sheet between', async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', { unjoined: [dev] });
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 2);
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
         const root = el.shadowRoot!;
         await waitUntil(() => {
             el.chats = store.state.chats;
-            return !!root.querySelector(`li.muc2-ghost[data-jid="${dev}"]`);
+            return !!root.querySelector(`li.mux-ghost[data-jid="${dev}"]`);
         });
         // In the room's order: general, dev (not joined), releases, then the voice channels (live rows: test/muxvoice.test.ts).
-        const names = [...root.querySelectorAll('li.muc2-channel .name')].map((n) => n.textContent);
+        const names = [...root.querySelectorAll('li.mux-channel .name')].map((n) => n.textContent);
         expect(names).toEqual(['general', 'dev', 'releases', 'Voice', 'Stage']);
-        expect(root.querySelector(`li.muc2-ghost[data-jid="${dev}"] .preview`)!.textContent).toBe('Not joined');
-        expect(root.querySelector('li.muc2-ghost.later')).toBeNull();
-        root.querySelector<HTMLButtonElement>(`li.muc2-ghost[data-jid="${dev}"] button.row`)!.click();
+        expect(root.querySelector(`li.mux-ghost[data-jid="${dev}"] .preview`)!.textContent).toBe('Not joined');
+        expect(root.querySelector('li.mux-ghost.later')).toBeNull();
+        root.querySelector<HTMLButtonElement>(`li.mux-ghost[data-jid="${dev}"] button.row`)!.click();
         // Opened as the list spells its row, once the join made one.
         await waitUntil(() => store.state.openChat === store.state.chats.find((c) => c.mux_room && c.jid.replace(/\?join$/, '') === dev)?.jid);
         expect(store.ui.state.sheets).toHaveLength(0);
         await waitUntil(() => {
             el.chats = store.state.chats;
-            return !root.querySelector(`li.muc2-ghost[data-jid="${dev}"]`) && store.state.chats.some((c) => c.jid === dev);
+            return !root.querySelector(`li.mux-ghost[data-jid="${dev}"]`) && store.state.chats.some((c) => c.jid === dev);
         });
     });
 
@@ -296,7 +296,7 @@ describe('every channel of a room in the list, one press away', () => {
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         let openAtClose: string | null = null;
-        const el = await mount<AimMuc2Room>('aim-muc2-room', { store, acc: ACC, jid: MUC2_ROOM, close: () => (openAtClose = store.state.openChat) });
+        const el = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: MUX_ROOM, close: () => (openAtClose = store.state.openChat) });
         const root = el.shadowRoot!;
         await waitUntil(() => !!root.querySelector(`li[data-jid="${dev}"] button.pick`));
         root.querySelector<HTMLButtonElement>(`li[data-jid="${dev}"] button.pick`)!.click();
@@ -308,9 +308,9 @@ describe('every channel of a room in the list, one press away', () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', { unjoined: [dev] });
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 2);
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
         const rows = store.state.chats.filter((c) => c.mux_room);
-        expect(muc2(store).group(rows, () => ACC, true).some(isGhost)).toBe(true);
-        expect(muc2(store).group(rows, () => ACC).some(isGhost)).toBe(false);
+        expect(mux(store).group(rows, () => ACC, true).some(isGhost)).toBe(true);
+        expect(mux(store).group(rows, () => ACC).some(isGhost)).toBe(false);
     });
 });

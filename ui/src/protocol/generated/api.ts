@@ -31,14 +31,20 @@ export interface WireBackend {
 /** An account row. Other fields may arrive, as strings. */
 export type AccountInfo = {
     acc?: string;
+    /** Since 1.3.0-beta7. 1 for an anonymous account (account add -anonymous 1): `jid` is then its domain, and nothing but the endpoint fields and `nick` is set. */
+    anonymous?: boolean;
     enabled: boolean;
     /** How many times the account's XEP-0484 FAST token has been presented (its last `count`); null when no token is held or it was never presented. */
     fast_token_count?: number;
+    /** Since 1.3.0-beta7. 1 for an anonymous account: its joins of MUX rooms (native, voice, or a channel joined as a MUC room) carry MUX's `<guest/>`, and the room treats the session as a guest (fewer rights than everyone). */
+    guest?: boolean;
     /** A TCP endpoint named by hand (schema v8), for a server whose XMPP host is not its domain: the host dialled in place of the domain ("" for none), its port (a number; null or absent for the default, 5222 or 5223 under direct TLS) and `tls`, `starttls` or `direct`, "" meaning STARTTLS. The URL above outranks them; with all of them unset the backend looks the domain up (SRV) and falls back to the domain. */
     host?: string;
     /** Since 1.0.0-rc8. Whether the account's connections go through I2P (account add's `i2p`). */
     i2p?: boolean;
     jid?: Jid;
+    /** Since 1.3.0-beta7. An anonymous account's nick; "" for any other. */
+    nick?: string;
     /** The OAuth client id the account's tokens were issued to (XEP-0493; RFC 7591 registration or the host's); "" for none. */
     oauth_client_id?: string;
     /** The secret registration issued with oauth_client_id, sent with every token request (client_secret_post); "" for a public client. */
@@ -2519,7 +2525,7 @@ export type MuxSubscription = {
     level: string;
 };
 
-/** Since 1.3.0-beta7 (Muc2VoiceInfo in 1.3.0-beta6). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings. */
+/** Since 1.3.0-beta7 (in 1.3.0-beta6 under the module's old name). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings. */
 export type MuxVoiceInfo = {
     /** The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `mls` (not joined by this release). */
     e2ee: string;
@@ -3831,8 +3837,10 @@ export type XmppLink = {
 // -- arguments ------------------------------------------------------------
 
 export type AccountAddArgs = {
-    /** The account's bare JID. */
+    /** The account's bare JID; for the anonymous form, the server's domain, which stays the account's key (every event's `acc`) whatever JID the server assigns. */
     acc: Jid;
+    /** Since 1.3.0-beta7. 1: the anonymous form. No password, token or OAuth token (each refused), no username; `acc` is the domain and at most one anonymous account per domain is held (a second add updates its nick and endpoint). Nothing of it is stored: no account row, its store a temporary file deleted with its client, no OMEMO device published and nothing encrypted, no roster, bookmarks or archive of the account read, no push registered. Each fresh bind's JID comes with account <Ready> (ejabberd's: 16 or more digits on the domain). The sign-in is RFC 6120 SASL with no `from` in the stream header, never SASL2, Bind 2 or FAST. Every MUX join (native, voice, or a channel joined as a MUC room) carries `<guest/>`. A server that offers no ANONYMOUS refuses the first connect with conn <AuthError> `code` NO_ANONYMOUS: guests cannot join there. A server that asks for a proof of work first (`<pow xmlns='https://ns.another.im/pow/0' algo='sha-256' prefix='PREFIX'>SUFFIX</pow>` beside the mechanisms) has it solved and sent as the ANONYMOUS trace `pow:PREFIX:SUFFIX:COUNTER`, with conn <PowProgress> meanwhile. A host's call that would publish or register the guest at the server is refused with errorcode `{TACKY ANONYMOUS}`: `push set_target` and `set_public_target`, `vcard set_nick`, `avatar publish`, `nick publish`; pins and mutes stay on the device, and any other publish to its PEP is refused not-allowed. A dropped connection is not resumed (XEP-0198 acks only: an anonymous resume would sign in as a new user): the account signs in afresh, account <Ready> telling the new JID, and joins its rooms again, a MUX room with the token it was first joined with. */
+    anonymous?: boolean | 0 | 1;
     /** Accepted for old hosts and ignored: the domain is the JID's. */
     domain?: string;
     /** A FAST token to store with the account; it needs token-mechanism and user-agent-id beside it (the token is bound to both), as token does. */
@@ -3841,6 +3849,8 @@ export type AccountAddArgs = {
     host?: string;
     /** Go through I2P: its router's SOCKS proxy at `proxy`, or at 127.0.0.1:4447 (i2pd's and Java I2P's default) when that is empty. The server is named to it, so an .i2p or .b32.i2p address resolves there. No login is made up (I2P's SOCKS proxies take none and keep no streams apart by one); one in `proxy` is used as given. Everything `proxy` says holds (no SRV, no direct fallback, calls refused). `tor` and `i2p` are not both set: an account that would have both is refused. Since 1.0.0-rc8. */
     i2p?: boolean | 0 | 1;
+    /** Since 1.3.0-beta7, the anonymous form only (required there, refused otherwise): the nick every room join takes when the host names none (muc join, mux join). */
+    nick?: string;
     /** The OAuth form: the client id the tokens were issued to, for renewing them. */
     oauth_client_id?: string;
     /** The OAuth form: the client's secret, when it is not a public client. */
@@ -4003,6 +4013,8 @@ export type AccountSetArgs = {
     host?: string;
     /** Go through I2P: its router's SOCKS proxy at `proxy`, or at 127.0.0.1:4447 (i2pd's and Java I2P's default) when that is empty. The server is named to it, so an .i2p or .b32.i2p address resolves there. No login is made up (I2P's SOCKS proxies take none and keep no streams apart by one); one in `proxy` is used as given. Everything `proxy` says holds (no SRV, no direct fallback, calls refused). `tor` and `i2p` are not both set: an account that would have both is refused. Since 1.0.0-rc8. A change restarts an enabled account's connection. */
     i2p?: boolean | 0 | 1;
+    /** Since 1.3.0-beta7: an anonymous account's nick, for the joins from now on; refused on any other account. An anonymous account takes nothing else but the endpoint fields (websocket_url, host, port, tls, proxy, tor, i2p). */
+    nick?: string;
     /** A new stored password. */
     password?: string;
     /** The TCP port; empty goes back to the default. */
@@ -7387,8 +7399,8 @@ export type MucJoinArgs = {
     history?: MucHistory;
     /** The room's bare JID. */
     jid: Jid;
-    /** The nick to join with. */
-    nick: string;
+    /** The nick to join with. Required but for an anonymous account (since 1.3.0-beta7), which joins under the nick it was added with when this is left out. */
+    nick?: string;
     /** The room's password, for a password-protected room. */
     password?: string;
 };
@@ -7838,7 +7850,7 @@ export type MuxInvitesArgs = {
 export type MuxJoinArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Our room-wide nick; the room takes the JID's local part when empty. */
+    /** Our room-wide nick; the room takes the JID's local part when empty; an anonymous account's own nick when left out (since 1.3.0-beta7). */
     nick?: string;
     /** The room's bare JID (its lobby's). */
     room: Jid;
@@ -9838,6 +9850,20 @@ export type AccountEnabledEvent = {
     acc?: Jid;
 };
 
+/** An anonymous account's session is up (since 1.3.0-beta7): on every fresh bind and resume, with the JID the server assigned, which a fresh bind may change. Not emitted for any other account (conn <Bound> is everyone's). */
+export type AccountReadyEvent = {
+    /** The account the event is about: the domain it was added under. */
+    acc: Jid;
+    /** The full JID bound. */
+    full: string;
+    /** 1: the session joins MUX rooms as a guest (`<guest/>`); always 1 for an anonymous account. */
+    guest: boolean;
+    /** The bare JID the server assigned. */
+    jid: Jid;
+    /** The account's nick. */
+    nick: string;
+};
+
 /** An account was removed. */
 export type AccountRemovedEvent = {
     acc?: Jid;
@@ -10445,6 +10471,8 @@ export type ChatsUpdatedEvent = {
 export type ConnAuthErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.3.0-beta7: what a host matches on rather than `message`: `NO_ANONYMOUS` when an anonymous account's server offers no SASL ANONYMOUS (guest joining is not available on that server; nothing was sent); `POW_REQUIRED` when the server asks an anonymous login for a proof of work (`https://ns.another.im/pow/0`) and none was sent: its refusal says "proof of work required", or this client could not solve the challenge (malformed, no prefix, past 8 hex digits, another algorithm, past the 90 s cap); `POW_REJECTED` when the solution sent was refused; "" for every other refusal. */
+    code?: string;
     message?: string;
     /** 1 when the account's only credential, its FAST token (a device linked by QR code, no password and no OAuth token), was refused as dead: the device has to be linked again (`account add_from_uri` with a new link replaces the token). The token is kept, so a refusal that was the server's mistake does not lock the device out. 0 for every other refusal. */
     relink?: boolean;
@@ -10479,6 +10507,20 @@ export type ConnFeaturesEvent = {
     /** The account the event is about. */
     acc: Jid;
     features?: string;
+};
+
+/** Since 1.3.0-beta7: an anonymous login's proof of work, which the server asked for in its stream features (`<pow xmlns='https://ns.another.im/pow/0' algo='sha-256' prefix='PREFIX'>SUFFIX</pow>`, the registration CAPTCHA's SHA-256 hashcash): `solving` when it starts, `progress` about every half second, then `solved` (the ANONYMOUS sign-in follows) or `failed` (conn <AuthError> `code` POW_REQUIRED follows). Solved in slices of the event loop (the browser build's worker), at most 90 s; the connect timeout waits for it. A host shows a short wait ("Checking your browser…"). */
+export type ConnPowProgressEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The hex digits the digest must end with: about 16^difficulty tries expected. */
+    difficulty: number;
+    /** Milliseconds since the solve began. */
+    elapsed_ms: number;
+    /** `solving`, `progress`, `solved` or `failed`. */
+    state: string;
+    /** Counters tried so far (0 when not known). */
+    tries: number;
 };
 
 /** The session's state changed; `waiting` carries retry_in and attempt. */
@@ -12687,6 +12729,26 @@ export type StorageUnlockedEvent = {
     tier?: string;
 };
 
+/** An account's store finished the one-time work `<Upgrading>` told of and is open (or failed to open: the account's client then reports why as it would without the upgrade). Told once after the last `<Upgrading>`. */
+export type StorageUpgradedEvent = {
+    /** The account whose store it is. */
+    acc: Jid;
+    /** What was done, as `<Upgrading>` named it. */
+    step: string;
+};
+
+/** An account's store, opened at a newer libtacky, is doing one-time work before the account can start: today building the message indexes a release added, one full read of the account's history each (seconds on a store of hundreds of thousands of messages). Told with `done` 0 before the first piece and again after each piece but the last; `<Upgraded>` follows the last. Not told for a new or empty store, nor when there is nothing to do, so a host shows it as an "Updating your messages" progress while it lasts. The account's client is being built meanwhile: its methods answer once it is done. */
+export type StorageUpgradingEvent = {
+    /** The account whose store it is. */
+    acc: Jid;
+    /** Pieces done so far. */
+    done: number;
+    /** `indexes` (the only step so far). */
+    step: string;
+    /** Pieces in all. */
+    total: number;
+};
+
 /** A story was published, by a contact (through +notify) or a person followed, or by the account on another device; kept until it expires. Since 1.3.0 one of the account's own from another device is kept as this device's own are: retracted when it expires (its published time and the node's item_expire) by whichever device is online then. */
 export type StoriesPublishedEvent = {
     /** The account the event is about. */
@@ -12792,6 +12854,7 @@ export interface TackyEvents {
     'account.CertificateUntrusted': AccountCertificateUntrustedEvent;
     'account.Disabled': AccountDisabledEvent;
     'account.Enabled': AccountEnabledEvent;
+    'account.Ready': AccountReadyEvent;
     'account.Removed': AccountRemovedEvent;
     'account.ServiceOutage': AccountServiceOutageEvent;
     'account.XmlConsole': AccountXmlConsoleEvent;
@@ -12854,6 +12917,7 @@ export interface TackyEvents {
     'conn.ConnError': ConnConnErrorEvent;
     'conn.Disconnected': ConnDisconnectedEvent;
     'conn.Features': ConnFeaturesEvent;
+    'conn.PowProgress': ConnPowProgressEvent;
     'conn.State': ConnStateEvent;
     'debugtap.Stanza': DebugtapStanzaEvent;
     'disco.Empty': DiscoEmptyEvent;
@@ -13027,6 +13091,8 @@ export interface TackyEvents {
     'storage.MigrateProgress': StorageMigrateProgressEvent;
     'storage.Split': StorageSplitEvent;
     'storage.Unlocked': StorageUnlockedEvent;
+    'storage.Upgraded': StorageUpgradedEvent;
+    'storage.Upgrading': StorageUpgradingEvent;
     'stories.Published': StoriesPublishedEvent;
     'stories.Retracted': StoriesRetractedEvent;
     'tags.Changed': TagsChangedEvent;
@@ -13048,7 +13114,7 @@ export class AccountWire {
         this.#backend = backend;
     }
 
-    /** Create the account, or update its fields when it exists; with -token, the linked-device form, and with -oauth_token the OAuth form (no password either way). A notify: a bad password comes back as `conn <AuthError>`, not as a reply. */
+    /** Create the account, or update its fields when it exists; with -token, the linked-device form, and with -oauth_token the OAuth form (no password either way); since 1.3.0-beta7, with -anonymous 1, the anonymous form: a guest's account on the server's own domain, signed in with SASL ANONYMOUS (RFC 4505), kept in memory only and forgotten at `account remove`. A notify: a bad password comes back as `conn <AuthError>`, not as a reply. */
     add(args: AccountAddArgs): void {
         this.#backend.notify('account', 'add', args);
     }
@@ -13128,7 +13194,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'parse_uri', args);
     }
 
-    /** Remove the account and its local data. */
+    /** Remove the account and its local data. An anonymous account (since 1.3.0-beta7) is forgotten whole: its session closed, its temporary store deleted, and the downloaded files of the attachments in its history that no other account holds deleted before the call returns; this is a guest's logout. */
     remove(args: AccountRemoveArgs): void {
         this.#backend.notify('account', 'remove', args);
     }

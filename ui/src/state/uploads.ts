@@ -91,6 +91,8 @@ export interface UploadHooks {
     silent?: boolean;
     /** Scheduled for then, microseconds (https://ns.another.im/schedule/0). */
     at?: number;
+    /** A GIF: sent with `send_file -animation 1` (state/gifs.ts). */
+    animation?: boolean;
     /**
      * The chat is behind a gateway (`gatewayFor`): its slot may be the
      * gateway's, and a PUT there that failed is tried once more in the
@@ -158,6 +160,7 @@ export async function uploadAndSend(
         height: hooks.height,
         silent: hooks.silent,
         at: hooks.at,
+        animation: hooks.animation,
     });
     if (answer) await answer;
     return url;

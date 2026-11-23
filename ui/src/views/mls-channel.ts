@@ -7,7 +7,7 @@ import { roomOf } from '../protocol/model.js';
 import type { MlsChannelDevice, MlsNoticeKind } from '../protocol/mls-channel.js';
 import { joinErrorText, mlsChannels, needsAppText, type MlsView } from '../state/mls-channels.js';
 import { MLS1_NS, safetyCode } from '../protocol/mls-channel.js';
-import { muc2 } from '../state/muc2.js';
+import { mux } from '../state/mux.js';
 import { omemoDevices } from '../state/omemo.js';
 import { registerDialog } from './sheets/registry.js';
 import { registerComposerGate } from './composer-gates.js';
@@ -19,7 +19,7 @@ import './sheet.js';
 import './fingerprint.js';
 
 /*
- * MLS channels (https://ns.another.im/mls/1; the MUC2 design §9 and
+ * MLS channels (https://ns.another.im/mls/1; the MUX design §9 and
  * docs/mls-addendum.md) in the page: the padlock in the header and its
  * sheet -- where the channel stands, the history rule, every member's
  * devices with their OMEMO trust (an MLS member is vouched for by its
@@ -300,7 +300,7 @@ export class AimMlsChannel extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const bump = () => this.requestUpdate();
-        this.#off = [mlsChannels(this.store).subscribe(bump), muc2(this.store).subscribe(bump)];
+        this.#off = [mlsChannels(this.store).subscribe(bump), mux(this.store).subscribe(bump)];
     }
 
     override disconnectedCallback() {
@@ -316,7 +316,7 @@ export class AimMlsChannel extends LitElement {
 
     /** May we change the channel: manage-channels there (an owner's or an admin's). */
     #manager(): boolean {
-        return muc2(this.store).can(this.acc, this.jid, 'manage-channels') === true;
+        return mux(this.store).can(this.acc, this.jid, 'manage-channels') === true;
     }
 
     override render() {
@@ -350,7 +350,7 @@ export class AimMlsChannel extends LitElement {
         const devices = v === 'ready' || v === 'compromised' || v === 'refused' || v === 'untrusted' ? m.members(this.acc, this.jid) : null;
         const code = v === 'ready' || v === 'untrusted' || v === 'compromised' ? safetyCode(st?.authenticator) : '';
         // Bringing someone in is an invitation they accept themselves (nobody is added without knowing it).
-        const invite = (v === 'ready' || v === 'compromised' || v === 'untrusted') && muc2(this.store).can(this.acc, this.jid, 'invite') !== false;
+        const invite = (v === 'ready' || v === 'compromised' || v === 'untrusted') && mux(this.store).can(this.acc, this.jid, 'invite') !== false;
         const people = st?.people ?? 0;
         const count = st?.devices ?? 0;
         return html`<section class="card state" data-mls=${v}>

@@ -256,7 +256,7 @@ check('having asked the domain\'s host-meta for its endpoint first',
 send(['mls', 'available', { acc: 'user@example.test' }, 20]);
 const mlsOn = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 20);
 check('the browser build carries MLS', mlsOn?.[0] === 'result' && mlsOn[2] === true, JSON.stringify(mlsOn));
-send(['mls', 'channel_status', { acc: 'user@example.test', jid: 'dev.core@muc2.example.test' }, 21]);
+send(['mls', 'channel_status', { acc: 'user@example.test', jid: 'dev.core@mux.example.test' }, 21]);
 const chan = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 21);
 check('a channel it knows nothing of is off', chan?.[0] === 'result' && chan[2]?.state === 'off', JSON.stringify(chan));
 

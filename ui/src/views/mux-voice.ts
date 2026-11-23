@@ -4,20 +4,20 @@ import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { roomOf } from '../protocol/model.js';
-import type { Muc2Channel } from '../protocol/muc2.js';
-import { muc2 } from '../state/muc2.js';
-import { muc2Voice, type VoiceOccupant } from '../state/muc2-voice.js';
+import type { MuxChannel } from '../protocol/mux.js';
+import { mux } from '../state/mux.js';
+import { muxVoice, type VoiceOccupant } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
 
 /*
- * A MUC2 room's voice channel on its page (the MUC2 design §7): the
+ * A MUX room's voice channel on its page (the MUX design §7): the
  * channel's row, which joins its call (or brings the call's grid back
  * while we are in it), and under it who is in the call now, from the
  * channel's occupancy that the row follows while it is on the page
- * (state/muc2-voice.ts `watch`): each one's nick and marks -- muted
+ * (state/mux-voice.ts `watch`): each one's nick and marks -- muted
  * (by themselves or a moderator), deafened, camera, a live screen, a raised
  * hand -- and, for a member who may, the participant's menu with the
  * moderator's actions (`voiceMenu`, which the call's grid opens too).
@@ -25,15 +25,15 @@ import './avatar.js';
 
 /** Whether we may act on others in a voice channel: a moderator's mutes, or moving them. */
 export function mayModerate(store: Store, acc: string, channel: string): { mute: boolean; move: boolean } {
-    const m = muc2(store);
+    const m = mux(store);
     return { mute: m.can(acc, channel, 'mute-members') === true, move: m.can(acc, channel, 'move-members') === true };
 }
 
 /** The other voice channels of the channel's room, a move's targets. */
-function otherVoiceChannels(store: Store, acc: string, channel: string): Muc2Channel[] {
-    const room = muc2Voice(store).info(acc, channel)?.room;
+function otherVoiceChannels(store: Store, acc: string, channel: string): MuxChannel[] {
+    const room = muxVoice(store).info(acc, channel)?.room;
     if (!room) return [];
-    return (muc2(store).channels(acc, room) ?? []).filter((c) => c.kind === 'voice' && roomOf(c.jid).toLowerCase() !== roomOf(channel).toLowerCase());
+    return (mux(store).channels(acc, room) ?? []).filter((c) => c.kind === 'voice' && roomOf(c.jid).toLowerCase() !== roomOf(channel).toLowerCase());
 }
 
 /**
@@ -46,7 +46,7 @@ function otherVoiceChannels(store: Store, acc: string, channel: string): Muc2Cha
 export function voiceMenu(store: Store, acc: string, channel: string, o: VoiceOccupant, at: { x: number; y: number; top?: number }): MenuItem[] {
     if (o.self) return [];
     const may = mayModerate(store, acc, channel);
-    const v = muc2Voice(store);
+    const v = muxVoice(store);
     const act = (a: Parameters<typeof v.moderate>[3]) => () => void v.moderate(acc, channel, o.occupant_id, a);
     const items: MenuItem[] = [];
     if (may.mute) {
@@ -120,8 +120,8 @@ export function occupantMarks(o: VoiceOccupant, size = 14) {
         : nothing}${o.hand ? mark('hand', 'hand', t('Hand raised')) : nothing}`;
 }
 
-@customElement('aim-muc2-voice-channel')
-export class AimMuc2VoiceChannel extends LitElement {
+@customElement('aim-mux-voice-channel')
+export class AimMuxVoiceChannel extends LitElement {
     static override styles = [
         sharedStyles,
         css`
@@ -227,7 +227,7 @@ export class AimMuc2VoiceChannel extends LitElement {
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
-    @property({ attribute: false }) channel!: Muc2Channel;
+    @property({ attribute: false }) channel!: MuxChannel;
     /** The room the channel is of (the page's). */
     @property({ type: String }) room = '';
 
@@ -236,8 +236,8 @@ export class AimMuc2VoiceChannel extends LitElement {
 
     override connectedCallback(): void {
         super.connectedCallback();
-        const v = muc2Voice(this.store);
-        this.#off = [v.subscribe(() => this.requestUpdate()), muc2(this.store).subscribe(() => this.requestUpdate()), groupCallGrid(this.store).subscribe(() => this.requestUpdate())];
+        const v = muxVoice(this.store);
+        this.#off = [v.subscribe(() => this.requestUpdate()), mux(this.store).subscribe(() => this.requestUpdate()), groupCallGrid(this.store).subscribe(() => this.requestUpdate())];
         this.#watch();
     }
 
@@ -256,18 +256,18 @@ export class AimMuc2VoiceChannel extends LitElement {
         if (!this.channel || !this.acc) return;
         this.#unwatch();
         this.#watched = this.channel.jid;
-        muc2Voice(this.store).watch(this.acc, this.channel.jid);
+        muxVoice(this.store).watch(this.acc, this.channel.jid);
     }
 
     #unwatch(): void {
-        if (this.#watched) muc2Voice(this.store).unwatch(this.acc, this.#watched);
+        if (this.#watched) muxVoice(this.store).unwatch(this.acc, this.#watched);
         this.#watched = '';
     }
 
     override render() {
         const c = this.channel;
         if (!c) return nothing;
-        const v = muc2Voice(this.store);
+        const v = muxVoice(this.store);
         const info = v.info(this.acc, c.jid);
         const occupants = v.occupants(this.acc, c.jid);
         const off = info?.transport === 'none';
@@ -309,7 +309,7 @@ export class AimMuc2VoiceChannel extends LitElement {
         const grid = groupCallGrid(this.store);
         const k = gridKey(this.acc, this.channel.jid);
         if (grid.call(k)) grid.open(k);
-        else void muc2Voice(this.store).join(this.acc, this.channel.jid, this.room);
+        else void muxVoice(this.store).join(this.acc, this.channel.jid, this.room);
     };
 
     #menu(e: MouseEvent, o: VoiceOccupant) {
@@ -320,6 +320,6 @@ export class AimMuc2VoiceChannel extends LitElement {
 
 declare global {
     interface HTMLElementTagNameMap {
-        'aim-muc2-voice-channel': AimMuc2VoiceChannel;
+        'aim-mux-voice-channel': AimMuxVoiceChannel;
     }
 }

@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
@@ -216,6 +216,13 @@ export class AimWelcome extends LitElement {
     /** True while a restore is running. */
     @property({ type: Boolean }) busy = false;
 
+    /**
+     * A way in to open on, once (the guest page's Sign in or Create an
+     * account, views/guest.ts), and the server a sign-up starts on.
+     */
+    @property({ attribute: false }) startStage: SignInStage | null = null;
+    @property({ type: String }) startServer = '';
+
     /** The card's screen when it is up, or null for the welcome itself. */
     @state() private way: SignInStage | null = null;
 
@@ -224,7 +231,8 @@ export class AimWelcome extends LitElement {
     #offOAuth: (() => void) | undefined;
     #resumeShown = false;
 
-    override willUpdate() {
+    override willUpdate(changed: PropertyValues<this>) {
+        if (changed.has('startStage') && this.startStage) this.way = this.startStage;
         if (!this.store || !buildConfig.auth.password) return;
         const o = oauthSignIn(this.store);
         this.#offOAuth ??= o.subscribe(() => this.requestUpdate());
@@ -266,6 +274,7 @@ export class AimWelcome extends LitElement {
                     intro
                     .store=${this.store}
                     .stage=${this.way}
+                    .presetServer=${this.startServer}
                     .restoreError=${this.restoreError}
                     ?restoreBusy=${this.busy}
                     @back=${() => (this.way = null)}

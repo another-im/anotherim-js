@@ -7,21 +7,19 @@ import { matchesSticker, stickers, type PackSticker } from '../state/stickers.js
 import { errorText } from '../state/observable.js';
 import { drafts } from '../state/drafts.js';
 import { askOfflineSend } from '../state/offline-send.js';
-import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { loadStickers, stickerPicture } from './sticker-pack-sheet.js';
 import './sticker-packs-sheet.js';
-import './sheet.js';
 import { groupKeys } from './settings-rows.js';
 
 /** The clock tab's key among the packs' ids. */
 const RECENT = '\nrecent';
 
 /**
- * The composer's sticker picker (XEP-0449), over the field on a wide window
- * (`floating`, slotted into the composer by the chat view) and in the
- * `stickers` sheet on a phone. A search field over everything (a sticker's
+ * The sticker picker (XEP-0449): the Stickers tab of the composer's Media
+ * sheet (views/media-sheet.ts), or by itself over a field (`floating`, whose
+ * Esc dismisses it). A search field over everything (a sticker's
  * name and its `suggest` words, as Gajim searches); a row of tabs, the
  * clock first (the account's last sent stickers, `Stickers.recents`), then
  * each pack as its first sticker's picture, and "+" for the Stickers page;
@@ -385,13 +383,6 @@ export class AimStickerPicker extends LitElement {
         this.#dismiss();
     };
 }
-
-registerDialog('stickers', { surfaces: ['modal'], height: '70%' }, (props, { store, close }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-sheet data-sheet="stickers" heading=${t('Stickers')} style="--pad: 0">
-        <aim-sticker-picker .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} @dismiss=${close}></aim-sticker-picker>
-    </aim-sheet>`;
-});
 
 declare global {
     interface HTMLElementTagNameMap {

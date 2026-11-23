@@ -12,8 +12,8 @@ import { sharedStyles } from './shared-styles.js';
 import { callButtonStyles } from './call-buttons.js';
 import { icon, type IconName } from './icon.js';
 import { nextCamera } from './call-view.js';
-import { muc2Voice } from '../state/muc2-voice.js';
-import { mayModerate, openVoiceMenu } from './muc2-voice.js';
+import { muxVoice } from '../state/mux-voice.js';
+import { mayModerate, openVoiceMenu } from './mux-voice.js';
 import './call-tile.js';
 
 /**
@@ -28,10 +28,10 @@ import './call-tile.js';
  * over a strip of the rest: on a narrow screen (a phone) once there are two,
  * and anywhere once a tile is tapped (tapped again, the grid comes back).
  *
- * A MUC2 voice channel's call (kind muxvoice) has Deafen beside Mute,
+ * A MUX voice channel's call (kind muxvoice) has Deafen beside Mute,
  * Share screen where the channel allows it, Raise hand on a stage, the
  * occupancy's marks on each tile, a moderator's menu on the others' tiles
- * (views/muc2-voice.ts), and says under its title that it is not end-to-end
+ * (views/mux-voice.ts), and says under its title that it is not end-to-end
  * encrypted (the channel's e2ee `none`). A screen shared there is watched
  * only when asked, as Discord's streams: a line per sharer, "N is sharing
  * their screen" with Watch; watched, the screen is a tile of its own,
@@ -89,7 +89,7 @@ export class AimGroupCallView extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* An MLS voice channel with its frame keys (muc2-mls-1 §12): the lock in the verified colour. */
+            /* An MLS voice channel with its frame keys (mux-mls-1 §12): the lock in the verified colour. */
             .e2ee--on {
                 color: var(--positive);
             }
@@ -320,7 +320,7 @@ export class AimGroupCallView extends LitElement {
     #title(c: GridCall): string {
         const chat = c.chat || c.jid;
         const entry = this.store.state.chats.find((x) => sameChat(x, c.acc, chat));
-        if (!entry?.name && c.kind === 'muxvoice') return muc2Voice(this.store).info(c.acc, c.jid)?.name || t('Voice channel');
+        if (!entry?.name && c.kind === 'muxvoice') return muxVoice(this.store).info(c.acc, c.jid)?.name || t('Voice channel');
         return entry?.name || t('Group call');
     }
 
@@ -470,7 +470,7 @@ export class AimGroupCallView extends LitElement {
         const grid = groupCallGrid(this.store);
         const { camera } = this.devices;
         const voice = c.kind === 'muxvoice';
-        const info = voice ? muc2Voice(this.store).info(c.acc, c.jid) : null;
+        const info = voice ? muxVoice(this.store).info(c.acc, c.jid) : null;
         // A voice channel's camera and screen as the channel allows them (its #info form); its hand on a stage, until a speaker.
         const cameraOk = voice ? info?.video !== false : c.video || c.kind === 'matrixrtc';
         // The screen only where the backend holds the media (the desktop and Android webrtc engine). The page's own capture

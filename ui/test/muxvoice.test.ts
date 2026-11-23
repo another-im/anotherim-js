@@ -3,40 +3,40 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { MUC2_ROOM } from '../src/protocol/mock/muc2.js';
+import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { callInvite, type Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { Calls } from '../src/state/calls.js';
 import { gridKey, groupCallGrid } from '../src/state/group-call-grid.js';
-import { INFO_RETRY_MS, muc2Voice, occupantOf, occupantsOfState, voiceWarningText } from '../src/state/muc2-voice.js';
-import { muc2 } from '../src/state/muc2.js';
+import { INFO_RETRY_MS, muxVoice, occupantOf, occupantsOfState, voiceWarningText } from '../src/state/mux-voice.js';
+import { mux } from '../src/state/mux.js';
 import '../src/views/features.js';
 import '../src/views/calls.js';
 import '../src/views/rows/call-invite-row.js';
-import type { AimMuc2Room } from '../src/views/muc2.js';
+import type { AimMuxRoom } from '../src/views/mux.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimGroupCallView } from '../src/views/group-call-view.js';
 import type { AimCallTile } from '../src/views/call-tile.js';
 import type { AimCallInviteRow } from '../src/views/rows/call-invite-row.js';
-import { voiceMenu } from '../src/views/muc2-voice.js';
+import { voiceMenu } from '../src/views/mux-voice.js';
 import { FakeTransport, flush } from './fake-transport.js';
 import { waitUntil } from './timing.js';
 
 /*
- * MUC2 voice channels in the app (the MUC2 design §7, libtacky's
+ * MUX voice channels in the app (the MUX design §7, libtacky's
  * muxvoice route): the room page's voice rows and who is in each call
  * (muxvoice watch, then groupcall <State> of kind muxvoice), the join
  * into the group-call grid with Deafen, the screen and the hand, a
  * moderator's menu and its muxvoice moderate, <Moved>, the voice
  * <Warning>s in words, "not end-to-end encrypted", and a "come to voice"
- * invite row -- against the mock's voice channels (mock/muc2-voice.ts) and,
+ * invite row -- against the mock's voice channels (mock/mux-voice.ts) and,
  * where a refusal or a stage is the point, a transport the test answers.
  */
 
 const ACC = 'ann@another.im';
-const VOICE = 'another.voice@muc2.another.im';
-const STAGE = 'another.stage@muc2.another.im';
+const VOICE = 'another.voice@mux.another.im';
+const STAGE = 'another.stage@mux.another.im';
 
 afterEach(() => {
     document.body.replaceChildren();
@@ -69,15 +69,15 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> 
 }
 
 /** The voice row's shadow root on the room page. */
-function voiceRow(page: AimMuc2Room, jid: string): ShadowRoot | null {
-    return page.shadowRoot!.querySelector(`li.voice[data-jid="${jid}"] aim-muc2-voice-channel`)?.shadowRoot ?? null;
+function voiceRow(page: AimMuxRoom, jid: string): ShadowRoot | null {
+    return page.shadowRoot!.querySelector(`li.voice[data-jid="${jid}"] aim-mux-voice-channel`)?.shadowRoot ?? null;
 }
 
 async function ownerRoomPage() {
     const w = await world();
     w.backend.notify('mock', 'mux_room', {});
     await waitUntil(() => w.store.state.chats.some((c) => c.mux_room));
-    const page = await mount<AimMuc2Room>('aim-muc2-room', { store: w.store, acc: ACC, jid: MUC2_ROOM });
+    const page = await mount<AimMuxRoom>('aim-mux-room', { store: w.store, acc: ACC, jid: MUX_ROOM });
     await waitUntil(() => (voiceRow(page, VOICE)?.querySelectorAll('li[data-occupant]').length ?? 0) === 3);
     return { ...w, page };
 }
@@ -124,28 +124,28 @@ describe("a voice channel's row in the chat list (the mock)", () => {
         const { backend, store, asked } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
         // Read once already (as the room page reads it): the row says the count without asking.
-        muc2Voice(store).info(ACC, VOICE);
-        await waitUntil(() => !!muc2Voice(store).peekInfo(ACC, VOICE));
+        muxVoice(store).info(ACC, VOICE);
+        await waitUntil(() => !!muxVoice(store).peekInfo(ACC, VOICE));
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
         const root = el.shadowRoot!;
-        const row = () => root.querySelector<HTMLButtonElement>(`li.muc2-ghost[data-jid="${VOICE}"] button.row`);
+        const row = () => root.querySelector<HTMLButtonElement>(`li.mux-ghost[data-jid="${VOICE}"] button.row`);
         await waitUntil(() => {
             el.chats = store.state.chats;
             return !!row();
         });
         expect(row()!.getAttribute('aria-disabled')).toBe('false');
-        expect(root.querySelector(`li.muc2-ghost[data-jid="${VOICE}"]`)!.classList.contains('later')).toBe(false);
-        expect(root.querySelector(`li.muc2-ghost[data-jid="${VOICE}"] .preview`)!.textContent).toBe('3 in voice');
+        expect(root.querySelector(`li.mux-ghost[data-jid="${VOICE}"]`)!.classList.contains('later')).toBe(false);
+        expect(root.querySelector(`li.mux-ghost[data-jid="${VOICE}"] .preview`)!.textContent).toBe('3 in voice');
         // The Stage, not read yet: what it is, and no request from the list.
-        expect(root.querySelector(`li.muc2-ghost[data-jid="${STAGE}"] .preview`)!.textContent).toBe('Voice channel');
+        expect(root.querySelector(`li.mux-ghost[data-jid="${STAGE}"] .preview`)!.textContent).toBe('Voice channel');
         expect(asked('muxvoice', 'channel').map((a) => a.jid)).toEqual([VOICE]);
         row()!.click();
         await waitUntil(() => store.ui.state.sheets.at(-1)?.kind === 'groupcall');
         expect(asked('groupcall', 'join')).toEqual([{ acc: ACC, jid: VOICE, video: false }]);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
-        await waitUntil(() => root.querySelector(`li.muc2-ghost[data-jid="${VOICE}"] .preview`)?.textContent === 'You are in this call');
+        await waitUntil(() => root.querySelector(`li.mux-ghost[data-jid="${VOICE}"] .preview`)?.textContent === 'You are in this call');
         store.ui.close();
         row()!.click();
         expect(store.ui.state.sheets.at(-1)?.kind).toBe('groupcall');
@@ -175,7 +175,7 @@ describe('a room page with voice channels (the mock)', () => {
         expect(asked('muxvoice', 'unwatch').map((a) => a.jid).sort()).toEqual([STAGE, VOICE]);
     });
 
-    it('says an MLS voice channel is end-to-end encrypted once its frame keys came, waiting for them before (muc2-mls-1 §12)', async () => {
+    it('says an MLS voice channel is end-to-end encrypted once its frame keys came, waiting for them before (mux-mls-1 §12)', async () => {
         const { page, store, backend } = await ownerRoomPage();
         backend.notify('mock', 'mls_voice', { jid: VOICE, waiting: true });
         await flush();
@@ -234,7 +234,7 @@ describe('a room page with voice channels (the mock)', () => {
 
     it('deafens and shares the screen through the call, and the tile and the row say so', async () => {
         const { page, store, asked } = await ownerRoomPage();
-        await muc2Voice(store).join(ACC, VOICE);
+        await muxVoice(store).join(ACC, VOICE);
         const grid = await gridOf(store, VOICE);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.voice !== null);
         await grid.updateComplete;
@@ -253,7 +253,7 @@ describe('a room page with voice channels (the mock)', () => {
 
     it('watches a shared screen only when asked: Watch brings its tile up focused, Stop watching takes it away, its end too', async () => {
         const { store, asked, backend } = await ownerRoomPage();
-        await muc2Voice(store).join(ACC, VOICE);
+        await muxVoice(store).join(ACC, VOICE);
         const grid = await gridOf(store, VOICE);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
         await grid.updateComplete;
@@ -299,7 +299,7 @@ describe('a room page with voice channels (the mock)', () => {
     it('watches several screens, each a tile, one focused at a time; a refused watch is undone and said', async () => {
         const { store, backend } = await ownerRoomPage();
         const toast = vi.spyOn(store.ui, 'toast');
-        await muc2Voice(store).join(ACC, VOICE);
+        await muxVoice(store).join(ACC, VOICE);
         const grid = await gridOf(store, VOICE);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
         const k = gridKey(ACC, VOICE);
@@ -329,8 +329,8 @@ describe('a room page with voice channels (the mock)', () => {
 
     it("gives an owner a participant's menu that mutes, stops the camera, deafens, moves and disconnects them", async () => {
         const { page, store, asked } = await ownerRoomPage();
-        await waitUntil(() => !!muc2Voice(store).info(ACC, VOICE) && muc2(store).can(ACC, VOICE, 'mute-members') === true && !!muc2(store).channels(ACC, MUC2_ROOM));
-        const pavel = muc2Voice(store).occupants(ACC, VOICE)!.find((o) => o.occupant_id === 'occ-pavel')!;
+        await waitUntil(() => !!muxVoice(store).info(ACC, VOICE) && mux(store).can(ACC, VOICE, 'mute-members') === true && !!mux(store).channels(ACC, MUX_ROOM));
+        const pavel = muxVoice(store).occupants(ACC, VOICE)!.find((o) => o.occupant_id === 'occ-pavel')!;
         const labels = voiceMenu(store, ACC, VOICE, pavel, { x: 0, y: 0 }).map((i) => i.label);
         expect(labels).toEqual(['Mute', 'Stop camera', 'Deafen', 'Move to…', 'Disconnect']);
         voiceRow(page, VOICE)!.querySelector<HTMLButtonElement>('li[data-occupant="occ-pavel"] [data-action="occupant-menu"]')!.click();
@@ -341,7 +341,7 @@ describe('a room page with voice channels (the mock)', () => {
         expect(asked('muxvoice', 'moderate')[0]).toEqual({ acc: ACC, jid: VOICE, occupant_id: 'occ-pavel', action: 'server_mute', value: true });
         // Mirrored in his item: the moderator's mute, and the menu offers Unmute.
         await waitUntil(() => !!voiceRow(page, VOICE)!.querySelector('li[data-occupant="occ-pavel"] [data-mark="server-mute"]'));
-        const now = muc2Voice(store).occupants(ACC, VOICE)!.find((o) => o.occupant_id === 'occ-pavel')!;
+        const now = muxVoice(store).occupants(ACC, VOICE)!.find((o) => o.occupant_id === 'occ-pavel')!;
         expect(voiceMenu(store, ACC, VOICE, now, { x: 0, y: 0 })[0]!.label).toBe('Unmute');
         // Move to… lists the room's other voice channel and moves him there.
         voiceMenu(store, ACC, VOICE, now, { x: 0, y: 0 }).find((i) => i.label === 'Move to…')!.run();
@@ -351,34 +351,34 @@ describe('a room page with voice channels (the mock)', () => {
         expect(asked('muxvoice', 'moderate')[1]).toMatchObject({ action: 'move', to: STAGE, occupant_id: 'occ-pavel' });
         await waitUntil(() => !!voiceRow(page, STAGE)?.querySelector('li[data-occupant="occ-pavel"]') && !voiceRow(page, VOICE)!.querySelector('li[data-occupant="occ-pavel"]'));
         // A stage's menu has the speaker's two.
-        const liis = muc2Voice(store).occupants(ACC, STAGE)!.find((o) => o.occupant_id === 'occ-liis')!;
+        const liis = muxVoice(store).occupants(ACC, STAGE)!.find((o) => o.occupant_id === 'occ-liis')!;
         expect(voiceMenu(store, ACC, STAGE, liis, { x: 0, y: 0 }).map((i) => i.label)).toContain('Make speaker');
     });
 
     it("drops the voice call's state when leaving the room ends it (<State> ended, VJ M3 with libtacky 5c053893)", async () => {
         const { store } = await world();
         // A member (not the owner, who cannot leave): joined by the open room's join.
-        await muc2(store).join(ACC, MUC2_ROOM);
-        const page = await mount<AimMuc2Room>('aim-muc2-room', { store, acc: ACC, jid: MUC2_ROOM });
+        await mux(store).join(ACC, MUX_ROOM);
+        const page = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: MUX_ROOM });
         await waitUntil(() => (voiceRow(page, VOICE)?.querySelectorAll('li[data-occupant]').length ?? 0) === 3);
-        await muc2Voice(store).join(ACC, VOICE);
+        await muxVoice(store).join(ACC, VOICE);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
         await waitUntil(() => voiceRow(page, VOICE)!.querySelector('.l2')?.textContent === 'You are in this call');
-        expect(await muc2(store).leave(ACC, MUC2_ROOM)).toBe('');
+        expect(await mux(store).leave(ACC, MUX_ROOM)).toBe('');
         await waitUntil(() => !groupCallGrid(store).call(gridKey(ACC, VOICE)));
-        expect(muc2Voice(store).inCall(ACC, VOICE)).toBe(false);
-        expect(muc2Voice(store).ownId(ACC, VOICE)).toBe('');
-        expect(muc2Voice(store).occupants(ACC, VOICE)?.some((o) => o.self || o.occupant_id === 'occ-ann') ?? false).toBe(false);
+        expect(muxVoice(store).inCall(ACC, VOICE)).toBe(false);
+        expect(muxVoice(store).ownId(ACC, VOICE)).toBe('');
+        expect(muxVoice(store).occupants(ACC, VOICE)?.some((o) => o.self || o.occupant_id === 'occ-ann') ?? false).toBe(false);
     });
 
     it("switches from the room's Voice to its Stage from the chat list without asking (VJ round 2)", async () => {
         const { backend, store, asked } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
-        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
         const root = el.shadowRoot!;
-        const row = (jid: string) => root.querySelector<HTMLButtonElement>(`li.muc2-ghost[data-jid="${jid}"] button.row`);
+        const row = (jid: string) => root.querySelector<HTMLButtonElement>(`li.mux-ghost[data-jid="${jid}"] button.row`);
         await waitUntil(() => {
             el.chats = store.state.chats;
             return !!row(VOICE) && !!row(STAGE);
@@ -396,28 +396,28 @@ describe('a room page with voice channels (the mock)', () => {
 
     it("ends the voice call's state when a one-to-one call is answered past the page (a native Answer; libtacky 60276409 leaves voice in calls accept)", async () => {
         const { backend, store } = await ownerRoomPage();
-        await muc2Voice(store).join(ACC, VOICE);
+        await muxVoice(store).join(ACC, VOICE);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
         // Android's notification Answer: `calls accept` straight to the backend, no page question.
         await backend.request('calls', 'accept', { acc: ACC, sid: 'tk-native' });
         await waitUntil(() => !groupCallGrid(store).call(gridKey(ACC, VOICE)));
-        expect(muc2Voice(store).inCall(ACC, VOICE)).toBe(false);
-        expect(muc2Voice(store).occupants(ACC, VOICE)?.some((o) => o.self) ?? false).toBe(false);
+        expect(muxVoice(store).inCall(ACC, VOICE)).toBe(false);
+        expect(muxVoice(store).occupants(ACC, VOICE)?.some((o) => o.self) ?? false).toBe(false);
         expect(store.ui.state.dialog).toBeNull();
     });
 
     it('follows a moderator moving us: <Moved> said in words, the call now the other channel', async () => {
         const { backend, store } = await ownerRoomPage();
         const toast = vi.spyOn(store.ui, 'toast');
-        await muc2Voice(store).join(ACC, VOICE);
+        await muxVoice(store).join(ACC, VOICE);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
-        await waitUntil(() => !!muc2Voice(store).info(ACC, STAGE));
+        await waitUntil(() => !!muxVoice(store).info(ACC, STAGE));
         backend.notify('mock', 'voiceMoved', { jid: VOICE, to: STAGE });
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, STAGE))?.phase === 'live');
         expect(groupCallGrid(store).call(gridKey(ACC, VOICE))).toBeNull();
         expect(toast).toHaveBeenCalledWith('A moderator moved you to Stage', 5000);
-        expect(muc2Voice(store).inCall(ACC, STAGE)).toBe(true);
-        expect(muc2Voice(store).inCall(ACC, VOICE)).toBe(false);
+        expect(muxVoice(store).inCall(ACC, STAGE)).toBe(true);
+        expect(muxVoice(store).inCall(ACC, VOICE)).toBe(false);
     });
 });
 
@@ -515,7 +515,7 @@ describe('a voice call against a transport the test answers', () => {
         await flush();
         expect(store.state.calls.in!.state).toBe('active');
         // Kept: no join, the call goes on.
-        const kept = muc2Voice(store).join(ACC, VOICE);
+        const kept = muxVoice(store).join(ACC, VOICE);
         await waitUntil(() => ask()?.type === 'confirm');
         expect(ask()!.title).toBe('Leave the current call?');
         ask()!.resolve(false);
@@ -523,7 +523,7 @@ describe('a voice call against a transport the test answers', () => {
         expect(transport.calls('groupcall', 'join')).toEqual([]);
         expect(store.state.calls.in!.state).toBe('active');
         // Left: the one-to-one call ends, then the voice join goes.
-        const left = muc2Voice(store).join(ACC, VOICE);
+        const left = muxVoice(store).join(ACC, VOICE);
         await waitUntil(() => ask()?.type === 'confirm');
         ask()!.resolve(true);
         expect(await left).toBe(true);
@@ -543,7 +543,7 @@ describe('a voice call against a transport the test answers', () => {
     });
 
     it('offers Share screen only where the backend holds the media: not on the web page yet, getDisplayMedia or not (beta6)', async () => {
-        const info = { room: MUC2_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
+        const info = { room: MUX_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
         const md = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
         for (const [engine, display, offered] of [
             ['native', false, true],
@@ -555,7 +555,7 @@ describe('a voice call against a transport the test answers', () => {
             transport.event('groupcall', 'State', live());
             await flush();
             const el = await mount<AimGroupCallView>('aim-group-call-view', { store, key: gridKey(ACC, VOICE) });
-            await waitUntil(() => !!muc2Voice(store).info(ACC, VOICE));
+            await waitUntil(() => !!muxVoice(store).info(ACC, VOICE));
             await el.updateComplete;
             expect(!!el.shadowRoot!.querySelector('.controls [data-action="screen"]'), `${engine} ${display}`).toBe(offered);
             el.remove();
@@ -716,7 +716,7 @@ describe('a voice call against a transport the test answers', () => {
 
     it('asks a failed channel lookup again after a while and at a reconnect (VJ round 2)', async () => {
         const { transport, store } = await answered({ 'muxvoice.channel': new Error('muxvoice.channel: remote-server-timeout') });
-        const v = muc2Voice(store);
+        const v = muxVoice(store);
         let now = 1_000_000;
         vi.spyOn(Date, 'now').mockImplementation(() => now);
         v.info(ACC, VOICE);
@@ -737,12 +737,12 @@ describe('a voice call against a transport the test answers', () => {
     });
 
     it("raises our hand on a stage until we are a speaker, and the tiles show the others' deafened marks", async () => {
-        const { transport, store } = await answered({ 'muxvoice.channel': { room: MUC2_ROOM, name: 'Stage', transport: 'livekit', participants: 2, max: 25, video: false, screen: false, stage: true, e2ee: 'none' } });
+        const { transport, store } = await answered({ 'muxvoice.channel': { room: MUX_ROOM, name: 'Stage', transport: 'livekit', participants: 2, max: 25, video: false, screen: false, stage: true, e2ee: 'none' } });
         transport.event('groupcall', 'State', live());
         await flush();
         const k = gridKey(ACC, VOICE);
         const el = await mount<AimGroupCallView>('aim-group-call-view', { store, key: k });
-        await waitUntil(() => !!muc2Voice(store).info(ACC, VOICE));
+        await waitUntil(() => !!muxVoice(store).info(ACC, VOICE));
         await el.updateComplete;
         const g = el.shadowRoot!;
         // No camera and no screen on this channel; the hand, as audience.
@@ -764,8 +764,8 @@ describe('a voice call against a transport the test answers', () => {
         transport.event('groupcall', 'Warning', { acc: ACC, jid: 'room@conference.example', reason: 'a Muji warning' });
         await flush();
         expect(toast.mock.calls).toEqual([['The voice channel is full', 5000]]);
-        muc2(store).permissions(ACC, VOICE);
-        await waitUntil(() => muc2(store).permissions(ACC, VOICE) !== null);
+        mux(store).permissions(ACC, VOICE);
+        await waitUntil(() => mux(store).permissions(ACC, VOICE) !== null);
         const o = occupantOf({ occupant_id: 'op', nick: 'pavel' } as unknown as JsonValue)!;
         expect(voiceMenu(store, ACC, VOICE, o, { x: 0, y: 0 })).toEqual([]);
     });
@@ -786,7 +786,7 @@ describe('a "come to voice" invite', () => {
     it('is read as a voice invite; drawn without asking the channel, its address shown; Join asks then and joins only a voice channel with a media server (VJ L2, L3)', async () => {
         expect(callInvite(invite())).toMatchObject({ room: VOICE, voice: true });
         expect(callInvite({ ...invite(), content: { ...invite().content!, voice: undefined } } as unknown as Message)!.voice).toBeUndefined();
-        const form = (transportWord: string) => ({ room: MUC2_ROOM, name: 'Voice', transport: transportWord, participants: 1, max: 25, video: true, screen: true, stage: false, e2ee: 'none' });
+        const form = (transportWord: string) => ({ room: MUX_ROOM, name: 'Voice', transport: transportWord, participants: 1, max: 25, video: true, screen: true, stage: false, e2ee: 'none' });
         for (const [answer, joins, words] of [
             [form('livekit'), true, ''],
             [form('none'), false, 'Voice is unavailable right now'],
@@ -794,7 +794,7 @@ describe('a "come to voice" invite', () => {
         ] as const) {
             const { transport, store } = await answered({ 'muxvoice.channel': answer as JsonValue | Error });
             const toast = vi.spyOn(store.ui, 'toast');
-            const el = await mount<AimCallInviteRow>('aim-call-invite-row', { store, acc: ACC, chat: MUC2_ROOM, message: invite() });
+            const el = await mount<AimCallInviteRow>('aim-call-invite-row', { store, acc: ACC, chat: MUX_ROOM, message: invite() });
             await flush();
             await el.updateComplete;
             const r = el.shadowRoot!;
@@ -808,7 +808,7 @@ describe('a "come to voice" invite', () => {
             await flush();
             if (joins) {
                 await waitUntil(() => transport.calls('groupcall', 'join').length === 1);
-                expect(transport.calls('groupcall', 'join')[0]![0]).toMatchObject({ acc: ACC, chat: MUC2_ROOM, message_id: 'inv-1' });
+                expect(transport.calls('groupcall', 'join')[0]![0]).toMatchObject({ acc: ACC, chat: MUX_ROOM, message_id: 'inv-1' });
                 await el.updateComplete;
                 expect(r.querySelector('.channel-name')!.textContent).toBe('Voice');
             } else {
@@ -822,7 +822,7 @@ describe('a "come to voice" invite', () => {
 
     it('asks a failed channel once: a render after it sends nothing (VJ L2)', async () => {
         const { transport, store } = await answered({ 'muxvoice.channel': new Error('muxvoice.channel: remote-server-not-found') });
-        const v = muc2Voice(store);
+        const v = muxVoice(store);
         expect(v.info(ACC, 'gone.voice@elsewhere.example')).toBeNull();
         await waitUntil(() => transport.calls('muxvoice', 'channel').length === 1);
         await flush();

@@ -86,7 +86,7 @@ static const struct {
     { "tacky::crypto", Tackycrypto_Init },
     /*
      * MLS (RFC 9420), the package tacky::mls over the Rust tacky-mls
-     * (OpenMLS): a MUC2 channel that requires https://ns.another.im/mls/1
+     * (OpenMLS): a MUX channel that requires https://ns.another.im/mls/1
      * has no MUC face, so a browser without it could not read one at all
      * (the MLS addendum's A1: every platform, the web included).
      */

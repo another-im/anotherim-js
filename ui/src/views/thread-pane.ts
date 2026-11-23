@@ -27,7 +27,7 @@ import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './composer.js';
 import './message-row.js';
 
@@ -227,11 +227,12 @@ export class AimThreadPane extends LitElement {
             readers(store).subscribe(() => this.rev++),
             readEyes(store).subscribe(() => this.rev++),
             store.settings.subscribe((key) => {
-                if (key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE) this.rev++;
+                if (key === 'message_styling' || key === SHOW_STICKERS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE) this.rev++;
             }),
         ];
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
+        void store.settings.read(GIF_AUTOPLAY).catch(() => '');
         void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
     }
@@ -362,6 +363,8 @@ export class AimThreadPane extends LitElement {
         const root = pane.root ? keyOf(pane.root) : '';
         const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
         const noStickers = this.store ? this.store.settings.get(SHOW_STICKERS, '1') === '0' : false;
+        // "Play GIFs automatically", off unless the reader turned it on.
+        const autoplayGifs = gifAutoplay(this.store?.settings);
         const noLinkPreviews = linkPreviewMode(this.store?.settings) === 'never';
         // A 1:1 reaction chip's faces are named as the rows are, ours too.
         const reactorNames = pane.groupchat ? NO_NAME_MAP : namesWithSelf(names, pane.acc, selfName(this.store, pane.acc));
@@ -389,6 +392,7 @@ export class AimThreadPane extends LitElement {
                 .reactorNames=${reactorNames}
                 ?plain=${plain}
                 ?noStickers=${noStickers}
+                ?autoplayGifs=${autoplayGifs}
                 ?noLinkPreviews=${noLinkPreviews}
                 ?highlighted=${!!this.hist?.highlight && this.hist.highlight === keyOf(m)}
                 .readBy=${pane.groupchat && this.store && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(this.store, pane.acc, pane, m).length : 0}

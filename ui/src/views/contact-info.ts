@@ -50,6 +50,7 @@ import { birthday, shortJid } from './format.js';
 import { link, linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
+import { isGuestAccount } from '../state/guest-link.js';
 import { modernOnlyRow } from './modern-only.js';
 import './avatar.js';
 import './qr-code.js';
@@ -948,7 +949,15 @@ export class AimContactInfo extends LitElement {
         void this.rev;
         const kind = this.kind;
         const heading = kind === 'self' ? t('My profile') : kind === 'occupant' ? t('Room member') : t('Contact info');
-        const body = kind === 'occupant' ? this.#occupantPage() : kind === 'self' ? this.#selfPage() : this.#personPage(kind);
+        // A guest (state/guest.ts) sees who someone is and nothing to do with
+        // them: no chat, call, contact request or block from an anonymous session.
+        const body = isGuestAccount(this.acc)
+            ? this.#guestView()
+            : kind === 'occupant'
+              ? this.#occupantPage()
+              : kind === 'self'
+                ? this.#selfPage()
+                : this.#personPage(kind);
         const bare = this.wide || this.inline;
         return html`<aim-sheet
             data-sheet="contact-info"
@@ -962,6 +971,13 @@ export class AimContactInfo extends LitElement {
     }
 
     // -- the kinds ----------------------------------------------------------
+
+    /** A guest's view of anyone: the picture and the name, no actions. */
+    #guestView() {
+        const key = this.kind === 'occupant' ? this.#occupantKey() : null;
+        const name = key?.nick || this.snapshot.chats.find((c) => c.jid === this.jid)?.name || this.jid;
+        return this.#head(name, { text: '' }, key ? { jid: this.#muc?.occupantJid(key.nick) ?? '', nick: key.nick } : {});
+    }
 
     /** A contact or a stranger, behind a gateway or not. */
     #personPage(kind: 'contact' | 'stranger') {

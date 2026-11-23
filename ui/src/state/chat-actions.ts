@@ -217,7 +217,7 @@ export class ChatActions {
      * The link's password when it is the room's own password, '' for a
      * XEP-0488 token, told apart as join_by_link does it, by the room's
      * disco#info (`muc room_info`): a password-protected room that hands out
-     * no invite tokens (no urn:xmpp:muc-token-invite:0, so no MUC2 room
+     * no invite tokens (no urn:xmpp:muc-token-invite:0, so no MUX room
      * either) took it as its password. Unknown (no answer) keeps nothing.
      */
     async #linkPassword(acc: string, room: string, uri: string): Promise<string> {

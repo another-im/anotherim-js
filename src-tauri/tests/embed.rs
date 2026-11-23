@@ -147,7 +147,7 @@ fn storage_status_is_a_bare_string() {
 }
 
 /// The desktop build carries MLS (libtacky 1.3.0-beta7: WITH_MLS=1 by default,
-/// `tacky::mls` registered from embed/extensions.h): a MUC2 channel that
+/// `tacky::mls` registered from embed/extensions.h): a MUX channel that
 /// requires https://ns.another.im/mls/1 has no MUC face, so a build without
 /// it could not read one at all. `mls available` says so, and a channel the
 /// account knows nothing of reads `off`.
@@ -159,7 +159,7 @@ fn the_desktop_build_carries_mls() {
     assert!(tacky.send(r#"["mls","available",{"acc":"desk@example.test"},2]"#));
     let seen = wait_for(&rx, 30, |f| f.starts_with(r#"["result",2"#) || f.starts_with(r#"["error",2"#));
     assert!(seen.iter().any(|f| f == r#"["result",2,true]"#), "mls available is not true; frames seen: {seen:#?}");
-    assert!(tacky.send(r#"["mls","channel_status",{"acc":"desk@example.test","jid":"dev.core@muc2.example.test"},3]"#));
+    assert!(tacky.send(r#"["mls","channel_status",{"acc":"desk@example.test","jid":"dev.core@mux.example.test"},3]"#));
     let seen = wait_for(&rx, 30, |f| f.starts_with(r#"["result",3"#) || f.starts_with(r#"["error",3"#));
     assert!(
         seen.iter().any(|f| f.starts_with(r#"["result",3,{"#) && f.contains(r#""state":"off""#)),

@@ -1,11 +1,12 @@
 import type { JsonValue } from '../frames.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
-import { mockMuc2Channel, mockVoiceChannel } from './muc2.js';
+import { mockMuxChannel, mockVoiceChannel } from './mux.js';
+import { mockGuestNick } from './guests.js';
 import { MLS1_NS, requiresMls } from '../mls-channel.js';
 
 /*
- * The MUC2 world's voice channels as libtacky's muxvoice route answers
- * them (the service's muc2-voice-0): `another`'s Voice (three in it:
+ * The MUX world's voice channels as libtacky's muxvoice route answers
+ * them (the service's mux-voice-0): `another`'s Voice (three in it:
  * Pavel with his camera, Mira muted, Kalev sharing his screen) and Stage
  * (a stage: Oksana a speaker, Liis with her hand up). `muxvoice channel`
  * reads the #info form, `watch` the occupancy, `groupcall join` on a voice
@@ -14,7 +15,7 @@ import { MLS1_NS, requiresMls } from '../mls-channel.js';
  * camera, screen, deafen, hand, a moderator's action, a leave -- comes as a
  * new <State> (idle while we are out) as libtacky sends it.
  *
- *     anotherim.backend.notify('mock', 'voiceMoved', { jid: 'another.voice@muc2.another.im', to: 'another.stage@muc2.another.im' })
+ *     anotherim.backend.notify('mock', 'voiceMoved', { jid: 'another.voice@mux.another.im', to: 'another.stage@mux.another.im' })
  *
  * moves us as a moderator would (<Moved>, then the join of `to`).
  *
@@ -23,13 +24,13 @@ import { MLS1_NS, requiresMls } from '../mls-channel.js';
  * stream, and only then does the participant's row carry `screen`; it says
  * 0 when we stop watching, the sharer stops or leaves, or we leave.
  *
- *     anotherim.backend.notify('mock', 'voiceShare', { jid: 'another.voice@muc2.another.im', nick: 'pavel', enabled: true })
+ *     anotherim.backend.notify('mock', 'voiceShare', { jid: 'another.voice@mux.another.im', nick: 'pavel', enabled: true })
  *
  * starts or stops someone's share (<ScreenShare>).
  *
- *     anotherim.backend.notify('mock', 'mls_voice', { jid: 'another.voice@muc2.another.im', waiting: false })
+ *     anotherim.backend.notify('mock', 'mls_voice', { jid: 'another.voice@mux.another.im', waiting: false })
  *
- * makes that voice channel require MLS (e2ee `mls`, muc2-mls-1 §12), its
+ * makes that voice channel require MLS (e2ee `mls`, mux-mls-1 §12), its
  * frame keys ready, or still awaited with `waiting`.
  */
 
@@ -93,21 +94,31 @@ function voices(ctx: MockContext): Map<string, Channel> {
     if (m) return m;
     m = new Map([
         [
-            'another.voice@muc2.another.im',
+            'another.voice@mux.another.im',
             {
-                jid: 'another.voice@muc2.another.im',
+                jid: 'another.voice@mux.another.im',
                 stage: false,
                 joined: false,
                 rows: [row('occ-pavel', 'pavel', { camera: true }), row('occ-mira', 'mira', { self_mute: true }), row('occ-kalev', 'kalev', { screen: true })],
             },
         ],
         [
-            'another.stage@muc2.another.im',
+            'another.stage@mux.another.im',
             {
-                jid: 'another.stage@muc2.another.im',
+                jid: 'another.stage@mux.another.im',
                 stage: true,
                 joined: false,
                 rows: [row('occ-oksana', 'oksana', { speaker: true }), row('occ-liis', 'liis', { hand: true, hand_since: Date.UTC(2026, 10, 22, 12, 4) * 1000 })],
+            },
+        ],
+        [
+            // The guests' meeting (mock/guests.ts): two in it already.
+            'standup.meeting@mux.another.im',
+            {
+                jid: 'standup.meeting@mux.another.im',
+                stage: false,
+                joined: false,
+                rows: [row('occ-pavel', 'pavel', { camera: true }), row('occ-mira', 'mira', { self_mute: true })],
             },
         ],
     ]);
@@ -175,9 +186,9 @@ function state(ctx: MockContext, c: Channel, phase?: string): Record<string, Jso
     };
 }
 
-/** A voice channel requiring mls/1 is end-to-end encrypted (muc2-mls-1 §12): e2ee `mls`, else `none`. */
+/** A voice channel requiring mls/1 is end-to-end encrypted (mux-mls-1 §12): e2ee `mls`, else `none`. */
 function voiceE2ee(ctx: MockContext, jid: string): string {
-    return requiresMls(mockMuc2Channel(ctx, jid)) ? 'mls' : 'none';
+    return requiresMls(mockMuxChannel(ctx, jid)) ? 'mls' : 'none';
 }
 
 function tell(ctx: MockContext, c: Channel): void {
@@ -214,7 +225,7 @@ function join(ctx: MockContext, c: Channel): void {
     for (const o of voices(ctx).values()) if (o !== c && o.joined && mockVoiceChannel(ctx, o.jid)?.room === at.room) leave(ctx, o, 'moved');
     c.joined = true;
     c.since = Date.now() * 1000;
-    if (!c.rows.some((r) => r.occupant_id === SELF)) c.rows.push(row(SELF, 'ann', { speaker: !c.stage || at.owner }));
+    if (!c.rows.some((r) => r.occupant_id === SELF)) c.rows.push(row(SELF, mockGuestNick(ctx.state, ctx.acc) || 'ann', { speaker: !c.stage || at.owner }));
     ctx.emit('groupcall', 'State', state(ctx, c, 'joining'));
     ctx.later(() => {
         ctx.emit('groupcall', 'Joined', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice' });
@@ -428,7 +439,7 @@ for (const method of ['calls.accept', 'calls.start']) {
 }
 
 mockHandler('mock.mls_voice', (args, ctx) => {
-    const ch = mockMuc2Channel(ctx, String(args.jid ?? 'another.voice@muc2.another.im'));
+    const ch = mockMuxChannel(ctx, String(args.jid ?? 'another.voice@mux.another.im'));
     if (ch && !requiresMls(ch)) ch.requires = [...(ch.requires ?? []), MLS1_NS];
     ctx.state.set('mls-voice-waiting', args.waiting === true);
     return null;

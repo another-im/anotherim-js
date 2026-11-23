@@ -16,7 +16,7 @@ export const ROOM_TAGS = 'mux_room_tags';
 const DISMISSED = '-';
 
 /**
- * A tag of its own for each MUC2 room we join or make (the user,
+ * A tag of its own for each MUX room we join or make (the user,
  * 2026-11-22: "after joining a room it should automatically become a
  * separate tag"): named as the room, it holds every channel of the room
  * (`chats`, the lobby first), joined or not, on the account it was joined

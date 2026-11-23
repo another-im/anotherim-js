@@ -29,6 +29,21 @@ new words: the end-to-end tests find controls by their English labels.
   open. A voice channel can be encrypted the same way: its call says
   "Waiting for keys…" until the keys came, then "End-to-end
   encrypted". The web app carries MLS too. Needs libtacky 1.3.0-beta7.
+- Web: a conference link opened with no account gets a join page: a
+  name, Join as guest, and a shell of its own with the voice channel
+  and the text channel beside it, Leave ending the session (the server
+  may ask for a short proof of work first). Nothing stays in the
+  browser after Leave: the session's files, its account, and the name
+  typed, which the page asks for anew each time (#150).
+- Rooms with channels: MUC2 is MUX (Multi-User eXchange) now:
+  the module, its namespaces (`https://ns.another.im/mux/…`), the
+  mock's `mux.another.im` and docs/mux.md follow libtacky's rename.
+- NixOS: the repository is a flake (`nix run
+  git+https://dev.another.im/another-im/anotherim-js`), building
+  libtacky from its submodule and the app offline. Contributed (#142).
+- Linux builds: libtacky's Rust is kept to itself in the app again
+  (broken since libtacky 1.3 bundled several Rust libraries), and a
+  build now stops if that cannot be done. Contributed (#142).
 - Import encrypted history (on the account page): another device of
   yours sends the encrypted messages it has once both screens show the
   same seven emoji and you say they match on both. On Android the
@@ -87,6 +102,27 @@ new words: the end-to-end tests find controls by their English labels.
   their names whole, wrapping between emoji instead of inside a name.
 - An xmpp: link whose password or room holds an escaped ; = & or %
   (password=s%3Bcret) keeps it whole instead of being cut at the ;.
+- The composer's "Stickers" button is now "Media" (same icon): one
+  sheet with Emoji, Stickers and GIFs tabs, opening on the last one
+  used. GIFs lists the GIFs saved on this device; "Pick a file…" sends a
+  .gif, .webm or .mp4 as a GIF.
+- GIFs: "Save GIF" in the menu of a GIF (a GIF picture, or a clip
+  marked as one) keeps it on this device, at most 200, for the Media
+  sheet's GIFs tab; a GIF sent from there or picked as a .gif, .webm or
+  .mp4 goes as it is, marked a GIF. A GIF clip plays muted and looping
+  in the chat and in the viewer, with no controls.
+- GIFs no longer play by themselves: a GIF stands on its first frame
+  until a tap plays it (a tap again stops it), and the Media sheet's
+  GIFs play while pointed at. Settings → Appearance → "Play GIFs
+  automatically" turns autoplay back on; reduced motion keeps it off.
+  A GIF stops off screen and while the window is hidden.
+- Linux: our own Flatpak repository, https://flatpak.another.im/, so
+  `flatpak update` brings new versions. Betas are published on its beta
+  branch (`flatpak install --from
+  https://flatpak.another.im/another-im-beta.flatpakref`); a stable
+  branch starts with 0.9.0. The release page's Flatpak now updates from
+  the repository too; an older one installed beside it is removed with
+  `flatpak uninstall im.another.messenger//master`.
 
 ## 0.9.0-beta6 — 2026-11-23
 

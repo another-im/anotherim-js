@@ -40,3 +40,55 @@ looks there after its own directory). Still on the network here: `npm ci`
 for the UI and cargo for the shell's crates (`cargo fetch --locked --manifest-path
 src-tauri/Cargo.toml` and `cd ui && npm ci` in a prepare step that may use
 the network, then the build offline).
+
+## Nix
+
+The repository is a flake (`flake.nix`, `nix/`) that builds the desktop
+shell the way this page describes, for NixOS on x86_64, with libtacky
+built from the `libtacky/` submodule at the commit this tree pins
+(`inputs.self.submodules`: Nix 2.27 or later, and the repository fetched
+as git, not as a tarball):
+
+- `nix/libtacky.nix`: libtacky's own `make lib` and `make install`,
+  offline. The Tcl, tcllib, LibreSSL and SQLCipher tarballs are fetched by
+  the URLs and checksums in libtacky's `tcl.mk` and `deps.mk`, and its
+  crates from each `tacky-*/Cargo.lock`.
+- `nix/webrtc.nix`: `libtackymedia_webrtc.so`, as `tacky-media/webrtc.mk`
+  builds it: the prebuilt libwebrtc and Chromium's clang by the release and
+  checksums in that file, the libc++ trees at the commits the prebuilt's
+  `VERSIONS` names.
+- `nix/package.nix`: the UI and the shell, their dependencies from
+  `ui/package-lock.json` and `src-tauri/Cargo.lock`.
+
+No hash or version is kept in the flake: a new libtacky pin, or a new
+version or checksum inside libtacky, is followed on the next build. What
+does need the flake changed: a download libtacky's `make lib` adds (the
+offline build names it), or a new layout of the libwebrtc prebuilt.
+
+Two things a Nix user may meet. The libc++ commits are read from the
+prebuilt's `VERSIONS` while the flake is evaluated, so evaluating it
+downloads that prebuilt first (import from derivation: refused where
+`allow-import-from-derivation = false`, as on Hydra), and the three libc++
+trees come by `builtins.fetchGit` at their commits. And the submodules are
+fetched recursively: libtacky's own `tacky-media/third_party/libdatachannel`
+and its dependencies come too, though nothing here builds them; a local
+clone needs `git submodule update --init --recursive` before `nix build .`.
+
+```sh
+nix run git+https://dev.another.im/another-im/anotherim-js
+```
+
+In a NixOS configuration:
+
+```nix
+inputs.anotherim = {
+  url = "git+https://dev.another.im/another-im/anotherim-js";
+  # The system's own GTK and WebKit, and their updates.
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+# then, in a module:
+environment.systemPackages = [ inputs.anotherim.packages.x86_64-linux.default ];
+```
+
+`overlays.default` adds it as `pkgs.anotherim`, built with the system's own
+nixpkgs. `nix flake update anotherim` moves to the newest commit.

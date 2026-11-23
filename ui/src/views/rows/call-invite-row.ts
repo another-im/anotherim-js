@@ -5,7 +5,7 @@ import { callInvite, roomOf, type CallInvite, type Message } from '../../protoco
 import { t } from '../../i18n/index.js';
 import { declineGroupCall, inviteActions, joinGroupCall, leaveGroupCall } from '../../state/group-calls.js';
 import type { GroupCallGrid } from '../../state/group-call-grid.js';
-import { voiceWarningText, type Muc2Voice } from '../../state/muc2-voice.js';
+import { voiceWarningText, type MuxVoice } from '../../state/mux-voice.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
@@ -144,9 +144,9 @@ export class AimCallInviteRow extends LitElement {
         return this.store?.peekFeature?.<GroupCallGrid>('group-call-grid');
     }
 
-    /** The store's voice channels, made as the store opened (state/muc2-voice.ts). */
-    #voices(): Muc2Voice | undefined {
-        return this.store?.peekFeature?.<Muc2Voice>('muc2-voice');
+    /** The store's voice channels, made as the store opened (state/mux-voice.ts). */
+    #voices(): MuxVoice | undefined {
+        return this.store?.peekFeature?.<MuxVoice>('mux-voice');
     }
 
     /** The key of the grid of this card's call while we are in it, '' for none. */
@@ -207,7 +207,7 @@ export class AimCallInviteRow extends LitElement {
     }
 
     /**
-     * "Come to voice": an invite to a MUC2 voice channel (`room` the
+     * "Come to voice": an invite to a MUX voice channel (`room` the
      * channel). Drawing it asks nothing of the channel (an address the
      * inviter chose: a query would tell them the message was shown); the
      * card shows the channel's address under its name when the name is

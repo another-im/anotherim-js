@@ -1,0 +1,410 @@
+import { LitElement, css, html } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
+import type { Store } from '../state/store.js';
+import { rememberEmoji } from '../state/emoji-recents.js';
+import { gifs, type SavedGif } from '../state/gifs.js';
+import { errorText } from '../state/observable.js';
+import { askOfflineSend } from '../state/offline-send.js';
+import { registerDialog } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import { icon } from './icon.js';
+import { groupKeys } from './settings-rows.js';
+import { gifStyles } from './gif-player.js';
+import { GIF_AUTOPLAY, gifAutoplay } from '../state/preferences.js';
+import './sticker-picker.js';
+import './sheet.js';
+
+export type MediaTab = 'emoji' | 'stickers' | 'gifs';
+
+const TABS: readonly MediaTab[] = ['emoji', 'stickers', 'gifs'];
+
+/** This device's last tab, in local storage (one per device, not per account). */
+export const MEDIA_TAB_KEY = 'anotherim.media-tab';
+
+/** The tab last used on this device, else Emoji. */
+export function lastMediaTab(): MediaTab {
+    try {
+        const v = localStorage.getItem(MEDIA_TAB_KEY);
+        return (TABS as readonly string[]).includes(v ?? '') ? (v as MediaTab) : 'emoji';
+    } catch {
+        return 'emoji';
+    }
+}
+
+function keepMediaTab(tab: MediaTab): void {
+    try {
+        localStorage.setItem(MEDIA_TAB_KEY, tab);
+    } catch {
+        // A page without storage starts on Emoji next time.
+    }
+}
+
+/** What a GIF file may be: sent as it is, never converted. */
+const GIF_ACCEPT = '.gif,.webm,.mp4,image/gif,video/webm,video/mp4';
+
+/**
+ * The composer's Media button: one sheet with three tabs, Emoji, Stickers
+ * and GIFs, over the field on a wide window (`floating`, slotted into the
+ * composer by the chat view) and in the `media` sheet on a phone. The tab
+ * bar on top; the last tab used is kept for this device.
+ *
+ * Emoji is the reaction picker's own element (views/emoji-picker.ts, loaded
+ * the first time the tab shows): a pick fires `emoji` for the owner to put
+ * in the field. Stickers is the sticker picker (views/sticker-picker.ts),
+ * which sends by itself. GIFs is a grid of the GIFs saved on this device
+ * (state/gifs.ts), first frames that play while pointed at or pressed (or
+ * by themselves, "Play GIFs automatically"; gif-player.ts): a tap sends one, a right click or a long press offers
+ * Send and Remove, and "Pick a file…" sends a .gif, .webm or .mp4 as a GIF.
+ * `dismiss` asks the owner to close it (something sent, Esc).
+ */
+@customElement('aim-media-sheet')
+export class AimMediaSheet extends LitElement {
+    static override styles = [
+        sharedStyles,
+        gifStyles,
+        css`
+            :host {
+                display: flex;
+                flex-direction: column;
+                min-height: 0;
+                height: 100%;
+            }
+
+            :host([floating]) {
+                position: absolute;
+                left: auto;
+                right: 8px;
+                bottom: calc(100% - 4px);
+                z-index: 3;
+                width: min(400px, calc(100% - 2 * var(--gutter)));
+                height: min(420px, 60vh);
+                background: var(--surface);
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-card);
+                box-shadow: var(--shadow-raised);
+                overflow: hidden;
+            }
+
+            .bar {
+                flex: 0 0 auto;
+                display: flex;
+                gap: 2px;
+                padding: 6px 6px 0;
+                border-bottom: var(--hairline-width) solid var(--hairline);
+            }
+
+            .bar button {
+                flex: 1 1 0;
+                min-width: 0;
+                padding: 7px 6px;
+                border-radius: var(--radius-control) var(--radius-control) 0 0;
+                color: var(--text-dim);
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .bar button:hover {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
+
+            .bar button[aria-selected='true'] {
+                color: var(--text-primary);
+                box-shadow: inset 0 -2px 0 var(--accent);
+            }
+
+            .bar button:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: -2px;
+            }
+
+            .body {
+                flex: 1 1 auto;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .body > * {
+                flex: 1 1 auto;
+                min-height: 0;
+            }
+
+            .gifs {
+                display: flex;
+                flex-direction: column;
+            }
+
+            .gifs .top {
+                flex: 0 0 auto;
+                display: flex;
+                justify-content: flex-end;
+                padding: 8px 8px 4px;
+            }
+
+            .gifs .pick {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                white-space: nowrap;
+            }
+
+            .gifs .panel {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow-y: auto;
+                padding: 0 8px 8px;
+                overscroll-behavior: contain;
+            }
+
+            .grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+                grid-auto-rows: 96px;
+                gap: 4px;
+            }
+
+            .grid button {
+                display: block;
+                min-width: 0;
+                padding: 0;
+                border-radius: var(--radius-control);
+                overflow: hidden;
+                background: var(--field);
+            }
+
+            .grid button:hover,
+            .grid button:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: -2px;
+            }
+
+            .grid aim-gif {
+                width: 100%;
+                height: 100%;
+            }
+
+            .grid img,
+            .grid video,
+            .grid aim-gif-frame {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                pointer-events: none;
+            }
+
+            .empty {
+                margin: 0;
+                padding: 16px 4px;
+                color: var(--text-dim);
+            }
+
+            input[type='file'] {
+                display: none;
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    @property({ type: String }) jid = '';
+    /** Over the composer's field rather than in a sheet. */
+    @property({ type: Boolean, reflect: true }) floating = false;
+
+    @state() private tab: MediaTab = lastMediaTab();
+
+    #off: Array<() => void> = [];
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#off = [
+            gifs(this.store).subscribe(() => this.requestUpdate()),
+            this.store.settings.subscribe((key) => key === GIF_AUTOPLAY && this.requestUpdate()),
+        ];
+        void this.store.settings.read(GIF_AUTOPLAY).catch(() => '');
+        this.addEventListener('keydown', this.#onKey);
+        if (this.tab === 'emoji') void import('./emoji-picker.js');
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        for (const off of this.#off) off();
+        this.#off = [];
+        this.removeEventListener('keydown', this.#onKey);
+    }
+
+    /** The tab shown, for the owner and the tests. */
+    get shown(): MediaTab {
+        return this.tab;
+    }
+
+    override render() {
+        const names: Record<MediaTab, string> = { emoji: t('Emoji'), stickers: t('Stickers'), gifs: t('GIFs') };
+        return html`<div class="bar" role="tablist" aria-label=${t('Media')} @keydown=${groupKeys}>
+                ${TABS.map(
+                    (k) => html`<button
+                        role="tab"
+                        type="button"
+                        id="tab-${k}"
+                        data-tab=${k}
+                        aria-selected=${k === this.tab ? 'true' : 'false'}
+                        aria-controls="panel"
+                        tabindex=${k === this.tab ? '0' : '-1'}
+                        @click=${() => this.#pick(k)}
+                    >
+                        ${names[k]}
+                    </button>`,
+                )}
+            </div>
+            <div class="body" id="panel" role="tabpanel" aria-labelledby="tab-${this.tab}">${this.#body()}</div>`;
+    }
+
+    #body() {
+        switch (this.tab) {
+            case 'emoji':
+                return html`<aim-emoji-picker .store=${this.store} @pick=${this.#onEmoji}></aim-emoji-picker>`;
+            case 'stickers':
+                return html`<aim-sticker-picker .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-sticker-picker>`;
+            default:
+                return this.#gifs();
+        }
+    }
+
+    #gifs() {
+        const list = gifs(this.store).list();
+        return html`<div class="gifs">
+            <div class="top">
+                <button class="btn btn--quiet pick" type="button" @click=${this.#choose}>${icon('attachFile', 18)}${t('Pick a file…')}</button>
+                <input type="file" accept=${GIF_ACCEPT} @change=${this.#picked} />
+            </div>
+            <div class="panel">
+                ${list.length
+                    ? html`<div class="grid">${list.map((g) => this.#cell(g))}</div>`
+                    : html`<p class="empty">${t('No GIFs yet. Save one from a chat.')}</p>`}
+            </div>
+        </div>`;
+    }
+
+    #cell(g: SavedGif) {
+        const name = g.name || t('GIF');
+        return html`<button
+            class="gif"
+            type="button"
+            data-id=${g.id}
+            title=${name}
+            aria-label=${name}
+            @click=${() => void this.#send(g.id)}
+            @contextmenu=${(e: MouseEvent) => {
+                e.preventDefault();
+                this.store.ui.menu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    items: [
+                        { label: t('Send'), icon: 'send', run: () => void this.#send(g.id) },
+                        { label: t('Remove'), icon: 'trash', danger: true, separator: true, run: () => void this.#remove(g.id) },
+                    ],
+                });
+            }}
+        >
+            <aim-gif
+                mode="hover"
+                kind=${g.mime.startsWith('video/') ? 'video' : 'image'}
+                .src=${g.src}
+                ?auto=${gifAutoplay(this.store.settings)}
+                aria-hidden="true"
+            ></aim-gif>
+        </button>`;
+    }
+
+    #pick(tab: MediaTab) {
+        if (tab === 'emoji') void import('./emoji-picker.js');
+        this.tab = tab;
+        keepMediaTab(tab);
+    }
+
+    #onEmoji = (e: CustomEvent<{ emoji: string }>) => {
+        e.stopPropagation();
+        rememberEmoji(this.store.settings, e.detail.emoji);
+        this.dispatchEvent(new CustomEvent('emoji', { detail: { emoji: e.detail.emoji }, bubbles: true, composed: true }));
+    };
+
+    async #send(id: string) {
+        this.#dismiss();
+        // A GIF is a send: asked first while the account is not connected, as a sticker is (state/offline-send.ts).
+        if (!(await askOfflineSend(this.store, this.acc))) return;
+        try {
+            await gifs(this.store).sendGif(this.acc, this.jid, id);
+        } catch (err) {
+            this.store.ui.toast(errorText(err));
+        }
+    }
+
+    async #remove(id: string) {
+        try {
+            await gifs(this.store).remove(id);
+        } catch (err) {
+            this.store.ui.toast(errorText(err));
+        }
+    }
+
+    #choose = () => {
+        this.renderRoot.querySelector<HTMLInputElement>('input[type="file"]')?.click();
+    };
+
+    #picked = async (e: Event) => {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        // Cleared, or the same file twice in a row fires no `change`.
+        input.value = '';
+        if (!file) return;
+        this.#dismiss();
+        if (!(await askOfflineSend(this.store, this.acc))) return;
+        try {
+            await gifs(this.store).sendFileAsGif(this.acc, this.jid, file);
+        } catch (err) {
+            this.store.ui.toast(errorText(err));
+        }
+    };
+
+    #dismiss() {
+        this.dispatchEvent(new CustomEvent('dismiss', { bubbles: true, composed: true }));
+    }
+
+    #onKey = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || !this.floating) return;
+        e.stopPropagation();
+        this.#dismiss();
+    };
+}
+
+/**
+ * `media`, the Media button's sheet on a phone. Props: `acc`, `jid`, and
+ * `insert`, which puts a picked emoji in the field (the sheet closes after,
+ * the field being under it).
+ */
+registerDialog('media', { surfaces: ['modal'], height: '70%' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    const insert = props.insert as ((emoji: string) => void) | undefined;
+    return html`<aim-sheet data-sheet="media" heading=${t('Media')} style="--pad: 0">
+        <aim-media-sheet
+            .store=${store}
+            .acc=${acc}
+            .jid=${String(props.jid ?? '')}
+            @dismiss=${close}
+            @emoji=${(e: CustomEvent<{ emoji: string }>) => {
+                insert?.(e.detail.emoji);
+                close();
+            }}
+        ></aim-media-sheet>
+    </aim-sheet>`;
+});
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-media-sheet': AimMediaSheet;
+    }
+}

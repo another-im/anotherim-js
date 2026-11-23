@@ -1,0 +1,63 @@
+#!/bin/sh
+# `make test-web-redirects`: the conference links' redirects (ui/src/state/
+# guest-link.ts) as the web image's nginx answers them, probed with curl,
+# and tools/serve.py's rule beside it. nginx matches the decoded path, so a
+# room or token with %0d%0a in it once became a header of the answer (a
+# Set-Cookie on the site, the review of PR 150): the probes below must stay
+# out of every header.
+#
+#   tools/test-web-redirects.sh        (the engine docker/run.sh picks: podman, else docker)
+set -u
+here=$(cd "$(dirname "$0")/.." && pwd)
+engine=${CONTAINER_ENGINE:-$(command -v podman || command -v docker)}
+image=$(sed -n 's/^FROM \(docker.io\/library\/nginx[^ ]*\).*/\1/p' "$here/docker/web-image.Dockerfile")
+port=${PORT:-18$(( $$ % 900 + 100 ))}
+root=$(mktemp -d)
+name=anotherim-web-redirects-$$
+failures=0
+trap '"$engine" rm -f "$name" >/dev/null 2>&1; rm -rf "$root"' EXIT
+echo ok > "$root/index.html"
+"$engine" run -d --name "$name" -p "127.0.0.1:$port:8080" \
+    -v "$here/docker/web-image.nginx.conf:/etc/nginx/nginx.conf:ro" \
+    -v "$here/docker/web-image.headers.conf:/etc/nginx/web-headers.conf:ro" \
+    -v "$root:/usr/share/nginx/web:ro" "$image" >/dev/null || exit 1
+i=0; until curl -s -o /dev/null "http://127.0.0.1:$port/healthz"; do i=$((i + 1)); [ $i -gt 50 ] && { echo "nginx did not come up"; exit 1; }; sleep 0.2; done
+
+# PATH  the Location wanted ("" for none)
+probe() {
+    head=$(curl -s -D - -o /dev/null "http://127.0.0.1:$port$1")
+    got=$(printf '%s\n' "$head" | sed -n 's/^[Ll]ocation: //p' | tr -d '\r')
+    if printf '%s\n' "$head" | grep -qi '^\(set-cookie\|x-injected\):'; then
+        echo "FAIL  $1 -- a header from the path"; failures=$((failures + 1))
+    elif [ "$got" != "$2" ]; then
+        echo "FAIL  $1 -- Location '$got', wanted '$2'"; failures=$((failures + 1))
+    else
+        echo " ok   $1 -> ${2:-(no redirect)}"
+    fi
+}
+probe '/m/standup@mux.another.im/Mt7pQ2xV9kL4wR8nB3cHfA' '/#xmpp:standup@mux.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA'
+probe '/m/standup%40mux.another.im/Mt7p' '/#xmpp:standup@mux.another.im?join;password=Mt7p'
+probe '/m/Mt7pQ2xV9kL4wR8nB3cHfA' '/#m/Mt7pQ2xV9kL4wR8nB3cHfA'
+probe '/i/' '/'
+probe '/m/' '/'
+probe '/m/a%0d%0aSet-Cookie:%20pwn=1;%20Domain=another.im/tok' '/'
+probe '/m/a@b.c/tok%0d%0aX-Injected:%201' '/'
+probe '/m/a%0aSet-Cookie:%20pwn=1' '/'
+probe '/x' ''
+
+# tools/serve.py's rule, the same probes as it sees them (undecoded).
+python3 - "$here/tools/serve.py" <<'PY' || failures=$((failures + 1))
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location('serve', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+want = {
+    '/m/standup@mux.another.im/Mt7p': '/#xmpp:standup@mux.another.im?join;password=Mt7p',
+    '/m/standup%40mux.another.im/Mt7p': '/#xmpp:standup@mux.another.im?join;password=Mt7p',
+    '/m/Mt7p': '/#m/Mt7p', '/i/': '/', '/m/a%0d%0aSet-Cookie:x=1/tok': '/', '/m/a@b.c/t%0d%0aX:1': '/', '/x': None,
+}
+bad = [(p, m.guest_redirect(p), w) for p, w in want.items() if m.guest_redirect(p) != w]
+for p, got, w in bad: print(f'FAIL  serve.py {p} -- {got!r}, wanted {w!r}')
+print(' ok   serve.py' if not bad else '', end='\n' if not bad else '')
+sys.exit(1 if bad else 0)
+PY
+[ "$failures" -eq 0 ] && echo "test-web-redirects: all passed" || echo "test-web-redirects: $failures failed"
+exit "$failures"

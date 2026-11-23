@@ -151,6 +151,20 @@ export const CHAT_AVATARS = 'chat_avatars';
  * file share it also is (the XEP asks for a way to turn them off).
  */
 export const SHOW_STICKERS = 'show_stickers';
+/**
+ * "Play GIFs automatically" (the user, 2026-11-18: "disable auto-play by
+ * default, bad for battery"): `1` plays a GIF in the chat and the Media
+ * sheet's grid by itself while it is on screen; `0` (the default) holds its
+ * first frame until a tap (views/gif-player.ts). prefers-reduced-motion
+ * reads as `0`. Videos never play by themselves, stickers stay still, the
+ * viewer always plays a GIF.
+ */
+export const GIF_AUTOPLAY = 'gif_autoplay';
+
+/** Whether GIFs play by themselves (GIF_AUTOPLAY, off unless `1`). */
+export function gifAutoplay(settings: { get(key: string, dflt?: string): string } | undefined | null): boolean {
+    return settings ? settings.get(GIF_AUTOPLAY, '0') === '1' : false;
+}
 /** XEP-0393: draw the `styled` tree tacky sends, or the body as written. */
 export const MESSAGE_STYLING = 'message_styling';
 /**
@@ -394,6 +408,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [FILE_NEVER_PLAIN]: '1',
     [CHAT_AVATARS]: '1',
     [SHOW_STICKERS]: '1',
+    [GIF_AUTOPLAY]: '0',
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
     [DIALOG_MODE]: 'auto',

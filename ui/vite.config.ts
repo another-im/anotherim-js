@@ -41,6 +41,41 @@ function oauthCallback(): Plugin {
 }
 
 /**
+ * A conference link's path (src/state/guest-link.ts): `/m/ROOM/TOKEN` to the
+ * root with `#xmpp:ROOM?join;password=TOKEN`, the landing pages `/m/` and
+ * `/i/` (the link in their fragment, which the browser keeps across the
+ * redirect) to the root, `/m/TOKEN` (no room in it) to `#m/TOKEN` for the app
+ * to say so, anything else under them to the root; null for any other path. The same rule as the web
+ * image's nginx and tools/serve.py.
+ */
+export function guestRedirect(path: string): string | null {
+    // The room and the token by a strict class: nothing but these reaches the Location header.
+    const short = /^(.*?)\/m\/([A-Za-z0-9._~-]+(?:@|%40)[A-Za-z0-9.-]+)\/([A-Za-z0-9._~-]+)\/?$/.exec(path);
+    if (short) return `${short[1]}/#xmpp:${short[2]!.replace('%40', '@')}?join;password=${short[3]}`;
+    const bare = /^(.*?)\/m\/([A-Za-z0-9._~-]+)\/?$/.exec(path);
+    if (bare) return `${bare[1]}/#m/${bare[2]}`;
+    const landing = /^(.*?)\/[mi](?:\/.*)?$/.exec(path);
+    return landing ? `${landing[1]}/` : null;
+}
+
+/** `make dev` sends a conference link's path where the web servers do (`guestRedirect`). */
+function guestLinks(): Plugin {
+    return {
+        name: 'anotherim-guest-links',
+        apply: 'serve',
+        configureServer(server) {
+            server.middlewares.use((req, res, next) => {
+                const to = guestRedirect((req.url ?? '').split('?', 1)[0]!);
+                if (to === null) return next();
+                res.statusCode = 302;
+                res.setHeader('Location', to);
+                res.end();
+            });
+        },
+    };
+}
+
+/**
  * The service worker (`src/push/sw.ts`), bundled on its own into `sw.js` at
  * the root of the output.
  *
@@ -519,7 +554,7 @@ export default defineConfig({
         __BUILD_DATE__: JSON.stringify(BUILD.date),
         ...moduleDefines(process.env.VITE_MODULES),
     },
-    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), mapsBeside()],
+    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), guestLinks(), mapsBeside()],
     server: {
         watch: process.env.DEV_POLL ? { usePolling: true, interval: 300 } : {},
     },

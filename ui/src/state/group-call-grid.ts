@@ -2,7 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallWire } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
 import { callDevices } from './call-devices.js';
-import { muc2Voice, occupantOf, type VoiceOccupant } from './muc2-voice.js';
+import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -33,13 +33,13 @@ import { t } from '../i18n/index.js';
  * The screen opens as we enter a call (`joining` or `live`) and closes as
  * it ends; put aside, the chat's call card brings it back.
  *
- * A MUC2 voice channel's call (kind `muxvoice`, libtacky's muxvoice
+ * A MUX voice channel's call (kind `muxvoice`, libtacky's muxvoice
  * route over the same LiveKit client) is drawn here too: each row's
  * `voice` (the channel's occupancy item: muted or deafened by themselves
  * or a moderator, camera, screen, hand, speaker) and `occupant_id` (what a
  * moderator's action names), our own `voice` and the call's `e2ee`
  * (`none`: said on the screen). Deafen and the raised hand are
- * state/muc2-voice.ts's verbs; the screen is groupcall set_screen_share.
+ * state/mux-voice.ts's verbs; the screen is groupcall set_screen_share.
  * There a shared screen is watched only when asked (Discord's streams):
  * `<ScreenShare>` and the occupancy say who shares, `watchStream` is
  * groupcall watch_stream, and `<StreamWatch>` brings the screen's stream
@@ -466,6 +466,14 @@ export class GroupCallGrid {
         return c.preview || this.#legPreview.get(c.key) || '';
     }
 
+    /**
+     * A call whose screen a page draws itself (the guest's shell,
+     * views/guest.ts): its sheet is never brought up when it comes.
+     */
+    drawnElsewhere(key: string): void {
+        this.#opened.add(key);
+    }
+
     /** Bring the call's screen up (the dialog `groupcall`). */
     open(key: string): void {
         if (this.#calls.has(key)) this.#store.ui.open('groupcall', { key });
@@ -624,7 +632,7 @@ export class GroupCallGrid {
             this.#mutedBeforeDeaf.delete(key);
             if (was === false && this.#calls.get(key)?.muted) this.toggleMute(key);
         }
-        if (!(await muc2Voice(this.#store).setDeafen(c.acc, c.jid, on))) {
+        if (!(await muxVoice(this.#store).setDeafen(c.acc, c.jid, on))) {
             const now = this.#calls.get(key);
             if (now?.voice) this.#set({ ...now, voice: { ...now.voice, self_deaf: !on } });
         }
@@ -639,7 +647,7 @@ export class GroupCallGrid {
         if (!c || c.kind !== 'muxvoice') return;
         const on = !c.voice?.hand;
         if (c.voice) this.#set({ ...c, voice: { ...c.voice, hand: on } });
-        if (!(await muc2Voice(this.#store).setHand(c.acc, c.jid, on))) {
+        if (!(await muxVoice(this.#store).setHand(c.acc, c.jid, on))) {
             const now = this.#calls.get(key);
             if (now?.voice) this.#set({ ...now, voice: { ...now.voice, hand: !on } });
         }

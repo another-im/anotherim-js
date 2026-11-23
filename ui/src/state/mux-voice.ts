@@ -8,7 +8,7 @@ import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 
 /*
- * MUC2 voice channels (the MUC2 design §7, the service's muc2-voice-0):
+ * MUX voice channels (the MUX design §7, the service's mux-voice-0):
  * a channel of kind `voice` is a standing call on the room's LiveKit, its
  * occupancy a pubsub node anyone who sees the channel can follow without
  * joining. libtacky's `muxvoice` module follows it (`watch`), reads the
@@ -153,7 +153,7 @@ export function voiceWarningText(code: string): string {
     }
 }
 
-export class Muc2Voice extends Observable {
+export class MuxVoice extends Observable {
     #store: Store;
     #infos = new Map<string, MuxVoiceInfo>();
     #asking = new Set<string>();
@@ -361,9 +361,9 @@ export class Muc2Voice extends Observable {
     }
 }
 
-export function muc2Voice(store: Store): Muc2Voice {
-    return store.feature('muc2-voice', (s) => new Muc2Voice(s));
+export function muxVoice(store: Store): MuxVoice {
+    return store.feature('mux-voice', (s) => new MuxVoice(s));
 }
 
 // A <State> or <Moved> that comes before any view looked is not lost.
-onStoreOpen((store) => void muc2Voice(store));
+onStoreOpen((store) => void muxVoice(store));

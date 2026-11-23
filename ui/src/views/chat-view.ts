@@ -137,10 +137,11 @@ import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './swipe-close.js';
 import { linkPreviews, secretChat } from '../state/link-previews.js';
+import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
-import './sticker-picker.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
+import './media-sheet.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
 import { isSecret, isVerified, lockLabel, personOf, secretDevice, secretName } from '../state/secret-chat.js';
@@ -661,6 +662,13 @@ export class AimChatView extends LitElement {
                is a button. The keyboard's focus keeps its mark. */
             .who-button:focus-visible {
                 background: var(--menu-hover);
+            }
+
+            /* A guest's channel: the name only, nothing to open. */
+            .who-button:disabled {
+                cursor: default;
+                opacity: 1;
+                color: inherit;
             }
 
             .who {
@@ -1238,8 +1246,8 @@ export class AimChatView extends LitElement {
      */
     @state() private unseen = 0;
 
-    /** The chat whose sticker picker is up over the field (`acc\njid`), '' for none. */
-    @state() private stickerPicker = '';
+    /** The chat whose Media sheet is up over the field (`acc\njid`), '' for none. */
+    @state() private mediaSheet = '';
 
     @query('.scroll') private scroller?: HTMLElement;
 
@@ -1633,7 +1641,7 @@ export class AimChatView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        document.removeEventListener('pointerdown', this.#outsideStickers, true);
+        document.removeEventListener('pointerdown', this.#outsideMedia, true);
         this.removeEventListener('click', this.#afterButton);
         clearInterval(this.#minute);
         this.#minute = undefined;
@@ -1809,12 +1817,13 @@ export class AimChatView extends LitElement {
             this.#onEnabled(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
+                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE || key === STATUS_DOTS || key === SEND_CHAT_MARKERS) bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
+        void store.settings.read(GIF_AUTOPLAY).catch(() => '');
         void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
         void store.settings.read(SEND_OFFLINE).catch(() => '');
@@ -2723,10 +2732,16 @@ export class AimChatView extends LitElement {
         // A Telegram secret chat's lock: its blue once set up, dim before.
         const tgReady = !secret || !store || mtproto(store).info(this.acc, chat.jid).state === 'ready';
         const address = hint.address;
-        return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
-                ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
-            </button>
-            <button class="who-button" data-window-drag-through title=${plain ? info : nothing} @click=${this.#openInfo}>
+        // A guest's channel (views/guest.ts): no way back to a list it has
+        // not got, no details, people, calls or encryption from an anonymous
+        // session; the search stays.
+        const guest = isGuestAccount(this.acc);
+        return html`${guest
+                ? nothing
+                : html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
+                      ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
+                  </button>`}
+            <button class="who-button" data-window-drag-through title=${plain && !guest ? info : nothing} ?disabled=${guest} @click=${this.#openInfo}>
                 <aim-avatar
                     .acc=${this.acc}
                     .jid=${secret ? mtprotoPeer(chat) : chat.jid}
@@ -2769,15 +2784,17 @@ export class AimChatView extends LitElement {
                 ${plain ? nothing : this.#presencePop(chat)}
             </button>
             <span class="tools" data-window-drag>
-                ${this.#lockButton()} ${chat.groupchat ? this.#peopleButton(chat) : nothing} ${this.#callButtons()}
+                ${guest ? nothing : this.#lockButton()} ${chat.groupchat && !guest ? this.#peopleButton(chat) : nothing} ${guest ? nothing : this.#callButtons()}
                 ${store
                     ? html`<button class="tool search" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
                           ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
                       </button>`
                     : nothing}
-                <button class="tool" title=${t('Conversation details')} @click=${this.#details}>
-                    ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
-                </button>
+                ${guest
+                    ? nothing
+                    : html`<button class="tool" title=${t('Conversation details')} @click=${this.#details}>
+                          ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
+                      </button>`}
             </span>`;
     }
 
@@ -3142,6 +3159,8 @@ export class AimChatView extends LitElement {
         // "Show stickers", on unless the reader turned it off; and the
         // stickers in view, for a reply to one to say so.
         const noStickers = store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false;
+        // "Play GIFs automatically", off unless the reader turned it on.
+        const autoplayGifs = gifAutoplay(store?.settings);
         // Link previews `never`: the ones rows carry are not drawn either.
         const noLinkPreviews = linkPreviewMode(store?.settings) === 'never';
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => keyOf(m)));
@@ -3409,6 +3428,7 @@ export class AimChatView extends LitElement {
                     ?selecting=${selecting}
                     ?plain=${plain}
                     ?noStickers=${noStickers}
+                    ?autoplayGifs=${autoplayGifs}
                     ?noLinkPreviews=${noLinkPreviews}
                     ?replySticker=${!!replyKey(m) && stickerRows.has(replyKey(m))}
                     .replyTarget=${(replyKey(m) && byKey.get(replyKey(m))) || null}
@@ -4181,11 +4201,11 @@ export class AimChatView extends LitElement {
             ?emptySends=${d.editing ? !!d.caption : !!d.forward}
             ?doubleEnter=${doubleEnter(store)}
             ?newlineEnter=${newlineEnter(store)}
-            ?stickers=${!secret}
+            ?media=${!secret}
             ?sendMenu=${true}
-            ?textOnly=${secret}
+            ?textOnly=${secret || isGuestAccount(this.acc)}
             @send-menu=${(e: CustomEvent<SendMenuDetail>) => this.#onSendMenu(e.detail)}
-            @stickers=${() => this.#openStickers()}
+            @media=${() => this.#openMedia()}
             ?attachMenu=${!secret}
             .commands=${chat.groupchat || secret ? [] : botCommands(store).slash(this.acc, chat.jid)}
             @attach-menu=${(e: CustomEvent<{ x: number; y: number }>) =>
@@ -4229,15 +4249,16 @@ export class AimChatView extends LitElement {
                 else if (d.forward) drafts(store).cancelForward(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
-        >${this.stickerPicker === `${this.acc}\n${chat.jid}`
-                ? html`<aim-sticker-picker
+        >${this.mediaSheet === `${this.acc}\n${chat.jid}`
+                ? html`<aim-media-sheet
                       slot="popover"
                       floating
                       .store=${store}
                       .acc=${this.acc}
                       .jid=${chat.jid}
-                      @dismiss=${() => this.#closeStickers()}
-                  ></aim-sticker-picker>`
+                      @dismiss=${() => this.#closeMedia()}
+                      @emoji=${(e: CustomEvent<{ emoji: string }>) => this.composer?.insertText(e.detail.emoji)}
+                  ></aim-media-sheet>`
                 : nothing}</aim-composer>`;
     }
 
@@ -4394,36 +4415,38 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * The composer's sticker button: the picker over the field on a wide
-     * window, again to put it away; the `stickers` sheet on a phone. A press
-     * anywhere but on the picker (or a menu or dialog it opened) closes it.
+     * The composer's Media button (emoji, stickers, GIFs): the sheet over the
+     * field on a wide window, again to put it away; the `media` sheet on a
+     * phone. A press anywhere but on the sheet (or a menu or dialog it
+     * opened) closes it. An emoji picked goes into the field where the caret
+     * was.
      */
-    #openStickers() {
+    #openMedia() {
         const store = this.store;
         const jid = this.chat?.jid ?? '';
         if (!store || !jid) return;
         if (!dialogLayout()) {
-            store.ui.open('stickers', { acc: this.acc, jid });
+            store.ui.open('media', { acc: this.acc, jid, insert: (emoji: string) => this.composer?.insertText(emoji) });
             return;
         }
         const k = `${this.acc}\n${jid}`;
-        if (this.stickerPicker === k) return this.#closeStickers();
-        this.stickerPicker = k;
+        if (this.mediaSheet === k) return this.#closeMedia();
+        this.mediaSheet = k;
         // After this press has gone by, or it would close what it opened.
-        setTimeout(() => document.addEventListener('pointerdown', this.#outsideStickers, true));
+        setTimeout(() => document.addEventListener('pointerdown', this.#outsideMedia, true));
     }
 
-    #closeStickers() {
-        this.stickerPicker = '';
-        document.removeEventListener('pointerdown', this.#outsideStickers, true);
+    #closeMedia() {
+        this.mediaSheet = '';
+        document.removeEventListener('pointerdown', this.#outsideMedia, true);
     }
 
-    #outsideStickers = (e: Event) => {
+    #outsideMedia = (e: Event) => {
         const ui = this.store?.ui.state;
         if (ui?.menu || ui?.dialog) return;
         const path = e.composedPath();
-        if (path.some((n) => n instanceof Element && (n.localName === 'aim-sticker-picker' || n.classList.contains('stickers')))) return;
-        this.#closeStickers();
+        if (path.some((n) => n instanceof Element && (n.localName === 'aim-media-sheet' || (n.localName === 'button' && n.classList.contains('media'))))) return;
+        this.#closeMedia();
     };
 
     /**

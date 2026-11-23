@@ -1,0 +1,57 @@
+import { mockHandler } from './handlers.js';
+
+/*
+ * Guests (mux docs/guests.md): the mock's anonymous accounts, by key, with
+ * the nick each was added with -- `account add -acc <server> -anonymous 1
+ * -nick N` as libtacky takes it. mock-transport.ts records them and signs
+ * them in (a server whose domain starts `noanon.` refuses ANONYMOUS);
+ * mock/mux.ts treats their joins as a guest's and has the rooms a guest
+ * link opens:
+ *
+ *     #xmpp:standup@mux.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA   (a meeting: text + voice)
+ *     #xmpp:quiet@mux.another.im?join;password=Qz1cLosed0Guests0nly0A    (closed to guests)
+ *     #xmpp:packed@mux.another.im?join;password=Fu11R0om0Max0ccupants0A  (full)
+ *     #xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf  (a server without ANONYMOUS)
+ *     #xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj  (the proof of work still solving)
+ *     #xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj  (the proof of work refused)
+ *
+ * Every anonymous sign-in reports its proof of work (`conn <PowProgress>`)
+ * before the session comes up.
+ */
+export function mockAnonymous(state: Map<string, unknown>): Map<string, string> {
+    let m = state.get('anonymous') as Map<string, string> | undefined;
+    if (!m) state.set('anonymous', (m = new Map()));
+    return m;
+}
+
+/** The nick a guest joined with, for its own row in a call; '' for the mock's own account. */
+export function mockGuestNick(state: Map<string, unknown>, acc: string): string {
+    return (state.get(`guest-nick:${acc}`) as string | undefined) ?? '';
+}
+
+export const GUEST_MEETING = 'standup@mux.another.im';
+export const GUEST_MEETING_TOKEN = 'Mt7pQ2xV9kL4wR8nB3cHfA';
+export const GUEST_CLOSED = 'quiet@mux.another.im';
+export const GUEST_CLOSED_TOKEN = 'Qz1cLosed0Guests0nly0A';
+export const GUEST_FULL = 'packed@mux.another.im';
+export const GUEST_FULL_TOKEN = 'Fu11R0om0Max0ccupants0A';
+export const GUEST_NOANON = 'town@muc.noanon.example';
+export const GUEST_NOANON_TOKEN = 'N0An0nHere0Tok3nAbCdEf';
+export const GUEST_SLOWPOW = 'lab@muc.slowpow.example';
+export const GUEST_SLOWPOW_TOKEN = 'S1owP0wT0kenAbCdEfGhIj';
+export const GUEST_POWFAIL = 'den@muc.powfail.example';
+export const GUEST_POWFAIL_TOKEN = 'P0wFa1lT0kenAbCdEfGhIj';
+
+/**
+ * A guest's session drops and comes back (libtacky resumes it), or, with
+ * `end`, ends for good: `anotherim.backend.notify('mock', 'guestDrop', { acc: 'another.im' })`.
+ */
+mockHandler('mock.guestDrop', (args, ctx) => {
+    const acc = String(args.acc ?? '');
+    ctx.emit('conn', 'State', { acc, state: 'waiting' });
+    if (args.end) {
+        ctx.later(() => ctx.emit('conn', 'Disconnected', { acc, message: 'the session ended' }), 20);
+        return;
+    }
+    ctx.later(() => ctx.emit('conn', 'State', { acc, state: 'connected' }), 200);
+});

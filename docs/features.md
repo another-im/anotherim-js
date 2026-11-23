@@ -27,6 +27,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Polls in Fluux Messenger's format (urn:fluux:poll:0): Poll in the paperclip's menu of a chat or a room; a tap votes, results as bars with who chose what; Close poll and Results in the message menu
 - Quick replies (XEP-0439): send a message with reply chips and buttons from the paperclip's menu of a one-to-one chat; who pressed which shows under it
 - Stickers and sticker packs
+- Media sheet (Emoji, Stickers, GIFs); saved GIFs on this device, any .gif, .webm or .mp4 sent as a GIF
+- GIFs stand still until tapped; "Play GIFs automatically" in Appearance
 - Message styling (bold, italic, code, quotes)
 
 ## Group chats

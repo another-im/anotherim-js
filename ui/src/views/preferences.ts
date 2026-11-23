@@ -37,6 +37,7 @@ import {
     mtprotoEnabled,
     MESSAGE_STYLING,
     SHOW_STICKERS,
+    GIF_AUTOPLAY,
     USE_THREADS,
     ENTER_MODE,
     SEND_OFFLINE,
@@ -1370,6 +1371,14 @@ export class AimPreferences extends LitElement {
                 checked: p.get(SHOW_STICKERS) !== '0',
                 cls: 'show-stickers',
                 onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
+            }),
+            // Off by default (the user, 2026-11-18: "bad for battery"): a
+            // GIF waits for a tap (views/gif-player.ts).
+            toggleRow({
+                title: t('Play GIFs automatically'),
+                checked: p.get(GIF_AUTOPLAY) === '1',
+                cls: 'gif-autoplay',
+                onChange: (on) => p.set(GIF_AUTOPLAY, on ? '1' : '0'),
             }),
             // Where the dialogs that can sit beside the chat open
             // (state/dialogs.ts; the user, 2026-10-27: "the mode depends on

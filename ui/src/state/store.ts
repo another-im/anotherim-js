@@ -217,6 +217,9 @@ export const TIER_POLL_MS = 1_000;
 export const TIER_POLLS = 30;
 
 /** The TCP endpoint and the route the sign-in sheet may name beside the JID (see `Store.signIn`). */
+/** A file's send options: a message's, and whether it is a GIF (`send_file -animation`). */
+type FileSendOptions = SendOptions & { animation?: boolean };
+
 /**
  * A scheduled send the backend refused at once (`message send`, `send_file`
  * or `send_album` with `at`): what to put back into the chat's composer.
@@ -927,13 +930,18 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[] } & SendOptions = {}): void {
-        const opts: SendOptions = { ...(extra.silent ? { silent: true } : {}), ...(extra.at ? { at: extra.at } : {}) };
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: MsgKey; mentions?: Mention[]; animation?: boolean } & SendOptions = {}): void {
+        const opts: FileSendOptions = {
+            ...(extra.silent ? { silent: true } : {}),
+            ...(extra.at ? { at: extra.at } : {}),
+            // A GIF (state/gifs.ts): `send_file -animation 1`, played muted and looping.
+            ...(extra.animation ? { animation: true } : {}),
+        };
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || this.#refuseFiles(activeAccount, openChat)) return;
         let any = false;
         for (const file of files) {
-            if (opts.silent || opts.at) this.#sendOpts.set(file, opts);
+            if (opts.silent || opts.at || opts.animation) this.#sendOpts.set(file, opts);
             // The words go under the one file as its caption (libtacky
             // 1.1.5, `send_file -caption`), a reply with them.
             if (!any && (extra.caption?.trim() || extra.replyTo)) {
@@ -1063,7 +1071,7 @@ export class Store {
      * `#notes` keeps a recorded note's marking, so whichever way its bytes
      * go -- and a retry of its upload -- it is sent so.
      */
-    #sendOpts = new WeakMap<File, SendOptions>();
+    #sendOpts = new WeakMap<File, FileSendOptions>();
 
     /**
      * A scheduled file handed to the backend: there is no history row to
@@ -1682,6 +1690,11 @@ export class Store {
      * a browser took it; rejects with
      * `SAVE_CANCELLED` when the reader closed the dialog.
      */
+    /** The plain bytes behind an attachment, fetched (and decrypted) when not here: "Save GIF" (state/gifs.ts). */
+    attachmentBytes(url: string): Promise<Uint8Array> {
+        return this.#attachments.bytes(url);
+    }
+
     async saveAttachment(url: string, name: string, mime = '', options?: { quiet?: boolean }): Promise<string> {
         // By path where the host takes one: the file never comes into the
         // page, whatever its size (#112).

@@ -5,6 +5,8 @@ import { PACK_MAX_FILES } from '../src/state/stickers.js';
 import { SEND_OFFLINE } from '../src/state/preferences.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/sticker-picker.js';
+import '../src/views/media-sheet.js';
+import type { AimMediaSheet } from '../src/views/media-sheet.js';
 import '../src/views/sticker-pack-sheet.js';
 import '../src/views/sticker-packs-sheet.js';
 import type { AimStickerPicker } from '../src/views/sticker-picker.js';
@@ -373,11 +375,14 @@ describe('the picker', () => {
         expect(kept).not.toHaveBeenCalled();
     });
 
-    it("opens as a sheet of its own on a phone, which a sticker sent closes", async () => {
+    it("opens as the Media sheet's Stickers tab on a phone, which a sticker sent closes", async () => {
+        localStorage.setItem('anotherim.media-tab', 'stickers');
         const { transport, store } = await rigged();
         const overlays = await overlaysFor(store);
-        store.ui.open('stickers', { acc: ACC, jid: PAVEL });
-        const el = await sheetEl<AimStickerPicker>(overlays, 'aim-sticker-picker');
+        store.ui.open('media', { acc: ACC, jid: PAVEL });
+        const media = await sheetEl<AimMediaSheet>(overlays, 'aim-media-sheet');
+        await media.updateComplete;
+        const el = media.shadowRoot!.querySelector<AimStickerPicker>('aim-sticker-picker')!;
         expect(el.acc).toBe(ACC);
         expect(el.jid).toBe(PAVEL);
         transport.answer('stickers', 'packs', PACKS as never);
@@ -385,5 +390,6 @@ describe('the picker', () => {
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.grid button')!.click();
         expect(store.ui.state.sheets).toEqual([]);
+        localStorage.removeItem('anotherim.media-tab');
     });
 });

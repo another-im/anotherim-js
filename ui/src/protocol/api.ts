@@ -1,6 +1,6 @@
 import type { Backend } from './backend.js';
 import { fromBase64, toBase64 } from './bytes.js';
-import { TackyWire, type ChatsWire } from './generated/api.js';
+import { TackyWire, type ChatsWire, type MessageSendFileArgs } from './generated/api.js';
 import { keyArgs, replyArgs, type MsgKey } from './message-key.js';
 import type {
     AccountOauthBeginArgs,
@@ -102,6 +102,16 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
  *   so they return `void` and there is nothing to await.
  */
 /**
+ * Whether the pinned libtacky's `message send_file` takes `animation`
+ * (libtacky 1.3.0: the share's XEP-0446 <file/> carries https://ns.another.im/animation/0,
+ * for image/gif, video/webm and video/mp4). Read off the generated schema
+ * types: the line below fails to compile when the pin and the flag disagree
+ * (a pin without it sends a GIF as a plain file, with the flag `false`).
+ */
+type SendFileTakesAnimation = 'animation' extends keyof MessageSendFileArgs ? true : false;
+export const SEND_FILE_ANIMATION: boolean = true satisfies SendFileTakesAnimation;
+
+/**
  * Whether the pinned libtacky keeps a chat's style (libtacky 1.3.0, `chats
  * set_style` / `clear_style` / `style` / `styles`, `Chat.style`, `chats
  * <ChatStyles>`; https://ns.another.im/chatstyle/0): "Set wallpaper" is
@@ -125,6 +135,11 @@ export interface ChatStyleArgs {
 export type ChatStyleEntry = ChatStyle & { jid?: string };
 
 export class TackyApi {
+    /**
+     * Whether `messageSendFile` sends a share's `animation` mark
+     * (`SEND_FILE_ANIMATION`); a test sets it to see the frame.
+     */
+    sendFileAnimation = SEND_FILE_ANIMATION;
     /**
      * Whether the backend keeps a chat's style (`CHAT_STYLE`); a test or a
      * smoke screen on the mock sets it.
@@ -1068,6 +1083,12 @@ export class TackyApi {
             replyTo?: MsgKey;
             /** Mentions in the caption (code points into it): they ride on the caption message. */
             mentions?: Mention[];
+            /**
+             * A GIF (image/gif, or a short silent video/webm or video/mp4):
+             * sent as `-animation 1`, which the receiver plays muted and
+             * looping. Left off while the pin lacks it (`sendFileAnimation`).
+             */
+            animation?: boolean;
         } & SendOptions,
     ): Promise<unknown> | undefined {
         // A scheduled one is a request: libtacky refuses it now and keeps
@@ -1092,6 +1113,7 @@ export class TackyApi {
             'thumb-height': share.thumbHeight ?? 0,
             ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
             ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
+            ...(share.animation && this.sendFileAnimation ? { animation: 1 as const } : {}),
         };
         if (share.at) return this.wire.message.send_file(args);
         this.wire.tell.message.send_file(args);

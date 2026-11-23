@@ -42,6 +42,14 @@ the Android apk (UnifiedPush, or FCM in the `-gms` one), the Linux AppImage
 and Flatpak, the Windows installer and portable zip, and the browser client
 as a tarball to serve yourself ([docs/building.md](docs/building.md#serving-the-browser-client)).
 
+On Linux the Flatpak also comes from our repository, which keeps it up to
+date. Its beta branch is the way to test betas; a stable branch follows
+with 0.9.0 ([docs/flatpak.md](docs/flatpak.md)):
+
+```sh
+flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref
+```
+
 | platform | minimum |
 |---|---|
 | Chromium browsers | 97 (`'wasm-unsafe-eval'` in the CSP) |
@@ -115,6 +123,10 @@ keep building libtacky from the submodule. A distribution packages the two
 apart: libtacky on its own (`make release-build`, then `make install
 PREFIX=/usr DESTDIR=...`, offline over its `make vendor` tarball), and this
 app against it, e.g. [docs/packaging.md](docs/packaging.md).
+
+On NixOS (x86_64) the repository is a flake: `nix run
+git+https://dev.another.im/another-im/anotherim-js` builds libtacky from the
+submodule and the app, offline (docs/packaging.md, "Nix").
 
 ## How it fits together
 

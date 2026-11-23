@@ -7,6 +7,8 @@ import { t } from '../i18n/index.js';
 import { startMark } from '../startup-trace.js';
 import type { RoomMirror } from './room-mirror.js';
 import { forgetLocal } from './local-keys.js';
+import { forgetGifs } from './gif-shelf.js';
+import type { GifStore } from './gifs.js';
 import { ATTACHMENTS_HELD, KEEP_DECRYPTED, STORE_PLAIN } from './preferences.js';
 
 /**
@@ -859,6 +861,10 @@ export class StorageControl extends Observable {
             // The page's own entries naming accounts and chats go too (U13).
             this.#store.peekFeature<RoomMirror>('room-mirror')?.forget();
             forgetLocal();
+            // The saved GIFs too (state/gifs.ts): the page's own copies.
+            const saved = this.#store.peekFeature<GifStore>('gifs');
+            if (saved) void saved.clear();
+            else forgetGifs();
             this.#slots = null;
             this.#info = null;
             this.#mainFailure = '';

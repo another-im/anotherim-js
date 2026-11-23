@@ -4,7 +4,7 @@ import type { MlsChannelDevice, MlsChannelStatus } from '../mls-channel.js';
 import { MLS1_NS, MLS_API, MLS_NOTICE, requiresMls } from '../mls-channel.js';
 import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
-import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from './muc2.js';
+import { mockAddMlsChannel, mockMlsChannelRow, mockMuxChannel, MUX_ROOM } from './mux.js';
 
 /*
  * MLS channels (https://ns.another.im/mls/1) as the app's adapter asks for
@@ -24,8 +24,8 @@ import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from
  * knows (dimmed in the list and on the room's page, never joined).
  */
 
-export const MLS_CHANNEL = 'another.core@muc2.another.im';
-export const FUTURE_CHANNEL = 'another.future@muc2.another.im';
+export const MLS_CHANNEL = 'another.core@mux.another.im';
+export const FUTURE_CHANNEL = 'another.future@mux.another.im';
 export const FUTURE_NS = 'https://ns.another.im/future/9';
 const OWN_FP = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
 const PAVEL_FP = '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f';
@@ -65,7 +65,7 @@ function channelOf(ctx: MockContext, jid: string): Channel {
     const k = jid.toLowerCase();
     let c = w.channels.get(k);
     if (!c) {
-        const mls = requiresMls(mockMuc2Channel(ctx, k));
+        const mls = requiresMls(mockMuxChannel(ctx, k));
         c = { status: { state: 'off' }, devices: [], conflicts: 0 };
         if (mls) c.status = { state: 'joining' };
         w.channels.set(k, c);
@@ -146,7 +146,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.members}`, (args, ctx) => {
 mockHandler(`${MLS_API.module}.${MLS_API.join}`, (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
     if (!world(ctx).available) throw new Error('not_available');
-    if (!requiresMls(mockMuc2Channel(ctx, jid))) throw new Error('feature-not-implemented');
+    if (!requiresMls(mockMuxChannel(ctx, jid))) throw new Error('feature-not-implemented');
     const c = channelOf(ctx, jid);
     if (c.conflicts > 0) {
         c.conflicts--;
@@ -169,7 +169,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.leave}`, (args, ctx) => {
 
 mockHandler(`${MLS_API.module}.${MLS_API.enable}`, (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
-    const ch = mockMuc2Channel(ctx, jid);
+    const ch = mockMuxChannel(ctx, jid);
     if (!ch) throw new Error('item-not-found');
     if (requiresMls(ch)) throw new Error('conflict: already MLS');
     ch.requires = [...(ch.requires ?? []), MLS1_NS];
@@ -177,7 +177,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.enable}`, (args, ctx) => {
     joined(ctx, jid, c);
     notice(ctx, jid, 'enabled', nowUs(), ctx.acc);
     ctx.later(() => {
-        ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
+        ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUX_ROOM, changed: [jid], removed: [] });
         tell(ctx, jid, c);
     }, 10);
     return '';
@@ -199,11 +199,11 @@ mockHandler(`${MLS_API.module}.${MLS_API.unlock}`, (args, ctx) => {
     // Off: a plaintext channel from now on; regroup: the new group joined.
     if (c.status.lock === 'off') {
         c.status = { state: 'off' };
-        const ch = mockMuc2Channel(ctx, jid);
+        const ch = mockMuxChannel(ctx, jid);
         if (ch) ch.requires = (ch.requires ?? []).filter((x) => x !== MLS1_NS);
         const r = mockMlsChannelRow(ctx, jid, false);
         if (r) ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: r as unknown as JsonValue });
-        ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
+        ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUX_ROOM, changed: [jid], removed: [] });
     } else c.status = { ...c.status, state: 'ready', lock: '', epoch: 1 };
     ctx.later(() => tell(ctx, jid, c), 10);
     return '';
@@ -218,10 +218,10 @@ mockHandler(`${MLS_API.module}.${MLS_API.set}`, (args, ctx) => {
 });
 
 // A voice channel's frame keys (§12; placeholder verb until MLS-API.md names it): ready
-// unless `mock mls_voice {waiting: true}` (mock/muc2-voice.ts) holds them back.
+// unless `mock mls_voice {waiting: true}` (mock/mux-voice.ts) holds them back.
 mockHandler(`${MLS_API.module}.${MLS_API.voice}`, (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
-    if (!requiresMls(mockMuc2Channel(ctx, jid))) return { jid, state: 'none', index: -1, missing: [], error: '' } as unknown as JsonValue;
+    if (!requiresMls(mockMuxChannel(ctx, jid))) return { jid, state: 'none', index: -1, missing: [], error: '' } as unknown as JsonValue;
     const waiting = !!ctx.state.get('mls-voice-waiting');
     // Waiting: our key is out, Pavel's has not come (partial), as a call just joined has it.
     return { jid, state: waiting ? 'partial' : 'ready', index: 0, missing: waiting ? ['occ-pavel'] : [], error: '' } as unknown as JsonValue;
@@ -230,7 +230,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.voice}`, (args, ctx) => {
 // An invitation into an MLS channel (the only way in): a single-use token scoped to it, sent as XEP-0249 naming it.
 mockHandler(`${MLS_API.module}.${MLS_API.invite}`, (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
-    if (!requiresMls(mockMuc2Channel(ctx, jid))) throw new Error('not_mls');
+    if (!requiresMls(mockMuxChannel(ctx, jid))) throw new Error('not_mls');
     const to = String(args.to ?? '');
     if (!/^[^@\s]+@[^@\s]+$/.test(to)) throw new Error('jid-malformed');
     const sent = (ctx.state.get('mls-invites') as Array<{ jid: string; to: string }> | undefined) ?? [];

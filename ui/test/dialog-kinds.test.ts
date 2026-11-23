@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import '../src/views/features.js';
-// The shell and what it draws: the chat view's own sheets (stickers, unreadable-info...) come in with it.
+// The shell and what it draws: the chat view's own sheets (media, unreadable-info...) come in with it.
 import '../src/views/app-shell.js';
 import { registeredSheets } from '../src/views/sheets/registry.js';
 import { dialogMeta, registeredDialogMetas } from '../src/state/dialogs.js';
@@ -24,7 +24,7 @@ const SIZES: Record<string, { width?: string; height?: string }> = {
     'new-chat': { width: '560px', height: '80%' },
     'sticker-packs': { width: '520px', height: '80%' },
     calls: { width: '480px', height: '80%' },
-    stickers: { height: '70%' },
+    media: { height: '70%' },
     disco: { width: '640px' },
     'server-info': { width: '720px' },
     'verify-keys': { width: '440px' },
