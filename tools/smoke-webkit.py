@@ -8540,7 +8540,7 @@ GIF_CLIP = lambda name: f"{GIF_ROW(name)}?.shadowRoot.querySelector('aim-gif vid
 GIF_MARK = lambda name: f"!!{GIF_ROW(name)}?.shadowRoot.querySelector('aim-gif .gif-play')"
 
 
-def gif_screens():
+def chat_gif_screens():
     """GIFs autoplay off by default (r13 lane AUTO; the user, 2026-11-18:
     "disable auto-play by default, bad for battery"): a GIF picture stands on
     its first frame painted on a canvas, a GIF clip on its first frame, both
@@ -8602,7 +8602,7 @@ def gif_screens():
     return out
 
 
-SCREENS += gif_screens()
+SCREENS += chat_gif_screens()
 
 
 # Where a window's own buttons are: the end of the chat's header bar, where
@@ -8948,6 +8948,9 @@ def gif_screens(width, theme):
     phone = ' phone' if width < 600 else ''
     day = ' day' if theme == 'day' else ''
     return (f'telegram gif{phone}{day}', width, 760, [
+        # A GIF that plays by itself: "Play GIFs automatically" on (off by
+        # default since r13 lane AUTO; the still one is `chat gif`).
+        GIF_AUTOPLAY_ON,
         FAKE_GIF_XHR,
         '',
         ('the GIF arrived as an animation, fetched by itself: a video in place', f"!!{GIF_VIDEO}"),
@@ -9072,7 +9075,11 @@ SCREENS.append(('saved messages picture', 1100, 720, [
 # button; and a sticker Mira sent, whose tap opens its pack, not the
 # media viewer. In Night and Day, the picker at phone width too.
 STK_COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
-STK_PICKER_EL = f"({CHAT}.querySelector('aim-sticker-picker') || {OVERLAYS}.querySelector('aim-sticker-picker'))"
+# Since the Media button (r13 lane MT) the picker is the Media sheet's
+# Stickers tab: the sheet over the field, or the `media` sheet on a phone.
+STK_MEDIA_EL = f"({CHAT}.querySelector('aim-composer > aim-media-sheet') || {OVERLAYS}.querySelector('aim-media-sheet'))"
+STK_PICKER_EL = f"{STK_MEDIA_EL}.shadowRoot.querySelector('aim-sticker-picker')"
+STK_TAB = "localStorage.setItem('anotherim.media-tab', 'stickers')"
 STK_PICKER = f"{STK_PICKER_EL}.shadowRoot"
 STK_PACK = sheet('aim-sticker-pack-sheet')
 STK_PAGE = sheet('aim-sticker-packs-sheet')
@@ -9093,18 +9100,19 @@ def sticker_screens(theme):
             OPEN_PAVEL,
             # The delivery sheet the mock's first connection may open is not the picker's.
             "anotherim.store.ui.closeAll()",
-            f"{STK_COMPOSER}.querySelector('.stickers').click()",
+            STK_TAB,
+            f"{STK_COMPOSER}.querySelector('.media').click()",
             "",
-            ('the picker floats over the field, 400 by 420 at most', f"(() => {{ const r = {STK_PICKER_EL}.getBoundingClientRect(); return {STK_PICKER_EL}.hasAttribute('floating') && r.width <= 400.5 && r.width > 300 && r.height <= 420.5 && r.height > 300; }})()"),
-            ('it opens at the bar\'s right end, over the stickers button', f"(() => {{ const p = {STK_PICKER_EL}.getBoundingClientRect(); const b = {STK_COMPOSER}.querySelector('.stickers').getBoundingClientRect(); return p.left <= b.left && p.right >= b.right - 0.5 && p.bottom <= b.top + 4.5; }})()"),
+            ('the picker floats over the field in the Media sheet, 400 by 420 at most', f"(() => {{ const r = {STK_MEDIA_EL}.getBoundingClientRect(); return {STK_MEDIA_EL}.hasAttribute('floating') && !!{STK_PICKER_EL} && r.width <= 400.5 && r.width > 300 && r.height <= 420.5 && r.height > 300; }})()"),
+            ('it opens at the bar\'s right end, over the Media button', f"(() => {{ const p = {STK_MEDIA_EL}.getBoundingClientRect(); const b = {STK_COMPOSER}.querySelector('.media').getBoundingClientRect(); return p.left <= b.left && p.right >= b.right - 0.5 && p.bottom <= b.top + 4.5; }})()"),
             ('a search field over the tabs', f"!!{STK_PICKER}.querySelector('.search input[type=search]')"),
             ('the held pack\'s tab is its first sticker, 28px, named by the pack', f"(() => {{ const t = {STK_PICKER}.querySelector('[role=tab].pack'); const i = t && t.querySelector('img'); return !!i && t.title === 'Signs' && Math.round(i.getBoundingClientRect().width) === 28 && i.naturalWidth > 0; }})()"),
             ('the pack\'s name over its grid of square 72px cells, every picture drawn', f"(() => {{ const h = {STK_PICKER}.querySelector('h3'); const c = [...{STK_PICKER}.querySelectorAll('.grid button')]; return h && h.textContent === 'Signs' && c.length === 5 && c.every((b) => {{ const r = b.getBoundingClientRect(); const i = b.querySelector('img'); return Math.abs(r.height - 72) < 0.5 && r.width >= 71.5 && i && i.naturalWidth > 0; }}); }})()"),
             ('the cells sit inside the picker', STK_INSIDE(STK_PICKER_EL, STK_PICKER, '.grid button')),
             f"{STK_PICKER}.querySelectorAll('.grid button')[2].click()",
-            ('a tap sends it and puts the picker away', f"!{CHAT}.querySelector('aim-sticker-picker') && {ROWS}.some((r) => r.message && r.message.sticker && r.message.is_outgoing)"),
+            ('a tap sends it and puts the picker away', f"!{CHAT}.querySelector('aim-composer > aim-media-sheet') && {ROWS}.some((r) => r.message && r.message.sticker && r.message.is_outgoing)"),
             "anotherim.store.ui.closeAll()",
-            f"{STK_COMPOSER}.querySelector('.stickers').click()",
+            f"{STK_COMPOSER}.querySelector('.media').click()",
             "",
             ('opened again, the clock comes first and shows the one sent', f"(() => {{ const t = {STK_PICKER}.querySelectorAll('[role=tab]'); return t[0].classList.contains('recent') && t[0].getAttribute('aria-selected') === 'true' && {STK_PICKER}.querySelectorAll('.grid button').length === 1; }})()"),
             f"(() => {{ const i = {STK_PICKER}.querySelector('.search input'); i.value = 'yes'; i.dispatchEvent(new Event('input')); }})()",
@@ -9112,9 +9120,10 @@ def sticker_screens(theme):
         ], '', None, theme),
         (f'sticker picker phone{suffix}', 380, 720, [
             OPEN_PAVEL,
-            f"{STK_COMPOSER}.querySelector('.stickers').click()",
+            STK_TAB,
+            f"{STK_COMPOSER}.querySelector('.media').click()",
             "",
-            ('on a phone the picker is the stickers sheet, the whole window wide', f"(() => {{ const p = {OVERLAYS}.querySelector('.sheet-slot[data-kind=stickers] aim-sticker-picker'); return !!p && Math.abs(p.getBoundingClientRect().width - innerWidth) < 1; }})()"),
+            ('on a phone the picker is in the media sheet, the whole window wide', f"(() => {{ const p = {STK_PICKER_EL}; return anotherim.store.ui.state.sheets.at(-1)?.kind === 'media' && !!p && Math.abs(p.getBoundingClientRect().width - innerWidth) < 1; }})()"),
             ('its cells sit inside it', STK_INSIDE(STK_PICKER_EL, STK_PICKER, '.grid button')),
         ], '', None, theme),
         (f'stickers page{suffix}', 1100, 720, [
@@ -9139,7 +9148,8 @@ def sticker_screens(theme):
         (f'sticker time{suffix}', 1100, 720, [
             OPEN_PAVEL,
             "anotherim.store.ui.closeAll()",
-            f"{STK_COMPOSER}.querySelector('.stickers').click()",
+            STK_TAB,
+            f"{STK_COMPOSER}.querySelector('.media').click()",
             "",
             f"{STK_PICKER}.querySelector('.grid button').click()",
             "",
@@ -9236,7 +9246,7 @@ BAR_PARTS = (f"(() => {{ const r = {BAR_ROOT}; const g = (s) => r.querySelector(
              "const go = r.querySelector('.send') || r.querySelector('.mic'); "
              "return { a: g('.attach'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), f: g('form'), h: r.host.getBoundingClientRect(), go }; })()")
 BAR_ORDER = (f"(() => {{ const p = {BAR_PARTS}; const near = (x, y) => Math.abs(x - y) <= 1; "
-             "return [...p.go.parentElement.children].filter((e) => e.matches('button, .words')).map((e) => e.matches('.words') ? 't' : e.classList[0]).join() === ['attach', 't', 'stickers', p.go.classList[0]].join() "
+             "return [...p.go.parentElement.children].filter((e) => e.matches('button, .words')).map((e) => e.matches('.words') ? 't' : e.classList[0]).join() === ['attach', 't', 'media', p.go.classList[0]].join() "
              "&& near(p.a.left, p.h.left + 8) && near(p.b.right, p.h.right - 8) "
              "&& near(p.t.left, p.a.right) && near(p.s.left, p.t.right) && near(p.b.left, p.s.right) "
              "&& [p.a, p.s, p.b].every((x) => near(x.bottom, p.t.bottom)) "
@@ -9476,7 +9486,7 @@ def composer_screens(theme):
             BAR_FOCUS,
             "",
             ('focused, the box, the strip and the bar paint exactly as blurred', BAR_SAME),
-            ('paperclip, words, stickers, mic: one strip, 8px from the edges, no gaps, 40px on one line', BAR_ORDER),
+            ('paperclip, words, Media, mic: one strip, 8px from the edges, no gaps, 40px on one line', BAR_ORDER),
             ('the focused field has no border, no rounding and no fill, the strip is the bar\'s --surface', BAR_FLAT),
             ('the glyphs dim on no fill, the mic too', BAR_DIM),
         ], '', None, theme))
