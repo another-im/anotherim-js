@@ -240,6 +240,8 @@ describe("a contact's board", () => {
         const el = await sheetEl<AimWhiteboardView>(overlays, 'aim-whiteboard-view');
         await until(() => el.board.doc.size === SAMPLE.length);
         await el.updateComplete;
+        // The joined drawing came as one <Edit> with reset and the root it has.
+        expect(el.board.doc.rootAttrs.viewBox).toBe('0 0 600 400');
         const docEl = el.shadowRoot!.querySelector('g.doc')!;
         expect([...docEl.children].map((c) => c.localName)).toEqual(['rect', 'polyline', 'ellipse', 'path', 'text']);
         expect([...docEl.children].every((c) => c.namespaceURI === 'http://www.w3.org/2000/svg')).toBe(true);

@@ -66,6 +66,8 @@ export interface WhiteboardEditEvent {
     mine: boolean;
     rev: number;
     reset: boolean;
+    /** With `reset`: the root <svg> the drawing now has. */
+    root?: { id: string; attrs: Record<string, string> };
     ops: WhiteboardOp[];
 }
 
@@ -152,6 +154,7 @@ export function editEventOf(args: Record<string, JsonValue>): WhiteboardEditEven
         mine: yes(args.mine),
         rev: Number(args.rev) || 0,
         reset: yes(args.reset),
+        ...(isObj(args.root) ? { root: { id: str(args.root.id), attrs: attrsOf(args.root.attrs) } } : {}),
         ops,
     };
 }

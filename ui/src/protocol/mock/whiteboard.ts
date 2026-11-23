@@ -54,7 +54,7 @@ function tellEdit(ctx: MockContext, k: Kept, ops: WhiteboardOp[], from: string, 
         from,
         mine,
         rev: k.rev,
-        ...(reset ? { reset: true } : {}),
+        ...(reset ? { reset: true, root: { id: k.rootId, attrs: k.doc.rootAttrs } } : {}),
         ops: ops as unknown as JsonValue,
     });
 }
@@ -198,7 +198,8 @@ mockHandler('mock.whiteboard_invite', (args, ctx) => {
     const k = make(ctx, jid, { from: room ? 'mira' : jid, mine: false, state: 'invited', editable: false, title: String(args.title ?? '') });
     k.doc.apply(SAMPLE.map((o) => ({ ...o, author: room ? 'mira' : jid }) as WhiteboardOp));
     k.rev = 1;
-    ctx.emit('whiteboard', 'Invite', { ...(k.session as unknown as Record<string, JsonValue>), acc: ctx.acc });
+    // As libtacky tells it: who, where, which board, its title; no state.
+    ctx.emit('whiteboard', 'Invite', { acc: ctx.acc, jid: k.session.jid, sid: k.session.sid, from: k.session.from, title: k.session.title });
     return k.session.sid;
 });
 

@@ -63,7 +63,10 @@ export class Whiteboards extends Observable {
             if (this.enabled) for (const acc of this.#accounts()) void this.refresh(acc);
             this.changed();
         });
-        store.backend.on('whiteboard', 'Invite', (args) => this.#upsert(args));
+        // <Invite> carries no state of its own: it is an invitation, theirs, now.
+        store.backend.on('whiteboard', 'Invite', (args) =>
+            this.#upsert({ state: 'invited', mine: false, editable: false, started: Date.now() * 1000, ...args }),
+        );
         store.backend.on('whiteboard', 'State', (args) => this.#upsert(args));
         store.backend.on('whiteboard', 'Edit', (args) => this.#edited(args));
         store.onConnected((acc) => {
@@ -192,6 +195,10 @@ export class Whiteboards extends Observable {
         const b = this.#boards.get(this.#bkey(e.acc, e.jid, e.sid));
         if (!b) return;
         if (e.reset) b.doc.clear();
+        if (e.root) {
+            b.doc.rootId = e.root.id;
+            b.doc.rootAttrs = { ...e.root.attrs };
+        }
         const ops: WhiteboardOp[] = [];
         for (const op of e.ops) {
             if (b.doc.applyRoot(op)) continue;
