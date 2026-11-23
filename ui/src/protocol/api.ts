@@ -122,7 +122,7 @@ type ChatsKeepStyle = 'set_style' extends keyof ChatsWire ? true : false;
 export const CHAT_STYLE: boolean = true satisfies ChatsKeepStyle;
 
 /**
- * Whether the pinned libtacky has the shared whiteboard (libtacky 1.3.0-rc1,
+ * Whether the pinned libtacky has the shared whiteboard (libtacky 1.3.0-rc2,
  * module `whiteboard`: XEP-0284 over Jingle as Psi speaks it; WB-API.md):
  * Expert settings' Whiteboard switch is offered only then. Read off the
  * generated schema types: the line below fails to compile when the pin

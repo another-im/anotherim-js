@@ -2,7 +2,7 @@ import type { Backend } from './backend.js';
 import type { JsonValue } from './frames.js';
 
 /*
- * libtacky's `whiteboard` module (since 1.3.0-rc1): a shared SVG board in a
+ * libtacky's `whiteboard` module (since 1.3.0-rc2): a shared SVG board in a
  * chat or a room, the XEP-0284 Shared XML Editing session over Jingle that
  * Psi's whiteboard speaks (urn:xmpp:jingle:apps:svg-whiteboard:0). The host
  * never sees SXE: it gets the board as a flat list of SVG elements with

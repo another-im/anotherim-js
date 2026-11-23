@@ -27,6 +27,7 @@ export function boardChat(acc: string, chat: ChatEntry | null | undefined): bool
 }
 
 contribute('chat-header', 62, ({ acc, chat }, store) => {
+    if (!store.api.whiteboard) return [];
     const wb = whiteboards(store);
     if (!wb.enabled || !boardChat(acc, chat)) return [];
     return [{ label: t('Whiteboard'), icon: 'whiteboard', run: () => void wb.start(acc, chat.jid) }];
@@ -88,11 +89,11 @@ export class AimWhiteboardBar extends LitElement {
     }
 
     override willUpdate(): void {
-        const wb = whiteboards(this.store);
-        if (this.chat) wb.ensure(this.acc);
+        if (this.chat && this.store.api.whiteboard) whiteboards(this.store).ensure(this.acc);
     }
 
     override render() {
+        if (!this.store.api.whiteboard) return nothing;
         const wb = whiteboards(this.store);
         const chat = this.chat;
         if (!chat || !wb.enabled || !boardChat(this.acc, chat)) return nothing;

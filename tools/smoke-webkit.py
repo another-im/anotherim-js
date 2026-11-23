@@ -10261,6 +10261,102 @@ def poll_screens(theme, width=1100):
 SCREENS += poll_screens('night') + poll_screens('day') + poll_screens('night', 380) + poll_screens('day', 380)
 
 
+# The shared whiteboard (views/whiteboard-*.ts, libtacky `whiteboard`, lane
+# WBJ): behind Expert settings' Experimental "Whiteboard" switch, off by
+# default (the mock's pin says the module is there: `api.whiteboard`).
+# "whiteboard setting" finds the switch off and turns it on; "whiteboard
+# start" opens Pavel's chat menu, picks Whiteboard, waits for Pavel to take
+# the board, and draws a stroke, a rectangle and an ellipse with the
+# pointer; "whiteboard invite" has Pavel ask (`mock whiteboard_invite`):
+# the bar under the header with Decline and Join, then his drawing built in
+# the SVG namespace on the white paper. Night and Day, desktop and phone.
+WB = sheet('aim-whiteboard-view')
+WB_ON = "anotherim.store.api.whiteboard = true; anotherim.store.settings.set('whiteboard_enabled', '1')"
+WB_BAR = f"{CHAT}.querySelector('aim-whiteboard-bar').shadowRoot"
+WB_DOC = f"{WB}.querySelector('svg.board g.doc')"
+WB_FITS = (f"(() => {{ const r = {WB}; const s = r.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); "
+           "return [...r.querySelectorAll('.bar button')].every((b) => { const x = b.getBoundingClientRect(); return x.width > 0 && x.left >= s.left - 0.5 && x.right <= s.right + 0.5 && x.bottom <= s.bottom; }) "
+           "&& r.querySelector('.stage').getBoundingClientRect().height >= 200 && document.documentElement.scrollWidth <= innerWidth; })()")
+
+
+def WB_DRAG(tool, x0, y0, x1, y1):
+    return (f"(() => {{ const v = {OVERLAYS}.querySelector('aim-whiteboard-view'); v.tool = '{tool}'; "
+            f"const st = {WB}.querySelector('.stage'); const r = st.getBoundingClientRect(); "
+            "const at = (fx, fy) => ({ clientX: r.left + r.width * fx, clientY: r.top + r.height * fy }); "
+            "const ev = (t, p) => st.dispatchEvent(new PointerEvent(t, { bubbles: true, composed: true, cancelable: true, button: 0, pointerId: 7, pointerType: 'mouse', ...p })); "
+            f"ev('pointerdown', at({x0}, {y0})); for (let i = 1; i <= 8; i++) ev('pointermove', at({x0} + ({x1} - {x0}) * i / 8, {y0} + ({y1} - {y0}) * i / 8 + (i % 2 ? 0.03 : 0))); ev('pointerup', at({x1}, {y1})); }})()")
+
+
+def whiteboard_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    day = '' if theme == 'night' else ' day'
+    height = 860 if width < 600 else 760
+    return [
+        (f'whiteboard start{phone}{day}', width, height, [
+            WB_ON,
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "",
+            f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
+            "",
+            ("the chat's menu has Whiteboard", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Whiteboard')"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Whiteboard').click()",
+            "",
+            "",
+            ('the board opens and Pavel takes it: the tools awake, no status line', f"(() => {{ const r = {WB}; return r.querySelector('aim-sheet').getAttribute('heading') === 'Whiteboard' && !r.querySelector('.status') && !r.querySelector('.tool.t-pen').disabled; }})()"),
+            ('pen, line, rectangle, ellipse, text, eraser, move; eight colours, three widths', f"(() => {{ const r = {WB}; return [...r.querySelectorAll('.tools-group .tool')].map((b) => b.title).join() === 'Pen,Line,Rectangle,Ellipse,Text,Eraser,Move' && r.querySelectorAll('.swatch').length === 8 && r.querySelectorAll('.width').length === 3; }})()"),
+            ('the white paper in view', f"(() => {{ const p = {WB}.querySelector('rect.paper').getBoundingClientRect(); const s = {WB}.querySelector('.stage').getBoundingClientRect(); return p.width > 100 && p.left >= s.left - 1 && p.right <= s.right + 1 && getComputedStyle({WB}.querySelector('rect.paper')).fill === 'rgb(255, 255, 255)'; }})()"),
+            WB_DRAG('pen', 0.25, 0.35, 0.55, 0.45),
+            "",
+            f"{WB}.querySelectorAll('.swatch')[5].click()",
+            WB_DRAG('rect', 0.3, 0.55, 0.5, 0.75),
+            "",
+            f"{WB}.querySelectorAll('.swatch')[1].click()",
+            f"{WB}.querySelectorAll('.width')[2].click()",
+            WB_DRAG('ellipse', 0.55, 0.3, 0.75, 0.6),
+            "",
+            ('a stroke, a rectangle and an ellipse, each one element of the board', f"[...{WB_DOC}.children].map((e) => e.localName).join() === 'path,rect,ellipse'"),
+            ('the rectangle blue, the ellipse red and thick', f"{WB_DOC}.querySelector('rect').getAttribute('stroke') === '#1565c0' && {WB_DOC}.querySelector('ellipse').getAttribute('stroke') === '#c62828' && {WB_DOC}.querySelector('ellipse').getAttribute('stroke-width') === '10'"),
+            ('Undo is on, Redo off', f"!{WB}.querySelector('.tool.undo').disabled && {WB}.querySelector('.tool.redo').disabled"),
+            ('the toolbar inside the sheet, the board under it, nothing sideways', WB_FITS),
+            "document.activeElement?.blur?.()",
+        ], '', None, theme),
+        (f'whiteboard invite{phone}{day}', width, height, [
+            WB_ON,
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.backend.notify('mock', 'whiteboard_invite', { jid: 'pavel@another.im' })",
+            "",
+            ("Pavel's invitation under the header: Decline and Join", f"(() => {{ const b = {WB_BAR}; return b.querySelector('.what')?.textContent === 'Pavel invites you to draw.' && b.querySelector('.decline').textContent.trim() === 'Decline' && b.querySelector('.join').textContent.trim() === 'Join'; }})()"),
+            ('the bar inside the chat column', f"(() => {{ const b = {WB_BAR}.querySelector('.bar').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return b.left >= c.left - 0.5 && b.right <= c.right + 0.5 && b.height <= 48; }})()"),
+            f"{WB_BAR}.querySelector('.join').click()",
+            "",
+            "",
+            ("his drawing: a house, a sun, a squiggle and words, all SVG", f"(() => {{ const d = [...{WB_DOC}.children]; return d.map((e) => e.localName).join() === 'rect,polyline,ellipse,path,text' && d.every((e) => e.namespaceURI === 'http://www.w3.org/2000/svg') && d[4].textContent === 'Our plan'; }})()"),
+            ('the drawing on the paper, the paper in view', f"(() => {{ const p = {WB}.querySelector('rect.paper').getBoundingClientRect(); const t = {WB_DOC}.querySelector('text').getBoundingClientRect(); return t.width > 20 && t.left >= p.left && t.right <= p.right; }})()"),
+            "anotherim.backend.notify('mock', 'whiteboard_draw', { jid: 'pavel@another.im', sid: anotherim.store.peekFeature('whiteboard').active('ann@another.im', 'pavel@another.im').sid })",
+            "",
+            ("Pavel's stroke arrives", f"{WB_DOC}.children.length === 6"),
+            ('the toolbar inside the sheet, nothing sideways', WB_FITS),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += [
+    ('whiteboard setting', 1100, 760, [
+        "anotherim.store.api.whiteboard = true",
+        "anotherim.store.ui.open('preferences', { section: 'expert' })",
+        "",
+        ('Experimental has Whiteboard, off', f"(() => {{ const s = {PREFS}.querySelector('.experimental .switch.whiteboard-enabled'); return !!s && s.getAttribute('aria-checked') === 'false' && s.closest('.row').querySelector('.title').textContent.trim() === 'Whiteboard'; }})()"),
+        f"{PREFS}.querySelector('.experimental .switch.whiteboard-enabled').click()",
+        "",
+        ('turned on, written', f"{PREFS}.querySelector('.experimental .switch.whiteboard-enabled').getAttribute('aria-checked') === 'true' && anotherim.store.settings.get('whiteboard_enabled') === '1'"),
+        f"{PREFS}.querySelector('.experimental .switch.whiteboard-enabled').scrollIntoView({{ block: 'center' }})",
+    ], '', None, 'night'),
+]
+SCREENS += whiteboard_screens('night') + whiteboard_screens('day') + whiteboard_screens('night', 380) + whiteboard_screens('day', 380)
+
+
 # XEP-0439's sending side (views/quick-reply-sheet.ts, state/quick-replies.ts):
 # "Quick replies" last in the paperclip's menu (a right click), its sheet with
 # the composer's words, two reply chips and two buttons added; and the chat

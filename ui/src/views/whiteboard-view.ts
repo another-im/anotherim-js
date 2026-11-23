@@ -133,7 +133,8 @@ export class AimWhiteboardView extends LitElement {
                 height: 22px;
                 border-radius: 50%;
                 border: 2px solid transparent;
-                box-shadow: inset 0 0 0 1px rgb(0 0 0 / 25%);
+                /* A ring that shows the black on Night and the white on Day. */
+                box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 40%, transparent);
             }
 
             .swatch[aria-pressed='true'] {
@@ -191,7 +192,8 @@ export class AimWhiteboardView extends LitElement {
                 flex: 1 1 auto;
                 min-height: 200px;
                 overflow: hidden;
-                background: var(--chat-background, var(--surface-2, #888));
+                /* A little darker than the sheet, so the white paper stands out on Day too. */
+                background: color-mix(in srgb, var(--text-primary) 7%, var(--surface));
                 touch-action: none;
             }
 

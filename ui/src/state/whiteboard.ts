@@ -8,7 +8,7 @@ import type { Store } from './store.js';
 import { BoardDoc, newId, wireOps, type UndoOp } from './whiteboard-doc.js';
 
 /*
- * Whiteboards (libtacky `whiteboard`, since 1.3.0-rc1; WB-API.md): the
+ * Whiteboards (libtacky `whiteboard`, since 1.3.0-rc2; WB-API.md): the
  * boards of each chat, an open board's drawing, and our own undo and redo.
  * Behind Expert settings' "Whiteboard" switch (off by default, the user's
  * ruling of 2026-11-23): with it off nothing of this shows, and an
@@ -58,7 +58,6 @@ export class Whiteboards extends Observable {
         super();
         this.#store = store;
         this.#api = new WhiteboardApi(store.backend);
-        void store.settings.read(WHITEBOARD_ENABLED).catch(() => '');
         store.settings.subscribe((k) => {
             if (k !== WHITEBOARD_ENABLED) return;
             if (this.enabled) for (const acc of this.#accounts()) void this.refresh(acc);
@@ -79,8 +78,16 @@ export class Whiteboards extends Observable {
 
     /** Whether boards are shown at all: the module is there and Expert settings' switch is on. */
     get enabled(): boolean {
-        return this.supported && this.#store.settings.get(WHITEBOARD_ENABLED, '0') === '1';
+        if (!this.supported) return false;
+        // Read once, the first time it matters: a libtacky without the module never hears of the key.
+        if (!this.#read && !this.#store.settings.has(WHITEBOARD_ENABLED)) {
+            this.#read = true;
+            void this.#store.settings.read(WHITEBOARD_ENABLED).catch(() => '');
+        }
+        return this.#store.settings.get(WHITEBOARD_ENABLED, '0') === '1';
     }
+
+    #read = false;
 
     #accounts(): string[] {
         return [...new Set(this.#store.state.accounts)];

@@ -5,7 +5,7 @@ import { mockHandler, type MockContext } from './handlers.js';
 import { nowUs } from './fixtures.js';
 
 /*
- * libtacky's `whiteboard` (since 1.3.0-rc1, WB-API.md) on the mock: boards
+ * libtacky's `whiteboard` (since 1.3.0-rc2, WB-API.md) on the mock: boards
  * kept per session id with their drawing. Our invite in a contact's chat
  * waits (`pending`) and the contact takes it a moment later (`open`); in a
  * room it is open at once. Every edit is applied, numbered and told back
