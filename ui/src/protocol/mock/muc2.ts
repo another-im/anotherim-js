@@ -14,6 +14,10 @@ import {
     GUEST_MEETING_TOKEN,
     GUEST_NOANON,
     GUEST_NOANON_TOKEN,
+    GUEST_POWFAIL,
+    GUEST_POWFAIL_TOKEN,
+    GUEST_SLOWPOW,
+    GUEST_SLOWPOW_TOKEN,
     mockAnonymous,
 } from './guests.js';
 
@@ -113,6 +117,8 @@ function world(ctx: MockContext): World {
     rooms.set(GUEST_CLOSED, meeting(GUEST_CLOSED, 'Board meeting', { guests: false }));
     rooms.set(GUEST_FULL, meeting(GUEST_FULL, 'All hands', { full: true }));
     rooms.set(GUEST_NOANON, meeting(GUEST_NOANON, 'Town hall'));
+    rooms.set(GUEST_SLOWPOW, meeting(GUEST_SLOWPOW, 'Lab sync'));
+    rooms.set(GUEST_POWFAIL, meeting(GUEST_POWFAIL, 'Study group'));
     const guestToken = (room: string, id: string) => ({ room, uses: 0, counter: 0, expire: Date.UTC(2026, 11, 31) * 1000, label: 'meeting', id, grant: 'member' });
     w = {
         rooms,
@@ -122,6 +128,8 @@ function world(ctx: MockContext): World {
             [GUEST_CLOSED_TOKEN, guestToken(GUEST_CLOSED, 'inv-closed')],
             [GUEST_FULL_TOKEN, guestToken(GUEST_FULL, 'inv-full')],
             [GUEST_NOANON_TOKEN, guestToken(GUEST_NOANON, 'inv-noanon')],
+            [GUEST_SLOWPOW_TOKEN, guestToken(GUEST_SLOWPOW, 'inv-slowpow')],
+            [GUEST_POWFAIL_TOKEN, guestToken(GUEST_POWFAIL, 'inv-powfail')],
         ]),
         seq: 1,
     };

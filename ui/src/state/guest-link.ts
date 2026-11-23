@@ -70,7 +70,7 @@ export function guestsHere(g: object = globalThis): boolean {
 }
 
 /** What went wrong on the way in, said in one line each on the page. */
-export type GuestProblem = '' | 'no-anonymous' | 'unreachable' | 'bad-token' | 'full' | 'closed' | 'failed';
+export type GuestProblem = '' | 'no-anonymous' | 'pow' | 'unreachable' | 'bad-token' | 'full' | 'closed' | 'failed';
 
 /**
  * A refused join in the room's words (`muc2 <JoinRefused>`'s condition and
@@ -96,6 +96,16 @@ export function joinProblem(condition: string, app: string, text = ''): GuestPro
  */
 export function noAnonymous(ev: { code?: unknown }): boolean {
     return String(ev.code ?? '') === 'NO_ANONYMOUS';
+}
+
+/**
+ * Whether the refusal is the guest's proof of work (the user's ruling of
+ * 2026-11-23: a guest solves one before the anonymous session is
+ * accepted): libtacky's `code` POW_REQUIRED or POW_REJECTED. Said as
+ * "Could not verify your browser", and may be tried again.
+ */
+export function powRefused(ev: { code?: unknown }): boolean {
+    return /^POW_(REQUIRED|REJECTED)$/.test(String(ev.code ?? ''));
 }
 
 /** The nick an anonymous account is added with before a name is typed: libtacky requires one, and the join names the guest's own. */

@@ -108,13 +108,19 @@ welcome.
   start. Sign in and Create an account drop the session, keep the link,
   and open the room's card once an account connects (the sign-up on the
   room's server).
+- The proof of work a guest solves before the server takes the session
+  (the user's ruling of 2026-11-23; libtacky solves it inside the
+  anonymous add): "Checking your browser…" with a spinner while it runs,
+  Join as guest held; refused (`code` POW_REQUIRED or POW_REJECTED), one
+  line, the button back.
 - One line each: no SASL ANONYMOUS on the server (`conn <AuthError>`
   `code` `NO_ANONYMOUS`; the other two ways stay), unreachable, a bad or
   spent token, a full room (`service-unavailable`), a room closed to
   guests (`forbidden`).
 - Mock (`ui/src/protocol/mock/guests.ts`): `standup` (a meeting),
-  `quiet` (closed to guests), `packed` (full) and `town@muc.noanon.example`
-  (a server without ANONYMOUS).
+  `quiet` (closed to guests), `packed` (full), `town@muc.noanon.example`
+  (a server without ANONYMOUS), `lab@muc.slowpow.example` (the proof of
+  work still solving) and `den@muc.powfail.example` (refused).
 
 ## Not in this beta
 

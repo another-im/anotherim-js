@@ -10087,6 +10087,16 @@ SCREENS += [
     guest_shell_screen('guest shell day', 1100, 720, 'day'),
     guest_shell_screen('guest shell phone night', 380, 760, 'night'),
     guest_shell_screen('guest shell phone day', 380, 760, 'day'),
+    ('guest checking browser', 380, 760, [
+        GUEST_NAME,
+        ('"Checking your browser…" with a spinner while the proof of work runs', f"{GUEST}.querySelector('.checking').textContent.trim() === 'Checking your browser\u2026' && {GUEST}.querySelector('.checking .spinner').getBoundingClientRect().width > 0"),
+        ('Join as guest held meanwhile', f"{GUEST}.querySelector('.join-guest').disabled"),
+        ('the line fits the window', GUEST_FITS.replace('{sel}', '.checking')),
+    ], '&fresh#xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj', None, 'night'),
+    ('guest browser not verified', 380, 760, [
+        GUEST_NAME,
+        ('one line, and the button back', f"{GUEST}.querySelector('.problem').textContent.includes('Could not verify your browser, try again') && !{GUEST}.querySelector('.checking') && !{GUEST}.querySelector('.join-guest').disabled"),
+    ], '&fresh#xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj', None, 'day'),
     ('guest leave', 1100, 720, [
         GUEST_NAME,
         f"{GUEST}.querySelector('.join-guest').click()",

@@ -649,6 +649,20 @@ export class MockTransport implements Transport {
                 this.#emit('conn', 'State', { acc, state: 'connecting' });
                 if (mockAnonymous(this.#featureState).has(acc)) {
                     this.#featureState.set(`conn:${acc}`, 'connecting');
+                    // The guest's proof of work, solved inside the add (mock/guests.ts):
+                    // progress, then the session; `slowpow.` keeps solving, `powfail.` is refused.
+                    for (const [i, at] of [[0.3, 60], [0.7, 150]] as const) {
+                        this.#later(() => this.#emit('account', 'PowProgress', { acc, progress: i }), at);
+                    }
+                    if (/(^|\.)slowpow\./.test(acc)) return null;
+                    if (/(^|\.)powfail\./.test(acc)) {
+                        this.#later(() => {
+                            this.#featureState.set(`conn:${acc}`, 'disconnected');
+                            this.#emit('conn', 'AuthError', { acc, message: 'The proof of work was not accepted', code: 'POW_REJECTED' });
+                            this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                        }, 200);
+                        return null;
+                    }
                     // A server without SASL ANONYMOUS refuses the sign-in (`noanon.example`, any `noanon.` domain).
                     if (/(^|\.)noanon\./.test(acc)) {
                         this.#later(() => {

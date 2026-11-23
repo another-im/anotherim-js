@@ -12,6 +12,10 @@ import {
     GUEST_MEETING_TOKEN,
     GUEST_NOANON,
     GUEST_NOANON_TOKEN,
+    GUEST_POWFAIL,
+    GUEST_POWFAIL_TOKEN,
+    GUEST_SLOWPOW,
+    GUEST_SLOWPOW_TOKEN,
 } from '../src/protocol/mock/guests.js';
 import { MUC2_TOKEN } from '../src/protocol/mock/muc2.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
@@ -25,6 +29,7 @@ import {
     isGuestAccount,
     joinProblem,
     noAnonymous,
+    powRefused,
     pathWithoutGuestLink,
     roomServer,
 } from '../src/state/guest-link.js';
@@ -133,6 +138,9 @@ describe('the link', () => {
         expect(noAnonymous({ code: 'NO_ANONYMOUS' })).toBe(true);
         expect(noAnonymous({ code: '' })).toBe(false);
         expect(noAnonymous({})).toBe(false);
+        expect(powRefused({ code: 'POW_REQUIRED' })).toBe(true);
+        expect(powRefused({ code: 'POW_REJECTED' })).toBe(true);
+        expect(powRefused({ code: 'NO_ANONYMOUS' })).toBe(false);
     });
 });
 
@@ -265,6 +273,45 @@ describe('the join page', () => {
         expect(adds(sent)).toHaveLength(1);
         expect(await guest(store).join()).toBe(false);
         expect(adds(sent)).toHaveLength(1);
+        await backend.stop();
+    });
+});
+
+describe("the guest's proof of work", () => {
+    it('says "Checking your browser\u2026" while it runs, Join as guest held, and goes once the session is up', async () => {
+        const { backend, shell, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        await until(() => expect(inPage(shell, '.checking')?.textContent?.trim()).toBe('Checking your browser\u2026'));
+        await typeName(shell, 'Kati');
+        expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
+        await until(() => expect(guest(store).checkProgress).toBeGreaterThan(0));
+        await until(() => expect(guest(store).connected).toBe(true));
+        await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, '.checking')).toBeNull();
+        expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(false);
+        await backend.stop();
+    });
+
+    it('keeps the button held while the solve goes on', async () => {
+        const { backend, shell, store } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN));
+        await typeName(shell, 'Kati');
+        await until(() => expect(guest(store).checkProgress).toBe(0.7));
+        await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, '.checking')).not.toBeNull();
+        expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
+        expect(guest(store).problem).toBe('');
+        await backend.stop();
+    });
+
+    it('refused: one line, the button back, and trying again signs in anew', async () => {
+        const { backend, shell, sent, store } = await boot(link(GUEST_POWFAIL, GUEST_POWFAIL_TOKEN));
+        await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('Could not verify your browser, try again'));
+        expect(inPage(shell, '.checking')).toBeNull();
+        await typeName(shell, 'Kati');
+        expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(false);
+        await until(() => expect(removes(sent)).toHaveLength(1));
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(adds(sent)).toHaveLength(2));
+        await until(() => expect(guest(store).problem).toBe('pow'));
         await backend.stop();
     });
 });

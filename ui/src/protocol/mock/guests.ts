@@ -10,6 +10,11 @@
  *     #xmpp:quiet@muc2.another.im?join;password=Qz1cLosed0Guests0nly0A    (closed to guests)
  *     #xmpp:packed@muc2.another.im?join;password=Fu11R0om0Max0ccupants0A  (full)
  *     #xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf  (a server without ANONYMOUS)
+ *     #xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj  (the proof of work still solving)
+ *     #xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj  (the proof of work refused)
+ *
+ * Every anonymous sign-in reports its proof of work (`account <PowProgress>`)
+ * before the session comes up.
  */
 export function mockAnonymous(state: Map<string, unknown>): Map<string, string> {
     let m = state.get('anonymous') as Map<string, string> | undefined;
@@ -30,3 +35,7 @@ export const GUEST_FULL = 'packed@muc2.another.im';
 export const GUEST_FULL_TOKEN = 'Fu11R0om0Max0ccupants0A';
 export const GUEST_NOANON = 'town@muc.noanon.example';
 export const GUEST_NOANON_TOKEN = 'N0An0nHere0Tok3nAbCdEf';
+export const GUEST_SLOWPOW = 'lab@muc.slowpow.example';
+export const GUEST_SLOWPOW_TOKEN = 'S1owP0wT0kenAbCdEfGhIj';
+export const GUEST_POWFAIL = 'den@muc.powfail.example';
+export const GUEST_POWFAIL_TOKEN = 'P0wFa1lT0kenAbCdEfGhIj';

@@ -21,6 +21,8 @@ export function problemText(p: GuestProblem): string {
     switch (p) {
         case 'no-anonymous':
             return t('Guest joining is not available on this server');
+        case 'pow':
+            return t('Could not verify your browser, try again');
         case 'unreachable':
             return t('The server cannot be reached');
         case 'bad-token':
@@ -164,6 +166,35 @@ export class AimGuest extends LitElement {
             .status {
                 color: var(--text-dim);
             }
+
+            .checking {
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .spinner {
+                width: 14px;
+                height: 14px;
+                border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+                border-top-color: var(--accent);
+                border-radius: 50%;
+                animation: spin 900ms linear infinite;
+            }
+
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .spinner {
+                    animation: none;
+                }
+            }
+
 
             .field {
                 margin: 0;
@@ -451,6 +482,9 @@ export class AimGuest extends LitElement {
                         : html`<button type="button" class="btn join-guest" ?disabled=${!g.canJoin || busy} @click=${() => void g.join()}>
                               ${busy ? t('Joining…') : g.phase === 'left' ? t('Join again') : t('Join as guest')}
                           </button>`}
+                    ${g.checking && !noGuests
+                        ? html`<p class="line status checking" role="status"><span class="spinner" aria-hidden="true"></span>${t('Checking your browser…')}</p>`
+                        : nothing}
                     <button type="button" class="btn ${noGuests ? '' : 'second'} sign-in" ?disabled=${busy} @click=${() => this.#away('guest-sign-in')}>${t('Sign in')}</button>
                     <button type="button" class="btn second create" ?disabled=${busy} @click=${() => this.#away('guest-register')}>${t('Create an account')}</button>
                 </div>
