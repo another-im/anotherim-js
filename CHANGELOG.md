@@ -8,10 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Linux: our own Flatpak repository, https://flatpak.another.im/, with
-  a `stable` and a `beta` branch, so `flatpak update` brings new
-  versions; betas are published on the beta branch
-  (`flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref`).
+- Linux: our own Flatpak repository, https://flatpak.another.im/, so
+  `flatpak update` brings new versions. Betas are published on its beta
+  branch (`flatpak install --from
+  https://flatpak.another.im/another-im-beta.flatpakref`); a stable
+  branch starts with 0.9.0. The release page's Flatpak now updates from
+  the repository too; an older one installed beside it is removed with
+  `flatpak uninstall im.another.messenger//master`.
 
 ## 0.9.0-beta6 — 2026-11-23
 

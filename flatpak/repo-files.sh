@@ -9,6 +9,10 @@
 #   another-im-beta.flatpakref   the app on the beta branch, one click
 #   index.html                   the page https://flatpak.another.im/ shows
 #
+# Until the repository has a stable branch (the first final release after
+# it was set up), the remote's default branch is beta and the page offers
+# the beta alone; another-im.flatpakref is written all the same, unlinked.
+#
 # PUBLIC-KEY is the repository's signing key, armoured or not; every file
 # carries it (base64, as flatpak wants), so a user trusts the key the moment
 # they add the remote and every pull after that is checked against it. The
@@ -31,6 +35,12 @@ gpgkey=$(if grep -q -- '-----BEGIN PGP' "$pub"; then gpg --dearmor < "$pub"; els
 fpr=$(gpg --show-keys --with-colons "$pub" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
 [ -n "$gpgkey" ] && [ -n "$fpr" ] || die "$pub holds no OpenPGP public key"
 keyid=${fpr: -16}
+command -v ostree >/dev/null || die "ostree is not on PATH"
+if ostree rev-parse --repo="$repo" "app/$app_id/x86_64/stable" >/dev/null 2>&1; then
+    stable=1 default=stable
+else
+    stable=0 default=beta
+fi
 
 cat > "$repo/another-im.flatpakrepo" <<END
 [Flatpak Repo]
@@ -38,8 +48,8 @@ Title=another.im
 Url=$url
 Homepage=https://another.im/
 Comment=another.im, an XMPP messenger
-Description=The another.im app: the stable releases, and the betas on the beta branch.
-DefaultBranch=stable
+Description=The another.im app: the releases on the stable branch, the betas and releases on the beta branch.
+DefaultBranch=$default
 GPGKey=$gpgkey
 END
 
@@ -73,18 +83,33 @@ code { font-size: .95em; }
 @media (prefers-color-scheme: dark) { body { color: #ddd; background: #161616; } pre { background: #262626; } }
 </style>
 <h1>another.im for Linux, as a Flatpak</h1>
+END
+if [ "$stable" -eq 1 ]; then
+    cat >> "$repo/index.html" <<END
 <p>Stable releases:</p>
 <pre><code>flatpak install --from ${url}another-im.flatpakref</code></pre>
-<p>Betas, to test what comes next:</p>
+<p>Betas, to test what comes next (each release comes here too):</p>
 <pre><code>flatpak install --from ${url}another-im-beta.flatpakref</code></pre>
 <p>Either adds the remote <code>another-im</code>, and <code>flatpak update</code> keeps the app current on its branch.
 To change branch, install the other one, make it current and remove the first:</p>
 <pre><code>flatpak install another-im im.another.messenger//stable
 flatpak make-current im.another.messenger stable
 flatpak uninstall im.another.messenger//beta</code></pre>
+END
+else
+    cat >> "$repo/index.html" <<END
+<p>The betas, to test what comes next (each release comes here too):</p>
+<pre><code>flatpak install --from ${url}another-im-beta.flatpakref</code></pre>
+<p>It adds the remote <code>another-im</code>, and <code>flatpak update</code> keeps the app current.
+A stable branch follows with the first release.</p>
+END
+fi
+cat >> "$repo/index.html" <<END
 <p>The remote alone (the runtime comes from Flathub, which must be added too):</p>
 <pre><code>flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --if-not-exists another-im ${url}another-im.flatpakrepo</code></pre>
+<p>Installed from the release page's .flatpak before this repository existed? Remove that copy:
+<code>flatpak uninstall im.another.messenger//master</code>.</p>
 <p>Signed with the OpenPGP key <code>$fpr</code> (id <code>$keyid</code>).</p>
 <p><a href="https://another.im/">another.im</a> ·
 <a href="https://dev.another.im/another-im/anotherim-js/releases">releases</a></p>

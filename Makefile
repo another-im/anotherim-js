@@ -872,35 +872,32 @@ bundle-flatpak: check-pins
 
 # Our Flatpak repository (docs/flatpak.md): a signed OSTree repository kept on
 # the release machine at FLATPAK_REPO, with the app on two branches, `stable`
-# for the releases and `beta` for the betas and release candidates, uploaded
-# to the host behind FLATPAK_URL. The signing key is KEYCHAIN's
+# for the releases and `beta` for the betas, release candidates and releases,
+# uploaded to the host behind FLATPAK_URL. The signing key is KEYCHAIN's
 # flatpak-repo.gpg (never in git), its public half flatpak-repo.pub.asc. The
 # repository and the key are mounted into the flatpak image, so the repository
-# outlives every run; the build is bundle-flatpak's, committed there too.
+# outlives every run; the build is bundle-flatpak's. Which branches a version
+# goes to, and that each one moves forward, flatpak/build.sh decides.
 FLATPAK_REPO ?= /data/another-releases/flatpak
 KEYCHAIN     ?= /data/another-im/keychain
 FLATPAK_DEST ?= flatpak-host:/srv/flatpak
 FLATPAK_URL  ?= https://flatpak.another.im/
-FLATPAK_VERSION = $(shell sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' $(TAURI)/tauri.conf.json | head -1)
-# A version with a pre-release part (0.9.0-beta6, 1.0.0-rc1) is a beta.
-FLATPAK_CHANNEL = $(if $(findstring -,$(FLATPAK_VERSION)),beta,stable)
-BRANCH ?= $(FLATPAK_CHANNEL)
+FLATPAK_REPO_ARGS = $(foreach b,$(BRANCH),--branch $(b)) \
+    $(if $(FORCE_BRANCH),--force-branch) $(if $(ALLOW_OLDER),--allow-older) $(if $(WITH_DEBUG),--with-debug)
 
-## flatpak-repo: build the Flatpak into our repository's branch BRANCH (stable or
-##   beta, by default the version's: a -beta/-rc version is beta; another one
-##   wants FORCE_BRANCH=1), signed with KEYCHAIN's flatpak-repo.gpg; also leaves
-##   the bundle in dist/ (docs/flatpak.md)
+## flatpak-repo: build the Flatpak into our repository, signed with KEYCHAIN's
+##   flatpak-repo.gpg: a -beta/-rc version to the beta branch, a final one to
+##   stable and beta (BRANCH="..." names them; FORCE_BRANCH=1 a pre-release on
+##   stable, ALLOW_OLDER=1 a version not newer than the branch's, WITH_DEBUG=1
+##   the Debug extension too); also leaves the bundle in dist/ (docs/flatpak.md)
 flatpak-repo: check-pins
-	@case "$(BRANCH)" in stable|beta) ;; *) echo "flatpak-repo: BRANCH=$(BRANCH): the branches are stable and beta"; exit 1 ;; esac
-	@if [ "$(BRANCH)" != "$(FLATPAK_CHANNEL)" ] && [ -z "$(FORCE_BRANCH)" ]; then \
-	    echo "flatpak-repo: $(FLATPAK_VERSION) belongs on $(FLATPAK_CHANNEL), not $(BRANCH) (FORCE_BRANCH=1 to insist)"; exit 1; fi
 	@test -r "$(KEYCHAIN)/flatpak-repo.gpg" || { echo "flatpak-repo: no signing key at $(KEYCHAIN)/flatpak-repo.gpg"; exit 1; }
 	mkdir -p "$(FLATPAK_REPO)"
 	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
 	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" \
 	ANOTHER_IM_RUN_MOUNTS="$${ANOTHER_IM_RUN_MOUNTS-} $(FLATPAK_REPO):/flatpak-repo $(KEYCHAIN)/flatpak-repo.gpg:/flatpak-repo.gpg:ro" \
 	    docker/run.sh flatpak env TAURI_FEATURES=$(TAURI_FEATURES) docker/flatpak.sh \
-	        --repo /flatpak-repo --branch $(BRANCH) --gpg-sign /flatpak-repo.gpg
+	        --repo /flatpak-repo --gpg-sign /flatpak-repo.gpg --repo-url $(FLATPAK_URL) $(FLATPAK_REPO_ARGS)
 	$(MAKE) --no-print-directory flatpak-repo-files
 
 ## flatpak-repo-files: the remote and install files and index.html in FLATPAK_REPO's root
