@@ -5538,6 +5538,8 @@ export type GroupcallSetMuteArgs = {
 export type GroupcallSetScreenShareArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.3.0-beta7: share the screen's sound too, announced to the call's server as LiveKit's TrackSource SCREEN_SHARE_AUDIO (the others hear it while they watch the screen). Only where the page captures the screen (the remote media backend, calls <MediaAddScreen> audio 1) and its capture has sound; a native backend shares the picture alone and ignores it. getDisplayMedia may give no audio track (the user did not tick the sound, or the browser or the picked surface has none): then the sound's track is simply absent and the picture goes alone. Default 0. */
+    audio?: boolean | 0 | 1;
     /** Share the screen (1) or stop (0). */
     enabled: boolean | 0 | 1;
     /** The call's id, the Matrix chat's bare JID. */
@@ -10220,10 +10222,12 @@ export type CallsIncomingEvent = {
     video?: boolean;
 };
 
-/** Share a screen on an SFU publisher that is up (the remote media backend; since 1.3.0): ask the user for one (getDisplayMedia), add it as one more send-only video track whose msid track id is `screen` (the cid the call's server was told), then report the new offer with local_description. A MatrixRTC call's groupcall set_screen_share. */
+/** Share a screen on an SFU publisher that is up (the remote media backend; since 1.3.0): ask the user for one (getDisplayMedia), add it as one more send-only video track whose msid track id is `screen` (the cid the call's server was told), then report the new offer with local_description. A MatrixRTC call's or a MUX voice channel's groupcall set_screen_share. */
 export type CallsMediaAddScreenEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.3.0-beta7: the screen's sound too (groupcall set_screen_share audio 1): the picked capture's audio track on one more send-only audio line, its msid track id `screen_audio`, in the same offer. */
+    audio?: boolean;
     /** The pc's session, as its <MediaOpen> gave it. */
     sid: string;
 };
@@ -10382,7 +10386,7 @@ export type CallsMediaPreviewOpenEvent = {
     room?: Jid;
 };
 
-/** Stop the screen <MediaAddScreen> shared and take its track off the pc, then report the new offer with local_description (the remote media backend; since 1.3.0). */
+/** Stop the screen <MediaAddScreen> shared and take its track off the pc (and its sound's, since 1.3.0-beta7), then report the new offer with local_description (the remote media backend; since 1.3.0). */
 export type CallsMediaRemoveScreenEvent = {
     /** The account the event is about. */
     acc: Jid;
