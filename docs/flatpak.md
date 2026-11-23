@@ -167,13 +167,12 @@ as static files over https; nothing runs there but the web server:
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
-    http2 on;
     server_name flatpak.another.im;
 
-    # The host's wildcard *.another.im certificate, the one ejabberd serves;
-    # no certificate of its own for this name.
-    ssl_certificate     /etc/letsencrypt/live/another.im/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/another.im/privkey.pem;
+    # The host's wildcard *.another.im certificate, the one ejabberd serves
+    # (one PEM holding the chain and the key, as the other vhosts use it).
+    ssl_certificate     /opt/ejabberd/conf/another.im.pem;
+    ssl_certificate_key /opt/ejabberd/conf/another.im.pem;
 
     root /srv/flatpak;
     index index.html;
