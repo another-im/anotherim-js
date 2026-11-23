@@ -26,7 +26,7 @@ import type { BoardDoc } from '../state/whiteboard-doc.js';
  *   paint, every repaint (WBR2 H-B; Psi sends none, our tools draw none).
  * - href: on an image only, a data: PNG, JPEG, GIF or WebP whose header
  *   says at most MAX_PICTURE_SIDE pixels a side (no decompression bomb; a
- *   GIF's first frame counts, since it enlarges the picture), counted
+ *   GIF's every frame counts, since a frame enlarges the picture), counted
  *   against the pixel budget before the element is built.
  * - Cost: at most `limit` elements, MAX_DRAWN_CHARS characters of values
  *   and MAX_DRAWN_PIXELS pixels of pictures are drawn; what is over is not
@@ -77,8 +77,8 @@ const NAMED_COLOURS: ReadonlySet<string> = new Set(
         'slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent'
     ).split(' '),
 );
-/** A colour: #rgb #rgba #rrggbb #rrggbbaa, none, currentColor, a CSS colour name (not inherit, revert or any other word). */
-const COLOUR = { test: (v: string): boolean => v === 'none' || v === 'currentColor' || HEX.test(v) || (/^[A-Za-z]+$/.test(v) && NAMED_COLOURS.has(v.toLowerCase())) } as RegExp;
+/** A colour: #rgb #rgba #rrggbb #rrggbbaa, none, currentColor (any case), a CSS colour name (not inherit, revert or any other word). */
+const COLOUR = { test: (v: string): boolean => v === 'none' || v.toLowerCase() === 'currentcolor' || HEX.test(v) || (/^[A-Za-z]+$/.test(v) && NAMED_COLOURS.has(v.toLowerCase())) } as RegExp;
 const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- \t\n\r]*$/;
 const POINTS = /^[0-9eE.,+\- \t\n\r]*$/;
 const TRANSFORM_RE = new RegExp(
@@ -86,7 +86,8 @@ const TRANSFORM_RE = new RegExp(
 );
 /** A transform of numbers, at most 4096 characters (libtacky's bound). */
 const TRANSFORM = { test: (v: string): boolean => v.length <= 4096 && TRANSFORM_RE.test(v) } as RegExp;
-const FONT_FAMILY = /^[A-Za-z0-9][A-Za-z0-9 ,-]{0,63}$/;
+const FONT_FAMILY = /^[A-Za-z0-9 ,-]{1,100}$/;
+const OPACITY = new RegExp(`^${NUM}%?$`);
 const PICTURE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/;
 
 const keywords = (...w: string[]): RegExp => new RegExp(`^(?:${w.join('|')})$`);
@@ -98,11 +99,11 @@ const GRAMMAR: ReadonlyMap<string, RegExp> = new Map<string, RegExp>([
         (a) => [a, LENGTH] as [string, RegExp],
     ),
     ['stroke-miterlimit', NUMBER],
-    ...['opacity', 'fill-opacity', 'stroke-opacity'].map((a) => [a, NUMBER] as [string, RegExp]),
+    ...['opacity', 'fill-opacity', 'stroke-opacity'].map((a) => [a, OPACITY] as [string, RegExp]),
     ...['fill', 'stroke'].map((a) => [a, COLOUR] as [string, RegExp]),
-    ['fill-rule', keywords('nonzero', 'evenodd')],
-    ['stroke-linecap', keywords('butt', 'round', 'square')],
-    ['stroke-linejoin', keywords('miter', 'round', 'bevel')],
+    ['fill-rule', keywords('nonzero', 'evenodd', 'inherit')],
+    ['stroke-linecap', keywords('butt', 'round', 'square', 'inherit')],
+    ['stroke-linejoin', keywords('miter', 'miter-clip', 'round', 'bevel', 'arcs', 'inherit')],
     ['vector-effect', keywords('none', 'non-scaling-stroke')],
     ['font-family', FONT_FAMILY],
     ['font-weight', /^(?:normal|bold|bolder|lighter|[1-9]00)$/],
@@ -159,6 +160,16 @@ function pictureOk(value: string): boolean {
 export function pictureSize(uri: string): { w: number; h: number } | null {
     const comma = uri.indexOf(',');
     if (comma < 0) return null;
+    // A GIF is walked whole: every frame's bounds count (gifSize).
+    if (/^data:image\/gif;/i.test(uri)) {
+        let all = uri.slice(comma + 1).replace(/\s+/g, '').replace(/=+$/, '');
+        while (all.length % 4 === 1) all = all.slice(0, -1);
+        try {
+            return gifSize(atob(all.padEnd(Math.ceil(all.length / 4) * 4, '=')));
+        } catch {
+            return null;
+        }
+    }
     // The header and, for a JPEG, the segments before its frame: the first 96 KiB.
     let b64 = uri.slice(comma + 1, comma + 1 + 160 * 1024).replace(/\s+/g, '');
     b64 = b64.slice(0, Math.min(b64.length - (b64.length % 4), 128 * 1024)).replace(/=+$/, '');
@@ -176,7 +187,7 @@ export function pictureSize(uri: string): { w: number; h: number } | null {
     const be32 = (i: number) => at(i) * 0x1000000 + ((at(i + 1) << 16) | (at(i + 2) << 8) | at(i + 3));
     if (bin.length < 12) return null;
     if (bin.startsWith('\x89PNG\r\n\x1a\n') && bin.slice(12, 16) === 'IHDR' && bin.length >= 24) return { w: be32(16), h: be32(20) };
-    if (bin.startsWith('GIF87a') || bin.startsWith('GIF89a')) return gifSize(at, le16);
+    if (bin.startsWith('GIF87a') || bin.startsWith('GIF89a')) return gifSize(bin);
     if (bin.startsWith('RIFF') && bin.slice(8, 12) === 'WEBP') {
         const chunk = bin.slice(12, 16);
         if (chunk === 'VP8 ' && bin.length >= 30) return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
@@ -209,32 +220,53 @@ export function pictureSize(uri: string): { w: number; h: number } | null {
 }
 
 /**
- * A GIF's size as the engines draw it: its first frame enlarges the
- * logical screen (WebKit, Gecko and Chromium alike), so the size is the
- * screen's or the first image descriptor's offset plus size, whichever is
- * larger (WBR2 H-C: a 1×1 screen over a 16000×16000 frame). Null when no
- * descriptor comes within the bytes read.
+ * A GIF's size as the engines draw it: the logical screen grown to every
+ * frame's bounds, offset plus size (WebKit, Gecko and Chromium alike; WBR2
+ * H-C: a 1×1 screen can hold a 16000×16000 frame). Its blocks are walked
+ * whole -- extensions and colour tables skipped, image data by its
+ * sub-blocks -- to the trailer or the end of the bytes, as libtacky's
+ * GifSize does. Null when it is no GIF or no frame is found.
  */
-function gifSize(at: (i: number) => number, le16: (i: number) => number): { w: number; h: number } | null {
-    const packed = at(10);
-    if (packed < 0) return null;
-    let i = 13 + (packed & 0x80 ? 3 * (1 << ((packed & 7) + 1)) : 0);
-    for (;;) {
-        const b = at(i);
-        if (b === 0x2c) {
-            if (at(i + 8) < 0) return null;
-            return { w: Math.max(le16(6), le16(i + 1) + le16(i + 5)), h: Math.max(le16(8), le16(i + 3) + le16(i + 7)) };
+function gifSize(b: string): { w: number; h: number } | null {
+    if (!b.startsWith('GIF87a') && !b.startsWith('GIF89a')) return null;
+    const n = b.length;
+    if (n < 13) return null;
+    const u8 = (i: number) => b.charCodeAt(i);
+    const le16 = (i: number) => u8(i) | (u8(i + 1) << 8);
+    let w = le16(6);
+    let h = le16(8);
+    const packed = u8(10);
+    let i = 13 + (packed & 0x80 ? 3 << ((packed & 7) + 1) : 0);
+    let frames = 0;
+    // The index after the sub-blocks starting at j (a zero size ends them), -1 past the end.
+    const skip = (j: number): number => {
+        while (j < n) {
+            const size = u8(j++);
+            if (size === 0) return j;
+            j += size;
         }
-        if (b !== 0x21 || at(i + 1) < 0) return null;
-        // An extension: its label, then sub-blocks until an empty one.
-        i += 2;
-        for (;;) {
-            const n = at(i);
-            if (n < 0) return null;
-            i += 1 + n;
-            if (n === 0) break;
+        return -1;
+    };
+    while (i < n) {
+        const tag = u8(i);
+        if (tag === 0x3b) break;
+        if (tag === 0x21) {
+            i = skip(i + 2);
+            if (i < 0) break;
+        } else if (tag === 0x2c) {
+            if (i + 10 > n) break;
+            w = Math.max(w, le16(i + 1) + le16(i + 5));
+            h = Math.max(h, le16(i + 3) + le16(i + 7));
+            frames++;
+            const fp = u8(i + 9);
+            i += 10 + (fp & 0x80 ? 3 << ((fp & 7) + 1) : 0);
+            i = skip(i + 1);
+            if (i < 0) break;
+        } else {
+            break;
         }
     }
+    return frames ? { w, h } : null;
 }
 
 /** What a drawn node was made from, to redraw only what changed. */

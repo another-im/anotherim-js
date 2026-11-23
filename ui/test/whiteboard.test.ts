@@ -515,13 +515,17 @@ describe('drawing only the board', () => {
         expect(allowedValue('rect', 'font-size', '12')).toBe(false);
         expect(allowedValue('text', 'font-size', '12')).toBe(true);
         expect(allowedValue('rect', 'Fill', '#fff')).toBe(false);
-        // libtacky's colours and fonts exactly (WBR2 L-d): CSS names in any case, no other word.
+        // libtacky's colours exactly (WBR2 L-d): CSS names and currentColor in any case, no other word.
         expect(allowedValue('rect', 'fill', 'RebeccaPurple')).toBe(true);
         expect(allowedValue('rect', 'fill', 'transparent')).toBe(true);
-        for (const v of ['inherit', 'revert', 'unset', 'initial', 'currentcolor', 'reddish']) expect(allowedValue('rect', 'fill', v), v).toBe(false);
-        expect(allowedValue('rect', 'opacity', '50%')).toBe(false);
-        expect(allowedValue('path', 'stroke-linejoin', 'arcs')).toBe(false);
-        expect(allowedValue('text', 'font-family', ' sans')).toBe(false);
+        expect(allowedValue('rect', 'fill', 'currentcolor')).toBe(true);
+        for (const v of ['inherit', 'revert', 'unset', 'initial', 'reddish', 'red\n']) expect(allowedValue('rect', 'fill', v), v).toBe(false);
+        // The rest as libtacky d995948a takes it (checked untrimmed on both sides).
+        expect(allowedValue('rect', 'opacity', '50%')).toBe(true);
+        expect(allowedValue('path', 'stroke-linejoin', 'arcs')).toBe(true);
+        expect(allowedValue('path', 'fill-rule', 'inherit')).toBe(true);
+        expect(allowedValue('text', 'font-family', 'x'.repeat(101))).toBe(false);
+        expect(allowedValue('rect', 'id', 'x\n')).toBe(false);
         expect(allowedValue('g', 'transform', 'translate(1 1) '.repeat(400))).toBe(false);
     });
 
@@ -642,7 +646,28 @@ describe('the second review (WBR2)', () => {
         const comment = '\x21\xfe\x05hello\x03abc\0';
         expect(pictureSize(gif(20, 10, 0, 0, 5000, 5, { table: false, ext: app + comment }))).toEqual({ w: 5000, h: 10 });
         expect(allowedValue('image', 'href', gif(640, 480, 0, 0, 640, 480, { ext: app + comment }))).toBe(true);
-        // No frame within what is read: refused.
+        // Every frame counts, not the first alone: a later 16000-wide frame is refused too.
+        const two =
+            'data:image/gif;base64,' +
+            btoa(
+                'GIF89a' + le16(10) + le16(10) + '\0\0\0' +
+                    '\x2c' + le16(0) + le16(0) + le16(10) + le16(10) + '\0\x02\x02\x44\x01\0' +
+                    '\x21\xf9\x04\x01\0\0\0\0' +
+                    '\x2c' + le16(0) + le16(0) + le16(16000) + le16(16000) + '\x80' + '\0'.repeat(6) + '\x02\x02\x44\x01\0\x3b',
+            );
+        expect(pictureSize(two)).toEqual({ w: 16000, h: 16000 });
+        expect(allowedValue('image', 'href', two)).toBe(false);
+        // A frame far into the file (past what a header read would see) still counts.
+        const far =
+            'data:image/gif;base64,' +
+            btoa(
+                'GIF89a' + le16(10) + le16(10) + '\0\0\0' + ('\x21\xfe' + ('\xff' + 'x'.repeat(255)).repeat(600) + '\0') +
+                    '\x2c' + le16(0) + le16(0) + le16(9000) + le16(9) + '\0\x02\x02\x44\x01\0\x3b',
+            );
+        expect(pictureSize(far)).toEqual({ w: 9000, h: 10 });
+        // A file cut off after a frame keeps that frame's size.
+        expect(pictureSize(gif(10, 10, 0, 0, 20, 30).replace(/..$/, '')!)).not.toBeNull();
+        // No frame: refused.
         expect(pictureSize('data:image/gif;base64,' + btoa('GIF89a' + le16(1) + le16(1) + '\0\0\0\x3b'))).toBeNull();
         expect(pictureSize('data:image/gif;base64,' + btoa('GIF89a' + le16(1) + le16(1) + '\0\0\0\x21\xfe\x40abc'))).toBeNull();
     });
