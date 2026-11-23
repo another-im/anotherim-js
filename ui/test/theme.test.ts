@@ -206,7 +206,7 @@ describe('theme', () => {
         expect(readFileSync(join(views, 'corner-mark.ts'), 'utf8')).toContain(ring);
         expect(readFileSync(join(views, 'chat-row-styles.ts'), 'utf8')).toContain('${cornerMark}');
         expect(readFileSync(join(views, 'avatar.ts'), 'utf8')).toContain('${cornerMark}');
-        expect(readFileSync(join(views, 'chat-list.ts'), 'utf8').split(ring).length - 1).toBe(2);
+        expect(readFileSync(join(views, 'chat-list.ts'), 'utf8').split(ring).length - 1).toBe(1);
     });
 
     it('writes on the red bubble at 4.5:1 at the least, in Night, Day and Day\'s chat side', () => {

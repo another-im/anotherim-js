@@ -14,6 +14,8 @@ import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { reason } from '../state/reason.js';
+import { xmlConsoleDock } from '../state/xml-console-dock.js';
+import { domainOf } from './account-menu.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
@@ -305,7 +307,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#historyCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#historyCard()} ${this.#toolsCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -742,7 +744,31 @@ export class AimAccountFields extends LitElement {
         ]);
     }
 
+    /**
+     * What the account menu had of an account's own before the drawer (the
+     * user, 2026-11-23: "Service discovery/Stickers/XML console go where
+     * they fit"): its sticker packs, its server's services and its XML
+     * console. Each opens over the page, or docks (the console).
+     */
+    #toolsCard() {
+        const acc = this.acc;
+        const dock = xmlConsoleDock(this.store);
+        return card({ title: t('Tools'), cls: 'tools' }, [
+            actionRow({ title: t('Stickers'), cls: 'stickers', onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }) }),
+            actionRow({ title: t('Service discovery'), cls: 'disco', onClick: () => this.store.ui.show('disco', { acc, jid: domainOf(acc) }) }),
+            actionRow({
+                title: t('XML console'),
+                ...(dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
+                cls: 'xml-console',
+                onClick: () => dock.toggle(acc),
+            }),
+        ]);
+    }
+
     /*
+     * Disconnect (Reconnect while it lasts): this account off the network
+     * for this run, kept enabled (the drawer's account menu had it before,
+     * 2026-11-23).
      * The account menu's Remove, here too, where the account is on screen,
      * and Disable, which only this page offers: disabling keeps the account
      * and its cache and stops connecting; removing drops the cache, so it is
@@ -751,7 +777,17 @@ export class AimAccountFields extends LitElement {
     #dangerCard() {
         const accounts = this.#accounts!;
         const enabled = accounts.enabled(this.acc);
+        const off = accounts.disconnected(this.acc);
         return card({ title: t('Danger zone'), cls: 'danger' }, [
+            enabled
+                ? actionRow({
+                      title: off ? t('Reconnect') : t('Disconnect'),
+                      subtitle: off ? t('Disconnected') : t('Offline until you reconnect or set a status.'),
+                      cls: 'disconnect',
+                      trailing: { button: off ? t('Reconnect') : t('Disconnect') },
+                      onClick: () => (off ? void accounts.reconnect(this.acc) : accounts.disconnect(this.acc)),
+                  })
+                : nothing,
             actionRow({
                 title: enabled ? t('Disable account') : t('Enable account'),
                 subtitle: enabled

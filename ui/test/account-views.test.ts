@@ -7,10 +7,10 @@ import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
 import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
 import type { AimQrCode } from '../src/views/qr-code.js';
-import { accountMenuItems, accountSwitcherItems, appMenuItems } from '../src/views/account-menu.js';
+import { viewMenuItems } from '../src/views/account-menu.js';
+import { drawerItems } from '../src/views/drawer.js';
 import { contribute } from '../src/views/menus.js';
 import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
-import { unreadTotal } from '../src/state/unread.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import '../src/views/features.js';
 import '../src/views/contact-info.js';
@@ -87,248 +87,138 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 let ticked = false;
 contribute('settings', 100, () => [{ label: 'App item (test)', icon: 'globe', toggle: true, checked: ticked, run: () => (ticked = !ticked) }]);
 
-describe('the account menu', () => {
-    it('is Set status through Service discovery, Calls above Contacts, and nothing else with one account: no Change account, XML console, Disconnect or Log out (2026-11-05)', async () => {
+describe('the drawer (the user, 2026-11-23)', () => {
+    it('is Set status, Saved messages, Contacts, Calls, then Settings and what the app adds; all greyed but Settings without an account', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-        const items = accountMenuItems(store, ACCOUNT);
-        expect(items.map((i) => i.label)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery']);
-        expect(items.some((i) => i.separator)).toBe(false);
-        expect(items.some((i) => i.avatar)).toBe(false);
-        // My profile wears one person, Saved messages a bookmark, Calls the telephone, Contacts two.
-        expect(items[1]).toMatchObject({ icon: 'person' });
-        expect(items[2]).toMatchObject({ icon: 'bookmark' });
+        const items = drawerItems(store, ACCOUNT);
+        // One account and no workspace: no rail, so New workspace is here.
+        expect(items.map((i) => i.label)).toEqual(['Set status…', 'Saved messages', 'Contacts', 'Calls', 'New workspace', 'Settings', 'App item (test)']);
+        expect(items.map((i) => !!i.separator)).toEqual([false, false, false, false, false, true, false]);
+        expect(items[1]).toMatchObject({ icon: 'bookmark' });
+        expect(items[2]).toMatchObject({ icon: 'group' });
         expect(items[3]).toMatchObject({ icon: 'call' });
-        expect(items[4]).toMatchObject({ icon: 'group' });
         items[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'presence', props: { acc: ACCOUNT } });
-        items[1]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
-        // Saved messages (the user, 2026-10-29): the chat with ourselves.
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        items[2]!.run();
+        items[1]!.run();
         expect(open).toHaveBeenCalledWith(ACCOUNT, ACCOUNT);
         open.mockRestore();
-        // Calls (the user, 2026-11-01): this account's call log.
+        items[2]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
         items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
         items[4]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
-        // Bookmarks: the Contacts window on the rooms alone.
-        items[5]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT, only: 'rooms' } });
-        // Stickers: the account's sticker packs.
-        expect(items[6]).toMatchObject({ icon: 'sticker' });
-        items[6]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
-        // Service discovery: the account's server.
-        expect(items[7]).toMatchObject({ icon: 'search' });
-        items[7]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
-        // Without an account in front all of it is greyed, Calls too.
-        const none = accountMenuItems(store, '');
-        expect(none.find((i) => i.label === 'Calls')!.disabled).toBe(true);
-        expect(none.every((i) => i.disabled)).toBe(true);
-        await backend.stop();
-    });
-
-    it('ends with Change account › after a line when there is more than one account, and only then (2026-11-05)', async () => {
-        const { backend, store } = await opened();
-        const state = accountsState(store);
-        store.api.accountAdd({ acc: 'b@example.org', password: 'pw' });
-        await vi.waitFor(() => {
-            expect(store.state.accounts).toHaveLength(2);
-            for (const acc of store.state.accounts) expect(state.known(acc)).toBe(true);
-        }, WAIT);
-        const at = { x: 5, y: 6 };
-        const items = accountMenuItems(store, ACCOUNT, () => {}, at);
-        expect(items.map((i) => i.label)).toEqual([
-            'Set status…',
-            'My profile',
-            'Saved messages',
-            'Calls',
-            'Contacts',
-            'Bookmarks',
-            'Stickers',
-            'Service discovery',
-            'Change account',
-        ]);
-        expect(items.at(-1)).toMatchObject({ icon: 'login', more: true, separator: true });
-        items.at(-1)!.run();
-        expect(store.ui.state.menu).toMatchObject({ x: 5, y: 6 });
-        expect(store.ui.state.menu!.items.filter((i) => i.avatar).map((i) => i.avatar!.acc)).toEqual(store.state.accounts);
-        // Without an account in front, Change account stays, to pick one.
-        const none = accountMenuItems(store, '');
-        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['Change account']);
-        await backend.stop();
-    });
-
-    it('has the aux menu: every account with its status, Add an account; a line, XML console, Disconnect, Log out; a line, Settings and what the app adds; a line, Sort by name (no Show tags since the workspaces)', async () => {
-        const { backend, store } = await opened();
-        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-        let added = 0;
-        const items = accountSwitcherItems(store, ACCOUNT, () => added++, { x: 0, y: 0 });
-        expect(items.map((i) => i.label)).toEqual(['ann', 'Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings', 'App item (test)', 'Show workspaces', 'Show groups', 'Show search bar', 'Sort by name']);
-        expect(items.map((i) => !!i.separator)).toEqual([false, false, true, false, false, true, false, true, false, false, false]);
-        // The account: its picture, its status line and the dot, ticked as the one in front.
-        expect(items[0]).toMatchObject({ avatar: { acc: ACCOUNT, jid: ACCOUNT }, checked: true });
-        expect(items[0]!.subtitle).toBeTruthy();
-        expect(items[0]!.dot).toBeDefined();
-        items[1]!.run();
-        expect(added).toBe(1);
-        expect(items[3]).toMatchObject({ icon: 'cloudOff' });
-        expect(items[4]).toMatchObject({ icon: 'logout', danger: true });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'workspace-editor' });
         items[5]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         // The app's contribution keeps its switch.
         expect(items[6]).toMatchObject({ toggle: true, checked: false });
-        items[6]!.run();
-        expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'App item (test)')).toMatchObject({ checked: true });
-        ticked = false;
+        const none = drawerItems(store, '');
+        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['New workspace', 'Settings', 'App item (test)']);
         await backend.stop();
     });
 
-    it("has the aux menu's app items after the accounts, the same in both, greyed where they want an account", async () => {
-        const { backend, store } = await opened();
-        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-        const app = appMenuItems(store, ACCOUNT, () => {});
-        expect(app.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings', 'App item (test)', 'Show workspaces', 'Show groups', 'Show search bar', 'Sort by name']);
-        expect(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).filter((i) => !i.avatar).map((i) => i.label)).toEqual(app.map((i) => i.label));
-        // XML console, Disconnect and Log out want an account; the rest do not.
-        expect(appMenuItems(store, '', () => {}).map((i) => !!i.disabled)).toEqual([false, true, true, true, false, false, false, false, false, false]);
+    it('draws the identity on its head -- the picture opening My profile, the name, address and status -- and ▾ lists the accounts, then Add an account', async () => {
+        const { backend, store, overlays } = await opened();
+        await vi.waitFor(() => expect(accountsState(store).connState(ACCOUNT)).toBe('connected'), WAIT);
+        store.ui.open('drawer');
+        const drawer = await sheet<Lit>(overlays, 'aim-drawer');
+        const root = drawer.shadowRoot!;
+        expect(root.querySelector('.head .names strong')!.textContent).toBe('ann');
+        expect(root.querySelector('.head .jid')!.textContent).toBe(ACCOUNT);
+        expect(root.querySelector('.head .status')!.textContent!.trim()).toBe('Online');
+        expect(root.querySelector('.accounts')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.who')!.click();
+        await drawer.updateComplete;
+        expect([...root.querySelectorAll<HTMLElement>('.accounts .acc')].map((b) => b.dataset.acc)).toEqual([ACCOUNT]);
+        let added = 0;
+        overlays.addEventListener('add-account', () => added++);
+        root.querySelector<HTMLButtonElement>('.add-account')!.click();
+        expect(added).toBe(1);
+        // Picked, the drawer goes.
+        expect(store.ui.state.sheets.map((s) => s.kind)).not.toContain('drawer');
+        store.ui.open('drawer');
+        const again = await sheet<Lit>(overlays, 'aim-drawer');
+        again.shadowRoot!.querySelector<HTMLButtonElement>('.face')!.click();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['contact-info']);
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ props: { acc: ACCOUNT, jid: ACCOUNT } });
         await backend.stop();
     });
 
-    it('has Disconnect while connected and Reconnect while disconnected, each doing its own', async () => {
-        const { backend, store } = await opened();
-        const state = accountsState(store);
-        await vi.waitFor(() => expect(state.known(ACCOUNT)).toBe(true), WAIT);
-        const item = (label: string) => appMenuItems(store, ACCOUNT, () => {}).find((i) => i.label === label);
-        const down = vi.spyOn(state, 'disconnect');
-        item('Disconnect')!.run();
-        expect(down).toHaveBeenCalledWith(ACCOUNT);
-        await vi.waitFor(() => expect(state.disconnected(ACCOUNT)).toBe(true), WAIT);
-        expect(state.enabled(ACCOUNT)).toBe(true);
-        expect(item('Disconnect')).toBeUndefined();
-        expect(item('Reconnect')).toMatchObject({ icon: 'refresh' });
-        const up = vi.spyOn(state, 'reconnect');
-        item('Reconnect')!.run();
-        expect(up).toHaveBeenCalledWith(ACCOUNT);
-        await vi.waitFor(() => expect(state.disconnected(ACCOUNT)).toBe(false), WAIT);
-        expect(item('Disconnect')).toBeDefined();
+    it('goes on Esc and on a press beside it', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('drawer');
+        const drawer = await sheet<Lit>(overlays, 'aim-drawer');
+        drawer.shadowRoot!.querySelector('nav')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
+        expect(store.ui.state.sheets).toEqual([]);
+        store.ui.open('drawer');
+        const again = await sheet<Lit>(overlays, 'aim-drawer');
+        again.shadowRoot!.querySelector<HTMLElement>('.scrim')!.click();
+        expect(store.ui.state.sheets).toEqual([]);
         await backend.stop();
     });
 
-    it('has no Show tags (the workspaces replaced the tags), and Sort by name opening the last group, ticked while the list goes by name', async () => {
+    it("leaves Sort by name to the list title's menu, ticked while the list goes by name", async () => {
         const { backend, store } = await opened();
-        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-        const labels = () => appMenuItems(store, ACCOUNT, () => {}).map((i) => i.label);
-        const item = (label: string) => appMenuItems(store, ACCOUNT, () => {}).find((i) => i.label === label)!;
-        expect(labels()).not.toContain('Show tags');
-        expect(item('Show workspaces')).toMatchObject({ toggle: true, separator: true });
-        expect(item('Sort by name')).toMatchObject({ toggle: true });
-        // Sort by name: by name ticked, by activity not.
+        const item = () => viewMenuItems(store).find((i) => i.label === 'Sort by name')!;
         const actions = chatActions(store);
         actions.setSort('activity');
-        expect(item('Sort by name')).toMatchObject({ checked: false });
-        item('Sort by name').run();
+        expect(item()).toMatchObject({ toggle: true, checked: false });
+        item().run();
         expect(actions.sort).toBe('name');
-        expect(item('Sort by name').checked).toBe(true);
-        item('Sort by name').run();
+        expect(item().checked).toBe(true);
+        item().run();
         expect(actions.sort).toBe('activity');
         await backend.stop();
     });
+});
 
-    describe('with many accounts (#46)', () => {
-        const others = ['b@example.org', 'c@example.org', 'd@example.org', 'e@example.org'];
-        /** Five accounts, two of the others with messages waiting (c: 3, e: 1, and d: 4 hidden behind the cap of two). */
-        async function five(waiting: Record<string, number> = { 'c@example.org': 3, 'd@example.org': 4, 'e@example.org': 1 }) {
-            const opened_ = await opened();
-            const state = accountsState(opened_.store);
-            for (const acc of others) opened_.store.api.accountAdd({ acc, password: 'pw' });
-            await vi.waitFor(() => {
-                expect(opened_.store.state.accounts).toHaveLength(5);
-                for (const acc of opened_.store.state.accounts) expect(state.known(acc)).toBe(true);
-            }, WAIT);
-            vi.spyOn(unreadTotal(opened_.store), 'of').mockImplementation((acc) => waiting[acc] ?? 0);
-            return opened_;
-        }
-        const accs = (items: ReturnType<typeof accountSwitcherItems>) => items.filter((i) => i.avatar).map((i) => i.avatar!.acc);
-
-        it('lists the front account and up to two others with unread messages, the rest under Other accounts (N)', async () => {
-            const { backend, store } = await five();
-            expect(store.state.accounts).toHaveLength(5);
-            const items = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
-            // The front one first, ticked, then c and d (unread, list order), then the fold.
-            expect(accs(items)).toEqual([ACCOUNT, 'c@example.org', 'd@example.org']);
-            expect(items[0]).toMatchObject({ checked: true });
-            expect(items[3]).toMatchObject({ label: 'Other accounts (2)', icon: 'keyboardArrowDown', stay: true, badge: 1 });
-            expect(items[4]!.label).toBe('Add an account…');
-            // Right-click stays on each account row the menu shows.
-            expect(items.filter((i) => i.avatar).every((i) => !!i.context === !!items[0]!.context)).toBe(true);
-            await backend.stop();
-        });
-
-        it('slides the rest in under the row when it is picked, the row now Show fewer, and folds them again', async () => {
-            const { backend, store } = await five();
-            const at = { x: 3, y: 4 };
-            accountSwitcherItems(store, ACCOUNT, () => {}, at)[3]!.run();
-            const open = store.ui.state.menu!;
-            expect(open).toMatchObject({ x: 3, y: 4 });
-            expect(accs(open.items)).toEqual([ACCOUNT, 'c@example.org', 'd@example.org', 'b@example.org', 'e@example.org']);
-            expect(open.items[3]).toMatchObject({ label: 'Show fewer', icon: 'keyboardArrowUp', stay: true });
-            expect(open.items.slice(4, 6).every((i) => i.sub)).toBe(true);
-            expect(open.items.slice(0, 3).some((i) => i.sub)).toBe(false);
-            // Picking a slid-in account brings it to the front.
-            open.items[4]!.run();
-            expect(store.state.activeAccount).toBe('b@example.org');
-            open.items[3]!.run();
-            expect(accs(store.ui.state.menu!.items)).toHaveLength(3);
-            await backend.stop();
-        });
-
-        it('folds all the others when none has unread messages', async () => {
-            const { backend, store } = await five({});
-            const items = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
-            expect(accs(items)).toEqual([ACCOUNT]);
-            expect(items[1]).toMatchObject({ label: 'Other accounts (4)', badge: 0 });
-            await backend.stop();
-        });
-
-        it('changes nothing with three accounts', async () => {
-            const { backend, store } = await opened();
-            const state = accountsState(store);
-            for (const acc of others.slice(0, 2)) store.api.accountAdd({ acc, password: 'pw' });
-            await vi.waitFor(() => {
-                expect(store.state.accounts).toHaveLength(3);
-                for (const acc of store.state.accounts) expect(state.known(acc)).toBe(true);
-            }, WAIT);
-            const items = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
-            expect(accs(items)).toEqual(store.state.accounts);
-            expect(items.map((i) => i.label).some((l) => l.startsWith('Other accounts'))).toBe(false);
-            expect(items[3]!.label).toBe('Add an account…');
-            await backend.stop();
-        });
-    });
-
-    it("the app items' XML console shows the docked console and hides it again, saying Recording while it records out of sight; no window, no sheet", async () => {
-        const { backend, store } = await opened();
-        const xml = () => appMenuItems(store, ACCOUNT, () => {}).find((i) => i.label === 'XML console')!;
+describe("the account page's tools and Disconnect (the account menu's until the drawer)", () => {
+    it('has Stickers, Service discovery and the XML console, which docks and says Recording while it records out of sight', async () => {
+        const { backend, store, overlays } = await opened();
+        const { el, fields } = await own(store, overlays);
+        const tools = fields.querySelector('.card.tools')!;
+        tools.querySelector<HTMLButtonElement>('.stickers')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
+        tools.querySelector<HTMLButtonElement>('.disco')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
         const dock = xmlConsoleDock(store);
         const popup = vi.spyOn(window, 'open');
-        expect(xml().subtitle).toBeUndefined();
-        xml().run();
+        fields.querySelector<HTMLButtonElement>('.card.tools .xml-console')!.click();
         expect(dock).toMatchObject({ shown: true, recording: true, acc: ACCOUNT });
-        xml().run();
+        fields.querySelector<HTMLButtonElement>('.card.tools .xml-console')!.click();
         expect(dock).toMatchObject({ shown: false, recording: true });
-        expect(xml().subtitle).toBe('Recording');
-        xml().run();
-        expect(dock.shown).toBe(true);
+        (el as Lit & { requestUpdate(): void }).requestUpdate();
+        await el.updateComplete;
+        expect(fields.querySelector('.card.tools .xml-console')!.textContent).toContain('Recording');
         await Promise.race([dock.stop(), new Promise((r) => setTimeout(r, 50))]);
-        expect(dock.recording).toBe(false);
-        expect(xml().subtitle).toBeUndefined();
         expect(popup).not.toHaveBeenCalled();
-        expect(store.ui.state.sheets).toEqual([]);
+        await backend.stop();
+    });
+
+    it('has Disconnect while connected and Reconnect while disconnected, each doing its own; none while disabled', async () => {
+        const { backend, store, overlays } = await opened();
+        const state = accountsState(store);
+        const { el, fields } = await own(store, overlays);
+        await vi.waitFor(() => expect(state.connState(ACCOUNT)).toBe('connected'), WAIT);
+        const row = () => fields.querySelector<HTMLButtonElement>('.card.danger .disconnect');
+        const down = vi.spyOn(state, 'disconnect');
+        expect(row()!.textContent).toContain('Disconnect');
+        row()!.click();
+        expect(down).toHaveBeenCalledWith(ACCOUNT);
+        await vi.waitFor(() => expect(state.disconnected(ACCOUNT)).toBe(true), WAIT);
+        expect(state.enabled(ACCOUNT)).toBe(true);
+        await el.updateComplete;
+        expect(row()!.textContent).toContain('Reconnect');
+        const up = vi.spyOn(state, 'reconnect');
+        row()!.click();
+        expect(up).toHaveBeenCalledWith(ACCOUNT);
+        await vi.waitFor(() => expect(state.disconnected(ACCOUNT)).toBe(false), WAIT);
+        state.disable(ACCOUNT);
+        await vi.waitFor(() => expect(state.enabled(ACCOUNT)).toBe(false), WAIT);
+        await el.updateComplete;
+        expect(row()).toBeNull();
         await backend.stop();
     });
 });
@@ -390,13 +280,11 @@ describe('the account page', () => {
         }
     });
 
-    it("opens another account's page from its row in Settings, Accounts, without bringing it to the front; the switcher has no Account settings", async () => {
+    it("opens another account's page from its row in Settings, Accounts, without bringing it to the front", async () => {
         const { backend, store, overlays } = await opened();
         const OTHER = 'second@example.org';
         store.api.accountAdd({ acc: OTHER, password: 'pw' });
         await vi.waitFor(() => expect(store.state.accounts).toContain(OTHER), WAIT);
-        const switcher = accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 }).find((i) => i.avatar?.jid === OTHER)!;
-        expect((switcher.context ?? []).map((i) => i.label)).not.toContain('Account settings');
         store.ui.open('preferences', { section: 'accounts' });
         const settings = await sheet<Lit>(overlays, 'aim-preferences');
         const row = await vi.waitFor(async () => {
@@ -610,7 +498,7 @@ describe('My profile and the account page', () => {
         await backend.stop();
     });
 
-    it("carries the picture in My profile's head, and the account cards on its page: account, blocked contacts, link a device, the danger zone", async () => {
+    it("carries the picture in My profile's head, and the account cards on its page: account, blocked contacts, link a device, tools, the danger zone", async () => {
         const { backend, store, overlays } = await opened();
         const accounts = accountsState(store);
         store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
@@ -627,6 +515,7 @@ describe('My profile and the account page', () => {
             'Blocked contacts',
             'Link a device',
             'Encrypted history',
+            'Tools',
             'Danger zone',
         ]);
         // Blocked contacts is this account's list, opened for it, its card

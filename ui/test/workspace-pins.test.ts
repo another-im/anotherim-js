@@ -32,12 +32,12 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-/** The mock with Everything (every chat) and Work (the room and Nadia), Pavel then Nadia pinned in the account's list before. */
+/** The mock with All chats (every chat) and Work (the room and Nadia), Pavel then Nadia pinned in the account's list before. */
 async function world() {
     const transport = new MockTransport({ autoScript: false });
     const backend = new Backend(transport, { timeoutMs: 4000 });
     await backend.start();
-    await backend.request('mock', 'workspaces', { names: ['Everything', 'Work'] });
+    await backend.request('mock', 'workspaces', { names: ['All chats', 'Work'] });
     const store = new Store(backend);
     await store.begin();
     await waitUntil(() => tags(store).loaded && [PAVEL, MIRA, NADIA].every((j) => store.state.chats.some((c) => c.jid === j)));
@@ -45,7 +45,7 @@ async function world() {
     await backend.request('chatlist', 'pin', { acc: ACC, jid: NADIA });
     await waitUntil(() => store.state.chats.find((c) => c.jid === NADIA)?.pinned === 2);
     const ws = workspaces(store);
-    const every = () => ws.list.find((w) => w.name === 'Everything')!;
+    const every = () => ws.list.find((w) => w.name === 'All chats')!;
     const work = () => ws.list.find((w) => w.name === 'Work')!;
     return { backend, store, ws, every, work };
 }
@@ -95,7 +95,7 @@ describe('pins, each workspace its own', () => {
         await waitUntil(() => Array.isArray(work().filter.pins));
         expect(work().filter.pins).toEqual([]);
         expect(pinned(store)).toEqual([]);
-        // Nadia stays pinned in Everything and in the account's list.
+        // Nadia stays pinned in All chats and in the account's list.
         expect(every().filter.pins!.map((p) => p.jid)).toEqual([MIRA, PAVEL, NADIA]);
         expect(accountPins(store)).toEqual([PAVEL, NADIA]);
     });

@@ -10,6 +10,7 @@ import { stopOnPageHide } from '../src/boot.js';
 import { dismissTopLayer } from '../src/state/shell.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { WAIT } from './timing.js';
+import { addAccountFromDrawer, openDrawer } from './drawer-helper.js';
 
 /**
  * The whole client, booted the way `main.ts` boots it: a backend over the mock
@@ -39,13 +40,8 @@ async function child<K extends keyof HTMLElementTagNameMap>(
     return el.shadowRoot!;
 }
 
-/** The add-account sheet, as the list header opens it: a right-click on the account row (the aux menu), then "Add an account…". */
-async function addAccountFromHeader(shell: AimAppShell): Promise<void> {
-    const list = await child(shell, 'aim-chat-list');
-    list.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
-    shell.store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
-    await shell.updateComplete;
-}
+/** The add-account sheet, as the drawer opens it: ☰, ▾, then "Add an account…". */
+const addAccountFromHeader = addAccountFromDrawer;
 
 describe('boot', () => {
     // Review 2026-09-29, L12: nothing called Backend.stop, so the worker's
@@ -83,7 +79,9 @@ describe('boot', () => {
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
 
         const list = await child(shell, 'aim-chat-list');
-        expect(list.querySelector('.me .presence-pop')?.textContent).toContain(ACCOUNT);
+        // ☰, the list's name ("Chats" with no workspace), the glass.
+        expect(list.querySelector('.title .menu')).toBeTruthy();
+        expect(list.querySelector('.title .me strong')?.textContent).toBe('Chats');
         expect(list.querySelectorAll('li').length).toBeGreaterThan(0);
 
         const view = await child(shell, 'aim-chat-view');
@@ -131,15 +129,18 @@ describe('boot', () => {
         await backend.stop();
     });
 
-    it("turns the header's dot green when the session connects", async () => {
+    it("says the connection under the list's name until the session connects, and the drawer's dot turns green", async () => {
         const { shell, backend } = await boot();
         // The mock says connected half a second after the account is enabled.
         await vi.waitFor(async () => {
             await shell.updateComplete;
             const list = await child(shell, 'aim-chat-list');
             await (list.host as { updateComplete?: Promise<unknown> }).updateComplete;
-            expect(list.querySelector('.me .state.dot--good')).toBeTruthy();
+            expect(list.querySelector('.title .presence')).toBeNull();
         }, WAIT);
+        const drawer = await openDrawer(shell);
+        expect(drawer.shadowRoot!.querySelector('.head .jid')?.textContent).toBe(ACCOUNT);
+        expect(drawer.shadowRoot!.querySelector('.head .dot--good')).toBeTruthy();
         await backend.stop();
     });
 

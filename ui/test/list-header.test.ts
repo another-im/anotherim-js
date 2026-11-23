@@ -8,13 +8,13 @@ import type { AimChatList } from '../src/views/chat-list.js';
 import { SEARCH_BAR_KEY } from '../src/views/chat-list.js';
 import { chatlistView } from '../src/state/chatlist-view.js';
 import { fakeBackend, flush } from './fake-transport.js';
-import { presenceTones } from '../src/views/chat-row-styles.js';
+import { AimDrawer } from '../src/views/drawer.js';
 import { AimChatList as ChatListClass } from '../src/views/chat-list.js';
 
 /*
- * The conversations header, ChatListHeader.qml's: our avatar with the
- * connection's dot, our name over our presence (the connection's words
- * while the link is down), the search glass and the pencil.
+ * The conversations header since the drawer (the user, 2026-11-23): the ☰,
+ * the list's name (the workspace's, else Chats) over the connection's
+ * words while the link is down, the search glass and the pencil.
  */
 describe('the chat list header', () => {
     async function mounted() {
@@ -28,65 +28,39 @@ describe('the chat list header', () => {
         return { transport, store, el };
     }
 
-    it('names us, with the connection in words under the name until it is up', async () => {
-        const { el } = await mounted();
+    async function connect(transport: Awaited<ReturnType<typeof mounted>>['transport']) {
+        for (const [, token] of transport.calls('account', 'list')) {
+            transport.deliver(['result', token!, ['ann@another.im']]);
+        }
+        await flush();
+        transport.event('account', 'Enabled', { acc: 'ann@another.im' });
+        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
+        await flush();
+    }
+
+    it('names the list Chats with no workspace, the connection in words under it until it is up, nothing once it is', async () => {
+        const { transport, el } = await mounted();
         const heading = el.shadowRoot!.querySelector('.heading')!;
-        expect(heading.querySelector('strong')!.textContent).toBe('ann');
+        expect(heading.querySelector('strong')!.textContent).toBe('Chats');
         expect(heading.querySelector('.presence')!.textContent).toBe('checking…');
+        await connect(transport);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.heading .presence')).toBeNull();
         el.remove();
     });
 
-    it('says Online under the name once connected, and the status text when there is one', async () => {
-        const { transport, el } = await mounted();
-        for (const [, token] of transport.calls('account', 'list')) {
-            transport.deliver(['result', token!, ['ann@another.im']]);
-        }
-        await flush();
-        transport.event('account', 'Enabled', { acc: 'ann@another.im' });
-        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
-        await flush();
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.heading .presence')!.textContent).toBe('Online');
-        transport.event('presence', 'Own', { acc: 'ann@another.im', show: 'dnd', status: 'In a meeting' });
-        await flush();
-        await el.updateComplete;
-        const presence = el.shadowRoot!.querySelector('.heading .presence')!;
-        expect(presence.textContent).toBe('In a meeting');
-        expect(presence.classList.contains('presence--bad')).toBe(true);
-        el.remove();
-    });
-
-    it('turns its dot good once the account is connected', async () => {
-        const { transport, el } = await mounted();
-        // Nothing is claimed until the enabled set is known (`statusKnown`).
-        for (const [, token] of transport.calls('account', 'list')) {
-            transport.deliver(['result', token!, ['ann@another.im']]);
-        }
-        await flush();
-        transport.event('account', 'Enabled', { acc: 'ann@another.im' });
-        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
-        await flush();
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.me .state')!.classList.contains('dot--good')).toBe(true);
-        el.remove();
-    });
-
-    it('colours the dot and the line by the status sheet\'s tones, Extended away and Free to chat too (#91)', async () => {
-        const { transport, el } = await mounted();
-        for (const [, token] of transport.calls('account', 'list')) {
-            transport.deliver(['result', token!, ['ann@another.im']]);
-        }
-        await flush();
-        transport.event('account', 'Enabled', { acc: 'ann@another.im' });
-        transport.event('conn', 'State', { acc: 'ann@another.im', state: 'connected' });
-        await flush();
-        const css = [ChatListClass.styles].flat(Infinity as 1).map((x) => (x as { cssText?: string }).cssText ?? '').join('\n');
-        // The status sheet's dot colour for a tone (chat-row-styles.ts presenceTones).
-        const sheet = [presenceTones.cssText].join('');
-        const rule = (text: string, selector: string, prop: string) => {
-            const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            return new RegExp(`(?:^|[},\\s])${esc}\\s*\\{[^}]*?${prop}:\\s*([^;]+);`).exec(text)?.[1]?.trim() ?? '';
-        };
+    it("says Online on the drawer's head once connected, then the status text, its dot and line in the status sheet's tones (#91)", async () => {
+        const { transport, store, el } = await mounted();
+        await connect(transport);
+        // The identity in front (the store's, which a begun store sets from the account list).
+        store.selectAccount('ann@another.im');
+        const drawer = document.createElement('aim-drawer');
+        drawer.store = store;
+        document.body.appendChild(drawer);
+        await drawer.updateComplete;
+        const head = () => drawer.shadowRoot!.querySelector('.head')!;
+        expect(head().querySelector('.status')!.textContent!.trim()).toBe('Online');
+        const css = [AimDrawer.styles].flat(Infinity as 1).map((x) => (x as { cssText?: string }).cssText ?? '').join('\n');
         for (const [show, tone, colour] of [
             ['xa', 'xa', 'var(--presence-xa)'],
             ['chat', 'free', 'var(--presence-chat)'],
@@ -94,91 +68,48 @@ describe('the chat list header', () => {
             ['dnd', 'bad', 'var(--negative)'],
             ['available', 'good', 'var(--positive)'],
         ] as const) {
-            transport.event('presence', 'Own', { acc: 'ann@another.im', show: show === 'available' ? '' : show, status: '' });
+            transport.event('presence', 'Own', { acc: 'ann@another.im', show: show === 'available' ? '' : show, status: show === 'dnd' ? 'In a meeting' : '' });
             await flush();
-            await el.updateComplete;
-            const dot = el.shadowRoot!.querySelector('.me .state')!;
+            await drawer.updateComplete;
+            const dot = head().querySelector('.status .dot')!;
             expect([show, [...dot.classList].filter((c) => c.startsWith('dot--'))]).toEqual([show, [`dot--${tone}`]]);
-            // The dot's class is the status sheet's own rule, in this list's styles.
-            expect(css).toContain(`.dot--${tone} {`);
-            expect(rule(sheet, `.dot--${tone}`, tone === 'xa' ? 'box-shadow' : 'background')).toContain(colour);
-            const line = el.shadowRoot!.querySelector('.heading .presence')!;
-            expect(line.classList.contains(`presence--${tone}`)).toBe(true);
-            expect([show, rule(css, `.presence.presence--${tone}`, 'color')]).toEqual([show, colour]);
+            expect(css).toMatch(new RegExp(`\\.dot--${tone} \\{[^}]*${colour.replace(/[()]/g, '\\$&')}`));
+            if (show === 'dnd') expect(head().querySelector('.status')!.textContent!.trim()).toBe('In a meeting');
         }
+        drawer.remove();
         el.remove();
     });
 
-    it('makes the whole row the account button, with the app’s own title bar too, and opens the menu from the keyboard', async () => {
-        // The user, 2026-10-12: "it should be clickable along full width.
-        // now clickable only in nickname window". The layout is the WebKit
-        // smoke's (header csd); here, the rule that makes it, and the button.
-        const { AimChatList: List } = await import('../src/views/chat-list.js');
-        const text = [List.styles].flat(Infinity).map((s) => (s as { cssText?: string }).cssText ?? '').join('\n');
+    it("makes the title a button across the row, the app's own title bar too, which opens the view switches on a click, a right-click and the menu key", async () => {
+        const text = [ChatListClass.styles].flat(Infinity).map((s) => (s as { cssText?: string }).cssText ?? '').join('\n');
         const rule = /\n\s*\.me \{([^}]*)\}/.exec(text)![1]!;
         expect(rule).toMatch(/flex: 1;/);
-        expect(rule).not.toMatch(/--csd-flex/);
         const { store, el } = await mounted();
         const me = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!;
         expect(me.tagName).toBe('BUTTON');
-        // Avatar, name and presence are all inside it: a press on any of them is the button's.
-        for (const sel of ['.face', '.heading strong', '.heading .presence']) expect(me.querySelector(sel)).not.toBeNull();
-        // A button is Enter and Space for the keyboard; its click opens the menu.
-        me.focus();
+        const views = ['Show workspaces', 'Show groups', 'Show search bar', 'Sort by name'];
         me.click();
-        expect(store.ui.state.menu?.items.map((i) => i.label)).toContain('My profile');
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(views);
+        store.ui.closeMenu();
+        me.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(views);
+        store.ui.closeMenu();
+        me.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true, composed: true }));
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(views);
         el.remove();
     });
 
-    it('has the chat header\'s hover: no colour, the row\'s words in the header\'s popover, not a native tooltip (2026-11-03)', async () => {
-        const { el } = await mounted();
-        const me = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!;
-        expect(me.hasAttribute('title')).toBe(false);
-        const pop = me.querySelector('.presence-pop')!;
-        expect(pop.getAttribute('role')).toBe('tooltip');
-        expect(pop.querySelector('.pop-jid')!.textContent).toBe('ann@another.im');
-        expect(pop.querySelector('.pop-line')!.textContent).toBe(me.querySelector('.heading .presence')!.textContent);
-        const text = [(el.constructor as unknown as { styles: unknown }).styles].flat(Infinity).map((s) => (s as { cssText?: string }).cssText ?? '').join('\n');
-        expect(text).not.toMatch(/\.me:hover\s*[,{]/);
-        expect(text).toMatch(/\.me:hover \.presence-pop,\s*\.me:focus-visible \.presence-pop\s*\{[^}]*transition: opacity 120ms ease 500ms;/);
-        el.remove();
-    });
-
-    it('opens the account menu from the row: Set status through Service discovery, Change account only with more than one account', async () => {
+    it('has the ☰, the glass and the pencil, no gear and no account pictures; the pencil goes at phone width, where the floating one is', async () => {
         const { store, el } = await mounted();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        const labels = store.ui.state.menu!.items.map((i) => i.label);
-        // The account's own items (2026-11-05), Calls among them; no account listed yet, so no Change account; Settings the gear's.
-        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery']);
-        store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
-        store.ui.closeAll();
-        // Service discovery on the menu itself; Connection info is My profile's More.
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        const disco = store.ui.state.menu!.items.find((i) => i.label === 'Service discovery')!;
-        expect(disco.more).toBeFalsy();
-        disco.run();
-        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['disco', { acc: 'ann@another.im', jid: 'another.im' }]]);
-        el.remove();
-    });
-
-    it('opens the aux menu on a right-click on the row: Add an account, XML console, Disconnect, Log out, Settings, the view checks', async () => {
-        const { store, el } = await mounted();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
-        // No account listed yet (the backend has not said which).
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings', 'Show workspaces', 'Show groups', 'Show search bar', 'Sort by name']);
-        let asked = 0;
-        el.addEventListener('add-account', () => asked++);
-        store.ui.state.menu!.items[0]!.run();
-        expect(asked).toBe(1);
-        el.remove();
-    });
-
-    it('has the gear, the glass and the pencil, at the chat header tools\' size (no tags button since 2026-11-03)', async () => {
-        const { el } = await mounted();
         const tools = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.title .tool')];
-        expect(tools.map((b) => (b.classList.contains('settings') ? 'gear' : b.classList.contains('find') ? 'find' : b.classList.contains('tags-toggle') ? 'tags' : b.classList.contains('compose') ? 'compose' : 'other'))).toEqual(['gear', 'find', 'compose']);
-        for (const b of tools) expect(b.querySelector('svg')!.getAttribute('width')).toBe('18');
+        expect(tools.map((b) => b.classList[1])).toEqual(['menu', 'find', 'compose']);
+        expect(tools[0]!.querySelector('svg')!.getAttribute('data-icon')).toBe('menu');
+        for (const b of tools.slice(1)) expect(b.querySelector('svg')!.getAttribute('width')).toBe('18');
+        expect(el.shadowRoot!.querySelector('.settings, .ws-accounts, aim-avatar.title')).toBeNull();
+        const text = [ChatListClass.styles].flat(Infinity).map((s) => (s as { cssText?: string }).cssText ?? '').join('\n');
+        expect(text).toMatch(/@media \(max-width: 720px\) \{\s*\.title \.compose \{\s*display: none;/);
+        tools[0]!.click();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['drawer']);
         el.remove();
     });
 

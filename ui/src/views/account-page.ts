@@ -30,14 +30,14 @@ import './deltachat-card.js';
  *   and hidden while notifications are off), its Delta Chat
  *   (`aim-deltachat-card`, slotted after the push, shown while the server
  *   has a Delta Chat gateway), its blocklist (XEP-0191), the
- *   certificates accepted for it, Link a device, and the danger zone
- *   (disable, remove) last.
+ *   certificates accepted for it, Link a device, Tools (Stickers, Service
+ *   discovery, XML console; the account menu's until the drawer,
+ *   2026-11-23) and the danger zone (Disconnect, disable, remove) last.
  *
- * The rest of an account is the account menu's own: My profile (the
- * picture, the name, the vCard, the people directory listing, the devices
- * it is online on, Encryption for its OMEMO keys and devices, More's
- * Connection info), Stickers, Contacts, Calls and Service discovery (the
- * gateways to other networks among it).
+ * The rest of an account is the drawer's (drawer.ts): My profile (the
+ * picture, the cover, the name, the vCard, the people directory listing,
+ * the devices it is online on, Encryption for its OMEMO keys and devices,
+ * More's Connection info), Contacts and Calls.
  *
  * `card` names one of the page's cards (`accountCards`): the page opens
  * scrolled to it, which is how Settings' search lands here.
@@ -59,6 +59,9 @@ export function accountCards(): AccountCard[] {
         { card: 'blocked', title: t('Blocked contacts'), subtitle: t('They cannot message or call you.') },
         { card: 'certificates', title: t('Certificates'), subtitle: t('Certificates you accepted although they could not be verified.') },
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign this account in on another device without typing the password there.') },
+        { card: 'tools', title: t('Service discovery'), subtitle: t('Your server and its services.') },
+        { card: 'tools', title: t('XML console'), subtitle: t('The account\'s raw traffic.') },
+        { card: 'danger', title: t('Disconnect'), subtitle: t('Offline until you reconnect or set a status.') },
         { card: 'danger', title: t('Disable account'), subtitle: t('Stays on this device with its messages, but does not connect.') },
         { card: 'danger', title: t('Log out…'), subtitle: t('Deletes its local cache on this device. The account itself stays on the server.') },
     ];

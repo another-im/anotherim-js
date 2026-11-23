@@ -4,22 +4,24 @@ import { t } from '../i18n/index.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { chatActions, presenceTone } from '../state/chat-actions.js';
-import { unreadTotal } from '../state/unread.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
-import { xmlConsoleDock } from '../state/xml-console-dock.js';
-import { shortJid } from './format.js';
 import { chatlistView } from '../state/chatlist-view.js';
-import { openSelfChat, savedMessages } from '../state/self-chat.js';
-import { confirmRemove } from './account-fields.js';
-import { contribute, menuItems } from './menus.js';
+import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
-import { modules } from '../build-config.js';
 import './contacts-sheet.js';
 import './account-page.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
 
 /*
+ * Since the drawer (the user, 2026-11-23; views/drawer.ts) there is no
+ * account menu: the drawer has the accounts, the identity's entries and
+ * Settings; the account's page the rest (Disconnect, Disable, Log out,
+ * Stickers, Service discovery, XML console); the list title's right-click
+ * the view switches (`viewMenuItems`). What is left here is shared by
+ * them: an account's line and dot (`accountLine`), its windows, Ctrl+N
+ * and My profile's More. The history of the menu, kept for the rulings:
+ *
  * The account menu, opened from the account row at the top of the chat
  * list -- our picture, name and status, the whole row (chat-list.ts) -- as
  * Telegram's (the user, 2026-10-12: "Reference is telegram ... So we have
@@ -212,198 +214,25 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
     return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };
 }
 
-/** Up to this many accounts the menu lists them all; past it the rest fold under "Other accounts (N)" (#46). */
-const ACCOUNTS_SHOWN = 3;
-/** Of the folded accounts, this many with unread messages stay out, after the one in front. */
-const UNREAD_SHOWN = 2;
-
 /**
- * The account menu (a click or a tap on the account row): what the account
- * in front does, from Set status to Service discovery, Calls among it; then
- * Change account › while there is more than one account to change to. `at`
- * is where Change account draws its own menu, in this one's place.
+ * The list's view switches (the user, 2026-11-23), on a right-click, a long
+ * press or the menu key on the list header's title (chat-list.ts; the
+ * account row's aux menu had them before the drawer): the workspaces'
+ * rail, the groups' bar, the search field; then the order.
  */
-export function accountMenuItems(store: Store, acc: string, addAccount: () => void = () => undefined, at: { x: number; y: number } = { x: 0, y: 0 }): MenuItem[] {
-    const has = !!acc;
-    const many = accountsState(store).listed(store.state.accounts).length > 1;
-    return [
-        // Set status ends a Disconnect too (own-presence.ts `#shown`).
-        { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
-        { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
-        // Saved messages is back as an entry only (the user, 2026-10-29: "the
-        // button in account menu should stay. It should open chat with
-        // myself"): the chat with ourselves, as My profile's Open chat opens
-        // it, drawn there as any contact's (state/self-chat.ts). Named as
-        // the chat is: "Saved messages" with Appearance's switch on, else
-        // "Chat with myself" -- never "Saved messages" while the chat is
-        // drawn as our own contact (the user, 2026-11-23).
-        savedMessages(store)
-            ? { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) }
-            : { label: t('Chat with myself'), icon: 'chatBubble', disabled: !has, run: () => void openSelfChat(store, acc) },
-        // Calls, from the list header's "…" (the user, 2026-11-01: 'lets move
-        // "Calls" from "..." menu to account menu - above Contacts; it shoudl
-        // represent calls only from one account'): this account's log alone.
-        ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
-        { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.show('contacts', { acc }) },
-        { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },
-        { label: t('Stickers'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
-        { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.show('disco', { acc, jid: domainOf(acc) }) },
-        // With one account there is nothing to change to: the aux menu has Add an account….
-        ...(many
-            ? [
-                  {
-                      label: t('Change account'),
-                      icon: 'login',
-                      more: true,
-                      separator: true,
-                      run: () => store.ui.menu({ ...at, items: changeAccountItems(store, acc, addAccount, at) }),
-                  } satisfies MenuItem,
-              ]
-            : []),
-    ];
-}
-
-/**
- * Change account ›: Back, to the account menu drawn again at `at` (the user,
- * 2026-11-01: "account menu -> change account -> no way back"; the Left
- * arrow picks it too, overlays.ts); every account, drawn as the aux menu
- * draws them (`accountRow`), the one in front ticked, picking one bringing
- * it to the front; a line; Add an account…. Without `at` (a caller with no
- * menu to go back to) there is no Back.
- */
-export function changeAccountItems(store: Store, acc: string, addAccount: () => void, at?: { x: number; y: number }): MenuItem[] {
-    const all = accountsState(store).listed(store.state.accounts);
-    return [
-        ...(at ? [{ label: t('Back'), back: true, run: () => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at) }) } satisfies MenuItem] : []),
-        ...all.map((x) => accountRow(store, x, acc)),
-        { label: t('Add an account…'), icon: 'add', separator: all.length > 0, run: addAccount },
-    ];
-}
-
-/**
- * One account's entry, in the aux menu and at the head of the account
- * menu: its picture with the dot, its name over its status or connection,
- * ticked when in front, else with what waits in it; picking it brings it
- * to the front.
- */
-function accountRow(store: Store, x: string, acc: string): MenuItem {
-    const line = accountLine(store, x);
-    const name = ownPresence(store).name(x) || shortJid(x);
-    return {
-        label: name,
-        subtitle: line.text,
-        dot: line.tone,
-        avatar: { acc: x, jid: x, name },
-        checked: x === acc,
-        badge: x === acc ? 0 : unreadTotal(store).of(x),
-        run: () => store.selectAccount(x),
-        // Its own menu: its windows; its settings are Settings, Accounts' (2026-10-27).
-        ...(canOpenWindows() ? { context: accountWindowItems(store, x) } : {}),
-    };
-}
-
-/**
- * The aux account menu (a right-click, a long press or the context-menu key
- * on the account row): every account to switch to, then the app's own items
- * (`appMenuItems`). With more than three accounts only the one in front and
- * up to two others with unread messages are listed, the rest under "Other
- * accounts (N)", which redraws the menu in place with them slid in under it
- * (`expanded`) and turns into "Show fewer" (#46, bmt: "With many accounts
- * the account menu stretches to the full height of the window").
- */
-export function accountSwitcherItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }, expanded = false): MenuItem[] {
-    const unread = unreadTotal(store);
-    const row = (x: string): MenuItem => accountRow(store, x, acc);
-    const all = accountsState(store).listed(store.state.accounts);
-    let accounts: MenuItem[];
-    if (all.length <= ACCOUNTS_SHOWN) accounts = all.map(row);
-    else {
-        const others = all.filter((x) => x !== acc);
-        const waiting = others.filter((x) => unread.of(x) > 0).slice(0, UNREAD_SHOWN);
-        const shown = [...(all.includes(acc) ? [acc] : []), ...waiting];
-        const hidden = others.filter((x) => !waiting.includes(x));
-        const redraw = (open: boolean) => store.ui.menu({ ...at, items: accountSwitcherItems(store, acc, addAccount, at, open) });
-        accounts = [
-            ...shown.map(row),
-            expanded
-                ? { label: t('Show fewer'), icon: 'keyboardArrowUp', stay: true, run: () => redraw(false) }
-                : {
-                      label: t('Other accounts ({n})', { n: hidden.length }),
-                      icon: 'keyboardArrowDown',
-                      stay: true,
-                      badge: hidden.reduce((sum, x) => sum + unread.of(x), 0),
-                      run: () => redraw(true),
-                  },
-            ...(expanded ? hidden.map((x) => ({ ...row(x), sub: true })) : []),
-        ];
-    }
-    return [...accounts, ...appMenuItems(store, acc, addAccount)];
-}
-
-/**
- * The aux account menu's items after the accounts: Add an account; a line,
- * the account in front's XML console, Disconnect (Reconnect while it is
- * disconnected) and Log out…; a line, Settings, New window (the desktop
- * app) and whatever the app contributes (`contribute('settings', …)`:
- * Install app while a browser offers it); a line, the chat list's view
- * check Sort by name.
- */
-export function appMenuItems(store: Store, acc: string, addAccount: () => void): MenuItem[] {
-    const has = !!acc;
-    const accounts = accountsState(store);
-    const { console, settings, window } = appItems(store, acc);
-    // Taken off the network by Disconnect (for this run): Reconnect. A
-    // disabled account has neither: Settings, Accounts enables it.
-    const off = has && accounts.disconnected(acc);
-    const disabled = has && accounts.known(acc) && !accounts.enabled(acc);
+export function viewMenuItems(store: Store): MenuItem[] {
     const actions = chatActions(store);
     const byName = actions.sort === 'name';
     const view = chatlistView(store);
     return [
-        { label: t('Add an account…'), icon: 'add', run: addAccount },
-        { ...console, separator: true },
-        // Set status ends a Disconnect too (own-presence.ts `#shown`), Offline there starts one.
-        off
-            ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
-            : { label: t('Disconnect'), icon: 'cloudOff', disabled: !has || disabled, run: () => accounts.disconnect(acc) },
-        {
-            label: t('Log out…'),
-            icon: 'logout',
-            danger: true,
-            disabled: !has,
-            run: () =>
-                void confirmRemove(store, acc).then((ok) => {
-                    if (ok) accounts.remove(acc);
-                }),
-        },
-        { ...settings, separator: true },
-        ...(window ? [window] : []),
-        ...menuItems('settings', {}, store),
-        // The list's view switches (the user, 2026-11-23): the workspaces' rail, the groups' bar, the search field; then the order.
-        { label: t('Show workspaces'), icon: 'desktop', toggle: true, checked: view.workspacesShown, separator: true, run: () => view.setWorkspacesShown(!view.workspacesShown) },
+        { label: t('Show workspaces'), icon: 'desktop', toggle: true, checked: view.workspacesShown, run: () => view.setWorkspacesShown(!view.workspacesShown) },
         { label: t('Show groups'), icon: 'folder', toggle: true, checked: view.groupsShown, run: () => view.setGroupsShown(!view.groupsShown) },
         { label: t('Show search bar'), icon: 'search', toggle: true, checked: view.searchShown, run: () => view.setSearchShown(!view.searchShown) },
         { label: t('Sort by name'), icon: 'sortLines', toggle: true, checked: byName, run: () => actions.setSort(byName ? 'activity' : 'name') },
     ];
 }
 
-/** The app items the menus share: XML console, Settings, and Open new window where windows can be opened. */
-function appItems(store: Store, acc: string): { console: MenuItem; settings: MenuItem; window: MenuItem | null } {
-    const dock = xmlConsoleDock(store);
-    return {
-        console: {
-            label: t('XML console'),
-            icon: 'code',
-            disabled: !acc,
-            ...(dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
-            run: () => dock.toggle(acc),
-        },
-        settings: { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
-        window: canOpenWindows() ? { label: t('Open new window'), icon: 'openInNew', disabled: !acc, run: () => openWindow(acc) } : null,
-    };
-}
-
-/** An account's own menu in the account switcher (a right-click on it): which window to open it in. */
+/** An account's own menu in the drawer's account list (a right-click on it): which window to open it in. */
 export function accountWindowItems(store: Store, acc: string): MenuItem[] {
     return [
         { label: t('Open in this window'), icon: 'chatBubble', run: () => store.selectAccount(acc) },
@@ -411,8 +240,8 @@ export function accountWindowItems(store: Store, acc: string): MenuItem[] {
     ];
 }
 
-// Ctrl+N (Cmd+N on a Mac): another window on the account in front, as New
-// window in the menus. Only where windows can be opened (the desktop app);
+// Ctrl+N (Cmd+N on a Mac): another window on the account in front, as Open
+// new window in the drawer. Only where windows can be opened (the desktop app);
 // in a browser tab the key stays the browser's own new window, and Android
 // has none.
 shortcut('Ctrl+N', (_e, store) => {
