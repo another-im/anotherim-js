@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- "Show history" under a retracted message opens what it said again,
+  ours and the other party's, with its earlier edits: the window said
+  "No earlier versions of this message were kept." every time since
+  messages went by their id, while the long-press menu's "Edit
+  history" still worked. It works in a thread's pane too.
+
 - End-to-end encrypted channels (MLS) in rooms with channels: a new
   channel, or a new room's channels (New room, Advanced), can be
   "End-to-end encrypted (MLS)", and an owner or admin can

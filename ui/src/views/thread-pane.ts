@@ -29,7 +29,7 @@ import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './composer.js';
-import './message-row.js';
+import { openMessageHistory } from './message-row.js';
 
 /**
  * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
@@ -301,6 +301,8 @@ export class AimThreadPane extends LitElement {
                     react(store, pane.acc, pane.jid, e.detail.key, e.detail.emoji)}
                 @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) =>
                     void selectAction(store, pane.acc, pane.jid, e.detail.key, e.detail.id)}
+                @show-history=${(e: CustomEvent<{ key: MsgKey; disappeared: boolean }>) =>
+                    openMessageHistory(store, pane.acc, pane.jid, e.detail.key, e.detail.disappeared)}
                 @unblock-sender=${() => blocking(store).unblock(pane.acc, pane.jid)}
                 @retry-message=${(e: CustomEvent<{ key: MsgKey }>) => {
                     // A failed reply in the thread goes again, as in the chat (RV18 L2).

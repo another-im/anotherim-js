@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
-import { keyOf } from '../protocol/message-key.js';
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import { closeEdgeTakes } from './swipe-close.js';
 import { releaseField } from './empty-space.js';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -3578,12 +3578,15 @@ export class AimMessageRow extends LitElement {
      * message is never deleted, a retraction -- a Matrix redaction too --
      * keeps what it said as a revision): "Show history" under the
      * tombstone, opening the message's history where this build has that
-     * window (`message-history`).
+     * window (`message-history`). The row goes by its key, as the menu's
+     * "Edit history" names it: `message revisions` takes `-id`, and a stamp
+     * named no row there, so the window read nothing ("No earlier versions
+     * of this message were kept") for every retracted message.
      */
     #historyLink(m: Message) {
         return html`<button type="button" class="show-history link" @click=${(e: Event) => {
             e.stopPropagation();
-            this.#fire('show-history', { ts: m.timestamp });
+            this.#fire('show-history', { key: keyOf(m), disappeared: !!(m.ttl || m.expires_at) });
         }}>${t('Show history')}</button>`;
     }
 
@@ -4134,10 +4137,12 @@ function resourceOf(jid: string): string {
 
 /**
  * Open a message's history (its kept revisions) where this build has that
- * window, the `message-history` sheet; nothing otherwise.
+ * window, the `message-history` sheet; nothing otherwise. The row is named
+ * by its key (`message-key.ts`), the sheet's `messageKey`; an end by a timer
+ * reads as disappeared.
  */
-export function openMessageHistory(store: Store, acc: string, chat: string, timestamp: number): void {
-    if (sheetRenderer('message-history')) store.ui.open('message-history', { acc, chat, timestamp });
+export function openMessageHistory(store: Store, acc: string, chat: string, key: MsgKey, disappeared = false): void {
+    if (sheetRenderer('message-history')) store.ui.open('message-history', { acc, chat, messageKey: key, disappeared });
 }
 
 /**

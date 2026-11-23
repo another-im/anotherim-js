@@ -1810,6 +1810,20 @@ SCREENS = [
         ('the original first, with what it said', f"{sheet('aim-message-history')}.querySelector('li .text').textContent.startsWith('Starting on it now')"),
         ('the retraction last, as Message retracted', f"{sheet('aim-message-history')}.querySelector('li.retract .text').textContent.trim() === 'Message retracted'"),
     ]),
+    # "Show history" under the tombstone opens the same forms (the report of
+    # 2026-11-23: it named the row by its stamp, and the sheet, keyed by id,
+    # said "No earlier versions of this message were kept." every time).
+    ('show history link', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.messageEdit('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').id, 'Starting on the UI now.')",
+        ('the edit lands', "anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting')?.content?.body === 'Starting on the UI now.'"),
+        "anotherim.store.api.messageRetract('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').id)",
+        ('the tombstone offers Show history', f"{ROWS}.some((r) => r.message?.own_id === 'oid-starting' && r.message.retracted && r.shadowRoot.querySelector('.show-history'))"),
+        f"{ROWS}.find((r) => r.message?.own_id === 'oid-starting').shadowRoot.querySelector('.show-history').click()",
+        ('the sheet lists the original, the edit and the retraction', f"{sheet('aim-message-history')}.querySelectorAll('li').length === 3"),
+        ('the original first, with what it said', f"{sheet('aim-message-history')}.querySelector('li .text').textContent.startsWith('Starting on it now')"),
+        ('and never says nothing was kept', f"!{sheet('aim-message-history')}.textContent.includes('No earlier versions')"),
+    ]),
     # A touch screen selects nothing on a long press but what is typed into
     # (app.css, the user on Android: "when you long tap somewhere, the
     # selection two cursors appears"). Broadway has no mouse and answers

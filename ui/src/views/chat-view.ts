@@ -2655,8 +2655,8 @@ export class AimChatView extends LitElement {
                             }}
                             @open-occupant=${this.#onOpenOccupant}
                             @open-encryption=${() => this.#openEncryption()}
-                            @show-history=${(e: CustomEvent<{ ts: number }>) => {
-                                if (this.store && this.chat) openMessageHistory(this.store, this.acc, this.chat.jid, e.detail.ts);
+                            @show-history=${(e: CustomEvent<{ key: MsgKey; disappeared: boolean }>) => {
+                                if (this.store && this.chat) openMessageHistory(this.store, this.acc, this.chat.jid, e.detail.key, e.detail.disappeared);
                             }}
                             @shield-menu=${this.#onShieldMenu}
                             @swipe-reply=${this.#onSwipeReply}

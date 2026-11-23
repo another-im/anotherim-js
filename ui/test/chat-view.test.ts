@@ -1090,6 +1090,63 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
+    it('"Show history" under a retracted message opens its kept forms, the edit and the original (the report of 2026-11-23)', async () => {
+        // The tombstone's link named the row by its stamp while the sheet reads
+        // `messageKey`: `message revisions` went out with an empty id and the
+        // window said "No earlier versions of this message were kept." for
+        // every retracted message, ours and the peer's.
+        const { store, overlays, rowOf, frames, done } = await page();
+        const before = messageBody(store.state.messages.find((m) => m.timestamp === own.timestamp)!);
+        store.api.messageEdit(ACC, PAVEL, mockId(own.timestamp), 'changed');
+        await settle();
+        store.api.messageRetract(ACC, PAVEL, mockId(own.timestamp));
+        await settle();
+        const el = rowOf(own.timestamp);
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.show-history')!.click();
+        await settle();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-history', props: { acc: ACC, chat: PAVEL, messageKey: mockId(own.timestamp) } });
+        const sheet = await vi.waitFor(() => {
+            const s = overlays.shadowRoot!.querySelector('aim-message-history');
+            expect(s?.shadowRoot?.querySelectorAll('li')).toHaveLength(3);
+            return s!;
+        }, WAIT);
+        const texts = [...sheet.shadowRoot!.querySelectorAll('li .text')].map((t) => t.textContent!.trim());
+        expect(texts).toEqual([before, 'changed', 'Message retracted']);
+        expect(sheet.shadowRoot!.textContent).not.toContain('No earlier versions');
+        expect(frames('message', 'revisions').at(-1)).toEqual({ acc: ACC, chat: PAVEL, id: mockId(own.timestamp) });
+        await done();
+    });
+
+    it('"Show history" under a retraction the peer sent opens what the message said, asked by its id', async () => {
+        const { store, view, overlays, rowOf, done } = await page();
+        const said = messageBody(theirs);
+        // libtacky kept the form (has_history); what it answers for it.
+        const kept = [
+            { timestamp: theirs.timestamp, kind: 'original', body: said, attachments: [], encryption: '' },
+            { timestamp: theirs.timestamp + 1, kind: 'retract', body: '', attachments: [], encryption: '' },
+        ];
+        const asked: string[] = [];
+        vi.spyOn(store.api, 'messageRevisions').mockImplementation((_acc, _chat, key) => {
+            asked.push(key);
+            return Promise.resolve(key === mockId(theirs.timestamp) ? kept : []);
+        });
+        view.messages = store.state.messages.map((m) => (m.timestamp === theirs.timestamp ? { ...m, retracted: true, has_history: true } : m));
+        await view.updateComplete;
+        const el = rowOf(theirs.timestamp);
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.show-history')!.click();
+        await settle();
+        const sheet = await vi.waitFor(() => {
+            const s = overlays.shadowRoot!.querySelector('aim-message-history');
+            expect(s?.shadowRoot?.querySelectorAll('li')).toHaveLength(2);
+            return s!;
+        }, WAIT);
+        expect(asked).toEqual([mockId(theirs.timestamp)]);
+        expect([...sheet.shadowRoot!.querySelectorAll('li .text')].map((t) => t.textContent!.trim())).toEqual([said, 'Message retracted']);
+        await done();
+    });
+
     it('offers Edit history only on a message that has one', async () => {
         const { store, done } = await page();
         const chat = CHATS.find((c) => c.jid === PAVEL)!;

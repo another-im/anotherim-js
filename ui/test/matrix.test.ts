@@ -4,6 +4,7 @@ import { html } from 'lit';
 import { Backend } from '../src/protocol/backend.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import type { Transport } from '../src/protocol/transport.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MATRIX_BOB, MATRIX_DAVE, MATRIX_FILE_URL, MATRIX_ROOM, MOCK_SAS_EMOJI } from '../src/protocol/mock/matrix.js';
@@ -407,10 +408,10 @@ describe('a retracted row', () => {
         registerSheet('message-history', () => html`<p>history</p>`);
         const el = await row(retracted);
         expect(el.shadowRoot!.querySelector('.body.retracted')).not.toBeNull();
-        let asked = 0;
-        el.addEventListener('show-history', ((e: CustomEvent<{ ts: number }>) => (asked = e.detail.ts)) as unknown as EventListener);
+        let asked = '';
+        el.addEventListener('show-history', ((e: CustomEvent<{ key: string }>) => (asked = e.detail.key)) as unknown as EventListener);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.show-history')!.click();
-        expect(asked).toBe(retracted.timestamp);
+        expect(asked).toBe(keyOf(retracted));
         // A row with nothing kept offers nothing.
         const bare = await row({ ...retracted, has_history: false });
         expect(bare.shadowRoot!.querySelector('.show-history')).toBeNull();
@@ -423,7 +424,7 @@ describe('a retracted row', () => {
         const gone = rows.find((r) => r.message?.retracted)!;
         await gone.updateComplete;
         gone.shadowRoot!.querySelector<HTMLButtonElement>('.show-history')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-history', props: { chat: MATRIX_BOB, timestamp: gone.message!.timestamp } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-history', props: { chat: MATRIX_BOB, messageKey: keyOf(gone.message!) } });
     });
 });
 
