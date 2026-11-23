@@ -254,7 +254,7 @@ fn main() {
 /// A copy of libtacky.a whose Rust objects are one object with every symbol
 /// local except those the archive's own C code calls.
 ///
-/// The archive carries tacky-core's Rust staticlib, and a staticlib
+/// The archive carries libtacky's Rust staticlibs, and a staticlib
 /// carries a whole Rust std. This binary brings its own. When one toolchain
 /// built both the link works by luck -- the archive's std objects satisfy the
 /// binary's references and the second copy's twins are never pulled -- and
@@ -268,9 +268,13 @@ fn main() {
 ///
 /// `ld -r` first, so the Rust objects' references to one another are resolved
 /// before they are made local; then `objcopy --keep-global-symbols` with the
-/// set the C members leave undefined. ELF only; anywhere else, or with any
-/// tool missing, the archive is linked as it is. `ANOTHERIM_KEEP_TACKY_RUST=1`
-/// skips it.
+/// set the C members leave undefined. ELF only: anywhere but Linux the archive
+/// is linked as it is. On Linux a step that fails (a tool missing or refusing)
+/// stops the build, since a link of the archive as it is would go on quietly
+/// with two stds; `ANOTHERIM_KEEP_TACKY_RUST=1` skips the step on purpose. An
+/// archive whose staticlibs were not built by one toolchain (see
+/// `clashes`) is linked as it is, with a warning, and the linker has the
+/// last word on it.
 fn hide_rust(archive: &Path) -> Option<PathBuf> {
     use std::collections::BTreeSet;
     use std::process::Command;
@@ -283,28 +287,34 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
     if os != "linux" || std::env::var_os("ANOTHERIM_KEEP_TACKY_RUST").is_some() {
         return None;
     }
-    let out = PathBuf::from(std::env::var("OUT_DIR").ok()?).join("tacky");
+    let fail = |what: String| -> ! {
+        panic!(
+            "hiding libtacky's Rust: {what}\n\
+             (ANOTHERIM_KEEP_TACKY_RUST=1 links the archive as it is, which is safe only when this \
+             shell and libtacky were built by the same rustc)"
+        )
+    };
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_else(|_| fail("no OUT_DIR".into()))).join("tacky");
     let work = out.join("rust");
     let _ = std::fs::remove_dir_all(&out);
-    std::fs::create_dir_all(&work).ok()?;
+    std::fs::create_dir_all(&work).unwrap_or_else(|e| fail(format!("{}: {e}", work.display())));
 
-    let run = |cmd: &mut Command| -> Option<String> {
-        let o = cmd.output().ok()?;
+    let run = |cmd: &mut Command| -> String {
+        let o = cmd.output().unwrap_or_else(|e| fail(format!("{cmd:?} would not start: {e}")));
         if !o.status.success() {
-            println!("cargo:warning=hiding libtacky's Rust: {:?} failed: {}", cmd, String::from_utf8_lossy(&o.stderr).trim());
-            return None;
+            fail(format!("{cmd:?} failed: {}", String::from_utf8_lossy(&o.stderr).trim()));
         }
-        Some(String::from_utf8_lossy(&o.stdout).into_owned())
+        String::from_utf8_lossy(&o.stdout).into_owned()
     };
 
-    let members = run(Command::new("ar").arg("t").arg(archive))?;
+    let members = run(Command::new("ar").arg("t").arg(archive));
     let rust: Vec<&str> = members.lines().filter(|m| m.ends_with(".rcgu.o")).collect();
     if rust.is_empty() {
         return None;
     }
 
     // What the C half calls: undefined in some member that is not Rust.
-    let undefined = run(Command::new("nm").args(["-A", "-u", "--format=posix"]).arg(archive))?;
+    let undefined = run(Command::new("nm").args(["-A", "-u", "--format=posix"]).arg(archive));
     let mut wanted = BTreeSet::new();
     for line in undefined.lines() {
         // "archive[member]: sym U" or "archive:member: sym U"
@@ -320,11 +330,28 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
     // The archive is several Rust staticlibs merged (tacky-core, tacky-omemo
     // and the protocol crates), so a member name comes once per staticlib that
     // carries it -- the std's objects seven times in libtacky 1.3 -- and each
-    // staticlib brings its own allocator shim. One toolchain built them all:
-    // members of one name are the same object, linked once, and of the shims'
-    // equal definitions the first is kept, as a link of the archive keeps it.
+    // staticlib brings its own allocator shim. One toolchain built them all,
+    // so members of one name are the same object and are linked once (`ar x`
+    // leaves the last of them on disk). The shims are the one thing defined
+    // more than once among those objects; `clashes` checks that, and that
+    // they are equal, before `ld -r` is let keep one of each: which one is
+    // then the first in this set's order (by name, not the archive's), and
+    // it does not matter only because they are equal.
     let once: BTreeSet<&str> = rust.iter().copied().collect();
-    run(Command::new("ar").arg("x").arg(archive).args(&once).current_dir(&work))?;
+    run(Command::new("ar").arg("x").arg(archive).args(&once).current_dir(&work));
+    let defined_by = run(Command::new("nm")
+        .args(["-A", "-g", "--defined-only", "--format=posix"])
+        .args(&once)
+        .current_dir(&work));
+    let undefined_by = run(Command::new("nm").args(["-A", "-u", "--format=posix"]).args(&once).current_dir(&work));
+    if let Some(why) = clashes(&defined_by, &undefined_by) {
+        println!(
+            "cargo:warning=libtacky's Rust is linked as it is, not hidden: {why}. Its staticlibs look built by \
+             more than one rustc; rebuild libtacky with one toolchain."
+        );
+        let _ = std::fs::remove_dir_all(&out);
+        return None;
+    }
     let joined = out.join("tacky-rust.o");
     run(Command::new("ld")
         .arg("-r")
@@ -332,16 +359,16 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
         .arg("-o")
         .arg(&joined)
         .args(&once)
-        .current_dir(&work))?;
+        .current_dir(&work));
 
-    let defined = run(Command::new("nm").args(["-g", "--defined-only", "--format=posix"]).arg(&joined))?;
+    let defined = run(Command::new("nm").args(["-g", "--defined-only", "--format=posix"]).arg(&joined));
     let keep: Vec<&str> = defined
         .lines()
         .filter_map(|l| l.split_whitespace().next())
         .filter(|s| wanted.contains(*s))
         .collect();
     let keep_file = out.join("keep.txt");
-    std::fs::write(&keep_file, keep.join("\n")).ok()?;
+    std::fs::write(&keep_file, keep.join("\n")).unwrap_or_else(|e| fail(format!("{}: {e}", keep_file.display())));
     let hidden = out.join("tacky-rust-local.o");
     // And no COMDAT groups: the one there is (`DW.ref.rust_eh_personality`)
     // would be merged with the binary's same-named group and discarded,
@@ -351,16 +378,100 @@ fn hide_rust(archive: &Path) -> Option<PathBuf> {
         .arg("--remove-section=.group")
         .arg(format!("--keep-global-symbols={}", keep_file.display()))
         .arg(&joined)
-        .arg(&hidden))?;
+        .arg(&hidden));
 
     let copy = out.join("libtacky.a");
     // The bytes, not the mode with them: an archive in a read-only prefix
     // (a Nix store path) would give a copy `ar` cannot rewrite.
-    std::io::copy(&mut std::fs::File::open(archive).ok()?, &mut std::fs::File::create(&copy).ok()?).ok()?;
-    run(Command::new("ar").arg("d").arg(&copy).args(&rust))?;
-    run(Command::new("ar").arg("rs").arg(&copy).arg(&hidden))?;
+    std::fs::File::open(archive)
+        .and_then(|mut from| std::io::copy(&mut from, &mut std::fs::File::create(&copy)?))
+        .unwrap_or_else(|e| fail(format!("copying {} to {}: {e}", archive.display(), copy.display())));
+    run(Command::new("ar").arg("d").arg(&copy).args(&rust));
+    run(Command::new("ar").arg("rs").arg(&copy).arg(&hidden));
     let _ = std::fs::remove_dir_all(&work);
     Some(out)
+}
+
+/// The allocator shim's functions, which every Rust staticlib defines once
+/// for itself: unmangled (older rustc) or under the v0 mangling of the
+/// `__rustc` crate (`_RNvCs..._7___rustc12___rust_alloc`: the length, then
+/// the `_` v0 puts before a name that starts with one).
+const SHIM: &[&str] = &[
+    "__rust_alloc",
+    "__rust_dealloc",
+    "__rust_realloc",
+    "__rust_alloc_zeroed",
+    "__rust_alloc_error_handler",
+    "__rust_alloc_error_handler_should_panic",
+    "__rust_alloc_error_handler_should_panic_v2",
+    "__rust_no_alloc_shim_is_unstable",
+    "__rust_no_alloc_shim_is_unstable_v2",
+];
+
+fn is_shim(sym: &str) -> bool {
+    SHIM.iter().any(|base| {
+        sym == *base
+            || (sym.starts_with("_RNv") && sym.contains("7___rustc") && sym.ends_with(&format!("{}_{base}", base.len())))
+    })
+}
+
+/// Why the Rust objects of a merged archive (one of each name) cannot be
+/// joined into one, from `nm -A -g --defined-only` and `nm -A -u` over them
+/// (POSIX format): a symbol other than the allocator shim's defined in two of
+/// them (two stds: `rust_eh_personality`), or shims that differ -- told apart
+/// by what they call, `__rdl_*` for the system allocator, `__rg_*` for a
+/// `#[global_allocator]` -- of which `ld -r` would keep one for all. None when
+/// they can be joined.
+fn clashes(defined: &str, undefined: &str) -> Option<String> {
+    use std::collections::{BTreeMap, BTreeSet};
+    // "member: sym T value size" (several members) or "sym T value size"
+    let split = |line: &str| -> Option<(String, String, char)> {
+        let (who, rest) = line.rsplit_once(": ").unwrap_or(("", line));
+        let mut f = rest.split_whitespace();
+        let sym = f.next()?.to_owned();
+        let kind = f.next()?.chars().next()?;
+        Some((who.to_owned(), sym, kind))
+    };
+    let mut owners: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (who, sym, kind) in defined.lines().filter_map(split) {
+        // Weak, unique and common definitions are the linker's to merge.
+        if matches!(kind, 'W' | 'w' | 'V' | 'v' | 'u' | 'C') {
+            continue;
+        }
+        owners.entry(sym).or_default().push(who);
+    }
+    let mut shim_objects = BTreeSet::new();
+    for (sym, who) in &owners {
+        if who.len() < 2 {
+            continue;
+        }
+        if !is_shim(sym) {
+            return Some(format!("{sym} is defined in {} and {}", who[0], who[1]));
+        }
+        shim_objects.extend(who.iter().cloned());
+    }
+    let mut calls: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for line in undefined.lines() {
+        let (who, rest) = line.rsplit_once(": ").unwrap_or(("", line));
+        if shim_objects.contains(who) {
+            if let Some(sym) = rest.split_whitespace().next() {
+                calls.entry(who).or_default().insert(sym);
+            }
+        }
+    }
+    let empty = BTreeSet::new();
+    let mut first: Option<(&str, &BTreeSet<&str>)> = None;
+    for who in &shim_objects {
+        let mine = calls.get(who.as_str()).unwrap_or(&empty);
+        match first {
+            None => first = Some((who, mine)),
+            Some((one, theirs)) if theirs != mine => {
+                return Some(format!("the allocator shims of {one} and {who} differ (they call {theirs:?} and {mine:?})"));
+            }
+            Some(_) => {}
+        }
+    }
+    None
 }
 
 /// `$LIBTACKY_PREBUILT`: a libtacky built apart, as libtacky's `make
