@@ -28,6 +28,7 @@ import { blocking } from '../state/blocking.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
+import { covers } from '../state/covers.js';
 import { directoryListing } from '../state/directory-listing.js';
 import { profileVisibility, visibilityNote, visibilityOptions, type Visibility } from '../state/profile-visibility.js';
 import { hasProfile, jobLine, localTime, mailHref, minutesAhead, orgLine, placeLine, telHref, vcardProfiles, webHref, zoneName, type Profile } from '../state/vcard-profiles.js';
@@ -204,6 +205,24 @@ export class AimContactInfo extends LitElement {
                 gap: 4px;
                 text-align: center;
                 min-width: 0;
+            }
+
+            /* The profile cover, three by one at most, the picture over its foot. */
+            .cover {
+                align-self: stretch;
+                height: 0;
+                padding-bottom: min(33.3%, 140px);
+                margin-bottom: -52px;
+                border-radius: var(--radius-card);
+                background-color: var(--tint, var(--accent-fill));
+                background-image: var(--cover, none);
+                background-size: cover;
+                background-position: center;
+            }
+
+            .head.with-cover .picture aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 4px var(--surface);
             }
 
             .picture {
@@ -746,6 +765,8 @@ export class AimContactInfo extends LitElement {
             readEyes(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
+            covers(this.store).subscribe(bump),
+            this.store.colors.subscribe(bump),
             peerPresence(this.store).subscribe(bump),
             mtproto(this.store).subscribe(bump),
             vcardProfiles(this.store).subscribe(() => {
@@ -1231,7 +1252,11 @@ export class AimContactInfo extends LitElement {
         // header has it (the user, 2026-10-31: "the status circle ... should
         // be moved upstairs, to the nick line"); the line under it is words.
         const dot = line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}" aria-hidden="true"></span>` : nothing;
-        return html`<div class="head">
+        // A person's profile cover behind the picture, ours and a contact's
+        // (state/covers.ts); their XEP-0392 colour while they have none.
+        const banner = self || this.kind === 'contact' ? this.#cover(self ? this.acc : this.jid) : nothing;
+        return html`<div class="head ${banner === nothing ? '' : 'with-cover'}">
+            ${banner}
             ${self
                 ? this.#ownPicture(name)
                 : html`<div class="picture">
@@ -1277,6 +1302,14 @@ export class AimContactInfo extends LitElement {
         // seen, and none with Settings' "Show status dots" off.
         const dot = showStatusDots(this.store) && (line.dot || (entry?.source === 'roster' && !gone));
         return { text: line.text, tone: line.tone, ...(dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
+    }
+
+    /** The cover band: the picture, else the colour. */
+    #cover(jid: string) {
+        const url = covers(this.store).url(this.acc, jid);
+        const tint = this.store.colors.jid(jid);
+        const style = [tint ? `--tint:${tint}` : '', url ? `--cover:url("${url}")` : ''].filter(Boolean).join(';');
+        return html`<div class="cover ${url ? 'has-cover' : ''}" style=${style || nothing} aria-hidden="true"></div>`;
     }
 
     #ownPicture(name: string) {

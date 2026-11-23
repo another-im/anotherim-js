@@ -38,5 +38,6 @@ import './deltachat.js';
 import './chat-style.js';
 import './history-transfer.js';
 import './mls.js';
+import './cover.js';
 
 import 'virtual:optional-mocks';

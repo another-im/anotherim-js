@@ -671,6 +671,20 @@ export const ConnStateValues = ['disconnected', 'connecting', 'authenticating', 
 export type ContentCategory = 'camera' | 'screen';
 export const ContentCategoryValues = ['camera', 'screen'] as const;
 
+/** Stored profile cover metadata (https://ns.another.im/cover/0). Other fields may arrive, as strings. */
+export type CoverMeta = {
+    /** The image's size in bytes, when the metadata said. */
+    bytes?: number;
+    /** The image's SHA-1 in hex, the key `data` takes. */
+    hash: string;
+    /** Height in pixels, when the metadata said. */
+    height?: number;
+    /** The image's MIME type, when the metadata said. */
+    type?: string;
+    /** Width in pixels, when the metadata said. */
+    width?: number;
+};
+
 /** A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings. */
 export type DataForm = {
     fields: FormField[];
@@ -5082,6 +5096,59 @@ export type ConnSetOnlineArgs = {
 export type ConnSuspendArgs = {
     /** One account; every enabled account when left out. */
     acc?: Jid;
+};
+
+export type CoverDataArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The image's SHA-1, from `metadata` or <Update>. */
+    hash: string;
+};
+
+export type CoverDisableArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type CoverInvisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type CoverMetadataArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type CoverPublishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The image bytes. */
+    data: Base64;
+    /** Height in pixels. */
+    height?: number;
+    /** The image's MIME type (image/jpeg by default); anything but image/* is refused. */
+    type?: string;
+    /** Width in pixels. */
+    width?: number;
+};
+
+export type CoverRefreshArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type CoverVisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
 };
 
 export type DebugtapOffArgs = {
@@ -10732,6 +10799,14 @@ export type ConnStateEvent = {
     state: ConnState;
 };
 
+/** A JID's cover changed: its image is stored under hash, or hash is empty when the cover was removed. */
+export type CoverUpdateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    hash?: string;
+    jid?: Jid;
+};
+
 /** A stanza through a debug tap. */
 export type DebugtapStanzaEvent = {
     dir?: string;
@@ -13126,6 +13201,7 @@ export interface TackyEvents {
     'conn.Features': ConnFeaturesEvent;
     'conn.PowProgress': ConnPowProgressEvent;
     'conn.State': ConnStateEvent;
+    'cover.Update': CoverUpdateEvent;
     'debugtap.Stanza': DebugtapStanzaEvent;
     'disco.Empty': DiscoEmptyEvent;
     'disco.Truncated': DiscoTruncatedEvent;
@@ -14204,6 +14280,50 @@ export class ConnWire {
     /** The host is about to freeze: drop every socket without a footer and wait to be resumed. Fanned out without -acc, like network_changed. */
     suspend(args: ConnSuspendArgs = {}): void {
         this.#backend.notify('conn', 'suspend', args);
+    }
+}
+
+/** Profile covers: the wide picture behind a person's avatar and name, published over PEP as an avatar is (https://ns.another.im/cover/0, docs/protocol/cover-0.md); our own (publish, disable) and the cache of everyone else's. With none, a host shows the account's colour. */
+export class CoverWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The cover image bytes stored under a hash; empty when none is. */
+    data<T = Base64>(args: CoverDataArgs): Promise<T> {
+        return this.#backend.request<T>('cover', 'data', args);
+    }
+
+    /** Remove our cover: publish an empty metadata item and drop our local copy. Answers "" once the server has it. */
+    disable<T = string>(args: CoverDisableArgs): Promise<T> {
+        return this.#backend.request<T>('cover', 'disable', args);
+    }
+
+    /** The host no longer shows this JID's cover. */
+    invisible(args: CoverInvisibleArgs): void {
+        this.#backend.notify('cover', 'invisible', args);
+    }
+
+    /** The stored cover metadata for a JID; empty when it has none, or none is known yet. */
+    metadata<T = CoverMeta>(args: CoverMetadataArgs): Promise<T> {
+        return this.#backend.request<T>('cover', 'metadata', args);
+    }
+
+    /** Publish our cover from image bytes, which are sent as given (cropping, scaling and encoding are the host's): the data item, then the metadata. At most 72 KiB (73,728 bytes): a larger image is refused before anything is sent (errorcode {TACKY COVER TOO_LARGE}). Answers "" once the server has both; <Update> follows for our own JID. */
+    publish<T = string>(args: CoverPublishArgs): Promise<T> {
+        return this.#backend.request<T>('cover', 'publish', args);
+    }
+
+    /** Read a JID's cover metadata node again, past the cache. Answers "" once it is read; the image, when it changed and the JID is shown, follows as <Update>. */
+    refresh<T = string>(args: CoverRefreshArgs): Promise<T> {
+        return this.#backend.request<T>('cover', 'refresh', args);
+    }
+
+    /** The host shows this JID's cover (a profile page): fetch it when it changed and emit <Update>; every mark re-emits <Update> for what the cache holds. Our own account's cover is always fetched. */
+    visible(args: CoverVisibleArgs): void {
+        this.#backend.notify('cover', 'visible', args);
     }
 }
 
@@ -18201,6 +18321,43 @@ export class ConnTell {
     }
 }
 
+/** `cover` with every method sent as a notify (no token, no reply). */
+export class CoverTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    data(args: CoverDataArgs): void {
+        this.#backend.notify('cover', 'data', args);
+    }
+
+    disable(args: CoverDisableArgs): void {
+        this.#backend.notify('cover', 'disable', args);
+    }
+
+    invisible(args: CoverInvisibleArgs): void {
+        this.#backend.notify('cover', 'invisible', args);
+    }
+
+    metadata(args: CoverMetadataArgs): void {
+        this.#backend.notify('cover', 'metadata', args);
+    }
+
+    publish(args: CoverPublishArgs): void {
+        this.#backend.notify('cover', 'publish', args);
+    }
+
+    refresh(args: CoverRefreshArgs): void {
+        this.#backend.notify('cover', 'refresh', args);
+    }
+
+    visible(args: CoverVisibleArgs): void {
+        this.#backend.notify('cover', 'visible', args);
+    }
+}
+
 /** `debugtap` with every method sent as a notify (no token, no reply). */
 export class DebugtapTell {
     readonly #backend: WireBackend;
@@ -20920,6 +21077,7 @@ export class TackyTell {
     readonly clients: ClientsTell;
     readonly color: ColorTell;
     readonly conn: ConnTell;
+    readonly cover: CoverTell;
     readonly debugtap: DebugtapTell;
     readonly disco: DiscoTell;
     readonly ephemeral: EphemeralTell;
@@ -20995,6 +21153,7 @@ export class TackyTell {
         this.clients = new ClientsTell(backend);
         this.color = new ColorTell(backend);
         this.conn = new ConnTell(backend);
+        this.cover = new CoverTell(backend);
         this.debugtap = new DebugtapTell(backend);
         this.disco = new DiscoTell(backend);
         this.ephemeral = new EphemeralTell(backend);
@@ -21074,6 +21233,7 @@ export class TackyWire {
     readonly clients: ClientsWire;
     readonly color: ColorWire;
     readonly conn: ConnWire;
+    readonly cover: CoverWire;
     readonly debugtap: DebugtapWire;
     readonly disco: DiscoWire;
     readonly ephemeral: EphemeralWire;
@@ -21150,6 +21310,7 @@ export class TackyWire {
         this.clients = new ClientsWire(backend);
         this.color = new ColorWire(backend);
         this.conn = new ConnWire(backend);
+        this.cover = new CoverWire(backend);
         this.debugtap = new DebugtapWire(backend);
         this.disco = new DiscoWire(backend);
         this.ephemeral = new EphemeralWire(backend);
@@ -21359,6 +21520,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'conn.set_active': 'notify',
     'conn.set_online': 'notify',
     'conn.suspend': 'notify',
+    'cover.data': 'request',
+    'cover.disable': 'request',
+    'cover.invisible': 'notify',
+    'cover.metadata': 'request',
+    'cover.publish': 'request',
+    'cover.refresh': 'request',
+    'cover.visible': 'notify',
     'debugtap.off': 'notify',
     'debugtap.on': 'request',
     'debugtap.write': 'notify',

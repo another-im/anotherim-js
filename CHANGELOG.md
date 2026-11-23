@@ -22,6 +22,10 @@ new words: the end-to-end tests find controls by their English labels.
   discovery" and "XML console" are on the account's page (Settings,
   Accounts); "Show workspaces", "Show groups", "Show search bar" and
   "Sort by name" are a right-click (long press) on the list's name.
+- Profile covers: a wide picture behind your avatar and name, shown on
+  the drawer and on profiles (your colour while you have none). Set it
+  in Edit profile: "Choose a cover…", "Remove cover". Needs libtacky
+  with the cover module.
 
 ## 0.9.0-beta7 — 2026-11-23
 

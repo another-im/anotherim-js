@@ -493,6 +493,45 @@ export async function fitAvatarImage(data: string, type: string): Promise<{ data
     }
 }
 
+/** A cover's shape, wide as Telegram's and Twitter's: three by one. */
+export const COVER_ASPECT = 3;
+
+/** A cover's widths and JPEG qualities, tried in turn until one fits `AVATAR_MAX_BYTES` (libtacky's cap for a cover too). */
+const COVER_STEPS: ReadonlyArray<readonly [number, number]> = [
+    [1080, 0.82],
+    [1080, 0.7],
+    [900, 0.7],
+    [720, 0.7],
+    [720, 0.55],
+    [600, 0.5],
+    [480, 0.5],
+];
+
+/**
+ * A profile cover from a picked file (state/covers.ts): the middle of the
+ * picture cropped to three by one, scaled down to 1080 wide at most (never
+ * up) and encoded as a JPEG, smaller and plainer until it fits 72 KiB.
+ */
+export async function encodeCover(file: Blob): Promise<{ data: string; type: string; width: number; height: number }> {
+    const source = await decodeOrRefuse(file);
+    try {
+        const w = source.width;
+        const h = source.height;
+        const cw = Math.min(w, h * COVER_ASPECT);
+        const ch = cw / COVER_ASPECT;
+        const crop = [(w - cw) / 2, (h - ch) / 2, cw, ch] as const;
+        for (const [wide, quality] of COVER_STEPS) {
+            const width = Math.max(1, Math.round(Math.min(wide, cw)));
+            const height = Math.max(1, Math.round(width / COVER_ASPECT));
+            const data = draw(source, crop, width, height, 'image/jpeg', quality);
+            if (base64Bytes(data) <= AVATAR_MAX_BYTES) return { data, type: 'image/jpeg', width, height };
+        }
+        throw new Error(t('The picture is too large to publish'));
+    } finally {
+        if ('close' in source) source.close();
+    }
+}
+
 async function decodeOrRefuse(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
     let source: ImageBitmap | HTMLImageElement;
     try {

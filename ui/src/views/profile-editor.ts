@@ -5,9 +5,11 @@ import { EMPTY_PROFILE, fieldsOf, localTime, vcardProfiles, type ProfileFields }
 import { profileVisibility, visibilityNote } from '../state/profile-visibility.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
+import { blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { icon } from './icon.js';
 import { formatLocale, t } from '../i18n/index.js';
+import { covers } from '../state/covers.js';
+import { encodeCover } from '../state/account-settings.js';
 import './sheet.js';
 
 type TextKey = Exclude<keyof ProfileFields, 'email' | 'tel' | 'url' | 'impp'>;
@@ -25,6 +27,10 @@ type ListKey = 'email' | 'tel' | 'url';
  * Conversations, Dino and Monal all show it. The picture is the avatar's
  * own business (XEP-0084) and is not touched here, nor are the card's other
  * elements, other chat addresses among them, which go back as they were.
+ *
+ * The cover (the user, 2026-11-23; state/covers.ts) heads it: the wide
+ * picture behind the avatar and name, shown on the drawer and the profile;
+ * a new one or none is published at once, as the picture is, not by Save.
  */
 @customElement('aim-profile-editor')
 export class AimProfileEditor extends LitElement {
@@ -121,6 +127,27 @@ export class AimProfileEditor extends LitElement {
             .error {
                 color: var(--negative);
             }
+
+            .cover-preview {
+                width: 100%;
+                aspect-ratio: 3 / 1;
+                border-radius: var(--radius-card);
+                background-color: var(--tint, var(--accent-fill));
+                background-image: var(--cover, none);
+                background-size: cover;
+                background-position: center;
+            }
+
+            .cover-preview.busy {
+                opacity: 0.5;
+            }
+
+            .cover-actions {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                margin-top: 8px;
+            }
         `,
     ];
 
@@ -150,9 +177,13 @@ export class AimProfileEditor extends LitElement {
         });
         // Who sees it, in the line at the bottom.
         const offVis = this.#visibility.subscribe(() => this.rev++);
+        const offCover = covers(this.store).subscribe(() => this.rev++);
+        const offColor = this.store.colors.subscribe(() => this.rev++);
         this.#off = () => {
             offCard();
             offVis();
+            offCover();
+            offColor();
         };
         p.ensure(this.acc, this.acc);
         void this.#visibility.read();
@@ -256,6 +287,43 @@ export class AimProfileEditor extends LitElement {
         });
     }
 
+    /** The cover: its preview (the colour while there is none), a new one, none. */
+    #coverCard() {
+        const c = covers(this.store);
+        const url = c.url(this.acc, this.acc);
+        const has = c.has(this.acc, this.acc);
+        const tint = this.store.colors.jid(this.acc);
+        const style = [tint ? `--tint:${tint}` : '', url ? `--cover:url("${url}")` : ''].filter(Boolean).join(';');
+        return card({ title: t('Cover'), cls: 'pf-cover' }, [
+            blockRow(
+                html`<div class="cover-preview ${c.busy ? 'busy' : ''}" style=${style || nothing}></div>
+                    <div class="cover-actions">
+                        <button type="button" class="btn btn--quiet set-cover" ?disabled=${!!c.busy} @click=${this.#chooseCover}>${t('Choose a cover…')}</button>
+                        ${has
+                            ? html`<button type="button" class="btn btn--quiet remove-cover" ?disabled=${!!c.busy} @click=${() => void c.remove(this.acc)}>${t('Remove cover')}</button>`
+                            : nothing}
+                    </div>
+                    <input class="sr-only cover-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" tabindex="-1" aria-hidden="true" @change=${this.#coverPicked} />`,
+            ),
+            c.error ? noteRow(c.error, { cls: 'cover-error', error: true }) : nothing,
+        ]);
+    }
+
+    #chooseCover = () => this.renderRoot.querySelector<HTMLInputElement>('.cover-file')?.click();
+
+    #coverPicked = async (e: Event) => {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file) return;
+        const c = covers(this.store);
+        try {
+            await c.publish(this.acc, await encodeCover(file));
+        } catch (err) {
+            c.unreadable(err instanceof Error ? err.message : '');
+        }
+    };
+
     #tzRow() {
         const here = (() => {
             try {
@@ -301,6 +369,7 @@ export class AimProfileEditor extends LitElement {
         const dateLike = bday === '' || /^\d{4}-\d{2}-\d{2}$/.test(bday);
         return html`<aim-sheet data-sheet="profile-edit" heading=${t('Edit profile')}>
             <div class="settings">
+                ${this.#coverCard()}
                 ${card({ title: t('Name'), cls: 'pf-names' }, [
                     this.#text('fn', t('Full name'), { autocomplete: 'name' }),
                     this.#text('given', t('Given name'), { autocomplete: 'given-name' }),
