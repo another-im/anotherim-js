@@ -261,6 +261,13 @@ export interface MentionSource {
      * old row does not wear the hats of whoever holds its nick now (RV18 L7).
      */
     hatsOf?(nick: string, occupantId?: string): OccupantHat[] | undefined;
+    /**
+     * Who is in the room now, one row per person, us among them: read on
+     * first ask (the cheap read, no archive scan) and kept current by
+     * presence, so a reader's current nick can be found by their occupant
+     * id or real JID (#160).
+     */
+    here?(): readonly Occupant[];
 }
 
 /**
@@ -304,6 +311,7 @@ class MentionRooms extends Observable {
     #store: Store;
     #rooms = new Map<string, MentionRoom>();
     #hatsListeners = new Set<(acc: string, room: string) => void>();
+    #peopleListeners = new Set<(acc: string, room: string) => void>();
 
     constructor(store: Store) {
         super();
@@ -317,6 +325,16 @@ class MentionRooms extends Observable {
     onHats(fn: (acc: string, room: string) => void): () => void {
         this.#hatsListeners.add(fn);
         return () => this.#hatsListeners.delete(fn);
+    }
+
+    /**
+     * Told with the room's account and bare JID when who is here moved by
+     * name: someone came, went or took another nick (#160: a reader's name
+     * and face in the readers' list follow it), not for a show or status.
+     */
+    onPeople(fn: (acc: string, room: string) => void): () => void {
+        this.#peopleListeners.add(fn);
+        return () => this.#peopleListeners.delete(fn);
     }
 
     /** The room's chat was opened: the next picker there reads the recent senders again. */
@@ -369,6 +387,7 @@ class MentionRooms extends Observable {
             }
             return (hatsBy = m);
         };
+        let peopleSig = '';
         const entry: MentionRoom = {
             room: r,
             asked: false,
@@ -425,6 +444,10 @@ class MentionRooms extends Observable {
                     }
                     return [...here, ...away];
                 },
+                here: (): readonly Occupant[] => {
+                    ask();
+                    return r.state.occupants;
+                },
                 subscribe: (fn: () => void) => r.subscribe(() => fn()),
             } satisfies MentionSource,
         };
@@ -433,6 +456,17 @@ class MentionRooms extends Observable {
         // hats redraws no chat.
         r.subscribe(() => {
             hatsBy = null;
+            const people = peopleSignature(r.state.occupants);
+            if (people !== peopleSig) {
+                peopleSig = people;
+                for (const fn of [...this.#peopleListeners]) {
+                    try {
+                        fn(acc, room);
+                    } catch (err) {
+                        console.error('anotherim: a listener threw', err);
+                    }
+                }
+            }
             const sig = hatsSignature(hatsMap());
             if (sig === hatsSig) return;
             hatsSig = sig;
@@ -468,6 +502,14 @@ function hatsSignature(m: Map<string, OccupantHat[]>): string {
     const parts: string[] = [];
     for (const [nick, hats] of m) if (hats.length) parts.push(`${nick}\u001e${hats.map((h) => `${h.uri}\u001d${h.title}\u001d${h.hue ?? ''}`).join('\u001c')}`);
     return parts.sort().join('\u001f');
+}
+
+/** Who is here by name: each one's nick with their occupant id and real JID, in a stable order. */
+function peopleSignature(occupants: readonly Occupant[]): string {
+    return occupants
+        .map((o) => `${o.nick}\u001d${o.occupant_id ?? ''}\u001d${(o.jid ?? '').split('/')[0]!.toLowerCase()}`)
+        .sort()
+        .join('\u001f');
 }
 
 function candidateOf(o: Occupant): MentionCandidate {

@@ -1,12 +1,13 @@
 import type { Store } from '../state/store.js';
 import type { MenuHead, MenuItem } from '../state/ui.js';
-import { roomOf, type ChatEntry, type Message } from '../protocol/model.js';
+import { roomOf, type ChatEntry, type Message, type Occupant } from '../protocol/model.js';
 import type { MessageReader } from '../protocol/generated/api.js';
 import { readers, type ReaderRow } from '../state/readers.js';
 import { eyeable, roomReadersFor } from '../state/read-eyes.js';
 import { readAt } from './format.js';
 import { t, tn } from '../i18n/index.js';
 import { shownJid } from '../protocol/jid.js';
+import { mentionRooms } from '../state/mentions.js';
 
 /*
  * Who read a message, Telegram's way (the user, 2026-11-18: "Let it work
@@ -27,7 +28,41 @@ export interface SeenFace {
 
 /** Readers of a row as faces: `room@muc/nick` asked for an occupant's picture, the peer's own in a 1:1 chat. */
 export function seenFaces(acc: string, room: string, list: readonly ReaderRow[]): SeenFace[] {
-    return list.map((r) => ({ acc, jid: faceJid(room, r.nick) || r.real_jid, name: readerName(r) }));
+    return list.map((r) => ({ acc, jid: faceOf(room, r), name: readerName(r) }));
+}
+
+/** Whose picture stands for a reader: the face `presentReaders` found, else `room/nick`, else their address's. */
+function faceOf(room: string, r: ReaderRow): string {
+    return r.face ?? (faceJid(room, r.nick) || r.real_jid);
+}
+
+/**
+ * A room's readers under who they are now (#160: a member who took another
+ * nick or picture after reading kept their old ones in the list, while the
+ * chat list and their card had the new). A reader's row keeps the nick of
+ * their marker; whoever is here with the reader's occupant id (`occ:`) or
+ * real JID (`jid:`, `real_jid`) is that reader, and lends the row their
+ * nick and their `room/nick` picture, as the member's card finds them
+ * (contact-info.ts). One not here keeps the marker's nick, and its picture
+ * unless someone else holds that nick now: then their address's, or none.
+ * The room's people are read on first use and kept current by presence;
+ * their move by name is told through `readers` (state/readers.ts).
+ */
+export function presentReaders(store: Store, acc: string, room: string, list: readonly ReaderRow[]): ReaderRow[] {
+    if (!list.length) return [];
+    const here = mentionRooms(store).source(acc, room).here?.() ?? [];
+    if (!here.length) return [...list];
+    const bare = (j: string | undefined) => (j ?? '').split('/')[0]!.toLowerCase();
+    return list.map((r) => {
+        const occ = r.reader.startsWith('occ:') ? r.reader.slice(4) : '';
+        const real = bare(r.real_jid || (r.reader.startsWith('jid:') ? r.reader.slice(4) : ''));
+        const same = (o: Occupant) => (occ && o.occupant_id ? o.occupant_id === occ : !!real && bare(o.jid) === real);
+        const now = occ || real ? here.find(same) : undefined;
+        if (now?.nick) return now.nick === r.nick ? r : { ...r, nick: now.nick };
+        const holder = r.nick ? here.find((o) => o.nick === r.nick || o.also?.includes(r.nick)) : undefined;
+        if (holder && (occ || real) && !same(holder)) return { ...r, face: r.real_jid };
+        return r;
+    });
 }
 
 /** A reader in words: a 1:1 peer's name, an occupant's nick, else the address. */
@@ -46,7 +81,7 @@ function readerName(r: ReaderRow): string {
 export function readersOfRow(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): ReaderRow[] {
     const r = readers(store);
     if (!r.counting || m.retracted) return [];
-    if (chat.groupchat) return roomReadersFor(r.list(acc, chat.jid), m);
+    if (chat.groupchat) return presentReaders(store, acc, chat.jid, roomReadersFor(r.list(acc, chat.jid), m));
     if (!m.is_outgoing || m.remote_status !== 'read' || !eyeable(m)) return [];
     const name = chat.name || chat.jid;
     const told = r.list(acc, chat.jid)[0];
@@ -141,7 +176,7 @@ export function readerItems(store: Store, acc: string, room: string, list: reado
         return {
             label: nick,
             ...(r.real_jid && r.real_jid !== nick ? { subtitle: shownJid(r.real_jid) } : {}),
-            avatar: { acc, jid: faceJid(room, r.nick) || r.real_jid, name: nick },
+            avatar: { acc, jid: faceOf(room, r), name: nick },
             ...(when ? { trail: when } : {}),
             run: () =>
                 r.nick
