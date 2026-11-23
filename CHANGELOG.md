@@ -16,8 +16,8 @@ new words: the end-to-end tests find controls by their English labels.
   choice): `https://<web app>/m/ROOM/CODE`, the guest page, no account
   needed. New in the pencil's menu: "Invite a guest…" makes a meeting
   (a chat and a voice channel, joined by invitation only, so the
-  link's uses and expiry hold) and its personal link, one use and a
-  day by default, the browser link first. "Expires after" gains
+  link's uses and expiry hold) and its personal link, no use limit
+  and a day by default (a guest's reload signs in anew), the browser link first. "Expires after" gains
   "1 hour" and "Longest allowed" (the service's longest; "Never" where
   it has none). The sheet lists the links still live, with how many
   of their uses are spent and until when, each with "Revoke". Room settings: "Guests can join". Classic rooms keep their

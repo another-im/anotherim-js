@@ -2947,7 +2947,7 @@ SCREENS = [
     *[(f'guest invite{suffix}', width, 720, [
         "anotherim.store.ui.open('guest-invite', { acc: 'ann@another.im', service: 'mux.another.im' })",
         "",
-        ('the form: a name, one use by default, no room yet', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('aim-sheet').getAttribute('data-sheet') === 'guest-invite' && r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.uses')?.value === '1' && !r.querySelector('.links'); }})()"),
+        ('the form: a name, the most uses the service allows by default (no limit where unbounded), no room yet', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('aim-sheet').getAttribute('data-sheet') === 'guest-invite' && r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.uses')?.value === '25' && !r.querySelector('.links'); }})()"),
         f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
         "",
         LIST_SCROLLBAR_FADED,
@@ -2958,7 +2958,7 @@ SCREENS = [
     *[(f'guest invite form{suffix}', width, 720, [
         "anotherim.store.ui.open('guest-invite', { acc: 'ann@another.im', service: 'mux.another.im' })",
         "",
-        ('the form: Name, Expires after a day, one use, Make link', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.expire')?.value === '86400' && r.querySelector('select.uses')?.value === '1' && !!r.querySelector('button.make'); }})()"),
+        ('the form: Name, Expires after a day, the most uses allowed, Make link', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.expire')?.value === '86400' && r.querySelector('select.uses')?.value === '25' && !!r.querySelector('button.make'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('night', ' phone', 380))],
     # A room's links made before, under its invite form (lane GLR): live
     # ones with their uses and their date, each with Revoke.

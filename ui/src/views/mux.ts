@@ -937,8 +937,8 @@ export class AimMuxInvite extends LitElement {
         if (this.#guest) {
             this.name = t('Meeting');
             this.which = 'web';
-            // A guest's link is a personal one: one use, unless changed.
-            this.uses = 1;
+            // A guest's link: no use limit (a guest's reload is a new anonymous JID), a day's life, unless changed.
+            this.uses = 0;
             this.expire = 86_400;
         } else void this.#loadLinks();
     }
@@ -956,7 +956,7 @@ export class AimMuxInvite extends LitElement {
         if (!uses.length) uses.push(1);
         // What the policy allows of the choices (no state set while drawing): a week where offered, else the longest; the first of the uses.
         const expire = this.#expireIn(expiries);
-        const use = uses.includes(this.uses) ? this.uses : uses[0]!;
+        const use = this.#use(uses);
         const text = this.#guest ? [] : (m.channels(this.acc, this.jid) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase());
         return html`<aim-sheet data-sheet=${this.#guest ? 'guest-invite' : 'mux-invite'} heading=${this.#guest ? t('Invite a guest') : t('Invite link')}>
             <form id="mux-invite" @submit=${this.#make}>
@@ -1019,7 +1019,13 @@ export class AimMuxInvite extends LitElement {
     #choices(policy: { invite_max_lifetime?: number; invite_max_uses?: number } | undefined): { expire: number; uses: number } {
         const maxUses = policy?.invite_max_uses ?? 0;
         const uses = USES.filter((n) => !maxUses || (n > 0 && n <= maxUses));
-        return { expire: this.#expireIn(expiryChoices(policy?.invite_max_lifetime ?? 0)), uses: uses.includes(this.uses) ? this.uses : (uses[0] ?? 1) };
+        return { expire: this.#expireIn(expiryChoices(policy?.invite_max_lifetime ?? 0)), uses: this.#use(uses) };
+    }
+
+    /** The uses chosen, where the policy offers them; else the first, but a guest's "no limit" under a bound the most allowed. */
+    #use(uses: number[]): number {
+        if (uses.includes(this.uses)) return this.uses;
+        return (this.#guest && !this.uses ? uses.at(-1) : uses[0]) ?? 1;
     }
 
     override updated() {

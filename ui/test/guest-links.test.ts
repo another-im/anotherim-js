@@ -238,14 +238,26 @@ describe('Invite a guest (the New chat menu)', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'guest-invite', props: { acc: ACC, service: MUX_SERVICE } });
     });
 
-    it("makes a meeting, shares a one-use personal link as the guest page's browser link first, and revokes the meeting's own link", async () => {
+    it('asks for the most uses a service allows where it bounds them, no limit being refused there', async () => {
         const { store } = await world();
+        await servicesRead(store);
+        const el = await mount<AimMuxInvite>('aim-mux-invite', { store, acc: ACC, service: MUX_SERVICE });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector('select.uses option[value="0"]')).toBeNull();
+        expect(root.querySelector<HTMLSelectElement>('select.uses')!.value).toBe('25');
+    });
+
+    it("makes a meeting, shares a personal link of no use limit and a day as the guest page's browser link first, and revokes the meeting's own link", async () => {
+        // mux's own default policy: no bound on an invite's uses.
+        const { store } = await world({ slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 0, anonymous_users: '^[0-9]{16,}$' });
         await servicesRead(store);
         const el = await mount<AimMuxInvite>('aim-mux-invite', { store, acc: ACC, service: MUX_SERVICE });
         const root = el.shadowRoot!;
         expect(root.querySelector('aim-sheet')!.getAttribute('data-sheet')).toBe('guest-invite');
         expect(root.querySelector<HTMLInputElement>('input.name')!.value).toBe('Meeting');
-        expect(root.querySelector<HTMLSelectElement>('select.uses')!.value).toBe('1');
+        expect(root.querySelector<HTMLSelectElement>('select.uses')!.value).toBe('0');
+        expect(root.querySelector<HTMLSelectElement>('select.expire')!.value).toBe('86400');
         root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await waitUntil(() => !!root.querySelector('input.web'));
         const web = root.querySelector<HTMLInputElement>('input.web')!.value;
@@ -260,14 +272,15 @@ describe('Invite a guest (the New chat menu)', () => {
         root.querySelector<HTMLButtonElement>('.segmented.which button.xmpp')!.click();
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('input.uri')!.value).toBe(`xmpp:${room}?join;password=${m[2]}`);
-        // One link left, ours, of one use: the meeting's own (no bound) went.
+        // One link left, ours, of a day's life and no use limit: the meeting's own (the longest life) went.
         let links = await mux(store).invites(ACC, room);
         for (let i = 0; i < 50 && links.length !== 1; i++) {
             await new Promise((r) => setTimeout(r, 20));
             links = await mux(store).invites(ACC, room);
         }
         expect(links).toHaveLength(1);
-        expect(links[0]).toMatchObject({ counter: 1, uses_left: 1 });
+        expect(links[0]).toMatchObject({ counter: 0 });
+        expect(links[0]!.uses_left).toBeUndefined();
         // Its expiry as the app writes a time: no seconds.
         expect(root.querySelector('.expires')!.textContent).not.toMatch(/\d:\d\d:\d\d/);
         // The chat with the guest opens: the meeting's lobby.

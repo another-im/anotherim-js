@@ -134,7 +134,8 @@ welcome.
   invite`: the template's own open join model lets anyone with the
   room's address in without a token, so a link's uses, expiry and
   revocation would bind no one, lane GLR on the component) and a
-  personal link (`mux invite`), the meeting's own link revoked by its
+  personal link (`mux invite`; by default no use limit and a day, a
+  guest's reload being a new anonymous JID), the meeting's own link revoked by its
   token unless no limit and the longest life were asked. The sheet
   lists live links with Revoke (`mux invites`, `revoke_invite`; a
   listed link's `counter` is the uses it has left, so the count reads
