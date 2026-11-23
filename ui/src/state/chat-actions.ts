@@ -1,5 +1,6 @@
 import type { Args } from '../protocol/frames.js';
 import { chatAcc, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
+import { parseXmppUri } from '../protocol/xmpp-uri.js';
 import type { Store } from './store.js';
 import type { DestroyedRoom } from './destroyed-rooms.js';
 import { CHATLIST_SORT } from './preferences.js';
@@ -15,6 +16,9 @@ import { requestNick } from './own-presence.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
+
+/** XEP-0488: the room hands out invite tokens, which a `?join;password=` link carries. */
+const TOKEN_INVITE = 'urn:xmpp:muc-token-invite:0';
 
 /** How the chat list orders its rows (`ChatListFilter::SortMode`). */
 export type ChatSort = 'activity' | 'name';
@@ -191,19 +195,37 @@ export class ChatActions {
     }
 
     /**
-     * Join the room a XEP-0488 invite link with a token names
-     * (`xmpp:room?join;password=TOKEN`) through libtacky's `muc
-     * join_by_link`, then bookmark it with autojoin and no password: a
-     * one-shot token kept as the synced bookmark's password would fail every
-     * later sign-in's join once it expired (review13 APP-5). Resolves to the
+     * Join the room a `xmpp:room?join;password=X` link names through
+     * libtacky's `muc join_by_link`, then bookmark it with autojoin. A
+     * XEP-0488 token stays out of the bookmark: a one-shot token kept as the
+     * synced bookmark's password would fail every later sign-in's join once
+     * it expired (review13 APP-5). A room's real password is kept, as a link
+     * joined before join_by_link kept it (`linkPassword`). Resolves to the
      * room's bare JID (`jid` when libtacky names none); rejects with the
      * room's refusal ("The invite link has expired"), bookmarking nothing.
      */
     async joinByLink(acc: string, jid: string, uri: string, nick = ''): Promise<string> {
         const room = await this.#store.api.wire.muc.join_by_link({ acc, uri, ...(nick ? { nick } : {}) });
         const joined = String(room || jid).toLowerCase();
-        this.joinRoom(acc, joined, nick);
+        this.joinRoom(acc, joined, nick, await this.#linkPassword(acc, joined, uri));
         return joined;
+    }
+
+    /**
+     * The link's password when it is the room's own password, '' for a
+     * XEP-0488 token, told apart as join_by_link does it, by the room's
+     * disco#info (`muc room_info`): a password-protected room that hands out
+     * no invite tokens (no urn:xmpp:muc-token-invite:0, so no MUC2 room
+     * either) took it as its password. Unknown (no answer) keeps nothing.
+     */
+    async #linkPassword(acc: string, room: string, uri: string): Promise<string> {
+        const password = parseXmppUri(uri)?.params.password ?? '';
+        if (!password) return '';
+        const info = await this.#store.backend
+            .request<{ fetched?: boolean; password_protected?: boolean; features?: string[] }>('muc', 'room_info', { acc, jid: room })
+            .catch(() => null);
+        if (!info?.fetched || !info.password_protected) return '';
+        return (info.features ?? []).includes(TOKEN_INVITE) ? '' : password;
     }
 
     /**

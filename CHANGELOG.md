@@ -60,6 +60,8 @@ new words: the end-to-end tests find controls by their English labels.
 - An address with an escaped @ (a Delta Chat contact's
   bob\40example.org@…) reads bob@example.org on its card, in lists,
   menus and notices.
+- A room's password from an xmpp: join link is kept for rejoining again;
+  an invite link's one-time token still is not.
 
 ## 0.9.0-beta6 — 2026-11-23
 

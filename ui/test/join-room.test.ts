@@ -306,6 +306,10 @@ describe('<aim-join-room-sheet>', () => {
         expect(transport.calls('bookmarks', 'item')).toEqual([]);
         transport.answer('muc', 'join_by_link', 'club@conference.example.org');
         await settle();
+        // Whether "duck" is the room's own password, kept as before join_by_link, or a token: the room's disco#info says.
+        expect(transport.calls('muc', 'room_info')[0]![0]).toEqual({ acc: ACC, jid: 'club@conference.example.org' });
+        transport.answer('muc', 'room_info', { jid: 'club@conference.example.org', fetched: true, password_protected: false, features: ['urn:xmpp:muc-token-invite:0'] });
+        await settle();
         expect(transport.calls('bookmarks', 'item')[0]![0]).toEqual({ acc: ACC, jid: 'club@conference.example.org', autojoin: 1, nick: 'ann' });
         el.remove();
     });
