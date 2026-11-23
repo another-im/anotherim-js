@@ -9,8 +9,8 @@ import type { ChatEntry } from './model.js';
  * these names, so the switch to the real API (MLS-API.md of lane MLS) is
  * a change of this file.
  *
- * Until MLS-API.md exists the verbs are the mock's (mock/mls.ts), on the
- * pattern of mls/0's `mls status` / `members` / `enable`.
+ * The names are libtacky 1.3.0-beta7's (round-notes MLS-API.md,
+ * schema/tacky.schema.json); the mock (mock/mls.ts) answers the same.
  */
 
 export const MLS1_NS = 'https://ns.another.im/mls/1';
@@ -28,14 +28,12 @@ export const MLS_API = {
     join: 'channel_join',
     /** Leave the group (SelfRemove). */
     leave: 'channel_leave',
-    /** An owner or admin turns MLS on for a channel (change-config mls=1). */
+    /** An owner turns MLS on (`-on 1`) or off for a channel: mls/1 in or out of its `requires` (muc2 update_channel). */
     enable: 'channel_enable',
     /** Ask the service to remove a leaf (`<remove reason='unvouched'/>`). */
     remove: 'channel_remove',
     /** An owner's channel setting: `history_from_members`. */
     set: 'channel_set',
-    /** A voice channel's frame keys over its MLS group (§12). */
-    voice: 'voice_keys',
     /** The event: a channel's status changed (fields as {@link MlsChannelStatus}, plus acc and jid). */
     event: 'ChannelStatus',
     /** `muc2 create_channel`'s list of the features a client must have to join (a new MLS channel: [MLS1_NS]). */
@@ -44,12 +42,18 @@ export const MLS_API = {
 
 /** What a channel is to this device. */
 export type MlsChannelState =
-    /** Not an MLS channel. */
+    /** Not an MLS channel (or not known as one yet). */
     | 'off'
+    /** MLS, not joined. */
+    | 'none'
     /** Joining: GroupInfo read, the external commit on its way (or retried). */
     | 'joining'
+    /** In, a device's OMEMO key still being fetched: sends wait. */
+    | 'verifying'
     /** In the group, every leaf vouched: sending works. */
     | 'ready'
+    /** An unvouched device in the group (or a foreign external sender): nothing is sent, the service was asked to remove it. */
+    | 'compromised'
     /** The service removed this device (lost access, a moderator). */
     | 'removed'
     /** This device left (SelfRemove). */
@@ -58,7 +62,14 @@ export type MlsChannelState =
     | 'failed';
 
 export interface MlsChannelStatus {
+    jid?: string;
     state: MlsChannelState | (string & {});
+    /** The epoch we joined at, -1 when not in. */
+    joined_epoch?: number;
+    /** The channel's device cap (`mls#max-devices`). */
+    max_devices?: number;
+    /** The channel's history rule (`since-join` for an MLS channel). */
+    history?: string;
     /** The group's epoch, 0 before joining. */
     epoch?: number;
     /** Devices in the group, this one included. */
@@ -82,7 +93,7 @@ export interface MlsChannelDevice {
     device: number;
     /** Its OMEMO fingerprint (hex). */
     fingerprint: string;
-    /** OMEMO's trust in it: trusted, undecided, untrusted, compromised; `own` for this device. */
+    /** OMEMO's trust in it: trusted, undecided, untrusted, compromised; `own` for this device, `unknown` when the credential names nobody. */
     trust: string;
     /** The user compared its key (OMEMO verification). */
     verified?: boolean;
@@ -90,12 +101,6 @@ export interface MlsChannelDevice {
     vouched: boolean;
     /** Its leaf index in the group, for a removal. */
     leaf?: number;
-}
-
-/** A voice channel's frame keys (`voice#e2ee` mls): ready once this device holds the epoch's key. */
-export interface MlsVoiceKeys {
-    state: 'ready' | 'waiting' | 'none' | (string & {});
-    epoch?: number;
 }
 
 /**
@@ -111,9 +116,9 @@ export function requiresMls(c: { requires?: readonly string[] | null } | undefin
     return requiresOf(c).includes(MLS1_NS);
 }
 
-/** Whether the chat row is an MLS channel's. */
-export function chatIsMls(c: Pick<ChatEntry, 'requires'> | undefined | null): boolean {
-    return requiresMls(c);
+/** Whether the chat row is an MLS channel's: libtacky's `muc2_mls`, or its `requires`. */
+export function chatIsMls(c: Pick<ChatEntry, 'requires' | 'muc2_mls'> | undefined | null): boolean {
+    return !!c?.muc2_mls || requiresMls(c);
 }
 
 /** The features this app knows by name: the word "Needs an app with {X}" names. */
@@ -140,15 +145,22 @@ export const MLS_NOTICE = 'mls_channel';
 export type MlsNoticeKind = 'joined' | 'enabled' | 'disabled' | 'removed' | 'left' | 'unvouched';
 
 /**
- * A service refusal of a join to a channel that requires what the client
- * lacks: not-acceptable with `<requires/>` (the row's `room_requires`, the
- * feature vars), or, from a service that only says it in words, "needs a
- * client with MLS". The features it names; null for any other refusal.
+ * The features a refusal names, or null for any other refusal: libtacky's
+ * `missing_features` (muc2 join: the service's not-acceptable with
+ * `<requires/>`) and `no_muc_face` (muc join of a channel with
+ * requirements, refused locally), each the word then one feature var per
+ * line; a room row's `room_error` / `room_reason` the same, or a service
+ * that only says "needs a client with MLS".
  */
-export function refusalRequires(c: Pick<ChatEntry, 'room_error' | 'room_reason' | 'room_requires'>): string[] | null {
-    if (c.room_error !== 'not-acceptable') return null;
-    if (Array.isArray(c.room_requires) && c.room_requires.length) return [...c.room_requires];
-    return /needs a client with MLS/i.test(c.room_reason ?? '') ? [MLS1_NS] : null;
+export function featuresOfRefusal(text: string | undefined): string[] | null {
+    const lines = (text ?? '').split('\n').map((x) => x.trim());
+    const word = lines[0]?.split(/[\s:]/)[0] ?? '';
+    if (word === 'missing_features' || word === 'no_muc_face') return lines.slice(1).filter(Boolean);
+    return /needs a client with MLS/i.test(text ?? '') ? [MLS1_NS] : null;
+}
+
+export function refusalRequires(c: Pick<ChatEntry, 'room_error' | 'room_reason'>): string[] | null {
+    return featuresOfRefusal(c.room_error) ?? (c.room_error === 'not-acceptable' || /^(missing_features|no_muc_face)/.test(c.room_reason ?? '') ? featuresOfRefusal(c.room_reason) : null);
 }
 
 /** A join error whose first word says the epoch moved: tried again without a word. */

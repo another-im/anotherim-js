@@ -98,7 +98,8 @@ its messages one MLS group's, joined by external commit.
   build carries MLS, each channel's state and devices, join (a lost
   epoch race, `conflict`, tried again three times without a word),
   leave, turn on, report an unvouched device, the owner's
-  `history_from_members`, a voice channel's frame keys.
+  `history_from_members` (voice frame keys over MLS are not in beta7:
+  a voice channel stays `e2ee: none`).
 - `ui/src/views/mls-channel.ts`: the header's padlock, the `mls-channel`
   sheet (state, history rule, devices by person with OMEMO trust and
   Verify…), the composer's gate (joining, no MLS in this build, removed,

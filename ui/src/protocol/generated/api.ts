@@ -403,6 +403,8 @@ export type ChatEntry = {
     mtproto_verified?: boolean;
     /** Since 1.3.0, beside muc2_room: the channel's kind, text, voice or feed. */
     muc2_kind?: string;
+    /** Since 1.3.0-beta7, beside muc2_room: an MLS text channel (https://ns.another.im/mls/1), whose chat mls fills: no XEP-0045 join, messages encryption mls. */
+    muc2_mls?: boolean;
     /** Since 1.3.0. A room row that is a MUC2 channel (its disco#info carries the https://ns.another.im/muc2/0#channel form): the MUC2 room it belongs to, so a host groups a room's channels under it (the lobby's is its own JID). Learnt from the channel's disco#info and kept in the account's store; absent for every other row. */
     muc2_room?: Jid;
     muted_until?: string;
@@ -431,6 +433,8 @@ export type ChatEntry = {
     pm?: boolean;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
     presence?: string;
+    /** Since 1.3.0-beta7, beside muc2_room: the feature vars a client needs to use the MUC2 channel (muc2-0 7.1), as learnt from its disco#info or the room's channel list; https://ns.another.im/mls/1 for an MLS channel (muc2_mls). Empty or absent for none. */
+    requires?: string[];
     /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0-beta1. */
     resource?: string;
     /** A MUC PM's (`pm`): the room's chat JID (`room@muc?join`), the chat to open for the room itself; absent on other rows. */
@@ -1431,7 +1435,7 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.3.0 also `openpgp`: a Delta Chat mail (module `chatmail`), sender_fp `pgp:<fingerprint>` of a verified signer, untrusted_sender while that key is not one SecureJoin verified (a mail that does not open is `unreadable:urn:xmpp:openpgp:0`); and `mls` (a build with WITH_MLS=1): a row of a room's MLS group (https://ns.another.im/mls/0), sender_fp the sending device's OMEMO fingerprint and untrusted_sender as OMEMO's; a host that does not know the value shows the generic encrypted mark. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.3.0 also `openpgp`: a Delta Chat mail (module `chatmail`), sender_fp `pgp:<fingerprint>` of a verified signer, untrusted_sender while that key is not one SecureJoin verified (a mail that does not open is `unreadable:urn:xmpp:openpgp:0`); and `mls`: a row of a room's MLS group (https://ns.another.im/mls/0) or, since 1.3.0-beta7, of a MUC2 channel's (https://ns.another.im/mls/1), sender_fp the sending device's OMEMO fingerprint and untrusted_sender as OMEMO's; a host that does not know the value shows the generic encrypted mark. */
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
@@ -1561,7 +1565,7 @@ export type MessageContent = {
     attrs?: Dict;
     /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (for `call_invite` the sender's body, or one tacky wrote for a bodyless invite; for `invite` since 1.2.6 always tacky's own words, "<inviter> invites you to the room <room>" or "Invitation to the room <room>", never the body it came with: a server writes the room's password into the body of an invite it relays, and the password stays out of the body, previews and notifications). Since 1.1.5 also `contact` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body). */
     body?: string;
-    /** Since 1.3.0. `mls_stranger` only: the bare JID of the member whose commit added the device, '' when that member's own MLS credential does not check (the JID it claims is not taken). */
+    /** Since 1.3.0. `mls_stranger` only: the bare JID of the member whose commit added the device, '' when that member's own MLS credential does not check (the JID it claims is not taken). Since 1.3.0-beta7 `mls_channel` `enabled`/`disabled`: who turned MLS on or off, as the service names them; "" when it does not. */
     by?: Jid;
     /** `media` only. */
     caption?: string;
@@ -1569,7 +1573,7 @@ export type MessageContent = {
     count?: number;
     /** Since 1.0.0-beta2. `unreadable` only: how many of `count` were keyed for this device and would not decrypt. */
     crypto?: number;
-    /** Since 1.0.0-beta4. `omemo_session` only: the device id. Since 1.3.0 `mls_stranger` too: the OMEMO device id of the device added, 0 for one whose credential does not check. */
+    /** Since 1.0.0-beta4. `omemo_session` only: the device id. Since 1.3.0 `mls_stranger` too: the OMEMO device id of the device added, 0 for one whose credential does not check. Since 1.3.0-beta7 `mls_channel` `unvouched`: the OMEMO device id its credential claims, 0 for none. */
     device?: number;
     /** `call`: `in` or `out`. Since 1.0.0-beta4 `omemo_session`: always `in` since 1.1.1 (told at the device's first message to us in the session), kept for compatibility; before 1.1.1 also `out` when this device started the session from the device's OMEMO 0.3 bundle for a message to the chat, told at that send. */
     direction?: string;
@@ -1583,14 +1587,16 @@ export type MessageContent = {
     id?: string;
     /** `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides; since 1.2.0 also a relayed invite naming its inviter by occupant JID, which before read as the room's own bare JID). For a relayed (XEP-0045) invite it is only the room's word. */
     inviter?: Jid;
-    /** Since 1.3.0 `mls_stranger`: the bare JID of the device added, which has no affiliation in the room; '' for a device whose credential does not check (no JID is vouched for). Since 1.3.0 `muc_membership`: the person's real bare JID where the room says it, '' where it does not. `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). */
+    /** Since 1.3.0 `mls_stranger`: the bare JID of the device added, which has no affiliation in the room; '' for a device whose credential does not check (no JID is vouched for). Since 1.3.0 `muc_membership`: the person's real bare JID where the room says it, '' where it does not. `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). Since 1.3.0-beta7 `mls_channel` `unvouched`: the JID the device's credential claims, "" when it names none. */
     jid?: Jid;
-    /** Since 1.3.0 `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`. `service` only (since 1.1.5, https://ns.another.im/service/0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. */
+    /** Since 1.3.0 `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`. `service` only (since 1.1.5, https://ns.another.im/service/0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. Since 1.3.0-beta7 `mls_channel`: joined, left, removed, enabled, disabled or unvouched. */
     kind?: string;
     /** Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted. */
     last_ts?: TimestampUs;
     /** `location` only (XEP-0080, since 1.0.0-beta8): latitude in decimal degrees, WGS84. */
     lat?: number;
+    /** Since 1.3.0-beta7. `mls_channel` `unvouched` only: the device's leaf index in the channel's group (mls channel_remove). */
+    leaf?: number;
     /** `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has. */
     live?: boolean;
     /** `location` only (since 1.1.5): a live location that its sender stopped; absent while it runs, on a still one, and on one that ran out without a stop: past `live_until` a host shows it ended (docs/protocol/live-location-0.md §4). */
@@ -1627,7 +1633,7 @@ export type MessageContent = {
     tel?: string[];
     /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. Since 1.3.0-beta7, `mls_channel` (module `mls`): a MUC2 MLS channel's notice in its chat, `kind` `joined` (this device joined the group: history starts here), `left`, `removed` (the group put this device out), `enabled` and `disabled` (MLS turned on or off, `by` who where the service says), `unvouched` (a device whose credential does not check is in the group; `jid`, `device`, `leaf`), with an English `body`; never unread or notified. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
@@ -1815,6 +1821,52 @@ export type MixParticipant = {
     nick?: string;
 };
 
+/** Since 1.3.0-beta7. A device (leaf) of a MUC2 channel's MLS group (`mls channel_members`). */
+export type MlsChannelDevice = {
+    /** Its OMEMO device id; 0 for one whose credential does not check. */
+    device: number;
+    /** Its OMEMO fingerprint (hex); "" when not known. */
+    fingerprint: string;
+    /** The bare JID its credential states; "" for one whose credential does not check. */
+    jid: Jid;
+    /** Its leaf index in the group, for channel_remove. */
+    leaf: number;
+    /** OMEMO's trust in it (`trusted`, `undecided`, `untrusted`, `verified`, ...), `own` for this device, `unknown` for one whose credential does not check. */
+    trust: string;
+    /** OMEMO-verified by the user. */
+    verified: boolean;
+    /** Its MLS credential checks under its OMEMO identity and OMEMO would encrypt to it (docs/protocol/mls-1.md §8); a device that is not makes the channel compromised. */
+    vouched: boolean;
+};
+
+/** Since 1.3.0-beta7. Where a MUC2 channel stands with MLS (`mls channel_status`, <ChannelStatus>). */
+export type MlsChannelStatus = {
+    /** The devices in the group, this one included. */
+    devices?: number;
+    /** The group's epoch; 0 until joined. */
+    epoch?: number;
+    /** Why it failed or is compromised, in words; "" otherwise. */
+    error?: string;
+    /** The channel's history rule; `since-join` for an MLS channel. */
+    history?: string;
+    /** Whether members' verified devices may hand each other the channel's history. */
+    history_from_members?: boolean;
+    /** The channel. */
+    jid: Jid;
+    /** When this device last joined the group (history since-join: what came before it opens only from members' devices, history_from_members); 0 when never. */
+    joined_at?: TimestampUs;
+    /** The epoch this device joined at (history since-join: nothing before it opens here); -1 when not in the group. */
+    joined_epoch?: number;
+    /** The channel's cap on devices (mls#max-devices). */
+    max_devices?: number;
+    /** The distinct JIDs among the vouched devices. */
+    people?: number;
+    /** `off` (not an MLS channel, or not known as one yet), `none` (MLS, this device not in its group), `joining`, `verifying` (in the group, a device's OMEMO key still being fetched: sends wait), `ready`, `compromised` (a device whose credential does not check is in the group, or the group names another external sender: nothing is sent, the service is asked to remove it), `left` (channel_leave), `removed` (the group put this device out: its access was taken), `failed` (`error` says why; channel_join tries again). */
+    state: string;
+    /** Devices whose credential does not check (or whose key is still fetched). */
+    unvouched?: number;
+};
+
 /** Since 1.3.0. A device in a room's MLS group (`mls members`). */
 export type MlsMember = {
     /** Its OMEMO device id, which its MLS credential states and its OMEMO identity signed. */
@@ -1969,7 +2021,7 @@ export type Muc2Channel = {
     jid: Jid;
     /** text, voice or feed. */
     kind: string;
-    /** Whether it is MLS-encrypted. */
+    /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1 (since 1.3.0-beta7; the `mls` flag before). */
     mls?: boolean;
     /** Its name. */
     name?: string;
@@ -1977,6 +2029,8 @@ export type Muc2Channel = {
     node?: string;
     /** Its place in the list. */
     position?: number;
+    /** Since 1.3.0-beta7. The feature vars a client needs to use the channel (muc2-0 7.1); empty for a plain channel any XEP-0045 client may join. */
+    requires?: string[];
 };
 
 /** What a MUC2 room's or channel's disco#info says of the channel itself (the form https://ns.another.im/muc2/0#channel). */
@@ -1985,12 +2039,14 @@ export type Muc2ChannelInfo = {
     category?: string;
     /** text, voice or feed. */
     kind: string;
-    /** Whether the channel is MLS-encrypted. */
+    /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1 (since 1.3.0-beta7; the `mls` flag before). */
     mls?: boolean;
     /** Its place in the room's channel list. */
     position?: number;
     /** inherit, hats or explicit. */
     privacy?: string;
+    /** Since 1.3.0-beta7. The feature vars a client needs to use the channel (muc2-0 7.1); empty for a plain channel any XEP-0045 client may join. */
+    requires?: string[];
     /** The room the channel belongs to (a client never derives it from the channel's JID). */
     room: Jid;
     /** Seconds between two messages of one member; 0 for none. */
@@ -6837,6 +6893,63 @@ export type MlsAvailableArgs = {
     acc: Jid;
 };
 
+export type MlsChannelEnableArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUC2 channel's bare JID. */
+    jid: Jid;
+    /** 1 (default) to turn MLS on, 0 to turn it off. */
+    on?: boolean | 0 | 1;
+};
+
+export type MlsChannelJoinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUC2 channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelLeaveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUC2 channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelMembersArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUC2 channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelRemoveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUC2 channel's bare JID. */
+    jid: Jid;
+    /** The device's leaf index (MlsChannelDevice.leaf). */
+    leaf: number;
+    /** `unvouched`, `gone` (our own device OMEMO no longer lists) or empty. */
+    reason?: string;
+};
+
+export type MlsChannelSetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** 1 to let members' verified devices fill in each other's history, 0 not to. */
+    history_from_members: boolean | 0 | 1;
+    /** The MUC2 channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUC2 channel's bare JID. */
+    jid: Jid;
+};
+
 export type MlsDisableArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -7531,6 +7644,8 @@ export type Muc2CreateChannelArgs = {
     position?: number;
     /** inherit (default), hats or explicit. */
     privacy?: string;
+    /** Since 1.3.0-beta7. The feature vars a client needs to join it (muc2-0 7.1): https://ns.another.im/mls/1 for an MLS text channel (refused on a public channel). A channel with requirements has no XEP-0045 face. */
+    requires?: string[];
     /** The room's bare JID (its lobby's). */
     room: Jid;
     /** Its address within the room. */
@@ -7746,6 +7861,8 @@ export type Muc2UpdateChannelArgs = {
     category?: string;
     /** With privacy hats: the hats that see it; given without privacy, privacy hats is sent beside them. */
     hats?: string[];
+    /** Since 1.3.0-beta7. An MLS channel's history-from-members (mls channel_set). */
+    history_from_members?: boolean | 0 | 1;
     /** The channel's JID. */
     jid: Jid;
     /** A new name. */
@@ -7754,6 +7871,8 @@ export type Muc2UpdateChannelArgs = {
     position?: number;
     /** inherit, hats or explicit. */
     privacy?: string;
+    /** Since 1.3.0-beta7. The channel's requirements, the whole list (empty: none); adding https://ns.another.im/mls/1 turns MLS on (mls channel_enable does it). */
+    requires?: string[];
     /** A new address (a rename: the old JID redirects). */
     slug?: string;
 };
@@ -10751,8 +10870,10 @@ export type HistoryrelayRelayedEvent = {
     chats?: string[];
     /** The messages kept. */
     count?: number;
-    /** Since 1.3.0. The OMEMO device id of our device that handed them over (each kept row's `transferred_from`). */
+    /** Since 1.3.0. The OMEMO device id of our device that handed them over (each kept row's `transferred_from`). Since 1.3.0-beta7 a channel member's device too (`jid` says whose). */
     device?: number;
+    /** Since 1.3.0-beta7. The bare JID of the device that handed them over: ours, or a channel member's. */
+    jid?: Jid;
 };
 
 /** On the device that asked: the other device took the request and is asking its user (the key exchange is done: the other device has <Requested>). Show the code, ask the user whether the other screen shows the same, then `confirm` or `cancel`. */
@@ -11429,6 +11550,36 @@ export type MixPresenceChangedEvent = {
     show?: string;
     /** Its <status/> text, '' when none. */
     status?: string;
+};
+
+/** A MUC2 channel's MLS state changed: joining, joined, a device added or removed, an unvouched device seen, left, removed, failed, turned off. The fields are MlsChannelStatus's. */
+export type MlsChannelStatusEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The devices in the group, this one included. */
+    devices?: number;
+    /** The group's epoch; 0 until joined. */
+    epoch?: number;
+    /** Why it failed or is compromised, in words; "" otherwise. */
+    error?: string;
+    /** The channel's history rule; `since-join` for an MLS channel. */
+    history?: string;
+    /** Whether members' verified devices may hand each other the channel's history. */
+    history_from_members?: boolean;
+    /** The channel. */
+    jid: Jid;
+    /** When this device last joined the group (history since-join: what came before it opens only from members' devices, history_from_members); 0 when never. */
+    joined_at?: TimestampUs;
+    /** The epoch this device joined at (history since-join: nothing before it opens here); -1 when not in the group. */
+    joined_epoch?: number;
+    /** The channel's cap on devices (mls#max-devices). */
+    max_devices?: number;
+    /** The distinct JIDs among the vouched devices. */
+    people?: number;
+    /** `off` (not an MLS channel, or not known as one yet), `none` (MLS, this device not in its group), `joining`, `verifying` (in the group, a device's OMEMO key still being fetched: sends wait), `ready`, `compromised` (a device whose credential does not check is in the group, or the group names another external sender: nothing is sent, the service is asked to remove it), `left` (channel_leave), `removed` (the group put this device out: its access was taken), `failed` (`error` says why; channel_join tries again). */
+    state: string;
+    /** Devices whose credential does not check (or whose key is still fetched). */
+    unvouched?: number;
 };
 
 /** A room's MLS state changed: turned on or off, the group made or joined, a member added or removed, a stranger seen. The fields are MlsStatus's. */
@@ -12731,6 +12882,7 @@ export interface TackyEvents {
     'mix.Invited': MixInvitedEvent;
     'mix.ParticipantsChanged': MixParticipantsChangedEvent;
     'mix.PresenceChanged': MixPresenceChangedEvent;
+    'mls.ChannelStatus': MlsChannelStatusEvent;
     'mls.Status': MlsStatusEvent;
     'mood.Changed': MoodChangedEvent;
     'mtproto.Error': MtprotoErrorEvent;
@@ -14067,7 +14219,7 @@ export class GroupcallWire {
     }
 }
 
-/** Since 1.3.0. Messages this device cannot read, asked of another device of the account and handed over without a question (https://ns.another.im/history-relay/0, docs/protocol/history-relay-0.md). Where `historytransfer` hands over everything at once on the word of two people at two screens, this answers a device the user already verified (OMEMO's own verification of an own device, needed on both): it asks for the messages its runs of unreadable messages count, by their ids, 50 at a time, 10 s after the last catch-up that stored something, when such a device comes online or is verified, once after a history transfer here ends (never during one) or on `ask`, and the other device answers by itself (at most 2000 messages an hour per device), sealed to a one-time key of the request. A device nobody verified is told nothing and asks nothing; a device that refuses or answers nothing usable is asked again after 10 minutes, one whose answer did not come in time (30 s) after a minute. Only OMEMO and MLS messages (`encryption` omemo or mls) are handed over, never a secret chat's; a message of the holder's own that has no stanza-id yet is found by its origin-id; a message kept is marked `Message.transferred_from` with the device that handed it over. The setting `history_relay` "0" turns both the answering and the asking off for the account; unset, they are on. */
+/** Since 1.3.0. Messages this device cannot read, asked of another device of the account and handed over without a question (https://ns.another.im/history-relay/0, docs/protocol/history-relay-0.md). Where `historytransfer` hands over everything at once on the word of two people at two screens, this answers a device the user already verified (OMEMO's own verification of an own device, needed on both): it asks for the messages its runs of unreadable messages count, by their ids, 50 at a time, 10 s after the last catch-up that stored something, when such a device comes online or is verified, once after a history transfer here ends (never during one) or on `ask`, and the other device answers by itself (at most 2000 messages an hour per device), sealed to a one-time key of the request. A device nobody verified is told nothing and asks nothing; a device that refuses or answers nothing usable is asked again after 10 minutes, one whose answer did not come in time (30 s) after a minute. Only OMEMO and MLS messages (`encryption` omemo or mls) are handed over, never a secret chat's; a message of the holder's own that has no stanza-id yet is found by its origin-id; a message kept is marked `Message.transferred_from` with the device that handed it over. The setting `history_relay` "0" turns both the answering and the asking off for the account; unset, they are on. Since 1.3.0-beta7 also between members of a MUC2 MLS channel whose `history-from-members` is on (https://ns.another.im/mls/1 §10): a device asks another account's device that is a vouched member of the channel's group and that the user verified (OMEMO), online and speaking this, for that channel's messages alone, and answers such a member's device in turn only for that channel and only when it verified that device too; the request is sealed to a one-time key the asked device's <info/> answer hands out. */
 export class HistoryrelayWire {
     readonly #backend: WireBackend;
 
@@ -14893,7 +15045,7 @@ export class MixWire {
     }
 }
 
-/** Since 1.3.0. Messaging Layer Security (RFC 9420) for a group chat's messages (https://ns.another.im/mls/0, docs/protocol/mls-0.md): one group secret every member derives, so a message costs nothing per member, where OMEMO wraps a key for every device. The room stays an ordinary XEP-0045 room; a client that does not speak this sees a line saying so in place of each message. `enable` turns it on for a room: this device makes the group and adds the members' devices that published key packages, or waits for the welcome of a device that did. From then on a message, a correction, a reaction and a retraction to that room go out sealed, and what comes is opened before it is stored. A member is known by their OMEMO identity, which signs their MLS key. Only where the build carries it (`available`): a build made with WITH_MLS=1 (experimental, off by default); not the browser or iOS builds yet. Only members-only, non-anonymous rooms. A device is added to a room's group only when OMEMO would encrypt to it (trusted, or undecided under blind trust), and removed by the next member who speaks once OMEMO would not, once its JID loses its affiliation, or once it turned MLS off for the room (`disable`). Rows it opens are Message `encryption` `mls`, with the sender's OMEMO fingerprint as `sender_fp` and `untrusted_sender` as OMEMO's; a sealed message this device cannot read is `unreadable:https://ns.another.im/mls/0` when it is in no group for the room, or counted in the chat's run of unreadable messages (not_for_us) when it is of an epoch before this device joined. */
+/** Since 1.3.0. Messaging Layer Security (RFC 9420) for a group chat's messages (https://ns.another.im/mls/0, docs/protocol/mls-0.md): one group secret every member derives, so a message costs nothing per member, where OMEMO wraps a key for every device. The room stays an ordinary XEP-0045 room; a client that does not speak this sees a line saying so in place of each message. `enable` turns it on for a room: this device makes the group and adds the members' devices that published key packages, or waits for the welcome of a device that did. From then on a message, a correction, a reaction and a retraction to that room go out sealed, and what comes is opened before it is stored. A member is known by their OMEMO identity, which signs their MLS key. Only where the build carries it (`available`): since 1.3.0-beta7 every build unless made with WITH_MLS=0. Only members-only, non-anonymous rooms. A device is added to a room's group only when OMEMO would encrypt to it (trusted, or undecided under blind trust), and removed by the next member who speaks once OMEMO would not, once its JID loses its affiliation, or once it turned MLS off for the room (`disable`). Rows it opens are Message `encryption` `mls`, with the sender's OMEMO fingerprint as `sender_fp` and `untrusted_sender` as OMEMO's; a sealed message this device cannot read is `unreadable:https://ns.another.im/mls/0` when it is in no group for the room, or counted in the chat's run of unreadable messages (not_for_us) when it is of an epoch before this device joined. Since 1.3.0-beta7 also a MUC2 text channel whose requirements name https://ns.another.im/mls/1 (docs/protocol/mls-1.md, the `-ds service` profile): the channel's service is the Delivery Service, ordering commits by IQ with one verdict per epoch, serving the group's GroupInfo and tree, fanning handshake and application messages out as bodyless groupchat from the channel into its archive, and proposing removals only. Such a channel has no XEP-0045 face: no muc join, no MUC/Sub; its chat is channel?join, filled by this module (ChatEntry muc2_mls). A device joins by an external commit after checking the whole tree: every leaf's credential bound to its OMEMO identity and allowed as OMEMO would encrypt to it, the group's external sender exactly the channel's; an unvouched leaf holds every send and is reported to the service. The `channel_*` verbs and <ChannelStatus> are a channel's; the room verbs (`enable`, `status`, ...) stay mls/0's. Built in every build since 1.3.0-beta7 (WITH_MLS=1 the default, the browser and iOS included). */
 export class MlsWire {
     readonly #backend: WireBackend;
 
@@ -14904,6 +15056,41 @@ export class MlsWire {
     /** Whether this build carries MLS. Not whether the account is ready for it this moment: `enable` refuses while the account has no OMEMO identity yet. */
     available<T = boolean>(args: MlsAvailableArgs): Promise<T> {
         return this.#backend.request<T>('mls', 'available', args);
+    }
+
+    /** An owner turns MLS on (or off) for an existing channel: https://ns.another.im/mls/1 added to (taken out of) the channel's requirements by muc2 update_channel -requires. On, the service puts the channel's XEP-0045 occupants out and this device joins the group once the channel says MLS is on; off, the group is forgotten and the channel is a plaintext one from then on (earlier rows stay MLS rows). Warn the user in one line: clients without MLS leave the channel and cannot join it again. ""; refusals in muc2 update_channel's words. */
+    channel_enable<T = string>(args: MlsChannelEnableArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_enable', args);
+    }
+
+    /** This device into a MUC2 channel's MLS group: the channel's disco#info read, the GroupInfo the service serves checked (every leaf vouched by its OMEMO identity, the group's external sender the channel's), then an external commit; the service's conflict (another commit came first) is tried again, up to five times. A channel whose service holds no group yet gets this device's. <ChannelStatus> says how it went (state joining, then ready, verifying, compromised or failed). A channel of a room joined natively (muc2 join) is joined by itself; this is for a host that opens one first, or after a failure, a leave or a removal. Refused `not_available` without MLS or an OMEMO identity. ""; the outcome comes as <ChannelStatus>. */
+    channel_join<T = string>(args: MlsChannelJoinArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_join', args);
+    }
+
+    /** This device out of the channel's group (a SelfRemove proposal); the group is forgotten here and what is sent to the channel fails until channel_join. Leaving the MUC2 room (muc2 leave) leaves its channels' groups too. "". */
+    channel_leave<T = string>(args: MlsChannelLeaveArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_leave', args);
+    }
+
+    /** Every device (leaf) of the channel's group, ours included, with whether its credential is vouched by its OMEMO identity; empty while this device is in no group for the channel. */
+    channel_members<T = MlsChannelDevice[]>(args: MlsChannelMembersArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_members', args);
+    }
+
+    /** Ask the channel's service to remove a device from the group (<remove/> of mls-1 §5.4): one of our own JID's always; another's with mute-members, or as `unvouched` (a device whose credential does not check: the service removes it and records who asked). The device goes with the next commit. ""; a refusal in the service's words. */
+    channel_remove<T = string>(args: MlsChannelRemoveArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_remove', args);
+    }
+
+    /** An owner's setting of the channel's MLS: whether members' verified devices may hand each other the channel's history (`history-from-members`, mls-1 §10; on by default for a closed channel). ""; refusals in muc2 update_channel's words. */
+    channel_set<T = string>(args: MlsChannelSetArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_set', args);
+    }
+
+    /** Where a MUC2 channel stands with MLS. */
+    channel_status<T = MlsChannelStatus>(args: MlsChannelStatusArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_status', args);
     }
 
     /** This device stops sealing what it sends to the room and tells the room so (https://ns.another.im/mls/0 `leave`): from then on its messages go in the clear, and the next member who speaks removes it from the group; until then what others send sealed is still opened. Warn the user in one line: their messages go in the clear, the others' stay sealed. "". */
@@ -15362,7 +15549,7 @@ export class Muc2Wire {
         return this.#backend.request<T>('muc2', 'invites', args);
     }
 
-    /** Join a MUC2 room as a member (the native <join/> IQ to the room JID): membership, not a session; a text channel's chat is then muc join's. Errors in words by condition: registration-required (a knock filed, waiting for approval), not-authorized (an invite needed, or the token expired, used up or revoked), forbidden (banned), conflict (the nick is another member's), item-not-found, gone, redirect. Each refusal is also <JoinRefused> with the condition and the application condition (approval-required for a knock filed), for a host to tell them apart without reading the words. On success the room's space node notifications are taken (<ChannelsChanged>) and <Joined> and <PermissionsChanged> follow. A member's join again is no new membership: the token is not used. */
+    /** Join a MUC2 room as a member (the native <join/> IQ to the room JID): membership, not a session; a text channel's chat is then muc join's (one with requirements, an MLS channel's, mls channel_join's). Errors in words by condition: registration-required (a knock filed, waiting for approval), not-authorized (an invite needed, or the token expired, used up or revoked), forbidden (banned), conflict (the nick is another member's), item-not-found, gone, redirect. Each refusal is also <JoinRefused> with the condition and the application condition (approval-required for a knock filed), for a host to tell them apart without reading the words. On success the room's space node notifications are taken (<ChannelsChanged>) and <Joined> and <PermissionsChanged> follow. A member's join again is no new membership: the token is not used. Since 1.3.0-beta7 the join carries our XEP-0115 caps, a channel whose requirements (Muc2Channel.requires) this client lacks is left out of the subscriptions, and a refusal for missing features (not-acceptable with <requires/>) is the word missing_features and each feature a line after it. */
     join<T = Muc2Joined>(args: Muc2JoinArgs): Promise<T> {
         return this.#backend.request<T>('muc2', 'join', args);
     }
@@ -18552,6 +18739,34 @@ export class MlsTell {
         this.#backend.notify('mls', 'available', args);
     }
 
+    channel_enable(args: MlsChannelEnableArgs): void {
+        this.#backend.notify('mls', 'channel_enable', args);
+    }
+
+    channel_join(args: MlsChannelJoinArgs): void {
+        this.#backend.notify('mls', 'channel_join', args);
+    }
+
+    channel_leave(args: MlsChannelLeaveArgs): void {
+        this.#backend.notify('mls', 'channel_leave', args);
+    }
+
+    channel_members(args: MlsChannelMembersArgs): void {
+        this.#backend.notify('mls', 'channel_members', args);
+    }
+
+    channel_remove(args: MlsChannelRemoveArgs): void {
+        this.#backend.notify('mls', 'channel_remove', args);
+    }
+
+    channel_set(args: MlsChannelSetArgs): void {
+        this.#backend.notify('mls', 'channel_set', args);
+    }
+
+    channel_status(args: MlsChannelStatusArgs): void {
+        this.#backend.notify('mls', 'channel_status', args);
+    }
+
     disable(args: MlsDisableArgs): void {
         this.#backend.notify('mls', 'disable', args);
     }
@@ -20793,6 +21008,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mix.set_config': 'request',
     'mix.set_nick': 'request',
     'mls.available': 'request',
+    'mls.channel_enable': 'request',
+    'mls.channel_join': 'request',
+    'mls.channel_leave': 'request',
+    'mls.channel_members': 'request',
+    'mls.channel_remove': 'request',
+    'mls.channel_set': 'request',
+    'mls.channel_status': 'request',
     'mls.disable': 'request',
     'mls.enable': 'request',
     'mls.members': 'request',

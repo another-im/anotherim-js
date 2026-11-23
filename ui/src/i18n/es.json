@@ -3172,5 +3172,6 @@
   "Sending paused: an unverified device is here.": "Envío en pausa: hay un dispositivo sin verificar.",
   "Only apps with MLS can join. History since joining.": "Solo pueden entrar apps con MLS. Historial desde la entrada.",
   "Needs an app with {feature}.": "Necesita una app con {feature}.",
-  "Needs a newer app.": "Necesita una app más reciente."
+  "Needs a newer app.": "Necesita una app más reciente.",
+  "Checking devices…": "Comprobando dispositivos…"
 }

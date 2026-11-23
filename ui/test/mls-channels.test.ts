@@ -7,12 +7,12 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUC2_ROOM } from '../src/protocol/mock/muc2.js';
 import { FUTURE_CHANNEL, FUTURE_NS, MLS_CHANNEL } from '../src/protocol/mock/mls.js';
-import { MLS1_NS, refusalRequires, requiresMls } from '../src/protocol/mls-channel.js';
+import { MLS1_NS, featuresOfRefusal, refusalRequires, requiresMls } from '../src/protocol/mls-channel.js';
 import { JOIN_RETRIES, joinErrorText, mlsChannels } from '../src/state/mls-channels.js';
 import { muc2 } from '../src/state/muc2.js';
 import { joinFailure } from '../src/state/chat-actions.js';
 import '../src/views/features.js';
-import { byPerson, mlsLockButton, mlsNoticeText } from '../src/views/mls-channel.js';
+import { byPerson, filledFromLine, mlsLockButton, mlsNoticeText } from '../src/views/mls-channel.js';
 import type { AimMlsChannel } from '../src/views/mls-channel.js';
 import type { AimMuc2Access, AimMuc2ChannelNew, AimMuc2Room } from '../src/views/muc2.js';
 import { serviceText } from '../src/views/rows/service-row.js';
@@ -101,6 +101,26 @@ describe('MLS channel states', () => {
         expect(gateText(store, channelRow(store)!)).toBe('Needs an app with MLS.');
     });
 
+    it('offers Join on a channel not joined (state none), and joins it on open', async () => {
+        const { store } = await mlsWorld({ state: 'none' });
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'none');
+        expect(gateText(store, channelRow(store)!)).toBe('Not joined Join');
+        expect(m.wantsJoin(ACC, MLS_CHANNEL)).toBe(true);
+        await muc2(store).openChannel(ACC, MLS_CHANNEL);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+    });
+
+    it('waits while the devices are checked (state verifying)', async () => {
+        const { backend, store } = await mlsWorld();
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+        backend.notify('mock', 'emit', { module: 'mls', name: 'ChannelStatus', args: { acc: ACC, jid: MLS_CHANNEL, state: 'verifying', unvouched: 1 } });
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'verifying');
+        expect(gateText(store, channelRow(store)!)).toBe('Checking devices…');
+        expect(m.wantsJoin(ACC, MLS_CHANNEL)).toBe(false);
+    });
+
     it('says a removal and a leave, with Join again after a leave', async () => {
         const removed = await mlsWorld({ state: 'removed' });
         await waitUntil(() => mlsChannels(removed.store).view(ACC, channelRow(removed.store)) === 'removed');
@@ -150,9 +170,11 @@ describe('joining an MLS channel', () => {
     it('words the service refusing a join with <requires/>: the feature by name, else a newer app', () => {
         const row = (over: Partial<ChatEntry>) =>
             ({ jid: 'x.y@muc2.example', groupchat: true, autojoin: true, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], room_state: 'error', room_error: 'not-acceptable', ...over }) as ChatEntry;
-        expect(refusalRequires(row({ room_requires: [MLS1_NS] }))).toEqual([MLS1_NS]);
-        expect(joinFailure(row({ room_requires: [MLS1_NS] }))).toBe('Needs an app with MLS.');
-        expect(joinFailure(row({ room_requires: [FUTURE_NS] }))).toBe('Needs a newer app.');
+        // libtacky's words: missing_features (muc2 join) and no_muc_face (muc join), a feature var per line after the word.
+        expect(featuresOfRefusal(`missing_features\n${MLS1_NS}`)).toEqual([MLS1_NS]);
+        expect(featuresOfRefusal(`no_muc_face\n${FUTURE_NS}`)).toEqual([FUTURE_NS]);
+        expect(joinFailure(row({ room_reason: `no_muc_face\n${MLS1_NS}` }))).toBe('Needs an app with MLS.');
+        expect(joinFailure(row({ room_reason: `missing_features\n${FUTURE_NS}` }))).toBe('Needs a newer app.');
         // A service that says it in words only.
         expect(joinFailure(row({ room_reason: 'needs a client with MLS' }))).toBe('Needs an app with MLS.');
         expect(refusalRequires(row({ room_error: 'forbidden' }))).toBeNull();
@@ -196,6 +218,8 @@ describe('notice rows and filled-in history', () => {
 
     it('says history since we joined, and who turned encryption on', () => {
         expect(serviceText(notice('joined'), '', false)).toBe('History since you joined');
+        // libtacky names the holder's device there: a member, by no name.
+        expect(filledFromLine(undefined, '1837462')).toBe('Filled in from a member');
         expect(serviceText(notice('enabled', { by: 'pavel@another.im' }), 'Pavel', false)).toBe('Pavel turned on encryption');
         expect(mlsNoticeText(notice('enabled'), '', true)).toBe('You turned on encryption');
     });

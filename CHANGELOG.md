@@ -17,8 +17,9 @@ new words: the end-to-end tests find controls by their English labels.
   trust, and Verify…. History starts when you joined; older messages
   can come from verified members' devices and carry a small mark.
   Sending pauses while a device nobody vouched for is in the channel.
-  A voice channel says "Waiting for keys…" until its frame keys come.
-  Needs libtacky's MLS channel support (1.3.0-beta7).
+  A channel that needs something this app doesn't have is dimmed,
+  says "Needs an app with MLS." (or "Needs a newer app.") and doesn't
+  open. The web app carries MLS too. Needs libtacky 1.3.0-beta7.
 - The chat with yourself: Appearance has "Show self contact as Saved
   messages", on by default. On, it is "Saved messages" with a bookmark
   in the list, the header, the forward picker, the search and

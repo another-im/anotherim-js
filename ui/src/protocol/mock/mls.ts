@@ -15,7 +15,7 @@ import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from
  * undecided one; `unvouched` adds a device whose credential does not
  * check.
  *
- *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'joining' | 'compromised' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false })
+ *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'none' | 'joining' | 'compromised' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false })
  *
  * puts `another.core` (an MLS channel of `another`, the account its
  * owner) in the list with its history: the "since you joined" notice,
@@ -118,8 +118,8 @@ function joined(ctx: MockContext, jid: string, c: Channel, history = false): voi
     const r = mockMlsChannelRow(ctx, jid);
     if (history) {
         ctx.history[jid] = [
-            said(jid, 'pavel', PAVEL_FP, 'Keys for the release box are in the usual place.', now - 5 * 3600 * US, 'pavel@another.im'),
-            said(jid, 'mira', MIRA_FP, 'Got them, thanks.', now - 4 * 3600 * US, 'pavel@another.im'),
+            said(jid, 'pavel', PAVEL_FP, 'Keys for the release box are in the usual place.', now - 5 * 3600 * US, '1837462'),
+            said(jid, 'mira', MIRA_FP, 'Got them, thanks.', now - 4 * 3600 * US, '1837462'),
         ];
         notice(ctx, jid, 'joined', now - 3600 * US);
         ctx.history[jid]!.push(
@@ -140,7 +140,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.status}`, (args, ctx) => channelOf(ctx,
 
 mockHandler(`${MLS_API.module}.${MLS_API.members}`, (args, ctx) => {
     const c = channelOf(ctx, String(args.jid ?? ''));
-    return (c.status.state === 'ready' ? c.devices : []) as unknown as JsonValue;
+    return (c.status.state === 'ready' || c.status.state === 'compromised' ? c.devices : []) as unknown as JsonValue;
 });
 
 mockHandler(`${MLS_API.module}.${MLS_API.join}`, (args, ctx) => {
@@ -186,8 +186,8 @@ mockHandler(`${MLS_API.module}.${MLS_API.enable}`, (args, ctx) => {
 mockHandler(`${MLS_API.module}.${MLS_API.remove}`, (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
     const c = channelOf(ctx, jid);
-    c.devices = c.devices.filter((d) => d.leaf !== Number(args.leaf) && d.device !== Number(args.device));
-    c.status = { ...c.status, ...counts(c) };
+    c.devices = c.devices.filter((d) => d.leaf !== Number(args.leaf));
+    c.status = { ...c.status, ...counts(c), ...(c.status.state === 'compromised' && !c.devices.some((d) => !d.vouched) ? { state: 'ready' } : {}) };
     ctx.later(() => tell(ctx, jid, c), 10);
     return '';
 });
@@ -198,11 +198,6 @@ mockHandler(`${MLS_API.module}.${MLS_API.set}`, (args, ctx) => {
     if ('history_from_members' in args) c.status = { ...c.status, history_from_members: args.history_from_members === true };
     ctx.later(() => tell(ctx, jid, c), 10);
     return '';
-});
-
-mockHandler(`${MLS_API.module}.${MLS_API.voice}`, (args, ctx) => {
-    const c = world(ctx).channels.get(String(args.jid ?? '').toLowerCase());
-    return { state: c?.status.state === 'ready' ? 'ready' : 'waiting', epoch: c?.status.epoch ?? 0 } as unknown as JsonValue;
 });
 
 /** The smoke's and the tests' MLS channel (see the head of this file). */
@@ -221,7 +216,7 @@ mockHandler('mock.mls_channel', (args, ctx) => {
         joined(ctx, MLS_CHANNEL, c, true);
         if (state === 'compromised') {
             c.devices.push({ jid: 'mallory@example.net', device: 0, fingerprint: STRANGER_FP, trust: 'undecided', vouched: false, leaf: 4 });
-            c.status = { ...c.status, ...counts(c) };
+            c.status = { ...c.status, ...counts(c), state: 'compromised' };
             notice(ctx, MLS_CHANNEL, 'unvouched');
         }
     } else if (state === 'removed' || state === 'left') {
@@ -229,6 +224,8 @@ mockHandler('mock.mls_channel', (args, ctx) => {
         c.status = { ...c.status, state };
         c.devices = [];
         notice(ctx, MLS_CHANNEL, state);
+    } else if (state === 'none') {
+        c.status = { state: 'none' };
     } else if (state === 'failed') {
         c.status = { state: 'failed', error: 'resource-constraint' };
     } else c.status = { state: 'joining' };

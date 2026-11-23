@@ -37,6 +37,10 @@ export function mlsLine(v: MlsView): string {
             return t('Unverified device in this channel');
         case 'joining':
             return t('Joining…');
+        case 'verifying':
+            return t('Checking devices…');
+        case 'none':
+            return t('Not joined');
         case 'unsupported':
             return needsAppText([MLS1_NS]);
         case 'removed':
@@ -52,7 +56,7 @@ export function mlsLine(v: MlsView): string {
 
 function mlsGlyph(v: MlsView): IconName {
     if (v === 'compromised') return 'shieldCross';
-    if (v === 'ready' || v === 'joining') return 'lock';
+    if (v === 'ready' || v === 'joining' || v === 'verifying') return 'lock';
     return 'lockOpen';
 }
 
@@ -76,7 +80,7 @@ export function mlsLockButton(store: Store, acc: string, chat: ChatEntry): Templ
     const v = m.view(acc, chat);
     if (v === 'off') return nothing;
     return html`<button
-        class="tool lock mls-lock ${v === 'compromised' ? 'mls-lock--alert' : v === 'ready' || v === 'joining' ? '' : 'lock--off'}"
+        class="tool lock mls-lock ${v === 'compromised' ? 'mls-lock--alert' : v === 'ready' || v === 'joining' || v === 'verifying' ? '' : 'lock--off'}"
         data-mls=${v}
         title=${mlsLine(v)}
         aria-haspopup="dialog"
@@ -137,8 +141,13 @@ export function mlsNoticeIcon(m: Message): IconName {
     }
 }
 
-/** A row a verified member's device filled in: its mark's words. */
+/**
+ * A row a verified member's device filled in: its mark's words. libtacky
+ * names the holder's device (its OMEMO id) there; a bare JID, where one
+ * is given, is named as the roster names it.
+ */
 export function filledFromLine(store: Store | undefined, from: string): string {
+    if (!from.includes('@')) return t('Filled in from a member');
     const bare = from.split('/')[0] ?? '';
     const name = (bare && store?.state.roster.find((r) => r.jid === bare)?.name) || bare;
     return name ? t('Filled in from {name}', { name }) : t('Filled in from a member');
@@ -309,7 +318,7 @@ export class AimMlsChannel extends LitElement {
                 </span>
             </section>
             ${v === 'failed' && st?.error ? html`<p class="error" role="alert">${joinErrorText(st.error)}</p>` : nothing}
-            ${v === 'ready' || v === 'compromised' || v === 'joining'
+            ${v === 'ready' || v === 'compromised' || v === 'joining' || v === 'verifying'
                 ? html`<section class="card history">
                       <h3>${t('History')}</h3>
                       <p class="caption since">${t('History since you joined')}</p>
@@ -328,9 +337,9 @@ export class AimMlsChannel extends LitElement {
                   </section>`
                 : nothing}
             ${devices ? this.#devices(devices) : v === 'ready' || v === 'compromised' ? html`<p class="caption">${t('Loading…')}</p>` : nothing}
-            ${v === 'left' || v === 'failed'
+            ${v === 'left' || v === 'failed' || v === 'none'
                 ? html`<div class="actions">
-                      <button type="button" class="btn rejoin" ?disabled=${this.busy} @click=${() => void this.#join()}>${icon('login', 18)}${t('Join again')}</button>
+                      <button type="button" class="btn rejoin" ?disabled=${this.busy} @click=${() => void this.#join()}>${icon('login', 18)}${v === 'none' ? t('Join') : t('Join again')}</button>
                   </div>`
                 : nothing}`;
     }
@@ -448,7 +457,7 @@ registerComposerGate(({ store, acc, chat }) => {
     const act =
         v === 'compromised'
             ? html`<button type="button" class="btn btn--quiet review" @click=${() => store.ui.open('mls-channel', { acc, jid })}>${t('Review')}</button>`
-            : v === 'left' || v === 'failed'
+            : v === 'left' || v === 'failed' || v === 'none'
               ? html`<button
                     type="button"
                     class="btn btn--quiet rejoin"
@@ -457,7 +466,7 @@ registerComposerGate(({ store, acc, chat }) => {
                         if (why) store.ui.toast(why, 5000);
                     }}
                 >
-                    ${t('Join again')}
+                    ${v === 'none' ? t('Join') : t('Join again')}
                 </button>`
               : nothing;
     return html`<div

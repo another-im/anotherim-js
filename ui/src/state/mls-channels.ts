@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
-import { FEATURE_NAMES, MLS1_NS, MLS_API, chatIsMls, isConflict, missingOf, requiresMls, requiresOf, type MlsChannelDevice, type MlsChannelStatus, type MlsVoiceKeys } from '../protocol/mls-channel.js';
+import { FEATURE_NAMES, MLS1_NS, MLS_API, chatIsMls, isConflict, missingOf, requiresMls, requiresOf, type MlsChannelDevice, type MlsChannelStatus } from '../protocol/mls-channel.js';
 import { t } from '../i18n/index.js';
 import { muc2 } from './muc2.js';
 import { Observable, errorText } from './observable.js';
@@ -13,7 +13,7 @@ import type { Store } from './store.js';
  * build carries MLS, each channel's state and devices, the verbs -- join
  * by external commit (a `conflict` tried again without a word), leave,
  * turn it on for a channel, report an unvouched device, the owner's
- * history setting -- and a voice channel's frame keys. Read when first
+ * history setting. Read when first
  * asked; the status event keeps it current.
  */
 
@@ -21,14 +21,13 @@ import type { Store } from './store.js';
 export const JOIN_RETRIES = 3;
 
 /** What the page draws for a channel: the libtacky state, and `unsupported` where this build has no MLS. */
-export type MlsView = 'off' | 'unsupported' | 'joining' | 'ready' | 'compromised' | 'removed' | 'left' | 'failed';
+export type MlsView = 'off' | 'unsupported' | 'none' | 'joining' | 'verifying' | 'ready' | 'compromised' | 'removed' | 'left' | 'failed';
 
 interface Account {
     available?: boolean;
     asking: Set<string>;
     status: Map<string, MlsChannelStatus>;
     members: Map<string, MlsChannelDevice[]>;
-    voice: Map<string, MlsVoiceKeys>;
     /** Joins on their way, so a second tap does not start another. */
     joining: Map<string, Promise<string>>;
 }
@@ -63,7 +62,7 @@ export class MlsChannels extends Observable {
     #account(acc: string): Account {
         let s = this.#accounts.get(acc);
         if (!s) {
-            s = { asking: new Set(), status: new Map(), members: new Map(), voice: new Map(), joining: new Map() };
+            s = { asking: new Set(), status: new Map(), members: new Map(), joining: new Map() };
             this.#accounts.set(acc, s);
         }
         return s;
@@ -143,8 +142,9 @@ export class MlsChannels extends Observable {
         const jid = typeof chat === 'string' ? chat : chat.jid;
         const st = this.status(acc, jid);
         if (!st) return 'joining';
+        if (st.state === 'compromised') return 'compromised';
         if (st.state === 'ready') return (st.unvouched ?? 0) > 0 ? 'compromised' : 'ready';
-        if (st.state === 'removed' || st.state === 'left' || st.state === 'failed') return st.state as MlsView;
+        if (st.state === 'none' || st.state === 'verifying' || st.state === 'removed' || st.state === 'left' || st.state === 'failed') return st.state as MlsView;
         // `off` from a status read before the row said MLS: still on its way in.
         return 'joining';
     }
@@ -217,29 +217,30 @@ export class MlsChannels extends Observable {
 
     /** Turn MLS on for a channel (an owner's or an admin's): '' when done, else the words. */
     async enable(acc: string, jid: string): Promise<string> {
-        const why = await this.#run(acc, MLS_API.enable, { jid: low(jid) });
+        const why = await this.#run(acc, MLS_API.enable, { jid: low(jid), on: 1 });
         const room = this.#row(acc, jid)?.muc2_room;
         if (!why && room) await muc2(this.#store).refreshChannels(acc, room);
         return why;
     }
 
+    /**
+     * Whether opening the channel should ask for its group: not known yet,
+     * not joined (`none`), or a join that failed; never after the user left
+     * (the gate's Join again is theirs) nor while in or on the way.
+     */
+    wantsJoin(acc: string, jid: string): boolean {
+        const st = this.status(acc, jid);
+        return !st || st.state === 'none' || st.state === 'failed' || st.state === 'off';
+    }
+
     /** Ask the service to take an unvouched device out. */
     async removeDevice(acc: string, jid: string, d: MlsChannelDevice): Promise<string> {
-        return this.#run(acc, MLS_API.remove, { jid: low(jid), leaf: d.leaf ?? -1, device: d.device, reason: 'unvouched' });
+        return this.#run(acc, MLS_API.remove, { jid: low(jid), leaf: d.leaf ?? -1, reason: 'unvouched' });
     }
 
     /** The owner's switch: verified members may fill in older history. */
     async setHistoryFromMembers(acc: string, jid: string, on: boolean): Promise<string> {
-        return this.#run(acc, MLS_API.set, { jid: low(jid), history_from_members: on });
-    }
-
-    /** A voice channel's frame keys; null until read, or where the backend does not tell them. */
-    voiceKeys(acc: string, jid: string): MlsVoiceKeys | null {
-        const s = this.#account(acc);
-        const k = low(jid);
-        const have = s.voice.get(k);
-        if (!have) this.#read<MlsVoiceKeys>(acc, `v ${k}`, MLS_API.voice, { jid: k }, (v) => void (v && typeof v === 'object' && s.voice.set(k, v)), () => void s.voice.set(k, { state: 'none' }));
-        return have ?? null;
+        return this.#run(acc, MLS_API.set, { jid: low(jid), history_from_members: on ? 1 : 0 });
     }
 
     async #run(acc: string, method: string, args: Record<string, JsonValue>): Promise<string> {
@@ -277,6 +278,8 @@ export function joinErrorText(why: string): string {
             return t('This channel is full.');
         case 'not_available':
         case 'feature-not-implemented':
+        case 'missing_features':
+        case 'no_muc_face':
             return t('Encryption is not available here.');
         case 'conflict':
             return t('The channel is busy. Try again.');

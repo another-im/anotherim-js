@@ -3082,5 +3082,6 @@
   "Sending paused: an unverified device is here.": "Saatmine peatatud: siin on kontrollimata seade.",
   "Only apps with MLS can join. History since joining.": "Liituda saavad ainult MLS-iga rakendused. Ajalugu liitumisest alates.",
   "Needs an app with {feature}.": "Vajab rakendust, milles on {feature}.",
-  "Needs a newer app.": "Vajab uuemat rakendust."
+  "Needs a newer app.": "Vajab uuemat rakendust.",
+  "Checking devices…": "Seadmete kontrollimine…"
 }

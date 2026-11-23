@@ -24,7 +24,7 @@ import {
 } from '../protocol/muc2.js';
 import { isMuted } from './mute.js';
 import { roomTags } from './room-tags.js';
-import { MLS1_NS, MLS_API, requiresMls } from '../protocol/mls-channel.js';
+import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
 import { mlsChannels, needsAppText } from './mls-channels.js';
 import { chatActions } from './chat-actions.js';
 import { Observable, errorText } from './observable.js';
@@ -442,7 +442,10 @@ export class Muc2 extends Observable {
             }
             return { ok: true, joined: joined ?? {} };
         } catch (err) {
-            const why = errorText(err);
+            const raw = errorText(err);
+            // A channel or room requiring what this client lacks (libtacky's missing_features): said as the app's line.
+            const needs = featuresOfRefusal(raw);
+            const why = needs && needs.length ? needsAppText(needs) : raw;
             const refused = s.refusals.get(k);
             s.refusals.delete(k);
             if (refused && isKnock(refused.condition, refused.app)) {
@@ -528,7 +531,7 @@ export class Muc2 extends Observable {
         // An MLS channel has no MUC face (a XEP-0045 join is refused): its group is joined by
         // external commit, which the chat's gate tells while on its way.
         if (mls) {
-            if (m.view(acc, row ?? k) !== 'ready') void m.join(acc, k);
+            if (m.wantsJoin(acc, k)) void m.join(acc, k);
         } else if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);
         // A channel never joined: its row comes with the bookmark, opened as the list spells it.
         if (!row) row = await this.#rowComing(find, ROW_WAIT_MS);

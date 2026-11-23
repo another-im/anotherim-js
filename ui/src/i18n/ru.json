@@ -3266,5 +3266,6 @@
   "Sending paused: an unverified device is here.": "Отправка приостановлена: здесь непроверенное устройство.",
   "Only apps with MLS can join. History since joining.": "Войти могут только приложения с MLS. История — с момента входа.",
   "Needs an app with {feature}.": "Нужно приложение с {feature}.",
-  "Needs a newer app.": "Нужна более новая версия приложения."
+  "Needs a newer app.": "Нужна более новая версия приложения.",
+  "Checking devices…": "Проверка устройств…"
 }

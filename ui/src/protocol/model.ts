@@ -1465,6 +1465,8 @@ export interface ChatEntry {
      * its chat libtacky's mls module's; protocol/mls-channel.ts).
      */
     requires?: string[];
+    /** libtacky 1.3.0-beta7: the channel is MLS (`requires` names https://ns.another.im/mls/1); its chat is `CHANNEL?join`, filled by the mls module. */
+    muc2_mls?: boolean;
     autojoin: boolean;
     last_activity: number;
     unread: number;
@@ -1504,8 +1506,6 @@ export interface ChatEntry {
      * {@link joinFailure} words; "" or absent unless room_state is `error`.
      */
     room_error?: string;
-    /** A join refused not-acceptable with `<requires/>`: the features the channel requires (protocol/mls-channel.ts refusalRequires). */
-    room_requires?: string[];
     /**
      * The chat's newest message, whole, in the shape `message/history`
      * returns; absent when the chat has no history. What the row previews
