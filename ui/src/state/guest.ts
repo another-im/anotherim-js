@@ -169,7 +169,7 @@ export class Guest extends Observable {
             const off = store.subscribe((s) => {
                 if (!s.accountsKnown) return;
                 off();
-                if (s.accounts.some((x) => x.toLowerCase() === stale) && stale !== this.acc) store.api.accountRemove(stale);
+                if (s.accounts.some((x) => x.toLowerCase() === stale) && stale !== this.acc) quietly(() => store.api.accountRemove(stale));
                 if (stale !== this.acc) {
                     forgetLocal(stale);
                     markGuestAccount(stale, false);
@@ -294,7 +294,7 @@ export class Guest extends Observable {
         this.jid = '';
         this.connected = false;
         this.#callSeen = false;
-        this.#store.api.accountRemove(acc);
+        quietly(() => this.#store.api.accountRemove(acc));
         writeStale('');
         // What the session left in the browser goes with it: its files in
         // the caches, and the account named as the one in front.
@@ -333,7 +333,7 @@ export class Guest extends Observable {
             return false;
         }
         // The name for every join from now on (the text channels' too).
-        this.#store.api.wire.account.set({ acc: this.acc, nick: name });
+        quietly(() => this.#store.api.wire.account.set({ acc: this.acc, nick: name }));
         this.#refusal = null;
         const m = muc2(this.#store);
         const r = await m.join(this.acc, link.room, { token: link.token, nick: name });
@@ -424,7 +424,7 @@ export class Guest extends Observable {
 
     /** The tab is going: the session with it (best effort; the next start removes what is left). */
     pageHide(): void {
-        if (this.acc) this.#store.api.accountRemove(this.acc);
+        if (this.acc) quietly(() => this.#store.api.accountRemove(this.acc));
     }
 }
 
@@ -433,6 +433,19 @@ function readStale(): string {
         return (globalThis.localStorage?.getItem(GUEST_ACCOUNT_KEY) ?? '').toLowerCase();
     } catch {
         return '';
+    }
+}
+
+/**
+ * A notify the guest's ending sends: the backend may be stopped by then
+ * (the tab going, the page's stop before a call's last state), and a
+ * session that cannot be told any more has ended anyway.
+ */
+function quietly(send: () => void): void {
+    try {
+        send();
+    } catch {
+        /* the backend is gone: nothing left to end */
     }
 }
 

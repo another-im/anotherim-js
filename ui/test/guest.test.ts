@@ -491,7 +491,7 @@ describe('what a guest leaves in the browser', () => {
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
-        await until(() => expect(guest(store).connected).toBe(true));
+        await until(() => expect(guest(store).phase).toBe('in'));
         const { pushOf } = await import('../src/views/notifications-sheet.js');
         // Turned away at once: no subscription asked of the browser, nothing sent to the server.
         const outcome = await Promise.race([pushOf(store).register('another.im').then(() => 'done'), new Promise((r) => setTimeout(() => r('working'), 200))]);
