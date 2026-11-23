@@ -38,6 +38,8 @@ describe('the OMEMO code', () => {
 
     it('is nothing for a link without keys, or not an xmpp: link at all', () => {
         expect(parseOmemoQr('xmpp:romeo@montague.lit?join')).toBeNull();
+        // An escaped ; or = belongs to its value, never splits the code (RFC 5122).
+        expect([...parseOmemoQr('xmpp:romeo@montague.lit?name=a%3Bomemo-sid-9%3Dff;omemo-sid-1=aabb')!.keys]).toEqual([[1, 'aabb']]);
         expect(parseOmemoQr('https://example.com')).toBeNull();
     });
 

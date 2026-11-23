@@ -42,18 +42,24 @@ export type DeepLink =
     | { kind: 'verify'; uri: string; jid: string; keys: number }
     | { kind: 'unknown'; uri: string };
 
-/** The `xmpp:` URI a location's hash carries, decoded, or null when it carries none. */
+/**
+ * The `xmpp:` URI a location's hash carries, or null when it carries none.
+ * A browser keeps the fragment as typed. A fragment that is a URI already
+ * (`#xmpp:room?join;password=s%3Bcret`) is taken as it is: its escapes are
+ * the URI's own, undone per part only once the query is split on `;`
+ * (RFC 5122, `parseXmppUri`), so an escaped `;`, `=`, `&` or `%` in a
+ * password stays in it. A fragment that is the whole URI encoded as one
+ * (`#xmpp%3Aroom%3Fjoin...`) is decoded once, which gives that URI back.
+ */
 export function uriFromHash(hash: string): string | null {
-    let text = hash.startsWith('#') ? hash.slice(1) : hash;
-    // A browser keeps the fragment as typed; a link may have encoded the
-    // colon and the query, so decode once (never more: a percent sign in a
-    // password stays a percent sign).
-    try {
-        text = decodeURIComponent(text);
-    } catch {
-        return null;
+    let text = (hash.startsWith('#') ? hash.slice(1) : hash).trim();
+    if (!/^xmpp:/i.test(text)) {
+        try {
+            text = decodeURIComponent(text).trim();
+        } catch {
+            return null;
+        }
     }
-    text = text.trim();
     return /^xmpp:/i.test(text) ? text : null;
 }
 

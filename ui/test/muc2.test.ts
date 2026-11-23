@@ -145,6 +145,10 @@ describe('an invite link', () => {
         expect(tokenOfLink('xmpp:pond@muc2.x?join;password=Zk3v')).toEqual({ room: 'pond@muc2.x', token: 'Zk3v' });
         expect(tokenOfLink(' https://muc2.x/i/#xmpp:pond@muc2.x?join;password=Zk3v ')).toEqual({ room: 'pond@muc2.x', token: 'Zk3v' });
         expect(tokenOfLink('xmpp:pond@muc2.x?join')).toBeNull();
+        // RFC 5122: split on ';' first, then decoded, so an escaped ; = & % stays in the token and the room.
+        expect(tokenOfLink('xmpp:p%3Bo%3Dn%25d@muc2.x?join;password=a%3Bb%3Dc%26d%25e')).toEqual({ room: 'p;o=n%d@muc2.x', token: 'a;b=c&d%e' });
+        expect(tokenOfLink('xmpp:pond@muc2.x?join;nick=x;password=a&b')).toEqual({ room: 'pond@muc2.x', token: 'a&b' });
+        expect(tokenOfLink('xmpp:pond@muc2.x?message;password=Zk3v')).toBeNull();
         expect(tokenOfLink('hello')).toBeNull();
     });
 });

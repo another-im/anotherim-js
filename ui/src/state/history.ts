@@ -1,7 +1,7 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
-import type { GotoResult, Message, TextRange } from '../protocol/model.js';
+import type { GotoResult, Message, Poll, TextRange } from '../protocol/model.js';
 import { eventKey, keyOf, keyStamp, threadRootKey, type MsgKey } from '../protocol/message-key.js';
 import { t } from '../i18n/index.js';
 import { errorText } from './observable.js';
@@ -184,6 +184,7 @@ export class ChatHistory {
         this.#hooks = hooks;
         backend.on('conn', null, (args, _m, name) => this.#onConn(name, args));
         backend.on('message', null, (args, _m, name) => this.#onMessage(name, args));
+        backend.on('polls', 'Updated', (args) => this.#onPoll(args));
         backend.on('omemo', 'MembersUnreachable', (args) => this.#onUnreachable(args));
         backend.on('omemo', 'TrustList', (args) => this.#onTrust(args, true));
         backend.on('omemo', 'TrustChanged', (args) => this.#onTrust(args, true));
@@ -558,6 +559,26 @@ export class ChatHistory {
         } else if (name === 'Disconnected' || name === 'ConnError' || name === 'AuthError') {
             if (this.#state.online) this.#patch({ online: false });
         }
+    }
+
+    /**
+     * `polls <Updated>`: the whole poll as it now stands (a vote, a close, the
+     * creator's answer), redrawn in place on its row, found by its stamp.
+     * libtacky sends the row's `message <Edited>` too, which redraws it
+     * whole; this one comes first, so a vote's bars move without waiting.
+     */
+    #onPoll(args: Record<string, JsonValue>): void {
+        const { acc, chat } = this.#state;
+        if (!acc || str(args.acc) !== acc || str(args.jid) !== chat) return;
+        const ts = num(args.timestamp);
+        const poll = args.poll as unknown as Poll | undefined;
+        if (!ts || !poll || typeof poll !== 'object') return;
+        const at = this.#state.messages.findIndex((m) => m.timestamp === ts && m.content?.type === 'poll');
+        if (at < 0) return;
+        const row = this.#state.messages[at]!;
+        const messages = this.#state.messages.slice();
+        messages[at] = { ...row, content: { ...row.content!, poll } };
+        this.#patch({ messages }, true);
     }
 
     #onMessage(name: string, args: Record<string, JsonValue>): void {

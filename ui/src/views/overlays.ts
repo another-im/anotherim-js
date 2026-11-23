@@ -15,6 +15,7 @@ import { holdUntilLift } from './hold-until-lift.js';
 import { dialogMeta } from '../state/dialogs.js';
 import './sheet.js';
 import './features.js';
+import { shownJid } from '../protocol/jid.js';
 
 /** How long a finger rests on a menu item before its own menu (`context`) opens, and how far it may stray meanwhile; message-row.ts's long press. */
 const ITEM_LONG_PRESS_MS = 500;
@@ -892,7 +893,7 @@ export class AimOverlays extends LitElement {
             void this.store.ui.copy(address, t('Address copied'));
         };
         return html`<button type="button" class="addr" title=${t('Copy address')} @click=${copy}>
-                <bdi dir="ltr">${address}</bdi></button
+                <bdi dir="ltr">${shownJid(address)}</bdi></button
             ><button type="button" class="addr addr-copy tool" title=${t('Copy address')} aria-label=${t('Copy address')} @click=${copy}>
                 ${icon('contentCopy', 18)}
             </button>`;
@@ -1097,7 +1098,7 @@ export class AimOverlays extends LitElement {
                           <label class="field-label" for="dlg-in">${d.label}</label>
                           <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />
                           <span class="field-label">${t('Address')}</span>
-                          <bdi class="dlg-address" dir=${d.address.includes('@') ? 'ltr' : 'auto'}>${d.address}</bdi>
+                          <bdi class="dlg-address" dir=${d.address.includes('@') ? 'ltr' : 'auto'}>${shownJid(d.address)}</bdi>
                       </div>`
                     : d.type === 'prompt'
                       ? html`<label class="sr-only" for="dlg-in">${d.label}</label>

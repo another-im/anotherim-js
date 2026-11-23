@@ -31,15 +31,20 @@ export async function selectAction(store: Store, acc: string, chat: string, key:
 /**
  * The responses to offer over the composer of a chat whose loaded rows are
  * `messages` (oldest first): those of the newest message from the other
- * side that has words, buttons or replies in it, none when that message
- * offers none (a later message without the keyboard took it away), and
- * none for a room.
+ * side that has words, buttons or replies in it, whoever sent it (a bot or
+ * a person), none when that message offers none (a later message without
+ * the keyboard took it away), none once we answered it (a message of ours
+ * with something in it came after), and none for a room.
  */
 export function offeredResponses(messages: readonly Message[], room = false): QuickResponse[] {
     if (room) return [];
     for (let i = messages.length - 1; i >= 0; i--) {
         const m = messages[i]!;
-        if (m.is_outgoing || m.retracted) continue;
+        if (m.retracted) continue;
+        if (m.is_outgoing) {
+            if (messageBody(m) || m.content?.type === 'media') return [];
+            continue;
+        }
         if (!m.responses?.length && !m.actions?.length && !messageBody(m)) continue;
         return m.responses ?? [];
     }
@@ -56,6 +61,16 @@ export function offeredResponses(messages: readonly Message[], room = false): Qu
 export function rowActions(m: Message, room = false): QuickAction[] {
     if (room || m.is_outgoing || m.retracted || m.encryption) return [];
     return m.actions ?? [];
+}
+
+/**
+ * What our own row offered (state/quick-replies.ts sends them): its
+ * buttons and its reply chips, drawn under our bubble as a received one's
+ * are but not to be pressed by us; none on a retracted one.
+ */
+export function ownOffer(m: Message): { actions: QuickAction[]; responses: QuickResponse[] } {
+    if (!m.is_outgoing || m.retracted) return { actions: [], responses: [] };
+    return { actions: m.actions ?? [], responses: m.responses ?? [] };
 }
 
 /**

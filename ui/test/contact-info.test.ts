@@ -229,6 +229,7 @@ describe('<aim-contact-info> about a contact', () => {
             // Reed is no mutual contact: his files can be trusted to come by themselves.
             ['Auto-download their files', 'download'],
             ['Share contact…', 'share'],
+            ['Set wallpaper…', 'image'],
         ]);
         items()[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mute-chat', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
@@ -248,14 +249,14 @@ describe('<aim-contact-info> about a contact', () => {
         // The user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that".
         const { transport, store, q, el, redraw } = await mounted(entry({}));
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Auto-download their files', 'Share contact…']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Auto-download their files', 'Share contact…', 'Set wallpaper…']);
         transport.sent = [];
         store.ui.state.menu!.items[2]!.run();
         expect(transport.calls('chatlist', 'pin')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         transport.event('chatlist', 'Item', { acc: ACC, item: entry({ pinned: 1 }) } as never);
         await redraw();
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Unpin chat', 'Auto-download their files', 'Share contact…']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Unpin chat', 'Auto-download their files', 'Share contact…', 'Set wallpaper…']);
         store.ui.state.menu!.items[2]!.run();
         expect(transport.calls('chatlist', 'unpin')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         el.remove();
@@ -1001,7 +1002,7 @@ describe('the chat header', () => {
         cmd.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
         // Contact info has it as a row of its own, not in a menu.
-        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Auto-download their files', 'Share contact…']);
+        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Start secret chat', 'Mute…', 'Pin chat', 'Auto-download their files', 'Share contact…', 'Set wallpaper…']);
         const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
         service.find((i) => i.label === 'Commands')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });

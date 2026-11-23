@@ -22,12 +22,12 @@ import './rows/poll-card.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
-import { rowActions } from '../state/quick-responses.js';
+import { ownOffer, rowActions } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { dangerWords, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { dangerWords, handedShield, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
 import { matrixTrustWord } from '../state/matrix.js';
 import { sheetRenderer } from './sheets/registry.js';
@@ -833,6 +833,28 @@ export class AimMessageRow extends LitElement {
 
             .quick-action:hover {
                 background: color-mix(in srgb, currentColor 16%, transparent);
+            }
+
+            /* Our own offer: shown as sent, not pressed by us. */
+            .quick-action:disabled {
+                cursor: default;
+            }
+
+            .quick-action:disabled:hover {
+                background: color-mix(in srgb, currentColor 8%, transparent);
+            }
+
+            .quick-action.quick-reply {
+                border-radius: 999px;
+                font-weight: 400;
+            }
+
+            /* Who pressed one of our buttons: one quiet line. */
+            .quick-pressed {
+                margin-top: 4px;
+                font-size: var(--font-size-small);
+                opacity: 0.75;
+                overflow-wrap: anywhere;
             }
 
             /* Reactions on the time line (the user, 2026-11-09, of rc9's
@@ -1713,6 +1735,8 @@ export class AimMessageRow extends LitElement {
 
     /** `omemo_left_out`'s members as the chat names them, in its order; its bare JIDs when not given. */
     @property({ attribute: false }) leftOut: readonly string[] = [];
+    /** Under our own row with buttons: who pressed which (state/quick-replies.ts `pressedLine`); '' for none. */
+    @property({ type: String }) pressed = '';
 
     #press: ReturnType<typeof setTimeout> | undefined;
 
@@ -2009,7 +2033,7 @@ export class AimMessageRow extends LitElement {
             case 'contact':
                 return html`<aim-contact-card .message=${m} .acc=${this.avatarAcc} ?known=${this.contactKnown}></aim-contact-card>`;
             case 'poll':
-                return m.content.poll ? html`<aim-poll-card .message=${m}></aim-poll-card>` : null;
+                return m.content.poll ? html`<aim-poll-card .message=${m} .names=${this.reactorNames}></aim-poll-card>` : null;
             default:
                 return null;
         }
@@ -3167,6 +3191,7 @@ export class AimMessageRow extends LitElement {
 
     /** XEP-0439 actions, one button each; a press asks the chat view to send it (`quick-action`). */
     #quickActions(m: Message) {
+        if (m.is_outgoing) return this.#ownOffer(m);
         const actions = rowActions(m, this.showNick);
         if (!actions.length) return nothing;
         return html`<div class="quick-actions">
@@ -3181,6 +3206,23 @@ export class AimMessageRow extends LitElement {
                 </button>`,
             )}
         </div>`;
+    }
+
+    /**
+     * Our own row's buttons and reply chips (state/quick-replies.ts), drawn
+     * as a received row's but disabled, and under them who pressed which
+     * (`pressed`, the chat view's line from `message <ActionSelected>`).
+     */
+    #ownOffer(m: Message) {
+        const { actions, responses } = ownOffer(m);
+        if (!actions.length && !responses.length) return nothing;
+        return html`<div class="quick-actions own">
+                ${actions.map((a) => html`<button type="button" class="quick-action" disabled title=${a.label}>${a.label}</button>`)}
+                ${responses.map(
+                    (r) => html`<button type="button" class="quick-action quick-reply" disabled title=${r.value}>${r.label || r.value}</button>`,
+                )}
+            </div>
+            ${this.pressed ? html`<div class="quick-pressed">${this.pressed}</div>` : nothing}`;
     }
 
     #quickAction(e: Event, id: string) {
@@ -3365,8 +3407,9 @@ export class AimMessageRow extends LitElement {
     #meta(m: Message, own: boolean) {
         return html`<div class="meta">
             ${this.seenCount > 0 ? this.#seenEye(m) : nothing}
-            ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
+            ${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}
             ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
+            ${m.encryption === 'openpgp' ? this.#pgpMark() : nothing}
             ${this.sharedPinned
                 ? html`<span class="pinned shared" title=${this.sharedPinned === 'everyone' ? t('Pinned for everyone') : t('Pinned for both')}>${icon('pushPin', 12)}</span>`
                 : this.pinned
@@ -3438,6 +3481,31 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
+     * A row another device of the account handed over (`transferred_from`):
+     * the handed-over mark, with no trust colour and nothing to open -- this
+     * device read no key of it, so the trust of a row read here would be a
+     * claim it cannot make.
+     */
+    #handedMark() {
+        const label = t('Handed over by your other device');
+        return html`<span class="omemo handed" role="img" aria-label=${label} title=${label}>${handedShield(16)}</span>`;
+    }
+
+    /**
+     * A Delta Chat row's lock (OpenPGP, libtacky's chatmail): verified when
+     * the contact is verified by SecureJoin (`senderTrust`, the chat view's
+     * reading), else encrypted and not verified, as Delta Chat shows it.
+     * Drawn as the OMEMO shield is; nothing to open.
+     */
+    #pgpMark() {
+        const verified = this.senderTrust === 'verified';
+        const label = verified ? t('Verified (OpenPGP)') : t('Encrypted, not verified (OpenPGP)');
+        return html`<span class="omemo pgp" role="img" aria-label=${label} data-pgp-trust=${verified ? 'verified' : 'unverified'}>
+            ${shield(verified ? 'verified' : 'unchecked', 'solid', 16)}
+        </span>`;
+    }
+
+    /**
      * A Matrix row's shield (matrix-e2ee-design.md §5): the same 16px
      * shield, its mark the sending device's trust (`senderTrust`, which the
      * chat view finds by the device's Ed25519 key, `sender_fp`) -- the
@@ -3500,7 +3568,7 @@ export class AimMessageRow extends LitElement {
      */
     #danger(m: Message): 'refused' | 'changed' | 'plain' | '' {
         if (m.retracted) return '';
-        if (m.encryption === 'omemo') return m.is_outgoing ? '' : keyDanger(this.#senderDetail(m));
+        if (m.encryption === 'omemo') return m.is_outgoing || m.transferred_from ? '' : keyDanger(this.#senderDetail(m));
         if (m.encryption === 'matrix' && this.matrixUi) return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
         return this.exposed ? 'plain' : '';
     }
@@ -3605,7 +3673,7 @@ export class AimMessageRow extends LitElement {
      */
     #shieldMenu(x: number, y: number, any = false) {
         const m = this.message;
-        if (!m || (m.is_outgoing && !any)) return;
+        if (!m || m.transferred_from || (m.is_outgoing && !any)) return;
         const trust = this.#shieldTrust(m);
         const fp = m.sender_fp ?? '';
         const version = omemoVersionLabel(m.omemo_profiles);

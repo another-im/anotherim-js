@@ -32,5 +32,6 @@ import './rooms.js';
 import './captcha-sheet.js';
 import './tag-editor-sheet.js';
 import './muc2.js';
+import './wallpaper-sheet.js';
 
 import 'virtual:optional-modules';

@@ -10,6 +10,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './data-form.js';
 import './sheet.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * One service's XEP-0050 commands: `CommandSheet.qml`. The list while none
@@ -121,7 +122,7 @@ export class AimCommandSheet extends LitElement {
         const executing = c.status === 'executing';
         const over = FINAL.has(c.status);
         const readonly = !executing || readOnlyForm(c.form);
-        const heading = (running && (c.commands.find((x) => x.node === c.node)?.name || (c.node === this.node ? this.commandName : ''))) || this.name || this.jid;
+        const heading = (running && (c.commands.find((x) => x.node === c.node)?.name || (c.node === this.node ? this.commandName : ''))) || this.name || shownJid(this.jid);
         return html`<aim-sheet data-sheet="adhoc" heading=${heading}>
             ${running
                 ? html`${form

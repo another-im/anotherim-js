@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { deviceLoginFromUri, foreignLoginHost, invitationFromUri, parseXmppUri } from '../src/protocol/xmpp-uri.js';
 
 describe('parseXmppUri', () => {
+    it('splits the query on ; before undoing escapes (RFC 5122): ; = & % in a value or a JID stay', () => {
+        expect(parseXmppUri('xmpp:a%3Bb%3Dc%25d@conf.example?join;password=p%3Bq%3Dr%26s%25t')).toEqual({
+            jid: 'a;b=c%d@conf.example',
+            action: 'join',
+            params: { password: 'p;q=r&s%t' },
+        });
+        expect(parseXmppUri('xmpp:club@conf.example?join;password=x=y&z')!.params).toEqual({ password: 'x=y&z' });
+    });
+
     it('splits JID, action and parameters', () => {
         expect(parseXmppUri('xmpp:alice@Example.ORG?roster;preauth=abc;name=Alice')).toEqual({
             jid: 'alice@example.org',

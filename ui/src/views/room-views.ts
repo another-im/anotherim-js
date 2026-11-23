@@ -6,6 +6,7 @@ import { readers, type ReaderRow } from '../state/readers.js';
 import { eyeable, roomReadersFor } from '../state/read-eyes.js';
 import { readAt } from './format.js';
 import { t, tn } from '../i18n/index.js';
+import { shownJid } from '../protocol/jid.js';
 
 /*
  * Who read a message, Telegram's way (the user, 2026-11-18: "Let it work
@@ -118,7 +119,7 @@ export function readerItems(store: Store, acc: string, room: string, list: reado
         const occupantId = r.reader.startsWith('occ:') ? r.reader.slice(4) : '';
         return {
             label: nick,
-            ...(r.real_jid && r.real_jid !== nick ? { subtitle: r.real_jid } : {}),
+            ...(r.real_jid && r.real_jid !== nick ? { subtitle: shownJid(r.real_jid) } : {}),
             avatar: { acc, jid: faceJid(room, r.nick) || r.real_jid, name: nick },
             ...(when ? { trail: when } : {}),
             run: () =>

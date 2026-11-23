@@ -230,6 +230,15 @@ export interface AndroidShell {
      * apart. Absent on an older shell.
      */
     deviceUnlockStrongBox?(): boolean;
+    /**
+     * "Is it you?": the system's prompt, a fingerprint or the screen lock,
+     * with these words (PresenceCheck.kt; no key is released by it).
+     * Answered through `__anotherPresence(id, error)` with the id it was
+     * asked under: '' yes, `cancelled`, `no-lock` on a phone with no secure
+     * lock screen, `busy` while another prompt is up, or `error:<why>`.
+     * Absent on an older shell.
+     */
+    confirmPresence?(id: string, title: string, subtitle: string): void;
     /** The title and subtitle the next prompt shows: the page's words, in its language. Absent on an older shell. */
     deviceUnlockPrompt?(title: string, subtitle: string): void;
     /** Whether the presence key is bound to the screen lock in hardware; false on a phone with no secure lock screen. Absent on an older shell. */
@@ -326,6 +335,8 @@ export interface AndroidCallbacks {
     __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;
     /** A `deviceUnlock` action done: "" when it was, else why not. */
     __anotherDeviceUnlock?: (error: string) => void;
+    /** `confirmPresence`'s answer, for the question asked under `id`. */
+    __anotherPresence?: (id: string, error: string) => void;
     /** A call was just answered over the phone's lock screen: the storage gate prompts for nothing until the phone is unlocked. */
     __anotherOverLockScreen?: () => void;
     /**
@@ -388,6 +399,46 @@ export function androidNotificationPermission(shell: AndroidShell): {
             }),
     };
 }
+
+/** `yes`; `no`: they backed out; `error`: the prompt could not ask (another one is up, or the system refused). */
+export type PresenceAnswer = 'yes' | 'no' | 'error';
+
+/**
+ * Whether the person at the phone is its owner, asked through the
+ * system's prompt (`confirmPresence`): `yes` also where there is nothing
+ * to ask -- no Android shell (a desktop, a browser), a shell from before
+ * the prompt, a phone with no secure lock screen.
+ *
+ * Each question has an id the answer must carry, so an answer to a
+ * question this page did not ask (one from before a reload, whose prompt
+ * was still up) answers nothing. One prompt at a time: a second question
+ * while the first is up gets the first one's answer.
+ */
+export function confirmPresence(title: string, subtitle: string, shell: AndroidShell | null = androidShell()): Promise<PresenceAnswer> {
+    if (!shell || typeof shell.confirmPresence !== 'function') return Promise.resolve('yes');
+    if (presenceAsked) return presenceAsked.answer;
+    const id = `p${++presenceSerial}-${Math.random().toString(36).slice(2, 10)}`;
+    let settle: (answer: PresenceAnswer) => void = () => undefined;
+    const asked = { id, answer: new Promise<PresenceAnswer>((resolve) => (settle = resolve)) };
+    const done = (answer: PresenceAnswer) => {
+        if (presenceAsked === asked) presenceAsked = null;
+        settle(answer);
+    };
+    presenceAsked = asked;
+    androidCallbacks().__anotherPresence = (answered, error) => {
+        if (answered !== id || presenceAsked !== asked) return;
+        done(error === '' || error === 'no-lock' ? 'yes' : error === 'cancelled' ? 'no' : 'error');
+    };
+    try {
+        shell.confirmPresence(id, title, subtitle);
+    } catch {
+        done('error');
+    }
+    return asked.answer;
+}
+
+let presenceAsked: { id: string; answer: Promise<PresenceAnswer> } | null = null;
+let presenceSerial = 0;
 
 /**
  * `storage status` as the page is to take it: `call` for an `unlocked`

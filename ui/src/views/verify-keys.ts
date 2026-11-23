@@ -34,9 +34,13 @@ export function parseOmemoQr(text: string): { jid: string; keys: Map<number, str
     if (address === null) return null;
     const jid = address.split('/')[0]!.toLowerCase();
     const keys = new Map<number, string>();
+    // RFC 5122: split on `;`, then on the first `=`, and only then undo each side's escapes.
     for (const part of m[2]!.split(';')) {
-        const kv = /^omemo-sid-(\d+)=([0-9a-f\s]+)$/i.exec(decoded(part) ?? '');
-        if (kv) keys.set(Number(kv[1]), cleanHex(kv[2]!));
+        const eq = part.indexOf('=');
+        if (eq < 0) continue;
+        const k = /^omemo-sid-(\d+)$/i.exec(decoded(part.slice(0, eq)) ?? '');
+        const v = decoded(part.slice(eq + 1)) ?? '';
+        if (k && /^[0-9a-f\s]+$/i.test(v)) keys.set(Number(k[1]), cleanHex(v));
     }
     return keys.size ? { jid, keys } : null;
 }

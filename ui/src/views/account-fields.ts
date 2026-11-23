@@ -4,8 +4,10 @@ import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
+import { historyRelay } from '../state/history-relay.js';
+import { historyTransfer } from '../state/history-transfer.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
+import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { t } from '../i18n/index.js';
 import './qr-code.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
@@ -200,6 +202,7 @@ export class AimAccountFields extends LitElement {
             // Saved: the fields follow the stored values again.
             s.onSaved(() => this.#forget()),
             this.#accounts.subscribe(() => this.rev++),
+            historyRelay(this.store).subscribe(() => this.rev++),
             code.subscribe((st) => (this.link = st)),
         );
         // Each opening reads afresh: another frontend may have changed them.
@@ -302,7 +305,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}${this.#passwordCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#historyCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -685,6 +688,41 @@ export class AimAccountFields extends LitElement {
                 error ? noteRow(error, { cls: 'link-error', error: true }) : nothing,
             ],
         );
+    }
+
+    /**
+     * "Share missed messages between my devices": a device of the account
+     * the user verified gets the messages it could not read from another,
+     * by itself (`state/history-relay.ts`). Left out until the setting is read.
+     */
+    #relayRow() {
+        const relay = historyRelay(this.store);
+        const on = relay.on(this.acc);
+        if (on === null) return nothing;
+        return toggleRow({
+            title: t('Share missed messages between my devices'),
+            subtitle: t('Only with devices you verified'),
+            checked: on,
+            cls: 'history-relay',
+            onChange: (yes) => relay.set(this.acc, yes),
+        });
+    }
+
+    /**
+     * "Import encrypted history": what was encrypted before this device
+     * signed in, copied from another device of the account that read it
+     * (`state/history-transfer.ts`; the sheet is the shell's).
+     */
+    #historyCard() {
+        return card({ title: t('Encrypted history'), cls: 'history-transfer', bare: true }, [
+            actionRow({
+                title: t('Import encrypted history'),
+                subtitle: t('From another device of yours.'),
+                cls: 'import-history',
+                onClick: () => historyTransfer(this.store).open(this.acc),
+            }),
+            this.#relayRow(),
+        ]);
     }
 
     /**

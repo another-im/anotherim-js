@@ -35,7 +35,7 @@ async function question(store: Store) {
 const until = (check: () => void) => vi.waitFor(check, WAIT);
 
 /** The client booted as `main.ts` boots it, with the fragment already in the location. */
-async function boot(hash: string, options: { accounts?: string[] } = {}) {
+async function boot(hash: string, options: { accounts?: string[] } = {}, roomInfo?: Record<string, unknown>) {
     location.hash = hash;
     const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
     const store = new Store(backend);
@@ -49,6 +49,8 @@ async function boot(hash: string, options: { accounts?: string[] } = {}) {
     const request = backend.request.bind(backend);
     vi.spyOn(backend, 'request').mockImplementation((m, n, a) => {
         asked.push([m, n, a ?? {}]);
+        // The room's disco#info as `muc room_info` reads it, where a test gives one.
+        if (roomInfo && m === 'muc' && n === 'room_info') return Promise.resolve(roomInfo as never);
         return request(m, n, a);
     });
     const shell = new AimAppShell();
@@ -228,12 +230,57 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
-    it('joins a room with the password the link carries, once asked', async () => {
-        const { backend, store, sent } = await boot('#xmpp:club@conf.example?join;password=pw1');
+    it("joins a room by the link's token once asked, keeping no password in the bookmark (XEP-0488, review13 APP-5)", async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:club@conf.example?join;password=pw1');
+        const byLink = () => asked.filter((f) => f[0] === 'muc' && f[1] === 'join_by_link');
+        const dialog = await question(store);
+        expect(byLink()).toEqual([]);
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(joins(sent)).toHaveLength(1));
+        expect(byLink().map((f) => f[2])).toEqual([{ acc: ACCOUNT, uri: 'xmpp:club@conf.example?join;password=pw1' }]);
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1 }]);
+        await backend.stop();
+    });
+
+    it("keeps a link's real room password in the bookmark, as before join_by_link: a password-protected room with no invite tokens", async () => {
+        const info = { jid: 'club@conf.example', fetched: true, password_protected: true, features: ['muc_passwordprotected'] };
+        const { backend, store, sent, asked } = await boot('#xmpp:club@conf.example?join;password=pw1', {}, info);
         const dialog = await question(store);
         if (dialog.type === 'confirm') dialog.resolve(true);
         await until(() => expect(joins(sent)).toHaveLength(1));
+        expect(asked.filter((f) => f[0] === 'muc' && f[1] === 'join_by_link')).toHaveLength(1);
         expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1, password: 'pw1' }]);
+        await backend.stop();
+    });
+
+    it("keeps an escaped ';' in a link's password whole, to libtacky and into the bookmark (RFC 5122)", async () => {
+        const info = { jid: 'club@conf.example', fetched: true, password_protected: true, features: ['muc_passwordprotected'] };
+        const { backend, store, sent, asked } = await boot('#xmpp:club@conf.example?join;password=s%3Bcret', {}, info);
+        const dialog = await question(store);
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(joins(sent)).toHaveLength(1));
+        expect(asked.filter((f) => f[0] === 'muc' && f[1] === 'join_by_link').map((f) => f[2].uri)).toEqual(['xmpp:club@conf.example?join;password=s%3Bcret']);
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1, password: 's;cret' }]);
+        await backend.stop();
+    });
+
+    it('keeps no XEP-0488 token, even of a password-protected room that hands out invite tokens', async () => {
+        const info = { jid: 'club@conf.example', fetched: true, password_protected: true, features: ['muc_passwordprotected', 'urn:xmpp:muc-token-invite:0'] };
+        const { backend, store, sent } = await boot('#xmpp:club@conf.example?join;password=tok1', {}, info);
+        const dialog = await question(store);
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(joins(sent)).toHaveLength(1));
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1 }]);
+        await backend.stop();
+    });
+
+    it('joins a room a link names without a token by its bookmark, once asked', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:club@conf.example?join');
+        const dialog = await question(store);
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(joins(sent)).toHaveLength(1));
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1 }]);
+        expect(asked.filter((f) => f[0] === 'muc' && f[1] === 'join_by_link')).toEqual([]);
         await backend.stop();
     });
 

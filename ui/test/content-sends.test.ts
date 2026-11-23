@@ -177,13 +177,12 @@ describe('cards and the attach menu', () => {
         await r.stop();
     });
 
-    it('offers File and Contact, no Poll and no Dice; a Telegram secret chat files alone', async () => {
+    it('offers File, Contact and Poll, no Dice; a Telegram secret chat files alone', async () => {
         const r = await rig();
         const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
         let picked = 0;
         const labels = menuItems('attach', { acc: r.acc, chat, pickFiles: () => picked++ }, r.store).map((i) => i.label);
-        expect(labels).toEqual(expect.arrayContaining(['File', 'Contact']));
-        expect(labels).not.toContain('Poll');
+        expect(labels).toEqual(expect.arrayContaining(['File', 'Contact', 'Poll']));
         expect(labels).not.toContain('Dice');
         menuItems('attach', { acc: r.acc, chat, pickFiles: () => picked++ }, r.store)[0]!.run();
         expect(picked).toBe(1);

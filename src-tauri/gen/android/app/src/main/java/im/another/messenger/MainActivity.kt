@@ -1043,6 +1043,40 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * "Is it you?" before the page does something the holder of the
+     * unlocked phone should not do alone (PresenceCheck: a fingerprint or
+     * the screen lock, no key released), with the page's words. Answered
+     * as `__anotherPresence(id, error)` with the id the page asked under:
+     * "" yes, `cancelled`, `no-lock` on a phone with no secure lock screen,
+     * `busy` while another prompt is up, or `error:<why>`.
+     */
+    @JavascriptInterface
+    fun confirmPresence(id: String, title: String, subtitle: String) {
+      fun answer(err: String) =
+        page("window.__anotherPresence && window.__anotherPresence(" + JSONObject.quote(id) + "," + JSONObject.quote(err) + ")")
+      // A thread of its own: the prompt waits for a person, and deviceWork's
+      // queue is the storage gate's, which must not wait behind it. One
+      // prompt at a time: a question asked while one is up (a page reloaded
+      // under its prompt) is told so, under its own id, and never left
+      // without an answer; the prompt's answer goes to the id it was asked for.
+      if (!presenceAsking.compareAndSet(false, true)) {
+        answer("busy")
+        return
+      }
+      Thread({
+        val err = try {
+          val secure = getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+          PresenceCheck.confirm(secure, PresenceCheck.askerFor(this@MainActivity), title, subtitle)
+        } catch (e: RuntimeException) {
+          "error:${e.message ?: e.javaClass.simpleName}"
+        } finally {
+          presenceAsking.set(false)
+        }
+        answer(err)
+      }, "anotherim-presence").start()
+    }
+
     /** Whether the store's device key (K1) is sealed by StrongBox; false where it is not, or where Android cannot tell (11). */
     @JavascriptInterface
     fun deviceUnlockStrongBox(): Boolean = DeviceUnlock.strongBox()
@@ -1426,6 +1460,8 @@ class MainActivity : TauriActivity() {
 
     /** The device key's actions from the bridge, in order, off the main thread. */
     private val deviceWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-deviceunlock") }
+    /** Whether a presence prompt is up: one at a time (confirmPresence). */
+    private val presenceAsking = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** The actions only the shell's own intents may carry (ShellIntents). */
     private val OWN_ACTIONS = setOf(ShellNotifications.ACTION_OPEN, CallNotifier.ACTION_ANSWER, CallNotifier.ACTION_OPEN_CALL)

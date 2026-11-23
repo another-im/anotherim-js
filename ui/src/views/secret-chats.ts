@@ -23,6 +23,7 @@ import { otrErrorWords, trustText } from './secret-words.js';
 import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import './secret-bar.js';
 import './sheet.js';
+import { shownJid } from '../protocol/jid.js';
 
 /*
  * OTR secret chats, the feature module (libtacky module `otr`; the state is
@@ -374,7 +375,7 @@ export class AimSecretStart extends LitElement {
     override render() {
         // This account's row: another account may know the same JID by another name.
         const row = this.store.state.chats.find((c) => sameChat(c, this.acc, this.jid));
-        const name = row?.name || this.jid;
+        const name = row?.name || shownJid(this.jid);
         const tg = this.protocol === 'mtproto';
         return html`<aim-sheet data-sheet="secret-start" heading=${t('Start secret chat')}>
             <p class="caption">

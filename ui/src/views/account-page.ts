@@ -12,6 +12,7 @@ import './sheet.js';
 import './account-fields.js';
 import './notifications-sheet.js';
 import './quiet-actions.js';
+import './deltachat-card.js';
 
 /**
  * One account's settings, opened from the account menu's "Account
@@ -26,7 +27,9 @@ import './quiet-actions.js';
  *
  *   Account (password, server, route; `aim-account-fields`), its push while
  *   the app is closed (`aim-account-push`, slotted in after the Account card
- *   and hidden while notifications are off), its blocklist (XEP-0191), the
+ *   and hidden while notifications are off), its Delta Chat
+ *   (`aim-deltachat-card`, slotted after the push, shown while the server
+ *   has a Delta Chat gateway), its blocklist (XEP-0191), the
  *   certificates accepted for it, Link a device, and the danger zone
  *   (disable, remove) last.
  *
@@ -52,6 +55,7 @@ export function accountCards(): AccountCard[] {
     return [
         { card: 'account', title: t('Account'), subtitle: t('Password, server and connection route.') },
         { card: 'push', title: t('Push'), subtitle: t('New messages, also while another.im is closed.') },
+        { card: 'deltachat', title: 'Delta Chat', subtitle: t('Reachable from Delta Chat at this address.') },
         { card: 'blocked', title: t('Blocked contacts'), subtitle: t('They cannot message or call you.') },
         { card: 'certificates', title: t('Certificates'), subtitle: t('Certificates you accepted although they could not be verified.') },
         { card: 'link-device', title: t('Link a device'), subtitle: t('Sign this account in on another device without typing the password there.') },
@@ -116,7 +120,7 @@ export class AimAccountPage extends LitElement {
         const fields = this.renderRoot.querySelector('aim-account-fields');
         await fields?.updateComplete;
         // Push is an element of its own, slotted into the fields.
-        const sel = this.card === 'push' ? 'aim-account-push' : `.card.${CSS.escape(this.card)}`;
+        const sel = this.card === 'push' ? 'aim-account-push' : this.card === 'deltachat' ? 'aim-deltachat-card' : `.card.${CSS.escape(this.card)}`;
         const el = this.renderRoot.querySelector<HTMLElement>(sel) ?? fields?.shadowRoot?.querySelector<HTMLElement>(sel) ?? null;
         el?.scrollIntoView?.({ block: 'start' });
     }
@@ -130,6 +134,7 @@ export class AimAccountPage extends LitElement {
             <p class="account-jid">${acc}</p>
             <aim-account-fields .store=${this.store} .acc=${acc} @account-removed=${() => this.close()}>
                 <aim-account-push .store=${this.store} .acc=${acc}></aim-account-push>
+                <aim-deltachat-card .store=${this.store} .acc=${acc}></aim-deltachat-card>
             </aim-account-fields>
         </aim-sheet>`;
     }

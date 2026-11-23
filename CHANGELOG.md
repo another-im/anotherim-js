@@ -8,6 +8,64 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Import encrypted history (on the account page): another device of
+  yours sends the encrypted messages it has once both screens show the
+  same seven emoji and you say they match on both. On Android the
+  sending device asks for your fingerprint or screen lock first; on the
+  desktop and in the browser it does not yet. Closing the sheet while it
+  works only hides it. A message another device handed over wears its
+  own mark, "Handed over by your other device". Contributed (#116).
+- Missed messages between your devices: a device you verified gets the
+  messages it could not read from another of yours by itself. On by
+  default; a switch on the account page, under Encrypted history,
+  turns it off. Contributed (#122).
+- Join room: one field, "Room name or address", with your server's
+  rooms listed under it at once and filtered as you type; a name alone
+  joins that room on your server, or "Create room" makes it. "Rooms on
+  another server…" needs only the server's domain, and the servers used
+  stay as chips. Nickname and password are under "More", and a room that
+  wants a password asks for it again in place. The "Service" field and
+  its "Discover" button are gone.
+- An invite link with a token (XEP-0488), pasted in Join room or opened
+  from outside, joins once with it; the token is no longer kept as the
+  room's password, which failed every later join once it expired.
+- Quick replies (XEP-0439): "Quick replies" in the paperclip's menu of a
+  one-to-one chat sends your message with reply chips and buttons, up to
+  eight of each. Your own message shows them, and who pressed which under
+  it ("Pavel pressed Yes"). Chips over the composer now go once you
+  answered.
+- Polls: "Poll" in the paperclip's menu (right click or long press) of
+  a chat or a room asks a question with 2 to 20 options, Multiple
+  answers, Hide results until voted and an optional end. A poll draws
+  its options as bars with shares and counts; a tap votes, changes or
+  takes back the vote; the count lists who chose what; its creator has
+  "Close poll" and others in a room "Results" in the message menu. The
+  card's Vote and Retract vote buttons are gone (a tap does both).
+- "Set wallpaper…" in a chat's menu, in contact info's More and in a
+  room's menu: a chat's own wallpaper (Pattern, Plain or a picture),
+  accent colour and dim, or with "Use for all chats" the account's
+  default; synced, sealed, to the account's other devices. A chat
+  without one keeps this device's wallpaper and accent.
+- Delta Chat, where your server runs its gateway: your account becomes
+  a Delta Chat address (its card on the account page, with key backup
+  and restore), invite and join by QR code or link, mail contacts and
+  Delta Chat groups; messages are OpenPGP-encrypted on your device, with
+  the lock in the header, on each message, on the contact's card and
+  in Encryption information (verified, key known or no key yet), never
+  "not end-to-end encrypted" for the gateway. Experimental, not yet
+  tried against a real gateway (#124).
+- Private rooms show who joined, left, was removed or banned, and nick
+  changes, as short centred lines; several at once share one line
+  ("Anna, Bob and 3 others joined"). Not unread, not in the chat list.
+- An address with an escaped @ (a Delta Chat contact's
+  bob\40example.org@…) reads bob@example.org on its card, in lists,
+  menus and notices.
+- A room's password from an xmpp: join link is kept for rejoining again;
+  an invite link's one-time token still is not.
+- The emoji to compare (history transfer, Matrix verification) keep
+  their names whole, wrapping between emoji instead of inside a name.
+- An xmpp: link whose password or room holds an escaped ; = & or %
+  (password=s%3Bcret) keeps it whole instead of being cut at the ;.
 - The composer's "Stickers" button is now "Media" (same icon): one
   sheet with Emoji, Stickers and GIFs tabs, opening on the last one
   used. GIFs lists the GIFs saved on this device; "Pick a file…" sends a

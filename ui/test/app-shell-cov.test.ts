@@ -6,6 +6,7 @@ import { dismissTopLayer } from '../src/state/shell.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import { cardAction } from '../src/state/content.js';
 import type { Message } from '../src/protocol/model.js';
+import { historyTransfer } from '../src/state/history-transfer.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
@@ -258,5 +259,19 @@ describe('a QR link between two devices', () => {
             'Your devices could not verify each other. Compare their keys in the encryption settings.',
         );
         expect(transport.calls('omemo', 'trust_list')).toEqual([]);
+    });
+});
+
+describe('a sign-in', () => {
+    it('opens no history import by itself, unreadable messages and another device or not', async () => {
+        const { store, shell, transport } = await mounted();
+        shell.dispatchEvent(new CustomEvent('signed-in', { detail: { acc: ACC } }));
+        transport.event('message', 'New', { acc: ACC, jid: REED, message: { unreadable: 'run', content: { type: 'unreadable' } } });
+        await flush();
+        expect(transport.calls('historytransfer', 'devices')).toHaveLength(0);
+        expect(historyTransfer(store).view).toBeNull();
+        // The import is where it is asked for: the account page opens the picker.
+        historyTransfer(store).open(ACC);
+        expect(transport.calls('historytransfer', 'devices')).toHaveLength(1);
     });
 });
