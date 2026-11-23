@@ -101,10 +101,11 @@ describe('the roster', () => {
         const roster = await rig.call<Array<{ jid: string; name: string; groups: string[] }>>('roster', 'get', { acc });
         expect(roster.find((r) => r.jid === PAVEL)).toMatchObject({ name: 'Pasha', groups: ['Duck pond', 'Work'] });
 
-        // A groups change alone keeps the name, and the chat row is left be.
+        // A groups change alone keeps the name; the chat row comes again with the groups (chatlist.tcl OnRosterChanged).
         const before = items().length;
         await rig.tell('roster', 'item', { acc, jid: PAVEL, groups: [] });
-        expect(items()).toHaveLength(before);
+        expect(items()).toHaveLength(before + 1);
+        expect(lastItem(PAVEL)).toMatchObject({ name: 'Pasha', groups: [] });
         // An empty name clears it on the row; the name's source stays as it was.
         await rig.tell('roster', 'item', { acc, jid: PAVEL, name: '' });
         expect(lastItem(PAVEL)).toMatchObject({ name: '' });

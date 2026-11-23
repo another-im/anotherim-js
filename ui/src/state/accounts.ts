@@ -160,11 +160,32 @@ export class AccountsState extends Observable {
     }
 
     enable(acc: string): void {
+        this.#hold(acc, false);
         this.#store.api.accountEnable(acc);
     }
 
+    /** Disable the account outright (Settings, the workspace rail's Disable): it leaves the rail's footer. */
     disable(acc: string): void {
+        this.#hold(acc, false);
         this.#store.api.accountDisable(acc);
+    }
+
+    /**
+     * Whether `acc` was taken offline by Disconnect rather than disabled:
+     * the workspace rail's footer keeps drawing it, greyed, with Reconnect
+     * (state/workspaces.ts). Per installation (HELD_OFFLINE).
+     */
+    heldOffline(acc: string): boolean {
+        return heldList(this.#store.settings.get(HELD_OFFLINE, '')).includes(acc.toLowerCase());
+    }
+
+    #hold(acc: string, on: boolean): void {
+        const a = acc.toLowerCase();
+        const raw = this.#store.settings.get(HELD_OFFLINE, '');
+        const held = heldList(raw).filter((x) => x !== a);
+        if (on) held.push(a);
+        const next = held.length ? JSON.stringify(held) : '';
+        if (next !== raw) this.#store.settings.set(HELD_OFFLINE, next);
     }
 
     /**
@@ -178,12 +199,13 @@ export class AccountsState extends Observable {
      * again, and that connect registers push as every connect does.
      */
     disconnect(acc: string): void {
+        this.#hold(acc, true);
         const push = this.#store.peekFeature<Push>('push');
         if (!push) {
-            this.disable(acc);
+            this.#store.api.accountDisable(acc);
             return;
         }
-        void push.forget(acc).finally(() => this.disable(acc));
+        void push.forget(acc).finally(() => this.#store.api.accountDisable(acc));
     }
 
     /**
@@ -215,6 +237,7 @@ export class AccountsState extends Observable {
      * device no longer has.
      */
     remove(acc: string): void {
+        this.#hold(acc, false);
         // What the page keeps of it outside the store goes too (U13).
         this.#store.peekFeature<RoomMirror>('room-mirror')?.forget(acc);
         forgetLocal(acc);
@@ -376,5 +399,21 @@ export function stateTone(state: string, enabled: boolean, known: boolean): 'goo
             return 'idle';
         default:
             return 'busy';
+    }
+}
+
+/**
+ * The accounts Disconnect took offline (not disabled outright), as a JSON
+ * list of bare JIDs: the workspace rail's footer keeps them, greyed. Per
+ * installation, not synced.
+ */
+export const HELD_OFFLINE = 'ws_held_offline';
+
+function heldList(raw: string): string[] {
+    try {
+        const v: unknown = JSON.parse(raw || '[]');
+        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+        return [];
     }
 }

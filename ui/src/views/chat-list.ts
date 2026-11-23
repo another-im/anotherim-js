@@ -37,8 +37,6 @@ import './chat-picker.js';
 import { presenceDot } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
 import { unreadTotal } from '../state/unread.js';
-import { tags, tagShows } from '../state/tags.js';
-import './tag-bar.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
@@ -63,7 +61,10 @@ import { rowAddress } from './common-actions.js';
 import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { channelName, isGhost, isHead, type ListItem, type MuxGhost, type MuxHead } from '../protocol/mux.js';
-import { roomTags } from '../state/room-tags.js';
+import { chatlistView, underTab } from '../state/chatlist-view.js';
+import { workspaces, wsHue } from '../state/workspaces.js';
+import './group-bar.js';
+import { accountName, accountsStackItems } from './workspace-accounts.js';
 import { mux } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
@@ -204,24 +205,12 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  * its join stands. Without one -- the view tests -- it is only the rows, and
  * a right-click is reported as `row-menu` for the shell to answer.
  */
-/** Where this browser keeps whether the chat list's search row is out: '1' out, anything else (or nothing) put away. Not synced. */
-export const SEARCH_BAR_KEY = 'anotherim.chatlist.searchBar';
-
-function readSearchBar(): boolean {
-    try {
-        return localStorage.getItem(SEARCH_BAR_KEY) === '1';
-    } catch {
-        return false;
-    }
-}
-
-function writeSearchBar(shown: boolean): void {
-    try {
-        localStorage.setItem(SEARCH_BAR_KEY, shown ? '1' : '0');
-    } catch {
-        // Not kept: put away again at the next start, the default.
-    }
-}
+/**
+ * Where this browser kept whether the search row was out until 0.9.0-beta7
+ * ('1' out); read once into Show search bar (state/chatlist-view.ts
+ * SHOW_SEARCH), which keeps it since.
+ */
+export { SEARCH_BAR_KEY } from '../state/chatlist-view.js';
 
 @customElement('aim-chat-list')
 export class AimChatList extends LitElement {
@@ -625,6 +614,51 @@ export class AimChatList extends LitElement {
                 padding-inline-start: calc(var(--list-gutter) + 24px);
             }
 
+            /* A room workspace's channels (#roomSections), not set in. */
+            ul.chats.ws-room li.mux-channel button.row {
+                padding-inline-start: var(--list-gutter);
+            }
+
+            /* The phone's stack of the workspace's accounts (#accountsStack); the rail's foot has them on a desk. */
+            .title .ws-accounts {
+                display: none;
+                align-items: center;
+                padding: 0 4px;
+                width: auto;
+            }
+
+            .title .ws-accounts aim-avatar + aim-avatar {
+                margin-inline-start: -8px;
+            }
+
+            .title .ws-accounts aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 2px var(--surface-list, var(--background));
+            }
+
+            .title .ws-accounts .more {
+                margin-inline-start: 4px;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            @media (max-width: 720px) {
+                .title .ws-accounts {
+                    display: inline-flex;
+                }
+            }
+
+            .ws-face {
+                display: grid;
+                place-items: center;
+                width: 36px;
+                height: 36px;
+                border-radius: 11px;
+                background: var(--hue);
+                color: #fff;
+                font: 19px/1 var(--font-symbols);
+            }
+
             ul.chats li.mux-channel button.row .face,
             ul.chats li.mux-channel button.row aim-avatar {
                 --size: 30px;
@@ -936,8 +970,10 @@ export class AimChatList extends LitElement {
      */
     @state() private searching = false;
 
-    /** The search row's place, as this browser remembers it (`SEARCH_BAR_KEY`): away unless the glass brought it out. */
-    @state() private barShown = readSearchBar();
+    /** Show search bar (the list's menu; state/chatlist-view.ts): the field always out. */
+    get barShown(): boolean {
+        return !!this.store && chatlistView(this.store).searchShown;
+    }
 
     /** The row being dragged or settling (row-swipe.ts), by its key: its buttons are drawn under it. */
     @state() private swipeKey = '';
@@ -973,7 +1009,7 @@ export class AimChatList extends LitElement {
         reveal: (key) => {
             this.revealKey = key;
         },
-        tabs: () => this.#tagsShown,
+        tabs: () => this.#tabsShown,
         tabDragStart: (width) => this.#tabDragStart(width),
         tabDragMove: (offset) => this.#pager.follow(offset),
         tabDragEnd: (next, velocity) => this.#tabDragEnd(next, velocity),
@@ -1130,7 +1166,12 @@ export class AimChatList extends LitElement {
             this.#offRequests?.();
             this.#offRequests = this.store ? subscriptionRequests(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offTags?.();
-            this.#offTags = this.store ? tags(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            const offWs = this.store ? workspaces(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            const offView = this.store ? chatlistView(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            this.#offTags = () => {
+                offWs?.();
+                offView?.();
+            };
             this.#offSecret?.();
             if (this.store) {
                 const offSecret = mtproto(this.store).subscribe(() => this.requestUpdate());
@@ -1219,6 +1260,14 @@ export class AimChatList extends LitElement {
         const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
         // What waits in the accounts not in front, as Telegram marks its account switcher.
         const others = store ? this.#othersUnread(store) : 0;
+        // The workspace in front names the list, but an account's own, which is the account's header as before.
+        const cur = store && workspaces(store).railShown ? workspaces(store).current : null;
+        const ws = cur && !cur.account ? cur : null;
+        const wsLine = !ws
+            ? ''
+            : ws.room
+              ? tn('{n} channel', '{n} channels', mux(store!).order(ws.room.acc, ws.room.jid)?.length ?? 0)
+              : tn('{n} account', '{n} accounts', workspaces(store!).accountsOf(ws).length);
         return html`<div class="title" data-window-drag>
             <aim-window-controls side="start"></aim-window-controls>
             <button
@@ -1234,8 +1283,12 @@ export class AimChatList extends LitElement {
                 @pointercancel=${() => this.#cancelPress()}
             >
                 <span class="face">
-                    <aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
-                    <span class="state dot--${tone}"></span>
+                    ${ws?.symbol
+                        ? html`<span class="ws-face" style="--hue:${wsHue(ws)}">${ws.symbol}\uFE0E</span>`
+                        : ws?.room
+                          ? html`<aim-avatar style="--size:36px" room .acc=${ws.room.acc} .jid=${ws.room.jid} .name=${ws.name}></aim-avatar>`
+                          : html`<aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>`}
+                    ${ws && (ws.symbol || ws.room) ? nothing : html`<span class="state dot--${tone}"></span>`}
                     ${others
                         ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}
                               >${others > 99 ? '99+' : others}</span
@@ -1243,9 +1296,9 @@ export class AimChatList extends LitElement {
                         : nothing}
                 </span>
                 <span class="heading">
-                    <strong>${acc ? name : t('Chats')}</strong>
+                    <strong>${ws ? ws.name : acc ? name : t('Chats')}</strong>
                     <span class="line">
-                        <span class="presence presence--${tone}">${line}</span>
+                        <span class="presence presence--${wsLine ? '' : tone}">${wsLine || line}</span>
                         ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Catching up on the archive')} title=${t('Catching up on the archive')}></span>` : nothing}
                     </span>
                 </span>
@@ -1263,6 +1316,7 @@ export class AimChatList extends LitElement {
                       ${icon('compose', 18)}<span class="sr-only">${t('New chat, group or channel')}</span>
                   </button>`
                 : nothing}
+            ${cur ? this.#accountsStack(store!, workspaces(store!).footerAccounts(cur)) : nothing}
             <aim-window-controls side="end"></aim-window-controls>
         </div>`;
     }
@@ -1291,9 +1345,40 @@ export class AimChatList extends LitElement {
      * The account menu from the account row (account-menu.ts): Set status
      * through Service discovery, then Change account › with more than one account.
      */
+    /**
+     * On a phone, where the rail is a bar with no foot: the accounts the
+     * workspace in front takes as a stack of small pictures in the header
+     * (the user, 2026-11-23); a tap lists them, each opening its own menu,
+     * a long press on one its actions (workspace-accounts.ts).
+     */
+    #accountsStack(store: Store, accs: readonly string[]) {
+        if (!accs.length) return nothing;
+        const shown = accs.slice(0, 3);
+        return html`<button
+            class="tool ws-accounts"
+            title=${t('Accounts')}
+            aria-haspopup="menu"
+            @click=${(e: MouseEvent) => {
+                const r = (e.currentTarget as Element).getBoundingClientRect();
+                const at = { x: r.left, y: r.bottom, above: r.top };
+                store.ui.menu({ ...at, items: accountsStackItems(store, accs, at) });
+            }}
+        >
+            ${shown.map((a) => html`<aim-avatar style="--size:22px" .acc=${a} .jid=${a} .name=${accountName(store, a)}></aim-avatar>`)}
+            ${accs.length > shown.length ? html`<span class="more">+${accs.length - shown.length}</span>` : nothing}
+            <span class="sr-only">${t('Accounts')}</span>
+        </button>`;
+    }
+
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
         if (!store) return;
+        // A room's workspace: its header is the room's, and opens the room's page.
+        const room = workspaces(store).railShown ? workspaces(store).current?.room : null;
+        if (room && !this.#swallowClick) {
+            store.ui.open('mux-room', { acc: room.acc, jid: room.jid });
+            return;
+        }
         if (this.#swallowClick) {
             this.#swallowClick = false;
             return;
@@ -1406,6 +1491,8 @@ export class AimChatList extends LitElement {
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
         const shown = this.#rowsWindow.slice(items, this.#itemKey);
         const shownFound = this.#foundWindow.slice(found, this.#key);
+        // A room's workspace lists its channels Discord's way: Text, then Voice.
+        const roomWs = this.store ? (workspaces(this.store).current?.room ?? null) : null;
         return html`
             <header data-window-drag>
                 ${this.acc ? this.#title() : this.#bareTitle()}
@@ -1428,8 +1515,8 @@ export class AimChatList extends LitElement {
                         </button>
                     </div>
                 </div>
-                ${this.#tagsShown
-                    ? html`<aim-tag-bar .store=${this.store!} .acc=${this.acc} .rows=${chatActions(this.store!).untagged(this.chats, this.acc)}></aim-tag-bar>`
+                ${this.#groupsShown
+                    ? html`<aim-group-bar .store=${this.store!} .rows=${chatActions(this.store!).workspaceRows(this.chats, this.acc)}></aim-group-bar>`
                     : nothing}
             </header>
             <div
@@ -1444,7 +1531,9 @@ export class AimChatList extends LitElement {
                 ${this.store ? html`<aim-delivery-banner .store=${this.store} .acc=${this.acc}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
                 ${this.store ? html`<aim-blocked-strangers-card .store=${this.store} .acc=${this.acc}></aim-blocked-strangers-card>` : nothing}
-                ${rows.length
+                ${roomWs && rows.length && !this.filter
+                    ? this.#roomSections(items, many)
+                    : rows.length
                     ? html`${this.store && this.filter ? html`<div class="section">${t('Chats')}</div>` : nothing}
                           <ul class="chats" style=${shown.windowed ? `padding-top:${shown.before}px;padding-bottom:${shown.after}px` : nothing}>
                               ${repeat(shown.rows, this.#itemKey, (c, i) =>
@@ -1500,6 +1589,22 @@ export class AimChatList extends LitElement {
         return new Set(rows.map((c) => chatAcc(c, this.acc))).size;
     }
 
+    /**
+     * A room workspace's channels (WSP-DESIGN §5; Discord's server): under
+     * Text the text channels, under Voice the voice ones with who is in
+     * them, no room row over them (the header names the room); the ones not
+     * joined dimmed, a press joining them as under the room's row.
+     */
+    #roomSections(items: ListItem[], many: boolean) {
+        const voice = (x: ListItem) => (isGhost(x) ? x.kind === 'voice' : !isHead(x) && x.mux_kind === 'voice');
+        const chans = items.filter((x) => !isHead(x));
+        const draw = (x: ListItem) => (isGhost(x) ? this.#ghost(x) : this.#row(x as ChatEntry, many, null, true));
+        const text = chans.filter((x) => !voice(x));
+        const calls = chans.filter(voice);
+        return html`${text.length ? html`<div class="section ws-section">${t('Text')}</div><ul class="chats ws-room">${text.map(draw)}</ul>` : nothing}
+        ${calls.length ? html`<div class="section ws-section">${t('Voice')}</div><ul class="chats ws-room">${calls.map(draw)}</ul>` : nothing}`;
+    }
+
     #grouped(rows: ChatEntry[]): ListItem[] {
         // Whether the server has a MUX service, read once connected: the pencil's menu offers its rooms then.
         if (this.store && this.acc && this.store.state.connState[this.acc] === 'connected') mux(this.store).services(this.acc);
@@ -1518,13 +1623,13 @@ export class AimChatList extends LitElement {
     #itemKey = (x: ListItem) => (isHead(x) ? `mux\u001f${x.acc}\u001f${x.room}` : isGhost(x) ? `mux-ghost\u001f${x.acc}\u001f${x.jid}` : this.#key(x));
 
     /**
-     * Whether a room's channels not in the list are drawn under it: in the
-     * whole list, under Groups and under a room's own tag; not under a tag
-     * that narrows by anything else (Unread, a user's tag).
+     * Whether a room's channels not in the list are drawn under it: in an
+     * account's own workspace and in a room's; not in one the user made,
+     * which shows the chats its rules pick.
      */
     #ghostsShown(): boolean {
-        const tag = tags(this.store!).narrowing;
-        return !tag || (tag.builtin && tag.id === 'groupchats') || roomTags(this.store!).isRoomTag(tag.id);
+        const w = workspaces(this.store!).current;
+        return !w || !!w.room || !!w.account;
     }
 
     /**
@@ -1913,10 +2018,11 @@ export class AimChatList extends LitElement {
         return { rows: hits.hits.map(gatewayEntry), more: hits.total - hits.hits.length, network: nets.join(' · ') };
     }
 
-    /** Why the list is empty: the search, the tag in front, or no chat at all. */
+    /** Why the list is empty: the search, the workspace in front, or no chat at all. */
     #emptyText(): string {
         if (this.filter && this.chats.some(isListed)) return t('Nothing matches.');
-        if (this.#tagsShown && tags(this.store!).active !== 'all' && this.chats.some(isListed)) return t('No chats under this tag.');
+        if (this.#groupsShown && this.#tabFront() !== 'all' && this.chats.some(isListed)) return t('No chats in this group.');
+        if (this.store && workspaces(this.store).railShown && this.chats.some(isListed)) return t('No chats in this workspace.');
         return t('No conversations yet.');
     }
 
@@ -1972,10 +2078,6 @@ export class AimChatList extends LitElement {
     #closeSearch = () => {
         if (this.filter) this.#setFilter('');
         this.searching = false;
-        if (this.barShown) {
-            this.barShown = false;
-            writeSearchBar(false);
-        }
     };
 
     /** The pinned rows of `acc` as drawn, in list order: where a Ctrl+drag may land (pin-drag.ts). */
@@ -2032,11 +2134,7 @@ export class AimChatList extends LitElement {
         // A swipe while the last one glides: that one lands first.
         this.#pager.land();
         if (!this.store || reducedMotion()) return false;
-        const ctl = tags(this.store);
-        const to = nextTab(
-            ctl.tabs.map((tag) => tag.id),
-            ctl.active,
-        );
+        const to = nextTab(this.#tabIds(), this.#tabFront());
         const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
         if (!to || !scroller) return false;
         // The page's first row where the list's will be once it is in front
@@ -2058,11 +2156,7 @@ export class AimChatList extends LitElement {
             return;
         }
         if (!next || !this.store) return;
-        const ctl = tags(this.store);
-        const to = nextTab(
-            ctl.tabs.map((tag) => tag.id),
-            ctl.active,
-        );
+        const to = nextTab(this.#tabIds(), this.#tabFront());
         if (to) this.#select(to);
     }
 
@@ -2076,7 +2170,8 @@ export class AimChatList extends LitElement {
 
     #select(to: string) {
         if (!this.store) return;
-        tags(this.store).select(to);
+        if (this.#groupsShown) chatlistView(this.store).select(to);
+        else workspaces(this.store).select(to);
         const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
         if (scroller?.scrollTop) {
             this.#ownScroll = true;
@@ -2084,17 +2179,20 @@ export class AimChatList extends LitElement {
         }
     }
 
-    /** The rows tab `id` shows: the list's own narrowing (chat-actions.ts `chats`) by that tag instead of the one in front. */
+    /** The rows workspace `id` shows: the list's own narrowing (chat-actions.ts `chats`) by that workspace instead of the one in front. */
     #rowsUnder(id: string): ChatEntry[] {
         const store = this.store;
         if (!store) return [];
         // A search looks past the tags: the same rows under any.
         if (this.filter.trim()) return this.#filtered();
         const acc = this.acc || store.state.activeAccount;
-        const mine = chatActions(store).untagged(this.chats, acc);
-        const tag = tags(store).tabs.find((x) => x.id === id);
-        if (!tag || (tag.builtin && tag.id === 'all')) return mine;
-        return mine.filter((c) => tagShows(tag, c, chatAcc(c, acc)));
+        if (this.#groupsShown) return chatActions(store).workspaceRows(this.chats, acc).filter((c) => underTab(id, c));
+        const ws = workspaces(store);
+        const w = ws.list.find((x) => x.id === id);
+        if (!w) return chatActions(store).untagged(this.chats, acc);
+        return chatActions(store)
+            .active(this.chats, acc)
+            .filter((c) => ws.shows(w, c, chatAcc(c, acc)));
     }
 
     /** The next tab's page beside a tab swipe: its first rows, under room for the cards, never to be pressed or read twice. */
@@ -2120,33 +2218,52 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The search row is away by
-     * default in every layout (the user, 2026-11-04: "the search bar (with
-     * filters two buttons) should be hidden by default and shown using
-     * search button or ctrl+f unfocused from chat (but should save its
-     * position like now)"; out by default from 2026-10-13 until then): the
-     * glass brings it out and puts it away, and this browser remembers which
-     * (`SEARCH_BAR_KEY`, no sync); Ctrl+F brings it out for one search
-     * (`findChats`). Out too while it holds a filter.
+     * The search row: always out with Show search bar on (the list's menu,
+     * the user, 2026-11-23); off (the default, away as since 2026-11-04) the
+     * glass or Ctrl+F brings it out for one search, focused, and it goes
+     * again when the search is done -- Esc, the cross, the glass, the focus
+     * leaving it empty, or a chat opened from what it found. Out too while
+     * it holds a filter.
      */
     get #searchShown(): boolean {
         return this.barShown || this.searching || this.filter !== '';
     }
 
-    /** Whether the tag bar is drawn: "Use tags" is on (Settings, Appearance), the account menu's "Show tags" has it out, and there is an account to list. */
-    get #tagsShown(): boolean {
-        return !!this.store && !!this.acc && tags(this.store).barShown;
+    /** Whether the groups' bar is drawn: Show groups on, and an account to list. */
+    get #groupsShown(): boolean {
+        return !!this.store && !!this.acc && chatlistView(this.store).groupsShown;
+    }
+
+    /**
+     * What a sideways swipe on the list switches: the groups' tabs while
+     * their bar is drawn (0.8's tag swipe), else the workspaces while there
+     * are two or more on the rail.
+     */
+    get #tabsShown(): boolean {
+        return this.#tabIds().length > 1;
+    }
+
+    /** The ids the swipe goes through, and the one in front. */
+    #tabIds(): string[] {
+        const store = this.store;
+        if (!store || !this.acc) return [];
+        if (this.#groupsShown) return chatlistView(store).tabs(chatActions(store).workspaceRows(this.chats, this.acc)).map((x) => x.id);
+        return workspaces(store).railShown ? workspaces(store).list.map((w) => w.id) : [];
+    }
+
+    #tabFront(): string {
+        const store = this.store!;
+        if (this.#groupsShown) return chatlistView(store).active(chatActions(store).workspaceRows(this.chats, this.acc));
+        return workspaces(store).current?.id ?? '';
     }
 
     #openSearch = async () => {
-        const show = !this.#searchShown;
-        this.barShown = show;
-        this.searching = false;
-        writeSearchBar(show);
-        if (!show) {
-            if (this.filter) this.#setFilter('');
+        // Off, a second press puts the search away; on, the field stays and takes the caret.
+        if (!this.barShown && this.#searchShown) {
+            this.#closeSearch();
             return;
         }
+        if (!this.barShown) this.searching = true;
         await this.updateComplete;
         this.renderRoot.querySelector<HTMLInputElement>('input.search')?.focus();
     };
@@ -2230,9 +2347,10 @@ export class AimChatList extends LitElement {
         this.#press = undefined;
     }
 
-    /** A row picked: `{ acc, jid }`, the row's own account. */
+    /** A row picked: `{ acc, jid }`, the row's own account. A search brought out for it is done: put away, emptied. */
     #open(acc: string, jid: string) {
         this.dispatchEvent(new CustomEvent('open-chat', { detail: { acc, jid }, bubbles: true, composed: true }));
+        if (!this.barShown && this.#searchOpen) this.#closeSearch();
     }
 }
 

@@ -51,7 +51,7 @@ it('profiles the big lists', { timeout: 600_000 }, async () => {
     const { Store } = await import('../../src/state/store.js');
     await import('../../src/views/features.js');
     const { AimAppShell } = await import('../../src/views/app-shell.js');
-    const { tags } = await import('../../src/state/tags.js');
+    const { workspaces } = await import('../../src/state/workspaces.js');
     const transport = new MockTransport({ autoScript: false });
     const backend = new Backend(transport, { timeoutMs: 20000 });
     await backend.start();
@@ -95,9 +95,13 @@ it('profiles the big lists', { timeout: 600_000 }, async () => {
             await settle();
         }
     });
-    await step('tags', async () => {
-        for (const id of ['unread', 'all', 't0c0ffee0', 'all']) {
-            tags(store).select(id);
+    await step('workspaces', async () => {
+        await backend.request('mock', 'workspaces', { names: ['Unread', 'Work'] });
+        await settle();
+        const ws = workspaces(store);
+        for (const n of [1, 0, 2, 0]) {
+            const w = ws.list[n];
+            if (w) ws.select(w.id);
             await settle();
         }
     });

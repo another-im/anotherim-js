@@ -6,6 +6,7 @@ import '../src/views/chat-list.js';
 import '../src/views/features.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { SEARCH_BAR_KEY } from '../src/views/chat-list.js';
+import { chatlistView } from '../src/state/chatlist-view.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { presenceTones } from '../src/views/chat-row-styles.js';
 import { AimChatList as ChatListClass } from '../src/views/chat-list.js';
@@ -165,7 +166,7 @@ describe('the chat list header', () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
         // No account listed yet (the backend has not said which).
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings', 'Show tags', 'Sort by name']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Add an account…', 'XML console', 'Disconnect', 'Log out…', 'Settings', 'Show workspaces', 'Show groups', 'Show search bar', 'Sort by name']);
         let asked = 0;
         el.addEventListener('add-account', () => asked++);
         store.ui.state.menu!.items[0]!.run();
@@ -224,36 +225,44 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    // The user, 2026-11-04: "the search bar (with filters two buttons) should be hidden by default and
-    // shown using search button or ctrl+f unfocused from chat (but should save its position like now)";
-    // 2026-10-13 it was out by default: "if user presses search button - it should remember ... no sync, just local".
-    it('hides the search field by default; the glass brings it out and away, and this browser remembers', async () => {
-        localStorage.removeItem(SEARCH_BAR_KEY);
+    // The user, 2026-11-23: the list's menu has "Show search bar". On, the field is always out; off (the
+    // default, as since 2026-11-04: hidden until asked for), the glass or Ctrl+F brings it out focused and
+    // it goes again when the search is done: Esc, the cross, the glass, an empty blur, a chat opened.
+    it('hides the search field by default; the glass brings it out for one search, which goes when done', async () => {
         const first = await mounted();
-        let root = first.el.shadowRoot!;
+        first.el.chats = [{ jid: 'pavel@another.im', name: 'Pavel', groupchat: false, autojoin: false, last_activity: 1, unread: 0, unread_mentions: 0, approved: true, groups: [], acc: 'ann@another.im' } as never];
+        await first.el.updateComplete;
+        const root = first.el.shadowRoot!;
         const row = () => root.querySelector<HTMLElement>('.search-row')!;
         const input = () => root.querySelector<HTMLInputElement>('#chat-filter')!;
         const glass = () => root.querySelector<HTMLButtonElement>('.title .find')!;
+        expect(chatlistView(first.store).searchShown).toBe(false);
         expect(row().hidden).toBe(true);
         expect(glass().getAttribute('aria-expanded')).toBe('false');
         // The field alone is on the row: no sort or folder button (2026-11-05).
         expect(row().querySelector('.sort, .tags-toggle')).toBeNull();
         glass().click();
         await first.el.updateComplete;
+        await first.el.updateComplete;
         expect(row().hidden).toBe(false);
+        expect(root.activeElement).toBe(input());
         expect(glass().getAttribute('aria-expanded')).toBe('true');
-        expect(localStorage.getItem(SEARCH_BAR_KEY)).toBe('1');
-        // Escape empties the field and leaves it out; an empty blur too.
+        // Words keep it out through a blur; Escape empties it, an empty blur puts it away.
         input().value = 'pav';
         input().dispatchEvent(new Event('input'));
         await first.el.updateComplete;
+        input().dispatchEvent(new FocusEvent('blur'));
+        await first.el.updateComplete;
+        expect(row().hidden).toBe(false);
         input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
         await first.el.updateComplete;
         expect(input().value).toBe('');
         input().dispatchEvent(new FocusEvent('blur'));
         await first.el.updateComplete;
-        expect(row().hidden).toBe(false);
-        // The glass puts it away, the filter with it, and it is remembered here.
+        expect(row().hidden).toBe(true);
+        // The glass twice: out, then away, the words with it.
+        glass().click();
+        await first.el.updateComplete;
         input().value = 'pav';
         input().dispatchEvent(new Event('input'));
         await first.el.updateComplete;
@@ -261,27 +270,51 @@ describe('the chat list header', () => {
         await first.el.updateComplete;
         expect(row().hidden).toBe(true);
         expect(input().value).toBe('');
-        expect(localStorage.getItem(SEARCH_BAR_KEY)).toBe('0');
-        first.el.remove();
-        // A new list (the next start) keeps it away; the glass brings it back, with the caret in it.
-        const second = await mounted();
-        root = second.el.shadowRoot!;
+        // A chat opened from what it found ends the search: away and empty.
+        glass().click();
+        await first.el.updateComplete;
+        input().value = 'pav';
+        input().dispatchEvent(new Event('input'));
+        await first.el.updateComplete;
+        root.querySelector<HTMLButtonElement>('ul.chats li button.row')!.click();
+        await first.el.updateComplete;
         expect(row().hidden).toBe(true);
-        glass().click();
-        await second.el.updateComplete;
-        await second.el.updateComplete;
-        expect(row().hidden).toBe(false);
-        expect(root.activeElement).toBe(input());
-        expect(localStorage.getItem(SEARCH_BAR_KEY)).toBe('1');
+        expect(input().value).toBe('');
         // Without an account the glass is on a bare header line, and the field is away by default there too.
-        glass().click();
-        await second.el.updateComplete;
-        second.el.acc = '';
-        await second.el.updateComplete;
+        first.el.acc = '';
+        await first.el.updateComplete;
         expect(row().hidden).toBe(true);
         expect(root.querySelector('.title.bare .find')).not.toBeNull();
-        second.el.remove();
-        localStorage.removeItem(SEARCH_BAR_KEY);
+        first.el.remove();
+    });
+
+    it('with Show search bar on, the field is always out: the glass only puts the caret in it, an empty blur and the cross leave it', async () => {
+        const { store, el } = await mounted();
+        const root = el.shadowRoot!;
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        const input = () => root.querySelector<HTMLInputElement>('#chat-filter')!;
+        chatlistView(store).setSearchShown(true);
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        root.querySelector<HTMLButtonElement>('.title .find')!.click();
+        await el.updateComplete;
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        expect(root.activeElement).toBe(input());
+        input().dispatchEvent(new FocusEvent('blur'));
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        input().value = 'pav';
+        input().dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.close-search')!.click();
+        await el.updateComplete;
+        expect(input().value).toBe('');
+        expect(row().hidden).toBe(false);
+        chatlistView(store).setSearchShown(false);
+        await el.updateComplete;
+        expect(row().hidden).toBe(true);
+        el.remove();
     });
 
     it('puts a search away when another account comes to the front: no words, no row, and the next account’s list unfiltered', async () => {
@@ -301,14 +334,14 @@ describe('the chat list header', () => {
         expect(input().value).toBe('');
         expect(row().hidden).toBe(true);
         expect(chatActions(store).filter).toBe('');
-        // A row brought out and left empty is no search: another switch leaves it be.
+        // A row brought out and left empty: the empty blur puts it away, and another switch leaves it so.
         root.querySelector<HTMLButtonElement>('.title .find')!.click();
         await el.updateComplete;
         input().dispatchEvent(new FocusEvent('blur'));
         await el.updateComplete;
         el.acc = 'ann@another.im';
         await el.updateComplete;
-        expect(row().hidden).toBe(false);
+        expect(row().hidden).toBe(true);
         el.remove();
         localStorage.removeItem(SEARCH_BAR_KEY);
     });

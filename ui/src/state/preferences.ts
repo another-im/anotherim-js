@@ -250,12 +250,6 @@ export const CONTACT_TIME_IN_CHAT = 'contact_time_in_chat';
  */
 export const SEND_OFFLINE = 'send_offline';
 /**
- * The tags as tabs over the chat list (the user, 2026-11-03: "Remove "tag"
- * button - add "Use tags" to Appearance in Settings"): `1` (the default)
- * draws the tabs, `0` leaves them out and the list shows every chat.
- */
-export const USE_TAGS = 'use_tags';
-/**
  * Appearance's "Show self contact as Saved messages" (the user, 2026-11-23:
  * "Saved Messages is a myself contact ... If it is enabled, then we have
  * self contact as Saved messages that can't be blocked, muted etc. While it
@@ -418,7 +412,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [NETWORK_BADGES]: '1',
     [CONTACT_TIME_IN_CHAT]: '0',
     [SEND_OFFLINE]: '0',
-    [USE_TAGS]: '1',
     [SAVED_MESSAGES]: '1',
     [CHATLIST_SORT]: 'activity',
     [NOTIFY_SOUND]: '1',
@@ -616,11 +609,6 @@ export function showContactTimeInChat(store: Store | undefined | null): boolean 
 
 export function showStatusDots(store: Store | undefined | null): boolean {
     return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
-}
-
-/** Whether the chat list has its tags tabs (USE_TAGS). */
-export function useTags(store: Store | undefined | null): boolean {
-    return !store || store.settings.get(USE_TAGS, DEFAULTS[USE_TAGS]!) !== '0';
 }
 
 /** Whether the pictures of contacts on another network wear its mark, the network badge at the top left (NETWORK_BADGES). */

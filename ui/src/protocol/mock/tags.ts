@@ -6,10 +6,11 @@ import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 
 /*
- * The chat list's tags (libtacky's tags.tcl), kept in memory: the three
- * built-in ones, as the backend names them in English for the page to
- * translate by id, and two custom samples so `make dev` shows tags of the
- * user's own: a roster group's, and a few chosen chats. Every change is announced as `tags <Changed>` with the whole
+ * The chat list's tags (libtacky's tags.tcl), which the app draws as
+ * workspaces, kept in memory: the three built-in ones (not drawn) and the
+ * user's, none at first -- the account's own workspace comes by itself
+ * (`ensure`, as tags.tcl has it since 1.3.0-beta7), and `mock workspaces`
+ * adds the samples a screen asks for (WORKSPACE_SAMPLES). Every change is announced as `tags <Changed>` with the whole
  * list and the active id, as the backend does.
  */
 
@@ -22,17 +23,17 @@ const BUILTIN: readonly Tag[] = [
 interface TagsState {
     custom: Tag[];
     active: string;
+    /** The auto keys removed or dismissed (tags.tcl's Gone). */
+    gone: string[];
 }
 
 function held(ctx: MockContext): TagsState {
     let s = ctx.state.get('tags') as TagsState | undefined;
     if (!s) {
         s = {
-            custom: [
-                { id: 't0badcafe', name: 'Duck pond', filter: { groups: ['Duck pond'] }, builtin: false },
-                { id: 't0c0ffee0', name: 'Work', filter: { chats: ['tacky@conference.another.im', 'nadia@example.org'] }, builtin: false },
-            ],
+            custom: [],
             active: 'all',
+            gone: [],
         };
         ctx.state.set('tags', s);
     }
@@ -75,7 +76,58 @@ mockHandler('tags.select', (args, ctx) => {
 });
 
 /** tags.tcl's FILTER_KEYS: the criteria a host may send. */
-const FILTER_KEYS = ['accounts', 'bot', 'channel', 'chats', 'exclude', 'groups', 'jid', 'kind', 'muted', 'unread'];
+const FILTER_KEYS = [
+    'accounts', 'bot', 'channel', 'chat_accounts', 'chats', 'exclude', 'exclude_accounts', 'groups', 'jid', 'kind', 'muted', 'unread',
+    // The workspace keys (libtacky 1.3.0-beta7).
+    'auto', 'color', 'domains', 'notify', 'skip_accounts', 'skip_domains', 'skip_types', 'symbol', 'types',
+];
+const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
+const COLORS = ['blue', 'green', 'teal', 'purple', 'pink', 'red', 'orange', 'grey'];
+const NOTIFY = ['all', 'mentions', 'none'];
+
+/** tags.tcl's Normalize (strict) for the workspace keys: lists lowercased and unique, a word it does not know refused. */
+function workspaceKeys(f: Record<string, unknown>): void {
+    const list = (v: unknown) => [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/\s+/)).map((x) => String(x).trim().toLowerCase().replace(/^@/, '')).filter(Boolean))];
+    for (const key of ['skip_accounts', 'types', 'skip_types', 'domains', 'skip_domains']) {
+        if (!(key in f)) continue;
+        const v = list(f[key]);
+        if (key.endsWith('types')) for (const w of v) if (!TYPES.includes(w)) throw new Error(`tags set: ${key} takes ${TYPES.join(', ')}, got "${w}"`);
+        if (v.length) f[key] = v;
+        else delete f[key];
+    }
+    for (const [key, allowed] of [['color', COLORS], ['notify', NOTIFY]] as const) {
+        if (!(key in f)) continue;
+        const v = String(f[key] ?? '').trim().toLowerCase();
+        if (!v) delete f[key];
+        else if (!allowed.includes(v)) throw new Error(`tags set: ${key} takes ${allowed.join(', ')}, got "${v}"`);
+        else f[key] = v;
+    }
+    if ('symbol' in f) {
+        const v = String(f.symbol ?? '').trim();
+        if (!v) delete f.symbol;
+        else if (v.length > 4 || /\s/.test(v)) throw new Error(`tags set: symbol must be one glyph, got "${v}"`);
+        else f.symbol = v;
+    }
+}
+
+/** tags.tcl's NormAuto: `account <acc>` or `room <acc> <room>`, lowercased; '' otherwise. */
+export function normAuto(raw: unknown): string {
+    const w = String(raw ?? '').trim().split(/\s+/).map((x) => x.toLowerCase());
+    if (w[0] === 'account' && w.length === 2 && w[1]!.includes('@')) return `account ${w[1]}`;
+    if (w[0] === 'room' && w.length === 3 && w[1]!.includes('@') && w[2]!.includes('@')) return `room ${w[1]} ${w[2]!.replace(/\?join$/, '')}`;
+    return '';
+}
+
+/** `t` and the first 8 hex digits of a key's hash, as `tags ensure` makes them (SHA-1 there; here FNV-1a, the same for one mock). */
+function autoId(s: TagsState, key: string): string {
+    let h = 0x811c9dc5;
+    for (const ch of new TextEncoder().encode(key)) {
+        h ^= ch;
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    const id = `t${h.toString(16).padStart(8, '0')}`;
+    return find(s, id) ? freshId(s) : id;
+}
 
 /**
  * `tags set`'s filter as tags.tcl takes it (strict Normalize): a key it does
@@ -93,6 +145,11 @@ function strictFilter(given: Record<string, unknown>, old: Tag | undefined): Rec
     for (const key of Object.keys(out)) {
         if (!FILTER_KEYS.includes(key)) throw new Error(`tags set: unknown filter key "${key}"`);
     }
+    workspaceKeys(out);
+    // `auto` is ensure's: the host's is ignored, the tag's own kept.
+    delete out.auto;
+    const auto = (old?.filter as Record<string, unknown> | undefined)?.auto;
+    if (typeof auto === 'string' && auto) out.auto = auto;
     return { ...out, ...foreign };
 }
 
@@ -125,8 +182,47 @@ mockHandler('tags.remove', (args, ctx) => {
     if (BUILTIN.some((tag) => tag.id === id)) builtinRefused(id);
     const at = s.custom.findIndex((x) => x.id === id);
     if (at < 0) throw new Error(`no such tag: ${id}`);
+    const auto = (s.custom[at]!.filter as Record<string, unknown>).auto;
+    const gone = !(args.gone === false || args.gone === 0 || args.gone === '0');
+    if (typeof auto === 'string' && auto && gone && !s.gone.includes(auto)) s.gone.push(auto);
     s.custom.splice(at, 1);
     if (s.active === id) s.active = 'all';
+    announce(ctx, s);
+    return '';
+});
+
+mockHandler('tags.ensure', (args, ctx) => {
+    const s = held(ctx);
+    const auto = normAuto(args.auto);
+    if (!auto) throw new Error('tags ensure: -auto must be `account <acc>` or `room <acc> <room>`');
+    if (s.gone.includes(auto)) return '';
+    const had = s.custom.find((x) => (x.filter as Record<string, unknown>).auto === auto);
+    if (had) return had.id;
+    const adopt = typeof args.id === 'string' ? s.custom.find((x) => x.id === args.id) : undefined;
+    if (adopt && !(adopt.filter as Record<string, unknown>).auto) {
+        adopt.filter = { ...adopt.filter, auto } as TagFilter;
+        announce(ctx, s);
+        return adopt.id;
+    }
+    const name = typeof args.name === 'string' ? args.name.trim() : '';
+    if (!name) throw new Error('tags ensure needs -name');
+    const given = (args.filter && typeof args.filter === 'object' && !Array.isArray(args.filter) ? { ...args.filter } : {}) as Record<string, unknown>;
+    delete given.auto;
+    const filter = { ...strictFilter(given, undefined), auto } as TagFilter;
+    const tag: Tag = { id: autoId(s, auto), name, filter, builtin: false };
+    s.custom.push(tag);
+    announce(ctx, s);
+    return tag.id;
+});
+
+mockHandler('tags.dismiss', (args, ctx) => {
+    const s = held(ctx);
+    const auto = normAuto(args.auto);
+    if (!auto) throw new Error('tags dismiss: -auto must be `account <acc>` or `room <acc> <room>`');
+    if (!s.gone.includes(auto)) s.gone.push(auto);
+    const kept = s.custom.filter((x) => (x.filter as Record<string, unknown>).auto !== auto);
+    if (kept.length !== s.custom.length && !kept.some((x) => x.id === s.active)) s.active = 'all';
+    s.custom = kept;
     announce(ctx, s);
     return '';
 });
@@ -162,6 +258,28 @@ mockHandler('tags.match', (args, ctx) => {
             return (!only || acc === only) && tagMatches(tag.filter, c, acc);
         })
         .map((c) => ({ acc: c.acc || ctx.acc, jid: c.jid }));
+});
+
+/** The user's workspaces `mock workspaces` adds by name, as tags of before or made in the editor. */
+export const WORKSPACE_SAMPLES: Record<string, Tag> = {
+    Work: { id: 't0c0ffee0', name: 'Work', builtin: false, filter: { chats: ['tacky@conference.another.im', 'nadia@example.org'], symbol: '⚙', color: 'orange' } as TagFilter },
+    'Duck pond': { id: 't0badcafe', name: 'Duck pond', builtin: false, filter: { groups: ['Duck pond'] } },
+    Unread: { id: 't0feed001', name: 'Unread', builtin: false, filter: { unread: true, symbol: '✦', color: 'blue' } as TagFilter },
+    Groups: { id: 't0feed002', name: 'Groups', builtin: false, filter: { types: ['groups'], symbol: '#', color: 'green' } as TagFilter },
+    Family: { id: 't0feed003', name: 'Family', builtin: false, filter: { types: ['people'], domains: ['another.im'], symbol: '♥', color: 'pink' } as TagFilter },
+    Everything: { id: 't0feed004', name: 'Everything', builtin: false, filter: { symbol: '★', color: 'purple' } as TagFilter },
+};
+
+/** Add the named sample workspaces (all of them without `names`), each once. */
+mockHandler('mock.workspaces', (args, ctx) => {
+    const s = held(ctx);
+    const names = Array.isArray(args.names) ? args.names.map(String) : Object.keys(WORKSPACE_SAMPLES);
+    for (const n of names) {
+        const tag = WORKSPACE_SAMPLES[n];
+        if (tag && !s.custom.some((x) => x.id === tag.id)) s.custom.push(structuredClone(tag));
+    }
+    announce(ctx, s);
+    return null;
 });
 
 /** A Telegram bot and a Telegram channel through the gateway, as `mock kinds` adds them. */

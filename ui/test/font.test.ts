@@ -58,10 +58,13 @@ describe('the interface face', () => {
         expect(families('--font-narrow')).toEqual(['Fira Sans Condensed', 'Roboto Condensed', 'Ubuntu Condensed', 'Arial Narrow', 'var(--font)']);
     });
 
-    it('bundles no body face: the only @font-face is the condensed one, and nothing preloads a font', () => {
+    it('bundles no body face: the @font-faces are the condensed one and the workspace symbols (unicode-range subsets), and nothing preloads a font', () => {
         const css = readdirSync(join(src, 'styles')).map((f) => readFileSync(join(src, 'styles', f), 'utf8'));
         const faces = css.flatMap((t) => [...t.matchAll(/@font-face\s*{[^}]*font-family:\s*'([^']+)'/g)].map((m) => m[1]));
-        expect(faces).toEqual(['Fira Sans Condensed']);
+        expect(faces).toEqual(['Fira Sans Condensed', 'Workspace Symbols', 'Workspace Symbols', 'Workspace Symbols']);
+        // The symbols' faces each cover their own glyphs alone, never the text.
+        const symbols = css.flatMap((t) => [...t.matchAll(/@font-face\s*{[^}]*'Workspace Symbols'[^}]*}/g)].map((m) => m[0]));
+        expect(symbols.every((f) => /unicode-range:/.test(f))).toBe(true);
         const html = readFileSync(join(src, '..', 'index.html'), 'utf8');
         expect(html).not.toMatch(/rel="preload"[^>]*as="font"/);
     });

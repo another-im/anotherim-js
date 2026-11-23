@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { backAtRoot, dismissRootLayer, installShellBack, resetBackHandled } from '../src/state/shell.js';
-import { SEARCH_BAR_KEY, type AimChatList } from '../src/views/chat-list.js';
+import { type AimChatList } from '../src/views/chat-list.js';
 import {
     ACTION_PX,
     LIST_SLOP_PX,
@@ -21,8 +21,8 @@ import {
     type RowSwipeStart,
 } from '../src/views/row-swipe.js';
 import { GLIDE_MAX_MS, GLIDE_MIN_MS, easeOut, glideMs, pageShift } from '../src/views/tab-pager.js';
-import { USE_TAGS } from '../src/state/preferences.js';
-import { tags } from '../src/state/tags.js';
+import { chatlistView, SHOW_GROUPS, SHOW_SEARCH } from '../src/state/chatlist-view.js';
+import { workspaces } from '../src/state/workspaces.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import '../src/views/contacts.js';
 import '../src/views/chat-list.js';
@@ -64,7 +64,18 @@ const ROWS = [
     chat({ jid: ACC, name: 'Saved', last_activity: 3 }),
 ];
 
-async function seeded(chats: ChatEntry[]) {
+/*
+ * The workspaces the list swipes between (state/workspaces.ts): ann's own
+ * (every chat of hers), an Unread one (a workspace with the older `unread`
+ * filter, as a tag "Unread" becomes one) and a Groups one (kind groups).
+ */
+const WSS = [
+    { id: 'tann', name: 'ann', builtin: false, filter: { accounts: [ACC], auto: `account ${ACC}` } },
+    { id: 'tunread', name: 'Unread', builtin: false, filter: { unread: true } },
+    { id: 'tgroups', name: 'Groups', builtin: false, filter: { types: ['groups'] } },
+];
+
+async function seeded(chats: ChatEntry[], wss: unknown[] = WSS) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const begun = store.begin();
@@ -80,13 +91,19 @@ async function seeded(chats: ChatEntry[]) {
     transport.answer('roster', 'get', [] as never);
     await flush();
     transport.answer('calls', 'list', []);
+    transport.answer('tags', 'list', wss as never);
+    transport.answer('tags', 'active', 'all');
     await begun;
+    await flush();
     transport.sent = [];
     return { transport, store };
 }
 
-async function list(chats: ChatEntry[] = ROWS) {
-    const { transport, store } = await seeded(chats);
+/** The list; the swipe goes through the workspaces unless `groups` puts the groups' bar out (its tabs are the swipe's then). */
+async function list(chats: ChatEntry[] = ROWS, wss: unknown[] = WSS, groups = false) {
+    const { transport, store } = await seeded(chats, wss);
+    store.settings.set(SHOW_GROUPS, groups ? '1' : '0');
+    transport.sent = [];
     const el = document.createElement('aim-chat-list') as AimChatList;
     el.store = store;
     el.acc = ACC;
@@ -285,7 +302,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         // Its place is the stylesheet's now, not the finger's.
         expect(row.style.transform).toBe('');
         expect(closes(transport)).toEqual([]);
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         // The click a drag may end with opens nothing.
         const opened: unknown[] = [];
         el.addEventListener('open-chat', (e) => opened.push((e as CustomEvent).detail));
@@ -400,7 +417,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         await el.updateComplete;
         await settle();
         expect(revealed(root)).toEqual([]);
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
     });
 
     it('one row at a time', async () => {
@@ -446,7 +463,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         await el.updateComplete;
         expect(row.style.transform).toBe('');
         expect(revealed(root)).toEqual([]);
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         expect(closes(transport)).toEqual([]);
     });
 
@@ -510,21 +527,21 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
     });
 });
 
-describe("a swipe from left to right switches to the next tag's tab, and nothing else does", () => {
-    const active = (store: Store) => tags(store).active;
+describe("a swipe from left to right switches to the next workspace, and nothing else does", () => {
+    const active = (store: Store) => workspaces(store).current?.id;
 
     it('on a row: All, Unread, Group chats, then All again; the row is not touched', async () => {
         const { el, root, transport, store } = await list();
-        expect(tags(store).barShown).toBe(true);
+        expect(workspaces(store).railShown).toBe(true);
         const row = rowOf(root, 'pavel@another.im');
         drag(row, MID_X() - 80, MID_X() + W() * 0.35)();
         await settle();
         await el.updateComplete;
-        expect(active(store)).toBe('unread');
+        expect(active(store)).toBe('tunread');
         expect(row.style.transform).toBe('');
         expect(revealed(root)).toEqual([]);
         expect(closes(transport)).toEqual([]);
-        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 3)) === JSON.stringify(['tags', 'select', { id: 'unread' }]))).toBe(true);
+        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 3)) === JSON.stringify(['tags', 'select', { id: 'tunread' }]))).toBe(true);
         // The click the swipe may end with opens nothing.
         const opened: unknown[] = [];
         el.addEventListener('open-chat', (e) => opened.push((e as CustomEvent).detail));
@@ -534,12 +551,12 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
         drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
         await settle();
-        expect(active(store)).toBe('groupchats');
+        expect(active(store)).toBe('tgroups');
         await el.updateComplete;
         // From the last tab, the first.
         drag(rowOf(root, 'room@muc.another.im'), MID_X() - 80, MID_X() + W() * 0.35)();
         await settle();
-        expect(active(store)).toBe('all');
+        expect(active(store)).toBe('tann');
     });
 
     it('from right to left nothing switches: on a row it reveals, between the rows it is nothing', async () => {
@@ -547,7 +564,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         drag(rowOf(root, 'pavel@another.im'), MID_X(), MID_X() - W() * 0.35)();
         await settle();
         await el.updateComplete;
-        expect(active(store)).toBe('all');
+        expect(active(store)).toBe('tann');
         expect(revealed(root)).toEqual(['pavel@another.im']);
         root.querySelector('.scroll')!.dispatchEvent(new Event('scroll'));
         await settle();
@@ -555,12 +572,12 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         drag(scroller, MID_X(), MID_X() - W() * 0.35)();
         await settle();
         await el.updateComplete;
-        expect(active(store)).toBe('all');
+        expect(active(store)).toBe('tann');
         expect(revealed(root)).toEqual([]);
         // Nor from a row's end part, nor flung.
         drag(scroller, END_X(), 20)();
         await settle();
-        expect(active(store)).toBe('all');
+        expect(active(store)).toBe('tann');
     });
 
     it('a short one, or one that turned back, switches nothing', async () => {
@@ -568,7 +585,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
         drag(scroller, MID_X(), MID_X() + 30)();
         await settle();
-        expect(active(store)).toBe('all');
+        expect(active(store)).toBe('tann');
         // Out rightward, then back past where it began.
         pointer('pointerdown', scroller, MID_X());
         pointer('pointermove', scroller, MID_X() + 40);
@@ -576,10 +593,10 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         pointer('pointermove', scroller, MID_X() - 40);
         pointer('pointerup', scroller, MID_X() - 40);
         await settle();
-        expect(active(store)).toBe('all');
+        expect(active(store)).toBe('tann');
         drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
         await settle();
-        expect(active(store)).toBe('unread');
+        expect(active(store)).toBe('tunread');
     });
 
     /** A slow drag, 12 px every 30 ms (0.4 px/ms, never a fling), left down until `up` is called. */
@@ -604,7 +621,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         await frame();
         const peek = root.querySelector<HTMLElement>('.peek')!;
         // Unread's page: its rows (Mira alone), only to be seen.
-        expect(peek.dataset.tab).toBe('unread');
+        expect(peek.dataset.tab).toBe('tunread');
         expect([...peek.querySelectorAll('li')].map((li) => li.dataset.jid)).toEqual(['mira@example.org']);
         expect(peek.hasAttribute('inert')).toBe(true);
         expect(peek.getAttribute('aria-hidden')).toBe('true');
@@ -620,7 +637,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         await frame();
         expect(shiftOf(scroller)).toBeGreaterThan(at + 100);
         expect(shiftOf(peek)).toBe(shiftOf(scroller) - W());
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         // Dragged back past where it was claimed, the page stops at its place.
         for (let x = x0 + 200; x >= x0 - 100; x -= 12) pointer('pointermove', scroller, x);
         await frame();
@@ -630,7 +647,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         await el.updateComplete;
         expect(root.querySelector('.peek')).toBeNull();
         expect(scroller.style.transform).toBe('');
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
     });
 
     it('let go short of 35 % it glides back; past it, on to the next tab, slow or flung', async () => {
@@ -640,21 +657,21 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         // 30 % of the width from the claim, slowly: back (the old 22 % rule switched).
         slow(scroller, x0, x0 + LIST_SLOP_PX + W() * 0.3)();
         await frame();
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         // Mid glide the page is still out, going back.
         expect(root.querySelector('.peek')).not.toBeNull();
         await settle();
         await el.updateComplete;
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         expect(root.querySelector('.peek')).toBeNull();
         expect(scroller.style.transform).toBe('');
         // 40 %, slowly: on. The tab changes when the page is in.
         slow(scroller, x0, x0 + LIST_SLOP_PX + W() * 0.4)();
         await frame();
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         await settle();
         await el.updateComplete;
-        expect(tags(store).active).toBe('unread');
+        expect(workspaces(store).current?.id).toBe('tunread');
         expect(root.querySelector('.peek')).toBeNull();
         expect(scroller.style.transform).toBe('');
         expect(scroller.style.willChange).toBe('');
@@ -664,7 +681,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         drag(scroller, x0, x0 + LIST_SLOP_PX + 90, {}, 3)();
         await settle();
         await el.updateComplete;
-        expect(tags(store).active).toBe('groupchats');
+        expect(workspaces(store).current?.id).toBe('tgroups');
     });
 
     it('a cancelled drag (the system took the touch) glides back', async () => {
@@ -674,7 +691,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         pointer('pointercancel', scroller, 100 + W() * 0.6);
         await settle();
         await el.updateComplete;
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         expect(root.querySelector('.peek')).toBeNull();
     });
 
@@ -692,7 +709,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         expect(shiftOf(peek)).toBe(shiftOf(scroller) + W());
         up();
         await settle();
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
     });
 
     it('with reduced motion nothing slides: no page beside it, the tab switches when let go', async () => {
@@ -705,7 +722,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         expect(root.querySelector('.peek')).toBeNull();
         expect(scroller.style.transform).toBe('');
         up();
-        expect(tags(store).active).toBe('unread');
+        expect(workspaces(store).current?.id).toBe('tunread');
     });
 
     it('a press just after the list scrolled starts no tab swipe nor reveal; a moment later it does', async () => {
@@ -723,12 +740,12 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         drag(rowOf(root, 'pavel@another.im'), MID_X(), MID_X() - 3 * ACTION_PX - 40, {}, 3)();
         await settle();
         await el.updateComplete;
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         expect(revealed(root)).toEqual([]);
         clock += SCROLL_REST_MS;
         drag(scroller, 100, 100 + W() * 0.6, {}, 3)();
         await settle();
-        expect(tags(store).active).toBe('unread');
+        expect(workspaces(store).current?.id).toBe('tunread');
     });
 
     it('a swipe on a revealed list puts the buttons away as it switches', async () => {
@@ -738,7 +755,7 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
-        expect(active(store)).toBe('unread');
+        expect(active(store)).toBe('tunread');
     });
 
     it("right to left, it is mirrored: leftward is the next tab, rightward on a row reveals", async () => {
@@ -749,30 +766,63 @@ describe("a swipe from left to right switches to the next tag's tab, and nothing
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
-        expect(active(store)).toBe('all');
+        expect(active(store)).toBe('tann');
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
         // Rightward between the rows: nothing.
         root.querySelector('.scroll')!.dispatchEvent(new Event('scroll'));
         drag(scroller, MID_X(), MID_X() + W() * 0.35)();
         await settle();
-        expect(active(store)).toBe('all');
+        expect(active(store)).toBe('tann');
         drag(scroller, MID_X() + 80, MID_X() - W() * 0.35)();
         await settle();
-        expect(active(store)).toBe('unread');
+        expect(active(store)).toBe('tunread');
     });
 
-    it('with the tag bar away there are no tabs: left to right is nothing, right to left still reveals', async () => {
-        const { el, root, store } = await list();
-        store.settings.set(USE_TAGS, '0');
+    it('with one workspace there are no tabs: left to right is nothing, right to left still reveals', async () => {
+        const { el, root, store } = await list(ROWS, WSS.slice(0, 1));
         await el.updateComplete;
-        expect(tags(store).barShown).toBe(false);
+        expect(workspaces(store).railShown).toBe(false);
         drag(rowOf(root, 'pavel@another.im'), MID_X() - 80, MID_X() + W() * 0.35)();
         await settle();
-        expect(tags(store).active).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
         drag(rowOf(root, 'pavel@another.im'), MID_X(), MID_X() - 3 * ACTION_PX - 20)();
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
+    });
+});
+
+describe("with the groups' bar out, the swipe goes through its tabs: All, Groups, then the roster groups", () => {
+    const GROUPED = [
+        chat({ jid: 'pavel@another.im', name: 'Pavel', last_activity: 5, groups: ['Family'], unread: 1 }),
+        chat({ jid: 'room@muc.another.im', name: 'Room', groupchat: true, room_state: 'joined', last_activity: 4, kind: 'muc' }),
+        chat({ jid: 'mira@example.org', name: 'Mira', last_activity: 3, groups: ['Work'] }),
+    ];
+
+    it('All, Groups, Family, Work, then All again; the workspace stays', async () => {
+        const { el, root, store } = await list(GROUPED, WSS, true);
+        const view = chatlistView(store);
+        const rows = () => [...root.querySelectorAll<HTMLElement>('.scroll > ul.chats > li')].map((li) => li.dataset.jid);
+        const tabs = () => [...root.querySelector('aim-group-bar')!.shadowRoot!.querySelectorAll<HTMLElement>('.tab')].map((b) => b.dataset.tab);
+        await el.updateComplete;
+        await root.querySelector('aim-group-bar')!.updateComplete;
+        expect(tabs()).toEqual(['all', 'groups', 'g:Family', 'g:Work']);
+        const scroller = root.querySelector<HTMLElement>('.scroll')!;
+        const step = async () => {
+            drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
+            await settle();
+            await el.updateComplete;
+        };
+        await step();
+        expect(view.active(store.state.chats)).toBe('groups');
+        expect(rows()).toEqual(['room@muc.another.im']);
+        await step();
+        expect(view.active(store.state.chats)).toBe('g:Family');
+        expect(rows()).toEqual(['pavel@another.im']);
+        await step();
+        await step();
+        expect(view.active(store.state.chats)).toBe('all');
+        expect(workspaces(store).current?.id).toBe('tann');
     });
 });
 
@@ -791,8 +841,9 @@ describe('the search as a step back', () => {
 
     it('is the page\'s while the search holds words; a step back empties them and leaves the remembered bar', async () => {
         phone();
-        localStorage.setItem(SEARCH_BAR_KEY, '1');
         const { el, root, store } = await list();
+        store.settings.set(SHOW_SEARCH, '1');
+        await el.updateComplete;
         installShellBack(store);
         expect(backAtRoot(store)).toBe(true);
         await typed(el, root, 'pav');
@@ -877,8 +928,9 @@ describe('the search as a step back', () => {
 
 describe("the search's cross", () => {
     it('is there whenever the row is out, focused or not, empty or not, and WebKit\'s own is hidden', async () => {
-        localStorage.setItem(SEARCH_BAR_KEY, '1');
-        const { el, root } = await list();
+        const { el, root, store } = await list();
+        store.settings.set(SHOW_SEARCH, '1');
+        await el.updateComplete;
         const cross = () => root.querySelector<HTMLButtonElement>('.search-row button.close-search');
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(false);
         expect(cross()?.title).toBe('Close search');
@@ -890,9 +942,10 @@ describe("the search's cross", () => {
         void el;
     });
 
-    it('empties the field and puts the row away, remembered as the glass does', async () => {
-        localStorage.setItem(SEARCH_BAR_KEY, '1');
+    it('empties the field; with Show search bar off it puts the row away too, on it leaves the row out', async () => {
         const { el, root, store } = await list();
+        root.querySelector<HTMLButtonElement>('button.find')!.click();
+        await el.updateComplete;
         const input = root.querySelector<HTMLInputElement>('input.search')!;
         input.value = 'pav';
         input.dispatchEvent(new Event('input'));
@@ -901,10 +954,15 @@ describe("the search's cross", () => {
         await el.updateComplete;
         expect(input.value).toBe('');
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
-        expect(localStorage.getItem(SEARCH_BAR_KEY)).toBe('0');
         expect(backAtRoot(store)).toBe(true);
-        root.querySelector<HTMLButtonElement>('button.find')!.click();
+        store.settings.set(SHOW_SEARCH, '1');
         await el.updateComplete;
+        input.value = 'pav';
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('button.close-search')!.click();
+        await el.updateComplete;
+        expect(input.value).toBe('');
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(false);
     });
 });

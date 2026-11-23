@@ -7,7 +7,8 @@ import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat, selfTitle } from './self-chat.js';
-import { tagShows, tags } from './tags.js';
+import { chatlistView } from './chatlist-view.js';
+import { workspaces } from './workspaces.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
@@ -405,18 +406,31 @@ export class ChatActions {
 
     /**
      * `visible`'s conversations alone: the list's "Chats" section while the
-     * search box holds words. Otherwise narrowed by the tag in front while
-     * the tag bar is out (state/tags.ts); a search looks past the tag.
+     * search box holds words (the account in front's, past any workspace).
+     * Otherwise the workspace in front's rows (state/workspaces.ts); before
+     * the workspaces are read, the account in front's.
      */
     chats(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
         const mine = this.untagged(rows, acc);
         if (q) return mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid), this.#selfName(c, acc)));
-        const tag = tags(this.#store).narrowing;
-        return tag ? mine.filter((c) => tagShows(tag, c, chatAcc(c, acc))) : mine;
+        // The groups' tab in front narrows them (state/chatlist-view.ts).
+        return chatlistView(this.#store).narrow(this.workspaceRows(rows, acc));
     }
 
-    /** The account in front's conversations, before any tag or search: what the tag bar counts. */
+    /**
+     * The workspace in front's rows, from every account it takes
+     * (state/workspaces.ts), before the groups' tab: what the groups' bar
+     * counts. With the rail hidden (Show workspaces off), or before the
+     * workspaces are read, the account in front's.
+     */
+    workspaceRows(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
+        const ws = workspaces(this.#store);
+        const w = chatlistView(this.#store).workspacesShown ? ws.current : null;
+        return w ? this.active(rows, acc).filter((c) => ws.shows(w, c, chatAcc(c, acc))) : this.untagged(rows, acc);
+    }
+
+    /** The account in front's conversations, before any workspace or search. */
     untagged(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         return this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc);
     }

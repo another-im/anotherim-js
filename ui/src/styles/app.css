@@ -15,6 +15,38 @@
     src: url('/fonts/fira-sans-condensed.woff2') format('woff2');
 }
 
+/*
+ * The workspaces' symbols (state/workspaces.ts WS_SYMBOLS): subsets of Noto
+ * Sans Symbols 2, Noto Sans Math and Noto Sans Symbols (SIL Open Font
+ * Licence, public/fonts/NOTO-SYMBOLS.txt), so the glyphs look alike on
+ * every system and never turn into colour emoji. `--font-symbols`.
+ */
+@font-face {
+    font-family: 'Workspace Symbols';
+    font-display: block;
+    src: url('/fonts/ws-symbols-a.woff2') format('woff2');
+    unicode-range: U+2318, U+25A0, U+25B2, U+25C6, U+25CF, U+2600-2602, U+2605, U+2615, U+2618, U+265E, U+2660, U+2663, U+2665, U+26A1, U+2702, U+2708, U+2709, U+270E,
+        U+271A, U+2726, U+2731, U+273F, U+2744, U+2B22;
+}
+
+@font-face {
+    font-family: 'Workspace Symbols';
+    font-display: block;
+    src: url('/fonts/ws-symbols-b.woff2') format('woff2');
+    unicode-range: U+0023, U+0026, U+0040, U+00A7, U+0394, U+03A3, U+03A9, U+03BB, U+03C0, U+221E, U+2302, U+263E, U+266B;
+}
+
+@font-face {
+    font-family: 'Workspace Symbols';
+    font-display: block;
+    src: url('/fonts/ws-symbols-c.woff2') format('woff2');
+    unicode-range: U+262F, U+267B, U+2691, U+2693, U+2695, U+2696, U+2698, U+2699, U+269B;
+}
+
+:root {
+    --font-symbols: 'Workspace Symbols', var(--font, sans-serif);
+}
+
 html,
 body {
     margin: 0;

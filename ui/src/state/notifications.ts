@@ -1,3 +1,4 @@
+import { workspaces } from './workspaces.js';
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { isNotice, meLocalName, noticeWords, roomOf, sameChat, type ChatEntry, type Message } from '../protocol/model.js';
@@ -390,6 +391,9 @@ export class Notifications {
             // no notice -- but a mention in a chat muted "mentions only" (a
             // room's default) is what tacky alerted for, and is shown.
             if (mutes(this.#store).silences(acc, jid, mention)) return;
+            // A chat not muted of its own is as loud as the loudest of its
+            // workspaces that has a setting (state/workspaces.ts).
+            if (workspaces(this.#store).silences(acc, jid, mention)) return;
             const unread = Number(args.unread ?? 0) || 0;
             const nick = str(args.nick);
             // As Gajim and Dino word it: the chat's name over the message --

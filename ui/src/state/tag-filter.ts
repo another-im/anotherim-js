@@ -84,7 +84,8 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     const f = filter as Record<string, unknown>;
     const bare = chatKeyOf(row.jid);
     const on = (f.picked_on ?? {}) as PickedOn;
-    if (Array.isArray(f.exclude) && f.exclude.includes(bare) && pickedHere(on.exclude, bare, acc)) return false;
+    if (words(f.skip_accounts).includes(normJid(acc))) return false;
+    if (Array.isArray(f.exclude) && f.exclude.includes(bare) && pickedHere(on.exclude, bare, acc) && pickedHere(asMap(f.exclude_accounts), bare, acc)) return false;
     const accounts = f.accounts;
     if (Array.isArray(accounts) && accounts.length && !accounts.includes(normJid(acc))) return false;
     if ('unread' in f && f.unread !== undefined) {
@@ -95,8 +96,16 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     }
     if (asBool(f.online) && !isOnline(row, acc)) return false;
     const listed = Array.isArray(f.chats) ? f.chats : [];
-    if (listed.includes(bare) && pickedHere(on.chats, bare, acc)) return true;
+    if (listed.includes(bare) && pickedHere(on.chats, bare, acc) && pickedHere(asMap(f.chat_accounts), bare, acc)) return true;
     if (listed.length && !SELECTORS.some((key) => hasValue(f[key]))) return false;
+    // The workspace rules (libtacky 1.3.0-beta7): kinds and domains left out, then the ones taken.
+    const type = chatType(row);
+    const domain = domainOf(row.jid);
+    if (words(f.skip_types).includes(type) || domainHits(words(f.skip_domains), domain)) return false;
+    const types = words(f.types);
+    if (types.length && !types.includes(type)) return false;
+    const domains = words(f.domains);
+    if (domains.length && !domainHits(domains, domain)) return false;
     if (typeof f.kind === 'string' && f.kind !== '') {
         if ((row.kind ?? (row.groupchat ? 'muc' : 'chat')) !== f.kind) return false;
     }
@@ -128,7 +137,45 @@ function pickedHere(on: Record<string, string[]> | undefined, key: string, acc: 
 }
 
 /** The criteria that pick chats (tags.tcl's SELECTOR_KEYS). */
-const SELECTORS = ['groups', 'jid', 'kind', 'bot', 'channel'] as const;
+const SELECTORS = ['groups', 'jid', 'kind', 'bot', 'channel', 'types', 'domains'] as const;
+
+/** The kinds of chat a workspace takes or leaves out (tags.tcl's TYPES). */
+export const CHAT_TYPES = ['people', 'groups', 'rooms', 'channels', 'bots', 'secret'] as const;
+export type ChatType = (typeof CHAT_TYPES)[number];
+
+/**
+ * tags.tcl's ChatType: secret (an OTR or MTProto secret chat), rooms (a
+ * MUX room's channel), channels or groups (a room or MIX channel by its
+ * `channel` flag), bots or people.
+ */
+export function chatType(row: Pick<ChatEntry, 'kind' | 'groupchat' | 'mux_room' | 'channel' | 'bot'>): ChatType {
+    const kind: string = row.kind ?? (row.groupchat ? 'muc' : 'chat');
+    if (kind === 'secret' || kind === 'mtproto') return 'secret';
+    if (row.mux_room) return 'rooms';
+    if (kind === 'muc' || kind === 'mix') return row.channel === true ? 'channels' : 'groups';
+    return row.bot === true ? 'bots' : 'people';
+}
+
+/** tags.tcl's DomainOf: a chat JID's domain, lowercased. */
+export function domainOf(jid: string): string {
+    const bare = jid.replace(/\?join$/, '').replace(/\/.*$/, '');
+    return bare.slice(bare.lastIndexOf('@') + 1).toLowerCase();
+}
+
+/** tags.tcl's DomainHits: `domain` is one of `list`, or under a `*.` one. */
+export function domainHits(list: readonly string[], domain: string): boolean {
+    return list.some((d) => (d.startsWith('*.') ? domain === d.slice(2) || domain.endsWith(d.slice(1)) : domain === d));
+}
+
+/** A workspace list as the filter holds it: an array (or a string of words, as an older host may keep one). */
+function words(v: unknown): string[] {
+    if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string' && x !== '').map((x) => x.toLowerCase());
+    return typeof v === 'string' ? v.toLowerCase().split(/\s+/).filter(Boolean) : [];
+}
+
+function asMap(v: unknown): Record<string, string[]> | undefined {
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string[]>) : undefined;
+}
 
 function hasValue(v: unknown): boolean {
     if (Array.isArray(v)) return v.length > 0;

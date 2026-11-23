@@ -5,9 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { addressRefusal, isGhost, isSlug, slugOf } from '../src/protocol/mux.js';
 import { mux } from '../src/state/mux.js';
-import { USE_TAGS } from '../src/state/preferences.js';
-import { roomTags } from '../src/state/room-tags.js';
 import { tags } from '../src/state/tags.js';
+import { roomKey, workspaces } from '../src/state/workspaces.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
@@ -205,65 +204,53 @@ describe('a new channel with an address of its own', () => {
     });
 });
 
-describe("a room's own tag", () => {
-    const roomTag = (store: Store, room: string) => {
-        const id = roomTags(store).tagOf(ACC, room);
-        return tags(store).custom.find((x) => x.id === id);
-    };
+describe("a room's own workspace (replacing its tag)", () => {
+    const roomWs = (store: Store, room: string) => workspaces(store).list.find((w) => w.auto === roomKey(ACC, room));
 
     it('comes with a room we join, named as the room, with every channel of it, and follows new channels', async () => {
         const { store } = await world();
         const r = await mux(store).join(ACC, MUX_ROOM);
         expect(r.ok).toBe(true);
-        await waitUntil(() => !!roomTag(store, MUX_ROOM));
-        const tag = roomTag(store, MUX_ROOM)!;
-        expect(tag.name).toBe('Another IM');
-        expect(tag.filter).toMatchObject({
+        await waitUntil(() => !!roomWs(store, MUX_ROOM));
+        const w = roomWs(store, MUX_ROOM)!;
+        expect(w.name).toBe('Another IM');
+        expect(w.room).toEqual({ acc: ACC, jid: MUX_ROOM });
+        expect(w.filter).toMatchObject({
             accounts: [ACC],
             chats: [MUX_ROOM, 'another.dev@mux.another.im', 'another.releases@mux.another.im', 'another.voice@mux.another.im', 'another.stage@mux.another.im'],
         });
-        expect(tags(store).tabs.some((x) => x.id === tag.id)).toBe(true);
         // Only one, whatever reads the channels again.
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        expect(tags(store).custom.filter((x) => x.name === 'Another IM')).toHaveLength(1);
+        expect(workspaces(store).list.filter((x) => x.name === 'Another IM')).toHaveLength(1);
     });
 
-    it('comes with a room we make, and is gone when we leave', async () => {
+    it('comes with a room we make, and is gone when we leave, to come back on a later join', async () => {
         const { store } = await world();
         const room = await mux(store).create(ACC, { service: 'mux.another.im', name: 'Bike club', slug: 'bikes', public: false, join_model: 'invite', template: 'team' });
-        await waitUntil(() => !!roomTag(store, room));
-        expect(roomTag(store, room)!.filter.chats).toEqual(['bikes@mux.another.im', 'bikes.random@mux.another.im', 'bikes.voice@mux.another.im']);
+        await waitUntil(() => !!roomWs(store, room));
+        expect(roomWs(store, room)!.filter.chats).toEqual(['bikes@mux.another.im', 'bikes.random@mux.another.im', 'bikes.voice@mux.another.im']);
         await mux(store).createChannel(ACC, room, { name: 'Rides', slug: 'rides' });
-        await waitUntil(() => !!roomTag(store, room)?.filter.chats?.includes('bikes.rides@mux.another.im'));
+        await waitUntil(() => !!roomWs(store, room)?.filter.chats?.includes('bikes.rides@mux.another.im'));
 
         await mux(store).join(ACC, MUX_ROOM);
-        await waitUntil(() => !!roomTag(store, MUX_ROOM));
-        const id = roomTags(store).tagOf(ACC, MUX_ROOM);
+        await waitUntil(() => !!roomWs(store, MUX_ROOM));
         expect(await mux(store).leave(ACC, MUX_ROOM)).toBe('');
-        await waitUntil(() => !tags(store).custom.some((x) => x.id === id));
-        expect(roomTags(store).tagOf(ACC, MUX_ROOM)).toBe('');
+        await waitUntil(() => !roomWs(store, MUX_ROOM));
+        await mux(store).join(ACC, MUX_ROOM);
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        await waitUntil(() => !!roomWs(store, MUX_ROOM));
     });
 
     it('is not made again once the user removed it', async () => {
         const { store } = await world();
         await mux(store).join(ACC, MUX_ROOM);
-        await waitUntil(() => !!roomTag(store, MUX_ROOM));
-        await tags(store).remove(roomTags(store).tagOf(ACC, MUX_ROOM));
-        await waitUntil(() => roomTags(store).tagOf(ACC, MUX_ROOM) === '-');
+        await waitUntil(() => !!roomWs(store, MUX_ROOM));
+        await workspaces(store).remove(roomWs(store, MUX_ROOM)!.id);
+        await waitUntil(() => !roomWs(store, MUX_ROOM));
         await mux(store).join(ACC, MUX_ROOM);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        expect(tags(store).custom.some((x) => x.name === 'Another IM')).toBe(false);
-    });
-
-    it('is not made while "Use tags" is off', async () => {
-        const { store } = await world();
-        store.settings.set(USE_TAGS, '0');
-        await mux(store).join(ACC, MUX_ROOM);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        expect(tags(store).custom.some((x) => x.name === 'Another IM')).toBe(false);
-        expect(roomTags(store).tagOf(ACC, MUX_ROOM)).toBe('');
+        expect(workspaces(store).list.some((x) => x.name === 'Another IM')).toBe(false);
     });
 });
 

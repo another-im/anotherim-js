@@ -56,6 +56,31 @@ new words: the end-to-end tests find controls by their English labels.
   and after a reconnect: the menu now asks for the readers itself and
   the row comes in, on a right-click, a long press, a picture's or the
   words' menu alike, and in a thread.
+- Workspaces replace tags. A rail at the window's left edge (a bar
+  under the chat list on a phone) has one workspace per account, one
+  per room with channels you joined (its Text and Voice channels), and
+  your own. Each has a name, a symbol, a colour, its own notifications
+  (Default, All, Mentions, Off) and rules: accounts, kinds of chat
+  (people, groups, rooms, channels, bots, secret chats) and domains
+  shown or left out, chats added or left out by hand. Left out wins,
+  then added, then the rules. A workspace of every account is one with
+  no rule. Your tags become workspaces, nothing lost; the room tags
+  too. A workspace you delete does not come back by itself. At the
+  rail's foot are the workspace's accounts: a click for Set status…,
+  Saved messages and Profile; a right-click for Edit profile,
+  Disconnect and Disable…. Ctrl+1…9 and Ctrl+Alt+↑/↓ switch.
+  Gone: "Use tags" in Appearance and the tag editor ("New tag…",
+  "Edit tag…" are now "New workspace", "Edit workspace…"). Needs
+  libtacky 1.3.0-beta7.
+- The tab bar over the chat list shows roster groups now: All, Groups
+  (group chats and rooms), then one tab per roster group, each with
+  the number of its chats waiting unread. It narrows the workspace in
+  front; a sideways swipe on a phone goes through its tabs.
+- The chat list's right-click menu has "Show workspaces", "Show
+  groups" (it was "Show tags") and "Show search bar" beside "Sort by
+  name". With "Show search bar" off (the default) the search field
+  comes out for one search (the glass or Ctrl+F) and goes when the
+  search is done; on, it is always there.
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).

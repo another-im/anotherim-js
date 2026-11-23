@@ -1,12 +1,6 @@
-import type { Tag, TagFilter } from '../protocol/generated/api.js';
-import type { ChatEntry } from '../protocol/model.js';
-import { t } from '../i18n/index.js';
-import { isMuted } from './mute.js';
+import type { Dict, Tag, TagFilter } from '../protocol/generated/api.js';
 import { Observable } from './observable.js';
-import { USE_TAGS, useTags } from './preferences.js';
 
-/** The installation setting that says whether the chat list's tag bar is out: '1' out (the default), '0' away. Not synced. */
-export const TAGS_BAR = 'ui_tags_bar';
 /**
  * The installation setting that holds, as a JSON list of tag ids, the tags
  * whose "Offline contacts" switch is on (the host key `online`). libtacky
@@ -26,31 +20,22 @@ export const TAG_ONLINE = 'tag_online';
  */
 export const TAG_PICKED_ON = 'tag_picked_on';
 import { onStoreOpen, type Store } from './store.js';
-import { normJid, tagMatches, type OnlineTagFilter, type PickedOn } from './tag-filter.js';
+import { normJid, type OnlineTagFilter, type PickedOn } from './tag-filter.js';
 
 export { chatKeyOf, globToRegExp, tagMatches } from './tag-filter.js';
 
 /**
- * The chat list's tags, Telegram's folders (libtacky's tags.tcl): named sets
- * of display filters the list is narrowed by, one list for the installation
- * and every account at once, the custom ones synced to the user's other
- * devices by the backend. The tab bar over the list (views/tag-bar.ts) is
- * Telegram's folder tabs: the backend's three built-ins -- All, Unread,
- * Groups, anotherim-swift's words -- in every account and every app alike (the user,
- * 2026-11-16, superseding 2026-10-26's All chats alone; anotherim-swift's
- * ChatListFolders), then the user's own tags. A built-in is judged by
- * {@link tagShows}: Unread is a chat with unread messages or marked unread,
- * Groups a room.
- *
- * The bar is optional: Settings' "Use tags" in Appearance (`use_tags`, on
- * by default; the user, 2026-11-03: "Remove "tag" button - add "Use tags"
- * to Appearance in Settings"). While it is off no tag narrows the list,
- * whatever tag was in front. The tag in front is this device's
- * (`tags_active`).
+ * The synced tag records (libtacky's tags.tcl), which the app draws as
+ * workspaces since 0.9.0-beta7 (state/workspaces.ts; WSP-DESIGN.md: tags
+ * are replaced by workspaces, one concept): named sets of display filters
+ * with a symbol, a colour, a notification setting and rules, one list for
+ * the installation and every account at once, synced to the user's other
+ * devices by the backend. The backend's three built-in tags (All, Unread,
+ * Groups) are kept for older hosts and not drawn: `custom` is the list.
  *
  * The list and the active id are read when the store opens and kept current
  * from `tags <Changed>`, which carries both whether the change was made here
- * or on another device.
+ * or on another device. The active one is this device's (`tags_active`).
  */
 export class Tags extends Observable {
     #store: Store;
@@ -84,7 +69,7 @@ export class Tags extends Observable {
             this.changed();
         });
         store.settings.subscribe((key) => {
-            if (key === USE_TAGS || key === TAGS_BAR || key === TAG_ONLINE || key === TAG_PICKED_ON) this.changed();
+            if (key === TAG_ONLINE || key === TAG_PICKED_ON) this.changed();
         });
     }
 
@@ -170,77 +155,23 @@ export class Tags extends Observable {
         return this.#list;
     }
 
-    /**
-     * The tabs the bar draws: All chats, then the custom tags of the
-     * account in front in their order. A tag with `accounts` belongs to
-     * those accounts and has no tab on another (anotherim-js #108).
-     */
-    get tabs(): readonly Tag[] {
-        const builtins = BUILTINS.map((fixed) => this.#list.find((tag) => tag.builtin && tag.id === fixed.id) ?? fixed);
-        const acc = this.#store.state.activeAccount;
-        return [...builtins, ...this.#list.filter((tag) => !tag.builtin && tagShownIn(tag, acc))];
-    }
-
     /** The custom tags, in their order. */
     get custom(): readonly Tag[] {
         return this.#list.filter((tag) => !tag.builtin);
     }
 
-    /**
-     * Whether the tag bar is out: Settings' "Use tags" (USE_TAGS) is on and
-     * the account menu's "Show tags" check has not put it away (TAGS_BAR,
-     * this installation's). While it is away no tag
-     * narrows the list.
-     */
-    get barShown(): boolean {
-        return useTags(this.#store) && this.#store.settings.get(TAGS_BAR, '1') !== '0';
-    }
-
-    /** Put the bar out or away; kept for the next start. */
-    setBarShown(on: boolean): void {
-        this.#store.settings.set(TAGS_BAR, on ? '1' : '0');
-        this.changed();
-    }
-
-    /**
-     * The tab in front: the active tag while the bar draws it, else All
-     * chats (a built-in the bar does not draw, chosen by an older version,
-     * or a tag removed meanwhile).
-     */
+    /** The id this device put in front last ('all' until one was chosen); the workspaces fall back from it. */
     get active(): string {
-        return this.tabs.some((tag) => tag.id === this.#active) ? this.#active : 'all';
+        return this.#active;
     }
 
-    /** The tag in front, as `active`. */
-    get activeTag(): Tag {
-        const id = this.active;
-        return this.tabs.find((tag) => tag.id === id) ?? ALL;
-    }
-
-    /** The filter the list is narrowed by: the tag in front's while the bar is out, none while it is away. */
-    get filter(): TagFilter {
-        return this.barShown ? this.activeTag.filter : {};
-    }
-
-    /**
-     * The tag the list is narrowed by ({@link tagShows}): the one in front
-     * while the bar is out; null for none (All chats, or the bar away).
-     */
-    get narrowing(): Tag | null {
-        if (!this.barShown) return null;
-        const tag = this.activeTag;
-        return tag.builtin && tag.id === 'all' ? null : tag;
-    }
-
-    /** Read the list, the active id, "Use tags" and the bar's place: what the store-open hook runs. */
+    /** Read the list and the active id: what the store-open hook runs. */
     async refresh(): Promise<void> {
         const { wire } = this.#store.api;
         const gen = ++this.#gen;
         const [list, active] = await Promise.all([
             wire.tags.list<unknown>({}),
             wire.tags.active<unknown>({}),
-            this.#store.settings.read(USE_TAGS).catch(() => ''),
-            this.#store.settings.read(TAGS_BAR).catch(() => ''),
             this.#store.settings.read(TAG_ONLINE).catch(() => ''),
             this.#store.settings.read(TAG_PICKED_ON).catch(() => ''),
         ]);
@@ -255,7 +186,7 @@ export class Tags extends Observable {
      * a refusal (an id gone meanwhile) puts back whatever the backend holds.
      */
     select(id: string): void {
-        if (id === this.active) return;
+        if (id === this.#active) return;
         this.#active = id;
         this.#activeAt = ++this.#gen;
         this.changed();
@@ -291,9 +222,13 @@ export class Tags extends Observable {
         return this.#list.find((x) => x.id === kept.id) ?? kept;
     }
 
-    /** Remove a custom tag; the active one falls back to `all` when it was this. */
-    async remove(id: string): Promise<void> {
-        await this.#store.api.wire.tags.remove({ id });
+    /**
+     * Remove a custom tag; the active one falls back to `all` when it was
+     * this. An auto workspace removed is not made again (`gone`), unless
+     * `gone` is false: its cause went (a room left).
+     */
+    async remove(id: string, gone = true): Promise<void> {
+        await this.#store.api.wire.tags.remove({ id, ...(gone ? {} : { gone: false }) });
         this.#wire = this.#wire.filter((x) => x.id !== id);
         this.#keepOnline(id, false);
         this.#keepPicked(id, undefined);
@@ -301,22 +236,29 @@ export class Tags extends Observable {
         this.changed();
     }
 
-    /**
-     * Move a custom tag `by` tabs among the custom ones the bar draws (-1
-     * left, 1 right), past the tag it lands beside, as `tags order` keeps
-     * it; a tag of another account (not drawn) keeps its place among the
-     * rest. Nothing past either end.
-     */
-    async move(id: string, by: number): Promise<void> {
-        const shown = this.tabs.filter((tag) => !tag.builtin).map((tag) => tag.id);
-        const at = shown.indexOf(id);
-        const beside = shown[at + by];
-        if (at < 0 || beside === undefined || by === 0) return;
-        const ids = this.custom.map((tag) => tag.id).filter((x) => x !== id);
-        ids.splice(ids.indexOf(beside) + (by > 0 ? 1 : 0), 0, id);
-        const list = tagList(await this.#store.api.wire.tags.order<unknown>({ ids }));
+    /** Put the custom tags in the order of `ids` (`tags order`); the rest keep their places after them. */
+    async order(ids: readonly string[]): Promise<void> {
+        const list = tagList(await this.#store.api.wire.tags.order<unknown>({ ids: [...ids] }));
         if (list.length) this.#wire = list;
         this.changed();
+    }
+
+    /**
+     * An auto workspace's id (`tags ensure`): made once, named `name`, with
+     * `filter`; '' when the user removed or dismissed it before. With `id`,
+     * that tag (one with no `auto` yet) takes the key instead.
+     */
+    async ensure(auto: string, name: string, filter: TagFilter = {}, id = ''): Promise<string> {
+        const got = await this.#store.api.wire.tags.ensure<unknown>({ auto, ...(name ? { name } : {}), filter: filter as unknown as Dict, ...(id ? { id } : {}) });
+        // The list as it is now, whatever `<Changed>` says and when.
+        await this.refresh();
+        return typeof got === 'string' ? got : '';
+    }
+
+    /** Never make the auto workspace `auto` again, and remove it if it is there (`tags dismiss`). */
+    async dismiss(auto: string): Promise<void> {
+        await this.#store.api.wire.tags.dismiss({ auto });
+        await this.refresh();
     }
 }
 
@@ -328,74 +270,6 @@ onStoreOpen((store) => void tags(store).refresh().catch(() => undefined));
 
 export function tags(store: Store): Tags {
     return store.feature('tags', (s) => new Tags(s));
-}
-
-const ALL: Tag = { id: 'all', name: 'All chats', filter: {}, builtin: true };
-
-/** The built-ins the bar draws, in its order; one the backend did not list is drawn as this. */
-const BUILTINS: readonly Tag[] = [
-    ALL,
-    { id: 'unread', name: 'Unread', filter: { unread: true }, builtin: true },
-    { id: 'groupchats', name: 'Group chats', filter: { kind: 'muc' }, builtin: true },
-];
-
-/**
- * Whether `row` (of account `acc`) is under `tag`: a built-in as
- * anotherim-swift judges it (ChatListFolders) -- All chats every chat,
- * Unread a chat with unread messages or marked unread, Groups a room --
- * and a custom tag by its filter ({@link tagMatches}).
- */
-export function tagShows(tag: Tag, row: ChatEntry, acc: string): boolean {
-    if (tag.builtin) {
-        if (tag.id === 'all') return true;
-        if (tag.id === 'unread') return Number(row.unread) > 0 || flag(row.marked_unread);
-        if (tag.id === 'groupchats') return (row.kind ?? (row.groupchat ? 'muc' : 'chat')) === 'muc';
-    }
-    return tagMatches(tag.filter, row, acc);
-}
-
-/**
- * Whether a tag has a tab on account `acc`: a built-in and a tag without
- * `accounts` on every account, else on the ones it names (anotherim-js
- * #108). No account, every tag.
- */
-export function tagShownIn(tag: Tag, acc: string): boolean {
-    if (tag.builtin || !acc) return true;
-    const accounts = tag.filter.accounts;
-    return !Array.isArray(accounts) || !accounts.length || accounts.includes(normJid(acc));
-}
-
-/** What a tab says: a built-in's words in the reader's language, a custom tag's own name. */
-export function tagLabel(tag: Tag): string {
-    if (tag.builtin) {
-        if (tag.id === 'all') return t('All');
-        if (tag.id === 'unread') return t('Unread');
-        if (tag.id === 'groupchats') return t('Groups');
-    }
-    return tag.name;
-}
-
-/**
- * A tab's count, Telegram's: the chats under the tag with unread messages
- * or marked unread, the muted ones left out of `count` (`muted` counts
- * them, for a dim pill when nothing loud waits). `tag` is a Tag (a
- * built-in judged as {@link tagShows} does) or a custom tag's filter.
- */
-export function tagUnread(tag: Tag | TagFilter, rows: readonly ChatEntry[], acc: string): { count: number; muted: number } {
-    const whole: Tag = isTag(tag) ? tag : { id: '', name: '', filter: tag, builtin: false };
-    let count = 0;
-    let muted = 0;
-    for (const row of rows) {
-        if (!(Number(row.unread) > 0 || flag(row.marked_unread)) || !tagShows(whole, row, row.acc || acc)) continue;
-        if (isMuted(row)) muted++;
-        else count++;
-    }
-    return { count, muted };
-}
-
-function isTag(x: Tag | TagFilter): x is Tag {
-    const r = x as Record<string, unknown>;
-    return typeof r.id === 'string' && typeof r.builtin === 'boolean' && !!r.filter && typeof r.filter === 'object';
 }
 
 /** A tag as it came, its flags read as booleans whatever word they arrived as. */

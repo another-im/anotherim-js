@@ -1,0 +1,5 @@
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols, https://github.com/notofonts/math)
+
+ws-symbols-a.woff2, ws-symbols-b.woff2 and ws-symbols-c.woff2 are subsets of Noto Sans Symbols 2,
+Noto Sans Math and Noto Sans Symbols (the workspace symbols, state/workspaces.ts WS_SYMBOLS),
+licensed under the SIL Open Font License, Version 1.1, whose text is in OFL.txt beside them.

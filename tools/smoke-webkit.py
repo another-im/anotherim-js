@@ -369,14 +369,21 @@ PROBE = r"""
 # to true (read until it does, for up to 3s). `query` is added to the mock's URL, to start it
 # somewhere else -- behind the storage gate, say.
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
+# The workspaces' tiles: the rail's on a desk, the bar's on a phone (whichever is drawn).
+WS_TILES = "[...document.querySelector('aim-app-shell').shadowRoot.querySelectorAll('aim-workspace-rail')].filter((r) => r.getBoundingClientRect().width > 0).flatMap((r) => [...r.shadowRoot.querySelectorAll('.ws[role=tab]')])"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 # A touch swipe on the chat list (row-swipe.ts): window.__listDrag(selector, x0, x1), and the tag bar's tab in front.
 LIST_DRAG = "window.__listDrag = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); p('pointerup', x1); }"
 # The same drag left down mid way (no pointerup): the tab swipe's pages caught following the finger.
 LIST_HOLD = "window.__listHold = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); }"
-LIST_TAB = f"{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelector('.tab[aria-selected=\"true\"]')?.dataset.tag"
-# The tag bar's row of tabs (#146).
-TAG_ROW = f"{LIST}.querySelector('aim-tag-bar')?.shadowRoot.querySelector('[role=tablist]')"
+LIST_TAB = "anotherim.store.feature('workspaces').current?.name"
+# Three workspaces to swipe between: ann's own, then Unread and Groups (mock workspaces).
+WS_SWIPE = [
+    "anotherim.store.settings.set('chatlist_groups', '0')",
+    "anotherim.backend.notify('mock', 'workspaces', { names: ['Unread', 'Groups'] })",
+    "",
+    ('three workspaces, ann\'s first', "anotherim.store.feature('workspaces').list.map((w) => w.name).join() === 'ann,Unread,Groups'"),
+]
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 # Contact info (contact-info.ts), one page for every person, oneself too.
 CI = f"{OVERLAYS}.querySelector('aim-contact-info').shadowRoot"
@@ -1092,21 +1099,6 @@ SCREENS = [
         ('scrolled to the end by hand: the newest pinned message, not the one tapped to last', f"({PIN_END}(), {PIN_LABEL} === 'Pinned message 1 of 3')"),
         ('the strip sits in the window, one line high', f"(() => {{ const b = {CHAT}.querySelector('aim-pinned-bar').shadowRoot.querySelector('.bar'); const r = b.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.height <= 60 && b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # #146: the tag bar with more tags than fit. The mouse wheel over it
-    # scrolls it sideways, and an edge with tabs hidden past it fades out.
-    # Night and Day, desktop and phone.
-    *[(f'tag bar wheel{suffix}', width, 720, [
-        ('the tags\' tabs are out', f"!!{TAG_ROW}"),
-        "void ['Family', 'Friends', 'Travel', 'Books', 'Music', 'Neighbours'].reduce((p, name) => p.then(() => anotherim.store.feature('tags').save({ name, filter: {} })), Promise.resolve())",
-        ('the tabs overflow, the far edge fades', f"(() => {{ const t = {TAG_ROW}; const cs = getComputedStyle(t); return t.querySelectorAll('.tab').length >= 11 && t.scrollWidth > t.clientWidth + 1 && t.scrollLeft === 0 && t.dataset.more === 'right' && (cs.maskImage || cs.webkitMaskImage || '').includes('gradient'); }})()"),
-        f"(() => {{ const t = {TAG_ROW}; window.__wheel = t.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 120, bubbles: true, cancelable: true }})); }})()",
-        ('the wheel took it: the tabs moved along, the near edge fades too', f"window.__wheel === false && {TAG_ROW}.scrollLeft > 0 && ({TAG_ROW}.dataset.more ?? '').includes('left')"),
-        f"(() => {{ const t = {TAG_ROW}; for (let i = 0; i < 40; i++) t.dispatchEvent(new WheelEvent('wheel', {{ deltaY: 120, bubbles: true, cancelable: true }})); }})()",
-        ('at the end, only the near edge fades, the last tab whole in view', f"(() => {{ const t = {TAG_ROW}; const last = [...t.querySelectorAll('.tab')].pop().getBoundingClientRect(); const r = t.getBoundingClientRect(); return t.dataset.more === 'left' && last.right <= r.right + 0.5; }})()"),
-        f"{TAG_ROW}.dispatchEvent(new WheelEvent('wheel', {{ deltaY: -120, bubbles: true, cancelable: true }}))",
-        ('a notch up moves it back: both edges fade (the picture)', f"{TAG_ROW}.dataset.more === 'left right'"),
-        ('the page does not scroll sideways', "document.documentElement.scrollWidth <= innerWidth"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('menu', 1100, 720, [
         f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 1050, clientY: 700}}))",
         ('the row menu opens with its entries', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
@@ -1136,18 +1128,17 @@ SCREENS = [
         # hidden by default and shown using search button or ctrl+f
         # unfocused from chat (but should save its position like now)"; out
         # by default from 2026-10-13). Away, the header is the chat header's height.
-        ('the search field is away at first', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
+        ('the search field is away at first, Show search bar off', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'false' && anotherim.store.settings.get('chatlist_search', '0') !== '1'"),
         OPEN_PAVEL,
-        # The tags tabs, drawn under the title while "Use tags" is on (the
-        # user, 2026-11-03: the tags button gone for that switch), are a row
-        # of their own, as the search row is; the header without them is the
-        # chat header's height.
-        ('the list header is as tall as the chat header, the tags tabs aside', f"(() => {{ const b = {LIST}.querySelector('header aim-tag-bar'); const cs = b && getComputedStyle(b); const tabs = b ? b.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) : 0; return Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - tabs - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1; }})()"),
+        # The header without the search row and the groups' bar (a row of its own, 0.9.0-beta7) is the chat header's height.
+        ('the list header is as tall as the chat header, the groups\' bar aside', f"(() => {{ const b = {LIST}.querySelector('header aim-group-bar'); const cs = b && getComputedStyle(b); const tabs = b ? b.getBoundingClientRect().height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom) : 0; return Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - tabs - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1; }})()"),
         f"{LIST}.querySelector('.title .find').click()",
-        ('the glass brings it out, with the caret in it, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && localStorage.getItem('anotherim.chatlist.searchBar') === '1'"),
+        ('the glass brings it out for a search, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
         f"{LIST}.querySelector('.title .find').click()",
-        ('the glass puts it away, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
-        f"{LIST}.querySelector('.title .find').click()",
+        ('the glass puts it away again', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0"),
+        # Show search bar on: the row stays out (the list's menu, the user, 2026-11-23).
+        "anotherim.store.settings.set('chatlist_search', '1')",
+        "",
         # The filter and folder buttons are gone (the user, 2026-11-05: filtering
         # is the tags' work): the field spans the row, no empty slot at its right.
         ('the search field is the row\'s only thing and spans it', f"(() => {{ const r = {LIST}.querySelector('.search-row'); const s = r.querySelector('.search-box').getBoundingClientRect(); const w = r.getBoundingClientRect(); return r.children.length === 1 && !r.querySelector('.sort, .tags-toggle') && Math.abs(s.right - w.right) < 1 && Math.abs(s.left - w.left) < 1; }})()"),
@@ -1160,7 +1151,7 @@ SCREENS = [
         f"(() => {{ const i = {LIST}.querySelector('input.search'); i.value = 'pav'; i.dispatchEvent(new Event('input')); i.blur(); }})()",
         ('with words and no focus, still one cross', f"{LIST}.querySelectorAll('.search-box button.close-search').length === 1 && {LIST}.querySelector('.search-box button.close-search').getBoundingClientRect().width > 0"),
         f"{LIST}.querySelector('.search-box button.close-search').click()",
-        ('the cross empties the field and puts the row away, remembered', f"{LIST}.querySelector('input.search').value === '' && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
+        ('the cross empties the field; with Show search bar on the row stays out', f"{LIST}.querySelector('input.search').value === '' && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0"),
     ]),
     # The search row away by default in every layout, brought out by the
     # glass or by Ctrl+F away from the chat (the user, 2026-11-04); a
@@ -1177,7 +1168,7 @@ SCREENS = [
         OPEN_PAVEL,
         "",
         f"{LIST}.querySelector('.title .find').click()",
-        ('the glass brings the row out, caret in the field, remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.querySelector('.search-row .search-box').getBoundingClientRect().width > 0 && {LIST}.activeElement?.id === 'chat-filter' && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'true' && localStorage.getItem('anotherim.chatlist.searchBar') === '1'"),
+        ('the glass brings the row out, caret in the field', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.querySelector('.search-row .search-box').getBoundingClientRect().width > 0 && {LIST}.activeElement?.id === 'chat-filter' && {LIST}.querySelector('.title .find').getAttribute('aria-expanded') === 'true'"),
     ]),
     ('list search by ctrl f', 1100, 720, [
         OPEN_PAVEL,
@@ -1189,7 +1180,7 @@ SCREENS = [
         "",
         "(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; e?.blur(); })(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
         "",
-        ('Ctrl+F away from the chat brings the row out, caret in the field, for this search only', f"!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
+        ('Ctrl+F away from the chat brings the row out, caret in the field, for this search only', f"!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && anotherim.store.settings.get('chatlist_search', '0') !== '1'"),
     ]),
     # The chat list's sideways swipes by touch (the user, 2026-11-21:
     # "swipe from left to right always switches page clockwise (all ->
@@ -1203,25 +1194,27 @@ SCREENS = [
     # ("chat list swipe close").
     *[(f'chat list swipe reveal{suffix}', 380, 760, [
         LIST_DRAG,
-        ('the tags\' tabs are out, All in front', f"{LIST_TAB} === 'all'"),
+        *WS_SWIPE,
+        ('the workspaces\' bar is out, ann\'s in front', f"{LIST_TAB} === 'ann'"),
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 200, 20)",
         "",
-        ('a swipe to the left from the middle of a row reveals its buttons and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'all'; }})()"),
+        ('a swipe to the left from the middle of a row reveals its buttons and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'ann'; }})()"),
         ('Close, Mute and Pin from the row outward, Pin at the corner, each its glyph and word, the row drawn off them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); return bs.map((x) => x.textContent.trim()).join('|') === 'Close|Mute|Pin' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Close chat|Mute…|Pin chat' && ['close', 'notificationsOff', 'pushPin'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && Math.abs(r[2].right - lr.right) <= 1 && Math.abs(br.right - r[0].left) <= 2 && Math.abs(r[0].right - r[1].left) <= 1 && Math.abs(r[1].right - r[2].left) <= 1 && r.every((x) => x.width >= 70 && x.height >= br.height - 1) && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
         ('three colours, none the row\'s, each word legible on its own and inside its button', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const bs = [...li.querySelectorAll('button.row-action')]; const bg = bs.map((x) => getComputedStyle(x).backgroundColor); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; return new Set(bg).size === 3 && !bg.includes(row) && bs.every((x) => getComputedStyle(x).color !== getComputedStyle(x).backgroundColor && x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     *[(f'chat list swipe tab{suffix}', 380, 760, [
         LIST_DRAG,
-        ('All in front', f"{LIST_TAB} === 'all'"),
+        *WS_SWIPE,
+        ('ann\'s in front', f"{LIST_TAB} === 'ann'"),
         "window.__listDrag('.scroll', 300, 60)",
         "",
-        ('a swipe to the left between the rows is nothing: no tab, nothing revealed', f"{LIST_TAB} === 'all' && !{LIST}.querySelector('li.revealed, li.swiping')"),
+        ('a swipe to the left between the rows is nothing: no workspace switched, nothing revealed', f"{LIST_TAB} === 'ann' && !{LIST}.querySelector('li.revealed, li.swiping')"),
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 60, 300)",
         "",
-        ('a swipe to the right on a row is the next tab, Unread, the row untouched, nothing revealed', f"{LIST_TAB} === 'unread' && !{LIST}.querySelector('li.revealed, li.swiping')"),
+        ('a swipe to the right on a row is the next workspace, Unread, the row untouched, nothing revealed', f"{LIST_TAB} === 'Unread' && !{LIST}.querySelector('li.revealed, li.swiping')"),
         "window.__listDrag('.scroll', 60, 300)",
         "",
-        ('again, between the rows too: Group chats', f"{LIST_TAB} === 'groupchats'"),
+        ('again, between the rows too: Groups', f"{LIST_TAB} === 'Groups'"),
         ('the slide is over: the list in its place, whole, nothing left of the animation', f"(() => {{ const s = {LIST}.querySelector('.scroll'); const r = s.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return s.getAnimations().length === 0 && getComputedStyle(s).transform === 'none' && getComputedStyle(s).opacity === '1' && Math.abs(r.left - h.left) <= 1 && !{LIST}.host.hasAttribute('data-tab-slide'); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     # Mid drag (the user, 2026-11-21: "when you swipe groups in Telegram it
@@ -1230,12 +1223,13 @@ SCREENS = [
     # from the left; the shot is taken with the finger still down.
     *[(f'chat list swipe tab mid{suffix}', 380, 760, [
         LIST_HOLD,
-        ('All in front', f"{LIST_TAB} === 'all'"),
+        *WS_SWIPE,
+        ('ann\'s in front', f"{LIST_TAB} === 'ann'"),
         "window.__listHold('li[data-jid=\"pavel@another.im\"] button.row', 40, 210)",
         "",
-        ('the next tab\'s page, Unread, is drawn beside the list, its rows there, only to be seen', f"(() => {{ const p = {LIST}.querySelector('.peek'); return !!p && p.dataset.tab === 'unread' && p.hasAttribute('inert') && p.querySelectorAll('li').length > 0; }})()"),
+        ('the next tab\'s page, Unread, is drawn beside the list, its rows there, only to be seen', f"(() => {{ const p = {LIST}.querySelector('.peek'); return !!p && p.dataset.tab === anotherim.store.feature('workspaces').list[1].id && p.hasAttribute('inert') && p.querySelectorAll('li').length > 0; }})()"),
         ('the list has moved right with the finger (counted from the claim), the page abuts it on the left, both inside the list', f"(() => {{ const s = {LIST}.querySelector('.scroll'), p = {LIST}.querySelector('.peek'); const r = s.getBoundingClientRect(), q = p.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return r.left - h.left > 100 && r.left - h.left < 170 && Math.abs(q.right - r.left) <= 1 && Math.abs(q.top - r.top) <= 1 && {LIST}.host.hasAttribute('data-tab-slide') && getComputedStyle({LIST}.host).overflowX === 'clip'; }})()"),
-        ('the tab in front is still All while the finger is down', f"{LIST_TAB} === 'all'"),
+        ('the workspace in front is still ann\'s while the finger is down', f"{LIST_TAB} === 'ann'"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     ('chat list swipe close', 380, 760, [
         LIST_DRAG,
@@ -2626,9 +2620,10 @@ SCREENS = [
         ('the channel\'s address between the room and the service, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const s = r.querySelector('input.slug'); const a = [...r.querySelectorAll('.address-row .affix')]; return s.value === 'novosti' && a.map((x) => x.textContent).join() === 'another.,@mux.another.im' && [s, ...a].every((x) => x.getBoundingClientRect().right <= innerWidth) && s.getBoundingClientRect().width >= 40 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
         ('nothing to scroll in the sheet', f"(() => {{ const b = {sheet('aim-mux-channel-new')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A room joined has a tag of its own, every channel of the room under
-    # it, the ones not joined dimmed; a press on one joins it and opens its
-    # chat with no sheet between (the user, 2026-11-22).
+    # A room joined has a workspace of its own (the tag of lane SL until
+    # 0.9.0-beta7), its channels under Text and Voice, the ones not joined
+    # dimmed; a press on one joins it and opens its chat with no sheet
+    # between (the user, 2026-11-22).
     *[(f'mux room tag{suffix}', width, 720, [
         "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
@@ -2636,15 +2631,15 @@ SCREENS = [
         "",
         "anotherim.store.ui.closeKind('mux-room')",
         "",
-        ('the room\'s tag in the bar', f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].some((t) => t.textContent.includes('Another IM'))"),
-        f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
+        ('the room\'s workspace in the rail', f"[...{WS_TILES}].some((t) => t.textContent.includes('Another IM'))"),
+        f"[...{WS_TILES}].find((t) => t.textContent.includes('Another IM')).click()",
         "",
-        ('under it the room, its lobby, then dev, releases, Voice and Stage not joined, dimmed, in the room\'s order, the voice rows live', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('mux-channel')); return lis[0]?.classList.contains('mux-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('mux-ghost')) && !L.querySelector('li.mux-ghost.later') && [...L.querySelectorAll('li.mux-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
+        ('the room\'s workspace: Text with general, dev and releases, Voice with Voice and Stage, the ones not joined dimmed, no room row over them, the voice rows live', f"(() => {{ const L = {LIST}; const ch = [...L.querySelectorAll('ul.chats.ws-room > li.mux-channel')]; return !L.querySelector('li.mux-head') && [...L.querySelectorAll('.ws-section')].map((x) => x.textContent).join() === 'Text,Voice' && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('mux-ghost')) && !L.querySelector('li.mux-ghost.later') && [...L.querySelectorAll('li.mux-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
         f"{LIST}.querySelector('li.mux-ghost[data-jid=\"another.dev@mux.another.im\"] button.row').click()",
         "",
         ('a press on dev joins it and opens its chat, no sheet', f"anotherim.store.state.openChat === 'another.dev@mux.another.im' && anotherim.store.ui.state.sheets.length === 0 && !!{SHELL}.querySelector('aim-chat-view')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # The same, left on the room's tag: the shot of the bar and the channels.
+    # The same, left on the room's workspace: the shot of the rail and the channels.
     *[(f'mux room tag list{suffix}', width, 720, [
         "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
@@ -2652,10 +2647,10 @@ SCREENS = [
         "",
         "anotherim.store.ui.closeKind('mux-room')",
         "",
-        ('the room\'s tag in the bar', f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].some((t) => t.textContent.includes('Another IM'))"),
-        f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
+        ('the room\'s workspace in the rail', f"[...{WS_TILES}].some((t) => t.textContent.includes('Another IM'))"),
+        f"[...{WS_TILES}].find((t) => t.textContent.includes('Another IM')).click()",
         "",
-        ('under it the room, its lobby, then dev, releases, Voice and Stage not joined, dimmed, in the room\'s order, the voice rows live', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('mux-channel')); return lis[0]?.classList.contains('mux-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('mux-ghost')) && !L.querySelector('li.mux-ghost.later') && [...L.querySelectorAll('li.mux-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
+        ('the room\'s workspace: Text with general, dev and releases, Voice with Voice and Stage, the ones not joined dimmed, no room row over them, the voice rows live', f"(() => {{ const L = {LIST}; const ch = [...L.querySelectorAll('ul.chats.ws-room > li.mux-channel')]; return !L.querySelector('li.mux-head') && [...L.querySelectorAll('.ws-section')].map((x) => x.textContent).join() === 'Text,Voice' && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('mux-ghost')) && !L.querySelector('li.mux-ghost.later') && [...L.querySelectorAll('li.mux-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A voice channel's row in the list (lane UIV): live, one press joins
     # its call into the group-call grid, as the room page's voice row does.
@@ -2666,7 +2661,7 @@ SCREENS = [
         "",
         "anotherim.store.ui.closeKind('mux-room')",
         "",
-        f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
+        f"[...{WS_TILES}].find((t) => t.textContent.includes('Another IM')).click()",
         "",
         ('Voice\'s row is live, Stage\'s too', f"(() => {{ const L = {LIST}; const v = L.querySelector('li.mux-ghost.voice[data-jid=\"another.voice@mux.another.im\"] button.row'); return !!v && v.getAttribute('aria-disabled') === 'false' && L.querySelectorAll('li.mux-ghost.voice').length === 2 && !L.querySelector('li.mux-ghost.later'); }})()"),
         f"{LIST}.querySelector('li.mux-ghost.voice[data-jid=\"another.voice@mux.another.im\"] button.row').click()",
@@ -5010,8 +5005,8 @@ def account_screens(theme):
         (f'account menu aux {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
             ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
-            ('then Add an account; a line, XML console, Disconnect, Log out; a line, Settings; a line, Show tags and Sort by name last', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Add an account…'); return i >= 1 && k.slice(i, i + 7).join('|') === 'Add an account…|-|XML console|Disconnect|Log out…|-|Settings' && k.slice(-3).join('|') === '-|Show tags|Sort by name'; }})()"),
-            ('Show tags and Sort by name are switches, Show tags ticked with the tag bar out', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l); return of('Show tags').getAttribute('role') === 'menuitemcheckbox' && of('Sort by name').getAttribute('role') === 'menuitemcheckbox' && of('Show tags').getAttribute('aria-checked') === String(anotherim.store.settings.get('ui_tags_bar', '1') !== '0'); }})()"),
+            ('then Add an account; a line, XML console, Disconnect, Log out; a line, Settings; a line, Sort by name last', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Add an account…'); return i >= 1 && k.slice(i, i + 7).join('|') === 'Add an account…|-|XML console|Disconnect|Log out…|-|Settings' && k.slice(-5).join('|') === '-|Show workspaces|Show groups|Show search bar|Sort by name'; }})()"),
+            ('Sort by name is a switch, no Show tags', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l); return of('Sort by name').getAttribute('role') === 'menuitemcheckbox' && !of('Show tags'); }})()"),
             ('Log out is the danger one', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Log out…').classList.contains('danger')"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         ], '', None, theme),
@@ -7515,34 +7510,6 @@ def contact_name_screens(theme, width=1100, height=720, suffix=''):
     ], '', None, theme)
 SCREENS += [contact_name_screens('night'), contact_name_screens('day'), contact_name_screens('night', 380, 760, ' phone'), contact_name_screens('day', 380, 760, ' phone')]
 
-# Offline contacts left out by a tag (the user, 2026-11-05: the search row's
-# "Show offline" became the tag editor's Left out › "Offline contacts", the
-# host key `online`): the online contacts and every room stay.
-SCREENS += [
-    ('tags offline', 1100, 720, [
-        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-        "anotherim.store.settings.set('use_tags', '1')",
-        "anotherim.store.settings.set('ui_tags_bar', '1')",
-        "anotherim.backend.request('tags', 'select', { id: 'all' })",
-        "",
-        f"window.__allRows = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid); window.__allRooms = {LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li .room-glyph').length",
-        # Through the editor: libtacky 1.2.0-rc2 refuses `online` on tags set, so
-        # the host keeps it by the tag's id (tag_online) and the mock refuses it too.
-        "anotherim.store.ui.open('tag-editor', {})",
-        "",
-        f"(() => {{ const n = {sheet('aim-tag-editor-sheet')}.querySelector('#tag-name'); n.value = 'Online'; n.dispatchEvent(new Event('input')); }})()",
-        "",
-        f"{sheet('aim-tag-editor-sheet')}.querySelector('.skip-offline').click()",
-        "",
-        f"{sheet('aim-tag-editor-sheet')}.querySelector('form').dispatchEvent(new Event('submit', {{ cancelable: true }}))",
-        "",
-        ('the tag is saved, kept here by its id, and in front', f"!{OVERLAYS}.querySelector('aim-tag-editor-sheet') && !{SHELL}.querySelector('aim-tag-editor-sheet') && JSON.parse(anotherim.store.settings.get('tag_online', '[]')).length === 1 && [...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].some((t) => t.getAttribute('aria-selected') === 'true' && t.textContent.includes('Online'))"),
-        ('the tag leaves out some of All chats, and every row it keeps is a room or an online contact', f"(() => {{ const by = new Map(anotherim.store.state.chats.map((c) => [c.jid, c])); const acc = anotherim.store.state.activeAccount; const now = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => by.get(l.dataset.jid)).filter(Boolean); return now.length < window.__allRows.length && now.every((c) => c.groupchat || c.pm === true || c.self === 1 || c.self === true || c.jid === acc || (!!c.presence && c.presence !== 'offline')); }})()"),
-        ('every room of All chats stays', f"window.__allRooms > 0 && {LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li .room-glyph').length === window.__allRooms"),
-        ('every online contact of All chats stays', f"(() => {{ const by = new Map(anotherim.store.state.chats.map((c) => [c.jid, c])); const now = new Set([...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid)); return window.__allRows.filter((j) => {{ const c = by.get(j); return c && !c.groupchat && !!c.presence && c.presence !== 'offline'; }}).every((j) => now.has(j)); }})()"),
-        "anotherim.backend.request('tags', 'select', { id: 'all' })",
-    ]),
-]
 
 # Contact info in both themes, as a dialog and beside the chat (the user,
 # 2026-10-12: "We will use telegram modal as a reference: /tmp/tg.png (and
@@ -8085,172 +8052,6 @@ SCREENS += [('file downloaded before', 1100, 720, [
 ])]
 
 
-# The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,
-# 2026-10-26: Telegram's folder tabs): the tab bar under the header while
-# Settings' Appearance "Use tags" is on (the default) and the account menu's
-# "Show tags" check has it out, All chats and the mock's two
-# tags, the one in front underlined; a tag narrows the rows; a tab's menu,
-# All chats' with New tag…; "Use tags" off, no tabs row; and the editor
-# sheet, at desk and phone width.
-TAGBAR = f"{LIST}.querySelector('aim-tag-bar')"
-TAGTABS = f"[...{TAGBAR}.shadowRoot.querySelectorAll('.tab')]"
-TAGED = sheet('aim-tag-editor-sheet')
-
-
-def tag_screens(theme):
-    sfx = '' if theme == 'night' else ' day'
-    bar_checks = [
-        # The folder button is gone (2026-11-05): the account menu's "Show tags" check has the bar out.
-        ('the tabs are drawn, and no folder button anywhere in the list', f"!!{TAGBAR} && !{LIST}.querySelector('.tags-toggle')"),
-        ('the bar is under the title, inside the header', f"(() => {{ const b = {TAGBAR}.getBoundingClientRect(), t = {LIST}.querySelector('header .title').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return b.top >= t.bottom - 1 && b.bottom <= h.bottom + 1; }})()"),
-        # The three built-ins in every app (the user, 2026-11-16), then the user's own.
-        ('All, Unread and Groups first, then the two tags', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All|Unread|Groups|Duck pond|Work'"),
-        ('the bar does not push the list sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
-    ]
-    return [
-        (f'tags{sfx}', 1100, 720, [
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            "anotherim.store.settings.set('use_tags', '1')",
-            *bar_checks,
-            f"{TAGTABS}[4].click()",
-            ('Work is in front, underlined in the accent', f"(() => {{ const t = {TAGTABS}[4]; const u = getComputedStyle(t, '::after'); return t.getAttribute('aria-selected') === 'true' && u.content !== 'none' && u.backgroundColor === getComputedStyle(t).color; }})()"),
-            ('the list holds Work’s two chats', f"[...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid).sort().join('|') === 'nadia@example.org|tacky@conference.another.im'"),
-            f"{TAGTABS}[1].click()",
-            ('Unread holds only chats with unread messages or marked unread', f"(() => {{ const by = new Map(anotherim.store.state.chats.map((c) => [c.jid, c])); const j = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => by.get(l.dataset.jid)); return j.length > 0 && j.every((c) => c && (c.unread > 0 || c.marked_unread === true)); }})()"),
-            f"{TAGTABS}[2].click()",
-            ('Groups holds only rooms', f"(() => {{ const by = new Map(anotherim.store.state.chats.map((c) => [c.jid, c])); const j = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => by.get(l.dataset.jid)); return j.length > 0 && j.every((c) => c && c.groupchat); }})()"),
-            f"{TAGTABS}[0].click()",
-        ], '', None, theme),
-        (f'tags menu{sfx}', 1100, 720, [
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            "anotherim.store.settings.set('use_tags', '1')",
-            f"{TAGTABS}[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 160, clientY: 120}}))",
-            ('All chats\' menu makes the first tag', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'New tag…'"),
-            "anotherim.store.ui.closeMenu()",
-            f"{TAGTABS}[1].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 160, clientY: 120}}))",
-            ('Unread, a built-in, only makes a tag', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'New tag…'"),
-            "anotherim.store.ui.closeMenu()",
-            f"{TAGTABS}[3].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 160, clientY: 120}}))",
-            ('the tab menu edits, moves, deletes and makes', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'Edit tag…|Move right|Delete tag…|New tag…'"),
-        ], '', None, theme),
-        (f'tags phone{sfx}', 380, 760, [
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            "anotherim.store.settings.set('use_tags', '1')",
-            *bar_checks,
-            ('the tabs fit a phone or scroll in the bar alone', f"(() => {{ const l = {TAGBAR}.shadowRoot.querySelector('[role=tablist]'); return getComputedStyle(l).overflowX === 'auto' && document.documentElement.scrollWidth <= window.innerWidth + 1; }})()"),
-        ], '', None, theme),
-        (f'tags off{sfx}', 1100, 720, [
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            "anotherim.store.settings.set('use_tags', '1')",
-            "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-            "",
-            ('Appearance has "Use tags", on', f"{PREFS}.querySelector('.appearance button.switch.use-tags').getAttribute('aria-checked') === 'true'"),
-            f"{PREFS}.querySelector('.appearance button.switch.use-tags').click()",
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            "",
-            ('"Use tags" off: no tabs row, and the list holds every chat', f"!{TAGBAR} && !{LIST}.querySelector('.tags-toggle') && [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].length > 2"),
-            ('the header is the title and the search row alone', f"[...{LIST}.querySelector('header').children].every((c) => c.localName !== 'aim-tag-bar')"),
-        ], '', None, theme),
-        (f'tag editor{sfx}', 1100, 720, [
-            "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",
-            ('the form opens on the tag', f"{TAGED}.querySelector('#tag-name').value === 'Work'"),
-            ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('select[data-group=tag-show]').value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chip').length === 2"),
-            ('Show lists All, the four kinds and Chosen (#84)', f"[...{TAGED}.querySelectorAll('select[data-group=tag-show] option')].map((o) => o.textContent.trim()).join('|') === 'All|People|Groups|Channels|Bots|Chosen'"),
-            ('Left out has Muted chats, Read chats and Offline contacts, off', f"[...{TAGED}.querySelectorAll('.tag-exclude button.switch')].map((b) => b.classList.contains('skip-muted') ? 'm' : b.classList.contains('skip-read') ? 'r' : b.classList.contains('skip-offline') ? 'o' : '?').join('') === 'mro' && [...{TAGED}.querySelectorAll('.tag-exclude button.switch')].every((b) => b.getAttribute('aria-checked') === 'false')"),
-            f"{TAGED}.querySelector('.add-exclude').click()",
-            ('the chooser lists the chats to leave out', f"{TAGED}.querySelectorAll('.picker label.chat').length >= 3"),
-        ], '', None, theme),
-        (f'tag editor phone{sfx}', 360, 720, [
-            "anotherim.store.ui.open('tag-editor', {})",
-            ('Save waits for a name', f"{TAGED}.querySelector('button.save').disabled"),
-            ('the sheet does not scroll sideways', f"(() => {{ const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !b || b.scrollWidth <= b.clientWidth + 1; }})()"),
-            ('the six choices fit the line, a select inside the sheet', f"(() => {{ const g = {TAGED}.querySelector('select[data-group=tag-show]'), b = {TAGED}.querySelector('.tag-include').getBoundingClientRect(), r = g.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; }})()"),
-        ], '', None, theme),
-        # A tag belongs to the accounts it shows in (#108): with a second
-        # account the editor has an Accounts card, the account in front
-        # alone ticked for a new tag; saved, its tab is in that account's bar
-        # and not in the other's, and comes back in front on its own.
-        *[(f'tag accounts{sfx}{w_sfx}', w, 720, [
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            "anotherim.store.settings.set('use_tags', '1')",
-            "anotherim.store.settings.set('ui_tags_bar', '1')",
-            *TWO_ACCOUNTS,
-            "anotherim.store.ui.open('tag-editor', {})",
-            "",
-            ('an Accounts card after the name, the account in front alone ticked', f"(() => {{ const k = [...{TAGED}.querySelectorAll('.settings > .card')].map((c) => c.classList[1]); const t = [...{TAGED}.querySelectorAll('.tag-accounts input[data-acc]')].map((i) => i.dataset.acc + '=' + i.checked); return k[0] === 'tag-name' && k[1] === 'tag-accounts' && t.join('|') === 'ann@another.im=true|bob@work.example=false' && !{TAGED}.querySelector('.tag-more .ticks.accounts'); }})()"),
-            ('the ticks fit the card, nothing sideways', f"(() => {{ const c = {TAGED}.querySelector('.tag-accounts').getBoundingClientRect(); const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return [...{TAGED}.querySelectorAll('.tag-accounts label')].every((l) => {{ const r = l.getBoundingClientRect(); return r.width > 0 && r.left >= c.left - 0.5 && r.right <= c.right + 0.5; }}) && (!b || b.scrollWidth <= b.clientWidth + 1); }})()"),
-            f"(() => {{ const n = {TAGED}.querySelector('#tag-name'); n.value = 'Job'; n.dispatchEvent(new Event('input')); }})()",
-            "",
-            f"{TAGED}.querySelector('form').dispatchEvent(new Event('submit', {{ cancelable: true }}))",
-            "",
-            ('saved for ann alone and in front in her bar', f"!{OVERLAYS}.querySelector('aim-tag-editor-sheet') && !{SHELL}.querySelector('aim-tag-editor-sheet') && {TAGTABS}.some((t) => t.getAttribute('aria-selected') === 'true' && t.textContent.includes('Job'))"),
-            "anotherim.store.selectAccount('bob@work.example')",
-            "",
-            ('bob\'s bar has no Job tab, All chats in front', f"anotherim.store.state.activeAccount === 'bob@work.example' && !{TAGTABS}.some((t) => t.textContent.includes('Job')) && {TAGTABS}[0].getAttribute('aria-selected') === 'true'"),
-            "anotherim.store.selectAccount('ann@another.im')",
-            "",
-            ('back on ann, Job is in front again', f"{TAGTABS}.some((t) => t.getAttribute('aria-selected') === 'true' && t.textContent.includes('Job'))"),
-        ], '', None, theme) for w, w_sfx in ((1100, ''), (360, ' phone'))],
-        # A list's chats as chips under its caption, open or not, at a phone's
-        # 360 px, where they wrap soonest: three rows of 28 px at most, the
-        # picker's search under them, each chip whole inside the card with its
-        # name cut short rather than spilling.
-        (f'tag editor chips{sfx}', 360, 720, [
-            "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",
-            ('Work\'s two chats are chips under "Chosen chats" and "2 chosen", no rows', f"(() => {{ const c = {TAGED}.querySelector('.tag-include .caption'); return !!c && c.firstElementChild.textContent.trim() === 'Chosen chats' && c.querySelector('.count').textContent.trim() === '2 chosen' && {TAGED}.querySelectorAll('.tag-include .chips .chip').length === 2 && !{TAGED}.querySelector('.tag-include div.chat') && c.getBoundingClientRect().bottom <= {TAGED}.querySelector('.tag-include .chips').getBoundingClientRect().top + 0.5; }})()"),
-            f"{TAGED}.querySelector('.add-include').click()",
-            ('the picker opens under the chips, which stay', f"{TAGED}.querySelectorAll('.tag-include .chips .chip').length === 2 && {TAGED}.querySelector('.pick-search').getBoundingClientRect().top >= {TAGED}.querySelector('.tag-include .chips').getBoundingClientRect().bottom"),
-            f"[...{TAGED}.querySelectorAll('.picker label.chat input')].filter((i) => !i.checked).forEach((i) => i.click())",
-            ('every chat ticked is a chip', f"{TAGED}.querySelectorAll('.tag-include .chips .chip').length === {TAGED}.querySelectorAll('.picker label.chat input:checked').length && {TAGED}.querySelectorAll('.tag-include .chips .chip').length >= 5"),
-            ('the chips wrap inside the card, at most three rows high, each with a size and inside the strip', f"(() => {{ const s = {TAGED}.querySelector('.tag-include .chips'); const r = s.getBoundingClientRect(); const c = [...s.querySelectorAll('.chip')].map((x) => x.getBoundingClientRect()); return r.height >= 27 && r.height <= 96.5 && s.scrollWidth <= s.clientWidth + 1 && new Set(c.map((b) => Math.round(b.top))).size >= 2 && c.every((b) => b.width > 40 && Math.round(b.height) === 28 && b.left >= r.left - 0.5 && b.right <= r.right + 0.5); }})()"),
-            ('a chip\'s picture, name and cross are drawn, the name cut rather than spilling', f"(() => {{ const c = [...{TAGED}.querySelectorAll('.tag-include .chip')]; return c.length >= 5 && c.every((x) => {{ const a = x.querySelector('aim-avatar').getBoundingClientRect(), d = x.querySelector('.drop').getBoundingClientRect(), n = x.querySelector('.name'); return a.width >= 20 && d.width >= 16 && (n.scrollWidth <= n.clientWidth + 1 || getComputedStyle(n).textOverflow === 'ellipsis'); }}); }})()"),
-            ('the search sits under the chips', f"{TAGED}.querySelector('.pick-search').getBoundingClientRect().top >= {TAGED}.querySelector('.tag-include .chips').getBoundingClientRect().bottom"),
-            ('the sheet does not scroll sideways', f"(() => {{ const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !b || b.scrollWidth <= b.clientWidth + 1; }})()"),
-            f"{TAGED}.querySelector('.tag-include .chip[data-chat=\"nadia@example.org\"] .drop').click()",
-            ('a chip\'s cross takes its chat out and unticks it', f"!{TAGED}.querySelector('.tag-include .chip[data-chat=\"nadia@example.org\"]') && !{TAGED}.querySelector('.picker label.chat[data-chat=\"nadia@example.org\"] input').checked"),
-            f"{TAGED}.querySelector('.pick-done').click()",
-            ('Done leaves the chips as they were', f"{TAGED}.querySelectorAll('.tag-include .chips .chip').length >= 4 && !{TAGED}.querySelector('.picker')"),
-            f"{TAGED}.querySelector('.add-exclude').click()",
-            ('Left out with none yet says so where the chips go', f"(() => {{ const n = {TAGED}.querySelector('.tag-exclude .chips .none'); return !!n && n.textContent.trim() === 'None yet: tick the chats below.' && n.getBoundingClientRect().height > 0; }})()"),
-            f"{TAGED}.querySelector('.picker label.chat[data-chat=\"nadia@example.org\"] input').click()",
-            f"{TAGED}.querySelector('.pick-done').click()",
-            ('after Done the chat left out is a chip under "Chats left out"', f"(() => {{ const c = {TAGED}.querySelector('.tag-exclude .caption'); return !!c && c.firstElementChild.textContent.trim() === 'Chats left out' && !!{TAGED}.querySelector('.tag-exclude .chip[data-chat=\"nadia@example.org\"]'); }})()"),
-        ], '', None, theme),
-        # Folders by a chat's kind (anotherim-js #84): the mock's bot and
-        # channel (`mock kinds`) in a Bots and a Channels tag, each alone,
-        # and People and Groups without them.
-        (f'tag kinds{sfx}', 1100, 720, [
-            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            "anotherim.store.settings.set('use_tags', '1')",
-            "anotherim.backend.notify('mock', 'kinds', {})",
-            *[f"anotherim.backend.request('tags', 'set', {{ name: '{n}', filter: {f} }})" for n, f in TAG_KINDS],
-            "",
-            ('a tab for each kind', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All|Unread|Groups|Duck pond|Work|People|Groups|Channels|Bots'"),
-            ('the bot and the channel each count on their own tab', f"['Channels', 'Bots'].every((n) => {{ const t = {TAGTABS}.find((x) => x.querySelector('.name').textContent.trim() === n); return t && /1$/.test(t.textContent.trim()); }})"),
-            f"{TAGTABS}[8].click()",
-            "",
-            ('Bots holds the mock bot alone', f"[...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid).join('|') === '100200500@telegram.another.im'"),
-            f"{TAGTABS}[7].click()",
-            "",
-            ('Channels holds the mock channel alone', f"[...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid).join('|') === '-1009876543@telegram.another.im'"),
-            f"{TAGTABS}[5].click()",
-            "",
-            ('People has Pavel and no bot or room', f"(() => {{ const j = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid); return j.includes('pavel@another.im') && !j.includes('100200500@telegram.another.im') && !j.includes('tacky@conference.another.im') && !j.includes('-1009876543@telegram.another.im'); }})()"),
-            f"{TAGTABS}[6].click()",
-            "",
-            ('Groups has tacky and not the channel', f"(() => {{ const j = [...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid); return j.includes('tacky@conference.another.im') && !j.includes('-1009876543@telegram.another.im') && !j.includes('pavel@another.im'); }})()"),
-        ], '', None, theme),
-    ]
-
-
-# The four kinds' tags as the editor saves them (CONTRACT-kinds).
-TAG_KINDS = [
-    ('People', "{ kind: 'chat', bot: false }"),
-    ('Groups', "{ kind: 'muc', channel: false }"),
-    ('Channels', "{ kind: 'muc', channel: true }"),
-    ('Bots', "{ kind: 'chat', bot: true }"),
-]
-SCREENS += tag_screens('night') + tag_screens('day')
 SCREENS.append(('typing ends', 1100, 720, [
     OPEN_PAVEL,
     CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }"),
@@ -9186,7 +8987,7 @@ SCREENS.append(('keyboard search and copy', 1100, 720, [
     f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('input').blur()",
     f"document.body.dispatchEvent({CTRL_F})",
     "",
-    ('Ctrl+F anywhere else: the chat list\'s search box out, with the caret in it, for this search only', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && localStorage.getItem('anotherim.chatlist.searchBar') === null"),
+    ('Ctrl+F anywhere else: the chat list\'s search box out, with the caret in it, for this search only', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && anotherim.store.settings.get('chatlist_search', '0') !== '1'"),
     f"{LIST}.activeElement.blur(); getSelection().removeAllRanges(); window.__copied = []; anotherim.store.ui.copy = async (t) => void window.__copied.push(t)",
     "anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
     "",
@@ -10899,6 +10700,280 @@ SCREENS += [
         ('the page gone, the sign-in in its place', f"!{SHELL}.querySelector('aim-guest') && {WELCOME}.querySelector('aim-signin-card').shadowRoot.querySelector('h2').textContent.trim() === 'Sign in'"),
     ], GUEST_LINK, None, 'night'),
 ]
+
+
+# Workspaces (WSP-DESIGN.md; the user, 2026-11-23: workspaces replace tags,
+# "workspaces are good"): two accounts (ann, bob) each have their own, the
+# MUX room joined its own, and the user's Work (a tag of before, given a
+# symbol and colour), Family (people of another.im) and Everything (no
+# rule); the rail on a desk with the workspace's accounts at its foot, the
+# bar on a phone with the accounts as a stack in the header; the room's
+# workspace with Text and Voice; an account's menu (a click), its actions
+# (a right-click), Disable asked first; a tile's menu; the editor. Night
+# and Day, desktop and phone.
+RAIL = f"{SHELL}.querySelector('aim-workspace-rail.ws-rail')?.shadowRoot"
+BAR = f"{SHELL}.querySelector('aim-workspace-rail.ws-bar')?.shadowRoot"
+WSED = sheet('aim-workspace-editor-sheet')
+WS_SETUP = [
+    *TWO_ACCOUNTS,
+    "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+    "",
+    f"{sheet('aim-mux-room')}.querySelector('.join').click()",
+    "",
+    "anotherim.store.ui.closeKind('mux-room')",
+    "anotherim.backend.notify('mock', 'workspaces', { names: ['Work', 'Family', 'Everything'] })",
+    "",
+    ('six workspaces: ann, bob, Another IM, Work, Family, Everything', "['ann', 'bob', 'Another IM', 'Work', 'Family', 'Everything'].every((n) => anotherim.store.feature('workspaces').list.some((w) => w.name === n))"),
+]
+
+
+def ws_pick(name):
+    return f"[...{WS_TILES}].find((b) => b.querySelector('.label').textContent === '{name}').click()"
+
+
+def workspace_screens(theme, sfx):
+    phone = [('', 1100, 720)]
+    return [
+        (f'workspaces{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('ann'),
+            "",
+            ('the rail at the window\'s left edge, a tile per workspace, ann\'s in front, its picture', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length >= 6 && r.querySelector('.ws[aria-selected=true] .label').textContent === 'ann' && !!r.querySelector('.ws[aria-selected=true] aim-avatar') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
+            ('the foot: ann alone, the workspace\'s account, with its dot', f"[...{RAIL}.querySelectorAll('.foot .me')].map((b) => b.dataset.acc).join() === 'ann@another.im' && !!{RAIL}.querySelector('.foot .me .dot')"),
+            ('the list is ann\'s', "anotherim.store.state.activeAccount === 'ann@another.im'"),
+            ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
+        ], '', None, theme),
+        (f'workspaces everything{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            ('Everything in front: both accounts at the foot, each with its dot', f"[...{RAIL}.querySelectorAll('.foot .me')].map((b) => b.dataset.acc).join() === 'ann@another.im,bob@work.example' && {RAIL}.querySelectorAll('.foot .me .dot').length === 2"),
+            ('the header names the workspace and its two accounts', f"{LIST}.querySelector('.title strong').textContent === 'Everything' && {LIST}.querySelector('.title .presence').textContent.trim() === '2 accounts'"),
+        ], '', None, theme),
+        (f'workspaces account menu{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            f"{RAIL}.querySelector('.foot .me[data-acc=\"bob@work.example\"]').click()",
+            "",
+            ('a click on bob: Set status (what it says now under it), Saved messages, Profile, inside the window', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item')].map((b) => (b.querySelector('.label .line1') || b.querySelector('.label')).textContent.trim()); const r = {MENU}.getBoundingClientRect(); return k.join('|') === 'Set status…|Saved messages|Profile' && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
+        ], '', None, theme),
+        (f'workspaces account actions{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            f"{RAIL}.querySelector('.foot .me[data-acc=\"bob@work.example\"]').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true, clientX: 60, clientY: 640 }}))",
+            "",
+            ('a right-click on bob: Edit profile, Disconnect, a line, Disable…', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Edit profile|Disconnect|-|Disable…'; }})()"),
+        ], '', None, theme),
+        (f'workspaces disable confirm{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            f"{RAIL}.querySelector('.foot .me[data-acc=\"bob@work.example\"]').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true, clientX: 60, clientY: 640 }}))",
+            "",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.textContent.includes('Disable')).click()",
+            "",
+            ('Disable asks first, Cancel focused', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent === 'Disable bob?' && d.textContent.includes('Stays on this device'); }})()"),
+        ], '', None, theme),
+        (f'workspaces tile menu{sfx}', 1100, 720, [
+            *WS_SETUP,
+            f"[...{WS_TILES}].find((b) => b.querySelector('.label').textContent === 'Work').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true, clientX: 40, clientY: 260 }}))",
+            "",
+            ('a tile\'s menu: Edit workspace, Notifications, Mark all read, a line, Delete workspace', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Edit workspace…|Notifications|Mark all read|-|Delete workspace…'; }})()"),
+        ], '', None, theme),
+        (f'workspaces family{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('Family'),
+            "",
+            ('Family in front: its glyph in the header, people of another.im', f"{LIST}.querySelector('.title strong').textContent === 'Family' && !!{LIST}.querySelector('.title .ws-face')"),
+        ], '', None, theme),
+        (f'workspaces room{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('Another IM'),
+            "",
+            ('the room\'s workspace: its name and channels in the header, Text then Voice', f"[...{LIST}.querySelectorAll('.ws-section')].map((x) => x.textContent).join() === 'Text,Voice' && {LIST}.querySelector('.title strong').textContent === 'Another IM'"),
+        ], '', None, theme),
+        (f'workspaces phone{sfx}', 380, 760, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            ('the bar under the list', f"(() => {{ const b = {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect(); return b.bottom >= innerHeight - 1 && b.height > 40; }})()"),
+            ('the accounts as a stack in the header, two pictures', f"{LIST}.querySelectorAll('.title .ws-accounts aim-avatar').length === 2 && {LIST}.querySelector('.title .ws-accounts').getBoundingClientRect().width > 0"),
+            ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
+        ], '', None, theme),
+        (f'workspaces phone accounts{sfx}', 380, 760, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            f"{LIST}.querySelector('.title .ws-accounts').click()",
+            "",
+            ('a tap: both accounts, each with its picture, dot and status, opening its own menu', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.length === 2 && b.every((x) => !!x.querySelector('.icon-slot aim-avatar') && !!x.querySelector('.icon-slot .dot')); }})()"),
+        ], '', None, theme),
+        (f'workspaces phone account menu{sfx}', 380, 760, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            f"{LIST}.querySelector('.title .ws-accounts').click()",
+            "",
+            f"{MENU}.querySelectorAll('button.item')[1].click()",
+            "",
+            ('bob\'s own menu: Set status, Saved messages, Profile', f"[...{MENU}.querySelectorAll('button.item')].map((b) => (b.querySelector('.label .line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Set status…|Saved messages|Profile'"),
+        ], '', None, theme),
+        (f'workspaces phone account actions{sfx}', 380, 760, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            f"{LIST}.querySelector('.title .ws-accounts').click()",
+            "",
+            f"{MENU}.querySelectorAll('button.item')[1].dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+            "",
+            ('a long press on bob: Edit profile, Disconnect, a line, Disable…', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Edit profile|Disconnect|-|Disable…'; }})()"),
+        ], '', None, theme),
+        (f'workspaces phone disable confirm{sfx}', 380, 760, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            f"{LIST}.querySelector('.title .ws-accounts').click()",
+            "",
+            f"{MENU}.querySelectorAll('button.item')[1].dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+            "",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.textContent.includes('Disable')).click()",
+            "",
+            ('Disable asks first', f"{OVERLAYS}.querySelector('.dialog h2')?.textContent === 'Disable bob?'"),
+        ], '', None, theme),
+        (f'workspaces room phone{sfx}', 380, 760, [
+            *WS_SETUP,
+            ws_pick('Another IM'),
+            "",
+            ('the room workspace on a phone: Text then Voice', f"[...{LIST}.querySelectorAll('.ws-section')].map((x) => x.textContent).join() === 'Text,Voice'"),
+        ], '', None, theme),
+        (f'workspace editor{sfx}', 1100, 900, [
+            *WS_SETUP,
+            "anotherim.store.ui.open('workspace-editor', { id: anotherim.store.feature('workspaces').list.find((w) => w.name === 'Family').id })",
+            "",
+            f"{WSED}.querySelector('.chips.accounts .chip[data-key=\"bob@work.example\"]').click()",
+            f"{WSED}.querySelector('.chips.accounts .chip[data-key=\"bob@work.example\"]').click()",
+            f"{WSED}.querySelector('.chips.types .chip[data-key=bots]').click()",
+            f"{WSED}.querySelector('.chips.types .chip[data-key=bots]').click()",
+            "",
+            ('the editor: name, the 48 symbols, 8 colours, bob and bots left out', f"(() => {{ const r = {WSED}; return r.querySelectorAll('.symbols button.symbol').length === 48 && r.querySelectorAll('.colors button').length === 8 && r.querySelector('.chips.types .chip[data-key=bots]').dataset.state === 'out' && r.querySelector('.chips.accounts .chip[data-key=\"bob@work.example\"]').dataset.state === 'out'; }})()"),
+            ('the sheet does not scroll sideways', f"(() => {{ const b = {WSED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ], '', None, theme),
+        (f'workspace editor rules{sfx}', 1100, 900, [
+            *WS_SETUP,
+            "anotherim.store.ui.open('workspace-editor', { id: anotherim.store.feature('workspaces').list.find((w) => w.name === 'Family').id })",
+            "",
+            f"{WSED}.querySelector('.chips.types .chip[data-key=bots]').click()",
+            f"{WSED}.querySelector('.chips.types .chip[data-key=bots]').click()",
+            f"(() => {{ const i = {WSED}.querySelector('input.domain'); i.value = '*.corp.example'; i.dispatchEvent(new Event('input')); }})()",
+            "",
+            f"{WSED}.querySelector('.add-domain').click()",
+            "",
+            f"{WSED}.querySelector('.add-chats').click()",
+            "",
+            f"{WSED}.querySelector('.picker label.chat[data-chat=\"tacky@conference.another.im\"] input')?.click()",
+            "",
+            f"{WSED}.querySelector('.pick-done').click()",
+            "",
+            f"(() => {{ const b = {WSED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); b.scrollTop = b.scrollHeight; }})()",
+            "",
+            ('the rules, the chats, the order in one line, notifications', f"(() => {{ const r = {WSED}; return r.querySelectorAll('.chips.domains .chip').length === 2 && !!r.querySelector('.chips.added .chip') && r.querySelector('.precedence').textContent === 'Left out wins, then added, then the rules above.' && !!r.querySelector('[data-group=ws-notify]'); }})()"),
+        ], '', None, theme),
+        (f'workspace editor new{sfx}', 1100, 900, [
+            *WS_SETUP,
+            "anotherim.store.ui.open('workspace-editor', {})",
+            "",
+            ('a new one: no rule, every chat of every account; Save waits for a name', f"{WSED}.querySelector('.ws-rules .note').textContent.trim() === 'No rule: every chat of every account.' && {OVERLAYS}.querySelector('aim-workspace-editor-sheet') !== null"),
+        ], '', None, theme),
+        (f'workspace editor phone{sfx}', 380, 900, [
+            *WS_SETUP,
+            "anotherim.store.ui.open('workspace-editor', { id: anotherim.store.feature('workspaces').list.find((w) => w.name === 'Family').id })",
+            "",
+            ('the editor on a phone, nothing sideways', f"(() => {{ const b = {WSED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{WSED}.querySelector('.symbols') && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += workspace_screens('night', '') + workspace_screens('day', ' day')
+
+
+# The groups' tab bar (the user, 2026-11-23: where 0.8's All, Unread,
+# Groups were): All, Groups (the rooms), then one tab per roster group
+# with its unread chats' count -- Mira put in Work beside Pavel's Duck
+# pond -- narrowing the workspace in front; the list's right-click menu
+# with Show workspaces, Show groups and Show search bar beside Sort by
+# name, and each off; the search field off-hidden, off brought out by
+# Ctrl+F, and on. Night and Day, desktop and phone.
+GROUPBAR = f"{LIST}.querySelector('aim-group-bar')?.shadowRoot"
+GROUPS_SETUP = [
+    "anotherim.backend.request('roster', 'item', { acc: 'ann@another.im', jid: 'mira@example.org', groups: ['Work'] })",
+    "",
+    ('two roster groups on the chats: Duck pond and Work', "['Duck pond', 'Work'].every((g) => anotherim.store.state.chats.some((r) => (r.groups ?? []).includes(g)))"),
+]
+AUX_MENU = f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true, clientX: 120, clientY: 30 }}))"
+
+
+def view_switch_screens(theme, sfx):
+    out = []
+    for width, height, ph in ((1100, 720, ''), (380, 760, ' phone')):
+        out += [
+            (f'groups bar{ph}{sfx}', width, height, [
+                *GROUPS_SETUP,
+                ('the bar: All, Groups, Duck pond, Work, All in front', f"[...{GROUPBAR}.querySelectorAll('.tab')].map((t) => t.querySelector('.name').textContent).join('|') === 'All|Groups|Duck pond|Work' && {GROUPBAR}.querySelector('.tab[aria-selected=true]').dataset.tab === 'all'"),
+                ('All counts the unread chats', f"!!{GROUPBAR}.querySelector('.tab[data-tab=all] .pill')"),
+                f"{GROUPBAR}.querySelector('.tab[data-tab=\"g:Duck pond\"]').click()",
+                "",
+                ('Duck pond: its contacts\' chats alone, no room', f"(() => {{ const j = [...{LIST}.querySelectorAll('.scroll > ul.chats > li')].map((l) => l.dataset.jid); return j.length > 0 && j.every((x) => ['pavel@another.im', 'mira@example.org'].includes(x) || x.startsWith('pavel')) && !j.some((x) => x.includes('conference')); }})()"),
+                ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
+            ], '', None, theme),
+            (f'groups bar groups{ph}{sfx}', width, height, [
+                *GROUPS_SETUP,
+                f"{GROUPBAR}.querySelector('.tab[data-tab=groups]').click()",
+                "",
+                ('Groups: the rooms alone', f"(() => {{ const L = [...{LIST}.querySelectorAll('.scroll > ul.chats > li')]; return L.length > 0 && L.every((l) => !!l.querySelector('.room-glyph') || l.classList.contains('mux-head') || l.classList.contains('mux-channel')); }})()"),
+            ], '', None, theme),
+            (f'list view switches{ph}{sfx}', width, height, [
+                AUX_MENU,
+                "",
+                ('the menu ends with Show workspaces, Show groups, Show search bar and Sort by name, each a switch', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.slice(-4).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name' && b.slice(-4).every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
+                ('Show workspaces and Show groups on, Show search bar off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')].slice(-4); return b.map((x) => x.getAttribute('aria-checked')).join() === 'true,true,false,false'; }})()"),
+            ], '', None, theme),
+            (f'groups off{ph}{sfx}', width, height, [
+                *GROUPS_SETUP,
+                AUX_MENU,
+                "",
+                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.textContent.includes('Show groups')).click()",
+                "",
+                ('Show groups off: no bar, every chat of the workspace', f"!{LIST}.querySelector('aim-group-bar') && anotherim.store.settings.get('chatlist_groups', '1') === '0'"),
+            ], '', None, theme),
+            (f'workspaces off{ph}{sfx}', width, height, [
+                *TWO_ACCOUNTS,
+                ('two workspaces: the rail is out', f"{SHELL}.querySelectorAll('aim-workspace-rail').length > 0"),
+                AUX_MENU,
+                "",
+                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.textContent.includes('Show workspaces')).click()",
+                "",
+                ('Show workspaces off: no rail, no bar', f"{SHELL}.querySelectorAll('aim-workspace-rail').length === 0 && anotherim.store.settings.get('chatlist_workspaces', '1') === '0'"),
+            ], '', None, theme),
+            (f'search bar on{ph}{sfx}', width, height, [
+                "anotherim.store.settings.set('chatlist_search', '1')",
+                "",
+                ('Show search bar on: the field is out, nothing typed', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.querySelector('input.search').value === ''"),
+            ], '', None, theme),
+            (f'search bar off{ph}{sfx}', width, height, [
+                ('Show search bar off: no field, the glass in the header', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && {LIST}.querySelector('.title .find').getBoundingClientRect().width > 0"),
+            ], '', None, theme),
+            (f'search bar off ctrl f{ph}{sfx}', width, height, [
+                "(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; e?.blur(); })(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
+                "",
+                ('Ctrl+F: the field out, with the caret in it, for this search', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
+            ], '', None, theme),
+        ]
+    return out
+
+
+SCREENS += view_switch_screens('night', '') + view_switch_screens('day', ' day')
 
 
 def _probe_clean(text, name):

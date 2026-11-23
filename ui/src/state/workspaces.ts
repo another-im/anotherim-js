@@ -1,0 +1,418 @@
+import type { Tag, TagFilter } from '../protocol/generated/api.js';
+import { keyOf } from '../protocol/message-key.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
+import { accountsState, HELD_OFFLINE } from './accounts.js';
+import { chatlistView, SHOW_WORKSPACES } from './chatlist-view.js';
+import { isMuted } from './mute.js';
+import { Observable } from './observable.js';
+import type { OwnPresence } from './own-presence.js';
+import { onStoreOpen, type Store } from './store.js';
+import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
+import { tags } from './tags.js';
+
+/**
+ * Workspaces (WSP-DESIGN.md; the user, 2026-11-23: "workspaces replace
+ * tags", "workspaces are good"): Slack's left rail of views, each switching
+ * the whole chat list. A workspace is a synced tag record (state/tags.ts,
+ * libtacky's tags.tcl since 1.3.0-beta7) with a symbol, a colour, its own
+ * notification setting and rules: accounts taken or left out, kinds of
+ * chat and domains taken or left out, chats added or left out by hand. The
+ * rule is libtacky's Matches, mirrored by tagMatches (state/tag-filter.ts).
+ *
+ * Made by themselves, through `tags ensure` (one each, never again once
+ * the user removed it, on any device):
+ * - one per account (`auto` `account <acc>`), named after it, that account only;
+ * - one per MUX room joined (`room <acc> <room>`), its channels as the
+ *   chats added (the lobby first), following the room's channel list;
+ *   leaving the room takes it away (it may come back on a later join).
+ * There is no "All": a workspace of every account is the user's to make.
+ *
+ * Moved here from lane SL's per-room tag (state/room-tags.ts, gone): that
+ * installation setting's room tags become room workspaces once, and the
+ * room tags the user removed are dismissed (`tags dismiss`).
+ */
+
+/** The old per-room tag map (lane SL), read once to move its tags here, then cleared. */
+export const ROOM_TAGS = 'mux_room_tags';
+
+export type WsColor = 'blue' | 'green' | 'teal' | 'purple' | 'pink' | 'red' | 'orange' | 'grey';
+export const WS_COLORS: readonly WsColor[] = ['blue', 'green', 'teal', 'purple', 'pink', 'red', 'orange', 'grey'];
+
+/** The palette's colours, readable as a tile under white and as a glyph on a tint, day and night. */
+export const WS_HUES: Record<WsColor, string> = {
+    blue: '#3d7fe6',
+    green: '#2a9a52',
+    teal: '#13969a',
+    purple: '#8259dd',
+    pink: '#d6458f',
+    red: '#d9434a',
+    orange: '#d97a1e',
+    grey: '#7d838d',
+};
+
+/** The curated glyphs: monochrome, drawn from the bundled symbol font (styles/app.css), never as colour emoji. */
+export const WS_SYMBOLS: readonly string[] = [
+    '◆', '●', '■', '▲', '★', '✦', '✚', '♥',
+    '♠', '♣', '☀', '☾', '☁', '☂', '⚑', '✈',
+    '⚓', '⚙', '⚡', '☕', '♫', '✎', '✉', '⌂',
+    '⚕', '⚖', '♻', '☘', '✿', '❄', '⬢', '♞',
+    '✂', '⌘', '⚛', '∞', '§', '#', '@', '&',
+    'λ', 'Σ', 'Ω', 'π', 'Δ', '☯', '⚘', '✱',
+];
+
+export type WsNotify = '' | 'all' | 'mentions' | 'none';
+
+export interface Workspace {
+    id: string;
+    name: string;
+    /** The glyph; '' for one drawn by a picture (an account's, a room's). */
+    symbol: string;
+    color: WsColor | '';
+    notify: WsNotify;
+    /** `account <acc>`, `room <acc> <room>`, or '' for one the user made. */
+    auto: string;
+    /** An account's own workspace: the account. */
+    account: string;
+    /** A MUX room's workspace: its account and the room. */
+    room: { acc: string; jid: string } | null;
+    filter: TagFilter;
+}
+
+export function asWorkspace(tag: Tag): Workspace {
+    const f = tag.filter;
+    const auto = typeof f.auto === 'string' ? f.auto : '';
+    const [kind = '', a = '', b = ''] = auto.split(' ');
+    const account = kind === 'account' ? a : '';
+    const room = kind === 'room' && a && b ? { acc: a, jid: b } : null;
+    const color = (WS_COLORS as readonly string[]).includes(f.color ?? '') ? (f.color as WsColor) : '';
+    const notify = (['all', 'mentions', 'none'] as const).find((n) => n === f.notify) ?? '';
+    const symbol = typeof f.symbol === 'string' && f.symbol ? f.symbol : account || room ? '' : '◆';
+    return { id: tag.id, name: tag.name, symbol, color, notify, auto, account, room, filter: f };
+}
+
+/** The colour a workspace is drawn in: its own, else by what made it. */
+export function wsHue(w: Workspace): string {
+    return WS_HUES[w.color || (w.room ? 'purple' : w.account ? 'blue' : 'teal')];
+}
+
+/** How loud a setting is, for the loudest of a chat's workspaces. */
+const LOUDNESS: Record<Exclude<WsNotify, ''>, number> = { none: 0, mentions: 1, all: 2 };
+
+export class Workspaces extends Observable {
+    #store: Store;
+    /** Auto keys asked for this session, so a key is ensured once. */
+    #asked = new Set<string>();
+    #migrated = false;
+    #accounts: readonly string[] = [];
+    #front = '';
+    #seen: { wire: readonly Tag[]; list: Workspace[] } | null = null;
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        tags(store).subscribe(() => {
+            this.changed();
+            void this.#defaults();
+        });
+        store.subscribe(() => {
+            const { accounts, activeAccount } = store.state;
+            if (accounts !== this.#accounts) {
+                this.#accounts = accounts;
+                void this.#defaults();
+            }
+            if (activeAccount !== this.#front) {
+                this.#front = activeAccount;
+                this.#follow(activeAccount);
+            }
+        });
+        store.settings.subscribe((key) => {
+            if (key === HELD_OFFLINE || key === SHOW_WORKSPACES) this.changed();
+        });
+    }
+
+    /** Every workspace, in the rail's order. */
+    get list(): Workspace[] {
+        const wire = tags(this.#store).custom;
+        if (this.#seen?.wire !== wire) this.#seen = { wire, list: wire.map(asWorkspace) };
+        return this.#seen.list;
+    }
+
+    get loaded(): boolean {
+        return tags(this.#store).loaded;
+    }
+
+    /** The workspace in front: this device's choice, else the account in front's own, else the first. */
+    get current(): Workspace | null {
+        const list = this.list;
+        const id = tags(this.#store).active;
+        return list.find((w) => w.id === id) ?? this.accountWorkspace(this.#store.state.activeAccount) ?? list[0] ?? null;
+    }
+
+    /** The rail (the bar on a phone) is drawn from two workspaces up, while Show workspaces is on. */
+    get railShown(): boolean {
+        return this.list.length > 1 && chatlistView(this.#store).workspacesShown;
+    }
+
+    /** An account's own workspace, if it has one. */
+    accountWorkspace(acc: string): Workspace | null {
+        const a = normJid(acc);
+        return a ? (this.list.find((w) => w.account === a) ?? null) : null;
+    }
+
+    /** Whether `row` (of account `acc`) is under `w`. */
+    shows(w: Workspace, row: ChatEntry, acc: string): boolean {
+        if (w.room && normJid(acc) !== w.room.acc) return false;
+        return tagMatches(w.filter, row, acc);
+    }
+
+    /**
+     * Put `id` in front. A workspace of one account brings that account to
+     * the front too (the header, New chat, the open chat are an account's).
+     */
+    select(id: string): void {
+        const w = this.list.find((x) => x.id === id);
+        if (!w) return;
+        tags(this.#store).select(id);
+        const only = this.accountsOf(w);
+        if (only.length === 1 && only[0] !== this.#store.state.activeAccount) {
+            this.#front = only[0]!;
+            this.#store.selectAccount(only[0]!);
+        }
+        this.changed();
+    }
+
+    /** The workspace `by` places from the one in front (round the ends), or the `n`th (from 0). */
+    step(by: number): void {
+        const list = this.list;
+        if (list.length < 2) return;
+        const at = list.findIndex((w) => w.id === this.current?.id);
+        this.select(list[(at + by + list.length) % list.length]!.id);
+    }
+
+    nth(n: number): boolean {
+        const w = this.list[n];
+        if (!w || this.list.length < 2) return false;
+        this.select(w.id);
+        return true;
+    }
+
+    /** Move workspace `id` to place `to` in the rail. */
+    async move(id: string, to: number): Promise<void> {
+        const ids = this.list.map((w) => w.id).filter((x) => x !== id);
+        if (ids.length === this.list.length) return;
+        ids.splice(Math.max(0, Math.min(to, ids.length)), 0, id);
+        await tags(this.#store).order(ids);
+    }
+
+    /**
+     * The accounts of this device a workspace takes, as the store spells
+     * them: a room's its account, else those it names, else every one; never
+     * one it leaves out.
+     */
+    accountsOf(w: Workspace): string[] {
+        const all = this.#store.state.accounts;
+        const named = w.room ? [w.room.acc] : (w.filter.accounts ?? []).map(normJid);
+        const skip = (w.filter.skip_accounts ?? []).map(normJid);
+        return all.filter((a) => (!named.length || named.includes(normJid(a))) && !skip.includes(normJid(a)));
+    }
+
+    /**
+     * The accounts the rail's footer draws for `w`: those it takes that are
+     * enabled, or held offline by Disconnect (greyed there); not one
+     * disabled outright.
+     */
+    footerAccounts(w: Workspace | null): string[] {
+        const acc = accountsState(this.#store);
+        const of = w ? this.accountsOf(w) : this.#store.state.accounts;
+        return of.filter((a) => !acc.known(a) || acc.enabled(a) || acc.heldOffline(normJid(a)));
+    }
+
+    /**
+     * The chats under `w` that wait unread, Telegram's folder count: `count`
+     * the loud ones, `muted` those muted (or all of them in a workspace set
+     * to Off), `mentions` those with a mention of us.
+     */
+    unread(w: Workspace): { count: number; muted: number; mentions: number } {
+        let count = 0;
+        let muted = 0;
+        let mentions = 0;
+        const front = this.#store.state.activeAccount;
+        for (const row of this.#store.state.chats) {
+            if (!(Number(row.unread) > 0 || row.marked_unread)) continue;
+            if (row.closed) continue;
+            if (!this.shows(w, row, chatAcc(row, front))) continue;
+            if (isMuted(row) || w.notify === 'none') muted++;
+            else count++;
+            if (Number(row.unread_mentions) > 0 && w.notify !== 'none') mentions++;
+        }
+        return { count, muted, mentions };
+    }
+
+    /**
+     * Whether a message's notice is silenced by the workspaces (WSP-DESIGN
+     * §7): the chat's own mute is decided before this (mute.ts); here the
+     * loudest setting among the workspaces the chat is in that have one --
+     * Off silences, Mentions lets a mention through, All everything. A
+     * chat in no workspace with a setting is not silenced.
+     */
+    silences(acc: string, jid: string, mention: boolean): boolean {
+        const row = this.#store.state.chats.find((c) => chatAcc(c, acc) === acc && chatKeyOf(c.jid) === chatKeyOf(jid));
+        if (!row) return false;
+        let loudest = -1;
+        for (const w of this.list) {
+            if (!w.notify || !this.shows(w, row, acc)) continue;
+            loudest = Math.max(loudest, LOUDNESS[w.notify]);
+        }
+        if (loudest < 0 || loudest === LOUDNESS.all) return false;
+        return loudest === LOUDNESS.none || !mention;
+    }
+
+    /** Set `w`'s own notifications ('' for the chats' own). */
+    async setNotify(w: Workspace, notify: WsNotify): Promise<void> {
+        const { notify: _old, ...rest } = w.filter;
+        await tags(this.#store).save({ id: w.id, name: w.name, filter: notify ? { ...rest, notify } : rest });
+    }
+
+    /** Mark every chat under `w` read. */
+    markAllRead(w: Workspace): void {
+        const front = this.#store.state.activeAccount;
+        for (const row of this.#store.state.chats) {
+            const acc = chatAcc(row, front);
+            if (!(Number(row.unread) > 0) || !row.last_message || !this.shows(w, row, acc)) continue;
+            this.#store.api.chatMarkRead(acc, row.jid, keyOf(row.last_message));
+        }
+    }
+
+    /** Remove a workspace the user deleted: an auto one is not made again. */
+    async remove(id: string): Promise<void> {
+        await tags(this.#store).remove(id);
+    }
+
+    // -- MUX rooms ---------------------------------------------------------
+
+    /**
+     * The room's channel list was read: its workspace made when there is
+     * none (and the user did not remove it), or its chats brought up to the
+     * list. `name` names a new one.
+     */
+    async roomSync(acc: string, room: string, channels: readonly string[], name: string): Promise<void> {
+        const t = tags(this.#store);
+        if (!t.loaded) return;
+        const key = roomKey(acc, room);
+        const chats = chatsOf(room, channels);
+        const had = this.list.find((w) => w.auto === key);
+        try {
+            if (had) {
+                if (!sameList(had.filter.chats ?? [], chats)) await t.save({ id: had.id, name: had.name, filter: { ...had.filter, chats } });
+                return;
+            }
+            if (this.#asked.has(key)) return;
+            this.#asked.add(key);
+            await t.ensure(key, name || roomOf(room).split('@')[0]!, { accounts: [normJid(acc)], chats });
+        } catch {
+            // Not made: the next channel read tries again.
+            this.#asked.delete(key);
+        }
+    }
+
+    /** We left the room (or it is gone): its workspace goes, and may come back on a later join. */
+    async roomLeft(acc: string, room: string): Promise<void> {
+        const key = roomKey(acc, room);
+        this.#asked.delete(key);
+        const w = this.list.find((x) => x.auto === key);
+        if (w) await tags(this.#store).remove(w.id, false).catch(() => undefined);
+    }
+
+    // -- made by themselves -------------------------------------------------
+
+    /** The account in front changed elsewhere (the account menu): its own workspace comes to the front, unless the one in front takes it. */
+    #follow(acc: string): void {
+        const cur = this.current;
+        if (!acc || !cur || this.accountsOf(cur).includes(acc)) return;
+        const own = this.accountWorkspace(acc);
+        if (own) {
+            tags(this.#store).select(own.id);
+            this.changed();
+        }
+    }
+
+    /**
+     * Once the list is read: the room tags of lane SL moved here, then each
+     * account's own workspace ensured; the account workspaces made now lead
+     * the rail.
+     */
+    async #defaults(): Promise<void> {
+        const t = tags(this.#store);
+        if (!t.loaded) return;
+        if (!this.#migrated) {
+            this.#migrated = true;
+            await this.#migrateRoomTags().catch(() => undefined);
+        }
+        const accounts = this.#store.state.accounts.map(normJid).filter(Boolean);
+        const missing = accounts.filter((a) => !this.#asked.has(`account ${a}`) && !this.list.some((w) => w.account === a));
+        if (!missing.length) return;
+        const made: string[] = [];
+        for (const a of missing) {
+            const key = `account ${a}`;
+            this.#asked.add(key);
+            // The account's own name when the page knows it already (asking for it here would load it early), else its local part.
+            const name = this.#store.peekFeature<OwnPresence>('own-presence')?.name(a) || a.split('@')[0]!;
+            const id = await t.ensure(key, name, { accounts: [a] }).catch(() => {
+                this.#asked.delete(key);
+                return '';
+            });
+            if (id) made.push(id);
+        }
+        if (!made.length) return;
+        // The accounts' workspaces first, the rest as they were.
+        const ids = t.custom.map((x) => x.id);
+        const accountIds = ids.filter((id) => this.list.find((w) => w.id === id)?.account);
+        await t.order([...accountIds, ...ids.filter((id) => !accountIds.includes(id))]).catch(() => undefined);
+        if (!this.list.some((w) => w.id === t.active)) {
+            const own = this.accountWorkspace(this.#store.state.activeAccount);
+            if (own) t.select(own.id);
+        }
+    }
+
+    async #migrateRoomTags(): Promise<void> {
+        const settings = this.#store.settings;
+        const raw = await settings.read(ROOM_TAGS).catch(() => '');
+        if (!raw) return;
+        let map: Record<string, unknown> = {};
+        try {
+            const v: unknown = JSON.parse(raw);
+            if (v && typeof v === 'object' && !Array.isArray(v)) map = v as Record<string, unknown>;
+        } catch {
+            // Not JSON: nothing to move.
+        }
+        const t = tags(this.#store);
+        for (const [k, id] of Object.entries(map)) {
+            const [acc = '', room = ''] = k.split(' ');
+            if (!acc || !room || typeof id !== 'string') continue;
+            const key = roomKey(acc, room);
+            if (id === '-') await t.dismiss(key);
+            else if (t.custom.some((x) => x.id === id)) await t.ensure(key, '', {}, id);
+        }
+        settings.set(ROOM_TAGS, '');
+    }
+}
+
+export function roomKey(acc: string, room: string): string {
+    return `room ${normJid(acc)} ${roomOf(room).toLowerCase()}`;
+}
+
+/** A room workspace's chats: the lobby first, then its channels in the room's order, each once. */
+function chatsOf(room: string, channels: readonly string[]): string[] {
+    const lobby = roomOf(room).toLowerCase();
+    return [...new Set([lobby, ...channels.map((c) => roomOf(c).toLowerCase())])];
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+onStoreOpen((store) => void workspaces(store));
+
+export function workspaces(store: Store): Workspaces {
+    return store.feature('workspaces', (s) => new Workspaces(s));
+}

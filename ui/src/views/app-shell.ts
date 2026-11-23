@@ -66,6 +66,8 @@ import { shownJid } from '../protocol/jid.js';
 import { guest } from '../state/guest.js';
 import { guestsHere, isGuestAccount, roomServer } from '../state/guest-link.js';
 import './guest.js';
+import { workspaces } from '../state/workspaces.js';
+import './workspace-rail.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -154,9 +156,22 @@ export class AimAppShell extends LitElement {
                 display: contents;
             }
 
+            /* The workspaces' rail on a desk, their bar under the list on a phone (workspace-rail.ts). */
+            .ws-bar {
+                display: none;
+            }
+
             /* One pane at phone width: the list, or the chat
                once one is open; the details always as a sheet there. */
             @media (max-width: 720px) {
+                .ws-rail {
+                    display: none;
+                }
+
+                .ws-bar {
+                    display: flex;
+                }
+
                 .list-column {
                     display: flex;
                     flex-direction: column;
@@ -220,6 +235,7 @@ export class AimAppShell extends LitElement {
     @state() private rev = 0;
 
     #unsubscribe: (() => void) | undefined;
+    #offWs: (() => void) | undefined;
     #offConnected: (() => void) | undefined;
     #offBackup: (() => void) | undefined;
     #backup: BackupControl | undefined;
@@ -307,6 +323,14 @@ export class AimAppShell extends LitElement {
         // A guest's page and shell (state/guest.ts) stand in for the whole window while up.
         this.#offGuest = guest(this.store).subscribe(() => this.requestUpdate());
         window.addEventListener('pagehide', this.#onPageHide);
+        // The workspaces' rail comes and goes with them (two or more).
+        let rail = workspaces(this.store).railShown;
+        this.#offWs = workspaces(this.store).subscribe(() => {
+            // Only the rail's coming or going is the shell's; the rail and the list draw the rest.
+            if (workspaces(this.store).railShown === rail) return;
+            rail = !rail;
+            this.requestUpdate();
+        });
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             // An account may have come up before the accounts were known:
@@ -352,6 +376,7 @@ export class AimAppShell extends LitElement {
         this.#offRequests?.();
         this.#offGuest?.();
         window.removeEventListener('pagehide', this.#onPageHide);
+        this.#offWs?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -497,10 +522,12 @@ export class AimAppShell extends LitElement {
         // The call with the open chat's contact, for the header's buttons:
         // the call itself is drawn by its sheet, or by the dock's strip.
         const here = Object.values(s.calls).find((c) => c.acc === s.activeAccount && c.peer === s.openChat) ?? null;
+        const railShown = workspaces(this.store).railShown;
         return html`
             ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}
             <aim-call-dock .store=${this.store}></aim-call-dock>
             <div class="panes">
+                ${railShown ? html`<aim-workspace-rail class="ws-rail" .store=${this.store} layout="rail"></aim-workspace-rail>` : nothing}
                 <div class="list-column" part="sidebar">
                     <aim-chat-list
                         .store=${this.store}
@@ -512,6 +539,7 @@ export class AimAppShell extends LitElement {
                         @open-chat=${(e: CustomEvent<{ acc: string; jid: string }>) => this.#openFromList(e.detail)}
                         @row-menu=${(e: CustomEvent<{ acc: string; jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                     ></aim-chat-list>
+                    ${railShown ? html`<aim-workspace-rail class="ws-bar" .store=${this.store} layout="bar"></aim-workspace-rail>` : nothing}
                 </div>
                 <aim-pane-divider></aim-pane-divider>
                 <aim-chat-view

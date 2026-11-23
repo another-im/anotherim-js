@@ -175,9 +175,13 @@ mockHandler('roster.item', (args, ctx) => {
         ctx.later(() => ctx.emit('roster', 'Changed', { acc: ctx.acc, action: 'update', jid }), 10);
     }
     const chat = ctx.chats.find((c) => c.jid === jid);
-    if (!chat || !('name' in args)) return;
-    chat.name = String(args.name ?? '');
-    if (chat.name) chat.name_source = 'roster';
+    if (!chat || (!('name' in args) && !Array.isArray(args.groups))) return;
+    if ('name' in args) {
+        chat.name = String(args.name ?? '');
+        if (chat.name) chat.name_source = 'roster';
+    }
+    // The row carries the roster item's groups, as chatlist.tcl's does.
+    if (Array.isArray(args.groups) && item) chat.groups = [...item.groups];
     publish(ctx, chat);
 });
 

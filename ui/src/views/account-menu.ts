@@ -4,12 +4,11 @@ import { t } from '../i18n/index.js';
 import { accountsState, stateText, stateTone } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { chatActions, presenceTone } from '../state/chat-actions.js';
-import { tags } from '../state/tags.js';
-import { useTags } from '../state/preferences.js';
 import { unreadTotal } from '../state/unread.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { shortJid } from './format.js';
+import { chatlistView } from '../state/chatlist-view.js';
 import { openSelfChat, savedMessages } from '../state/self-chat.js';
 import { confirmRemove } from './account-fields.js';
 import { contribute, menuItems } from './menus.js';
@@ -188,11 +187,9 @@ import './sheets/disco-browser.js';
  * more than one account alone. A right-click, a long press or the
  * context-menu key: the accounts and Add an account…; a line, XML console,
  * Disconnect (Reconnect) and Log out…; a line, Settings, Open new window
- * and the app's additions; a line, then the list's view checks: Show tags
- * (the tag bar out, while Settings' Use tags is on; the list header's
- * folder button went for it, the user: '"Folders" button - it should go to
- * the right-click menu as "Show tags" check') and Sort by name (by name, or
- * by activity unticked; the search row's sort button went with its filter).
+ * and the app's additions; a line, then the list's view switches: Show
+ * workspaces, Show groups (Show tags before 0.9.0-beta7), Show search bar
+ * and Sort by name (by name, or by activity unticked).
  * Offline is a status in Set status since, the same Disconnect.
  */
 
@@ -347,7 +344,7 @@ export function accountSwitcherItems(store: Store, acc: string, addAccount: () =
  * disconnected) and Log out…; a line, Settings, New window (the desktop
  * app) and whatever the app contributes (`contribute('settings', …)`:
  * Install app while a browser offers it); a line, the chat list's view
- * checks, Show tags (while Use tags is on) and Sort by name.
+ * check Sort by name.
  */
 export function appMenuItems(store: Store, acc: string, addAccount: () => void): MenuItem[] {
     const has = !!acc;
@@ -356,8 +353,8 @@ export function appMenuItems(store: Store, acc: string, addAccount: () => void):
     // Held offline by Disconnect: the account is there, not enabled.
     const off = has && accounts.known(acc) && !accounts.enabled(acc);
     const actions = chatActions(store);
-    const bar = tags(store);
     const byName = actions.sort === 'name';
+    const view = chatlistView(store);
     return [
         { label: t('Add an account…'), icon: 'add', run: addAccount },
         { ...console, separator: true },
@@ -378,14 +375,11 @@ export function appMenuItems(store: Store, acc: string, addAccount: () => void):
         { ...settings, separator: true },
         ...(window ? [window] : []),
         ...menuItems('settings', {}, store),
-        // The tag bar's switch, the list header's folder button before (the
-        // user, 2026-11-05), there only while Settings' Use tags is; each
-        // check wears the glyph of the button it replaces.
-        ...(useTags(store)
-            ? [{ label: t('Show tags'), icon: 'folder', toggle: true, checked: bar.barShown, separator: true, run: () => bar.setBarShown(!bar.barShown) } satisfies MenuItem]
-            : []),
-        // The search row's sort button's choice, as a switch: by name, or by activity unticked.
-        { label: t('Sort by name'), icon: 'sortLines', toggle: true, checked: byName, separator: !useTags(store), run: () => actions.setSort(byName ? 'activity' : 'name') },
+        // The list's view switches (the user, 2026-11-23): the workspaces' rail, the groups' bar, the search field; then the order.
+        { label: t('Show workspaces'), icon: 'desktop', toggle: true, checked: view.workspacesShown, separator: true, run: () => view.setWorkspacesShown(!view.workspacesShown) },
+        { label: t('Show groups'), icon: 'folder', toggle: true, checked: view.groupsShown, run: () => view.setGroupsShown(!view.groupsShown) },
+        { label: t('Show search bar'), icon: 'search', toggle: true, checked: view.searchShown, run: () => view.setSearchShown(!view.searchShown) },
+        { label: t('Sort by name'), icon: 'sortLines', toggle: true, checked: byName, run: () => actions.setSort(byName ? 'activity' : 'name') },
     ];
 }
 

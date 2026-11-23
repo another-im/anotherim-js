@@ -23,7 +23,7 @@ import {
     type ListItem,
 } from '../protocol/mux.js';
 import { isMuted } from './mute.js';
-import { roomTags } from './room-tags.js';
+import { workspaces } from './workspaces.js';
 import { chatActions } from './chat-actions.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -128,7 +128,7 @@ export class Mux extends Observable {
             if (a.gone === true || a.gone === 1) {
                 s.rooms.delete(room);
                 s.channels.delete(room);
-                void roomTags(store).left(String(a.acc ?? ''), room);
+                void workspaces(store).roomLeft(String(a.acc ?? ''), room);
             } else if (s.rooms.has(room)) void this.refreshRoom(String(a.acc ?? ''), room);
         });
         // Told before the join's error frame, so the join's catch finds it.
@@ -229,7 +229,7 @@ export class Mux extends Observable {
             const s = this.#account(acc);
             s.membership.set(low(room), false);
             for (const c of this.rowsOf(acc, room)) chatActions(this.#store).removeBookmark(acc, c.jid);
-            void roomTags(this.#store).left(acc, room);
+            void workspaces(this.#store).roomLeft(acc, room);
             this.changed();
         }
         return why;
@@ -343,8 +343,8 @@ export class Mux extends Observable {
         try {
             const list = await this.#ask<MuxChannel[]>('channels', { acc, room: k });
             s.channels.set(k, Array.isArray(list) ? list : []);
-            // The room's tag follows its channels (made now when the room was just joined).
-            if (this.member(acc, k)) void roomTags(this.#store).sync(acc, k, this.order(acc, k) ?? [], this.roomName(acc, k));
+            // The room's workspace follows its channels (made at the first read of a room we are in).
+            if (this.member(acc, k)) void workspaces(this.#store).roomSync(acc, k, this.order(acc, k) ?? [], this.roomName(acc, k));
         } catch {
             if (!s.channels.has(k)) s.channels.set(k, []);
         } finally {
@@ -400,8 +400,7 @@ export class Mux extends Observable {
         s.rooms.set(room, { jid: room, name: o.name, description: o.description ?? '', join_model: o.join_model, public: o.public, is_room: true });
         s.membership.set(room, true);
         this.changed();
-        // Its tag, made once the channels are read.
-        roomTags(this.#store).joined(acc, room);
+        // Its workspace, made once the channels are read.
         // <created/> names the channels; their places come with the space node.
         await this.refreshChannels(acc, room);
         // The creator is its owner and a member: its lobby joins as any room.
@@ -431,8 +430,7 @@ export class Mux extends Observable {
             s.membership.set(k, true);
             this.changed();
             chatActions(this.#store).joinRoom(acc, k, joined?.nick ?? opts.nick ?? '');
-            // Every channel of it under the room in the list, and its tag, once the channels are read.
-            roomTags(this.#store).joined(acc, k);
+            // Every channel of it under the room in the list, and its workspace, once the channels are read.
             void this.refreshChannels(acc, k);
             // A channel the token was scoped to, joined too.
             for (const sub of joined?.subscriptions ?? []) {
@@ -465,7 +463,7 @@ export class Mux extends Observable {
             s.perms.delete(low(room));
             s.membership.set(low(room), false);
             for (const c of this.rowsOf(acc, room)) chatActions(this.#store).leaveRoom(acc, c.jid);
-            void roomTags(this.#store).left(acc, room);
+            void workspaces(this.#store).roomLeft(acc, room);
             this.changed();
         }
         return why;

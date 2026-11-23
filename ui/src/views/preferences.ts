@@ -45,8 +45,6 @@ import {
     STATUS_DOTS,
     NETWORK_BADGES,
     SAVED_MESSAGES,
-    USE_TAGS,
-    useTags,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -1200,16 +1198,6 @@ export class AimPreferences extends LitElement {
                 }),
                 ...this.#wallpaper(),
                 ...windowFrameRows(() => this.rev++),
-                // The tags tabs over the chat list (the user, 2026-11-03:
-                // "add "Use tags" to Appearance in Settings"), the profile's
-                // `use_tags`.
-                toggleRow({
-                    title: t('Use tags'),
-                    subtitle: t('Tags as tabs over the chat list.'),
-                    checked: useTags(this.store),
-                    cls: 'use-tags',
-                    onChange: (on) => this.store.settings.set(USE_TAGS, on ? '1' : '0'),
-                }),
                 choiceRow({
                     title: t('Language'),
                     subtitle: t('System default is {language}. The page reloads to change.', {

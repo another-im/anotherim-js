@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
-import { SEARCH_BAR_KEY } from '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import '../src/views/chat-list.js';
 
@@ -56,43 +55,37 @@ describe('<aim-chat-list> without a store', () => {
         expect(asked).toEqual([{ acc: ACC }, { acc: ACC }]);
     });
 
-    it('keeps the search row away when storage cannot be read, and still brings it out and away on the glass when it cannot be written', async () => {
-        vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
-            throw new Error('storage is off');
-        });
-        const set = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
-            throw new Error('storage is off');
-        });
+    it('keeps the search row away by default; the glass brings it out and away, nothing kept in storage', async () => {
+        const set = vi.spyOn(localStorage, 'setItem');
         const { el, root } = await list();
         const row = () => root.querySelector<HTMLElement>('.search-row')!;
         expect(row().hidden).toBe(true);
         root.querySelector<HTMLButtonElement>('button.find')!.click();
         await el.updateComplete;
-        expect(set).toHaveBeenCalledWith(SEARCH_BAR_KEY, '1');
         expect(row().hidden).toBe(false);
         root.querySelector<HTMLButtonElement>('button.find')!.click();
         await el.updateComplete;
-        expect(set).toHaveBeenCalledWith(SEARCH_BAR_KEY, '0');
         expect(row().hidden).toBe(true);
         expect(root.querySelector('button.find')!.getAttribute('aria-expanded')).toBe('false');
+        expect(set).not.toHaveBeenCalled();
     });
 
-    it('without an account, has the glass on a bare header line; a row it brought out stays out on a blur', async () => {
-        localStorage.setItem(SEARCH_BAR_KEY, '0');
+    it('without an account, has the glass on a bare header line; a row it brought out goes on an empty blur, not on focus moving within it', async () => {
         const { el, root } = await list('');
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
         expect(root.querySelector('.title.bare .me')).toBeNull();
         root.querySelector<HTMLButtonElement>('.title.bare button.find')!.click();
         await el.updateComplete;
         const input = root.querySelector<HTMLInputElement>('input.search')!;
-        input.dispatchEvent(new FocusEvent('blur', { relatedTarget: null }));
-        await el.updateComplete;
-        expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(false);
         // Focus moving within the row is not leaving it.
         input.dispatchEvent(new FocusEvent('blur', { relatedTarget: root.querySelector('.search-box') }));
         await el.updateComplete;
         expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(false);
-        // Esc on an empty field is not the list's.
+        // Leaving it empty ends the search: the row goes.
+        input.dispatchEvent(new FocusEvent('blur', { relatedTarget: null }));
+        await el.updateComplete;
+        expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
+        // Esc on an empty field away is not the list's.
         const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
         input.dispatchEvent(esc);
         expect(esc.defaultPrevented).toBe(false);

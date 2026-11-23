@@ -1,0 +1,152 @@
+import { t } from '../i18n/index.js';
+import type { ChatEntry } from '../protocol/model.js';
+import { isPm } from './muc-pm.js';
+import { isMuted } from './mute.js';
+import { Observable } from './observable.js';
+import { onStoreOpen, type Store } from './store.js';
+
+/*
+ * The chat list's view switches (the user, 2026-11-23), in the list's
+ * right-click menu beside Sort by name, kept like it (installation
+ * settings): Show workspaces (the rail, the phone's bar), Show groups (the
+ * roster groups' tab bar over the list) and Show search bar.
+ */
+
+/** `1` (the default) draws the workspaces' rail; `0` hides it and the list is the account in front's again. */
+export const SHOW_WORKSPACES = 'chatlist_workspaces';
+/** `1` (the default) draws the groups' tab bar over the list; `0` hides it, every chat of the workspace shown. */
+export const SHOW_GROUPS = 'chatlist_groups';
+/**
+ * `1` keeps the search field always out; `0` (the default, as before:
+ * away until asked for) brings it out for one search -- the glass or
+ * Ctrl+F -- and puts it away when the search is done.
+ */
+export const SHOW_SEARCH = 'chatlist_search';
+/** Where this browser kept the search row's place until 0.9.0-beta7 ('1' out): read once into SHOW_SEARCH. */
+export const SEARCH_BAR_KEY = 'anotherim.chatlist.searchBar';
+/** The groups' tab in front on this device: `all`, `groups` or `g:<roster group>`. */
+export const GROUP_TAB = 'chatlist_group_tab';
+
+export interface GroupTab {
+    id: string;
+    label: string;
+}
+
+/**
+ * The groups' tab bar (the user, 2026-11-23: where 0.8's All, Unread,
+ * Groups were, now "All", "Groups" -- the group chats and rooms -- then one
+ * tab per roster group, each with its count): it narrows the workspace in
+ * front's chats. A roster group's tab holds contacts' one-to-one chats
+ * whose roster item is in that group; rooms are under Groups. The count is
+ * 0.8's: the chats under the tab that wait unread, the muted ones apart.
+ */
+export class ChatlistView extends Observable {
+    #store: Store;
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        store.settings.subscribe((key) => {
+            if (key === SHOW_WORKSPACES || key === SHOW_GROUPS || key === SHOW_SEARCH || key === GROUP_TAB) this.changed();
+        });
+    }
+
+    get workspacesShown(): boolean {
+        return this.#store.settings.get(SHOW_WORKSPACES, '1') !== '0';
+    }
+
+    get groupsShown(): boolean {
+        return this.#store.settings.get(SHOW_GROUPS, '1') !== '0';
+    }
+
+    get searchShown(): boolean {
+        return this.#store.settings.get(SHOW_SEARCH, '0') === '1';
+    }
+
+    setWorkspacesShown(on: boolean): void {
+        this.#store.settings.set(SHOW_WORKSPACES, on ? '1' : '0');
+    }
+
+    setGroupsShown(on: boolean): void {
+        this.#store.settings.set(SHOW_GROUPS, on ? '1' : '0');
+    }
+
+    setSearchShown(on: boolean): void {
+        this.#store.settings.set(SHOW_SEARCH, on ? '1' : '0');
+    }
+
+    /** The tabs for `rows` (the workspace's chats): All, Groups, then the roster groups by name. */
+    tabs(rows: readonly ChatEntry[]): GroupTab[] {
+        const names = new Set<string>();
+        for (const r of this.#store.state.roster) for (const g of r.groups ?? []) if (g) names.add(g);
+        for (const r of rows) if (isContactChat(r)) for (const g of r.groups ?? []) if (g) names.add(g);
+        const groups = [...names].sort((a, b) => a.localeCompare(b));
+        return [{ id: 'all', label: t('All') }, { id: 'groups', label: t('Groups') }, ...groups.map((g) => ({ id: `g:${g}`, label: g }))];
+    }
+
+    /** The tab in front: the one chosen while it is there, else All. */
+    active(rows: readonly ChatEntry[]): string {
+        const id = this.#store.settings.get(GROUP_TAB, 'all') || 'all';
+        return this.tabs(rows).some((x) => x.id === id) ? id : 'all';
+    }
+
+    select(id: string): void {
+        this.#store.settings.set(GROUP_TAB, id);
+        this.changed();
+    }
+
+    /** The rows under the tab in front while the bar is drawn; `rows` whole otherwise. */
+    narrow(rows: ChatEntry[]): ChatEntry[] {
+        if (!this.groupsShown) return rows;
+        const id = this.active(rows);
+        return id === 'all' ? rows : rows.filter((r) => underTab(id, r));
+    }
+
+    /** A tab's count: its chats waiting unread, `count` the loud ones, `muted` the muted. */
+    unread(id: string, rows: readonly ChatEntry[]): { count: number; muted: number } {
+        let count = 0;
+        let muted = 0;
+        for (const r of rows) {
+            if (!(Number(r.unread) > 0 || r.marked_unread) || !underTab(id, r)) continue;
+            if (isMuted(r)) muted++;
+            else count++;
+        }
+        return { count, muted };
+    }
+}
+
+/** A contact's one-to-one chat: no room, no private message in one. */
+function isContactChat(r: ChatEntry): boolean {
+    return !r.groupchat && ((r.kind as string | undefined) ?? 'chat') === 'chat' && !isPm(r);
+}
+
+/** Whether `row` is under tab `id`: All every chat, Groups a room or channel, a roster group its contacts' chats. */
+export function underTab(id: string, row: ChatEntry): boolean {
+    if (id === 'all') return true;
+    if (id === 'groups') return !!row.groupchat || (row.kind as string | undefined) === 'muc' || (row.kind as string | undefined) === 'mix';
+    if (!id.startsWith('g:')) return false;
+    return isContactChat(row) && (row.groups ?? []).includes(id.slice(2));
+}
+
+onStoreOpen((store) => {
+    for (const key of [SHOW_WORKSPACES, SHOW_GROUPS, GROUP_TAB]) void store.settings.read(key).catch(() => '');
+    // The search row this browser kept out before Show search bar: the switch on, once.
+    void store.settings
+        .read(SHOW_SEARCH)
+        .then((v) => {
+            let kept = '';
+            try {
+                kept = localStorage.getItem(SEARCH_BAR_KEY) ?? '';
+                localStorage.removeItem(SEARCH_BAR_KEY);
+            } catch {
+                // No storage: nothing kept.
+            }
+            if (v === '' && kept === '1') store.settings.set(SHOW_SEARCH, '1');
+        })
+        .catch(() => '');
+    chatlistView(store);
+});
+
+export function chatlistView(store: Store): ChatlistView {
+    return store.feature('chatlist-view', (s) => new ChatlistView(s));
+}
