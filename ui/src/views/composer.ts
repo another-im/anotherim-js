@@ -37,6 +37,8 @@ import { duration } from './format.js';
 /** One line of the @-picker: someone in the room, or the whole room. */
 /** How many of the room's absent the @ picker lists for one query. */
 export const PICKER_ABSENT_MAX = 20;
+/** How many of those in the room the @ picker lists for one query: typing narrows a big room's. */
+export const PICKER_HERE_MAX = 50;
 
 interface PickerEntry {
     nick: string;
@@ -2232,7 +2234,7 @@ export class AimComposer extends LitElement {
         if (!src || !q) return;
         const everyone = t('Everyone in the room');
         const found = filterCandidates(src.people(), q.query);
-        const here = found.filter((who) => !who.absent);
+        const here = found.filter((who) => !who.absent).slice(0, PICKER_HERE_MAX);
         // The absent after Everyone, a few at a time: a bare `@` in a big
         // room would list its whole membership and recent senders, each
         // asking for a face; typing narrows it.

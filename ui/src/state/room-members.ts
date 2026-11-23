@@ -1,4 +1,4 @@
-import { sameJid } from '../protocol/jid.js';
+import { normJid } from '../protocol/jid.js';
 import { rawReason, reasonWords } from './reason.js';
 import { t } from '../i18n/index.js';
 import { matchesQuery } from './order.js';
@@ -76,9 +76,12 @@ function bare(jid: unknown): string {
 /** `muc get_list`'s answer as rows: every item with a JID, once. */
 export function listItems(answer: unknown, affiliation: Affiliation): MemberItem[] {
     const out: MemberItem[] = [];
+    // Each address once, by its normalised form (`sameJid`'s): a set, not a scan of the rows so far.
+    const seen = new Set<string>();
     for (const i of Array.isArray(answer) ? (answer as Array<Record<string, unknown>>) : []) {
         const jid = bare(i?.jid);
-        if (!jid || out.some((o) => sameJid(o.jid, jid))) continue;
+        if (!jid || seen.has(normJid(jid))) continue;
+        seen.add(normJid(jid));
         const reason = String(i.reason ?? '').trim();
         out.push({ jid, nick: String(i.nick ?? ''), affiliation, ...(reason ? { reason } : {}) });
     }
