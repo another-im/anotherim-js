@@ -23,12 +23,15 @@ afterEach(async () => {
 });
 
 describe('storage <Upgrading>', () => {
-    it('holds `storageUpgrading` from the first <Upgrading> to the last <Upgraded>, and the gate says so under Loading…', async () => {
+    it('holds `storageUpgrading` from the first <Upgrading>, even one before begin(), to the last <Upgraded>, and the gate says so under Loading…', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        void store.begin(); // wires the handlers; the status it asks for is never answered here
         expect(store.state.storageUpgrading).toBe(false);
+        // Before begin(): the shell and the worker hand over what taco's
+        // constructor emitted at `backend.start()`, which comes first.
         transport.event('storage', 'Upgrading', { acc: ANN, step: 'indexes', done: 0, total: 4 });
+        expect(store.state.storageUpgrading).toBe(true);
+        void store.begin(); // the status it asks for is never answered here
         transport.event('storage', 'Upgrading', { acc: BOB, step: 'indexes', done: 0, total: 2 });
         expect(store.state.storageUpgrading).toBe(true);
         const gate = new AimStorageGate();
