@@ -1,0 +1,361 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { Muc2Channel, Muc2Preview } from '../protocol/muc2.js';
+import { Observable, errorText } from './observable.js';
+import type { Store } from './store.js';
+import { muc2 } from './muc2.js';
+import { roomRow } from './bookmarks.js';
+import { muc2Voice } from './muc2-voice.js';
+import { gridKey, groupCallGrid } from './group-call-grid.js';
+import {
+    GUEST_ACCOUNT_KEY,
+    GUEST_NAME_MAX,
+    guestUri,
+    joinProblem,
+    markGuestAccount,
+    noAnonymous,
+    rememberName,
+    rememberedName,
+    roomServer,
+    type GuestLink,
+    type GuestProblem,
+} from './guest-link.js';
+
+/**
+ * Where a guest is: `page` the join page (its preview read or being read,
+ * `problem` saying what stood in the way), `joining` on the way in, `in`
+ * the guest shell (the call and the channel), `left` the page again after
+ * leaving, with no session.
+ */
+export type GuestPhase = 'none' | 'page' | 'joining' | 'in' | 'left';
+
+/** How long the anonymous sign-in may take before the page says the server cannot be reached. */
+export const GUEST_CONNECT_MS = 20_000;
+
+/**
+ * A guest's way into a conference from a link (muc2 docs/guests.md G5),
+ * for the browser tab with no account:
+ *
+ * - the page signs in anonymously on the room's own server when it opens
+ *   (`account add -acc <server> -anonymous 1`, libtacky's SASL ANONYMOUS
+ *   account, guests.md G1) and reads the link's card (`muc2 preview`);
+ * - Join as guest redeems the token with the typed name (`muc2 join
+ *   -token -nick`; libtacky declares the anonymous account a guest in the
+ *   join), joins the room's voice channel (`groupcall join`) and opens its
+ *   text channel beside it;
+ * - leaving the call, the Leave button or the tab going ends the session
+ *   (`account remove`: the anonymous account is forgotten);
+ * - Sign in and Create an account drop the session and hand the link back
+ *   to the shell, which joins as a member once an account connects.
+ *
+ * A server without SASL ANONYMOUS refuses the sign-in: the page says so in
+ * one line and keeps the other two ways in; nothing is tried again.
+ */
+export class Guest extends Observable {
+    #store: Store;
+    phase: GuestPhase = 'none';
+    link: GuestLink | null = null;
+    /** The anonymous account's key (the server's domain as added), '' while none. */
+    acc = '';
+    /** The full JID the server bound for it. */
+    jid = '';
+    connected = false;
+    preview: Muc2Preview | null = null;
+    /** Whether the card is being read. */
+    reading = false;
+    problem: GuestProblem = '';
+    name = rememberedName();
+    /** The room's voice and text channels, once in. */
+    voice = '';
+    text = '';
+    #refusal: { condition: string; app: string } | null = null;
+    #timer: ReturnType<typeof setTimeout> | undefined;
+    #waiters: Array<(ok: boolean) => void> = [];
+    #callSeen = false;
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        const b = store.backend;
+        const mine = (a: Record<string, JsonValue>) => !!this.acc && String(a.acc ?? '').toLowerCase() === this.acc;
+        b.on('conn', 'State', (a: Record<string, JsonValue>) => {
+            if (!mine(a)) return;
+            if (a.state === 'connected') {
+                this.connected = true;
+                this.#settle(true);
+                this.changed();
+            } else if (a.state === 'disconnected' && this.phase === 'in') {
+                // The session went under us (the server, the network): the call went with it.
+                void this.leave();
+            }
+        });
+        b.on('conn', 'AuthError', (a: Record<string, JsonValue>) => {
+            if (!mine(a)) return;
+            this.#fail(noAnonymous(a) ? 'no-anonymous' : 'failed');
+        });
+        b.on('conn', 'Disconnected', (a: Record<string, JsonValue>) => {
+            if (!mine(a) || this.connected) return;
+            this.#fail('unreachable');
+        });
+        b.on('conn', 'Bound', (a: Record<string, JsonValue>) => {
+            if (!mine(a)) return;
+            this.jid = String(a.jid ?? '');
+            this.changed();
+        });
+        // Told before the join's error frame, so the join's failure reads it.
+        b.on('muc2', 'JoinRefused', (a: Record<string, JsonValue>) => {
+            if (!mine(a)) return;
+            this.#refusal = { condition: String(a.condition ?? ''), app: String(a.app ?? '') };
+        });
+        // The call over -- our hang-up in its own controls, a moderator's
+        // disconnect -- ends a guest's session as Leave does.
+        groupCallGrid(store).subscribe(() => {
+            if (this.phase !== 'in' || !this.voice) return;
+            const up = !!groupCallGrid(store).call(gridKey(this.acc, this.voice));
+            if (up) this.#callSeen = true;
+            else if (this.#callSeen) void this.leave();
+        });
+        // A guest account a closed tab left behind is removed at the next start.
+        const stale = readStale();
+        if (stale) {
+            markGuestAccount(stale, true);
+            const off = store.subscribe((s) => {
+                if (!s.accountsKnown) return;
+                off();
+                if (s.accounts.some((x) => x.toLowerCase() === stale) && stale !== this.acc) store.api.accountRemove(stale);
+                if (stale !== this.acc) {
+                    markGuestAccount(stale, false);
+                    writeStale('');
+                }
+            });
+        }
+    }
+
+    /** Whether the guest's screens are up (the page, the way in, the shell). */
+    get active(): boolean {
+        return this.phase !== 'none';
+    }
+
+    /** Whether Join as guest can be pressed: a session that may join, a name, nothing under way. */
+    get canJoin(): boolean {
+        return this.problem !== 'no-anonymous' && this.problem !== 'bad-token' && !!this.name.trim() && this.phase !== 'joining';
+    }
+
+    /** Open the join page for a link, and sign in anonymously for its card. */
+    open(link: GuestLink): void {
+        this.link = { room: link.room.toLowerCase(), token: link.token };
+        this.phase = 'page';
+        this.problem = '';
+        this.preview = null;
+        this.changed();
+        void this.#readCard();
+    }
+
+    setName(name: string): void {
+        this.name = name.slice(0, GUEST_NAME_MAX);
+        this.changed();
+    }
+
+    /** Sign in anonymously (once per session) and read the link's card. */
+    async #readCard(): Promise<void> {
+        const link = this.link;
+        if (!link) return;
+        this.reading = true;
+        this.changed();
+        try {
+            if (!(await this.#session())) return;
+            try {
+                this.preview = await muc2(this.#store).preview(this.acc, link.room, link.token);
+            } catch (err) {
+                this.problem = joinProblem('', '', errorText(err)) === 'bad-token' ? 'bad-token' : this.problem;
+            }
+        } finally {
+            this.reading = false;
+            this.changed();
+        }
+    }
+
+    /**
+     * The anonymous session on the room's server: added and signed in when
+     * there is none, waited for while it connects. False when the server
+     * refuses it or cannot be reached (`problem` says which).
+     */
+    #session(): Promise<boolean> {
+        if (this.acc && this.connected) return Promise.resolve(true);
+        if (this.problem === 'no-anonymous') return Promise.resolve(false);
+        const wait = new Promise<boolean>((resolve) => this.#waiters.push(resolve));
+        if (!this.acc && this.link) {
+            const acc = roomServer(this.link.room);
+            this.acc = acc;
+            this.connected = false;
+            this.problem = '';
+            markGuestAccount(acc, true);
+            writeStale(acc);
+            const nick = this.name.trim();
+            // libtacky's anonymous account (since 1.3.0-beta7): no password,
+            // nothing kept past the session; the nick is every join's.
+            this.#store.backend.notify('account', 'add', { acc, anonymous: 1, ...(nick ? { nick } : {}) });
+            this.#store.api.accountEnable(acc);
+            clearTimeout(this.#timer);
+            this.#timer = setTimeout(() => this.#fail('unreachable'), GUEST_CONNECT_MS);
+        }
+        return wait;
+    }
+
+    #settle(ok: boolean): void {
+        clearTimeout(this.#timer);
+        const w = this.#waiters;
+        this.#waiters = [];
+        for (const fn of w) fn(ok);
+    }
+
+    /** The session refused or lost before it connected: said once, and the account dropped. */
+    #fail(problem: GuestProblem): void {
+        if (!this.acc) return;
+        this.problem = problem;
+        this.#drop();
+        this.#settle(false);
+        if (this.phase === 'joining') this.phase = 'page';
+        this.changed();
+    }
+
+    /** Forget the anonymous account (`account remove`): the session ends. */
+    #drop(): void {
+        const acc = this.acc;
+        if (!acc) return;
+        clearTimeout(this.#timer);
+        this.acc = '';
+        this.jid = '';
+        this.connected = false;
+        this.#callSeen = false;
+        this.#store.api.accountRemove(acc);
+        writeStale('');
+        // Out of the guests' set once the list no longer names it, so the
+        // shell never takes it for the user's own account meanwhile.
+        const off = this.#store.subscribe((s) => {
+            if (s.accounts.some((x) => x.toLowerCase() === acc)) return;
+            off();
+            if (this.acc !== acc) markGuestAccount(acc, false);
+        });
+    }
+
+    /** Join as a guest: the token redeemed with the name, then the voice channel and the text channel. */
+    async join(): Promise<boolean> {
+        const link = this.link;
+        const name = this.name.trim();
+        if (!link || !this.canJoin) return false;
+        rememberName(name);
+        this.phase = 'joining';
+        if (this.problem !== 'no-anonymous') this.problem = '';
+        this.changed();
+        if (!(await this.#session())) {
+            this.phase = 'page';
+            this.changed();
+            return false;
+        }
+        if (!this.preview) void this.#readCard();
+        this.#refusal = null;
+        const m = muc2(this.#store);
+        const r = await m.join(this.acc, link.room, { token: link.token, nick: name });
+        if (!r.ok) {
+            const why = this.#refusal as { condition: string; app: string } | null;
+            this.problem = r.knocked ? 'closed' : joinProblem(why?.condition ?? '', why?.app ?? '', r.error ?? '');
+            this.phase = 'page';
+            this.changed();
+            return false;
+        }
+        await m.refreshChannels(this.acc, link.room);
+        const channels: Muc2Channel[] = m.channels(this.acc, link.room) ?? [];
+        this.voice = channels.find((c) => c.kind === 'voice')?.jid.toLowerCase() ?? '';
+        this.text = (channels.find((c) => (c.kind ?? 'text') === 'text')?.jid ?? link.room).toLowerCase();
+        this.phase = 'in';
+        this.changed();
+        this.#openText();
+        if (this.voice) {
+            // The shell draws the call beside the channel: no sheet over it.
+            groupCallGrid(this.#store).drawnElsewhere(gridKey(this.acc, this.voice));
+            await muc2Voice(this.#store).join(this.acc, this.voice, link.room);
+        }
+        return true;
+    }
+
+    /**
+     * The text channel as the open chat: its row once the join has made it
+     * (a room's row is `ROOM?join` from libtacky), opened again on that row
+     * when it comes after the first open.
+     */
+    #openText(): void {
+        const acc = this.acc;
+        const text = this.text;
+        const row = () => roomRow(this.#store, acc, text)?.jid;
+        void this.#store.openChat(row() ?? `${text}?join`, acc);
+        // Until the row's own chat is the open one: the row may come only
+        // with the open (which takes in the rows still gathering) or after
+        // it, and the first open, still under way then, may land after the second.
+        // While in, the channel stays open: the chat's own Back (a phone's
+        // header) closes it, and the shell has no list to go back to.
+        const off = this.#store.subscribe((s) => {
+            if (this.phase !== 'in' || this.acc !== acc || this.text !== text) return off();
+            const jid = row();
+            if (!jid || s.openChat === jid) return;
+            if (s.openChat === `${text}?join` || s.openChat === '') void this.#store.openChat(jid, acc);
+        });
+    }
+
+    /** Leave: the call, then the session (`account remove`); the page again, to join anew. */
+    async leave(): Promise<void> {
+        if (this.phase !== 'in' && this.phase !== 'joining') return;
+        const voice = this.voice;
+        const acc = this.acc;
+        this.phase = 'left';
+        this.voice = '';
+        this.text = '';
+        this.changed();
+        if (voice && acc && groupCallGrid(this.#store).call(gridKey(acc, voice))) {
+            await groupCallGrid(this.#store).leave(gridKey(acc, voice)).catch(() => undefined);
+        }
+        this.#drop();
+        this.changed();
+    }
+
+    /**
+     * Sign in or create an account instead: the session dropped and the
+     * page gone; the link, as an `xmpp:` URI, for the shell to keep until
+     * an account connects.
+     */
+    handBack(): string {
+        const link = this.link;
+        this.#drop();
+        this.phase = 'none';
+        this.link = null;
+        this.preview = null;
+        this.problem = '';
+        this.changed();
+        return link ? guestUri(link) : '';
+    }
+
+    /** The tab is going: the session with it (best effort; the next start removes what is left). */
+    pageHide(): void {
+        if (this.acc) this.#store.api.accountRemove(this.acc);
+    }
+}
+
+function readStale(): string {
+    try {
+        return (globalThis.localStorage?.getItem(GUEST_ACCOUNT_KEY) ?? '').toLowerCase();
+    } catch {
+        return '';
+    }
+}
+
+function writeStale(acc: string): void {
+    try {
+        if (acc) globalThis.localStorage?.setItem(GUEST_ACCOUNT_KEY, acc);
+        else globalThis.localStorage?.removeItem(GUEST_ACCOUNT_KEY);
+    } catch {
+        /* a private window: the next start finds nothing to remove */
+    }
+}
+
+export function guest(store: Store): Guest {
+    return store.feature('guest', (s) => new Guest(s));
+}

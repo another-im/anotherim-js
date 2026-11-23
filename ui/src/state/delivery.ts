@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { isGuestAccount } from './guest-link.js';
 import { Observable } from './observable.js';
 import { Push, type PushState, type PushStatus } from './push.js';
 import { accountsState, type AccountsState } from './accounts.js';
@@ -302,7 +303,9 @@ export class Delivery extends Observable {
      * is, not what is a second from changing.
      */
     watchFirstRun(): () => void {
-        const off = this.#store.onConnected(() => {
+        const off = this.#store.onConnected((acc) => {
+            // A guest's anonymous session (state/guest.ts) is no first run: nothing reaches a guest when the tab is shut.
+            if (isGuestAccount(acc)) return;
             if (!this.firstRunDue) {
                 off();
                 return;

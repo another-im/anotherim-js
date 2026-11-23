@@ -1,5 +1,6 @@
 import { normJid } from '../protocol/jid.js';
 import { deviceLoginFromUri, invitationFromUri, parseXmppUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
+import { guestLinkOfPath, guestUri, pathWithoutGuestLink } from './guest-link.js';
 
 /**
  * The page's deep link: `https://<domain>/app#xmpp:<jid>?<query>`.
@@ -92,10 +93,21 @@ export function classify(uri: string): DeepLink {
     }
 }
 
-/** Take the deep link out of the location: what it was, and the hash gone. */
+/**
+ * The `xmpp:` join link a location's path carries in the guests' short form
+ * (`/m/ROOM/TOKEN`, state/guest-link.ts), or null. The web servers send that
+ * path to the app's root with the link in the fragment; a server that hands
+ * the page out at the path itself is read here.
+ */
+export function uriFromPath(pathname: string): string | null {
+    const link = guestLinkOfPath(pathname);
+    return link ? guestUri(link) : null;
+}
+
+/** Take the deep link out of the location: what it was, and the hash (or the short form's path) gone. */
 export function takeDeepLink(loc: Location = location, hist: History = history): DeepLink | null {
-    const uri = uriFromHash(loc.hash);
+    const uri = uriFromHash(loc.hash) ?? uriFromPath(loc.pathname);
     if (!uri) return null;
-    hist.replaceState(null, '', loc.pathname + loc.search);
+    hist.replaceState(null, '', pathWithoutGuestLink(loc.pathname) + loc.search);
     return classify(uri);
 }

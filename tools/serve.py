@@ -24,6 +24,7 @@ import functools
 import http.server
 import mimetypes
 import os
+import re
 import socketserver
 import sys
 
@@ -65,6 +66,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     # Single-page app: the UI has no routes yet, but a 404 on a reload is a
     # trap worth closing before it is one.
     def send_head(self):
+        # A conference link (ui/src/state/guest-link.ts): /m/ROOM/TOKEN and
+        # the landing pages /m/ and /i/ go to the app's root, the link in the
+        # fragment (docker/web-image.nginx.conf does the same).
+        to = guest_redirect(self.path.partition("?")[0])
+        if to is not None:
+            self.send_response(302)
+            self.send_header("Location", to)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
         # A browser tab's OAuth sign-in comes back to /oauth/callback, which
         # is oauth/callback.html (docker/web-image.nginx.conf does the same).
         bare, _, query = self.path.partition("?")
@@ -74,6 +85,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not os.path.exists(path) and "." not in os.path.basename(path):
             self.path = "/"
         return super().send_head()
+
+
+def guest_redirect(path):
+    """Where a conference link's path goes, or None: `/m/ROOM/TOKEN` to the
+    root with `#xmpp:ROOM?join;password=TOKEN`, `/m/` and `/i/` (whose
+    fragment carries the link, kept by the browser across the redirect) to
+    the root, and `/m/TOKEN`, which names no room, there too. Under any
+    prefix the app is served at."""
+    m = re.match(r"^(.*?)/m/([^/]+)/([^/]+)/?$", path)
+    if m:
+        return f"{m.group(1)}/#xmpp:{m.group(2)}?join;password={m.group(3)}"
+    m = re.match(r"^(.*?)/[mi](?:/[^/]*)?/?$", path)
+    if m:
+        return f"{m.group(1)}/"
+    return None
 
 
 class Server(socketserver.TCPServer):

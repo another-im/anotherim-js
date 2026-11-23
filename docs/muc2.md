@@ -84,6 +84,38 @@ The media is the platform's: the desktop and Android shells' webrtc
 backend runs the LiveKit legs; the web page holds an SFU call's legs
 itself (state/calls.ts) but does not capture a screen for one yet.
 
+## Guests (a conference link in the browser)
+
+The guests design (muc2 docs/guests.md G5): a browser tab with no account
+that opens a join link with a token gets a join page instead of the
+welcome.
+
+- Links: `#xmpp:ROOM?join;password=TOKEN` (the deep link), the
+  component's landing page `/i/#xmpp:…` (or `/m/#xmpp:…`), and the short
+  form `/m/ROOM/TOKEN`. The web image's nginx, `tools/serve.py` and the dev
+  server send `/m/…` and `/i/…` to the root with the link in the fragment
+  (the app's base is relative); `/m/TOKEN` alone names no room and lands on
+  the root. `ui/src/state/guest-link.ts`.
+- The page (`ui/src/views/guest.ts`, state in `ui/src/state/guest.ts`)
+  signs in anonymously on the room's own server (the room service's domain
+  without its first label) with libtacky's `account add -anonymous 1
+  -nick N` (since 1.3.0-beta7) and reads `muc2 preview` for the card; then
+  a name and Join as guest, Sign in, Create an account. Join as guest is
+  `muc2 join -token -nick`, the room's first voice channel joined and its
+  text channel open beside it in a shell of its own (a phone: one of the
+  two under tabs). Leave, hanging up or closing the tab ends the session
+  (`account remove`); an account a closed tab left is removed at the next
+  start. Sign in and Create an account drop the session, keep the link,
+  and open the room's card once an account connects (the sign-up on the
+  room's server).
+- One line each: no SASL ANONYMOUS on the server (`conn <AuthError>`
+  `code` `NO_ANONYMOUS`; the other two ways stay), unreachable, a bad or
+  spent token, a full room (`service-unavailable`), a room closed to
+  guests (`forbidden`).
+- Mock (`ui/src/protocol/mock/guests.ts`): `standup` (a meeting),
+  `quiet` (closed to guests), `packed` (full) and `town@muc.noanon.example`
+  (a server without ANONYMOUS).
+
 ## Not in this beta
 
 Feed channels are listed, greyed, as "Later". Channel order and

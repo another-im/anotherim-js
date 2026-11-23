@@ -466,6 +466,14 @@ export class GroupCallGrid {
         return c.preview || this.#legPreview.get(c.key) || '';
     }
 
+    /**
+     * A call whose screen a page draws itself (the guest's shell,
+     * views/guest.ts): its sheet is never brought up when it comes.
+     */
+    drawnElsewhere(key: string): void {
+        this.#opened.add(key);
+    }
+
     /** Bring the call's screen up (the dialog `groupcall`). */
     open(key: string): void {
         if (this.#calls.has(key)) this.#store.ui.open('groupcall', { key });
