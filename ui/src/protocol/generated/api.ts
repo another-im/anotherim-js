@@ -6134,6 +6134,17 @@ export type MessageDeleteArgs = {
     ids: string[];
 };
 
+export type MessageDeleteFilesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
+    chat: Jid;
+    /** The files: 0-based places in Message.content.attachments, each once (a repeat counts once). An empty list or a place out of range is an error and nothing is deleted. */
+    files: number[];
+    /** The message's id (Message.id). */
+    id: string;
+};
+
 export type MessageEditArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -6154,6 +6165,8 @@ export type MessageForwardArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.3.0-beta7. Only these files of the message: 0-based places in Message.content.attachments, sent in the message's order, each once, one forward per file as an album goes; the original's ids go with the first chosen, the caption with the last chosen (with no caption, no other file's url goes in the words). An empty list, a place out of range or a chosen file with no url yet is an error and nothing is sent. Not given: every file, as before. */
+    files?: number[];
     /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
     /** The JID the call is addressed to. */
@@ -14989,6 +15002,11 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'delete', args);
     }
 
+    /** Delete some files of one message from this device: the chosen attachments leave the message, which stays with the rest (its words, caption, reactions and ids) and comes again as message <Edited>; they leave media lists, search and previews, and their downloaded copies are dropped as `file uncache` drops them, unless another message still shows the same file. Local only and kept across restarts: nothing goes on the wire, nothing is retracted, the server's archive and everyone else keep every file. Choosing every file deletes the message as `delete` does (message <Deleted>). Our own message still being sent (uploading, pending) is refused. Answers the count of files that went. */
+    delete_files<T = number>(args: MessageDeleteFilesArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'delete_files', args);
+    }
+
     /** Correct our own message (XEP-0308). Since 1.2.9 a correction that cannot go is an error, never a quiet nothing: no message there (errorcode TACKY_MESSAGE EDIT NO_MESSAGE), another's (NOT_OURS), none of its ids to name it by (NO_ID), or no encryption for it (ENCRYPTION). One refused after it went (an error naming the correction's id, from the peer's server, a gateway or the room) puts the row back as it was before it, told as <Edited> and <EditRefused>, unless a newer correction of ours replaced it since; the refused form stays in its revisions with the one put back after it. Our other devices got the correction already (a carbon, our archive) and keep it: nothing undoes that. */
     edit<T = string>(args: MessageEditArgs): Promise<T> {
         return this.#backend.request<T>('message', 'edit', args);
@@ -18844,6 +18862,10 @@ export class MessageTell {
         this.#backend.notify('message', 'delete', args);
     }
 
+    delete_files(args: MessageDeleteFilesArgs): void {
+        this.#backend.notify('message', 'delete_files', args);
+    }
+
     edit(args: MessageEditArgs): void {
         this.#backend.notify('message', 'edit', args);
     }
@@ -21428,6 +21450,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.clear_history': 'request',
     'message.clear_reactions': 'request',
     'message.delete': 'request',
+    'message.delete_files': 'request',
     'message.edit': 'request',
     'message.forward': 'request',
     'message.goto': 'request',
