@@ -17,7 +17,7 @@ import '../src/views/deltachat-card.js';
 import '../src/views/deltachat-sheets.js';
 import '../src/views/deltachat-bar.js';
 import '../src/views/add-contact-sheet.js';
-import '../src/views/create-room-sheet.js';
+import '../src/views/room-sheet.js';
 import { menuItems } from '../src/views/menus.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
@@ -394,16 +394,18 @@ describe('Add contact', () => {
     });
 });
 
-describe('New private group', () => {
+describe('New room, a Delta Chat group', () => {
     it('makes a Delta Chat group when asked, of the gateway’s contacts and the server’s people', async () => {
         const { transport, store } = await world();
-        const el = document.createElement('aim-create-room-sheet');
+        const el = document.createElement('aim-room-sheet');
         el.store = store;
         el.acc = ACC;
-        el.kind = 'private';
+        el.mode = 'create';
         document.body.appendChild(el);
         await el.updateComplete;
         const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await el.updateComplete;
         const box = root.querySelector<HTMLInputElement>('.delta-group')!;
         box.checked = true;
         box.dispatchEvent(new Event('change'));
@@ -427,11 +429,13 @@ describe('New private group', () => {
 
     it('has no Delta Chat choice without a gateway', async () => {
         const { store } = await world({ ...STATUS, gateway: '' });
-        const el = document.createElement('aim-create-room-sheet');
+        const el = document.createElement('aim-room-sheet');
         el.store = store;
         el.acc = ACC;
-        el.kind = 'private';
+        el.mode = 'create';
         document.body.appendChild(el);
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.advanced')!.click();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.delta-group')).toBeNull();
     });

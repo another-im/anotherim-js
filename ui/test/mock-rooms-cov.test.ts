@@ -26,7 +26,7 @@ type Occ = { nick: string; role: string; affiliation: string; jid?: string; caps
 describe('discovery', () => {
     it('lists the service\'s rooms and refuses a service it cannot reach', async () => {
         const rooms = await rig.call<Array<{ jid: string; occupants: number }>>('muc', 'discover_rooms', { acc, jid: 'conference.another.im' });
-        expect(rooms.map((r) => r.jid)).toEqual([ROOM, 'pond@conference.another.im', 'tcl@conference.another.im', 'quiet@conference.another.im']);
+        expect(rooms.map((r) => r.jid)).toEqual(['discuss@conference.another.im', ROOM, 'pond@conference.another.im', 'tcl@conference.another.im', 'quiet@conference.another.im']);
         await expect(rig.refused('muc', 'discover_rooms', { acc, jid: 'muc.example.org' })).resolves.toBe('remote-server-not-found: muc.example.org');
         await expect(rig.call('bookmarks', 'default_nick', { acc })).resolves.toBe('ann');
     });

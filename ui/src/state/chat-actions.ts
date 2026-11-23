@@ -669,6 +669,8 @@ export interface RoomGate {
     failed: boolean;
     /** The nickname was in use or refused (`NICK_REFUSALS`): another can be picked. */
     nick: boolean;
+    /** The room wants a password (`not-authorized`): asked for, and the join tried with it. */
+    password?: boolean;
     /** The room asks a CAPTCHA before it lets us in: "Verify…" brings its dialog back. */
     verify?: boolean;
     /**
@@ -705,7 +707,7 @@ export function roomGate(chat: ChatEntry, connected: boolean, verifying = false,
     }
     switch (chat.room_state) {
         case 'error':
-            return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: NICK_REFUSALS.has(chat.room_error ?? '') };
+            return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: NICK_REFUSALS.has(chat.room_error ?? ''), ...(chat.room_error === 'not-authorized' ? { password: true } : {}) };
         case 'disconnected':
             return { why: t('You are not in this room.'), failed: false, nick: false };
         case 'joined':

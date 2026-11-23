@@ -788,8 +788,8 @@ export class AimAppShell extends LitElement {
         if (!acc || (here && acc !== here)) return;
         this.#deepLink = null;
         // A join link with a token of a room on one of the server's MUX
-        // services (XEP-0488's shape): once asked, the room's own card,
-        // joined from there. Nothing goes to the room before the answer, and
+        // services (XEP-0488's shape): once asked, Join room with the room's
+        // card, joined from there. Nothing goes to the room before the answer, and
         // a plain room's password never goes to it as a token.
         if (link.kind === 'join' && link.password) {
             void mux(this.store)
@@ -799,8 +799,8 @@ export class AimAppShell extends LitElement {
                     const asked = this.#guestHandedBack;
                     this.#guestHandedBack = false;
                     if (!yes) this.#actOnLink(link, acc);
-                    else if (asked) this.store.ui.open('mux-join', { acc, link: link.uri });
-                    else void this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('mux-join', { acc, link: link.uri }));
+                    else if (asked) this.store.ui.open('join-room', { acc, link: link.uri });
+                    else void this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('join-room', { acc, link: link.uri }));
                 });
             return;
         }

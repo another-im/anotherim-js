@@ -352,7 +352,7 @@ export class AimChatPicker extends LitElement {
     @property({ type: String }) room = '';
     @property({ type: String }) roomName = '';
     /**
-     * Invite for a room still to be made (create-room-sheet.ts's members):
+     * Invite for a room still to be made (room-sheet.ts's members):
      * no room to read or tell, the people ticked handed to this instead,
      * on the opener's account alone, starting with `preset` ticked.
      */

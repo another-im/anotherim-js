@@ -2,18 +2,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
-import type { AimCreateRoomSheet } from '../src/views/create-room-sheet.js';
-import '../src/views/create-room-sheet.js';
+import type { AimRoomSheet } from '../src/views/room-sheet.js';
+import '../src/views/room-sheet.js';
 import '../src/views/chat-picker.js';
-import '../src/views/join-room-sheet.js';
 import { watchCreatedRooms } from '../src/state/create-room.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
 /*
- * The New private group / New public channel sheet (the pencil's menu):
- * what it asks for each kind, the address a channel's name suggests, a
- * taken address said in the sheet, and the members picked with the
- * contacts picker (chat-picker.ts's Invite handing them back).
+ * New room on a classic service (room-sheet.ts in Create, the server with
+ * no MUX here): who can join -- invited, a private group, or anyone, a
+ * public channel -- the address a channel's name suggests, a taken address
+ * said in the sheet, and the members picked with the contacts picker
+ * (chat-picker.ts's Invite handing them back).
  */
 
 const ACC = 'ann@another.im';
@@ -28,73 +28,72 @@ async function step(transport: FakeTransport, module: string, method: string, va
     await flush();
 }
 
-describe('<aim-create-room-sheet>', () => {
-    async function mounted(kind: 'private' | 'channel') {
+describe('<aim-room-sheet> Create on a classic service', () => {
+    async function mounted(kind: 'private' | 'channel', prefill = '') {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const el = document.createElement('aim-create-room-sheet') as AimCreateRoomSheet;
+        const el = document.createElement('aim-room-sheet') as AimRoomSheet;
         el.store = store;
         el.acc = ACC;
-        el.kind = kind;
-        document.body.appendChild(el);
-        await el.updateComplete;
-        return { transport, store, el, root: el.shadowRoot! };
-    }
-
-    const type = async (el: AimCreateRoomSheet, id: string, value: string) => {
-        const input = el.shadowRoot!.querySelector<HTMLInputElement>(id)!;
-        input.value = value;
-        input.dispatchEvent(new Event('input'));
-        await el.updateComplete;
-    };
-
-    it("a channel from Join room's Create row starts from the name typed there", async () => {
-        const { transport, backend } = await fakeBackend();
-        const store = new Store(backend);
-        const el = document.createElement('aim-create-room-sheet') as AimCreateRoomSheet;
-        el.store = store;
-        el.acc = ACC;
-        el.kind = 'channel';
-        el.prefill = 'Duck club';
+        el.mode = 'create';
+        el.prefill = prefill;
         document.body.appendChild(el);
         await el.updateComplete;
         await step(transport, 'search', 'services', SERVICES);
         await el.updateComplete;
         const root = el.shadowRoot!;
+        if (kind === 'channel') {
+            root.querySelector<HTMLButtonElement>('.advanced')!.click();
+            await el.updateComplete;
+            const model = root.querySelector<HTMLSelectElement>('select.join-model')!;
+            model.value = 'open';
+            model.dispatchEvent(new Event('change'));
+            await el.updateComplete;
+        }
+        return { transport, store, el, root };
+    }
+
+    const type = async (el: AimRoomSheet, sel: string, value: string) => {
+        const input = el.shadowRoot!.querySelector<HTMLInputElement>(sel)!;
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        await el.updateComplete;
+    };
+
+    it("a channel from Join room's Create row starts from the name typed there", async () => {
+        const { root } = await mounted('channel', 'Duck club');
         expect(root.querySelector<HTMLInputElement>('#create-room-name')!.value).toBe('Duck club');
-        expect(root.querySelector<HTMLInputElement>('#create-room-local')!.value).toBe('duck-club');
+        expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('duck-club');
         expect(root.querySelector<HTMLButtonElement>('button.create')!.disabled).toBe(false);
     });
 
     it('a channel: the address follows the name until typed, Create waits for both, the note says no OMEMO', async () => {
-        const { el, root, transport } = await mounted('channel');
-        await step(transport, 'search', 'services', SERVICES);
-        await el.updateComplete;
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New public channel');
-        expect(root.querySelector('.service')!.textContent).toBe(`@${SERVICE}`);
+        const { el, root } = await mounted('channel');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New room');
+        expect([...root.querySelectorAll('.address-row .affix')].map((a) => a.textContent).join()).toBe(`@${SERVICE}`);
         const create = root.querySelector<HTMLButtonElement>('button.create')!;
         expect(create.disabled).toBe(true);
         await type(el, '#create-room-name', 'Tcl Friends');
-        expect(root.querySelector<HTMLInputElement>('#create-room-local')!.value).toBe('tcl-friends');
+        expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('tcl-friends');
         expect(create.disabled).toBe(false);
-        await type(el, '#create-room-local', 'tcl friends');
+        await type(el, 'input.slug', 'tcl friends');
         expect(create.disabled).toBe(true);
-        expect(root.querySelector('.error')!.textContent).toBe('That address is not valid');
-        await type(el, '#create-room-local', 'tcl');
+        expect(root.querySelector('.field-error')!.textContent).toBe('That address is not valid');
+        await type(el, 'input.slug', 'tcl');
         await type(el, '#create-room-name', 'Tcl');
-        expect(root.querySelector<HTMLInputElement>('#create-room-local')!.value).toBe('tcl');
+        expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('tcl');
         expect(root.querySelector('.note')!.textContent).toContain('cannot be end-to-end encrypted');
-        expect(root.querySelector('#create-room-description')).not.toBeNull();
+        expect(root.querySelector('input.description')).not.toBeNull();
     });
 
     it('a channel taken: said in the sheet, which stays', async () => {
         const { el, root, store, transport } = await mounted('channel');
-        await step(transport, 'search', 'services', SERVICES);
         await type(el, '#create-room-name', 'Pond');
         let closed = 0;
         el.addEventListener('close', () => closed++);
         root.querySelector<HTMLFormElement>('#create-room')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await step(transport, 'search', 'services', SERVICES);
+        await flush();
         await el.updateComplete;
         expect(root.querySelector<HTMLButtonElement>('button.create')!.textContent!.trim()).toBe('Creating…');
         await step(transport, 'disco', 'info', { identities: [{ category: 'conference', type: 'text' }], features: [] });
@@ -106,9 +105,8 @@ describe('<aim-create-room-sheet>', () => {
 
     it('a private group: members picked with the contacts picker, shown and removable', async () => {
         const { el, root, store } = await mounted('private');
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New private group');
         expect(root.querySelector<HTMLButtonElement>('button.create')!.disabled).toBe(false);
-        expect(root.querySelector('#create-room-local')).toBeNull();
+        expect(root.querySelector('input.slug')).toBeNull();
         root.querySelector<HTMLButtonElement>('.add-members')!.click();
         const sheet = store.ui.state.sheets.at(-1)!;
         expect(sheet.kind).toBe('muc-invite');
@@ -151,18 +149,26 @@ describe('closing the sheet while the room is made', () => {
     it('stops the creation: nothing joined, nothing opened', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const el = document.createElement('aim-create-room-sheet') as AimCreateRoomSheet;
+        const el = document.createElement('aim-room-sheet') as AimRoomSheet;
         el.store = store;
         el.acc = ACC;
-        el.kind = 'channel';
+        el.mode = 'create';
         document.body.appendChild(el);
         await step(transport, 'search', 'services', SERVICES);
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await el.updateComplete;
+        const model = el.shadowRoot!.querySelector<HTMLSelectElement>('select.join-model')!;
+        model.value = 'open';
+        model.dispatchEvent(new Event('change'));
+        await el.updateComplete;
         const name = el.shadowRoot!.querySelector<HTMLInputElement>('#create-room-name')!;
         name.value = 'Pond two';
         name.dispatchEvent(new Event('input'));
         await el.updateComplete;
+        await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLFormElement>('#create-room')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await step(transport, 'search', 'services', SERVICES);
+        await flush();
         let closed = 0;
         el.addEventListener('close', () => closed++);
         el.shadowRoot!.querySelector<HTMLButtonElement>('button.cancel')!.click();
@@ -182,7 +188,7 @@ describe('Join room and the C35 watcher', () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         watchCreatedRooms(store);
-        const el = document.createElement('aim-join-room-sheet');
+        const el = document.createElement('aim-room-sheet');
         el.store = store;
         el.acc = ACC;
         document.body.appendChild(el);

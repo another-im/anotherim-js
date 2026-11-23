@@ -6,6 +6,32 @@ import { css } from 'lit';
  * `Card.qml` and the `TextField`/`Label` pairs of the Qt sheets, once.
  */
 export const formStyles = css`
+    .segmented {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        padding: 4px;
+        border-radius: var(--radius-card);
+        background: var(--field);
+    }
+
+    .segmented button {
+        min-height: 38px;
+        border: 0;
+        border-radius: calc(var(--radius-card) - 3px);
+        background: transparent;
+        color: var(--text-dim);
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .segmented button.on {
+        background: var(--surface);
+        color: var(--text-primary);
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+    }
+
     .field {
         display: grid;
         gap: 4px;

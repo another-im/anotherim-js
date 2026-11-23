@@ -587,7 +587,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
   - `muc discover_rooms {acc, jid:<service>}` → `[{jid, name, occupants}]`
   - Join: `bookmarks item {acc, jid, autojoin:1, nick?, password?}` — notify. The row then arrives through `chatlist Item` with a `?join` suffix.
 - **JS:** missing.
-- **Status:** done as sheet kind `join-room` `{acc}` (`views/join-room-sheet.ts`, `state/room-discovery.ts`), on the app menu (`views/rooms.ts`).
+- **Status:** done as sheet kind `join-room` `{acc}` (`views/room-sheet.ts`, `state/room-discovery.ts`), on the app menu (`views/rooms.ts`).
 
 ### E2. Room details: occupants, subject, own status — size L
 - **Qt behaviour:**

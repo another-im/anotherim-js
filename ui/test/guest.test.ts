@@ -365,8 +365,8 @@ describe('the other two ways in', () => {
         expect((card as unknown as { stage: string }).stage).toBe('menu');
         // An account signs in: the room's card opens on it, not asked again.
         store.signIn('me@another.im', 'pw');
-        await until(() => expect(store.ui.state.sheets.some((s) => s.kind === 'mux-join')).toBe(true));
-        const sheet = store.ui.state.sheets.find((s) => s.kind === 'mux-join')!;
+        await until(() => expect(store.ui.state.sheets.some((s) => s.kind === 'join-room')).toBe(true));
+        const sheet = store.ui.state.sheets.find((s) => s.kind === 'join-room')!;
         expect(sheet.props).toMatchObject({ acc: 'me@another.im', link: guestUri({ room: GUEST_MEETING, token: GUEST_MEETING_TOKEN }) });
         expect(store.ui.state.dialog).toBeNull();
         await backend.stop();

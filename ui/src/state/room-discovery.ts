@@ -168,11 +168,13 @@ export class RoomDiscovery {
         );
     }
 
-    discover(service: string): void {
+    /** A service's rooms: `muc discover_rooms`, or a MUX service's public rooms (`mux rooms`). */
+    discover(service: string, isMux = false): void {
         if (!this.#acc || !service) return;
         const gen = ++this.#gen;
         this.#patch({ rooms: [], loading: true, loaded: false, error: '', service });
-        this.#backend.request<JsonValue>('muc', 'discover_rooms', { acc: this.#acc, jid: service }).then(
+        const ask = isMux ? this.#backend.request<JsonValue>('mux', 'rooms', { acc: this.#acc, service }) : this.#backend.request<JsonValue>('muc', 'discover_rooms', { acc: this.#acc, jid: service });
+        ask.then(
             (v) => gen === this.#gen && this.#patch({ rooms: roomsOf(v), loading: false, loaded: true }),
             (err: unknown) => gen === this.#gen && this.#patch({ loading: false, error: reason(err) }),
         );
@@ -193,6 +195,6 @@ function roomsOf(v: JsonValue): ListedRoom[] {
     if (!Array.isArray(v)) return [];
     return v.map((r) => {
         const m = (r ?? {}) as Record<string, JsonValue>;
-        return { jid: String(m.jid ?? ''), name: String(m.name ?? ''), occupants: Number(m.occupants ?? 0) || 0 };
+        return { jid: String(m.jid ?? ''), name: String(m.name ?? ''), occupants: Number(m.occupants ?? m.members ?? 0) || 0 };
     });
 }
