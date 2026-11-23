@@ -316,6 +316,15 @@ function readCatalogue(path) {
     const raw = readFileSync(path, 'utf8');
     const data = JSON.parse(raw);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('not a JSON object');
+    // JSON.parse keeps the last of a key written twice; a catalogue (two-space indent) names each once.
+    const seen = new Set();
+    const twice = new Set();
+    for (const m of raw.matchAll(/^ {2}("(?:[^"\\]|\\.)*")\s*:/gm)) {
+        const key = JSON.parse(m[1]);
+        if (seen.has(key)) twice.add(key);
+        seen.add(key);
+    }
+    if (twice.size) throw new Error(`written twice: ${[...twice].map((k) => `"${k}"`).join(', ')}`);
     return data;
 }
 

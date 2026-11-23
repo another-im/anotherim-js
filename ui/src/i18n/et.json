@@ -3297,7 +3297,6 @@
   "Turn on encryption…": "Lülita krüpteerimine sisse…",
   "Older messages come from verified members.": "Vanemad sõnumid tulevad kontrollitud liikmetelt.",
   "Members can fill in history": "Liikmed saavad ajalugu täiendada",
-  "Join again": "Liitu uuesti",
   "Not vouched": "Kinnitamata",
   "Turn on encryption": "Lülita krüpteerimine sisse",
   "Apps without MLS will leave {channel} and can’t join it again.": "MLS-ita rakendused lahkuvad kanalist {channel} ega saa enam liituda.",

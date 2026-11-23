@@ -3394,7 +3394,6 @@
   "Turn on encryption…": "Activar el cifrado…",
   "Older messages come from verified members.": "Los mensajes anteriores llegan de miembros verificados.",
   "Members can fill in history": "Los miembros pueden completar el historial",
-  "Join again": "Volver a entrar",
   "Not vouched": "Sin confirmar",
   "Turn on encryption": "Activar el cifrado",
   "Apps without MLS will leave {channel} and can’t join it again.": "Las apps sin MLS saldrán de {channel} y no podrán volver.",

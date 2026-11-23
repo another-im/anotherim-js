@@ -3497,7 +3497,6 @@
   "Turn on encryption…": "Включить шифрование…",
   "Older messages come from verified members.": "Старые сообщения приходят от проверенных участников.",
   "Members can fill in history": "Участники могут дополнять историю",
-  "Join again": "Войти снова",
   "Not vouched": "Не подтверждено",
   "Turn on encryption": "Включить шифрование",
   "Apps without MLS will leave {channel} and can’t join it again.": "Приложения без MLS покинут {channel} и не смогут вернуться.",
