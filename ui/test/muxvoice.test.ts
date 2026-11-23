@@ -122,7 +122,7 @@ describe('the occupancy rows', () => {
 describe("a voice channel's row in the chat list (the mock)", () => {
     it('joins its call with one press into the grid, says how many are in it, and brings the grid back once in', async () => {
         const { backend, store, asked } = await world();
-        backend.notify('mock', 'mux_room', {});
+        backend.notify('mock', 'mux_room', { listed: [VOICE, STAGE] });
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         // Read once already (as the room page reads it): the row says the count without asking.
@@ -130,22 +130,22 @@ describe("a voice channel's row in the chat list (the mock)", () => {
         await waitUntil(() => !!muxVoice(store).peekInfo(ACC, VOICE));
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
         const root = el.shadowRoot!;
-        const row = () => root.querySelector<HTMLButtonElement>(`li.mux-ghost[data-jid="${VOICE}"] button.row`);
+        const row = () => root.querySelector<HTMLButtonElement>(`li.mux-voice[data-jid="${VOICE}"] button.row`);
         await waitUntil(() => {
             el.chats = store.state.chats;
             return !!row();
         });
         expect(row()!.getAttribute('aria-disabled')).toBe('false');
-        expect(root.querySelector(`li.mux-ghost[data-jid="${VOICE}"]`)!.classList.contains('later')).toBe(false);
-        expect(root.querySelector(`li.mux-ghost[data-jid="${VOICE}"] .preview`)!.textContent).toBe('3 in voice');
+        expect(root.querySelector(`li.mux-voice[data-jid="${VOICE}"] .name`)!.textContent).toBe('Voice · Another IM');
+        expect(root.querySelector(`li.mux-voice[data-jid="${VOICE}"] .preview`)!.textContent).toBe('3 in voice');
         // The Stage, not read yet: what it is, and no request from the list.
-        expect(root.querySelector(`li.mux-ghost[data-jid="${STAGE}"] .preview`)!.textContent).toBe('Voice channel');
+        expect(root.querySelector(`li.mux-voice[data-jid="${STAGE}"] .preview`)!.textContent).toBe('Voice channel');
         expect(asked('muxvoice', 'channel').map((a) => a.jid)).toEqual([VOICE]);
         row()!.click();
         await waitUntil(() => store.ui.state.sheets.at(-1)?.kind === 'groupcall');
         expect(asked('groupcall', 'join')).toEqual([{ acc: ACC, jid: VOICE, video: false }]);
         await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.phase === 'live');
-        await waitUntil(() => root.querySelector(`li.mux-ghost[data-jid="${VOICE}"] .preview`)?.textContent === 'You are in this call');
+        await waitUntil(() => root.querySelector(`li.mux-voice[data-jid="${VOICE}"] .preview`)?.textContent === 'You are in this call');
         store.ui.close();
         row()!.click();
         expect(store.ui.state.sheets.at(-1)?.kind).toBe('groupcall');
@@ -373,12 +373,12 @@ describe('a room page with voice channels (the mock)', () => {
 
     it("switches from the room's Voice to its Stage from the chat list without asking (VJ round 2)", async () => {
         const { backend, store, asked } = await world();
-        backend.notify('mock', 'mux_room', {});
+        backend.notify('mock', 'mux_room', { listed: [VOICE, STAGE] });
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         await mux(store).refreshChannels(ACC, MUX_ROOM);
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
         const root = el.shadowRoot!;
-        const row = (jid: string) => root.querySelector<HTMLButtonElement>(`li.mux-ghost[data-jid="${jid}"] button.row`);
+        const row = (jid: string) => root.querySelector<HTMLButtonElement>(`li.mux-voice[data-jid="${jid}"] button.row`);
         await waitUntil(() => {
             el.chats = store.state.chats;
             return !!row(VOICE) && !!row(STAGE);

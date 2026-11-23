@@ -244,6 +244,8 @@ export type BackupSummary = {
 export type Bookmark = {
     autojoin: boolean;
     jid: Jid;
+    /** Since 1.3.0-rc2. A MUX room's bookmark (its lobby's): the room's other channels the user shows in the chat list as rows of their own, in the order set with bookmarks set_listed (<channels xmlns='https://ns.another.im/chatlist-channels/0'> in its extensions, docs/protocol/chatlist-channels-0.md); empty for none and for any other room. */
+    listed?: Jid[];
     name?: string;
     nick?: string;
     /** The room's XEP-0492 notification setting as this client applies it, what `bookmarks get_notification` answers with no category: `always`, `on-mention`, `never` or `unspecified` (since 1.1.3). */
@@ -4439,6 +4441,15 @@ export type BookmarksRemoveArgs = {
 export type BookmarksRequestArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type BookmarksSetListedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channels' bare JIDs, in order; empty removes the list. The room's own JID and repeats are left out. */
+    channels: Jid[];
+    /** The room's bare JID (its lobby's). */
+    jid: Jid;
 };
 
 export type BookmarksSetNickAllArgs = {
@@ -13796,6 +13807,11 @@ export class BookmarksWire {
         return this.#backend.request<T>('bookmarks', 'request', args);
     }
 
+    /** Name the channels of a MUX room the chat list shows as rows of their own, in the room's (its lobby's) XEP-0402 bookmark: <channels xmlns='https://ns.another.im/chatlist-channels/0'> with a <channel jid/> each in its extensions, replaced whole (every other extension kept) and republished, so every device of the account lists the same ones; Bookmark.listed carries it. Fails on a room with no bookmark (none is made for it) and on a JID with no local part. A list already as asked sends nothing. The channels are not joined or left by it. */
+    set_listed<T = string>(args: BookmarksSetListedArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'set_listed', args);
+    }
+
     /** Change the nickname on every bookmark, and in the joined rooms. */
     set_nick_all<T = string>(args: BookmarksSetNickAllArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'set_nick_all', args);
@@ -17915,6 +17931,10 @@ export class BookmarksTell {
         this.#backend.notify('bookmarks', 'request', args);
     }
 
+    set_listed(args: BookmarksSetListedArgs): void {
+        this.#backend.notify('bookmarks', 'set_listed', args);
+    }
+
     set_nick_all(args: BookmarksSetNickAllArgs): void {
         this.#backend.notify('bookmarks', 'set_nick_all', args);
     }
@@ -21439,6 +21459,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'bookmarks.pin': 'request',
     'bookmarks.remove': 'request',
     'bookmarks.request': 'request',
+    'bookmarks.set_listed': 'request',
     'bookmarks.set_nick_all': 'request',
     'bookmarks.set_notification': 'request',
     'bookmarks.storage': 'request',

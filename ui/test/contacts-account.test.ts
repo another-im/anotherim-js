@@ -124,7 +124,7 @@ describe('the Contacts window\'s account (the user, 2026-10-31: "looking just gr
 });
 
 describe('the Contacts window follows the front account only once the work in hand is done (review of #129, H2/M2)', () => {
-    const ROOM: RoomBookmark = { jid: 'pond@conference.another.im', name: 'The duck pond', nick: 'ann', password: 'quack', autojoin: true, state: 'idle', reason: '', notification: 'unspecified', pinned: false };
+    const ROOM: RoomBookmark = { jid: 'pond@conference.another.im', name: 'The duck pond', nick: 'ann', password: 'quack', autojoin: true, state: 'idle', reason: '', notification: 'unspecified', pinned: false, listed: [] };
 
     const fillAndSave = async (el: AimContactsSheet, root: ShadowRoot) => {
         const field = (id: string) => root.querySelector<HTMLInputElement>(`#${id}`)!;

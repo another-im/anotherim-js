@@ -10,8 +10,8 @@ and the bookmarks for each channel's chat.
 ## Where it lives
 
 - `ui/src/protocol/mux.ts`: the types of the `mux` answers the page
-  reads, the channel presets over overwrites, the chat list's grouping
-  (`groupRooms`) and the invite-link parser.
+  reads, the channel presets over overwrites, the chat list's flat rows
+  (`flatRooms`) and the invite-link parser.
 - `ui/src/state/mux.ts`: the `Mux` feature: services, a room's facts,
   its channels, our permissions, and the verbs. Membership is whether the
   room tells us our permissions; a knock room's `registration-required`
@@ -20,8 +20,18 @@ and the bookmarks for each channel's chat.
   `mux-channel-new`, `mux-access`, `mux-create`, `mux-invite`,
   `mux-join`), the pencil menu's two entries, the read-only composer gate
   of a channel without `send`, and the room card on a channel's details.
-- `ui/src/views/chat-list.ts`: a room's head row over its channels,
-  folded per room on this device; a search lists the channels flat.
+- `ui/src/views/chat-list.ts`: plain rows only (the user's ruling of
+  2026-11-23). A room is one row, its lobby under the room's name and
+  picture; the unread, mentions and newest message of its channels not
+  shown roll up onto it (a muted channel's unread do not). A channel the
+  user shows ("Show in chat list" in its menu on the room page) is a row
+  of its own, "Channel · Room"; a voice one follows the room's row and a
+  press joins its call. The choice is kept in the room's bookmark
+  (libtacky `bookmarks set_listed`, `Bookmark.listed`,
+  `https://ns.another.im/chatlist-channels/0`), so every device lists the
+  same; showing a text channel joins it. A pinned channel keeps its own
+  row; a search lists every channel it finds. A channel's title opens
+  the room page.
 - `ui/src/views/app-shell.ts`: an `xmpp:ROOM?join;password=TOKEN` deep
   link whose token the room previews opens the `mux-join` card instead
   of the plain join question.

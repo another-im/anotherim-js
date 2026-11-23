@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
-import { addressRefusal, isGhost, isSlug, slugOf } from '../src/protocol/mux.js';
+import { addressRefusal, isSlug, slugOf } from '../src/protocol/mux.js';
 import { mux } from '../src/state/mux.js';
 import { tags } from '../src/state/tags.js';
 import { roomKey, workspaces } from '../src/state/workspaces.js';
@@ -268,10 +268,10 @@ describe("a room's own workspace (replacing its tag)", () => {
     });
 });
 
-describe('every channel of a room in the list, one press away', () => {
+describe('a channel of a room, from its page', () => {
     const dev = 'another.dev@mux.another.im';
 
-    it('draws a channel not joined dimmed under its room; a press joins and opens it, no sheet between', async () => {
+    it('leaves a channel not joined out of the list (no dimmed row); shown in the list, it is joined and gets its own row', async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', { unjoined: [dev] });
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 2);
@@ -280,21 +280,15 @@ describe('every channel of a room in the list, one press away', () => {
         const root = el.shadowRoot!;
         await waitUntil(() => {
             el.chats = store.state.chats;
-            return !!root.querySelector(`li.mux-ghost[data-jid="${dev}"]`);
+            return !!root.querySelector(`li[data-jid="${MUX_ROOM}"]`);
         });
-        // In the room's order: general, dev (not joined), releases, then the voice channels (live rows: test/muxvoice.test.ts).
-        const names = [...root.querySelectorAll('li.mux-channel .name')].map((n) => n.textContent);
-        expect(names).toEqual(['general', 'dev', 'releases', 'Voice', 'Stage']);
-        expect(root.querySelector(`li.mux-ghost[data-jid="${dev}"] .preview`)!.textContent).toBe('Not joined');
-        expect(root.querySelector('li.mux-ghost.later')).toBeNull();
-        root.querySelector<HTMLButtonElement>(`li.mux-ghost[data-jid="${dev}"] button.row`)!.click();
-        // Opened as the list spells its row, once the join made one.
-        await waitUntil(() => store.state.openChat === store.state.chats.find((c) => c.mux_room && c.jid.replace(/\?join$/, '') === dev)?.jid);
-        expect(store.ui.state.sheets).toHaveLength(0);
+        expect(root.querySelector(`li[data-jid="${dev}"]`)).toBeNull();
+        expect(await mux(store).setListed(ACC, MUX_ROOM, dev, true)).toBe('');
         await waitUntil(() => {
             el.chats = store.state.chats;
-            return !root.querySelector(`li.mux-ghost[data-jid="${dev}"]`) && store.state.chats.some((c) => c.jid === dev);
+            return root.querySelector(`li[data-jid="${dev}"] .name`)?.textContent === 'dev · Another IM';
         });
+        expect(store.ui.state.sheets).toHaveLength(0);
     });
 
     it("closes the room's page at once when a channel is picked, before its chat is opened", async () => {
@@ -308,15 +302,5 @@ describe('every channel of a room in the list, one press away', () => {
         root.querySelector<HTMLButtonElement>(`li[data-jid="${dev}"] button.pick`)!.click();
         expect(openAtClose).toBe('');
         await waitUntil(() => store.state.openChat.replace(/\?join$/, '') === dev);
-    });
-
-    it('leaves channels not joined out of a tag that narrows by something else', async () => {
-        const { backend, store } = await world();
-        backend.notify('mock', 'mux_room', { unjoined: [dev] });
-        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 2);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        const rows = store.state.chats.filter((c) => c.mux_room);
-        expect(mux(store).group(rows, () => ACC, true).some(isGhost)).toBe(true);
-        expect(mux(store).group(rows, () => ACC).some(isGhost)).toBe(false);
     });
 });

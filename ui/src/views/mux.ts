@@ -190,6 +190,11 @@ const styles = css`
         align-items: stretch;
     }
 
+    .channels li.voice .channel-more {
+        align-self: flex-start;
+        margin-top: 6px;
+    }
+
     .channels li.later button.pick {
         color: var(--text-dim);
     }
@@ -426,6 +431,7 @@ export class AimMuxRoom extends LitElement {
                         if (c.kind === 'voice' && !lacks.length)
                             return html`<li class="voice" data-jid=${c.jid}>
                                 <aim-mux-voice-channel .store=${this.store} .acc=${this.acc} .room=${roomOf(this.jid)} .channel=${c}></aim-mux-voice-channel>
+                                ${this.#more(c)}
                             </li>`;
                         // An MLS channel on its way in says so on its own line: the room's channels join one after another.
                         const mls = text && requiresMls(c) ? mlsChannels(this.store).channelView(this.acc, c.jid) : null;
@@ -452,11 +458,51 @@ export class AimMuxRoom extends LitElement {
                                       ${icon('lock', 16)}
                                   </button>`
                                 : nothing}
+                            ${text ? this.#more(c) : nothing}
                         </li>`;
                     })}`,
                 )}
             </ul>
         </section>`;
+    }
+
+    /**
+     * A channel's menu: "Show in chat list", a row of its own there (kept in
+     * the room's bookmark, every device the same). The lobby is the room's
+     * row already and has none.
+     */
+    #more(c: MuxChannel) {
+        if (roomOf(c.jid).toLowerCase() === roomOf(this.jid).toLowerCase()) return nothing;
+        const name = c.name || c.jid;
+        return html`<button
+            type="button"
+            class="head-button channel-more"
+            title=${t('More')}
+            aria-label=${`${t('More')}: ${name}`}
+            aria-haspopup="menu"
+            @click=${(e: MouseEvent) => {
+                const r = (e.currentTarget as Element).getBoundingClientRect();
+                const m = mux(this.store);
+                const on = m.listed(this.acc, this.jid).includes(roomOf(c.jid).toLowerCase());
+                this.store.ui.menu({
+                    x: Math.max(0, r.right - 240),
+                    y: r.bottom + 4,
+                    above: r.top - 4,
+                    title: name,
+                    items: [
+                        {
+                            label: t('Show in chat list'),
+                            icon: 'list',
+                            checked: on,
+                            toggle: true,
+                            run: () => void m.setListed(this.acc, this.jid, c.jid, !on),
+                        },
+                    ],
+                });
+            }}
+        >
+            ${icon('moreHoriz', 16)}
+        </button>`;
     }
 
     /** A channel picked: the page goes at once and the channel opens, joined first when it is not. */

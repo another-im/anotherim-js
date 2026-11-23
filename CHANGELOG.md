@@ -28,6 +28,13 @@ new words: the end-to-end tests find controls by their English labels.
 - Profile covers: a wide picture behind your avatar and name, shown on
   the drawer and on profiles (your colour while you have none). Set it
   in Edit profile: "Choose a cover…", "Remove cover".
+- Rooms with channels are one plain row in the chat list: the room's
+  lobby, with the other channels' unread on it. No nested channels,
+  fold chevron or dimmed "Not joined" rows any more ("Show channels" /
+  "Hide channels" are gone). A channel's menu on the room page has
+  "Show in chat list" to give it a row of its own, "Channel · Room",
+  the same on every device; a voice channel's row joins its call. A
+  channel's title opens the room page.
 
 ## 0.9.0-beta7 — 2026-11-23
 
