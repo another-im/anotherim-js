@@ -290,7 +290,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check css-vars \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check licenses css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
@@ -492,6 +492,12 @@ audit:
 ## i18n-extract: rewrite ui/src/i18n/en.json from the sources; report the other catalogues
 i18n-extract:
 	$(NODE) tools/i18n-extract.mjs
+
+## licenses: rewrite ui/public/licenses (Settings, Licenses: components.json, each licence's text, NOTICES.txt)
+##   from the shell's and libtacky's Cargo manifests, ui/package.json and the pinned native parts (tools/licenses.py;
+##   cargo and the network); run it when a dependency changes
+licenses:
+	$(PYTHON) tools/licenses.py
 
 ## css-vars: rewrite docs/customization.md's table of CSS custom properties from ui/src (tools/css-vars.mjs; --check read-only)
 css-vars:

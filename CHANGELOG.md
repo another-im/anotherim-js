@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Settings has "Licenses", after Expert settings below a line: the app's
+  licence (MPL 2.0) and libtacky's (GPL 3.0), then every component they
+  include grouped by licence -- the Rust crates, the UI's packages, Tcl,
+  SQLCipher, libwebrtc, the fonts, the icons, the emoji data -- each
+  group opening to its components and "View license"; "All notices"
+  shows every component's licence and notice files. The texts ship with
+  the app (`make licenses` writes them).
 - Settings' version lines, at the foot of the categories, read
   `anotherim-js 0.9.0-beta7 (flatpak)` and `on libtacky 1.3.0-rc1 (Linux
   x86_64)`, one line each: the package in lower case (flatpak, appimage,

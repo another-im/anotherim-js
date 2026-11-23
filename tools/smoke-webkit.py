@@ -4520,14 +4520,14 @@ SCREENS = [
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         # Accounts is the first category again (the user, 2026-10-27, as up to 0.7.6).
-        ('the dialog names seven categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 7 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 7 && [...{PREFS}.querySelectorAll('.side .nav-item.category .label')].map((l) => l.textContent.trim()).join() === 'Accounts,Appearance,Behaviour,Calls and notifications,Data and storage,Privacy,Expert settings' && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
+        ('the dialog names eight categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 8 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 8 && [...{PREFS}.querySelectorAll('.side .nav-item.category .label')].map((l) => l.textContent.trim()).join() === 'Accounts,Appearance,Behaviour,Calls and notifications,Data and storage,Privacy,Expert settings,Licenses' && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
         ('Accounts lists each account with its picture and dot, then Add an account', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.pane .card.accounts .rows > *')]; const a = rows.filter((r) => r.classList.contains('account-row')); return a.length >= 1 && a.every((r) => !!r.querySelector('aim-avatar') && !!r.querySelector('.dot')) && rows.at(-1).classList.contains('add-account') && rows.at(-1).textContent.includes('Add an account'); }})()"),
         # The version lines in the side's bottom left corner (the user, 2026-11-22: "put it in the left bottom corner"); Expert settings last of the categories.
         ('the version lines sit in the bottom left corner of the side, two lines: anotherim-js … (web) and on libtacky … (Web wasm32), "on" dim, the rest in the primary colour', f"(() => {{ const f = {PREFS}.querySelector('.side > .version-foot'); const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const r = f?.getBoundingClientRect(); const b = f ? [...f.querySelectorAll(':scope > .line')] : []; const l = b.map((x) => x.textContent.replace(/\\s+/g, ' ').trim()); return !!f && l.length === 2 && /^anotherim-js \\S+ \\(web\\)$/.test(l[0]) && !/\\+\\d/.test(l[0]) && /^on libtacky \\S+ \\(Web wasm32\\)$/.test(l[1]) && s.bottom - r.bottom <= 40 && r.left - s.left <= 24 && f.querySelectorAll('.dim').length === 1 && getComputedStyle(f.querySelector('.dim')).color !== getComputedStyle(b[1]).color && getComputedStyle(b[0]).color === getComputedStyle(b[1]).color; }})()"),
         "window.__copied = ''; anotherim.store.ui.copy = (text) => { window.__copied = text; return Promise.resolve(); }",
         f"{PREFS}.querySelector('.side > .version-foot .tacky-version').click()",
         ('a click on the libtacky line copies it with its commit and the parts the build carries, media first', f"/^libtacky \\S+ \\(Web wasm32\\)\\ncommit \\S+\\ntacky-media \\(browser WebRTC\\)\\ntacky-omemo \\(OMEMO 0\\.3 · OMEMO 2\\)\\n/.test(window.__copied)"),
-        ('Expert settings last of the categories, with its glyph', f"[...{PREFS}.querySelectorAll('.side .nav-item.category')].at(-1).dataset.section === 'expert' && {PREFS}.querySelector('.nav-item[data-section=\"expert\"] .glyph svg').dataset.icon === 'terminal'"),
+        ('Licenses last of the categories, below a line after Expert settings, each with its glyph', f"[...{PREFS}.querySelectorAll('.side .nav-item.category')].at(-1).dataset.section === 'licenses' && {PREFS}.querySelector('.nav-item[data-section=\"licenses\"]').previousElementSibling.tagName === 'HR' && {PREFS}.querySelector('.nav-item[data-section=\"licenses\"]').previousElementSibling.previousElementSibling.dataset.section === 'expert' && {PREFS}.querySelector('.nav-item[data-section=\"expert\"] .glyph svg').dataset.icon === 'terminal'"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
@@ -4547,15 +4547,15 @@ SCREENS = [
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('the list names seven categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
-        ('the version lines under the list, two lines inside the window, one line each; Expert settings last of the categories', f"(() => {{ const f = {PREFS}.querySelector('.categories + .version-foot'); const l = f ? [...f.querySelectorAll(':scope > .line')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()) : []; return !!f && l.length === 2 && /^anotherim-js /.test(l[0]) && /^on libtacky /.test(l[1]) && f.getBoundingClientRect().right <= innerWidth + 0.5 && [...{PREFS}.querySelectorAll('.category')].at(-1).dataset.section === 'expert'; }})()"),
+        ('the list names eight categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
+        ('the version lines under the list, two lines inside the window, one line each; Licenses last of the categories, a line above it', f"(() => {{ const f = {PREFS}.querySelector('.categories + .version-foot'); const l = f ? [...f.querySelectorAll(':scope > .line')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()) : []; return !!f && l.length === 2 && /^anotherim-js /.test(l[0]) && /^on libtacky /.test(l[1]) && f.getBoundingClientRect().right <= innerWidth + 0.5 && [...{PREFS}.querySelectorAll('.category')].at(-1).dataset.section === 'licenses' && {PREFS}.querySelector('.category[data-section=\"licenses\"]').previousElementSibling.tagName === 'HR'; }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",
         ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
         ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.card.history') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
@@ -4997,6 +4997,42 @@ for _theme in ('night', 'day'):
         f"{VFOOT_LINES}[0].dispatchEvent(new PointerEvent('pointerenter', {{ pointerType: 'mouse' }}))",
         ('open again for the picture', f"!!{VFOOT}.querySelector('.tip.app')"),
     ], '&tray', None, _theme))
+
+# Settings, Licenses (the user, 2026-11-23), after Expert settings below a
+# line: the app's licence and libtacky's, every component grouped by licence
+# (ui/public/licenses, tools/licenses.py), a group opened, a text in place
+# with Back; desktop and phone, Night and Day.
+LIC_TITLE = f"({PREFS}.querySelector('.page-title')?.textContent.trim() ?? {PREFS}.querySelector('aim-sheet').getAttribute('heading'))"
+LIC_FITS = f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"
+for _theme in ('night', 'day'):
+    for _w, _h in ((1440, 960), (360, 800)):
+        _phone = ' phone' if _w < 500 else ''
+        _open = ["anotherim.store.ui.open('preferences', { section: 'licenses' })"]
+        _loaded = ('the components grouped by licence once the list is read, the largest first', f"{PREFS}.querySelectorAll('.license-group').length > 5 && /^\\d+ components$/.test({PREFS}.querySelector('.license-group .sub').textContent.trim())")
+        SCREENS.append((f'settings licenses{_phone} {_theme}', _w, _h, [
+            *_open,
+            ('the page is Licenses: the plain words, the app under the MPL 2.0, libtacky under the GPL 3.0', f"{LIC_TITLE} === 'Licenses' && {PREFS}.querySelector('.licenses-own .desc').textContent.includes('anotherim-js is free software under the MPL 2.0') && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'MPL-2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'GPL-3.0-or-later'"),
+            _loaded,
+            ('All notices last', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices')"),
+            ('nothing wider than the window', LIC_FITS),
+        ], '&tray', None, _theme))
+        SCREENS.append((f'settings licenses group{_phone} {_theme}', _w, _h, [
+            *_open,
+            _loaded,
+            f"{PREFS}.querySelector('.license-group').click()",
+            ('a group opens to its components with their versions and its licence texts', f"(() => {{ const b = {PREFS}.querySelector('.license-group-body'); return !!b && /\\S+ \\d/.test(b.querySelector('.license-names').textContent) && b.querySelectorAll('.license-view').length >= 1 && {PREFS}.querySelector('.license-group').getAttribute('aria-expanded') === 'true'; }})()"),
+            ('nothing wider than the window', LIC_FITS),
+        ], '&tray', None, _theme))
+        SCREENS.append((f'settings licenses text{_phone} {_theme}', _w, _h, [
+            *_open,
+            f"{PREFS}.querySelector('.license-app').click()",
+            ('the licence text in place of the cards, with Back', f"!!{PREFS}.querySelector('.license-back') && ({PREFS}.querySelector('.license-text')?.textContent ?? '').startsWith('Mozilla Public License Version 2.0') && !{PREFS}.querySelector('.license-group')"),
+            ('the text wraps inside the window', f"(() => {{ const t = {PREFS}.querySelector('.license-text'); return t.getBoundingClientRect().right <= innerWidth + 1 && t.scrollWidth <= t.clientWidth + 1; }})()"),
+            f"{PREFS}.querySelector('.license-back').click()",
+            ('Back is the list again', f"!{PREFS}.querySelector('.license-text') && !!{PREFS}.querySelector('.license-app')"),
+            f"{PREFS}.querySelector('.license-libtacky').click()",
+            ('and libtacky\'s', f"({PREFS}.querySelector('.license-text')?.textContent ?? '').includes('GNU GENERAL PUBLIC LICENSE')"),
+        ], '&tray', None, _theme))
 
 # Settings, Notifications (the user, 2026-10-12: Sound and throttling;
 # #40: the built-in sounds with a preview; 2026-10-27: one card, Sound a

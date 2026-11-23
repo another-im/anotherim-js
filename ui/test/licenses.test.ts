@@ -1,0 +1,237 @@
+// @vitest-environment happy-dom
+/*
+ * Settings, Licenses (the user, 2026-11-23): the list tools/licenses.py wrote
+ * holds what the manifests say ships, every text it names is bundled, and
+ * the page shows the app's and libtacky's licences, the components grouped
+ * by licence, and a text in place with Back.
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { licenseGroups, licenseIds, licenseKey, type Licenses } from '../src/state/licenses.js';
+import '../src/views/overlays.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+import { WAIT } from './timing.js';
+
+const UI = resolve(__dirname, '..');
+const DIR = resolve(UI, 'public/licenses');
+const doc = JSON.parse(readFileSync(resolve(DIR, 'components.json'), 'utf8')) as Licenses;
+const has = (name: string, version?: string) => doc.components.some((c) => c.name === name && (version === undefined || c.version === version));
+
+/** The version Cargo.lock pins for a crate a manifest names. */
+function locked(lock: string, name: string): string[] {
+    const text = readFileSync(resolve(UI, '..', lock), 'utf8');
+    return [...text.matchAll(new RegExp(`\\[\\[package\\]\\]\\nname = "${name.replace(/[-]/g, '[-]')}"\\nversion = "([^"]+)"`, 'g'))].map((m) => m[1]!);
+}
+
+describe('the licences list', () => {
+    it("lists the UI's packages at their installed versions", () => {
+        const pkg = JSON.parse(readFileSync(resolve(UI, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+        for (const name of Object.keys(pkg.dependencies)) {
+            const installed = (JSON.parse(readFileSync(resolve(UI, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version;
+            expect(has(name, installed), `${name} ${installed}`).toBe(true);
+        }
+        // Lit's own parts with it.
+        expect(has('lit-html')).toBe(true);
+        expect(has('@lit/reactive-element')).toBe(true);
+        // No type packages, nothing the build only uses.
+        expect(doc.components.some((c) => c.name.startsWith('@types/') || c.name === 'vite' || c.name === 'typescript')).toBe(false);
+    });
+
+    it("lists the shell's crates and libtacky's at their Cargo.lock versions, not the projects' own", () => {
+        for (const [lock, names] of [
+            ['src-tauri/Cargo.lock', ['tauri', 'serde', 'serde_json', 'tokio', 'zbus']],
+            ['libtacky/tacky-olm/Cargo.lock', ['vodozemac']],
+            ['libtacky/tacky-mls/Cargo.lock', ['openmls']],
+            ['libtacky/tacky-core/Cargo.lock', ['rustls']],
+        ] as const) {
+            for (const name of names) {
+                const versions = locked(lock, name);
+                expect(versions.length, `${name} in ${lock}`).toBeGreaterThan(0);
+                expect(versions.some((v) => has(name, v)), `${name} ${versions.join('/')}`).toBe(true);
+            }
+        }
+        expect(doc.components.some((c) => /^(tacky[-_]|anotherim[-_])/.test(c.name))).toBe(false);
+        // A proc-macro runs at build time and is not in the binary.
+        expect(has('serde_derive')).toBe(false);
+    });
+
+    it('lists the native parts at the versions the build pins', () => {
+        const tcl = /^TCL_VER\s*:=\s*(\S+)/m.exec(readFileSync(resolve(UI, '../libtacky/tcl.mk'), 'utf8'))![1]!;
+        const sqlcipher = /^SQLCIPHER_VER\s*:=\s*(\S+)/m.exec(readFileSync(resolve(UI, '../libtacky/deps.mk'), 'utf8'))![1]!;
+        const webrtc = /^WEBRTC_RELEASE\s*\?=\s*(\S+)/m.exec(readFileSync(resolve(UI, '../webrtc.mk'), 'utf8'))![1]!;
+        expect(has('Tcl', tcl)).toBe(true);
+        expect(has('SQLCipher', sqlcipher)).toBe(true);
+        expect(has('libwebrtc', webrtc)).toBe(true);
+        expect(has('Lucide icons')).toBe(true);
+        expect(has('Fira Sans Condensed')).toBe(true);
+    });
+
+    it('bundles every text it names: each licence, the native terms, the notices', () => {
+        expect(doc.app.license).toBe('MPL-2.0');
+        expect(doc.libtacky.license).toBe('GPL-3.0-or-later');
+        expect(readFileSync(resolve(DIR, 'MPL-2.0.txt'), 'utf8')).toBe(readFileSync(resolve(UI, '../LICENSE'), 'utf8'));
+        expect(readFileSync(resolve(DIR, 'GPL-3.0-or-later.txt'), 'utf8')).toContain('GNU GENERAL PUBLIC LICENSE');
+        for (const g of licenseGroups(doc.components, doc.texts)) {
+            for (const x of g.texts) expect(existsSync(resolve(DIR, x.file)), `${g.license}: ${x.file}`).toBe(true);
+            // Each group's licence has its text, unless the expression names none we know.
+            expect(g.texts.length, g.license).toBeGreaterThan(0);
+        }
+        expect(readFileSync(resolve(DIR, 'NOTICES.txt'), 'utf8')).toMatch(/^(.*, )?serde \d\S*(,|$)/m);
+    });
+});
+
+describe('licences grouped', () => {
+    it('spells one choice of licences one way, and keeps AND, WITH and brackets as written', () => {
+        expect(licenseKey('MIT/Apache-2.0')).toBe('Apache-2.0 OR MIT');
+        expect(licenseKey('Apache-2.0 / MIT')).toBe('Apache-2.0 OR MIT');
+        expect(licenseKey('MIT OR Apache-2.0')).toBe('Apache-2.0 OR MIT');
+        expect(licenseKey('Zlib OR Apache-2.0 OR MIT')).toBe('Apache-2.0 OR MIT OR Zlib');
+        expect(licenseKey('(MIT OR Apache-2.0) AND Unicode-3.0')).toBe('(MIT OR Apache-2.0) AND Unicode-3.0');
+        expect(licenseIds('Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT')).toEqual(['Apache-2.0', 'MIT']);
+        expect(licenseIds('(MIT OR Apache-2.0) AND Unicode-3.0')).toEqual(['MIT', 'Apache-2.0', 'Unicode-3.0']);
+    });
+
+    it('groups the components by licence, the largest first, with their texts and notes', () => {
+        const groups = licenseGroups(
+            [
+                { name: 'b', version: '1', license: 'MIT/Apache-2.0', kind: 'rust' },
+                { name: 'a', version: '2', license: 'Apache-2.0 OR MIT', kind: 'rust' },
+                { name: 'Tcl', version: '9.0.3', license: 'TCL', kind: 'native', text: 'tcl.txt', note: 'the interpreter' },
+            ],
+            ['Apache-2.0', 'MIT', 'TCL'],
+        );
+        expect(groups.map((g) => [g.license, g.components.map((c) => c.name)])).toEqual([
+            ['Apache-2.0 OR MIT', ['a', 'b']],
+            ['TCL', ['Tcl']],
+        ]);
+        expect(groups[0]!.texts).toEqual([
+            { name: 'Apache-2.0', file: 'Apache-2.0.txt' },
+            { name: 'MIT', file: 'MIT.txt' },
+        ]);
+        expect(groups[1]!.texts).toEqual([
+            { name: 'TCL', file: 'TCL.txt' },
+            { name: 'Tcl', file: 'tcl.txt' },
+        ]);
+        expect(groups[1]!.notes).toEqual(['Tcl: the interpreter']);
+    });
+});
+
+type Prefs = HTMLElement & { updateComplete: Promise<unknown> };
+
+/** The Preferences sheet once the overlays drew it. */
+async function prefsSheet(overlays: AimOverlays): Promise<Prefs> {
+    return vi.waitFor(async () => {
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector<Prefs>('aim-preferences');
+        if (!el) throw new Error('no Preferences yet');
+        await el.updateComplete;
+        return el;
+    }, WAIT);
+}
+
+describe('Settings, Licenses', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        document.body.replaceChildren();
+    });
+
+    /** fetch over ui/public, as the page's origin serves it. */
+    function servePublic() {
+        vi.stubGlobal('fetch', async (url: string) => {
+            const file = resolve(UI, 'public', String(url));
+            if (!existsSync(file)) return new Response('', { status: 404 });
+            return new Response(readFileSync(file, 'utf8'), { status: 200 });
+        });
+    }
+
+    it('comes after Expert settings below a line: the two licences, the components by licence, a text in place with Back', async () => {
+        servePublic();
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        document.body.replaceChildren(overlays);
+        await overlays.updateComplete;
+        store.ui.open('preferences');
+        const el = await prefsSheet(overlays);
+        const root = el.shadowRoot!;
+        // The last category, a line between it and Expert settings.
+        const nav = [...root.querySelectorAll<HTMLElement>('.side > *')];
+        const at = nav.findIndex((x) => x.dataset.section === 'licenses');
+        expect(at).toBeGreaterThan(0);
+        expect(nav[at - 1]!.tagName).toBe('HR');
+        expect(nav[at - 2]!.dataset.section).toBe('expert');
+        expect([...root.querySelectorAll<HTMLElement>('.side .nav-item.category')].at(-1)!.dataset.section).toBe('licenses');
+        nav[at]!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Licenses');
+        expect(root.querySelector('.licenses-own .desc')!.textContent).toContain('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0. As a whole the app is under the GPL 3.0.');
+        expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('MPL-2.0');
+        expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('GPL-3.0-or-later');
+        // The groups once the list is read: the largest first, closed.
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelectorAll('.license-group').length).toBeGreaterThan(5);
+        }, WAIT);
+        const groups = licenseGroups(doc.components, doc.texts);
+        const first = root.querySelector<HTMLButtonElement>('.license-group')!;
+        expect(first.querySelector('.title')!.textContent!.trim()).toBe(groups[0]!.license);
+        expect(first.querySelector('.sub')!.textContent!.trim()).toBe(`${groups[0]!.components.length} components`);
+        expect(root.querySelector('.license-group-body')).toBeNull();
+        // Opened: its components and its texts.
+        first.click();
+        await el.updateComplete;
+        const body = root.querySelector('.license-group-body')!;
+        expect(body.querySelector('.license-names')!.textContent).toContain(`${groups[0]!.components[0]!.name} ${groups[0]!.components[0]!.version}`);
+        expect([...body.querySelectorAll<HTMLElement>('.license-view')].map((b) => b.dataset.file)).toEqual(groups[0]!.texts.map((x) => x.file));
+        // A text in place of the cards; Back is the list again.
+        body.querySelector<HTMLButtonElement>('.license-view')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.license-text')!.textContent).toBe(readFileSync(resolve(UI, 'public/licenses', groups[0]!.texts[0]!.file), 'utf8'));
+        }, WAIT);
+        root.querySelector<HTMLButtonElement>('.license-back')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.license-text')).toBeNull();
+        expect(root.querySelector('.license-group-body')).toBeTruthy();
+        // The app's own licence and every notice.
+        root.querySelector<HTMLButtonElement>('.license-app')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.license-text')!.textContent).toContain('Mozilla Public License Version 2.0');
+        }, WAIT);
+        root.querySelector<HTMLButtonElement>('.license-back')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.license-notices')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.license-text')!.textContent).toMatch(/^Third-party notices/);
+        }, WAIT);
+        await backend.stop();
+    });
+
+    it('says so when the list will not load', async () => {
+        vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        document.body.replaceChildren(overlays);
+        await overlays.updateComplete;
+        store.ui.open('preferences', { section: 'licenses' });
+        const el = await prefsSheet(overlays);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('.licenses-components .note.error')!.textContent!.trim()).toBe('Could not load the list.');
+        }, WAIT);
+        await backend.stop();
+    });
+});

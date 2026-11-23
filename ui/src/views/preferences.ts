@@ -66,7 +66,7 @@ import {
     wallpaperKind,
     type Wallpaper,
 } from '../state/wallpaper.js';
-import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
+import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, tn, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { trustedSenders } from '../state/trusted-senders.js';
 import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-only.js';
@@ -97,6 +97,7 @@ import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, chevron, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { licenseGroups, loadLicenses, loadLicenseText, type LicenseGroup, type Licenses } from '../state/licenses.js';
 import { icon, type IconName } from './icon.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
 import './theme-picker.js';
@@ -620,6 +621,48 @@ export class AimPreferences extends LitElement {
                 overflow-wrap: anywhere;
             }
 
+            /* The line between Expert settings and Licenses. */
+            .nav-divider {
+                margin: 8px 14px;
+                border: 0;
+                border-top: var(--hairline-width) solid var(--hairline);
+            }
+
+            .categories .nav-divider {
+                margin: 4px 16px;
+            }
+
+            .license-names,
+            .license-note {
+                margin: 0 0 8px;
+                font-size: var(--font-size-small);
+                line-height: 1.45;
+                color: var(--text-dim);
+                overflow-wrap: anywhere;
+                user-select: text;
+                -webkit-user-select: text;
+            }
+
+            .license-texts {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+
+            .license-text {
+                margin: 0;
+                max-height: 60vh;
+                overflow: auto;
+                font-family: var(--font-mono);
+                font-size: var(--font-size-tiny);
+                line-height: 1.4;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+                color: var(--text-primary);
+                user-select: text;
+                -webkit-user-select: text;
+            }
+
             .side .version-foot {
                 margin-top: auto;
             }
@@ -657,6 +700,12 @@ export class AimPreferences extends LitElement {
     @state() private buildTarget: BuildTarget | null = null;
     /** The parts the libtacky build carries, one per line of its version's details (`libraryParts`), null until it answers. */
     @state() private parts: string[] | null = null;
+    /** The Licenses page's list (ui/public/licenses/components.json): null until read, 'error' when it would not load. */
+    @state() private licenses: Licenses | 'error' | null = null;
+    /** The licence groups open on the Licenses page, by expression. */
+    @state() private licenseOpen: ReadonlySet<string> = new Set();
+    /** A licence text open on the Licenses page: its name, its file, and the text once read ('' while reading, null when it would not load). */
+    @state() private licenseText: { name: string; file: string; body: string | null } | null = null;
     /** Which line's details are open (hover, focus, a long press): the app's, libtacky's, or none. */
     @state() private versionTip: 'app' | 'tacky' | null = null;
     /** The dialog (a desktop window) rather than the list (phone width, Android). */
@@ -922,6 +971,17 @@ export class AimPreferences extends LitElement {
                 icon: 'terminal',
                 cards: () => [this.#logCard(p), this.#experimental(p), this.#customCssCard()],
             },
+            {
+                // "Licenses" after Expert settings, a line above it (the
+                // user, 2026-11-23): the app's and libtacky's licences and
+                // every component they include, grouped by licence, each
+                // text bundled (ui/public/licenses, tools/licenses.py).
+                id: 'licenses',
+                title: t('Licenses'),
+                subtitle: t('anotherim-js, libtacky and what they include'),
+                icon: 'info',
+                cards: () => this.#licensesPage(),
+            },
         ];
     }
 
@@ -992,7 +1052,7 @@ export class AimPreferences extends LitElement {
         return html`<section class="card categories" aria-label=${t('Categories')}>
             <div class="rows">
                 ${sections.map(
-                    (s) => html`<button type="button" class="row action category" data-section=${s.id} @click=${() => (this.section = s.id)}>
+                    (s) => html`${s.id === 'licenses' ? html`<hr class="nav-divider" />` : nothing}<button type="button" class="row action category" data-section=${s.id} @click=${() => (this.section = s.id)}>
                         <span class="glyph">${icon(s.icon, 20)}</span>
                         <span class="text">
                             <span class="title">${s.title}</span>
@@ -1025,6 +1085,81 @@ export class AimPreferences extends LitElement {
                       }),
                   ])
                 : nothing}`;
+    }
+
+    /**
+     * Settings, Licenses (the user, 2026-11-23): one plain paragraph, the
+     * app's and libtacky's licences, then every component they include
+     * grouped by licence (`licenseGroups`), a group opening to its
+     * components and its licence texts, and all the components' notices. A
+     * text opens in place of the cards, with Back. The list is read once,
+     * the first time the sheet draws.
+     */
+    #licensesPage() {
+        if (this.licenses === null) this.#licensesRead ??= this.#loadLicenses();
+        const view = this.licenseText;
+        if (view) {
+            return [
+                card({ title: view.name, cls: 'license-text-card' }, [
+                    actionRow({ title: t('Back'), cls: 'license-back', trailing: 'none', onClick: () => (this.licenseText = null) }),
+                    view.body === null
+                        ? noteRow(t('Could not load the text.'), { error: true })
+                        : blockRow(html`<pre class="license-text">${view.body || t('Loading…')}</pre>`),
+                ]),
+            ];
+        }
+        const open = (name: string, file: string) => () => void this.#openLicense(name, file);
+        const list = this.licenses;
+        return [
+            card({ title: t('Licenses'), cls: 'licenses-own', bare: true, desc: html`${t('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0.')} ${t('As a whole the app is under the GPL 3.0. The components below each have their own license.')}` }, [
+                actionRow({ title: 'anotherim-js', subtitle: 'MPL-2.0', cls: 'license-app', trailing: { button: t('View license') }, onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
+                actionRow({ title: 'libtacky', subtitle: 'GPL-3.0-or-later', cls: 'license-libtacky', trailing: { button: t('View license') }, onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
+            ]),
+            card({ title: t('Included components'), cls: 'licenses-components' }, list === 'error'
+                ? [noteRow(t('Could not load the list.'), { error: true })]
+                : list === null
+                  ? [noteRow(t('Loading…'))]
+                  : [
+                        ...licenseGroups(list.components, list.texts).flatMap((g) => this.#licenseGroup(g, open)),
+                        actionRow({ title: t('All notices'), subtitle: t('The license and notice files of every component.'), cls: 'license-notices', trailing: { button: t('View') }, onClick: open(t('All notices'), 'NOTICES.txt') }),
+                    ]),
+        ];
+    }
+
+    /** One licence's group: its expression and count, opening to its components and its texts. */
+    #licenseGroup(g: LicenseGroup, open: (name: string, file: string) => () => void) {
+        const expanded = this.licenseOpen.has(g.license);
+        const toggle = () => {
+            const next = new Set(this.licenseOpen);
+            if (!next.delete(g.license)) next.add(g.license);
+            this.licenseOpen = next;
+        };
+        return [
+            actionRow({ title: g.license, subtitle: tn('{n} component', '{n} components', g.components.length), cls: 'license-group', expanded, onClick: toggle }),
+            expanded
+                ? blockRow(
+                      html`<p class="license-names">${g.components.map((c) => (c.version ? `${c.name} ${c.version}` : c.name)).join(', ')}</p>
+                          ${g.notes.map((n) => html`<p class="license-note">${n}</p>`)}
+                          <div class="license-texts">
+                              ${g.texts.map((x) => html`<button type="button" class="btn btn--quiet license-view" data-file=${x.file} @click=${open(x.name, x.file)}>${x.name}</button>`)}
+                          </div>`,
+                      'license-group-body',
+                  )
+                : nothing,
+        ];
+    }
+
+    /** The list's one read (the sheet asks every page for its cards as it draws). */
+    #licensesRead: Promise<void> | null = null;
+
+    async #loadLicenses() {
+        this.licenses = (await loadLicenses()) ?? 'error';
+    }
+
+    async #openLicense(name: string, file: string) {
+        this.licenseText = { name, file, body: '' };
+        const body = await loadLicenseText(file);
+        if (this.licenseText?.file === file) this.licenseText = { name, file, body };
     }
 
     /**
@@ -1219,7 +1354,7 @@ export class AimPreferences extends LitElement {
                     <h2 class="side-title">${t('Preferences')}</h2>
                     ${this.#searchField()}
                     ${sections.map(
-                        (s) => html`<button
+                        (s) => html`${s.id === 'licenses' ? html`<hr class="nav-divider" />` : nothing}<button
                             type="button"
                             class="category nav-item"
                             data-section=${s.id}

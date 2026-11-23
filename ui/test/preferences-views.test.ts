@@ -371,6 +371,7 @@ describe('the preferences sheet', () => {
             'Data and storage',
             'Privacy',
             'Expert settings',
+            'Licenses',
         ]);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
         await go(el, 'notifications');
@@ -408,7 +409,7 @@ describe('the preferences sheet', () => {
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
         expect(heading()).toBe('Preferences');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
-        expect(rows).toHaveLength(7);
+        expect(rows).toHaveLength(8);
         for (const r of rows) {
             expect(r.tagName).toBe('BUTTON');
             expect(r.querySelector('.glyph svg')).toBeTruthy();
@@ -425,7 +426,7 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(heading()).toBe('Preferences');
-        expect(root.querySelectorAll('.category')).toHaveLength(7);
+        expect(root.querySelectorAll('.category')).toHaveLength(8);
         // An old link to Advanced opens Expert settings; to About, the list,
         // whose foot has the version lines (2026-11-22).
         for (const [old, title] of [
@@ -457,6 +458,7 @@ describe('the preferences sheet', () => {
             'Data and storage',
             'Privacy',
             'Expert settings',
+            'Licenses',
         ]);
         for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
         // The first category is in front, marked, titled: Accounts (back in Settings, the user, 2026-10-27), its rows opening the account page.
@@ -1607,7 +1609,7 @@ describe('the settings categories', () => {
         await quiet(store);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'behaviour', 'notifications', 'storage', 'privacy', 'expert']);
+        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'behaviour', 'notifications', 'storage', 'privacy', 'expert', 'licenses']);
         // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now.
         for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' ? 1 : 2);
         // Each old row by its class (or its control's group), and the page it lives on now.
@@ -1926,7 +1928,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'notifications', 'hardDrive', 'shield', 'terminal']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'notifications', 'hardDrive', 'shield', 'terminal', 'info']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');

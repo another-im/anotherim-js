@@ -118,6 +118,7 @@
   "Album": "",
   "All": "",
   "All messages": "",
+  "All notices": "",
   "All pinned messages": "",
   "All stickers": "",
   "All traffic through I2P; calls are off. Port empty for i2pd's proxy (4447); server by .i2p address.": "",
@@ -166,6 +167,7 @@
   "Apply": "",
   "Approve": "",
   "Apps without MLS will leave {channel} and can’t join it again.": "",
+  "As a whole the app is under the GPL 3.0. The components below each have their own license.": "",
   "As the state's sign-in stated it. Your contacts see this name.": "",
   "Ask a question": "",
   "Ask for presence": "",
@@ -460,6 +462,8 @@
   "Could not join {room}: {why}": "",
   "Could not leave the call: {why}": "",
   "Could not load": "",
+  "Could not load the list.": "",
+  "Could not load the text.": "",
   "Could not open a local port for the browser to come back to.": "",
   "Could not open it: {reason}": "",
   "Could not open the file.": "",
@@ -867,6 +871,7 @@
   "In {room}": "",
   "Inactive keys": "",
   "Include account passwords": "",
+  "Included components": "",
   "Incoming call": "",
   "Incoming video call": "",
   "Info": "",
@@ -1038,6 +1043,7 @@
   "Let the server delete retracted messages": "",
   "Let them scan this, or send them the link. It works once.": "",
   "Letters, digits, - and _ only": "",
+  "Licenses": "",
   "Light skin tone": "",
   "Link": "",
   "Link Telegram under Service discovery to add Telegram contacts.": "",
@@ -2199,6 +2205,7 @@
   },
   "The last message did not reach everyone": "",
   "The last message was not sent": "",
+  "The license and notice files of every component.": "",
   "The link carries {n} key of {jid}; a match is marked verified. Use it only if it came from them.": {
     "one": "The link carries {n} key of {jid}; a match is marked verified. Use it only if it came from them.",
     "other": "The link carries {n} keys of {jid}; matches are marked verified. Use it only if it came from them."
@@ -2587,7 +2594,9 @@
   "Video sent": "",
   "Video sent / received": "",
   "Videos": "",
+  "View": "",
   "View XML": "",
+  "View license": "",
   "View log": "",
   "Visitor": "",
   "Visitors": "",
@@ -2777,6 +2786,8 @@
   "another.im keeps running when its window is closed.": "",
   "another.im stays connected in the background.": "",
   "another.im stays connected in the tray when closed.": "",
+  "anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0.": "",
+  "anotherim-js, libtacky and what they include": "",
   "anyone who can read those files can read your messages and keys;": "",
   "audio": "",
   "audio and video": "",
@@ -3031,6 +3042,10 @@
   "{n} channel": {
     "one": "{n} channel",
     "other": "{n} channels"
+  },
+  "{n} component": {
+    "one": "{n} component",
+    "other": "{n} components"
   },
   "{n} contact selected": {
     "one": "{n} contact selected",
