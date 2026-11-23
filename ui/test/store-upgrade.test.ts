@@ -7,7 +7,7 @@ import { mockRig, type MockRig } from './mock-cov-helpers.js';
 
 /*
  * The one-time store work at the first open after an update (libtacky
- * 1.3.0-beta7: `storage <Upgrading>` per account, `<Upgraded>` once each):
+ * 1.3.0-rc1: `storage <Upgrading>` per account, `<Upgraded>` once each):
  * the start-up wait stays up with "Updating your messages…" under it from
  * the first <Upgrading> to the last <Upgraded>. Not <MigrateProgress>.
  */

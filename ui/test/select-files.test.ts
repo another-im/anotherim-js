@@ -21,7 +21,7 @@ import { menuItems } from '../src/views/menus.js';
 /*
  * #144 item 3: in selection mode each file of a message of several has a
  * tick of its own. Forward with some files ticked forwards those files
- * alone (`message forward` with `files`, libtacky 1.3.0-beta7); Delete
+ * alone (`message forward` with `files`, libtacky 1.3.0-rc1); Delete
  * locally takes only those off this device (`message delete_files`); a
  * message ticked whole goes whole, as before.
  */

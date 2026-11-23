@@ -15,7 +15,7 @@ import { waitUntil } from './timing.js';
 /*
  * Pins per workspace (the user's choices, 2026-11-23): each workspace has
  * its own pinned chats and order, synced with its record (libtacky's
- * TagFilter.pins, `workspaces pin`/`unpin`/`move`, 1.3.0-beta7); every pin
+ * TagFilter.pins, `workspaces pin`/`unpin`/`move`, 1.3.0-rc1); every pin
  * of before is a pin of every workspace that shows its chat, in the same
  * order; the account's own list (`chatlist`) is left as it was, for older
  * devices.

@@ -62,7 +62,7 @@ export function canResendPlain(m: Message): boolean {
 /**
  * An OMEMO row of several files is an album sealed in OMEMO 2 envelopes,
  * which libtacky never sends in the clear (`resend -plaintext` refuses it
- * since 1.3.0-beta7): Retry is its only way out.
+ * since 1.3.0-rc1): Retry is its only way out.
  */
 function isSealedAlbum(m: Message): boolean {
     return m.encryption === 'omemo' && (m.content?.attachments?.length ?? 0) > 1;

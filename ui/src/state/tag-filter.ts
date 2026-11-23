@@ -98,7 +98,7 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     const listed = Array.isArray(f.chats) ? f.chats : [];
     if (listed.includes(bare) && pickedHere(on.chats, bare, acc) && pickedHere(asMap(f.chat_accounts), bare, acc)) return true;
     if (listed.length && !SELECTORS.some((key) => hasValue(f[key]))) return false;
-    // The workspace rules (libtacky 1.3.0-beta7): kinds and domains left out, then the ones taken.
+    // The workspace rules (libtacky 1.3.0-rc1): kinds and domains left out, then the ones taken.
     const type = chatType(row);
     const domain = domainOf(row.jid);
     if (words(f.skip_types).includes(type) || domainHits(words(f.skip_domains), domain)) return false;

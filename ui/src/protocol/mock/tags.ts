@@ -9,7 +9,7 @@ import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
  * The chat list's tags (libtacky's tags.tcl), which the app draws as
  * workspaces, kept in memory: the three built-in ones (not drawn) and the
  * user's, none at first -- the account's own workspace comes by itself
- * (`ensure`, as tags.tcl has it since 1.3.0-beta7), and `mock workspaces`
+ * (`ensure`, as tags.tcl has it since 1.3.0-rc1), and `mock workspaces`
  * adds the samples a screen asks for (WORKSPACE_SAMPLES). Every change is announced as `tags <Changed>` with the whole
  * list and the active id, as the backend does.
  */
@@ -50,7 +50,7 @@ function find(s: TagsState, id: string): Tag | undefined {
 
 function announce(ctx: MockContext, s: TagsState): void {
     ctx.emit('tags', 'Changed', { tags: all(s) as unknown as JsonValue, active: s.active });
-    // The successor's name, told with it (libtacky 1.3.0-beta7).
+    // The successor's name, told with it (libtacky 1.3.0-rc1).
     ctx.emit('workspaces', 'Changed', { tags: all(s) as unknown as JsonValue, active: s.active });
 }
 
@@ -80,9 +80,9 @@ mockHandler('tags.select', (args, ctx) => {
 /** tags.tcl's FILTER_KEYS: the criteria a host may send. */
 const FILTER_KEYS = [
     'accounts', 'bot', 'channel', 'chat_accounts', 'chats', 'exclude', 'exclude_accounts', 'groups', 'jid', 'kind', 'muted', 'unread',
-    // The workspace keys (libtacky 1.3.0-beta7).
+    // The workspace keys (libtacky 1.3.0-rc1).
     'auto', 'color', 'domains', 'notify', 'skip_accounts', 'skip_domains', 'skip_types', 'symbol', 'types',
-    // A workspace's own pins (1.3.0-beta7), the pin verbs' alone.
+    // A workspace's own pins (1.3.0-rc1), the pin verbs' alone.
     'pins',
 ];
 const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
@@ -338,7 +338,7 @@ function pinOf(acc: unknown, jid: unknown): { acc: string; jid: string } | null 
 }
 
 /**
- * A workspace's pins (tags.tcl pinChange, since 1.3.0-beta7): its own
+ * A workspace's pins (tags.tcl pinChange, since 1.3.0-rc1): its own
  * list, or -- one that never had one -- the account lists' pins of the
  * chats it shows (ChatEntry.pinned), by place, an equal place in the
  * accounts' order, taken as its own at its first change. The account
@@ -395,7 +395,7 @@ for (const verb of ['pin', 'unpin', 'move'] as const) {
     });
 }
 
-/* Module `workspaces` (libtacky 1.3.0-beta7): the same list and verbs as `tags`, which is deprecated. */
+/* Module `workspaces` (libtacky 1.3.0-rc1): the same list and verbs as `tags`, which is deprecated. */
 for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match', 'ensure', 'dismiss']) {
     mockHandler(`workspaces.${verb}`, (args, ctx) => findMockHandler(`tags.${verb}`)!(args, ctx));
 }

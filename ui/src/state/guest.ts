@@ -140,7 +140,7 @@ export class Guest extends Observable {
             if (!this.connected) this.#fail('unreachable');
             else if (this.phase === 'in') void this.leave();
         });
-        // The JID the server assigned, at each bind (libtacky's anonymous account, since 1.3.0-beta7).
+        // The JID the server assigned, at each bind (libtacky's anonymous account, since 1.3.0-rc1).
         b.on('account', 'Ready', (a: Record<string, JsonValue>) => {
             if (!mine(a)) return;
             this.jid = String(a.full ?? a.jid ?? '');
@@ -266,7 +266,7 @@ export class Guest extends Observable {
                 files.add(url);
                 writeCached([...files]);
             });
-            // libtacky's anonymous account (since 1.3.0-beta7): no password,
+            // libtacky's anonymous account (since 1.3.0-rc1): no password,
             // nothing kept past the session; the nick, required, is every
             // join's (a placeholder until a name is typed: the join names it).
             this.#store.api.wire.account.add({ acc, anonymous: 1, nick: this.name.trim() || GUEST_PLACEHOLDER_NICK });

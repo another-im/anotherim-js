@@ -4603,7 +4603,7 @@ SCREENS = [
 ] + [
     # "Updating your messages…" (the user, 2026-11-23): an existing store's
     # one-time index build at the first start after an update (libtacky
-    # 1.3.0-beta7, `storage <Upgrading>`) must not look like a hang. The
+    # 1.3.0-rc1, `storage <Upgrading>`) must not look like a hang. The
     # mock's `?upgrade=hold` never finishes it: the start-up wait stays, with
     # the one line under it, nothing behind. Night, Day and the phone.
     *[(f'storage gate loading upgrade{suffix}', width, 720, [

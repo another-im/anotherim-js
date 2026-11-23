@@ -175,7 +175,7 @@ export function joinProblem(condition: string, app: string, text = ''): GuestPro
 /**
  * Whether an anonymous account's sign-in refusal (`conn <AuthError>`) is
  * the server offering no SASL ANONYMOUS: libtacky's `code` NO_ANONYMOUS
- * (since 1.3.0-beta7). Any other refusal is said as a failure to join,
+ * (since 1.3.0-rc1). Any other refusal is said as a failure to join,
  * and may be tried again.
  */
 export function noAnonymous(ev: { code?: unknown }): boolean {

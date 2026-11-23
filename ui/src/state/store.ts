@@ -150,7 +150,7 @@ export interface AppState {
     storageStatus: StorageStatus;
     /**
      * An account's store is doing its one-time work at the first open after
-     * an update (libtacky 1.3.0-beta7's index builds, `storage <Upgrading>`
+     * an update (libtacky 1.3.0-rc1's index builds, `storage <Upgrading>`
      * until the last `<Upgraded>`): the gate's wait says "Updating your
      * messages…" meanwhile, since the account answers nothing until then.
      */

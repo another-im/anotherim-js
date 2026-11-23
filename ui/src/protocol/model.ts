@@ -1475,7 +1475,7 @@ export interface ChatEntry {
      * its chat libtacky's mls module's; protocol/mls-channel.ts).
      */
     requires?: string[];
-    /** libtacky 1.3.0-beta7: the channel is MLS (`requires` names https://ns.another.im/mls/1); its chat is `CHANNEL?join`, filled by the mls module. */
+    /** libtacky 1.3.0-rc1: the channel is MLS (`requires` names https://ns.another.im/mls/1); its chat is `CHANNEL?join`, filled by the mls module. */
     mux_mls?: boolean;
     autojoin: boolean;
     last_activity: number;

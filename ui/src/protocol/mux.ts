@@ -162,7 +162,7 @@ export interface MuxInvite {
     uses?: number;
     /** Its `counter`: the uses granted on a link just made, the uses left in a listing; 0 also when unbounded. */
     counter?: number;
-    /** The uses it has left, 0 once used up; absent when it has no count (libtacky 1.3.0-beta7). */
+    /** The uses it has left, 0 once used up; absent when it has no count (libtacky 1.3.0-rc1). */
     uses_left?: number;
     /** Revoked (a listing keeps it, marked). */
     revoked?: boolean;

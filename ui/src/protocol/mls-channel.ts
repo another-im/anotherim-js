@@ -9,7 +9,7 @@ import type { ChatEntry } from './model.js';
  * these names, so the switch to the real API (MLS-API.md of lane MLS) is
  * a change of this file.
  *
- * The names are libtacky 1.3.0-beta7's (round-notes MLS-API.md,
+ * The names are libtacky 1.3.0-rc1's (round-notes MLS-API.md,
  * schema/tacky.schema.json); the mock (mock/mls.ts) answers the same.
  */
 

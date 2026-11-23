@@ -258,7 +258,7 @@ check('having asked the domain\'s host-meta for its endpoint first',
     fetched.includes('GET https://example.test/.well-known/host-meta'), fetched.join(' | '));
 
 /*
- * MLS in the browser (libtacky 1.3.0-beta7, the MLS addendum's A1): the
+ * MLS in the browser (libtacky 1.3.0-rc1, the MLS addendum's A1): the
  * build carries tacky::mls (src/tacky.c registers Tackymls_Init), so `mls
  * available` is true, and a channel this account knows nothing of reads
  * `off` -- the app's adapter (ui/src/protocol/mls-channel.ts) asks both.

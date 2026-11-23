@@ -805,7 +805,7 @@ export class TackyApi {
 
     /**
      * A notify: tacky forwards from its own row, and the copy arrives as a
-     * `<New>` in `to`. `files` (libtacky 1.3.0-beta7): only those files of
+     * `<New>` in `to`. `files` (libtacky 1.3.0-rc1): only those files of
      * the row, by their places in `content.attachments`.
      */
     messageForward(acc: string, jid: string, key: MsgKey, to: string, files?: readonly number[]): void {
@@ -944,7 +944,7 @@ export class TackyApi {
 
     /**
      * Delete some files of one message from this device (libtacky
-     * 1.3.0-beta7, `message delete_files`): those at `files`, places in
+     * 1.3.0-rc1, `message delete_files`): those at `files`, places in
      * `content.attachments`, leave it, the message staying with the rest
      * (`<Edited>`); every file is the message deleted. Nothing on the
      * server or for the other side. Answers the count of files that went.
@@ -1924,7 +1924,7 @@ export class TackyApi {
      * and `<Renegotiated>` says how it went. `source` picks what it sends:
      * the screen the user picks (where `calls status` says `screen`) or
      * the camera; left out, the source stays. `parentWindow` (libtacky
-     * 1.3.0-beta7, with the screen) is the window the desktop portal's
+     * 1.3.0-rc1, with the screen) is the window the desktop portal's
      * picker comes up over, `wayland:<handle>` or `x11:<XID>` (#155).
      */
     callsSetVideo(acc: string, sid: string, on: boolean, source?: 'camera' | 'screen', parentWindow = ''): Promise<string> {

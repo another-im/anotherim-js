@@ -59,7 +59,7 @@ new words: the end-to-end tests find controls by their English labels.
   and its sound goes with it where the browser offers it (a tab's, and
   on Windows the system's, in Chrome and Edge; Firefox and Safari share
   the picture only). The others hear it once they Watch. Stop with the
-  same button or the browser's own bar. Needs libtacky 1.3.0-beta7.
+  same button or the browser's own bar. Needs libtacky 1.3.0-rc1.
 
 - Invite links to rooms with channels are `xmpp:` links only: Copy
   link, Share… and the QR code all give the room's `xmpp:` address with
@@ -100,7 +100,7 @@ new words: the end-to-end tests find controls by their English labels.
   says "Needs an app with MLS." (or "Needs a newer app.") and doesn't
   open. A voice channel can be encrypted the same way: its call says
   "Waiting for keys…" until the keys came, then "End-to-end
-  encrypted". The web app carries MLS too. Needs libtacky 1.3.0-beta7.
+  encrypted". The web app carries MLS too. Needs libtacky 1.3.0-rc1.
 - Rooms: Join room and New room are one dialog, Join | Create at its
   top, for rooms with channels (MUX) and classic rooms alike. It uses
   your server's MUX service where there is one, the classic room
@@ -140,7 +140,7 @@ new words: the end-to-end tests find controls by their English labels.
 - "Updating your messages…" under the start-up wait while an account's
   messages are opened a little slower once after this update (libtacky
   builds its new message indexes; about five seconds for 400,000
-  messages). Needs libtacky 1.3.0-beta7.
+  messages). Needs libtacky 1.3.0-rc1.
 - Rooms: the members count stays beside the people button in the
   chat header while the members list is open, as it is when closed.
 - Jumping to a message (a tap on a reply's quote, a pinned message, a
@@ -177,7 +177,7 @@ new words: the end-to-end tests find controls by their English labels.
   Disconnect and Disable…. Ctrl+1…9 and Ctrl+Alt+↑/↓ switch.
   Gone: "Use tags" in Appearance and the tag editor ("New tag…",
   "Edit tag…" are now "New workspace", "Edit workspace…"). Needs
-  libtacky 1.3.0-beta7.
+  libtacky 1.3.0-rc1.
 - Each workspace has its own pinned chats and their order: Pin chat,
   Unpin chat and Ctrl+drag (Cmd+drag on a Mac) change the workspace in
   front alone, and sync with it to your other devices. Chats you had
@@ -211,7 +211,7 @@ new words: the end-to-end tests find controls by their English labels.
   shared.") are shown in the call's own window, and as a notification
   when that window is minimised, not under it in the main window (#154).
 - Linux: the screen picker comes up over the call window instead of
-  unparented and off-screen (#155; needs libtacky 1.3.0-beta7).
+  unparented and off-screen (#155; needs libtacky 1.3.0-rc1).
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).

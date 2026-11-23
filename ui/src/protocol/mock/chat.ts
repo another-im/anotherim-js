@@ -332,7 +332,7 @@ mockHandler('message.forward', (args, ctx) => {
     const m = row(ctx, args.timestamp);
     const to = String(args.to ?? '');
     if (!m || !to) return null;
-    // `files` (libtacky 1.3.0-beta7): those files alone, one forward each
+    // `files` (libtacky 1.3.0-rc1): those files alone, one forward each
     // in the row's order, the caption with the last, as tacky sends them.
     if (Array.isArray(args.files)) {
         const all = m.content?.attachments ?? [];
@@ -386,7 +386,7 @@ function forwardCopy(ctx: MockContext, m: Message, to: string, timestamp: number
 }
 
 /**
- * Some files of one message off this device (libtacky 1.3.0-beta7, `message
+ * Some files of one message off this device (libtacky 1.3.0-rc1, `message
  * delete_files`): the message stays with the rest (`<Edited>`); every file
  * is the message deleted as `message delete` does.
  */

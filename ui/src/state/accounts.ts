@@ -181,7 +181,7 @@ export class AccountsState extends Observable {
 
     /**
      * Whether Disconnect took `acc` off the network for this run (libtacky's
-     * `account disconnect`, 1.3.0-beta7): enabled still, connected again by
+     * `account disconnect`, 1.3.0-rc1): enabled still, connected again by
      * Reconnect or the next start.
      */
     disconnected(acc: string): boolean {

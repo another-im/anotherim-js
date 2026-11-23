@@ -146,7 +146,7 @@ fn storage_status_is_a_bare_string() {
     );
 }
 
-/// The desktop build carries MLS (libtacky 1.3.0-beta7: WITH_MLS=1 by default,
+/// The desktop build carries MLS (libtacky 1.3.0-rc1: WITH_MLS=1 by default,
 /// `tacky::mls` registered from embed/extensions.h): a MUX channel that
 /// requires https://ns.another.im/mls/1 has no MUC face, so a build without
 /// it could not read one at all. `mls available` says so, and a channel the

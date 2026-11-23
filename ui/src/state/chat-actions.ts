@@ -281,7 +281,7 @@ export class ChatActions {
 
     /**
      * A pin or unpin in the workspace in front (pinWorkspace): its own
-     * pins alone (`workspaces pin`, libtacky 1.3.0-beta7), no other
+     * pins alone (`workspaces pin`, libtacky 1.3.0-rc1), no other
      * workspace's, nor the account's list or a room's bookmark (both
      * account-wide). False with no workspace: the account's list then.
      */

@@ -14,7 +14,7 @@ import { tags } from './tags.js';
  * Workspaces (WSP-DESIGN.md; the user, 2026-11-23: "workspaces replace
  * tags", "workspaces are good"): Slack's left rail of views, each switching
  * the whole chat list. A workspace is a synced tag record (state/tags.ts,
- * libtacky's tags.tcl since 1.3.0-beta7) with a symbol, a colour, its own
+ * libtacky's tags.tcl since 1.3.0-rc1) with a symbol, a colour, its own
  * notification setting and rules: accounts taken or left out, kinds of
  * chat and domains taken or left out, chats added or left out by hand. The
  * rule is libtacky's Matches, mirrored by tagMatches (state/tag-filter.ts).
@@ -287,7 +287,7 @@ export class Workspaces extends Observable {
 
     /**
      * `w`'s pinned chats in order, as libtacky keeps them (tags.tcl,
-     * TagFilter.pins since 1.3.0-beta7): its own list once it has one; a
+     * TagFilter.pins since 1.3.0-rc1): its own list once it has one; a
      * workspace that never had one (every tag of before) shows the account
      * lists' pins (ChatEntry.pinned) of the chats it shows, by place, an
      * equal place in the accounts' order -- the list its first change takes

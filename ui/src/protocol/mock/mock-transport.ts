@@ -45,7 +45,7 @@ export class MockTransport implements Transport {
     #timers = new Set<ReturnType<typeof setTimeout>>();
     #accounts = new Set<string>([ACCOUNT]);
     #enabled = new Set<string>([ACCOUNT]);
-    /** The accounts `account disconnect` holds off for this run (libtacky 1.3.0-beta7). */
+    /** The accounts `account disconnect` holds off for this run (libtacky 1.3.0-rc1). */
     #disconnected = new Set<string>();
     #passwords = new Map<string, string>([[ACCOUNT, 'hunter2']]);
     /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
@@ -252,7 +252,7 @@ export class MockTransport implements Transport {
 
     /**
      * Each account's store does its one-time work at start, as an existing
-     * store's first open after an update does (libtacky 1.3.0-beta7's index
+     * store's first open after an update does (libtacky 1.3.0-rc1's index
      * builds): `storage <Upgrading>` with `done` 0 of 4 before the first
      * piece and after each but the last, `<Upgraded>` after the last, and
      * only then the account connects. `hold` stays at the second piece and
@@ -656,7 +656,7 @@ export class MockTransport implements Transport {
                 };
             case 'account.add':
                 this.#accounts.add(acc);
-                // libtacky's anonymous account (guests, since 1.3.0-beta7): the server binds a JID of its own.
+                // libtacky's anonymous account (guests, since 1.3.0-rc1): the server binds a JID of its own.
                 if (args.anonymous === 1 || args.anonymous === true) mockAnonymous(this.#featureState).set(acc, String(args.nick ?? ''));
                 if ('password' in args) this.#passwords.set(acc, String(args.password ?? ''));
                 this.#storeAccountFields(acc, args);
@@ -721,7 +721,7 @@ export class MockTransport implements Transport {
                 this.#emit('account', 'Disabled', { acc });
                 this.#emit('conn', 'State', { acc, state: 'disconnected' });
                 return null;
-            // libtacky 1.3.0-beta7: off for this run (kept enabled), and on again; a disabled one is refused.
+            // libtacky 1.3.0-rc1: off for this run (kept enabled), and on again; a disabled one is refused.
             case 'account.disconnect':
                 if (!this.#enabled.has(acc) || this.#disconnected.has(acc)) return '';
                 this.#disconnected.add(acc);
