@@ -12934,13 +12934,13 @@ export type StorageUpgradedEvent = {
     step: string;
 };
 
-/** An account's store, opened at a newer libtacky, is doing one-time work before the account can start: today building the message indexes a release added, one full read of the account's history each (seconds on a store of hundreds of thousands of messages). Told with `done` 0 before the first piece and again after each piece but the last; `<Upgraded>` follows the last. Not told for a new or empty store, nor when there is nothing to do, so a host shows it as an "Updating your messages" progress while it lasts. The account's client is being built meanwhile: its methods answer once it is done. */
+/** An account's store, opened at a newer libtacky, is doing one-time work before the account can start: today adding the history's columns and building the message indexes a release added, one full read of the account's history each (seconds on a store of hundreds of thousands of messages). Told with `done` 0 before the first piece and again after each piece but the last; `<Upgraded>` follows the last. Not told for a new or empty store, nor when there is nothing to do, so a host shows it as an "Updating your messages" progress while it lasts. The account's client is being built meanwhile: its methods answer once it is done. */
 export type StorageUpgradingEvent = {
     /** The account whose store it is. */
     acc: Jid;
     /** Pieces done so far. */
     done: number;
-    /** `indexes` (the only step so far). */
+    /** `columns` (adding the columns a release added to the history, one full read of it each, since 1.3.0-rc2), then `indexes`. */
     step: string;
     /** Pieces in all. */
     total: number;
