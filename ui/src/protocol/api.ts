@@ -104,11 +104,9 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
 /**
  * Whether the pinned libtacky keeps a chat's style (libtacky 1.3.0, `chats
  * set_style` / `clear_style` / `style` / `styles`, `Chat.style`, `chats
- * <ChatStyles>`; urn:tacky:chatstyle:0): "Set wallpaper" is offered only
- * then. Read off the generated schema types like `SEND_FILE_ANIMATION`: the
- * line below fails to compile once the re-pinned schema has `set_style`,
- * and is flipped to `true` then. Until that the calls go out untyped
- * (`TackyApi.chatSetStyle` and its siblings).
+ * <ChatStyles>`; https://ns.another.im/chatstyle/0): "Set wallpaper" is
+ * offered only then. Read off the generated schema types: the line below
+ * fails to compile when the pin and the flag disagree.
  */
 type ChatsKeepStyle = 'set_style' extends keyof ChatsWire ? true : false;
 export const CHAT_STYLE: boolean = true satisfies ChatsKeepStyle;
@@ -594,11 +592,12 @@ export class TackyApi {
         return this.wire.chats.shared_pins<SharedPin[]>({ acc, jid });
     }
 
-    // -- a chat's style (libtacky 1.3.0, urn:tacky:chatstyle:0) -------------
+    // -- a chat's style (libtacky 1.3.0, https://ns.another.im/chatstyle/0) --
 
     /*
-     * Untyped until the re-pin brings `chats set_style` into the generated
-     * wire (`CHAT_STYLE`); the same module, method and arguments then.
+     * Through the backend directly, as they were written before the pin's
+     * generated wire had `chats set_style`; the same module, method and
+     * arguments (`CHAT_STYLE`).
      */
 
     /** Set a chat's style, or with no `jid` the account's default; `image` a path the backend can open. */

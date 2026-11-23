@@ -9,7 +9,7 @@ import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from '
 
 /**
  * A chat's own wallpaper and accent ("Set wallpaper", libtacky 1.3.0's
- * `chats set_style`, urn:tacky:chatstyle:0): a layer over the device's
+ * `chats set_style`, https://ns.another.im/chatstyle/0): a layer over the device's
  * wallpaper (state/wallpaper.ts) and accent (state/accent.ts), synced to
  * the account's devices, sealed to them.
  *

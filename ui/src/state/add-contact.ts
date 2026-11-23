@@ -69,7 +69,7 @@ export function linkedTelegram(list: Gateway[]): Gateway | undefined {
 }
 
 /**
- * The domain's Delta Chat gateway (deltagram, urn:tacky:mail:0), as Add
+ * The domain's Delta Chat gateway (deltagram, https://ns.another.im/mail/0), as Add
  * contact asks it: one that translates (jabber:iq:gateway) a mail address
  * into its contact's JID. Its kind here is `deltachat`, whatever its disco
  * type (`smtp`).

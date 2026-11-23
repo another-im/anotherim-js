@@ -99,7 +99,7 @@ describe('the controller', () => {
             store.state.activeAccount = ACC;
             const dc = deltaChat(store);
             gateways(store).apply(ACC, [
-                { jid: GW, name: 'Delta Chat', category: 'gateway', type: 'smtp', features: ['jabber:iq:gateway', 'urn:tacky:mail:0'], identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }] },
+                { jid: GW, name: 'Delta Chat', category: 'gateway', type: 'smtp', features: ['jabber:iq:gateway', 'https://ns.another.im/mail/0'], identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }] },
             ] as never);
             await flush();
             const labels = () => menuItems('compose', {}, store).map((i) => i.label);
@@ -364,7 +364,7 @@ describe('Add contact', () => {
                 name: 'Delta Chat',
                 category: 'gateway',
                 type: 'smtp',
-                features: ['jabber:iq:gateway', 'urn:tacky:mail:0'],
+                features: ['jabber:iq:gateway', 'https://ns.another.im/mail/0'],
                 identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }],
             },
         ] as never);
@@ -535,7 +535,7 @@ describe('a Delta Chat contact’s card and Encryption information', () => {
     async function listed() {
         const w = await world();
         gateways(w.store).apply(ACC, [
-            { jid: GW, name: 'Delta Chat', category: 'gateway', type: 'smtp', features: ['jabber:iq:gateway', 'urn:tacky:mail:0'], identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }] },
+            { jid: GW, name: 'Delta Chat', category: 'gateway', type: 'smtp', features: ['jabber:iq:gateway', 'https://ns.another.im/mail/0'], identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }] },
         ] as never);
         await flush();
         return w;

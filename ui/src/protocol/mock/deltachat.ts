@@ -41,7 +41,7 @@ function addWorld(ctx: MockContext): void {
         name: 'Delta Chat',
         category: 'gateway',
         type: 'smtp',
-        features: ['jabber:iq:gateway', 'urn:tacky:mail:0', 'http://jabber.org/protocol/disco#info'],
+        features: ['jabber:iq:gateway', 'https://ns.another.im/mail/0', 'http://jabber.org/protocol/disco#info'],
         identities: [{ category: 'gateway', type: 'smtp', name: 'Delta Chat' }],
     });
     // As tacky tells the domain's services once discovered (search <Services>): a

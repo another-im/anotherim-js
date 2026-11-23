@@ -6,7 +6,7 @@ import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 
 /*
  * A chat's style as libtacky 1.3.0 keeps it (`chats set_style`,
- * `clear_style`, `style`, `styles`; urn:tacky:chatstyle:0): one map per
+ * `clear_style`, `style`, `styles`; https://ns.another.im/chatstyle/0): one map per
  * account, the account's default under no JID, a chat's on its row as
  * `style` with a `chatlist <Item>`. A picture handed over by path is "kept
  * in the storage" and "fetched" at once: the row's `image.path` names a

@@ -1580,7 +1580,7 @@ export interface ChatEntry {
     matrix?: MatrixChatEntry;
     /**
      * The chat's own wallpaper and accent, synced to the account's devices
-     * (libtacky 1.3.0, `chats set_style`, urn:tacky:chatstyle:0): absent
+     * (libtacky 1.3.0, `chats set_style`, https://ns.another.im/chatstyle/0): absent
      * while the chat has no style of its own (state/chat-style.ts).
      */
     style?: ChatStyle;
@@ -1597,7 +1597,7 @@ export interface ChatEntry {
 
 /**
  * A chat's synced style (`Chat.style`, `chats styles`, `chats <ChatStyles>`;
- * libtacky 1.3.0, urn:tacky:chatstyle:0): what is behind the conversation
+ * libtacky 1.3.0, https://ns.another.im/chatstyle/0): what is behind the conversation
  * and the chat column's accent. `wallpaper` pattern | plain | image | none;
  * `accent` `#rrggbb`, `auto` (from the picture) or absent (the app's own);
  * `dim` and `blur` 0..1. `image` is the picture's reference, with `path`

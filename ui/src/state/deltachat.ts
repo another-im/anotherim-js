@@ -8,7 +8,7 @@ import { onStoreOpen, type Store } from './store.js';
 
 /**
  * Delta Chat through the domain's mail gateway (libtacky 1.3's `chatmail`
- * and `ox` modules, urn:tacky:mail:0; round dg, lane APP). A server that
+ * and `ox` modules, https://ns.another.im/mail/0; round dg, lane APP). A server that
  * runs the gateway (deltagram, `delta.<domain>`) makes the account a Delta
  * Chat address at its own JID. A Delta Chat contact is an ordinary chat
  * with `bob\40example.org@delta.<domain>`, a group an ordinary room of the
@@ -32,7 +32,7 @@ import { onStoreOpen, type Store } from './store.js';
 export const GROUP_AVATAR_MAX = 65_536;
 
 /** The extension a gateway, its contacts and rooms advertise. */
-export const MAIL_NS = 'urn:tacky:mail:0';
+export const MAIL_NS = 'https://ns.another.im/mail/0';
 
 export type KeyState = 'none' | 'ready' | 'unpublished' | 'elsewhere';
 
@@ -254,7 +254,7 @@ export class DeltaChat extends Observable {
     /**
      * The gateway's domain, '' for none: as `chatmail status` said, else
      * the domain's services as tacky listed them (`search <Services>`: a
-     * gateway advertising urn:tacky:mail:0). A build without OpenPGP, or
+     * gateway advertising https://ns.another.im/mail/0). A build without OpenPGP, or
      * with mail_enabled off, has none -- and only `chatmail status` says
      * which build this is, so a listed gateway asks it (once) and counts
      * for nothing until it answered: nothing Delta Chat is offered by a
