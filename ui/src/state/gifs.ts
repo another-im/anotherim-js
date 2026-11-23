@@ -9,10 +9,9 @@ import { t } from '../i18n/index.js';
  * on a message keeps a copy of its bytes as they are (no transcoding: a
  * GIF is an image/gif, or a short silent video/webm or video/mp4), and a
  * tap on one sends those bytes again as a GIF -- `message send_file
- * -animation 1` (libtacky 1.3.0's urn:tacky:animation:0), which a receiver
- * plays muted and looping. While the pinned libtacky lacks the option the
- * file goes without it (`SEND_FILE_ANIMATION`, protocol/api.ts): an
- * image/gif still loops by itself, a clip is drawn as a video.
+ * -animation 1` (libtacky 1.3.0's https://ns.another.im/animation/0), which a receiver
+ * plays muted and looping (`SEND_FILE_ANIMATION`, protocol/api.ts, says
+ * the pinned libtacky takes the option).
  *
  * Kept per installation (gif-shelf.ts), at most `GIFS_MAX`, newest first;
  * saving past that drops the oldest and says so. No search, no provider:

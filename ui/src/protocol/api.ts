@@ -102,13 +102,13 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
  */
 /**
  * Whether the pinned libtacky's `message send_file` takes `animation`
- * (libtacky 1.3.0: the share's XEP-0446 <file/> carries urn:tacky:animation:0,
+ * (libtacky 1.3.0: the share's XEP-0446 <file/> carries https://ns.another.im/animation/0,
  * for image/gif, video/webm and video/mp4). Read off the generated schema
- * types: while the pin lacks it a GIF goes as a plain file, and the line
- * below fails to compile once the pin has it, to be flipped to `true`.
+ * types: the line below fails to compile when the pin and the flag disagree
+ * (a pin without it sends a GIF as a plain file, with the flag `false`).
  */
 type SendFileTakesAnimation = 'animation' extends keyof MessageSendFileArgs ? true : false;
-export const SEND_FILE_ANIMATION: boolean = false satisfies SendFileTakesAnimation;
+export const SEND_FILE_ANIMATION: boolean = true satisfies SendFileTakesAnimation;
 
 export class TackyApi {
     /**
@@ -1053,7 +1053,7 @@ export class TackyApi {
             'thumb-height': share.thumbHeight ?? 0,
             ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
             ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
-            ...(share.animation && this.sendFileAnimation ? { animation: 1 } : {}),
+            ...(share.animation && this.sendFileAnimation ? { animation: 1 as const } : {}),
         };
         if (share.at) return this.wire.message.send_file(args);
         this.wire.tell.message.send_file(args);

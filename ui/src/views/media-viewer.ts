@@ -56,7 +56,7 @@ export interface ViewerItem {
     /** A recorded note's length, milliseconds; 0 when unknown. */
     duration: number;
     size: number;
-    /** A GIF (kind `animation`, urn:tacky:animation:0): played muted and looping, no controls. */
+    /** A GIF (kind `animation`, https://ns.another.im/animation/0): played muted and looping, no controls. */
     animation?: boolean;
     /** The message it came in and where, for Forward; absent for a picture shown alone (a sticker pack's, a thread's reply). */
     source?: { acc: string; chat: string; message: Message };

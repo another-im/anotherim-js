@@ -5,7 +5,7 @@ import { contribute } from './menus.js';
 
 /*
  * "Save GIF" on a message's GIF (state/gifs.ts): a clip marked
- * urn:tacky:animation:0 (kind `animation`), received or sent, or any
+ * https://ns.another.im/animation/0 (kind `animation`), received or sent, or any
  * image/gif picture. It keeps the bytes as they came, for the Media
  * sheet's GIFs tab.
  */
