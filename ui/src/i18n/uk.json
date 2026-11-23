@@ -3523,5 +3523,25 @@
   "Use without encryption": "Продовжити без шифрування",
   "This channel's encryption was reset.": "Шифрування каналу скинуто.",
   "Join the new group": "Увійти до нової групи",
-  "Messages here would no longer be end-to-end encrypted.": "Повідомлення тут більше не будуть наскрізно зашифровані."
+  "Messages here would no longer be end-to-end encrypted.": "Повідомлення тут більше не будуть наскрізно зашифровані.",
+  "1 hour": "1 година",
+  "Active links": "Чинні посилання",
+  "Guest link": "Гостьове посилання",
+  "Guests can join": "Гості можуть входити",
+  "Invite a guest": "Запросити гостя",
+  "Invite a guest…": "Запросити гостя…",
+  "Longest allowed": "Найдовший строк",
+  "Meeting": "Зустріч",
+  "Never": "Ніколи",
+  "Opens in a browser. No account needed.": "Відкривається в браузері. Обліковий запис не потрібен.",
+  "Revoke": "Відкликати",
+  "XMPP app": "XMPP-застосунок",
+  "until {when}": "до {when}",
+  "{n} of {m} used": "використано {n} з {m}",
+  "{n} use": {
+    "one": "{n} використання",
+    "few": "{n} використання",
+    "many": "{n} використань",
+    "other": "{n} використання"
+  }
 }

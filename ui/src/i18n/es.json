@@ -3420,5 +3420,24 @@
   "Use without encryption": "Usar sin cifrado",
   "This channel's encryption was reset.": "Se restableció el cifrado del canal.",
   "Join the new group": "Entrar en el nuevo grupo",
-  "Messages here would no longer be end-to-end encrypted.": "Los mensajes aquí ya no estarían cifrados de extremo a extremo."
+  "Messages here would no longer be end-to-end encrypted.": "Los mensajes aquí ya no estarían cifrados de extremo a extremo.",
+  "1 hour": "1 hora",
+  "Active links": "Enlaces activos",
+  "Guest link": "Enlace de invitado",
+  "Guests can join": "Los invitados pueden unirse",
+  "Invite a guest": "Invitar a un invitado",
+  "Invite a guest…": "Invitar a un invitado…",
+  "Longest allowed": "El máximo permitido",
+  "Meeting": "Reunión",
+  "Never": "Nunca",
+  "Opens in a browser. No account needed.": "Se abre en un navegador. No hace falta cuenta.",
+  "Revoke": "Revocar",
+  "XMPP app": "App XMPP",
+  "until {when}": "hasta {when}",
+  "{n} of {m} used": "{n} de {m} usados",
+  "{n} use": {
+    "one": "{n} uso",
+    "many": "{n} usos",
+    "other": "{n} usos"
+  }
 }

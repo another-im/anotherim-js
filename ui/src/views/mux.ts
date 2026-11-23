@@ -28,6 +28,7 @@ import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
 import { registerComposerGate } from './composer-gates.js';
+import { contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -255,6 +256,33 @@ const styles = css`
         gap: 6px;
         color: var(--text-dim);
     }
+
+    .segmented.which {
+        margin-bottom: 12px;
+    }
+
+    .links .cat {
+        margin: 14px 0 4px;
+        color: var(--text-dim);
+        font-size: var(--font-size-tiny);
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .invite-row {
+        justify-content: space-between;
+        padding: 4px 0;
+    }
+
+    .invite-row .two {
+        display: grid;
+        min-width: 0;
+    }
+
+    .invite-row .l2 {
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
 `;
 
 /** Rows grouped by category, the room's order kept. */
@@ -479,11 +507,13 @@ export class AimMuxSettings extends LitElement {
     @state() private description = '';
     @state() private listed = false;
     @state() private model: MuxJoinModel = 'invite';
+    @state() private guests = false;
     @state() private saving = false;
 
     override connectedCallback() {
         super.connectedCallback();
         const r = mux(this.store).room(this.acc, this.jid);
+        this.guests = r?.guests === true;
         this.name = r?.name ?? '';
         this.description = r?.description ?? '';
         this.listed = !!r?.public;
@@ -518,6 +548,13 @@ export class AimMuxSettings extends LitElement {
                         'Listed on the server',
                     )}</label
                 >
+                ${mux(this.store).policyOf(this.acc, this.jid)?.anonymous_users
+                    ? html`<label class="tick"
+                          ><input type="checkbox" class="guests" .checked=${this.guests} @change=${(e: Event) => (this.guests = (e.target as HTMLInputElement).checked)} />${t(
+                              'Guests can join',
+                          )}</label
+                      >`
+                    : nothing}
             </form>
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
             <button slot="actions" type="submit" form="mux-settings" class="btn save" ?disabled=${this.saving || !this.name.trim()}>${t('Save')}</button>
@@ -534,6 +571,7 @@ export class AimMuxSettings extends LitElement {
         if (this.description.trim() !== (r?.description ?? '')) fields.description = this.description.trim();
         if (this.listed !== !!r?.public) fields.public = this.listed;
         if (this.model !== (r?.join_model ?? '')) fields.join_model = this.model;
+        if (this.guests !== (r?.guests === true)) fields.guests = this.guests;
         const why = Object.keys(fields).length ? await mux(this.store).update(this.acc, this.jid, fields) : '';
         this.saving = false;
         if (!why) this.close();
@@ -831,17 +869,39 @@ export class AimMuxAccess extends LitElement {
 }
 
 const EXPIRY: Array<[number, () => string]> = [
+    [3_600, () => t('1 hour')],
     [86_400, () => t('1 day')],
     [604_800, () => t('7 days')],
     [2_592_000, () => t('30 days')],
 ];
 const USES = [0, 1, 5, 25];
+/** The Expires choice with no term of ours: the service's longest, or ten years where it has no bound. */
+export const LONGEST = -1;
+const TEN_YEARS = 315_360_000;
+
+/** The Expires choices a policy allows: the terms under its longest, then the longest itself ("Never" where it has none). */
+export function expiryChoices(maxLife: number): Array<[number, () => string]> {
+    const fixed = EXPIRY.filter(([sec]) => !maxLife || sec < maxLife);
+    return [...fixed, [LONGEST, maxLife ? () => t('Longest allowed') : () => t('Never')]];
+}
+
+/** The lifetime in seconds a choice asks for. */
+export function lifetimeOf(choice: number, maxLife: number): number {
+    return choice === LONGEST ? maxLife || TEN_YEARS : choice;
+}
 
 /**
  * An invite link (XEP-0488 with the room's extension): how long, how many
  * uses, into the whole room or one channel, as a member or (an owner's)
  * as an admin, and a label to know it by; then the link to share -- the
- * room's xmpp: URI with its token, never an https page -- with its code.
+ * room's xmpp: URI with its token -- with its code, and, where guests can
+ * use it (Mux.guestLink: the room takes guests, its service's server has
+ * anonymous logins, the app knows a web app for it), the same token as a
+ * browser link to the guest page (lane GL2, 2026-11-23). The links made
+ * before are listed under the form, each revocable.
+ *
+ * With `service` and no `jid` it is Invite a guest (the New chat menu): a
+ * meeting is made on that service (template `meeting`), then its link.
  */
 @customElement('aim-mux-invite')
 export class AimMuxInvite extends LitElement {
@@ -850,43 +910,71 @@ export class AimMuxInvite extends LitElement {
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
     @property({ type: String }) jid = '';
+    /** Invite a guest: the service the meeting is made on. */
+    @property({ type: String }) service = '';
     @property({ attribute: false }) close: () => void = () => undefined;
     @state() private expire = 604_800;
     @state() private uses = 0;
     @state() private scope = '';
     @state() private admin = false;
     @state() private label = '';
+    @state() private name = '';
     @state() private made: MuxInvite | null = null;
+    /** Which link the code, Share… and Copy link carry where both are offered: a room's XMPP one first, a guest's browser one first. */
+    @state() private which: 'web' | 'xmpp' = 'xmpp';
     @state() private error = '';
     @state() private saving = false;
+    @state() private links: MuxInvite[] | null = null;
+    #revoking = new Set<string>();
+
+    get #guest(): boolean {
+        return !!this.service && !this.jid;
+    }
+
+    override connectedCallback() {
+        super.connectedCallback();
+        if (this.#guest) {
+            this.name = t('Meeting');
+            this.which = 'web';
+            // A guest's link is a personal one: one use, unless changed.
+            this.uses = 1;
+            this.expire = 86_400;
+        } else void this.#loadLinks();
+    }
 
     override render() {
         if (this.made) return this.#share(this.made);
         const m = mux(this.store);
-        const owner = !!m.room(this.acc, this.jid)?.owner;
+        const owner = !this.#guest && !!m.room(this.acc, this.jid)?.owner;
         // What the service's policy allows (mux-policy-0), so it is not refused after the asking.
-        const policy = m.policyOf(this.acc, this.jid);
+        const policy = this.#guest ? m.services(this.acc)?.find((x) => x.jid.toLowerCase() === this.service.toLowerCase())?.policy : m.policyOf(this.acc, this.jid);
         const maxLife = policy?.invite_max_lifetime ?? 0;
         const maxUses = policy?.invite_max_uses ?? 0;
-        const expiries = EXPIRY.filter(([sec]) => !maxLife || sec <= maxLife);
-        if (!expiries.length) expiries.push(EXPIRY[0]!);
+        const expiries = expiryChoices(maxLife);
         const uses = USES.filter((n) => !maxUses || (n > 0 && n <= maxUses));
         if (!uses.length) uses.push(1);
-        if (!expiries.some(([sec]) => sec === this.expire)) this.expire = expiries.at(-1)![0];
-        if (!uses.includes(this.uses)) this.uses = uses[0]!;
-        const text = (m.channels(this.acc, this.jid) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase());
-        return html`<aim-sheet data-sheet="mux-invite" heading=${t('Invite link')}>
+        // What the policy allows of the choices (no state set while drawing): a week where offered, else the longest; the first of the uses.
+        const expire = this.#expireIn(expiries);
+        const use = uses.includes(this.uses) ? this.uses : uses[0]!;
+        const text = this.#guest ? [] : (m.channels(this.acc, this.jid) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && roomOf(c.jid).toLowerCase() !== roomOf(this.jid).toLowerCase());
+        return html`<aim-sheet data-sheet=${this.#guest ? 'guest-invite' : 'mux-invite'} heading=${this.#guest ? t('Invite a guest') : t('Invite link')}>
             <form id="mux-invite" @submit=${this.#make}>
+                ${this.#guest
+                    ? html`<label class="field"
+                          ><span>${t('Name')}</span>
+                          <input type="text" class="name" maxlength="100" .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
+                      /></label>`
+                    : nothing}
                 <label class="field"
                     ><span>${t('Expires after')}</span>
                     <select class="expire" @change=${(e: Event) => (this.expire = Number((e.target as HTMLSelectElement).value))}>
-                        ${expiries.map(([s, l]) => html`<option value=${s} ?selected=${s === this.expire}>${l()}</option>`)}
+                        ${expiries.map(([s, l]) => html`<option value=${s} ?selected=${s === expire}>${l()}</option>`)}
                     </select></label
                 >
                 <label class="field"
                     ><span>${t('Uses')}</span>
                     <select class="uses" @change=${(e: Event) => (this.uses = Number((e.target as HTMLSelectElement).value))}>
-                        ${uses.map((n) => html`<option value=${n} ?selected=${n === this.uses}>${n ? String(n) : t('No limit')}</option>`)}
+                        ${uses.map((n) => html`<option value=${n} ?selected=${n === use}>${n ? String(n) : t('No limit')}</option>`)}
                     </select></label
                 >
                 ${text.length
@@ -915,44 +1003,156 @@ export class AimMuxInvite extends LitElement {
                         @input=${(e: Event) => (this.label = (e.target as HTMLInputElement).value)}
                 /></label>
             </form>
-            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing} ${this.#guest ? nothing : this.#linksList()}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
-            <button slot="actions" type="submit" form="mux-invite" class="btn make" ?disabled=${this.saving}>${t('Make link')}</button>
+            <button slot="actions" type="submit" form="mux-invite" class="btn make" ?disabled=${this.saving || (this.#guest && !this.name.trim())}>
+                ${t('Make link')}
+            </button>
         </aim-sheet>`;
     }
 
+    #expireIn(expiries: Array<[number, () => string]>): number {
+        return expiries.some(([sec]) => sec === this.expire) ? this.expire : (expiries.find(([sec]) => sec === 604_800)?.[0] ?? LONGEST);
+    }
+
+    #choices(policy: { invite_max_lifetime?: number; invite_max_uses?: number } | undefined): { expire: number; uses: number } {
+        const maxUses = policy?.invite_max_uses ?? 0;
+        const uses = USES.filter((n) => !maxUses || (n > 0 && n <= maxUses));
+        return { expire: this.#expireIn(expiryChoices(policy?.invite_max_lifetime ?? 0)), uses: uses.includes(this.uses) ? this.uses : (uses[0] ?? 1) };
+    }
+
+    override updated() {
+        // The choices the policy left, shown chosen whatever the options were before it was read.
+        if (this.made) return;
+        const m = mux(this.store);
+        const policy = this.#guest ? m.services(this.acc)?.find((x) => x.jid.toLowerCase() === this.service.toLowerCase())?.policy : m.policyOf(this.acc, this.jid);
+        const chosen = this.#choices(policy);
+        const root = this.renderRoot as ShadowRoot;
+        const expire = root.querySelector<HTMLSelectElement>('select.expire');
+        const uses = root.querySelector<HTMLSelectElement>('select.uses');
+        if (expire && expire.value !== String(chosen.expire)) expire.value = String(chosen.expire);
+        if (uses && uses.value !== String(chosen.uses)) uses.value = String(chosen.uses);
+    }
+
+    /** The links made before (ours; an admin's: all), live ones, each with Revoke. */
+    #linksList() {
+        const now = Date.now() * 1000;
+        const live = (this.links ?? []).filter((x) => x.id && !(x as { revoked?: boolean }).revoked && (!x.expire || x.expire > now) && !(x.counter && (x.uses ?? 0) >= x.counter));
+        if (!live.length) return nothing;
+        return html`<section class="links">
+            <div class="cat">${t('Active links')}</div>
+            <ul class="channels">
+                ${live.map(
+                    (x) => html`<li class="invite-row" data-id=${x.id!}>
+                        <span class="two"
+                            ><span class="l1">${x.label || t('Link')}</span
+                            ><span class="l2"
+                                >${x.counter ? t('{n} of {m} used', { n: x.uses ?? 0, m: x.counter }) : tn('{n} use', '{n} uses', x.uses ?? 0, { n: x.uses ?? 0 })}${x.expire
+                                    ? html` · ${t('until {when}', { when: new Date(x.expire / 1000).toLocaleDateString() })}`
+                                    : nothing}</span
+                            ></span
+                        >
+                        <button type="button" class="btn btn--quiet revoke" ?disabled=${this.#revoking.has(x.id!)} @click=${() => void this.#revoke(x.id!)}>${t('Revoke')}</button>
+                    </li>`,
+                )}
+            </ul>
+        </section>`;
+    }
+
+    async #loadLinks() {
+        try {
+            this.links = await mux(this.store).invites(this.acc, this.jid);
+        } catch {
+            this.links = [];
+        }
+    }
+
+    async #revoke(id: string) {
+        this.#revoking.add(id);
+        this.requestUpdate();
+        const why = await mux(this.store).revokeInvite(this.acc, this.jid, id);
+        this.#revoking.delete(id);
+        if (why) this.error = why;
+        else this.links = (this.links ?? []).filter((x) => x.id !== id);
+    }
+
     #share(inv: MuxInvite) {
-        // The xmpp: URI alone (the user's ruling of 2026-11-23): never an
-        // https page, whatever landing_url an older service still sends.
-        const link = inv.uri ?? '';
+        const room = this.#guest ? this.#room : this.jid;
+        const uri = inv.uri ?? '';
+        // The same token as the guest page's browser link, where guests can use one; '' otherwise (a classic MUC never gets here).
+        const web = mux(this.store).guestLink(this.acc, roomOf(room), inv.token ?? '');
+        const which = web && this.which === 'web' ? 'web' : 'xmpp';
+        const link = which === 'web' ? web : uri;
         const share = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-        return html`<aim-sheet data-sheet="mux-invite-share" heading=${t('Invite link')}>
+        const pick = (w: 'web' | 'xmpp') => () => (this.which = w);
+        return html`<aim-sheet data-sheet="mux-invite-share" heading=${this.#guest ? t('Invite a guest') : t('Invite link')}>
+            ${web
+                ? html`<div class="segmented which" role="radiogroup" aria-label=${t('Link')}>
+                      <button type="button" role="radio" class="web ${which === 'web' ? 'on' : ''}" aria-checked=${which === 'web'} @click=${pick('web')}>${t('Browser')}</button>
+                      <button type="button" role="radio" class="xmpp ${which === 'xmpp' ? 'on' : ''}" aria-checked=${which === 'xmpp'} @click=${pick('xmpp')}>${t('XMPP app')}</button>
+                  </div>`
+                : nothing}
             <div class="qr">${link ? html`<aim-qr-code .value=${link}></aim-qr-code>` : nothing}</div>
             <label class="field"
-                ><span>${t('Link')}</span>
-                <input type="text" class="link uri" readonly .value=${link}
+                ><span>${which === 'web' ? t('Guest link') : t('Link')}</span>
+                <input type="text" class="link ${which === 'web' ? 'web' : 'uri'}" readonly .value=${link}
             /></label>
+            ${which === 'web' ? html`<p class="caption guest-note">${t('Opens in a browser. No account needed.')}</p>` : nothing}
             ${inv.expire ? html`<p class="caption expires">${t('Expires {when}', { when: new Date(inv.expire / 1000).toLocaleString() })}</p>` : nothing}
             ${share && link
-                ? html`<button slot="actions" type="button" class="btn btn--quiet share" @click=${() => void navigator.share({ text: link }).catch(() => undefined)}>${t('Share…')}</button>`
+                ? html`<button
+                      slot="actions"
+                      type="button"
+                      class="btn btn--quiet share"
+                      @click=${() => void navigator.share(which === 'web' ? { url: link } : { text: link }).catch(() => undefined)}
+                  >
+                      ${t('Share…')}
+                  </button>`
                 : nothing}
             <button slot="actions" type="button" class="btn copy" ?disabled=${!link} @click=${() => this.store.ui.copy(link, t('Link copied'))}>${t('Copy link')}</button>
         </aim-sheet>`;
     }
+
+    /** The meeting Invite a guest made. */
+    #room = '';
 
     #make = async (e: Event) => {
         e.preventDefault();
         if (this.saving) return;
         this.saving = true;
         this.error = '';
+        const m = mux(this.store);
+        const room = this.#guest ? this.#room : this.jid;
+        const policy = this.#guest ? m.services(this.acc)?.find((x) => x.jid.toLowerCase() === this.service.toLowerCase())?.policy : m.policyOf(this.acc, room);
+        const chosen = this.#choices(policy);
+        const opts = {
+            expire: lifetimeOf(chosen.expire, policy?.invite_max_lifetime ?? 0),
+            uses: chosen.uses,
+            ...(this.scope ? { channel: this.scope } : {}),
+            ...(this.admin ? { grant: 'admin' as const } : {}),
+            ...(this.label.trim() ? { label: this.label.trim() } : {}),
+        };
         try {
-            this.made = await mux(this.store).invite(this.acc, this.jid, {
-                expire: this.expire,
-                uses: this.uses,
-                ...(this.scope ? { channel: this.scope } : {}),
-                ...(this.admin ? { grant: 'admin' as const } : {}),
-                ...(this.label.trim() ? { label: this.label.trim() } : {}),
-            });
+            if (!this.#guest) {
+                this.made = await m.invite(this.acc, room, opts);
+                return;
+            }
+            // Made once: a second Make link (after a refused invite) makes the link alone.
+            let first: MuxInvite | null = null;
+            if (!this.#room) {
+                const made = await m.createMeeting(this.acc, this.service, this.name.trim());
+                this.#room = made.room;
+                first = made.invite;
+            }
+            // The meeting's own link (no bound on uses, the longest life) is the one asked for, or it goes for a personal one.
+            const longest = chosen.expire === LONGEST && !chosen.uses && !opts.label;
+            if (first && longest) this.made = first;
+            else {
+                this.made = await m.invite(this.acc, this.#room, opts);
+                if (first?.token) void m.revokeInvite(this.acc, this.#room, { token: first.token });
+            }
+            // The chat with the guest: the meeting's lobby, open behind the sheet.
+            void m.openChannel(this.acc, this.#room);
         } catch (err) {
             this.error = errorText(err);
         } finally {
@@ -960,6 +1160,18 @@ export class AimMuxInvite extends LitElement {
         }
     };
 }
+
+/**
+ * Invite a guest (the New chat menu, lane GL2): where the account may make
+ * a meeting whose guests can sign in from a browser (Mux.guestService); not
+ * offered otherwise, the xmpp: links of New room and a room's page staying.
+ */
+contribute('compose', 122, (_ctx, store) => {
+    const acc = store.state.activeAccount;
+    const service = acc ? mux(store).guestService(acc) : '';
+    if (!service) return [];
+    return [{ label: t('Invite a guest…'), icon: 'link', run: () => store.ui.open('guest-invite', { acc, service }) }];
+});
 
 /**
  * The card on a channel's details page: the room it belongs to, opening
@@ -1023,6 +1235,10 @@ registerDialog('mux-access', { surfaces: ['modal'], width: '400px' }, (props, { 
 registerDialog('mux-invite', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-mux-invite .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-mux-invite>`;
+});
+registerDialog('guest-invite', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-mux-invite .store=${store} .acc=${acc} .service=${String(props.service ?? '')} .close=${close}></aim-mux-invite>`;
 });
 declare global {
     interface HTMLElementTagNameMap {

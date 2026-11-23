@@ -182,6 +182,8 @@ function info(r: MockMuxRoom): MuxRoom {
         is_room: true,
         channels: r.channels.length,
         token_invite: true,
+        // The room config's `guests`: the service's default (1 for a public room or a meeting) where the mock names none.
+        guests: r.guests ?? r.info.public === true,
         features: ['https://ns.another.im/mux/0', 'urn:xmpp:spaces:0', 'urn:xmpp:hats:0'],
         // Ours, as the room's <permissions/> for us tell libtacky.
         member: r.me !== '',
@@ -245,7 +247,7 @@ mockHandler('bookmarks.item', (args, ctx) => {
     return bookmarkItem?.(args, ctx);
 });
 
-mockHandler('mux.services', () => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25 } }] as unknown as JsonValue);
+mockHandler('mux.services', () => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^[0-9]{16,}$' } }] as unknown as JsonValue);
 
 mockHandler('mux.rooms', (args, ctx) => {
     if (String(args.service ?? '') !== MUX_SERVICE) throw new Error('item-not-found');
@@ -281,16 +283,18 @@ mockHandler('mux.create', (args, ctx) => {
     const room = `${slug}@${MUX_SERVICE}`;
     if (w.rooms.has(room)) throw new Error('conflict: that address is taken');
     const template = String(args.template ?? 'private-group');
+    const meeting = template === 'meeting';
     const channels = [channel(room, 'general', 0, 'Text')];
-    if (template !== 'private-group') channels.push(channel(`${slug}.random@${MUX_SERVICE}`, 'random', 10, 'Text'));
+    if (meeting) channels.push(channel(`${slug}.voice@${MUX_SERVICE}`, 'Voice', 30, 'Voice', 'voice'));
+    else if (template !== 'private-group') channels.push(channel(`${slug}.random@${MUX_SERVICE}`, 'random', 10, 'Text'));
     if (template === 'community') channels.push(channel(`${slug}.announcements@${MUX_SERVICE}`, 'announcements', 5, 'Text'));
-    if (template !== 'private-group') channels.push(channel(`${slug}.voice@${MUX_SERVICE}`, 'Voice', 30, 'Voice', 'voice'));
+    if (!meeting && template !== 'private-group') channels.push(channel(`${slug}.voice@${MUX_SERVICE}`, 'Voice', 30, 'Voice', 'voice'));
     const r: MockMuxRoom = {
         info: {
             jid: room,
             name,
             description: String(args.description ?? ''),
-            join_model: (String(args.join_model ?? 'invite') as MuxRoom['join_model']) || 'invite',
+            join_model: (String(args.join_model ?? (meeting ? 'open' : 'invite')) as MuxRoom['join_model']) || 'invite',
             public: args.public === true,
             members: 1,
             online: 1,
@@ -299,6 +303,7 @@ mockHandler('mux.create', (args, ctx) => {
         channels,
         me: 'owner',
         overwrites: new Map(),
+        ...(args.guests !== undefined || meeting ? { guests: args.guests === true || (args.guests === undefined && meeting) } : {}),
     };
     if (template === 'community') {
         r.overwrites.set(`${slug}.announcements@${MUX_SERVICE}`, {
@@ -310,7 +315,12 @@ mockHandler('mux.create', (args, ctx) => {
         });
     }
     w.rooms.set(room, r);
-    return { room, channels } as unknown as JsonValue;
+    if (!meeting) return { room, channels } as unknown as JsonValue;
+    // A meeting's link (mux-0 §4.1): the policy's longest life, no bound on uses, no id on the wire.
+    const token = mintToken();
+    const expire = (Date.now() + 604800 * 1000) * 1000;
+    w.tokens.set(token, { room, uses: 0, counter: 0, expire, label: '', id: `inv-${++w.seq}`, grant: 'member' });
+    return { room, channels, invite: { token, uri: `xmpp:${room}?join;password=${token}`, expire } } as unknown as JsonValue;
 });
 
 mockHandler('mux.join', (args, ctx) => {
@@ -388,6 +398,7 @@ mockHandler('mux.update_room', (args, ctx) => {
     if ('description' in args) (r.info.description = String(args.description ?? '')), (any = true);
     if ('public' in args) (r.info.public = args.public === true), (any = true);
     if ('join_model' in args) (r.info.join_model = String(args.join_model) as MuxRoom['join_model']), (any = true);
+    if ('guests' in args) (r.guests = args.guests === true), (any = true);
     if (!any) throw new Error('bad-request');
     ctx.later(() => ctx.emit('mux', 'RoomChanged', { acc: ctx.acc, room, gone: false }), 10);
     return '';
@@ -445,15 +456,19 @@ mockHandler('mux.set_overwrites', (args, ctx) => {
     return { version: `p-${o.version + 1}`, overwrites: list } as unknown as JsonValue;
 });
 
+/** 128 bits as 22 base64url characters, as the service mints them. */
+function mintToken(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 mockHandler('mux.invite', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const r = roomAt(ctx, room);
     if (!r.me) throw new Error('forbidden');
     if (args.grant === 'admin' && r.me !== 'owner') throw new Error('forbidden');
     const w = world(ctx);
-    // 128 bits as 22 base64url characters, as the service mints them.
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const token = mintToken();
     const id = `inv-${++w.seq}`;
     const secs = Math.min(Number(args.expire ?? 0) || 604800, 2592000);
     const expire = (Date.now() + secs * 1000) * 1000;
@@ -482,7 +497,9 @@ mockHandler('mux.invites', (args, ctx) => {
 
 mockHandler('mux.revoke_invite', (args, ctx) => {
     const w = world(ctx);
-    for (const [k, t] of w.tokens) if (t.id === String(args.id ?? '')) w.tokens.delete(k);
+    // By id, or by its token (a meeting's first link has no id), as `<revoke>TOKEN</revoke>`.
+    const token = String(args.token ?? '').replace(/^.*[?;]password=/, '');
+    for (const [k, t] of w.tokens) if ((args.id && t.id === String(args.id)) || (token && k === decodeURIComponent(token))) w.tokens.delete(k);
     return '';
 });
 
@@ -500,6 +517,7 @@ mockHandler('mux.preview', (args, ctx) => {
         inviter: 'pavel',
         scope: tk.scope ?? room,
         expire: tk.expire,
+        guests: r.guests ?? r.info.public === true,
     } as unknown as JsonValue;
 });
 

@@ -3323,5 +3323,23 @@
   "Use without encryption": "Kasuta krüpteerimata",
   "This channel's encryption was reset.": "Kanali krüpteerimine lähtestati.",
   "Join the new group": "Liitu uue grupiga",
-  "Messages here would no longer be end-to-end encrypted.": "Siinsed sõnumid ei oleks enam otspunktkrüpteeritud."
+  "Messages here would no longer be end-to-end encrypted.": "Siinsed sõnumid ei oleks enam otspunktkrüpteeritud.",
+  "1 hour": "1 tund",
+  "Active links": "Kehtivad lingid",
+  "Guest link": "Külalise link",
+  "Guests can join": "Külalised võivad liituda",
+  "Invite a guest": "Kutsu külaline",
+  "Invite a guest…": "Kutsu külaline…",
+  "Longest allowed": "Pikim lubatud",
+  "Meeting": "Kohtumine",
+  "Never": "Mitte kunagi",
+  "Opens in a browser. No account needed.": "Avaneb brauseris. Kontot pole vaja.",
+  "Revoke": "Tühista",
+  "XMPP app": "XMPP-rakendus",
+  "until {when}": "kuni {when}",
+  "{n} of {m} used": "{n}/{m} kasutatud",
+  "{n} use": {
+    "one": "{n} kasutus",
+    "other": "{n} kasutust"
+  }
 }

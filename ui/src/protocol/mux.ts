@@ -23,7 +23,8 @@ export const HAT_OWNER = `${MUX_HAT}owner`;
 
 export type MuxJoinModel = 'open' | 'knock' | 'invite' | 'closed';
 export const JOIN_MODELS: readonly MuxJoinModel[] = ['open', 'knock', 'invite', 'closed'];
-export type MuxTemplate = 'private-group' | 'team' | 'community';
+/** A room's initial channels; `meeting` (the lobby and a voice channel, open to guests, its link made with it) only from Invite a guest. */
+export type MuxTemplate = 'private-group' | 'team' | 'community' | 'meeting';
 export const TEMPLATES: readonly MuxTemplate[] = ['private-group', 'team', 'community'];
 export type MuxKind = 'text' | 'voice' | 'feed';
 export type MuxLevel = 'all' | 'mentions' | 'none';
@@ -35,7 +36,14 @@ export interface MuxService {
     /** This account may create rooms there (the service's #create feature for it). */
     may_create?: boolean;
     /** The service's policy form (mux-policy-0), the fields the page reads. */
-    policy?: { slug_max_length?: number; rules_url?: string; invite_max_lifetime?: number; invite_max_uses?: number };
+    policy?: {
+        slug_max_length?: number;
+        rules_url?: string;
+        invite_max_lifetime?: number;
+        invite_max_uses?: number;
+        /** How the service finds anonymous logins of its server (mux-policy-0); '' when the operator says there are none, so no guest signs in there. */
+        anonymous_users?: string;
+    };
 }
 
 /** A public room as the service lists it (`mux rooms`). */
@@ -67,6 +75,8 @@ export interface MuxRoom {
     is_room?: boolean;
     /** It takes XEP-0488 tokens in a join link. */
     token_invite?: boolean;
+    /** Guests may join it (its #room form's `guests`, mux-0 §8.1). */
+    guests?: boolean;
     /** A room's JID only, from our <permissions/> there: whether we are a member; absent from a service that does not say. */
     member?: boolean;
     /** Our affiliation there (owner, admin, member; '' for none or untold). */
@@ -117,6 +127,8 @@ export interface MuxJoined {
 export interface MuxCreated {
     room: string;
     channels: MuxChannel[];
+    /** A meeting's link, made with it (token, uri, expire; no id). */
+    invite?: MuxInvite;
 }
 
 /** One overwrite of a channel (mux-perm-0 §6): a hat's or a member's. */
@@ -163,6 +175,8 @@ export interface MuxPreview {
     scope?: string;
     /** When the link expires, µs since the epoch. */
     expire?: number;
+    /** The room lets guests in. */
+    guests?: boolean;
 }
 
 /** The longest slug a service takes when its policy does not say (mux-0 §5.1 `slug-max-length`). */

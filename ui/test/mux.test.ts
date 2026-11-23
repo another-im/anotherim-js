@@ -424,8 +424,9 @@ describe('MUX rooms against the mock', () => {
             el.requestUpdate();
             return !root.querySelector('select.uses option[value="0"]');
         });
-        // The service's policy: a week at most, 25 uses at most, so neither 30 days nor No limit (RV-PR138 L7).
-        expect([...root.querySelectorAll('select.expire option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['86400', '604800']);
+        // The service's policy: a week at most, 25 uses at most, so neither 30 days nor No limit (RV-PR138 L7); the week is its longest (-1, lane GL2).
+        expect([...root.querySelectorAll('select.expire option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['3600', '86400', '-1']);
+        expect(root.querySelector<HTMLSelectElement>('select.expire')!.selectedOptions[0]!.textContent).toBe('Longest allowed');
         expect([...root.querySelectorAll('select.uses option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['1', '5', '25']);
         const uses = root.querySelector<HTMLSelectElement>('select.uses')!;
         uses.value = '5';

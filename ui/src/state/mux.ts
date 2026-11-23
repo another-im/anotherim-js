@@ -27,6 +27,7 @@ import { workspaces } from './workspaces.js';
 import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
 import { mlsChannels, needsAppText } from './mls-channels.js';
 import { chatActions } from './chat-actions.js';
+import { guestWebLink, roomServer, webAppBase } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 
@@ -218,6 +219,38 @@ export class Mux extends Observable {
         return !!domain && (this.#account(acc).services ?? []).some((x) => x.jid.toLowerCase() === domain);
     }
 
+    /**
+     * Where guests of a service sign in from a browser link, or '' when
+     * they cannot (lane GL2, 2026-11-23: "when we can"): the service's
+     * policy names anonymous logins of its server (`anonymous_users`, which
+     * an operator without them sets empty) and the app knows a web app for
+     * that server without asking anyone (webAppBase). Nothing is probed.
+     */
+    guestBaseOf(acc: string, service: string): string {
+        const svc = (this.services(acc) ?? []).find((x) => x.jid.toLowerCase() === low(service));
+        if (!svc?.policy?.anonymous_users) return '';
+        return webAppBase(roomServer(svc.jid));
+    }
+
+    /** The service where Invite a guest makes its meeting: one we may create on whose guests can come; null while the services are read, '' for none. */
+    guestService(acc: string): string | null {
+        const all = this.creatable(acc);
+        if (!all) return null;
+        return all.find((x) => this.guestBaseOf(acc, x.jid))?.jid ?? '';
+    }
+
+    /**
+     * A room's browser link for a token, or '' when guests cannot use one:
+     * the room takes guests (`guests`, mux-0 §8.1) and its service's guests
+     * can sign in (guestBaseOf). A classic MUC room is never one.
+     */
+    guestLink(acc: string, room: string, token: string): string {
+        const k = low(room);
+        if (!token || this.#account(acc).rooms.get(k)?.guests !== true) return '';
+        const base = this.guestBaseOf(acc, k.split('@')[1] ?? '');
+        return base ? guestWebLink(base, { room: k, token }) : '';
+    }
+
     /** The policy of the service a room is on, when that service is one the account's server lists. */
     policyOf(acc: string, room: string): MuxService['policy'] | undefined {
         const domain = low(room).split('@')[1] ?? '';
@@ -395,11 +428,25 @@ export class Mux extends Observable {
             join_model: o.join_model,
             template: o.template,
         });
+        return (await this.#created(acc, created, { name: o.name, description: o.description ?? '', join_model: o.join_model, public: o.public })).room;
+    }
+
+    /**
+     * Make a meeting for guests (Invite a guest): template `meeting` (the
+     * lobby and a voice channel, open, guests let in), joined as any room
+     * we make. Answers the room and the link the service made with it.
+     */
+    async createMeeting(acc: string, service: string, name: string): Promise<{ room: string; invite: MuxInvite | null }> {
+        const created = await this.#ask<MuxCreated>('create', { acc, service, name, template: 'meeting', guests: true });
+        return this.#created(acc, created, { name, description: '', join_model: 'open', public: false, guests: true });
+    }
+
+    async #created(acc: string, created: MuxCreated, facts: Omit<MuxRoom, 'jid'>): Promise<{ room: string; invite: MuxInvite | null }> {
         const room = low(String(created?.room ?? ''));
         if (!room) throw new Error('no room');
         const s = this.#account(acc);
         if (Array.isArray(created.channels)) s.channels.set(room, created.channels);
-        s.rooms.set(room, { jid: room, name: o.name, description: o.description ?? '', join_model: o.join_model, public: o.public, is_room: true });
+        s.rooms.set(room, { jid: room, ...facts, is_room: true });
         s.membership.set(room, true);
         this.changed();
         // Its workspace, made once the channels are read.
@@ -407,7 +454,7 @@ export class Mux extends Observable {
         await this.refreshChannels(acc, room);
         // The creator is its owner and a member: its lobby joins as any room.
         chatActions(this.#store).joinRoom(acc, room);
-        return room;
+        return { room, invite: created.invite?.token ? created.invite : null };
     }
 
     /** Join a room (a token from a link, or none for an open room or a knock). */
@@ -475,8 +522,9 @@ export class Mux extends Observable {
     }
 
     /** The room's settings changed: '' when done, else the room's words. */
-    async update(acc: string, room: string, fields: { name?: string; description?: string; public?: boolean; join_model?: MuxJoinModel }): Promise<string> {
+    async update(acc: string, room: string, fields: { name?: string; description?: string; public?: boolean; join_model?: MuxJoinModel; guests?: boolean }): Promise<string> {
         const args: Record<string, JsonValue> = { room: low(room) };
+        if (fields.guests !== undefined) args.guests = fields.guests;
         if (fields.name !== undefined) args.name = fields.name;
         if (fields.description !== undefined) args.description = fields.description;
         if (fields.public !== undefined) args.public = fields.public;
@@ -568,8 +616,9 @@ export class Mux extends Observable {
         return Array.isArray(list) ? list : [];
     }
 
-    async revokeInvite(acc: string, room: string, id: string): Promise<string> {
-        return this.#run(acc, 'revoke_invite', { room: low(room), id });
+    /** Revoke a link by its id, or by its token (a meeting's first link has no id): '' when done, else the room's words. */
+    async revokeInvite(acc: string, room: string, which: string | { token: string }): Promise<string> {
+        return this.#run(acc, 'revoke_invite', { room: low(room), ...(typeof which === 'string' ? { id: which } : { token: which.token }) });
     }
 
     /** The card a link opens; throws with the room's words (an expired link, say). */

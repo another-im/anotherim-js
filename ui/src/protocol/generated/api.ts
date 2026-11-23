@@ -2281,6 +2281,8 @@ export type MuxChannelSummary = {
 export type MuxCreated = {
     /** The channels made (jid, kind, name). */
     channels: MuxChannel[];
+    /** Since 1.3.0-beta7: the invite link a `meeting` room is made with (its <created><invite uri expire/>), for its creator to share: token, uri and expire set, no id (revoke_invite takes its token). Absent for any other template. */
+    invite?: MuxInvite;
     /** The room's JID. */
     room: Jid;
 };
@@ -2425,6 +2427,8 @@ export type MuxPermissions = {
 
 /** A MUX service's creation policy (the XEP-0128 form https://ns.another.im/mux/policy/0 in its disco#info). */
 export type MuxPolicy = {
+    /** Since 1.3.0-beta7: the regular expression the service finds anonymous logins of its server by (`anonymous-users`, local parts); empty when the operator says the server has none, so guests cannot sign in there. */
+    anonymous_users?: string;
     /** Who may create: admins, local, allowlist, token, anyone. */
     create?: string[];
     /** none, captcha or pow (XEP-0158). */
@@ -2451,6 +2455,8 @@ export type MuxPreview = {
     description?: string;
     /** When the invite expires; 0 for never. */
     expire?: TimestampUs;
+    /** Since 1.3.0-beta7: the room lets guests in (its `guests`), so a join page offers the guest's way in. */
+    guests?: boolean;
     /** The issuer's nick. */
     inviter?: string;
     /** Its member count. */
@@ -2475,6 +2481,8 @@ export type MuxRoom = {
     description?: string;
     /** Every disco feature it advertises. */
     features?: string[];
+    /** Since 1.3.0-beta7: a room's `guests` (its #room form): guests (anonymous sessions, mux-0 §8.1) may join it. */
+    guests?: boolean;
     /** The hats we wear in the room by assignment, from our <permissions/> there (room JIDs only). */
     hats?: Hat[];
     /** Who may make invites: admins, moderators, members or hats:URI. */
@@ -7794,6 +7802,8 @@ export type MuxCreateArgs = {
     creation_token?: string;
     /** Its description. */
     description?: string;
+    /** Since 1.3.0-beta7: guests may join (the service's default when absent: 1 for a public room or a meeting, else 0). */
+    guests?: boolean | 0 | 1;
     /** open, knock, invite (default) or closed. */
     join_model?: string;
     /** The room's name. */
@@ -7806,7 +7816,7 @@ export type MuxCreateArgs = {
     service: Jid;
     /** Its address' local part; empty for an opaque one. */
     slug?: string;
-    /** private-group (the lobby only, default), team or community: the initial channels. */
+    /** private-group (the lobby only, default), team or community: the initial channels; since 1.3.0-beta7 also meeting (the lobby and a voice channel, open, guests 1, an invite link minted for us: MuxCreated.invite). */
     template?: string;
 };
 
@@ -7970,10 +7980,12 @@ export type MuxPreviewArgs = {
 export type MuxRevokeInviteArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The invite's id. */
-    id: string;
+    /** The invite's id; one of id and token is required. */
+    id?: string;
     /** The room's bare JID (its lobby's). */
     room: Jid;
+    /** The invite's token, or its whole xmpp: link. */
+    token?: string;
 };
 
 export type MuxRoomArgs = {
@@ -8063,6 +8075,8 @@ export type MuxUpdateRoomArgs = {
     acc: Jid;
     /** A new description. */
     description?: string;
+    /** Since 1.3.0-beta7: guests may join; 0 also sends the guests present out. */
+    guests?: boolean | 0 | 1;
     /** admins, moderators, members or hats:URI. */
     invite_create?: string;
     /** open, knock, invite or closed. */
@@ -15963,7 +15977,7 @@ export class MuxWire {
         return this.#backend.request<T>('mux', 'preview', args);
     }
 
-    /** Revoke an invite by its id. */
+    /** Revoke an invite by its id, or by its token (since 1.3.0-beta7: a meeting's link, MuxCreated.invite, has no id). */
     revoke_invite<T = string>(args: MuxRevokeInviteArgs): Promise<T> {
         return this.#backend.request<T>('mux', 'revoke_invite', args);
     }

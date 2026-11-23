@@ -5,10 +5,11 @@ import { certificatesByBrowser } from './certificates.js';
  * (the guests design, mux docs/guests.md G5): the room, its invite token,
  * and the room's own server, where the page signs in anonymously.
  *
- * The app makes only the first shape (invite links are `xmpp:` URIs, the
- * user's ruling of 2026-11-23; a browser tab is their handler,
- * state/xmpp-handler.ts, through `/i/#`), and still reads the others, so
- * links made before keep working. It comes in three shapes, all of them
+ * MUX hands out the first shape alone (the user's ruling of 2026-11-23; a
+ * browser tab is its handler, state/xmpp-handler.ts, through `/i/#`); the
+ * app also makes the short form from the same token where guests can use
+ * it (guestWebLink, lane GL2), and reads the landing page too, so links
+ * made before keep working. It comes in three shapes, all of them
  * the room and a XEP-0488 token:
  *
  * - `xmpp:ROOM?join;password=TOKEN`, in the page's fragment (the deep link
@@ -65,6 +66,41 @@ export function roomServer(room: string): string {
     const domain = (room.split('@')[1] ?? room).split('/')[0]!.toLowerCase();
     const labels = domain.split('.');
     return labels.length > 2 ? labels.slice(1).join('.') : domain;
+}
+
+/**
+ * The web app of a deployment the app knows by itself, by the room's server
+ * (roomServer): where a guest's browser link points when this page is not
+ * that web app (the desktop and Android shells, a dev server). Nothing
+ * else names a web client: no XEP says where one is, MUX hands out no
+ * https link (2026-11-23), and the app never probes a server for one.
+ */
+export const WEB_APPS: Readonly<Record<string, string>> = { 'another.im': 'https://web.another.im/' };
+
+/**
+ * Where a guest's browser link to a room on `server` points, or '' when
+ * the app knows no web app for it: this page itself when it is the web app
+ * served over https (the user is on it, so it is reachable; any prefix it
+ * is served at kept), else the built-in WEB_APPS entry for the server.
+ */
+export function webAppBase(server: string, g: { location?: { protocol?: string; origin?: string; pathname?: string } } & object = globalThis): string {
+    const loc = g.location;
+    if (guestsHere(g) && loc?.protocol === 'https:' && loc.origin) {
+        const path = pathWithoutGuestLink(loc.pathname ?? '/').replace(/(?:^|\/)i\/?$/, '/');
+        return `${loc.origin}${path.slice(0, path.lastIndexOf('/') + 1) || '/'}`;
+    }
+    return WEB_APPS[server.toLowerCase()] ?? '';
+}
+
+/**
+ * The browser link of a room's token: the guest page's short form,
+ * `<web app>/m/ROOM/TOKEN`, which the web servers send to the app with the
+ * `xmpp:` join link in the fragment (the same token works in both).
+ */
+export function guestWebLink(base: string, link: GuestLink): string {
+    const root = base.endsWith('/') ? base : `${base}/`;
+    // The `@` kept as it is (a path may carry one): the link reads as the room's address.
+    return `${root}m/${encodeURIComponent(link.room.toLowerCase()).replace(/%40/g, '@')}/${encodeURIComponent(link.token)}`;
 }
 
 /** Whether this page offers guests a way in: a browser tab, never the desktop or Android app. */

@@ -3523,5 +3523,25 @@
   "Use without encryption": "Продолжить без шифрования",
   "This channel's encryption was reset.": "Шифрование канала сброшено.",
   "Join the new group": "Войти в новую группу",
-  "Messages here would no longer be end-to-end encrypted.": "Сообщения здесь больше не будут защищены сквозным шифрованием."
+  "Messages here would no longer be end-to-end encrypted.": "Сообщения здесь больше не будут защищены сквозным шифрованием.",
+  "1 hour": "1 час",
+  "Active links": "Действующие ссылки",
+  "Guest link": "Гостевая ссылка",
+  "Guests can join": "Гости могут входить",
+  "Invite a guest": "Пригласить гостя",
+  "Invite a guest…": "Пригласить гостя…",
+  "Longest allowed": "Максимальный срок",
+  "Meeting": "Встреча",
+  "Never": "Никогда",
+  "Opens in a browser. No account needed.": "Открывается в браузере. Аккаунт не нужен.",
+  "Revoke": "Отозвать",
+  "XMPP app": "XMPP-приложение",
+  "until {when}": "до {when}",
+  "{n} of {m} used": "использовано {n} из {m}",
+  "{n} use": {
+    "one": "{n} использование",
+    "few": "{n} использования",
+    "many": "{n} использований",
+    "other": "{n} использования"
+  }
 }

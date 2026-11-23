@@ -90,9 +90,11 @@ The guests design (mux docs/guests.md G5): a browser tab with no account
 that opens a join link with a token gets a join page instead of the
 welcome.
 
-- Links: the app makes and shares `xmpp:ROOM?join;password=TOKEN` alone
-  (copy, share, QR; the user's ruling of 2026-11-23: never an https link,
-  and an older service's `landing_url` is not shown). A browser tab
+- Links: MUX hands out `xmpp:ROOM?join;password=TOKEN` alone (the
+  user's ruling of 2026-11-23; an older service's `landing_url` is not
+  shown); the app shares it, and where guests can come also the short
+  form below built from the same token (guest links, the end of this
+  section). A browser tab
   registers the app as the `xmpp:` handler (`navigator.registerProtocolHandler`,
   `ui/src/state/xmpp-handler.ts`) at `/i/#%s`, so the browser hands an
   `xmpp:` link to the page encoded in the fragment. Read, for links made
@@ -118,6 +120,22 @@ welcome.
   for a guest. Sign in and Create an account keep the link and open the
   room's card once an account connects (the sign-up on the room's server).
 - `/m/TOKEN` with no room is said so ("This link has no room in it").
+- Guest links (lane GL2, 2026-11-23): MUX hands out `xmpp:` links only;
+  the app builds the browser link from the same token,
+  `<web app>/m/ROOM/TOKEN` (`guestWebLink`). Offered only when guests can
+  use it, nothing probed: the room's `guests` is 1, its service's policy
+  names anonymous logins (`anonymous_users` non-empty; an operator
+  without them sets it empty), and a web app is known for the room's
+  server (`webAppBase`: this page when it is the web app over https,
+  else the built-in `WEB_APPS`, another.im → https://web.another.im/).
+  The invite sheet then shows "Browser" | "XMPP app"; "Invite a guest…"
+  (the pencil's menu, `guest-invite`, on `Mux.guestService`) makes a
+  `meeting` room (`mux create -template meeting -guests 1`) and a
+  personal link (`mux invite`), the meeting's own link revoked by its
+  token unless no limit and the longest life were asked. The sheet
+  lists live links with Revoke (`mux invites`, `revoke_invite`); room
+  settings carry "Guests can join" (`update_room -guests`). A classic
+  MUC room never gets a guest link.
 - The proof of work a guest solves before the server takes the session
   (the user's ruling of 2026-11-23; libtacky solves it inside the
   anonymous add): "Checking your browser…" with a spinner while it runs,

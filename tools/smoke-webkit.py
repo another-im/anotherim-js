@@ -2919,6 +2919,32 @@ SCREENS = [
         "",
         ('the xmpp: link alone with its code and when it expires, no https page (the mock answers as mux 0.1, with a landing_url)', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.uri')?.value ?? ''; return l.startsWith('xmpp:another@mux.another.im?join;password=') && !r.querySelector('input.landing') && r.querySelectorAll('input').length === 1 && r.querySelector('aim-qr-code')?.value === l && !/https?:\\/\\//.test(r.innerHTML) && !!r.querySelector('.expires'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # Guest links (lane GL2, 2026-11-23): the same token as a browser link
+    # to the guest page where guests can come (the room takes guests, the
+    # service names anonymous logins, a web app known for its server).
+    *[(f'mux invite guest link{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "",
+        "anotherim.store.ui.open('mux-invite', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
+        "",
+        f"{sheet('aim-mux-invite')}.querySelector('.segmented.which button.web').click()",
+        "",
+        ('Browser picked: the guest page\'s link with the xmpp: link\'s token, its code, the one-line note', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.another\\.im\\/m\\/another@mux\\.another\\.im\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w && !!r.querySelector('.guest-note') && r.querySelector('.segmented.which button.web').getAttribute('aria-checked') === 'true' && [...r.querySelectorAll('.segmented.which button')].every((b) => b.getBoundingClientRect().right <= innerWidth); }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    *[(f'guest invite{suffix}', width, 720, [
+        "anotherim.store.ui.open('guest-invite', { acc: 'ann@another.im', service: 'mux.another.im' })",
+        "",
+        ('the form: a name, one use by default, no room yet', f"(() => {{ const r = {sheet('aim-mux-invite')}; return r.querySelector('aim-sheet').getAttribute('data-sheet') === 'guest-invite' && r.querySelector('input.name')?.value === 'Meeting' && r.querySelector('select.uses')?.value === '1' && !r.querySelector('.links'); }})()"),
+        f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
+        "",
+        ('a meeting made and its personal link shared, the browser link first', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.another\\.im\\/m\\/[^/]+@mux\\.another\\.im\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    ('guest invite menu', 1100, 720, [
+        f"{LIST}.querySelector('.title .compose').click()",
+        ('the pencil\'s menu offers Invite a guest…', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].some((l) => l.textContent.trim() === 'Invite a guest…')"),
+    ]),
     # Invite… where it is looked for (the user, 2026-10-25: "i cannot invite
     # anyone there is just no option"): the members page's bar, on its left.
     ('room people invite', 1100, 720, [

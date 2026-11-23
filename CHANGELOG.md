@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Guest links. Where guests can come (the room lets guests in, its
+  server has anonymous sign-in, and the app knows its web app:
+  web.another.im, or the web app you are using), a room's "Invite
+  link…" offers the same link for a browser beside the `xmpp:` one
+  ("Browser" | "XMPP app"; the code, Copy link and Share… follow the
+  choice): `https://<web app>/m/ROOM/CODE`, the guest page, no account
+  needed. New in the pencil's menu: "Invite a guest…" makes a meeting
+  (a chat and a voice channel) and its personal link, one use and a
+  day by default, the browser link first. "Expires after" gains
+  "1 hour" and "Longest allowed" (the service's longest; "Never" where
+  it has none). The sheet lists the links still live, each with
+  "Revoke". Room settings: "Guests can join". Classic rooms keep their
+  plain `xmpp:` link.
+
 - Picked messages: "Delete…" deletes all of them. The selection bar's
   "Delete" (one own message) and "Delete locally" are one "Delete…",
   last on the bar ("Delete locally" stays where none of the picked are
