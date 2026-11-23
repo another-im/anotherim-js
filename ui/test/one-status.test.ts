@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STATUS_EMOJI, STATUS_RECENTS, isEmoji, joinStatus, quickStatusEmoji, rememberStatusEmoji, splitStatus, statusRecents, tackyEmoji } from '../src/state/one-status.js';
+import { QUICK_STATUS_EMOJI, STATUS_EMOJI, STATUS_RECENTS, isEmoji, joinStatus, quickStatusEmoji, rememberStatusEmoji, splitStatus, statusRecents, tackyEmoji } from '../src/state/one-status.js';
 import { activeAgo, deviceSeen } from '../src/state/idle.js';
 
 /*
@@ -43,13 +43,14 @@ describe('a status line apart and together (state/one-status.ts)', () => {
         expect(tackyEmoji('word')).toBe(false);
     });
 
-    it('leads the quick row with the emoji we have and the ones set last, each once, as long as STATUS_EMOJI', () => {
-        expect(quickStatusEmoji([])).toEqual([...STATUS_EMOJI]);
+    it('leads the quick row with the emoji we have and the ones set last, each once, 23 of them: with More emoji three rows of eight', () => {
+        expect(QUICK_STATUS_EMOJI).toBe(23);
+        expect(quickStatusEmoji([])).toEqual(STATUS_EMOJI.slice(0, 23));
         const row = quickStatusEmoji(['🦄', '☕'], '🫠');
         expect(row.slice(0, 3)).toEqual(['🫠', '🦄', '☕']);
-        expect(row).toHaveLength(STATUS_EMOJI.length);
+        expect(row).toHaveLength(23);
         expect(new Set(row).size).toBe(row.length);
-        expect(quickStatusEmoji([], '☕')).toEqual([...STATUS_EMOJI]);
+        expect(quickStatusEmoji([], '☕')).toEqual(STATUS_EMOJI.slice(0, 23));
         const kept = new Map<string, string>();
         const settings = { get: (k: string, d: string) => kept.get(k) ?? d, set: (k: string, v: string) => void kept.set(k, v) };
         for (const e of ['🦄', '☕', '🦄', 'nope', '1️⃣', 'a', 'b', 'c', 'd', 'e']) rememberStatusEmoji(settings, e);

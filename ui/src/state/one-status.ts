@@ -87,13 +87,16 @@ export function rememberStatusEmoji(settings: Pick<Settings, 'get' | 'set'>, e: 
     settings.set(STATUS_RECENTS, JSON.stringify([e, ...before.filter((x) => x !== e)].slice(0, STATUS_RECENTS_MAX)));
 }
 
+/** How many emoji the sheet's quick row holds: with More emoji after them, three rows of eight. */
+export const QUICK_STATUS_EMOJI = 23;
+
 /**
  * The sheet's quick row: the emoji we have now when it is none of the
- * rest, the ones set last, then STATUS_EMOJI, each once, as many as
- * STATUS_EMOJI holds. Any other emoji is in the full picker behind it.
+ * rest, the ones set last, then STATUS_EMOJI, each once, QUICK_STATUS_EMOJI
+ * of them. Any other emoji is in the full picker behind it.
  */
 export function quickStatusEmoji(recents: readonly string[], current = ''): string[] {
-    const all = [...new Set([...recents, ...STATUS_EMOJI])].slice(0, STATUS_EMOJI.length);
+    const all = [...new Set([...recents, ...STATUS_EMOJI])].slice(0, QUICK_STATUS_EMOJI);
     return current && !all.includes(current) ? [current, ...all.slice(0, -1)] : all;
 }
 

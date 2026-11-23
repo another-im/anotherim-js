@@ -5756,6 +5756,9 @@ SCREENS += saved_status_screens('night') + saved_status_screens('day')
 # unicode emoji? Only 20 pre-defined"): the row's last button opens the
 # composer's and the reactions' picker inside the sheet; its pick is the
 # status emoji and leads the row from then on. Desktop and phone.
+def ROW_FILLED(st):
+    return ('23 emoji and More emoji fill three rows of eight, none alone on a fourth', f"(() => {{ const b = [...{st}.querySelectorAll('.emoji-grid > button')]; const tops = b.map((x) => Math.round(x.getBoundingClientRect().top)); return b.length === 24 && new Set(tops).size === 3 && tops.filter((t) => t === tops[23]).length === 8; }})()")
+
 def status_any_emoji_screens(theme):
     st = sheet('aim-presence-sheet')
     pk = f"{st}.querySelector('aim-emoji-picker').shadowRoot"
@@ -5765,6 +5768,7 @@ def status_any_emoji_screens(theme):
             "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })",
             "",
             ('the row ends with a More emoji button', f"{st}.querySelector('.emoji-grid > button:last-child').matches('.more[aria-label=\"More emoji\"]')"),
+            ROW_FILLED(st),
             f"{st}.querySelector('.emoji.more').click()",
             "",
             ('the full picker opens in place of the row', f"!!{pk}.querySelector('.grid button') && !{st}.querySelector('.emoji-grid')"),
@@ -5783,6 +5787,7 @@ def status_any_emoji_screens(theme):
             f"{pk}.querySelector('.grid button').click()",
             "",
             ('the pick is the status emoji, first in the row and pressed', f"{st}.querySelector('.picked').textContent.trim() === '\\u{{1F984}}' && {st}.querySelector('.emoji-grid .emoji').dataset.emoji === '\\u{{1F984}}' && {st}.querySelector('.emoji-grid .emoji').getAttribute('aria-pressed') === 'true'"),
+            ROW_FILLED(st),
         ], '', None, theme))
     return out
 SCREENS += status_any_emoji_screens('night') + status_any_emoji_screens('day')

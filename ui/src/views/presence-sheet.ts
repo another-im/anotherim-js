@@ -132,7 +132,8 @@ export class AimPresenceSheet extends LitElement {
 
             .emoji-grid {
                 display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+                /* Three full rows: 23 emoji and More emoji. */
+                grid-template-columns: repeat(8, minmax(0, 1fr));
                 gap: 2px;
                 margin: 8px 0 0;
             }
