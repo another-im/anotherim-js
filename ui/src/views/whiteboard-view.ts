@@ -677,7 +677,7 @@ export class AimWhiteboardView extends LitElement {
 
     /** One line when the chat is OMEMO-encrypted and the board is not (WBR-REVIEW.md M5). */
     #clear() {
-        if (!boardInClear(this.store, this.acc, this.jid)) return nothing;
+        if (!boardInClear(this.store, this.acc, this.jid, this.session)) return nothing;
         return html`<div class="status clear">${icon('lockOpen', 14)}<span>${t("This board isn't end-to-end encrypted.")}</span></div>`;
     }
 

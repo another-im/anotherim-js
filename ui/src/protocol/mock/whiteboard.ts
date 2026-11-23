@@ -14,6 +14,7 @@ import { nowUs } from './fixtures.js';
  *                                         theirs already on the board
  *   mock whiteboard_draw {jid, sid, ops?} the contact adds a stroke (or `ops`, as they are)
  *   mock whiteboard_end {jid, sid}        the contact ends the board
+ *   mock whiteboard_clear {jid, sid, clear} libtacky's clear_in_encrypted_chat on the board
  */
 
 interface Kept {
@@ -44,7 +45,12 @@ function kept(args: Args, ctx: MockContext): Kept {
 
 function tellState(ctx: MockContext, k: Kept): void {
     k.session.updated = nowUs();
-    ctx.emit('whiteboard', 'State', { ...(k.session as unknown as Record<string, JsonValue>), acc: ctx.acc });
+    const { clearInEncryptedChat, ...rest } = k.session;
+    ctx.emit('whiteboard', 'State', {
+        ...(rest as unknown as Record<string, JsonValue>),
+        ...(clearInEncryptedChat === undefined ? {} : { clear_in_encrypted_chat: clearInEncryptedChat }),
+        acc: ctx.acc,
+    });
 }
 
 function tellEdit(ctx: MockContext, k: Kept, ops: WhiteboardOp[], from: string, mine: boolean, reset = false): void {
@@ -64,7 +70,21 @@ function make(ctx: MockContext, jid: string, over: Partial<WhiteboardSession>): 
     const sid = `wb${Math.floor(Math.random() * 1e9).toString(36)}`;
     const now = nowUs();
     const k: Kept = {
-        session: { acc: ctx.acc, jid, sid, from: '', mine: true, state: 'pending', editable: false, started: now, updated: now, title: '', reason: '', ...over },
+        session: {
+            acc: ctx.acc,
+            jid,
+            sid,
+            from: '',
+            mine: true,
+            state: 'pending',
+            editable: false,
+            started: now,
+            updated: now,
+            title: '',
+            reason: '',
+            kind: isRoom(jid) ? 'room' : jid.includes('/') ? 'private' : 'chat',
+            ...over,
+        },
         doc: new BoardDoc(),
         rev: 0,
         rootId: `root-${sid}`,
@@ -200,7 +220,7 @@ mockHandler('mock.whiteboard_invite', (args, ctx) => {
     k.doc.apply(SAMPLE.map((o) => ({ ...o, author: room ? 'mira' : jid }) as WhiteboardOp));
     k.rev = 1;
     // As libtacky tells it: who, where, which board, its title; no state.
-    ctx.emit('whiteboard', 'Invite', { acc: ctx.acc, jid: k.session.jid, sid: k.session.sid, from: k.session.from, title: k.session.title });
+    ctx.emit('whiteboard', 'Invite', { acc: ctx.acc, jid: k.session.jid, sid: k.session.sid, from: k.session.from, title: k.session.title, kind: k.session.kind });
     return k.session.sid;
 });
 
@@ -222,6 +242,13 @@ mockHandler('mock.whiteboard_draw', (args, ctx) => {
     k.doc.apply(ops);
     k.rev++;
     tellEdit(ctx, k, ops, from, false);
+    return '';
+});
+
+mockHandler('mock.whiteboard_clear', (args, ctx) => {
+    const k = kept(args, ctx);
+    k.session.clearInEncryptedChat = args.clear === true;
+    tellState(ctx, k);
     return '';
 });
 

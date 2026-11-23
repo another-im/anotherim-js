@@ -14,7 +14,8 @@ import type { BoardDoc } from '../state/whiteboard-doc.js';
  *   marker, mask, clipPath: a few `use`s nest into millions of copies and
  *   freeze the page), nothing that holds a resource reference. Any other
  *   name is not drawn, nor anything under it.
- * - Attributes: each has its own value grammar (a number, a #rrggbb
+ * - Attributes: by exact name, each element its own (libtacky's list,
+ *   WB-API.md), and each has its own value grammar (a number, a #rrggbb
  *   colour, a keyword, path data, points, a transform of numbers) and a
  *   value that does not match it is dropped. None of them can name a
  *   URL: no `url(`, no `image-set(`, no CSS escape (`u\rl(`, `\75 rl(`),
@@ -35,9 +36,6 @@ import type { BoardDoc } from '../state/whiteboard-doc.js';
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
 
-/** Psi's elements (WB-PROTOCOL.md 1.7): what it sends and what it accepts. */
-export const ELEMENTS: ReadonlySet<string> = new Set(['g', 'path', 'line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'text', 'image']);
-
 /** The longest value drawn: a long stroke's `d`; a picture's data: URI may be longer (MAX_PICTURE). */
 export const MAX_VALUE = 256 * 1024;
 /** A data: picture of at most this many characters (Psi scales pictures to 1600 px). */
@@ -57,10 +55,9 @@ const ID = /^[A-Za-z0-9._:-]{1,64}$/;
 const NUM = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
 const NUMBER = new RegExp(`^${NUM}$`);
 const LENGTH = new RegExp(`^${NUM}(?:px|pt|pc|mm|cm|in|em|ex|%)?$`);
-const NUMBERS = new RegExp(`^\\s*${NUM}(?:(?:\\s*,\\s*|\\s+)${NUM})*\\s*$`);
 const DASHES = new RegExp(`^(?:none|\\s*${NUM}%?(?:(?:\\s*,\\s*|\\s+)${NUM}%?)*\\s*)$`);
 const OPACITY = new RegExp(`^${NUM}%?$`);
-const COLOUR = /^(?:#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6}|none|currentColor|[A-Za-z]{3,20})$/;
+const COLOUR = /^(?:#[0-9A-Fa-f]{3,4}|#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{8}|none|currentColor|[A-Za-z]{3,20})$/;
 const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- \t\n\r]*$/;
 const POINTS = /^[0-9eE.,+\- \t\n\r]*$/;
 const TRANSFORM = new RegExp(
@@ -74,38 +71,56 @@ const keywords = (...w: string[]): RegExp => new RegExp(`^(?:${w.join('|')})$`);
 /** Each attribute drawn, and the grammar its value must match. */
 const GRAMMAR: ReadonlyMap<string, RegExp> = new Map<string, RegExp>([
     ['id', ID],
-    ...['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'stroke-width', 'stroke-dashoffset', 'font-size', 'letter-spacing'].map(
+    ...['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'stroke-width', 'stroke-dashoffset', 'font-size'].map(
         (a) => [a, LENGTH] as [string, RegExp],
     ),
     ['stroke-miterlimit', NUMBER],
-    ['dx', NUMBERS],
-    ['dy', NUMBERS],
     ...['opacity', 'fill-opacity', 'stroke-opacity'].map((a) => [a, OPACITY] as [string, RegExp]),
-    ...['fill', 'stroke', 'color'].map((a) => [a, COLOUR] as [string, RegExp]),
+    ...['fill', 'stroke'].map((a) => [a, COLOUR] as [string, RegExp]),
     ['fill-rule', keywords('nonzero', 'evenodd', 'inherit')],
     ['stroke-linecap', keywords('butt', 'round', 'square', 'inherit')],
     ['stroke-linejoin', keywords('miter', 'miter-clip', 'round', 'bevel', 'arcs', 'inherit')],
     ['stroke-dasharray', DASHES],
-    ['visibility', keywords('visible', 'hidden', 'collapse', 'inherit')],
-    ['display', keywords('inline', 'none', 'inherit')],
+    ['vector-effect', keywords('none', 'non-scaling-stroke')],
     ['font-family', FONT_FAMILY],
     ['font-weight', /^(?:normal|bold|bolder|lighter|[1-9]00)$/],
     ['font-style', keywords('normal', 'italic', 'oblique')],
     ['text-anchor', keywords('start', 'middle', 'end')],
-    ['dominant-baseline', keywords('auto', 'middle', 'central', 'hanging', 'alphabetic', 'ideographic', 'mathematical', 'text-top', 'text-bottom')],
     ['preserveAspectRatio', /^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?: (?:meet|slice))?$/],
     ['d', PATH_DATA],
     ['points', POINTS],
     ['transform', TRANSFORM],
 ]);
 
-/** The attribute names drawn at all (href and xlink:href on an image only). */
-export const ATTRIBUTES: ReadonlySet<string> = new Set([...GRAMMAR.keys(), 'href', 'xlink:href']);
+/** Every element's attributes, by exact name: libtacky's own list (WB-API.md, WBF-L), so both sides draw the same. */
+const COMMON = [
+    'id', 'transform', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin',
+    'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'vector-effect',
+];
+const OWN: Readonly<Record<string, readonly string[]>> = {
+    g: [],
+    path: ['d'],
+    line: ['x1', 'y1', 'x2', 'y2'],
+    rect: ['x', 'y', 'width', 'height', 'rx', 'ry'],
+    circle: ['cx', 'cy', 'r'],
+    ellipse: ['cx', 'cy', 'rx', 'ry'],
+    polyline: ['points'],
+    polygon: ['points'],
+    text: ['x', 'y', 'font-size', 'font-family', 'font-weight', 'font-style', 'text-anchor'],
+    image: ['x', 'y', 'width', 'height', 'preserveAspectRatio', 'href', 'xlink:href'],
+};
+const ALLOWED: ReadonlyMap<string, ReadonlySet<string>> = new Map(Object.entries(OWN).map(([el, own]) => [el, new Set([...COMMON, ...own])]));
+
+/** Psi's elements (WB-PROTOCOL.md 1.7): what it sends and what it accepts. */
+export const ELEMENTS: ReadonlySet<string> = new Set(ALLOWED.keys());
+
+/** The attribute names drawn on some element (href and xlink:href on an image only). */
+export const ATTRIBUTES: ReadonlySet<string> = new Set([...ALLOWED.values()].flatMap((a) => [...a]));
 
 /** Whether `value` may be set as `name` on `element`: only what its grammar allows, nothing that fetches or runs. */
 export function allowedValue(element: string, name: string, value: string): boolean {
-    if (!ELEMENTS.has(element)) return false;
-    if (name === 'href' || name === 'xlink:href') return element === 'image' && pictureOk(value);
+    if (!ALLOWED.get(element)?.has(name)) return false;
+    if (name === 'href' || name === 'xlink:href') return pictureOk(value);
     if (value.length > MAX_VALUE) return false;
     const g = GRAMMAR.get(name);
     return !!g && g.test(value);

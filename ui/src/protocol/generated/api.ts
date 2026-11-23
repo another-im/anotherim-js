@@ -3836,7 +3836,7 @@ export type WhiteboardEdited = {
     rev: number;
 };
 
-/** One element of a whiteboard as a host sees it (sanitised: allow-listed SVG elements, no handler, style, external reference or url() but a fragment). */
+/** One element of a whiteboard as a host sees it (sanitised: Psi's SVG elements alone, each with its own attributes by exact name and every value of its attribute's grammar: no handler, style, url(), CSS function, escape or external reference; an image a data: PNG, JPEG, GIF or WebP of at most 4096 pixels a side). */
 export type WhiteboardElement = {
     /** Its attributes, name to value (xlink:href keeps its prefix). */
     attrs: Record<string, string>;
@@ -3844,7 +3844,7 @@ export type WhiteboardElement = {
     author: string;
     /** Its id: the XEP-0284 rid of its element record, stable for the board's life. */
     id: string;
-    /** The SVG element: path, line, rect, circle, ellipse, polyline, polygon, text, tspan, image, g, and the rest of the allow-list. */
+    /** The SVG element: g, path, line, rect, circle, ellipse, polyline, polygon, text or image (only a g has children). */
     name: string;
     /** Its parent element's id, "" for the root <svg>. */
     parent: string;
@@ -3854,7 +3854,7 @@ export type WhiteboardElement = {
 
 /** One change of a whiteboard: given to `edit`, told in <Edit>. */
 export type WhiteboardOp = {
-    /** add: its attributes; set: the attributes changed (an attribute the sanitiser would drop is refused). */
+    /** add: its attributes; set: the attributes changed (an attribute the sanitiser would drop, by name or value, is refused). */
     attrs?: Record<string, string>;
     /** add in <Edit>: who added it, as WhiteboardElement.author. */
     author?: string;
@@ -3862,13 +3862,13 @@ export type WhiteboardOp = {
     before?: string;
     /** The element: an add's new id (optional in `edit`: [A-Za-z0-9._:-], 1 to 64, never one the board used before, removed ones included), the target of the rest. */
     id?: string;
-    /** add: the SVG element (the allow-list's). */
+    /** add: the SVG element (g, path, line, rect, circle, ellipse, polyline, polygon, text or image). */
     name?: string;
     /** add, set, move or remove. */
     op: string;
     /** add, move: the parent element's id, "" (or absent) for the root. */
     parent?: string;
-    /** add, set: its character data (a <text>'s). */
+    /** add, set: its character data (a <text>'s alone). */
     text?: string;
     /** set: the attributes removed. */
     unset?: string[];
@@ -3884,12 +3884,16 @@ export type WhiteboardRoot = {
 
 /** A whiteboard (whiteboard module, since 1.3.0-rc2). */
 export type WhiteboardSession = {
+    /** Whether its chat is end-to-end encrypted (OMEMO on) while the board is not: its strokes go through the server in the clear (Psi's OMEMO payload is not spoken), for the host to say so. */
+    clear_in_encrypted_chat: boolean;
     /** Whether `edit` may change it now: open and not frozen (a one-to-one peer can freeze a board through Jingle senders, Psi's "whiteboard off"). */
     editable: boolean;
     /** Who invited: the contact's bare JID, an occupant's nick in a room; "" when we did. */
     from: string;
     /** The chat: a contact's bare JID, room?join, or a room occupant's room/nick. */
     jid: Jid;
+    /** Where it is: chat (a contact's), room (a room's, named in its participants' presence) or private (a room occupant's own session with us, Psi's direct one: the occupant's private chat, jid room/nick, never the room's). */
+    kind: string;
     /** Whether we started it. */
     mine: boolean;
     /** Why it closed: declined, left, ended, failed, restart (live when the process ended: no session survives one), busy, timeout, cancelled, elsewhere (answered on another device of ours); "" while not closed. */
@@ -13220,7 +13224,7 @@ export type WebxdcUpdateEvent = {
 export type WhiteboardEditEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Whose edits: a bare JID, an occupant's nick; "" for the drawing a joined board came with. */
+    /** Whose edits: a bare JID, an occupant's nick; for the drawing a joined board came with "" one-to-one, in a room the nick of the occupant whose state it is. */
     from: string;
     /** The chat. */
     jid: Jid;
@@ -13246,6 +13250,8 @@ export type WhiteboardInviteEvent = {
     from: string;
     /** The chat: the contact's bare JID, room?join, or room/nick for an occupant's session. */
     jid: Jid;
+    /** Where it is: chat (a contact's), room (a room's, named in its participants' presence) or private (a room occupant's own session with us, Psi's direct one: the occupant's private chat, jid room/nick, never the room's). */
+    kind: string;
     /** The board. */
     sid: string;
     /** Its name, "" for none. */
@@ -13256,12 +13262,16 @@ export type WhiteboardInviteEvent = {
 export type WhiteboardStateEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Whether its chat is end-to-end encrypted (OMEMO on) while the board is not: its strokes go through the server in the clear (Psi's OMEMO payload is not spoken), for the host to say so. */
+    clear_in_encrypted_chat: boolean;
     /** Whether `edit` may change it now: open and not frozen (a one-to-one peer can freeze a board through Jingle senders, Psi's "whiteboard off"). */
     editable: boolean;
     /** Who invited: the contact's bare JID, an occupant's nick in a room; "" when we did. */
     from: string;
     /** The chat: a contact's bare JID, room?join, or a room occupant's room/nick. */
     jid: Jid;
+    /** Where it is: chat (a contact's), room (a room's, named in its participants' presence) or private (a room occupant's own session with us, Psi's direct one: the occupant's private chat, jid room/nick, never the room's). */
+    kind: string;
     /** Whether we started it. */
     mine: boolean;
     /** Why it closed: declined, left, ended, failed, restart (live when the process ended: no session survives one), busy, timeout, cancelled, elsewhere (answered on another device of ours); "" while not closed. */
@@ -17623,7 +17633,7 @@ export class WebxdcWire {
     }
 }
 
-/** Shared SVG whiteboards over XEP-0284 Shared XML Editing (Deferred, 0.1.4), since 1.3.0-rc2; EXPERIMENTAL and off unless the installation setting `whiteboard_enabled` is "1" (while off nothing is advertised, no invitation is told and `invite` and `accept` are refused, error code WHITEBOARD DISABLED; turning it off leaves every live board). One-to-one the wire is Psi's (1.6): a Jingle session with the application urn:xmpp:jingle:apps:svg-whiteboard:0 and the SXE transport urn:xmpp:jingle:transports:sxe, proposed with XEP-0353, the payload <sxe xmlns='urn:xmpp:sxe:0'/> in messages to the peer's full JID with <no-store/> and <no-copy/>, the content's creator hosting the drawing. In a room (provisional, no other client speaks it yet) a board is named in its participants' room presence, joined with a groupchat <connect/>, its state fetched privately from a participant, its edits groupchat with <no-store/>. The host never sees SXE: a board is a list of elements with stable ids, changed with `edit` and told as <Edit> ops; everything a host gets is sanitised (allow-listed SVG elements, no on* handler, style, external reference or url() but a fragment, no image but a data: raster), so nothing drawn makes the client contact a server. Boards are kept (closed ones too) until `forget`; a restart closes a live one (reason restart). Errors: WHITEBOARD DISABLED, UNKNOWN, CLOSED, NOT_READY, FROZEN, BUSY, BAD_OP. */
+/** Shared SVG whiteboards over XEP-0284 Shared XML Editing (Deferred, 0.1.4), since 1.3.0-rc2; EXPERIMENTAL and off unless the installation setting `whiteboard_enabled` is "1" (while off nothing is advertised, no invitation is told (a contact's proposal is answered with a reject, unsupported-applications, so its client stops ringing) and `invite` and `accept` are refused, error code WHITEBOARD DISABLED; turning it off leaves every live board). One-to-one the wire is Psi's (1.6): a Jingle session with the application urn:xmpp:jingle:apps:svg-whiteboard:0 and the SXE transport urn:xmpp:jingle:transports:sxe, proposed with XEP-0353, the payload <sxe xmlns='urn:xmpp:sxe:0'/> in messages to the peer's full JID with <no-store/> and <no-copy/>, the content's creator hosting the drawing. In a room (provisional, no other client speaks it yet; edits count only from occupants with voice) a board is named in its participants' room presence, joined with a groupchat <connect/>, its state fetched privately from a participant, its edits groupchat with <no-store/>. The host never sees SXE: a board is a list of elements with stable ids, changed with `edit` and told as <Edit> ops; everything a host gets is sanitised (Psi's SVG elements alone: g, path, line, rect, circle, ellipse, polyline, polygon, image, and text; each element's own attributes by exact name, every value of its attribute's grammar, so no on* handler, style, url(), CSS function or escape; no image but a data: PNG, JPEG, GIF or WebP of at most 4096 pixels a side), so nothing drawn makes the client contact a server or multiply what it draws. A board's chat that is OMEMO-encrypted is said (clear_in_encrypted_chat): the board itself goes in the clear. Boards are kept (closed ones too) until `forget`; a restart closes a live one (reason restart). Errors: WHITEBOARD DISABLED, UNKNOWN, CLOSED, NOT_READY, FROZEN, BUSY, BAD_OP. */
 export class WhiteboardWire {
     readonly #backend: WireBackend;
 

@@ -307,6 +307,16 @@ describe("a contact's board", () => {
         expect(boardInClear(r.store, r.acc, ROOM)).toBe(true);
         omemo = false;
         expect(boardInClear(r.store, r.acc, PAVEL)).toBe(false);
+        // libtacky's own word on the session (clear_in_encrypted_chat), where it gives one, outranks the padlock.
+        await r.backend.request('mock', 'whiteboard_clear', { jid: PAVEL, sid, clear: true });
+        await until(() => wb.session(r.acc, PAVEL, sid)?.clearInEncryptedChat === true);
+        await el.updateComplete;
+        expect(root.querySelector('.status.clear')).not.toBeNull();
+        omemo = true;
+        await r.backend.request('mock', 'whiteboard_clear', { jid: PAVEL, sid, clear: false });
+        await until(() => wb.session(r.acc, PAVEL, sid)?.clearInEncryptedChat === false);
+        await el.updateComplete;
+        expect(root.querySelector('.status.clear')).toBeNull();
         await r.stop();
     });
 
@@ -333,7 +343,7 @@ describe("a contact's board", () => {
         bar.shadowRoot!.querySelector<HTMLButtonElement>('.join')!.click();
         await until(() => wb.active(r.acc, pmJid)?.state === 'open');
         expect(r.sent.find((x) => x.m === 'whiteboard' && x.n === 'accept')!.a.jid).toBe(pmJid);
-        expect(wb.session(r.acc, pmJid, sid)!.jid).toBe(pmJid);
+        expect(wb.session(r.acc, pmJid, sid)).toMatchObject({ jid: pmJid, kind: 'private' });
         await r.stop();
     });
 
@@ -491,6 +501,14 @@ describe('drawing only the board', () => {
         expect(allowedValue('path', 'd', 'M'.repeat(300 * 1024))).toBe(false);
         expect(allowedValue('rect', 'id', 'a b')).toBe(false);
         expect(allowedValue('rect', 'HREF', 'https://evil.example/x')).toBe(false);
+        // Each element its own attributes, by exact name, as libtacky lists them.
+        expect(allowedValue('path', 'vector-effect', 'non-scaling-stroke')).toBe(true);
+        expect(allowedValue('rect', 'fill', '#c6282880')).toBe(true);
+        expect(allowedValue('rect', 'd', 'M 1 1')).toBe(false);
+        expect(allowedValue('path', 'x', '1')).toBe(false);
+        expect(allowedValue('rect', 'font-size', '12')).toBe(false);
+        expect(allowedValue('text', 'font-size', '12')).toBe(true);
+        expect(allowedValue('rect', 'Fill', '#fff')).toBe(false);
     });
 
     // WBR-REVIEW.md H1: <use> nests into 10^N copies; nothing that draws another part of the document is drawn.

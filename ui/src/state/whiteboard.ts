@@ -359,11 +359,13 @@ export class Whiteboards extends Observable {
 /**
  * Whether a board in this chat goes in the clear while the chat itself is
  * OMEMO-encrypted: Psi's protected payload (#omemo) is not spoken, so every
- * stroke passes the server readable (WBR-REVIEW.md M5). The chat's own
- * state as its padlock reads it: a room's (omemoRooms), else a contact's
- * (omemoChats).
+ * stroke passes the server readable (WBR-REVIEW.md M5). libtacky's word on
+ * the session (`clear_in_encrypted_chat`) when it gives one; else the
+ * chat's own state as its padlock reads it: a room's (omemoRooms), else a
+ * contact's (omemoChats).
  */
-export function boardInClear(store: Store, acc: string, jid: string): boolean {
+export function boardInClear(store: Store, acc: string, jid: string, session?: WhiteboardSession): boolean {
+    if (session?.clearInEncryptedChat !== undefined) return session.clearInEncryptedChat;
     const chat = bare(jid);
     if (!acc || !chat) return false;
     const row = store.state.chats.find((c) => (!c.acc || c.acc === acc) && bare(c.jid) === chat);

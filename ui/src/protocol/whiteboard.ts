@@ -28,7 +28,18 @@ export interface WhiteboardSession {
     title: string;
     /** Why it closed: '', declined, left, ended, failed, restart, busy, timeout, cancelled. */
     reason: string;
+    /** Where it is: a contact's (`chat`), a room's (`room`), or a room occupant's own with us (`private`, jid `room/nick`); '' when libtacky does not say. */
+    kind: WhiteboardKind;
+    /**
+     * libtacky's word that the chat is end-to-end encrypted while the board
+     * is not (Psi's #omemo not spoken; WBR-REVIEW.md M5); undefined from a
+     * libtacky that does not say, when the chat's padlock tells instead.
+     */
+    clearInEncryptedChat?: boolean;
 }
+
+export type WhiteboardKind = 'chat' | 'room' | 'private' | '';
+const KINDS: ReadonlySet<string> = new Set(['chat', 'room', 'private']);
 
 /** One SVG element of a board, its parent '' for the root <svg>. */
 export interface WhiteboardElement {
@@ -98,6 +109,8 @@ export function sessionOf(v: unknown): WhiteboardSession | null {
         updated: Number(v.updated) || Number(v.started) || 0,
         title: str(v.title),
         reason: str(v.reason),
+        kind: (KINDS.has(str(v.kind)) ? str(v.kind) : '') as WhiteboardKind,
+        ...(v.clear_in_encrypted_chat === undefined || v.clear_in_encrypted_chat === null ? {} : { clearInEncryptedChat: yes(v.clear_in_encrypted_chat) }),
     };
 }
 
