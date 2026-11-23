@@ -26,23 +26,14 @@ const WORDY = /[\p{L}\p{N}\s]/u;
 const KEYCAP = /[0-9#*]\uFE0F?\u20E3/gu;
 
 /**
- * Whether `s` is one emoji token, as libtacky's status.tcl IsEmoji has it,
- * and a keycap as well (which IsEmoji does not take; `tackyEmoji`).
+ * Whether `s` is one emoji token, as libtacky's status.tcl IsEmoji has it
+ * (keycaps included since libtacky 1.3.0-rc1).
  */
 export function isEmoji(s: string): boolean {
     if (!s || [...s].length > 16) return false;
     const rest = s.replace(KEYCAP, '');
     if (WORDY.test(rest)) return false;
     return rest !== s || PICTO.test(rest);
-}
-
-/**
- * Whether libtacky's `status set -emoji` takes `s` (status.tcl IsEmoji):
- * every emoji but one with a keycap, whose digit it reads as a word. Such
- * a one goes out in the text instead, which makes the same line.
- */
-export function tackyEmoji(s: string): boolean {
-    return isEmoji(s) && !new RegExp(KEYCAP.source, 'u').test(s);
 }
 
 /** A status line apart: a leading emoji token, and the rest. */

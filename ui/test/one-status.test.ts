@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUICK_STATUS_EMOJI, STATUS_EMOJI, STATUS_RECENTS, isEmoji, joinStatus, quickStatusEmoji, rememberStatusEmoji, splitStatus, statusRecents, tackyEmoji } from '../src/state/one-status.js';
+import { QUICK_STATUS_EMOJI, STATUS_EMOJI, STATUS_RECENTS, isEmoji, joinStatus, quickStatusEmoji, rememberStatusEmoji, splitStatus, statusRecents } from '../src/state/one-status.js';
 import { activeAgo, deviceSeen } from '../src/state/idle.js';
 
 /*
@@ -33,14 +33,6 @@ describe('a status line apart and together (state/one-status.ts)', () => {
         expect(splitStatus('12 apples').emoji).toBe('');
         expect(splitStatus('1️⃣a b').emoji).toBe('');
         expect(splitStatus('# heading').emoji).toBe('');
-    });
-
-    it('knows which libtacky takes as -emoji: every one but a keycap', () => {
-        expect(tackyEmoji('🦄')).toBe(true);
-        expect(tackyEmoji('🏴󠁧󠁢󠁳󠁣󠁴󠁿')).toBe(true);
-        expect(tackyEmoji('1️⃣')).toBe(false);
-        expect(tackyEmoji('#️⃣')).toBe(false);
-        expect(tackyEmoji('word')).toBe(false);
     });
 
     it('leads the quick row with the emoji we have and the ones set last, each once, 23 of them: with More emoji three rows of eight', () => {

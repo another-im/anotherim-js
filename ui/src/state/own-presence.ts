@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { showText, type Show } from './peer-presence.js';
-import { joinStatus, tackyEmoji } from './one-status.js';
+import { joinStatus } from './one-status.js';
 import { accountsState } from './accounts.js';
 
 /**
@@ -167,9 +167,7 @@ export class OwnPresence {
     async #publish(acc: string, show: Show, emoji: string, text: string, had: boolean): Promise<void> {
         const api = this.#store.api;
         try {
-            // A keycap libtacky will not take as -emoji goes in the text: the same line.
-            if (emoji && !tackyEmoji(emoji)) await api.statusSet(acc, '', joinStatus(emoji, text));
-            else if (emoji || text) await api.statusSet(acc, emoji, text);
+            if (emoji || text) await api.statusSet(acc, emoji, text);
             else if (had) await api.statusClear(acc);
         } catch {
             // The server took no mood (no PEP, or it refused): the line is

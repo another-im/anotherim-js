@@ -172,7 +172,7 @@ describe('the presence sheet (PresencePopover.qml)', () => {
         again.remove();
     });
 
-    it('takes an emoji pasted at the head of the text as the status emoji, and sends a keycap in the text (beta7 STE)', async () => {
+    it('takes an emoji pasted at the head of the text as the status emoji, a keycap too (beta7 STE)', async () => {
         const { transport, el, root } = await mounted();
         transport.answer('presence', 'own', { show: 'available', status: '', priority: 0 });
         await flush();
@@ -197,8 +197,8 @@ describe('the presence sheet (PresencePopover.qml)', () => {
         field.dispatchEvent(new Event('input'));
         two.root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await flush();
-        // libtacky's -emoji takes no keycap; the text makes the same line.
-        expect(two.transport.calls('status', 'set')[0]![0]).toEqual({ acc: ACC, text: '1️⃣ First in line' });
+        // libtacky 1.3.0-rc1's -emoji takes a keycap.
+        expect(two.transport.calls('status', 'set')[0]![0]).toEqual({ acc: ACC, emoji: '1️⃣', text: 'First in line' });
         two.el.remove();
     });
 
