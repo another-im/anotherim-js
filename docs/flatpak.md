@@ -170,8 +170,10 @@ server {
     http2 on;
     server_name flatpak.another.im;
 
-    ssl_certificate     /etc/letsencrypt/live/flatpak.another.im/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/flatpak.another.im/privkey.pem;
+    # The host's wildcard *.another.im certificate, the one ejabberd serves;
+    # no certificate of its own for this name.
+    ssl_certificate     /etc/letsencrypt/live/another.im/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/another.im/privkey.pem;
 
     root /srv/flatpak;
     index index.html;
