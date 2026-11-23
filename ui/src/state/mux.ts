@@ -24,6 +24,8 @@ import {
 } from '../protocol/mux.js';
 import { isMuted } from './mute.js';
 import { workspaces } from './workspaces.js';
+import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
+import { mlsChannels, needsAppText } from './mls-channels.js';
 import { chatActions } from './chat-actions.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -438,7 +440,10 @@ export class Mux extends Observable {
             }
             return { ok: true, joined: joined ?? {} };
         } catch (err) {
-            const why = errorText(err);
+            const raw = errorText(err);
+            // A channel or room requiring what this client lacks (libtacky's missing_features): said as the app's line.
+            const needs = featuresOfRefusal(raw);
+            const why = needs && needs.length ? needsAppText(needs) : raw;
             const refused = s.refusals.get(k);
             s.refusals.delete(k);
             if (refused && isKnock(refused.condition, refused.app)) {
@@ -482,7 +487,7 @@ export class Mux extends Observable {
     }
 
     /** Make a channel; its JID, or throws with the room's words. Its address is made from its name unless given. */
-    async createChannel(acc: string, room: string, o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string }): Promise<string> {
+    async createChannel(acc: string, room: string, o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string; mls?: boolean; requires?: string[] }): Promise<string> {
         const slug = o.slug || slugOf(o.name) || `c${Date.now().toString(36)}`;
         const made = await this.#ask<MuxCreated>('create_channel', {
             acc,
@@ -492,6 +497,8 @@ export class Mux extends Observable {
             kind: o.kind ?? 'text',
             ...(o.privacy ? { privacy: o.privacy } : {}),
             ...(o.category ? { category: o.category } : {}),
+            // An MLS channel (https://ns.another.im/mls/1): no MUC face, its group made by the first device in.
+            ...(o.mls || o.requires?.length ? { [MLS_API.requiresArg]: [...new Set([...(o.requires ?? []), ...(o.mls ? [MLS1_NS] : [])])] } : {}),
         });
         const jid = low(String(made?.channels?.[0]?.jid ?? ''));
         await this.refreshChannels(acc, room);
@@ -509,7 +516,21 @@ export class Mux extends Observable {
         const k = low(channel);
         const find = () => this.#store.state.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === k && chatAcc(c, this.#store.state.activeAccount) === acc);
         let row = find();
-        if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);
+        const room = row?.mux_room ?? [...this.#account(acc).channels.entries()].find(([, list]) => list.some((c) => low(c.jid) === k))?.[0];
+        const listed = room ? this.channel(acc, room, k) : undefined;
+        const m = mlsChannels(this.#store);
+        // A channel that requires what this build lacks is neither joined nor opened (its row says so).
+        const lacks = m.missing(acc, row ?? listed);
+        if (lacks.length) {
+            this.#store.ui.toast(needsAppText(lacks), 5000);
+            return;
+        }
+        const mls = (row && m.isMls(acc, row)) || requiresMls(listed);
+        // An MLS channel has no MUC face (a XEP-0045 join is refused): its group is joined by
+        // external commit, which the chat's gate tells while on its way.
+        if (mls) {
+            if (m.wantsJoin(acc, k)) void m.join(acc, k);
+        } else if (!row || row.room_state !== 'joined') chatActions(this.#store).joinRoom(acc, k);
         // A channel never joined: its row comes with the bookmark, opened as the list spells it.
         if (!row) row = await this.#rowComing(find, ROW_WAIT_MS);
         await this.#store.openChat(row?.jid ?? `${k}?join`, acc);

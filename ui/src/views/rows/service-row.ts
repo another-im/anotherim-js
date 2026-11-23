@@ -1,4 +1,5 @@
 import { keyOf, replyKey } from '../../protocol/message-key.js';
+import { mlsNoticeIcon, mlsNoticeText } from '../mls-channel.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { isSubscriptionType, subscriptionLine, type Message } from '../../protocol/model.js';
@@ -101,6 +102,7 @@ export class AimServiceRow extends LitElement {
 
 function serviceIcon(m: Message): IconName {
     const c = m.content;
+    if (c?.type === 'mls_channel') return mlsNoticeIcon(m);
     if (c?.type === 'mtproto_ttl' || c?.type === 'ephemeral_timer') return 'timer';
     if (c?.type === 'mtproto_screenshot') return 'image';
     if (isSubscriptionType(c?.type)) return 'personAdd';
@@ -194,6 +196,7 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
             : t('{name} set messages to disappear after {time}', { name, time });
     }
     if (isSubscriptionType(c.type)) return subscriptionLine(c);
+    if (c.type === 'mls_channel') return mlsNoticeText(m, who || c.by || '', own || c.own === true);
     if (c.type === 'mtproto_screenshot') {
         return c.by === 'me' ? t('You took a screenshot') : t('{name} took a screenshot', { name });
     }

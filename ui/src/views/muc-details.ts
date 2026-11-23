@@ -58,6 +58,7 @@ import { readEyes } from '../state/read-eyes.js';
 import { hatPills, hatStyles } from './hats.js';
 import { roomHats } from '../state/room-hats.js';
 import './sheets/room-hats.js';
+import { mlsDetailsRow } from './mls-channel.js';
 import { muxRoomCard } from './mux.js';
 
 /*
@@ -1386,6 +1387,9 @@ export class AimMucDetails extends LitElement {
      * Encryption information window on the room.
      */
     #encryptionRow() {
+        // An MLS channel's row is its group's (views/mls-channel.ts).
+        const mls = mlsDetailsRow(this.store, this.acc, this.jid);
+        if (mls) return mls;
         // A room through a Matrix gateway that carries Matrix's own
         // encryption (state/matrix.ts) says so in Matrix's words: "This
         // room is encrypted on Matrix", or that it is not.

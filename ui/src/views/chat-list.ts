@@ -1,3 +1,6 @@
+import { channelGlyph } from './mls-channel.js';
+import { mlsChannels, needsAppText } from '../state/mls-channels.js';
+import { requiresMls } from '../protocol/mls-channel.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -854,6 +857,32 @@ export class AimChatList extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* A channel that requires what this app lacks: dimmed, never opened. */
+            li.needs .name,
+            li.needs .face,
+            li.needs .needs-line {
+                opacity: 0.6;
+            }
+
+            /* An MLS channel (views/mls-channel.ts): its padlock for the tag, red with a device nobody vouched for. */
+            .mls-glyph {
+                display: inline-flex;
+            }
+
+            .room-glyph .mls-glyph--alert {
+                color: var(--negative);
+            }
+
+            .room-glyph .mls-glyph--alert svg {
+                fill: none;
+            }
+
+            /* On its way in (joining, its devices checked): each channel its own dimmed padlock, no spinner for the room. */
+            .mls-glyph[data-mls='joining'],
+            .mls-glyph[data-mls='verifying'] {
+                opacity: 0.5;
+            }
+
             /* A Telegram secret chat (state/mtproto.ts): its name struck once ended. */
             .name--ended {
                 text-decoration: line-through;
@@ -1642,11 +1671,13 @@ export class AimChatList extends LitElement {
      * feed channel stays "Later".
      */
     #ghost(g: MuxGhost) {
-        const text = g.kind === 'text';
-        const voice = g.kind === 'voice';
+        // A channel that requires what this app lacks (an MLS channel in a build without MLS, a feature it does not know): dimmed, never joined.
+        const lacks = mlsChannels(this.store!).missing(g.acc, g);
+        const text = g.kind === 'text' && !lacks.length;
+        const voice = g.kind === 'voice' && !lacks.length;
         const live = text || voice;
-        const line = text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
-        return html`<li class="mux-channel mux-ghost ${live ? '' : 'later'} ${voice ? 'voice' : ''}" data-jid=${g.jid}>
+        const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
+        return html`<li class="mux-channel mux-ghost ${live ? '' : 'later'} ${voice ? 'voice' : ''} ${lacks.length ? 'needs' : ''}" data-jid=${g.jid}>
             <button
                 class="row"
                 aria-disabled=${live ? 'false' : 'true'}
@@ -1656,7 +1687,7 @@ export class AimChatList extends LitElement {
                     else if (voice) this.#joinVoice(g);
                 }}
             >
-                <span class="face ghost-face">${icon(text ? 'tag' : 'volumeUp', 18)}</span>
+                <span class="face ghost-face">${g.kind === 'voice' ? icon('volumeUp', 18) : channelGlyph(this.store, g.acc, requiresMls(g), 18)}</span>
                 <span class="who">
                     <span class="line"><span class="title"><span class="name">${g.name}</span></span></span>
                     <span class="line"><span class="preview">${line}</span></span>
@@ -1747,6 +1778,8 @@ export class AimChatList extends LitElement {
         // A MUX channel under its room's row: the channel's own name, a channel's glyph.
         const roomName = closable ? this.#roomNames.get(key) : undefined;
         const chan = roomName !== undefined && !!this.store;
+        // A channel that requires what this app lacks: dimmed, its line saying what it needs.
+        const lacks = c.mux_room && this.store ? mlsChannels(this.store).missing(acc, c) : [];
         const shownName = chan ? channelName(c, roomName, mux(this.store!).channel(acc, c.mux_room!, c.jid)) : name;
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
@@ -1815,7 +1848,7 @@ export class AimChatList extends LitElement {
         const place = closable && c.pinned ? c.pinned : 0;
         const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
         return html`<li
-            class="${chan ? 'mux-channel' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${chan ? 'mux-channel' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             style=${swipe ? `--reveal-w:${swipe.width}px` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
@@ -1899,7 +1932,7 @@ export class AimChatList extends LitElement {
                         <span class="title">
                             ${c.groupchat
                                 ? chan
-                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${icon('tag', 14)}</span>`
+                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${channelGlyph(this.store, acc, c)}</span>`
                                     : html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>`
                                 : nothing}
                             ${pm
@@ -1919,7 +1952,9 @@ export class AimChatList extends LitElement {
                     </span>
                     <span class="line">
                         <span class="preview">${direct ? experimentalBadge() : nothing}
-                            ${typed
+                            ${lacks.length
+                                ? html`<span class="needs-line">${needsAppText(lacks)}</span>`
+                                : typed
                                 ? html`<span class="typing-line">${typingDots()}${typed}</span>`
                                 : draft
                                   ? html`<span class="draft">${t('Draft:')}</span> ${draft}`

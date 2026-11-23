@@ -43,6 +43,8 @@ import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
+import { mlsComposerNote, mlsLockButton } from './mls-channel.js';
+import { mlsChannels } from '../state/mls-channels.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
@@ -271,6 +273,14 @@ export class AimChatView extends LitElement {
         shieldStyles,
         addressStyles,
         css`
+            /* An MLS channel whose devices are being checked (views/mls-channel.ts): one quiet line, the composer under it. */
+            .mls-checking {
+                margin: 0;
+                padding: 4px 16px 0;
+                font-size: 12px;
+                color: var(--text-dim);
+                text-align: center;
+            }
             /* Over the composer while the chat has scheduled messages: a
                clock and "2 scheduled", opening their list. */
             .scheduled-chip {
@@ -573,6 +583,12 @@ export class AimChatView extends LitElement {
             .tool.lock--off,
             .tool.lock--off:hover {
                 color: var(--warning);
+            }
+
+            /* An MLS channel holding a device nobody vouched for (views/mls-channel.ts): red, sending paused. */
+            .tool.mls-lock--alert,
+            .tool.mls-lock--alert:hover {
+                color: var(--negative);
             }
 
             /* A contact who appears offline: the call button dimmer than a
@@ -1766,6 +1782,7 @@ export class AimChatView extends LitElement {
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
             matrixChats(store).subscribe(bump),
+            mlsChannels(store).subscribe(bump),
             // A stranger's "via Telegram", once their domain is known for a gateway.
             gatewayChats(store).subscribe(bump),
             deltaChat(store).subscribe(bump),
@@ -4207,7 +4224,7 @@ export class AimChatView extends LitElement {
         if (out?.followed) {
             return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
         }
-        return html`${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out
+        return html`${mlsComposerNote(store, this.acc, chat)}${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
@@ -4563,6 +4580,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
+        if (mlsChannels(store).isMls(this.acc, chat)) return void store.ui.open('mls-channel', { acc: this.acc, jid: roomOf(chat.jid) });
         openEncryptionInfo(store, this.acc, chat.jid, chat.groupchat);
     }
 
@@ -4679,6 +4697,8 @@ export class AimChatView extends LitElement {
         if (store && m.encryption === 'openpgp') {
             return pgpRowTrust(m, isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid));
         }
+        // An MLS channel's row: its sender's device among the group's, by its OMEMO fingerprint.
+        if (store && m.encryption === 'mls') return m.transferred_from ? '' : mlsChannels(store).senderTrust(this.acc, roomOf(chat.jid), m);
         // A row another device handed over was read there, not here: no trust of ours.
         if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
         if (m.is_outgoing) {
@@ -4826,6 +4846,11 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return;
         const { fingerprint, title, x, y } = e.detail;
+        // An MLS channel's own row went to the group: its line and the channel's sheet.
+        if (e.detail.outgoing && mlsChannels(store).isMls(this.acc, chat)) {
+            store.ui.menu({ x, y, title, items: [{ label: t('Encryption information'), icon: 'info', run: () => this.#openEncryption() }] });
+            return;
+        }
         if (e.detail.outgoing) {
             this.#ownShieldMenu(e.detail.key, title, e.detail.subtitle, x, y);
             return;
@@ -4969,6 +4994,8 @@ export class AimChatView extends LitElement {
      * the other gestures the window, as before.
      */
     #lockButton() {
+        // An MLS channel's padlock is its own (views/mls-channel.ts): no OMEMO switch there.
+        if (this.store && this.chat && mlsChannels(this.store).isMls(this.acc, this.chat)) return mlsLockButton(this.store, this.acc, this.chat);
         const on = this.#lockOn();
         if (on === null) return nothing;
         const mx = this.#matrix();

@@ -70,7 +70,7 @@ export interface Message {
     fail_reason?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
-    /** `omemo`, `mtproto` (a Telegram secret chat's row), '' for none, or `unreadable:<ns>`. */
+    /** `omemo`, `mtproto` (a Telegram secret chat's row), `mls`, '' for none, or `unreadable:<ns>`. */
     encryption?: string;
     /**
      * A Telegram secret chat's message with a self-destruct timer: its
@@ -397,6 +397,7 @@ export interface MessageContent {
         | 'mtproto_ttl'
         | 'mtproto_screenshot'
         | 'ephemeral_timer'
+        | 'mls_channel'
         | 'subscription_request'
         | 'subscription_approved'
         | 'subscription_accepted'
@@ -563,7 +564,7 @@ export function isService(m: { content?: { type?: string } }): boolean {
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || isSubscriptionType(type);
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || type === 'mls_channel' || isSubscriptionType(type);
 }
 
 /**
@@ -1468,6 +1469,14 @@ export interface ChatEntry {
     mux_room?: string;
     /** A MUX channel's kind: `text` (a room row), later `voice` or `feed`. */
     mux_kind?: 'text' | 'voice' | 'feed' | (string & {});
+    /**
+     * A MUX channel's `requires`: the feature vars a client must have to
+     * join it (https://ns.another.im/mls/1 for an MLS channel: no MUC face,
+     * its chat libtacky's mls module's; protocol/mls-channel.ts).
+     */
+    requires?: string[];
+    /** libtacky 1.3.0-beta7: the channel is MLS (`requires` names https://ns.another.im/mls/1); its chat is `CHANNEL?join`, filled by the mls module. */
+    mux_mls?: boolean;
     autojoin: boolean;
     last_activity: number;
     unread: number;

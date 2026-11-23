@@ -33,5 +33,6 @@ import './captcha-sheet.js';
 import './workspace-editor-sheet.js';
 import './mux.js';
 import './wallpaper-sheet.js';
+import './mls-channel.js';
 
 import 'virtual:optional-modules';

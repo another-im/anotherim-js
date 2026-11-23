@@ -26,6 +26,7 @@ import { ownOffer, rowActions } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
+import { filledFromLine } from './mls-channel.js';
 import { icon, KIND_ICON } from './icon.js';
 import { dangerWords, handedShield, incomingTrust, keyDanger, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
@@ -455,6 +456,7 @@ export class AimMessageRow extends LitElement {
                chat's Encryption information. */
             .meta .omemo,
             .meta .pinned,
+            .meta .filled-from,
             .meta .silent {
                 display: inline-flex;
             }
@@ -3426,6 +3428,7 @@ export class AimMessageRow extends LitElement {
         return html`<div class="meta">
             ${this.seenCount > 0 ? this.#seenEye(m) : nothing}
             ${m.encryption === 'omemo' ? (m.transferred_from ? this.#handedMark() : this.#omemoMark(m)) : nothing}
+            ${m.encryption === 'mls' ? (m.transferred_from ? this.#filledMark(m) : this.#omemoMark(m)) : nothing}
             ${m.encryption === 'matrix' && this.matrixUi ? this.#matrixMark(m) : nothing}
             ${m.encryption === 'openpgp' ? this.#pgpMark() : nothing}
             ${this.sharedPinned
@@ -3496,6 +3499,16 @@ export class AimMessageRow extends LitElement {
         >
             ${shield(trust, shieldFill(m.omemo_profiles), 16)}
         </button>`;
+    }
+
+    /**
+     * A row of an MLS channel from before we joined, filled in by a
+     * verified member's device (history-relay to members, mls-addendum A4):
+     * a small history glyph, who it came from in its title.
+     */
+    #filledMark(m: Message) {
+        const line = filledFromLine(undefined, String(m.transferred_from ?? ''));
+        return html`<span class="filled-from" role="img" aria-label=${line} title=${line}>${icon('history', 12)}</span>`;
     }
 
     /**

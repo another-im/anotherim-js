@@ -21,6 +21,9 @@ import {
     type MuxTemplate,
 } from '../protocol/mux.js';
 import { mux } from '../state/mux.js';
+import { mlsChannels, needsAppText } from '../state/mls-channels.js';
+import { requiresMls } from '../protocol/mls-channel.js';
+import { channelGlyph, enableMls, mlsLine, mlsOnTheWay } from './mls-channel.js';
 import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
@@ -189,6 +192,11 @@ const styles = css`
         color: var(--text-dim);
     }
 
+    .channels .mls-glyph[data-mls='joining'],
+    .channels .mls-glyph[data-mls='verifying'] {
+        opacity: 0.5;
+    }
+
     .channels .cat {
         margin: 10px 0 2px;
         color: var(--text-dim);
@@ -285,7 +293,10 @@ export class AimMuxRoom extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const m = mux(this.store);
-        this.#off = m.subscribe(() => this.requestUpdate());
+        const offMux = m.subscribe(() => this.requestUpdate());
+        // Each MLS channel's own state on its row (joining, its devices checked).
+        const offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
+        this.#off = () => (offMux(), offMls());
         void m.refreshRoom(this.acc, this.jid);
     }
 
@@ -380,15 +391,26 @@ export class AimMuxRoom extends LitElement {
                 ${byCategory(list).map(
                     ([cat, chans]) => html`${cat ? html`<li class="cat">${cat}</li>` : nothing}
                     ${chans.map((c) => {
-                        const text = (c.kind ?? 'text') === 'text';
-                        if (c.kind === 'voice')
+                        // A channel that requires what this app lacks: dimmed, its line saying what, never opened.
+                        const lacks = mlsChannels(this.store).missing(this.acc, c);
+                        const text = (c.kind ?? 'text') === 'text' && !lacks.length;
+                        if (c.kind === 'voice' && !lacks.length)
                             return html`<li class="voice" data-jid=${c.jid}>
                                 <aim-mux-voice-channel .store=${this.store} .acc=${this.acc} .room=${roomOf(this.jid)} .channel=${c}></aim-mux-voice-channel>
                             </li>`;
-                        return html`<li class=${text ? 'text' : 'later'} data-jid=${c.jid}>
+                        // An MLS channel on its way in says so on its own line: the room's channels join one after another.
+                        const mls = text && requiresMls(c) ? mlsChannels(this.store).channelView(this.acc, c.jid) : null;
+                        const way = mls && mlsOnTheWay(mls) ? mlsLine(mls) : '';
+                        return html`<li class="${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}" data-jid=${c.jid} data-mls=${mls ?? nothing}>
                             <button type="button" class="pick" ?disabled=${!text} @click=${() => this.#open(c)}>
-                                ${icon(text ? 'tag' : 'forum', 16)}
-                                <span class="two"><span class="l1">${c.name || c.jid}</span>${text ? nothing : html`<span class="l2">${t('Later')}</span>`}</span>
+                                ${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}
+                                <span class="two"
+                                    ><span class="l1">${c.name || c.jid}</span>${text
+                                        ? way
+                                            ? html`<span class="l2 mls-way">${way}</span>`
+                                            : nothing
+                                        : html`<span class="l2">${lacks.length ? needsAppText(lacks) : t('Later')}</span>`}</span
+                                >
                             </button>
                             ${manage && text
                                 ? html`<button
@@ -573,6 +595,8 @@ export class AimMuxChannelNew extends LitElement {
     @property({ attribute: false }) close: () => void = () => undefined;
     @state() private name = '';
     @state() private category = '';
+    /** End-to-end encrypted with MLS (https://ns.another.im/mls/1), offered where this build carries it. */
+    @state() private mls = false;
     /** The channel's address, `<room>.<slug>@<service>`; made from the name until edited. */
     @state() private slug = '';
     @state() private slugEdited = false;
@@ -582,6 +606,20 @@ export class AimMuxChannelNew extends LitElement {
 
     #max(): number {
         return slugMax(mux(this.store).policyOf(this.acc, this.jid));
+    }
+
+    #offMls: (() => void) | null = null;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        // The MLS tick comes once the build is known to carry MLS.
+        this.#offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#offMls?.();
+        this.#offMls = null;
     }
 
     override render() {
@@ -612,6 +650,14 @@ export class AimMuxChannelNew extends LitElement {
                         .value=${this.category}
                         @input=${(e: Event) => (this.category = (e.target as HTMLInputElement).value)}
                 /></label>
+                ${mlsChannels(this.store).available(this.acc) === true
+                    ? html`<label class="tick mls"
+                              ><input type="checkbox" class="mls" .checked=${this.mls} @change=${(e: Event) => (this.mls = (e.target as HTMLInputElement).checked)} />${t(
+                                  'End-to-end encrypted (MLS)',
+                              )}</label
+                          >
+                          ${this.mls ? html`<span class="hint mls-hint">${t('Only apps with MLS can join. History since joining.')}</span>` : nothing}`
+                    : nothing}
             </form>
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
@@ -644,6 +690,7 @@ export class AimMuxChannelNew extends LitElement {
                 name: this.name.trim(),
                 ...(this.slug ? { slug: this.slug } : {}),
                 ...(this.category.trim() ? { category: this.category.trim() } : {}),
+                ...(this.mls ? { mls: true } : {}),
             });
             this.close();
         } catch (err) {
@@ -685,7 +732,9 @@ export class AimMuxAccess extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
-        this.#off = roomHats(this.store).subscribe(() => this.requestUpdate());
+        const offHats = roomHats(this.store).subscribe(() => this.requestUpdate());
+        const offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
+        this.#off = () => (offHats(), offMls());
         void this.#read();
     }
 
@@ -739,6 +788,7 @@ export class AimMuxAccess extends LitElement {
                             </select></label
                         >`
                       : nothing}`}
+            ${this.#encryption()}
             ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
             <button
@@ -755,6 +805,19 @@ export class AimMuxAccess extends LitElement {
                 ${t('Save')}
             </button>
         </aim-sheet>`;
+    }
+
+    /** The channel's encryption: MLS on, or the way to turn it on (this sheet is a manager's). */
+    #encryption() {
+        const room = mux(this.store).channel(this.acc, this.jid, this.channel);
+        if (requiresMls(room))
+            return html`<p class="mls-on" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">${icon('lock', 16)}${t('End-to-end encrypted (MLS)')}</p>`;
+        if (mlsChannels(this.store).available(this.acc) !== true) return nothing;
+        return html`<div class="actions">
+            <button type="button" class="btn btn--quiet mls-enable" @click=${() => void enableMls(this.store, this.acc, this.channel, this.channelName || this.channel)}>
+                ${icon('lock', 18)}${t('Turn on encryption…')}
+            </button>
+        </div>`;
     }
 
     async #save() {

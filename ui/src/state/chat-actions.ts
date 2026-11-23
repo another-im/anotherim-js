@@ -1,3 +1,5 @@
+import { refusalRequires } from '../protocol/mls-channel.js';
+import { needsAppText } from './mls-channels.js';
 import type { Args } from '../protocol/frames.js';
 import { chatAcc, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import { parseXmppUri } from '../protocol/xmpp-uri.js';
@@ -687,6 +689,9 @@ export function roomStatusLine(chat: ChatEntry, verifying = false, destroyed?: D
  * own English words for it (`room_reason`), else ''.
  */
 export function joinFailure(chat: ChatEntry): string {
+    // A channel that requires what this client lacks (an MLS channel refuses a XEP-0045 join, mls/1 §9).
+    const needs = refusalRequires(chat);
+    if (needs) return needsAppText(needs);
     switch (chat.room_error) {
         case 'registration-required':
             return t('This room is for members only.');

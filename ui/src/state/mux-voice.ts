@@ -145,6 +145,9 @@ export function voiceWarningText(code: string): string {
             return t('Voice is unavailable right now');
         case 'resource-constraint':
             return t('Too many tries, wait a minute');
+        // An MLS voice channel this device cannot join encrypted (no MLS, no frame hook, the group refused): never in the clear.
+        case 'no-e2ee':
+            return t("This device can't join encrypted voice");
         default:
             return '';
     }

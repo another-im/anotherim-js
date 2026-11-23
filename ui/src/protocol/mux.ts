@@ -91,7 +91,8 @@ export interface MuxChannel {
     position?: number;
     category?: string;
     privacy?: 'inherit' | 'hats' | 'explicit' | (string & {});
-    mls?: boolean;
+    /** The feature vars a client must have to join it (an MLS channel's holds https://ns.another.im/mls/1). */
+    requires?: string[];
     autojoin?: boolean;
 }
 
@@ -343,6 +344,8 @@ export interface MuxGhost {
     name: string;
     /** `text`, `voice`, `feed`, or a kind this version does not know. */
     kind: string;
+    /** The channel's `requires`: the features a client must have to join it. */
+    requires?: string[];
 }
 
 export type ListItem = ChatEntry | MuxHead | MuxGhost;
@@ -441,7 +444,7 @@ export function groupRooms(
         const listed = new Set(members.map((r) => roomOf(r.jid).toLowerCase()));
         const ghosts: MuxGhost[] = (all ?? [])
             .filter((ch) => !listed.has(ch.jid.toLowerCase()))
-            .map((ch) => ({ mux_ghost: true, acc, room, jid: ch.jid.toLowerCase(), name: ch.name || ch.jid.split('@')[0]!, kind: ch.kind ?? 'text' }));
+            .map((ch) => ({ mux_ghost: true, acc, room, jid: ch.jid.toLowerCase(), name: ch.name || ch.jid.split('@')[0]!, kind: ch.kind ?? 'text', ...(ch.requires?.length ? { requires: ch.requires } : {}) }));
         if (!ghosts.length) {
             out.push(...sorted);
             continue;

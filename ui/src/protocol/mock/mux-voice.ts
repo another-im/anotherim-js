@@ -1,7 +1,8 @@
 import type { JsonValue } from '../frames.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
-import { mockVoiceChannel } from './mux.js';
+import { mockMuxChannel, mockVoiceChannel } from './mux.js';
 import { mockGuestNick } from './guests.js';
+import { MLS1_NS, requiresMls } from '../mls-channel.js';
 
 /*
  * The MUX world's voice channels as libtacky's muxvoice route answers
@@ -26,6 +27,11 @@ import { mockGuestNick } from './guests.js';
  *     anotherim.backend.notify('mock', 'voiceShare', { jid: 'another.voice@mux.another.im', nick: 'pavel', enabled: true })
  *
  * starts or stops someone's share (<ScreenShare>).
+ *
+ *     anotherim.backend.notify('mock', 'mls_voice', { jid: 'another.voice@mux.another.im', waiting: false })
+ *
+ * makes that voice channel require MLS (e2ee `mls`, mux-mls-1 §12), its
+ * frame keys ready, or still awaited with `waiting`.
  */
 
 interface Row {
@@ -160,7 +166,7 @@ function state(ctx: MockContext, c: Channel, phase?: string): Record<string, Jso
         reason: '',
         warning: '',
         preview: {},
-        e2ee: 'none',
+        e2ee: voiceE2ee(ctx, c.jid),
         ...(c.joined && mine && p !== 'ended' ? { voice: mine as unknown as JsonValue } : {}),
         participants: others.map((r) => ({
             nick: r.nick,
@@ -180,6 +186,11 @@ function state(ctx: MockContext, c: Channel, phase?: string): Record<string, Jso
     };
 }
 
+/** A voice channel requiring mls/1 is end-to-end encrypted (mux-mls-1 §12): e2ee `mls`, else `none`. */
+function voiceE2ee(ctx: MockContext, jid: string): string {
+    return requiresMls(mockMuxChannel(ctx, jid)) ? 'mls' : 'none';
+}
+
 function tell(ctx: MockContext, c: Channel): void {
     ctx.emit('groupcall', 'State', state(ctx, c));
 }
@@ -187,7 +198,7 @@ function tell(ctx: MockContext, c: Channel): void {
 mockHandler('muxvoice.channel', (args, ctx) => {
     const c = need(ctx, String(args.jid ?? ''));
     const at = mockVoiceChannel(ctx, c.jid)!;
-    return { room: at.room, name: at.name, transport: 'livekit', participants: c.rows.length, max: 25, video: true, screen: true, stage: c.stage, e2ee: 'none' } as unknown as JsonValue;
+    return { room: at.room, name: at.name, transport: 'livekit', participants: c.rows.length, max: 25, video: true, screen: true, stage: c.stage, e2ee: voiceE2ee(ctx, c.jid) } as unknown as JsonValue;
 });
 
 mockHandler('muxvoice.watch', (args, ctx) => need(ctx, String(args.jid ?? '')).rows as unknown as JsonValue);
@@ -426,3 +437,10 @@ for (const method of ['calls.accept', 'calls.start']) {
         for (const c of voices(ctx).values()) if (c.joined) leave(ctx, c, 'call');
     });
 }
+
+mockHandler('mock.mls_voice', (args, ctx) => {
+    const ch = mockMuxChannel(ctx, String(args.jid ?? 'another.voice@mux.another.im'));
+    if (ch && !requiresMls(ch)) ch.requires = [...(ch.requires ?? []), MLS1_NS];
+    ctx.state.set('mls-voice-waiting', args.waiting === true);
+    return null;
+});

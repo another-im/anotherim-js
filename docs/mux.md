@@ -127,6 +127,43 @@ welcome.
   (a server without ANONYMOUS), `lab@muc.slowpow.example` (the proof of
   work still solving) and `den@muc.powfail.example` (refused).
 
+## MLS channels
+
+A text channel may be an MLS channel (`https://ns.another.im/mls/1`, the
+MUX design §9 and docs/mls-addendum.md of the mux tree): no MUC face,
+its messages one MLS group's, joined by external commit.
+
+- `ui/src/protocol/mls-channel.ts`: the one file naming libtacky's MLS
+  channel API (`MLS_API`: verbs, the status event, the chat row's
+  `mux_mls`, the `mls_channel` notice rows), so a rename there is the
+  whole switch.
+- `ui/src/state/mls-channels.ts`: the `MlsChannels` feature: whether the
+  build carries MLS, each channel's state and devices, join (a lost
+  epoch race, `conflict`, tried again three times without a word),
+  leave, turn on, report an unvouched device, the owner's
+  `history_from_members`, a voice channel's frame keys (`voice_keys`,
+  asked again at each groupcall `<State>`). A voice
+  channel whose `requires` names mls/1 is end-to-end encrypted (e2ee
+  `mls`, mux-mls-1 §12): the call says "Waiting for keys…" until its
+  keys came, then "End-to-end encrypted"; any other stays "Not
+  end-to-end encrypted".
+- `ui/src/views/mls-channel.ts`: the header's padlock, the `mls-channel`
+  sheet (state, history rule, devices by person with OMEMO trust and
+  Verify…), the composer's gate (joining, no MLS in this build, removed,
+  left, failed with Try again, an unvouched device with Review devices…),
+  the details row, the notices' words, the list's and the room page's
+  glyph. `verifying` (a key fetch libtacky retries for minutes) is never
+  timed out nor an error: the composer stays with a quiet "Checking
+  devices…" over it (`mlsComposerNote`), sends wait in libtacky. A room's
+  MLS channels join at the service's rate one after another, so each one
+  shows its own state (`channelView`), never one spinner for the room;
+  `compromised` is the state alone (`unvouched` may lag a few seconds).
+- `ui/src/protocol/mock/mls.ts`: `anotherim.backend.notify('mock',
+  'mls_channel', { state })` puts `another.core` in the list in that
+  state (ready, joining, verifying, compromised, removed, left, failed);
+  `paced: true` adds `another.ops` (verifying) and `another.keys`
+  (joining).
+
 ## Not in this beta
 
 Feed channels are listed, greyed, as "Later". Channel order and

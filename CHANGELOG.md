@@ -8,6 +8,34 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- End-to-end encrypted channels (MLS) in rooms with channels: a new
+  channel, or a new room's channels (New room, Advanced), can be
+  "End-to-end encrypted (MLS)", and an owner or admin can
+  turn it on for a channel under "Who can see and write" ("Turn on
+  encryption…", after one question: apps without MLS leave the channel
+  and can't join again). Such a channel wears a padlock in the list and
+  the header; its sheet shows who is in it, each device with its OMEMO
+  trust, and Verify…. History starts when you joined; older messages
+  can come from verified members' devices and carry a small mark.
+  Sending pauses while a device nobody vouched for is in the channel;
+  if the channel's server itself broke the rules, only Leave and Join
+  again are offered; a device you don't trust pauses sending until you
+  trust it; when the owner turns encryption off or the channel's
+  encryption is reset, the channel waits for "Use without encryption"
+  or "Join the new group". The sheet shows a safety code to compare
+  with the others. People join only by accepting an invitation
+  ("Invite…" in the channel's encryption sheet). While the channel
+  checks a member's devices, which can take minutes, it says
+  "Checking devices…" over the message field and what you send goes
+  out by itself once that is done; in a room with many encrypted
+  channels each one shows its own "Joining…" or "Checking devices…"
+  on the room's page. A join the server kept refusing as too busy says
+  so, with Try again.
+  A channel that needs something this app doesn't have is dimmed,
+  says "Needs an app with MLS." (or "Needs a newer app.") and doesn't
+  open. A voice channel can be encrypted the same way: its call says
+  "Waiting for keys…" until the keys came, then "End-to-end
+  encrypted". The web app carries MLS too. Needs libtacky 1.3.0-beta7.
 - Rooms: Join room and New room are one dialog, Join | Create at its
   top, for rooms with channels (MUX) and classic rooms alike. It uses
   your server's MUX service where there is one, the classic room
@@ -41,7 +69,7 @@ new words: the end-to-end tests find controls by their English labels.
   may ask for a short proof of work first). Nothing stays in the
   browser after Leave: the session's files, its account, and the name
   typed, which the page asks for anew each time (#150).
-- Rooms with channels are MUX (Multi-User eXchange), no longer MUC2:
+- Rooms with channels: MUC2 is MUX (Multi-User eXchange) now:
   the module, its namespaces (`https://ns.another.im/mux/…`), the
   mock's `mux.another.im` and docs/mux.md follow libtacky's rename.
 - "Updating your messages…" under the start-up wait while an account's

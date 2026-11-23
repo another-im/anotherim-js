@@ -49,6 +49,7 @@ extern int Sqlite3_Init(Tcl_Interp *);
 extern int Tackycore_Init(Tcl_Interp *);
 extern int Tackyomemo_Init(Tcl_Interp *);
 extern int Tackycrypto_Init(Tcl_Interp *);
+extern int Tackymls_Init(Tcl_Interp *);
 
 static const struct {
     const char *name;
@@ -83,6 +84,13 @@ static const struct {
      * stamp.
      */
     { "tacky::crypto", Tackycrypto_Init },
+    /*
+     * MLS (RFC 9420), the package tacky::mls over the Rust tacky-mls
+     * (OpenMLS): a MUX channel that requires https://ns.another.im/mls/1
+     * has no MUC face, so a browser without it could not read one at all
+     * (the MLS addendum's A1: every platform, the web included).
+     */
+    { "tacky::mls", Tackymls_Init },
 };
 
 /* The embed entry point, staged into the interpreter's filesystem. */

@@ -96,7 +96,7 @@ BACKEND_MAKE = $(MAKE) -C $(TACKY) -f platforms/wasm.mk TACKY_DIR=$(abspath $(TA
 # not matter to wasm-ld.
 BW_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libtacky_omemo.a \
            $(BACKEND_WASM)/lib/libtacky_crypto.a $(BACKEND_WASM)/lib/libtcl9.0.a \
-           $(BACKEND_WASM)/lib/libtacky_core.a
+           $(BACKEND_WASM)/lib/libtacky_core.a $(BACKEND_WASM)/lib/libtacky_mls.a
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
 BW_HDRS := $(BACKEND_WASM)/include/.stamp
 BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
@@ -178,6 +178,9 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 recursive Tcl evaluator deserves more than 64 KiB anyway.
 #                 Not the Asyncify buffer (ASYNCIFY_STACK_SIZE), which holds
 #                 the unwound frames and is a different number.
+#   ASYNCIFY_REMOVE  tacky-mls (OpenMLS and its crypto) never yields, so
+#                 Asyncify leaves its functions alone: +521 KB brotli for MLS
+#                 rather than +626 KB (libtacky MLS-PROGRESS.md's measure)
 #   MAXIMUM_MEMORY  1 GiB for the heap to grow to, against Emscripten's 2 GiB
 #                 default. A heap past it is a leak, not a chat backend's
 #                 working set, and on an iPhone the worker shares the tab's
@@ -186,6 +189,7 @@ EMFLAGS := -O2 -fexceptions -sUSE_ZLIB=1
 #                 2026-11-17) where 1 GiB is an out-of-memory in the worker
 #                 that the page reports.
 EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
+           '-sASYNCIFY_REMOVE=["*openmls*","*tacky_mls*","*hpke*","*serde_json*","*tls_codec*","*RustCrypto*","*ed25519*","*x25519*","*aes_gcm*","*sha2*","*p256*","*p384*","*k256*","*ml_kem*"]' \
            -sEXIT_RUNTIME=0 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=1073741824 \
            -sMODULARIZE=1 -sEXPORT_ES6=1 \
            -sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,stringToNewUTF8,FS,IDBFS,OPFSFS,MEMFS \
