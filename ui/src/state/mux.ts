@@ -512,12 +512,19 @@ export class Mux extends Observable {
             s.membership.set(k, true);
             this.changed();
             chatActions(this.#store).joinRoom(acc, k, joined?.nick ?? opts.nick ?? '');
-            // Every channel of it under the room in the list, and its workspace, once the channels are read.
-            void this.refreshChannels(acc, k);
-            // A channel the token was scoped to, joined too.
-            for (const sub of joined?.subscriptions ?? []) {
-                if (low(sub.channel) !== k && sub.level !== 'none') chatActions(this.#store).joinRoom(acc, low(sub.channel));
-            }
+            // Every channel of it under the room in the list, and its workspace, once the channels are read;
+            // then a channel the token was scoped to, joined too: an MLS channel by its group (it has no
+            // XEP-0045 face; libtacky joins it after the room's native join), any other as a room.
+            void this.refreshChannels(acc, k).then(() => {
+                for (const sub of joined?.subscriptions ?? []) {
+                    const c = low(sub.channel);
+                    if (c === k || sub.level === 'none') continue;
+                    if (requiresMls(this.channel(acc, k, c))) {
+                        const m = mlsChannels(this.#store);
+                        if (m.wantsJoin(acc, c)) void m.join(acc, c);
+                    } else chatActions(this.#store).joinRoom(acc, c);
+                }
+            });
             return { ok: true, joined: joined ?? {} };
         } catch (err) {
             const raw = errorText(err);
