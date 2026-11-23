@@ -8,122 +8,68 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- The chat with yourself: Appearance has "Show self contact as Saved
-  messages", on by default. On, it is "Saved messages" with a bookmark
-  in the list, the header, the forward picker, the search and
-  notifications, and in the account menu. Off, the chat is your own
-  contact, your name and picture everywhere, and the account menu's
-  entry is "Chat with myself".
-  Either way its menus no longer offer Block…, Mute…, Start call, Add
-  to contacts, Rename… or Remove…, and its row has no swipe (#140, with
-  thanks to desa, #141).
-- The pinned bar follows the scroll: it shows the nearest pin above
-  where you are, and the newest one at the end of the chat. A tap still
-  goes to the pin shown and then steps to older ones (#145).
-- The tag bar scrolls sideways with the mouse wheel when the tags don't
-  fit, and fades at an edge with more tags past it (#146).
-- Chat list: a chat's menu is in groups, frequent first: Pin chat,
-  Mute…, Mark read, Start call, Start secret chat, Add to contacts;
-  then Rename…, Refresh avatar; then Close chat, Clear history…; then
-  Block…, Remove… last, in red (#147). "Open chat" is gone (a click
-  opens it) and so is "Copy address": the address is under the name at
-  the top of the menu, and a click on it or its copy button copies it.
-  "Clear history…" is no longer red and has a broom.
-- Message menu: one order for every message (#148): Reply, Reply in
-  thread (or Open thread), Forward…, Edit, Copy text or Copy image,
-  Pin…, Select; then the file's Save… and Copy URL; then Edit history,
-  Delete from cache, View XML; then the delete. "Copy" is now "Copy
-  text", "Edit caption" is now "Edit". Our own message has one
-  "Delete…" (was "Delete" and "Delete locally"), which asks "Delete for
-  everyone" or "Delete on this device". Where a message can be pinned
-  for both or for everyone, "Pin…" opens "Pin for me" and "Pin for
-  both" (or "Pin for everyone"). "Open" is gone (a click on the file
-  opens it), Copy URL is hidden when the file has no address, and
-  Delete from cache has its own icon.
-- A right-click or a long press on a picture or a file opens that file's
-  menu: its Copy image, Save…, Copy URL and Delete from cache beside the
-  message's actions, in the same order (#143, #144). On the words it
-  opens their menu: Copy text (Copy selection with words picked), no
-  file's items. The menu key or Shift+F10 on a focused picture or file
-  opens its menu too. The menu of a message with several files has no
-  item of any one file ("Save… (name)", "Copy URL (name)", "Delete from
-  cache (name)" and the like are gone) and has "Save all", which puts
-  every file in the downloads folder.
-- A message that failed to send has a short menu of its own, without
-  reactions: Retry, "Send without encryption…" (was "Send without
-  encryption"; now asks first), Edit, Copy text, View XML and Delete
-  (on this device, at once).
+## 0.9.0-beta6 — 2026-11-23
 
-- Not connected yet, or reconnecting: Send and the record button are
-  greyed, and a press asks "Send when back online?" with "Don't ask
-  again". The same question comes before a sticker, a quick response
-  or a reaction. Settings → Behaviour has "Send while offline" (off) to
-  send without asking. An account switched off sends nothing and says
-  "Account is off".
-- Settings: "Chats" is now "Behaviour", with what a chat does (sticker
-  auto-download, threads, send while offline, double Enter). "Format
-  text" and "Show stickers" moved to Appearance's Chats card, with the
-  other display settings. A search for "chats" still finds them.
-- Settings: "Calls" and "Notifications" are one page, "Calls and
-  notifications". The devices card is headed "Calls" (was "Devices").
-- Settings: the version is in the bottom left corner (on a phone, under
-  the list), "Version: 0.9.0-beta4 (Flatpak) · commit" and "Built on
-  libtacky … · commit"; a tap copies both lines. Expert settings no
-  longer has the Version information card or "Copy all".
+Built on libtacky 1.3.0-beta6.
 
-- Expert settings, "Custom CSS": your own stylesheet over the whole app,
-  applied as you type, on this device only, with Reset. Anything that
-  would load from the network (`@import`, remote `url()`) is removed.
-  Safe mode: `?nocss` in a browser, `--no-custom-css` on the desktop.
-  How-to, the custom properties and part names: docs/customization.md.
-- Rooms with channels: a new room and a new channel get an address of
-  your choosing, `lovesyou@muc2.another.im` rather than a random string.
-  The new "Address" field fills in from the name as you type (a Russian
-  name in Latin letters) and can be changed; left empty, the server
-  picks a random one. A taken address says "This address is taken" under
-  the field and the dialog stays.
-- A room you join or make gets a tag of its own, named after the room,
-  with all its channels; it follows new and removed channels, goes when
-  you leave the room, and is not made again once you remove it. Nothing
-  is made with "Use tags" off.
-- Every channel of a room you are in shows under the room in the chat
-  list, the ones you have not joined dimmed ("Not joined"); one press joins a channel and opens it, and
-  a voice channel's row joins its call. Picking a channel on
-  the room's page closes the page at once instead of waiting for the
-  channel to open.
-- Pictures and files a mutual contact sends in a room download by
-  themselves again, as in a one-to-one chat (in rooms, channels and
-  catch-up alike); the room has to show who they are (a non-anonymous
-  room, or one you moderate). Needs libtacky 1.3.0-beta6.
-- "Auto-download their files", a new switch in a person's menu (contact
-  info's More, a room member's menu): their files download by themselves
-  as a mutual contact's do, without adding them to contacts. It follows
-  "Auto-download from mutual contacts": off, nothing downloads by itself.
-  The people you picked are listed under that switch in Settings, Data
-  and storage, each with Remove, and the list syncs to your other
-  devices.
 - Voice channels in rooms with channels (MUC2): a room's voice channel
   is a row on the room's page with who is in it (muted, deafened,
   camera, Live screen, raised hand) and "N in voice"; a tap joins it in
-  the group call screen, which adds Deafen, Share screen and, on a
-  stage, Raise hand, and says "Not end-to-end encrypted". Moderators
-  get each participant's menu: Mute, Stop camera, Stop screen sharing,
-  Deafen, Make speaker, Move to…, Disconnect. A "come to voice" invite
-  offers Join. Needs a libtacky with muc2voice and a MUC2 service with
-  LiveKit. Known limit: web screen sharing is not yet offered (Share
-  screen is in the desktop and Android apps only); the web app can
-  watch a shared screen. Known limit on Android: a
-  group or voice call has no ongoing notification yet, so with the app in
-  the background the microphone goes quiet and there is no Hang up
-  outside the app; keep the app open during the call.
-- Voice channels: a shared screen is watched only when you ask, as on
-  Discord. The call screen says "N is sharing their screen" with Watch;
-  the screen then comes up big, with everyone's tile in the strip
-  beside it, and "Stop watching" puts the grid back. Several screens
-  can be watched, one big at a time (tap another to swap). Needs
-  libtacky's watch_stream (1.3.0-beta6).
-- The group call screen (from the 0.9 Matrix line) for calls held on a
-  media server: one tile per person, Camera, Mute and Leave.
+  the group call screen, with Deafen, Share screen and, on a stage,
+  Raise hand. Moderators get each participant's menu: Mute, Stop
+  camera, Stop screen sharing, Deafen, Make speaker, Move to…,
+  Disconnect. A "come to voice" invite offers Join. A shared screen is
+  watched only when you ask: "N is sharing their screen" with Watch
+  brings it up big, "Stop watching" puts the grid back. Leaving the
+  room leaves its call; placing or answering a one-to-one call asks
+  "Leave the current call?" first.
+- Rooms with channels: a new room or channel gets an address of your
+  choosing (the "Address" field fills in from the name). A room you
+  join or make gets a tag of its own with all its channels. Every
+  channel shows under the room in the chat list, the ones you have not
+  joined dimmed ("Not joined"); one press joins a channel and opens
+  it, a voice channel's row joins its call.
+- Pictures and files a mutual contact sends in a room download by
+  themselves again. "Auto-download their files" in a person's menu
+  lets someone's files come without adding them to contacts; the list
+  is in Settings, Data and storage, and syncs to your other devices.
+- The pinned bar follows the scroll, showing the nearest pin above
+  where you are (#145). The tag bar scrolls with the mouse wheel and
+  fades at an edge with more tags (#146).
+- Menus in the tester's order: a chat's menu in groups, Block… and
+  Remove… last; "Open chat" and "Copy address" gone, the address under
+  the name copies on a click (#147). One order for every message's
+  menu: "Copy" is now "Copy text", "Edit caption" is "Edit", our own
+  message has one "Delete…" asking for everyone or this device, "Pin…"
+  offers Pin for me / Pin for both; a failed message gets a short menu
+  with Retry (#148).
+- A right-click or long press on a picture or file opens that file's
+  menu (Copy image, Save…, Copy URL, Delete from cache); a message with
+  several files has "Save all" (#143, #144).
+- The chat with yourself: Appearance has "Show self contact as Saved
+  messages" (on); off, it is your own contact and the account menu says
+  "Chat with myself". Its menus no longer offer Block…, Mute…, Start
+  call and the like (#140, with thanks to desa, #141).
+- Not connected yet, or reconnecting: Send and the record button are
+  greyed, and a press asks "Send when back online?" ("Don't ask
+  again"); Settings → Behaviour has "Send while offline". An account
+  switched off says "Account is off".
+- Settings: "Chats" is now "Behaviour" ("Format text" and "Show
+  stickers" moved to Appearance); "Calls" and "Notifications" are one
+  page, "Calls and notifications", its devices card headed "Calls"
+  (was "Devices"); the version sits at the foot of the list, a tap
+  copies it. Expert settings loses the Version information card and
+  "Copy all".
+- Expert settings, "Custom CSS": your own stylesheet over the whole
+  app, on this device only, with Reset; nothing loads from the
+  network. Safe mode: `?nocss` in a browser, `--no-custom-css` on the
+  desktop. How-to: docs/customization.md.
+- Known limits: the web app cannot share a screen in a voice call yet
+  (it can watch one); on Android a group or voice call has no ongoing
+  notification yet (keep the app open during the call); a one-to-one
+  call answered on another account from Android's own call screens
+  runs beside the voice call; placing a one-to-one call leaves voice
+  before the callee answers.
 
 ## 0.9.0-beta5 — 2026-11-22
 

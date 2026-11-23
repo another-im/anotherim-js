@@ -42,6 +42,22 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~beta6" date="2026-11-23" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-beta6, built on libtacky 1.3.0-beta6: voice
+          channels in rooms with channels (MUC2), shared screens
+          watched on request; room addresses of your
+          choosing, a tag per room and one-press join for every channel;
+          room files from mutual contacts download by themselves again,
+          and trusted senders; a question before sending while offline;
+          Settings' Behaviour and Calls and notifications pages, the
+          version at the foot; Custom CSS; reordered chat and
+          message menus, a file's own menu and Save all; a
+          Saved messages switch for the chat with yourself; the pinned bar follows the scroll.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~beta5" date="2026-11-22" type="development">
       <description>
         <p>
