@@ -2480,7 +2480,6 @@
   "Turning off database encryption did not finish. Your data is still encrypted.": "",
   "Turns off at the next start.": "",
   "Turns on at the next start.": "",
-  "Type a name to search your contacts, rooms and chats, or type an address.": "",
   "Type the new password.": "",
   "Type the server's name: the part of your address after @.": "",
   "Unavailable": "",
@@ -3274,10 +3273,6 @@
   "{n} week": {
     "one": "{n} week",
     "other": "{n} weeks"
-  },
-  "{n} {network} chat is searched too.": {
-    "one": "{n} {network} chat is searched too.",
-    "other": "{n} {network} chats are searched too."
   },
   "{n}d": "",
   "{n}h": "",

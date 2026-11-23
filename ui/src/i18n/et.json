@@ -2474,7 +2474,6 @@
   "Turning off database encryption did not finish. Your data is still encrypted.": "Andmebaasi krüpteerimise väljalülitamine ei lõppenud. Sinu andmed on endiselt krüpteeritud.",
   "Turns off at the next start.": "Lülitub välja järgmisel käivitamisel.",
   "Turns on at the next start.": "Lülitub sisse järgmisel käivitamisel.",
-  "Type a name to search your contacts, rooms and chats, or type an address.": "Sisesta nimi, et otsida oma kontakte, ruume ja vestlusi, või sisesta aadress.",
   "Type the new password.": "Sisesta uus parool.",
   "Type the server's name: the part of your address after @.": "Sisesta serveri nimi: sinu aadressi osa pärast @-märki.",
   "Unavailable": "Pole saadaval",
@@ -3256,10 +3255,6 @@
   "{n} week": {
     "one": "{n} nädal",
     "other": "{n} nädalat"
-  },
-  "{n} {network} chat is searched too.": {
-    "one": "Otsitakse ka {n} vestlusest ({network}).",
-    "other": "Otsitakse ka {n} vestlusest ({network})."
   },
   "{n}d": "{n} p",
   "{n}h": "{n} t",

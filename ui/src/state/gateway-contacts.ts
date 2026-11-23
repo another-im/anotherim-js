@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
-import { gateways, networkName, type Gateway } from './gateways.js';
+import { gateways, type Gateway } from './gateways.js';
 import { bareJid } from '../views/jid.js';
 import { reason } from './reason.js';
 
@@ -152,16 +152,6 @@ export class GatewayContacts {
         const out: GatewayContact[] = [];
         for (const [k, v] of this.#lists) if (k.startsWith(`${acc}|`)) out.push(...v);
         return out;
-    }
-
-    /** How many chats the account's gateways list, by network name ("Telegram": 1500). */
-    counts(acc: string): Array<{ network: string; n: number }> {
-        const by = new Map<string, number>();
-        for (const c of this.list(acc)) {
-            const n = networkName(c.kind);
-            by.set(n, (by.get(n) ?? 0) + 1);
-        }
-        return [...by].map(([network, n]) => ({ network, n }));
     }
 
     /** The listed chat at this JID, if a gateway lists it. */

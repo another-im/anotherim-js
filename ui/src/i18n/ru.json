@@ -2538,7 +2538,6 @@
   "Turning off database encryption did not finish. Your data is still encrypted.": "Выключение шифрования базы данных не завершилось. Ваши данные по-прежнему зашифрованы.",
   "Turns off at the next start.": "Выключится при следующем запуске.",
   "Turns on at the next start.": "Включится при следующем запуске.",
-  "Type a name to search your contacts, rooms and chats, or type an address.": "Введите имя, чтобы найти контакт, комнату или чат, или введите адрес.",
   "Type the new password.": "Введите новый пароль.",
   "Type the server's name: the part of your address after @.": "Введите имя сервера: часть адреса после @.",
   "Unavailable": "Недоступно",
@@ -3456,12 +3455,6 @@
     "few": "{n} недели",
     "many": "{n} недель",
     "other": "{n} недели"
-  },
-  "{n} {network} chat is searched too.": {
-    "one": "Поиск охватывает и {n} чат в {network}.",
-    "few": "Поиск охватывает и {n} чата в {network}.",
-    "many": "Поиск охватывает и {n} чатов в {network}.",
-    "other": "Поиск охватывает и {n} чата в {network}."
   },
   "{n}d": "{n} д",
   "{n}h": "{n} ч",

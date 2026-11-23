@@ -2506,7 +2506,6 @@
   "Turning off database encryption did not finish. Your data is still encrypted.": "No se terminó de desactivar el cifrado de la base de datos. Tus datos siguen cifrados.",
   "Turns off at the next start.": "Se desactiva en el próximo inicio.",
   "Turns on at the next start.": "Se activa en el próximo inicio.",
-  "Type a name to search your contacts, rooms and chats, or type an address.": "Escribe un nombre para buscar en tus contactos, salas y chats, o escribe una dirección.",
   "Type the new password.": "Escribe la contraseña nueva.",
   "Type the server's name: the part of your address after @.": "Escribe el nombre del servidor: la parte de tu dirección después de @.",
   "Unavailable": "No disponible",
@@ -3352,11 +3351,6 @@
     "one": "{n} semana",
     "many": "{n} semanas",
     "other": "{n} semanas"
-  },
-  "{n} {network} chat is searched too.": {
-    "one": "También se busca en tu {n} chat de {network}.",
-    "many": "También se busca en tus {n} chats de {network}.",
-    "other": "También se busca en tus {n} chats de {network}."
   },
   "{n}d": "{n} d",
   "{n}h": "{n} h",

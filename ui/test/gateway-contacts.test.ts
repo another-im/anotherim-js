@@ -121,7 +121,6 @@ describe('GatewayContacts', () => {
         expect(gc.find(ACC, 'Mari Kask')).toBeUndefined();
         expect(gc.find(ACC, MARI.toUpperCase())?.name).toBe('Mari Kask');
         expect(gc.find(ACC, TONU)).toMatchObject({ name: 'Tõnu Sepp', username: 'tonu_sepp', kind: 'telegram', rank: 1 });
-        expect(gc.counts(ACC)).toEqual([{ network: 'Telegram', n: MOCK_TELEGRAM_CHATS }]);
         expect(gc.list('bob@example.org')).toEqual([]);
     });
 
@@ -283,16 +282,12 @@ function sectionOf(row: HTMLElement): string {
 }
 
 describe('New chat finds the gateway\'s chats', () => {
-    it('reads the list on open, says how many there are to search, and lists none of them unsearched', async () => {
+    it('reads the list on open and lists none of them unsearched', async () => {
         const { root, el, request, store } = await picker();
         await vi.waitFor(() => expect(gatewayContacts(store).list(ACC)).toHaveLength(MOCK_TELEGRAM_CHATS), WAIT);
         await el.updateComplete;
         expect(listCalls(request)).toHaveLength(1);
-        // XMPP's contacts, rooms and chats first; the gateway's an addition (the user, 2026-10-31: "why only telegram chats? we are jabber client").
-        expect(root.querySelector('.search-hint')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-            'Type a name to search your contacts, rooms and chats, or type an address. 1500 Telegram chats are searched too.',
-        );
-        expect(root.querySelector('.gateway-count')!.textContent!.trim()).toBe('1500 Telegram chats are searched too.');
+        expect(root.querySelector('.search-hint')).toBeNull();
         expect(root.querySelector('[data-section="gateway"]')).toBeNull();
     });
 

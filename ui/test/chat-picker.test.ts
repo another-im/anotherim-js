@@ -472,21 +472,11 @@ describe('the new chat picker', () => {
         el.remove();
     });
 
-    it('says with the field empty that contacts, rooms and chats are searched, or an address typed, gateway chats only as an addition', async () => {
-        const { el, root, type } = await mounted('new-chat');
+    it('shows no hint under the field (the user, 2026-11-24: "ugly and sloppy")', async () => {
+        const { el, root } = await mounted('new-chat');
         await settle(el);
-        const hint = () => root.querySelector('.search-hint')!.textContent!.replace(/\s+/g, ' ').trim();
-        // The mock's linked Telegram lists its chats: they come after, as an addition.
-        await vi.waitFor(() => expect(root.querySelector('.gateway-count')).not.toBeNull(), WAIT);
-        expect(hint()).toBe('Type a name to search your contacts, rooms and chats, or type an address. 1500 Telegram chats are searched too.');
-        // No gateway chats: the first sentence alone.
-        vi.spyOn(gatewayContacts(el.store), 'counts').mockReturnValue([]);
-        el.requestUpdate();
-        await el.updateComplete;
-        expect(hint()).toBe('Type a name to search your contacts, rooms and chats, or type an address.');
-        expect(root.querySelector('.gateway-count')).toBeNull();
-        await type('mi');
         expect(root.querySelector('.search-hint')).toBeNull();
+        expect(root.querySelector('.gateway-count')).toBeNull();
         el.remove();
     });
 
