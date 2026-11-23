@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import type { GifStore, SavedGif } from '../src/state/gifs.js';
 import { EMOJI_RECENTS } from '../src/state/emoji-recents.js';
+import { SEND_OFFLINE } from '../src/state/preferences.js';
 import '../src/views/media-sheet.js';
 import '../src/views/emoji-picker.js';
 import '../src/views/composer.js';
@@ -56,6 +57,9 @@ function fakeGifs(store: Store, list: SavedGif[] = SAVED) {
 async function rigged(list?: SavedGif[]) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
+    // No session here: Send while offline on, so a GIF goes without the
+    // offline question (state/offline-send.ts).
+    store.settings.set(SEND_OFFLINE, '1');
     vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
     const g = fakeGifs(store, list);
     return { transport, store, g };
@@ -191,6 +195,20 @@ describe('the GIFs tab', () => {
         await flush();
         expect(g.sendGif).toHaveBeenCalledWith(ACC, PAVEL, 'g2');
         expect(gone).toHaveBeenCalledOnce();
+    });
+
+    it('asks first while the account is not connected, and sends nothing on Cancel', async () => {
+        const { root, g, store } = await sheet({ floating: true });
+        store.settings.set(SEND_OFFLINE, '0');
+        root.querySelector<HTMLButtonElement>('.grid button[data-id="g2"]')!.click();
+        await until(() => !!store.ui.state.dialog);
+        expect(g.sendGif).not.toHaveBeenCalled();
+        const d = store.ui.state.dialog;
+        if (d?.type !== 'confirm') throw new Error('no question');
+        d.resolve(false);
+        await flush();
+        await flush();
+        expect(g.sendGif).not.toHaveBeenCalled();
     });
 
     it('says why a send was refused', async () => {

@@ -5,6 +5,7 @@ import type { Store } from '../state/store.js';
 import { rememberEmoji } from '../state/emoji-recents.js';
 import { gifs, type SavedGif } from '../state/gifs.js';
 import { errorText } from '../state/observable.js';
+import { askOfflineSend } from '../state/offline-send.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -333,6 +334,8 @@ export class AimMediaSheet extends LitElement {
 
     async #send(id: string) {
         this.#dismiss();
+        // A GIF is a send: asked first while the account is not connected, as a sticker is (state/offline-send.ts).
+        if (!(await askOfflineSend(this.store, this.acc))) return;
         try {
             await gifs(this.store).sendGif(this.acc, this.jid, id);
         } catch (err) {
@@ -359,6 +362,7 @@ export class AimMediaSheet extends LitElement {
         input.value = '';
         if (!file) return;
         this.#dismiss();
+        if (!(await askOfflineSend(this.store, this.acc))) return;
         try {
             await gifs(this.store).sendFileAsGif(this.acc, this.jid, file);
         } catch (err) {
