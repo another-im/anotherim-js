@@ -64,6 +64,8 @@ new words: the end-to-end tests find controls by their English labels.
   an invite link's one-time token still is not.
 - The emoji to compare (history transfer, Matrix verification) keep
   their names whole, wrapping between emoji instead of inside a name.
+- An xmpp: link whose password or room holds an escaped ; = & or %
+  (password=s%3Bcret) keeps it whole instead of being cut at the ;.
 
 ## 0.9.0-beta6 — 2026-11-23
 

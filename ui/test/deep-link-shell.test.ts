@@ -253,6 +253,17 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
+    it("keeps an escaped ';' in a link's password whole, to libtacky and into the bookmark (RFC 5122)", async () => {
+        const info = { jid: 'club@conf.example', fetched: true, password_protected: true, features: ['muc_passwordprotected'] };
+        const { backend, store, sent, asked } = await boot('#xmpp:club@conf.example?join;password=s%3Bcret', {}, info);
+        const dialog = await question(store);
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(joins(sent)).toHaveLength(1));
+        expect(asked.filter((f) => f[0] === 'muc' && f[1] === 'join_by_link').map((f) => f[2].uri)).toEqual(['xmpp:club@conf.example?join;password=s%3Bcret']);
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1, password: 's;cret' }]);
+        await backend.stop();
+    });
+
     it('keeps no XEP-0488 token, even of a password-protected room that hands out invite tokens', async () => {
         const info = { jid: 'club@conf.example', fetched: true, password_protected: true, features: ['muc_passwordprotected', 'urn:xmpp:muc-token-invite:0'] };
         const { backend, store, sent } = await boot('#xmpp:club@conf.example?join;password=tok1', {}, info);
