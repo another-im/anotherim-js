@@ -198,8 +198,8 @@ Measured on 2026-11-23 for v0.9.0-beta6 (integ/0.9.0-beta6 d44b425a7; libtacky 5
 
 ## Licence
 
-anotherim-js is MPL-2.0 (`LICENSE`). libtacky is GPL-3.0, so a build as a
-whole is distributed under the GPL-3.0. Settings, Licenses lists every
+anotherim-js is MPL-2.0 (`LICENSE`). libtacky is GPL-3.0-or-later, so a build
+as a whole is distributed under the GPL-3.0-or-later. Settings, Licenses lists every
 third-party component the app and libtacky ship, with its licence's text
 (`ui/public/licenses`, written by `make licenses`). Among them:
 

@@ -1111,7 +1111,7 @@ export class AimPreferences extends LitElement {
         const open = (name: string, file: string) => () => void this.#openLicense(name, file);
         const list = this.licenses;
         return [
-            card({ title: t('Licenses'), cls: 'licenses-own', bare: true, desc: html`${t('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0.')} ${t('As a whole the app is under the GPL 3.0. The components below each have their own license.')}` }, [
+            card({ title: t('Licenses'), cls: 'licenses-own', bare: true, desc: html`${t('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later.')} ${t('As a whole the app is under the GPL 3.0 or later. The components below each have their own license.')}` }, [
                 actionRow({ title: 'anotherim-js', subtitle: 'MPL-2.0', cls: 'license-app', trailing: { button: t('View license') }, onClick: open('anotherim-js · MPL-2.0', 'MPL-2.0.txt') }),
                 actionRow({ title: 'libtacky', subtitle: 'GPL-3.0-or-later', cls: 'license-libtacky', trailing: { button: t('View license') }, onClick: open('libtacky · GPL-3.0-or-later', 'GPL-3.0-or-later.txt') }),
             ]),

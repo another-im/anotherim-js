@@ -171,7 +171,7 @@ describe('Settings, Licenses', () => {
         nav[at]!.click();
         await el.updateComplete;
         expect(root.querySelector('.page-title')!.textContent!.trim()).toBe('Licenses');
-        expect(root.querySelector('.licenses-own .desc')!.textContent).toContain('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0. As a whole the app is under the GPL 3.0.');
+        expect(root.querySelector('.licenses-own .desc')!.textContent).toContain('anotherim-js is free software under the MPL 2.0, built on libtacky under the GPL 3.0 or later. As a whole the app is under the GPL 3.0 or later.');
         expect(root.querySelector('.license-app .sub')!.textContent!.trim()).toBe('MPL-2.0');
         expect(root.querySelector('.license-libtacky .sub')!.textContent!.trim()).toBe('GPL-3.0-or-later');
         // The groups once the list is read: the largest first, closed.

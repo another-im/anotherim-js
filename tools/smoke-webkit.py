@@ -5011,7 +5011,7 @@ for _theme in ('night', 'day'):
         _loaded = ('the components grouped by licence once the list is read, the largest first', f"{PREFS}.querySelectorAll('.license-group').length > 5 && /^\\d+ components$/.test({PREFS}.querySelector('.license-group .sub').textContent.trim())")
         SCREENS.append((f'settings licenses{_phone} {_theme}', _w, _h, [
             *_open,
-            ('the page is Licenses: the plain words, the app under the MPL 2.0, libtacky under the GPL 3.0', f"{LIC_TITLE} === 'Licenses' && {PREFS}.querySelector('.licenses-own .desc').textContent.includes('anotherim-js is free software under the MPL 2.0') && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'MPL-2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'GPL-3.0-or-later'"),
+            ('the page is Licenses: the plain words, the app under the MPL 2.0, libtacky under the GPL 3.0 or later', f"{LIC_TITLE} === 'Licenses' && {PREFS}.querySelector('.licenses-own .desc').textContent.includes('anotherim-js is free software under the MPL 2.0') && {PREFS}.querySelector('.license-app .sub').textContent.trim() === 'MPL-2.0' && {PREFS}.querySelector('.license-libtacky .sub').textContent.trim() === 'GPL-3.0-or-later'"),
             _loaded,
             ('All notices last', f"[...{PREFS}.querySelectorAll('.licenses-components .rows > *')].at(-1).classList.contains('license-notices')"),
             ('nothing wider than the window', LIC_FITS),
