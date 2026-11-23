@@ -4212,11 +4212,12 @@ SCREENS = [
     # 1.3.0-beta7, `storage <Upgrading>`) must not look like a hang. The
     # mock's `?upgrade=hold` never finishes it: the start-up wait stays, with
     # the one line under it, nothing behind. Night, Day and the phone.
-    *[(f'store upgrade{suffix}', width, 720, [
+    *[(f'storage gate loading upgrade{suffix}', width, 720, [
         ('the wait, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
         ('Loading…, and Updating your messages… under it', f"(() => {{ const l = {GATE}.querySelector('.loading'); return !!l && !!l.querySelector('.spinner') && l.querySelector('p').textContent === 'Loading…' && l.querySelector('.blurb').textContent === 'Updating your messages…'; }})()"),
         ('no field, no button', f"!{GATE}.querySelector('input, button')"),
     ], '&upgrade=hold&quiet', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+] + [
     # Settings › Data and storage's Encryption card (since 2026-11-09;
     # Privacy and security's from 2026-11-03, Media and storage's Database
     # card from 2026-11-01, About before) over the stand-in keyring: encrypted at start, the status
