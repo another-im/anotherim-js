@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { RESEED_RETRY_MS } from '../src/state/store.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
@@ -62,5 +63,30 @@ describe('the re-read on connected', () => {
         await flush();
         expect(transport.calls('chatlist', 'get')).toHaveLength(1);
         expect(hooks).toBe(2);
+    });
+
+    it('keeps the rows when the re-read after a resumed stream fails, and reads again', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: ROOM + '?join', groupchat: true })] });
+        vi.useFakeTimers();
+        const flush = () => vi.advanceTimersByTimeAsync(0);
+        try {
+            const listed = () => store.state.chats.some((c) => c.jid === ROOM + '?join');
+            transport.event('conn', 'State', { acc: ANN, state: 'connecting' });
+            transport.event('conn', 'State', { acc: ANN, state: 'connected' });
+            await flush();
+            transport.fail('chatlist', 'get', 'no such module');
+            transport.answer('roster', 'get', []);
+            await flush();
+            // Interop #44: the room open on screen left the list here.
+            expect(listed()).toBe(true);
+            transport.sent = [];
+            await vi.advanceTimersByTimeAsync(RESEED_RETRY_MS);
+            expect(transport.calls('chatlist', 'get')).toHaveLength(1);
+            transport.answer('chatlist', 'get', [chatRow({ jid: ROOM + '?join', groupchat: true, unread: 2 })] as never);
+            await flush();
+            expect(store.state.chats.find((c) => c.jid === ROOM + '?join')?.unread).toBe(2);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
