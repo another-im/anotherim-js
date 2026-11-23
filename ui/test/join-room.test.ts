@@ -5,8 +5,10 @@ import { forgetLocal } from '../src/state/local-keys.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
-import { JOIN_WAIT_MS, readTyped, serviceLabel } from '../src/views/join-room-sheet.js';
-import '../src/views/create-room-sheet.js';
+import { roomGate } from '../src/state/chat-actions.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+import '../src/views/room-gate.js';
+import { JOIN_WAIT_MS, readTyped } from '../src/views/room-sheet.js';
 import '../src/views/contacts.js';
 import '../src/views/rooms.js';
 import '../src/views/notifications-sheet.js';
@@ -15,6 +17,9 @@ import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
+const DISCUSS = 'discuss@conference.another.im';
+/** discuss@'s row while its service is not the one listed: its address's name. */
+const DISCUSS_ROW = 'discuss';
 
 describe('RoomDiscovery', () => {
     it('asks a service for its rooms, in its order, and the default nick', async () => {
@@ -87,7 +92,7 @@ async function asked(transport: FakeTransport, module: string, method: string, j
     await vi.waitFor(() => expect(transport.calls(module, method).some(([a]) => a.jid === jid)).toBe(true), WAIT);
 }
 
-describe('readTyped and serviceLabel', () => {
+describe('readTyped', () => {
     it('tells a name, an address, a link with its token, and words apart', () => {
         expect(readTyped('  ')).toEqual({ kind: 'empty' });
         expect(readTyped('Tacky')).toEqual({ kind: 'name', text: 'Tacky' });
@@ -96,8 +101,6 @@ describe('readTyped and serviceLabel', () => {
         expect(readTyped('xmpp:pond@conference.another.im?join')).toEqual({ kind: 'link', jid: 'pond@conference.another.im', password: '', uri: 'xmpp:pond@conference.another.im?join' });
         expect(readTyped('duck pond')).toEqual({ kind: 'words', text: 'duck pond' });
         expect(readTyped('pond@')).toEqual({ kind: 'words', text: 'pond@' });
-        expect(serviceLabel('conference.example.org')).toBe('example.org');
-        expect(serviceLabel('muc.localhost')).toBe('muc.localhost');
     });
 });
 
@@ -154,12 +157,12 @@ describe('room services', () => {
     });
 });
 
-describe('<aim-join-room-sheet>', () => {
+describe('<aim-room-sheet> Join', () => {
     async function mounted(opts: { rooms?: JsonValue; own?: boolean } = {}) {
         localStorage.clear();
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const el = document.createElement('aim-join-room-sheet');
+        const el = document.createElement('aim-room-sheet');
         el.store = store;
         el.acc = ACC;
         document.body.appendChild(el);
@@ -204,8 +207,9 @@ describe('<aim-join-room-sheet>', () => {
         expect(root.querySelector('.hint')!.textContent).toBe('Asking conference.another.im …');
         transport.answer('muc', 'discover_rooms', [TACKY, POND]);
         await settle();
-        expect(rows()).toEqual(['tacky', 'The duck pond']);
-        expect(root.querySelector('.count')!.textContent!.trim()).toBe('4');
+        // The suggested room of the account's server on top (another.im: discuss@).
+        expect(rows()).toEqual([DISCUSS_ROW, 'tacky', 'The duck pond']);
+        expect(root.querySelector('.listed:not(.suggested) .count')!.textContent!.trim()).toBe('4');
         // One service: no chips.
         expect(root.querySelector('.chips')).toBeNull();
         el.remove();
@@ -235,7 +239,7 @@ describe('<aim-join-room-sheet>', () => {
         // A row is highlighted: no address line.
         expect(hint()).toBe('');
         await type('#join-room-jid', 'conference.another');
-        expect(rows().slice(0, 2)).toEqual(['tacky', 'The duck pond']);
+        expect(rows().slice(0, 3)).toEqual([DISCUSS_ROW, 'tacky', 'The duck pond']);
         await type('#join-room-jid', 'duck');
         transport.sent = [];
         await submit();
@@ -251,9 +255,9 @@ describe('<aim-join-room-sheet>', () => {
             input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
             await el.updateComplete;
         };
-        expect(root.querySelector('.pick.on .l1')!.textContent).toBe('tacky');
+        expect(root.querySelector('.pick.on .l1')!.textContent).toBe(DISCUSS_ROW);
         await key('ArrowDown');
-        expect(root.querySelector('.pick.on .l1')!.textContent).toBe('The duck pond');
+        expect(root.querySelector('.pick.on .l1')!.textContent).toBe('tacky');
         await key('ArrowUp');
         await key('ArrowUp');
         expect(root.querySelector('.pick.on')).toBeNull();
@@ -282,13 +286,18 @@ describe('<aim-join-room-sheet>', () => {
         el.remove();
     });
 
-    it('hands a name no listed room has to New public channel', async () => {
-        const { store, el, root, type, closed } = await mounted();
+    it('hands a name no listed room has to Create, in the same dialog', async () => {
+        const { el, root, type, closed, settle } = await mounted();
         await type('#join-room-jid', 'Duck club');
         root.querySelector<HTMLButtonElement>('.pick.create')!.click();
-        expect(closed()).toBe(1);
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'create-room', props: { acc: ACC, kind: 'channel', name: 'Duck club' } });
-        // A listed room's own name is no new room.
+        await settle();
+        expect(closed()).toBe(0);
+        expect(root.querySelector('.mode-create')!.classList.contains('on')).toBe(true);
+        expect(root.querySelector<HTMLInputElement>('#create-room-name')!.value).toBe('Duck club');
+        // Back to Join with it; a listed room's own name is no new room.
+        root.querySelector<HTMLButtonElement>('.mode-join')!.click();
+        await settle();
+        expect(root.querySelector<HTMLInputElement>('#join-room-jid')!.value).toBe('Duck club');
         await type('#join-room-jid', 'tacky');
         expect(root.querySelector('.pick.create')).toBeNull();
         el.remove();
@@ -338,7 +347,7 @@ describe('<aim-join-room-sheet>', () => {
 
     it("lists another server's rooms from its domain alone, and keeps it as a chip", async () => {
         const { transport, el, root, type, rows, settle } = await mounted();
-        root.querySelector<HTMLButtonElement>('.other-server')!.click();
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
         await settle();
         await type('#join-room-server', 'example.org');
         root.querySelector<HTMLFormElement>('form.other')!.requestSubmit();
@@ -351,12 +360,12 @@ describe('<aim-join-room-sheet>', () => {
         await asked(transport, 'muc', 'discover_rooms', 'conference.example.org');
         transport.answer('muc', 'discover_rooms', [{ jid: 'lobby@conference.example.org', name: 'Example lobby', occupants: 7 }]);
         await settle();
-        expect(rows()).toEqual(['Example lobby']);
+        expect(rows()).toEqual([DISCUSS_ROW, 'Example lobby']);
         expect(rememberedServices(ACC)).toEqual(['conference.example.org']);
         const chips = [...root.querySelectorAll<HTMLButtonElement>('.chip-service')];
         expect(chips.map((c) => [c.textContent!.trim(), c.getAttribute('aria-pressed')])).toEqual([
-            ['another.im', 'false'],
-            ['example.org', 'true'],
+            ['conference.another.im', 'false'],
+            ['conference.example.org', 'true'],
         ]);
         // No "Create room" on another server's service: New public channel makes rooms on one's own.
         await type('#join-room-jid', 'newroom');
@@ -385,7 +394,7 @@ describe('<aim-join-room-sheet>', () => {
 
     it('says when a server has no rooms', async () => {
         const { transport, el, root, type, settle } = await mounted();
-        root.querySelector<HTMLButtonElement>('.other-server')!.click();
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
         await settle();
         await type('#join-room-server', 'person@nowhere.example');
         root.querySelector<HTMLFormElement>('form.other')!.requestSubmit();
@@ -435,14 +444,17 @@ describe('<aim-join-room-sheet>', () => {
         el.remove();
     });
 
-    it('keeps the nickname and password under More, the nick the default unless one was typed', async () => {
+    it('keeps the server, nickname and password under Advanced, the nick the default unless one was typed', async () => {
         const { transport, el, root, type, settle, submit } = await mounted();
         expect(root.querySelector('#join-room-nick')).toBeNull();
-        const more = root.querySelector<HTMLButtonElement>('.more')!;
+        expect(root.querySelector('#join-room-password')).toBeNull();
+        expect(root.querySelector('.chip-service')).toBeNull();
+        const more = root.querySelector<HTMLButtonElement>('.advanced')!;
         expect(more.getAttribute('aria-expanded')).toBe('false');
         more.click();
         await settle();
         expect(root.querySelector<HTMLInputElement>('#join-room-nick')!.value).toBe('ann');
+        expect([...root.querySelectorAll('.chip-service')].map((c) => c.textContent!.trim())).toEqual(['conference.another.im']);
         await type('#join-room-nick', 'annie');
         await type('#join-room-password', 'pw');
         await type('#join-room-jid', 'pond@conference.another.im');
@@ -452,7 +464,7 @@ describe('<aim-join-room-sheet>', () => {
         el.remove();
     });
 
-    it('reopens the password field, focused, when the room wants one, and closes on any other answer', async () => {
+    it('asks for the password, focused and out of Advanced, when the room wants one, and closes on any other answer', async () => {
         const { transport, el, root, type, settle, submit, closed } = await mounted();
         await type('#join-room-jid', 'pond@conference.another.im');
         await submit();
@@ -461,7 +473,7 @@ describe('<aim-join-room-sheet>', () => {
         await settle();
         await settle();
         expect(closed()).toBe(0);
-        expect(root.querySelector('.more')!.getAttribute('aria-expanded')).toBe('true');
+        expect(root.querySelector('.advanced')!.getAttribute('aria-expanded')).toBe('false');
         expect(root.querySelector('.password-error')!.textContent).toBe('This room needs a password, or the one saved is wrong.');
         expect(el.shadowRoot!.activeElement?.id).toBe('join-room-password');
         await type('#join-room-password', 'duck');
@@ -492,7 +504,7 @@ describe('<aim-join-room-sheet>', () => {
         async function mountedNow() {
             const { transport, backend } = await fakeBackend();
             const store = new Store(backend);
-            const el = document.createElement('aim-join-room-sheet');
+            const el = document.createElement('aim-room-sheet');
             el.store = store;
             el.acc = ACC;
             document.body.appendChild(el);
@@ -547,13 +559,13 @@ describe('<aim-join-room-sheet>', () => {
     });
 });
 
-describe('<aim-join-room-sheet> Follow (MUC/Sub)', () => {
+describe('<aim-room-sheet> Join Follow (MUC/Sub)', () => {
     async function typed(room: string, mucsub: boolean) {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         const opened: string[] = [];
         store.openChat = async (jid: string) => void opened.push(jid);
-        const el = document.createElement('aim-join-room-sheet');
+        const el = document.createElement('aim-room-sheet');
         el.store = store;
         el.acc = ACC;
         document.body.appendChild(el);
@@ -599,6 +611,160 @@ describe('<aim-join-room-sheet> Follow (MUC/Sub)', () => {
         const { el, root } = await typed('room@muc.prosody.example', false);
         expect(root.querySelector('.follow')).toBeNull();
         expect(root.querySelector('.join')).toBeTruthy();
+        el.remove();
+    });
+});
+
+// Lane UJ, 2026-11-23: one dialog for Join and Create, MUX and classic rooms alike.
+describe('<aim-room-sheet> one dialog for MUX and classic rooms', () => {
+    const MUX = [{ jid: 'mux.another.im', name: 'Rooms', may_create: true }];
+    async function opened(mode: 'join' | 'create', withMux = true) {
+        localStorage.clear();
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const shown: string[] = [];
+        store.openChat = async (jid: string) => void shown.push(jid);
+        const el = document.createElement('aim-room-sheet');
+        el.store = store;
+        el.acc = ACC;
+        el.mode = mode;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const settle = async () => {
+            await flush();
+            await el.updateComplete;
+        };
+        if (mode === 'join') transport.answer('bookmarks', 'default_nick', 'ann');
+        transport.answer('search', 'services', OWN);
+        await vi.waitFor(() => expect(transport.calls('mux', 'services').length).toBe(1), WAIT);
+        transport.answer('mux', 'services', withMux ? MUX : []);
+        await settle();
+        await settle();
+        const rows = () => [...root.querySelectorAll('.found .pick .l1')].map((l) => l.textContent!.trim());
+        const chips = () => [...root.querySelectorAll('.chip-service')].map((c) => c.textContent!.trim() + (c.getAttribute('aria-pressed') === 'true' ? '*' : ''));
+        const click = async (sel: string) => {
+            root.querySelector<HTMLElement>(sel)!.click();
+            await settle();
+        };
+        const type = async (sel: string, value: string) => {
+            const input = root.querySelector<HTMLInputElement>(sel)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await settle();
+        };
+        return { transport, store, el, root, settle, rows, chips, click, type, shown };
+    }
+
+    it("lists the server's MUX service first, the classic one a chip under Advanced", async () => {
+        const { transport, el, rows, chips, click, settle } = await opened('join');
+        await vi.waitFor(() => expect(transport.calls('mux', 'rooms').at(-1)?.[0]).toEqual({ acc: ACC, service: 'mux.another.im' }), WAIT);
+        expect(transport.calls('muc', 'discover_rooms')).toEqual([]);
+        transport.answer('mux', 'rooms', [{ jid: 'another@mux.another.im', name: 'Another IM', members: 42 }]);
+        await settle();
+        expect(rows()).toEqual([DISCUSS_ROW, 'Another IM']);
+        await click('.advanced');
+        expect(chips()).toEqual(['mux.another.im*', 'conference.another.im']);
+        await click('.chip-service:nth-child(2)');
+        await asked(transport, 'muc', 'discover_rooms', 'conference.another.im');
+        el.remove();
+    });
+
+    it('falls back to the classic service where the server has no MUX', async () => {
+        const { transport, el } = await opened('join', false);
+        await asked(transport, 'muc', 'discover_rooms', 'conference.another.im');
+        expect(transport.calls('mux', 'rooms')).toEqual([]);
+        el.remove();
+    });
+
+    it('puts discuss@ on top for an another.im account: one tap, then Join, and the room is open', async () => {
+        const { transport, el, root, rows, click, settle, shown } = await opened('join');
+        expect(rows()[0]).toBe(DISCUSS_ROW);
+        expect(root.querySelector('.pick.suggested .count')!.textContent!.trim()).toBe('Suggested');
+        await click('.pick.suggested');
+        expect(root.querySelector<HTMLInputElement>('#join-room-jid')!.value).toBe(DISCUSS);
+        transport.sent = [];
+        root.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
+        await settle();
+        // A classic room, though MUX is the default service: its bookmark, no mux join.
+        expect(transport.calls('mux', 'join')).toEqual([]);
+        expect(transport.calls('bookmarks', 'item')[0]![0]).toEqual({ acc: ACC, jid: DISCUSS, autojoin: 1, nick: 'ann' });
+        transport.event('bookmarks', 'RoomState', { acc: ACC, jid: DISCUSS, state: 'joined', reason: '', error: '' });
+        await settle();
+        expect(shown).toEqual([`${DISCUSS}?join`]);
+        el.remove();
+    });
+
+    it('joins a room on the MUX service by mux join and opens it', async () => {
+        const { transport, el, root, type, settle, shown } = await opened('join');
+        await type('#join-room-jid', 'bikes');
+        expect(root.querySelector('.kind-hint')!.textContent!.trim()).toBe('Joins bikes@mux.another.im');
+        root.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
+        await vi.waitFor(() => expect(transport.calls('mux', 'join').at(-1)?.[0]).toEqual({ acc: ACC, room: 'bikes@mux.another.im' }), WAIT);
+        transport.answer('mux', 'join', { nick: 'ann' });
+        await vi.waitFor(() => expect(shown).toEqual(['bikes@mux.another.im?join']), WAIT);
+        void settle;
+        el.remove();
+    });
+
+    it('keeps Create to a name; Advanced holds the MUX address, description, who can join, channels and listing', async () => {
+        const { transport, el, root, type, click, chips } = await opened('create');
+        expect([...root.querySelectorAll('#create-room input')].length).toBe(1);
+        expect(root.querySelector('input.slug')).toBeNull();
+        expect(root.querySelector('select.join-model')).toBeNull();
+        await type('#create-room-name', 'Bike club');
+        await click('.advanced');
+        expect(chips()).toEqual(['mux.another.im*', 'conference.another.im']);
+        expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('bike-club');
+        expect([...root.querySelectorAll('select.join-model option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['open', 'knock', 'invite', 'closed']);
+        expect(root.querySelectorAll('select.template option').length).toBe(3);
+        expect(root.querySelector('input.listed')).not.toBeNull();
+        root.querySelector<HTMLFormElement>('#create-room')!.requestSubmit();
+        await vi.waitFor(() => expect(transport.calls('mux', 'create').at(-1)?.[0]).toMatchObject({ acc: ACC, service: 'mux.another.im', name: 'Bike club', slug: 'bike-club', join_model: 'invite', template: 'private-group', public: false }), WAIT);
+        el.remove();
+    });
+
+    it("makes a classic room on the classic chip: invited (members, encrypted) or anyone (a channel at its address)", async () => {
+        const { el, root, type, click } = await opened('create');
+        await click('.advanced');
+        await click('.chip-service:nth-child(2)');
+        expect([...root.querySelectorAll('select.join-model option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['invite', 'open']);
+        expect(root.querySelector('.add-members')).not.toBeNull();
+        expect(root.querySelector('input.slug')).toBeNull();
+        const model = root.querySelector<HTMLSelectElement>('select.join-model')!;
+        model.value = 'open';
+        model.dispatchEvent(new Event('change'));
+        await type('#create-room-name', 'Kohvik Tallinn');
+        expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('kohvik-tallinn');
+        expect([...root.querySelectorAll('.address-row .affix')].map((a) => a.textContent).join()).toBe('@conference.another.im');
+        expect(root.querySelector('.add-members')).toBeNull();
+        el.remove();
+    });
+});
+
+describe('a room that wants a password, from its chat', () => {
+    it('offers Enter password…, asks for it hidden, and joins with it', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const chat = { jid: 'club@conference.example.org?join', groupchat: true, room_state: 'error', room_error: 'not-authorized' } as unknown as ChatEntry;
+        const gate = roomGate(chat, true);
+        expect(gate).toMatchObject({ failed: true, password: true });
+        const el = document.createElement('aim-room-gate');
+        el.store = store;
+        el.acc = ACC;
+        el.jid = chat.jid;
+        el.gate = gate;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const ask = el.shadowRoot!.querySelector<HTMLButtonElement>('.password')!;
+        expect(ask.textContent!.trim()).toBe('Enter password…');
+        ask.click();
+        const d = store.ui.state.dialog as { type: string; secret?: boolean; resolve: (v: string | null) => void };
+        expect(d).toMatchObject({ type: 'prompt', secret: true });
+        transport.sent = [];
+        d.resolve('duck');
+        await flush();
+        expect(transport.calls('bookmarks', 'item')[0]![0]).toMatchObject({ acc: ACC, jid: chat.jid, autojoin: 1, password: 'duck' });
         el.remove();
     });
 });

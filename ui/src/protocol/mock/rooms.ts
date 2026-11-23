@@ -11,6 +11,7 @@ import { AVATARS, nowUs } from './fixtures.js';
 
 const LISTED: Record<string, Array<{ jid: string; name: string; occupants: number }>> = {
     'conference.another.im': [
+        { jid: 'discuss@conference.another.im', name: 'Discuss another.im', occupants: 31 },
         { jid: 'tacky@conference.another.im', name: 'tacky', occupants: 4 },
         { jid: 'pond@conference.another.im', name: 'The duck pond', occupants: 12 },
         { jid: 'tcl@conference.another.im', name: 'Tcl 9 and friends', occupants: 0 },

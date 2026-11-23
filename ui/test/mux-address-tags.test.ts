@@ -12,7 +12,9 @@ import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
-import type { AimMuxChannelNew, AimMuxCreate, AimMuxRoom } from '../src/views/mux.js';
+import type { AimMuxChannelNew, AimMuxRoom } from '../src/views/mux.js';
+import type { AimRoomSheet } from '../src/views/room-sheet.js';
+import '../src/views/room-sheet.js';
 import { waitUntil } from './timing.js';
 
 /*
@@ -54,16 +56,19 @@ function type(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input'));
 }
 
+/** New room on the server's MUX service, its Advanced open for the address. */
 async function createDialog(store: Store, closed: { n: number } = { n: 0 }) {
-    const el = await mount<AimMuxCreate>('aim-mux-create', { store, acc: ACC, close: () => closed.n++ });
+    const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, mode: 'create' });
+    el.addEventListener('close', () => closed.n++);
     const root = el.shadowRoot!;
-    await waitUntil(() => !!root.querySelector('input.slug'));
+    root.querySelector<HTMLButtonElement>('.advanced')!.click();
+    await waitUntil(() => root.querySelector('.chip-service')?.getAttribute('aria-pressed') === 'true' && root.querySelector('.chip-service')!.textContent!.trim() === 'mux.another.im');
     return { el, root, closed };
 }
 
-async function submitCreate(el: AimMuxCreate, root: ShadowRoot) {
+async function submitCreate(el: AimRoomSheet, root: ShadowRoot) {
     await el.updateComplete;
-    root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    root.querySelector<HTMLFormElement>('#create-room')!.dispatchEvent(new Event('submit', { cancelable: true }));
 }
 
 const opened = (store: Store) => store.ui.state.sheets.find((s) => s.kind === 'mux-room')?.props.jid as string | undefined;
@@ -100,13 +105,13 @@ describe('a new room with an address of its own', () => {
     it('sends the address made from the name, so the room is lovesyou@ rather than a random string', async () => {
         const { store } = await world();
         const { el, root } = await createDialog(store);
-        type(root.querySelector<HTMLInputElement>('input.name')!, 'Loves you');
+        type(root.querySelector<HTMLInputElement>('#create-room-name')!, 'Loves you');
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('loves-you');
         expect([...root.querySelectorAll('.address-row .affix')].map((x) => x.textContent)).toEqual(['@mux.another.im']);
         type(root.querySelector<HTMLInputElement>('input.slug')!, 'lovesyou');
         // Edited: the name no longer moves it.
-        type(root.querySelector<HTMLInputElement>('input.name')!, 'Loves you too');
+        type(root.querySelector<HTMLInputElement>('#create-room-name')!, 'Loves you too');
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('lovesyou');
         await submitCreate(el, root);
@@ -117,7 +122,7 @@ describe('a new room with an address of its own', () => {
     it('makes a Latin address from a Russian name', async () => {
         const { store } = await world();
         const { el, root } = await createDialog(store);
-        type(root.querySelector<HTMLInputElement>('input.name')!, 'Любит тебя');
+        type(root.querySelector<HTMLInputElement>('#create-room-name')!, 'Любит тебя');
         await el.updateComplete;
         expect(root.querySelector<HTMLInputElement>('input.slug')!.value).toBe('lyubit-tebya');
         await submitCreate(el, root);
@@ -128,7 +133,7 @@ describe('a new room with an address of its own', () => {
     it('leaves the address to the service when emptied, and says so for a private group', async () => {
         const { store } = await world();
         const { el, root } = await createDialog(store);
-        type(root.querySelector<HTMLInputElement>('input.name')!, 'Secret');
+        type(root.querySelector<HTMLInputElement>('#create-room-name')!, 'Secret');
         type(root.querySelector<HTMLInputElement>('input.slug')!, '');
         await el.updateComplete;
         expect(root.querySelector('.address .hint')!.textContent).toBe('Leave empty for a random address');
@@ -146,7 +151,7 @@ describe('a new room with an address of its own', () => {
         const { store } = await world();
         await mux(store).create(ACC, { service: 'mux.another.im', name: 'First', slug: 'pond-club', public: false, join_model: 'invite', template: 'private-group' });
         const { el, root, closed } = await createDialog(store);
-        type(root.querySelector<HTMLInputElement>('input.name')!, 'Pond club');
+        type(root.querySelector<HTMLInputElement>('#create-room-name')!, 'Pond club');
         await submitCreate(el, root);
         await waitUntil(() => !!root.querySelector('.address .field-error'));
         expect(root.querySelector('.address .field-error')!.textContent).toBe('This address is taken');
@@ -165,7 +170,7 @@ describe('a new room with an address of its own', () => {
     it('refuses a dot or a capital before asking', async () => {
         const { store, transport } = await world();
         const { el, root } = await createDialog(store);
-        type(root.querySelector<HTMLInputElement>('input.name')!, 'X');
+        type(root.querySelector<HTMLInputElement>('#create-room-name')!, 'X');
         type(root.querySelector<HTMLInputElement>('input.slug')!, 'my.room');
         await el.updateComplete;
         expect(root.querySelector('.address .field-error')!.textContent).toBe('Letters, digits, - and _ only');

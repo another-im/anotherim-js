@@ -8,6 +8,20 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms: Join room and New room are one dialog, Join | Create at its
+  top, for rooms with channels (MUX) and classic rooms alike. It uses
+  your server's MUX service where there is one, the classic room
+  service otherwise; the service, the nickname and the password are
+  under Advanced, and so are a new room's address, description, who
+  can join, its channels and listing. On another.im
+  discuss@conference.another.im is suggested at the top of Join. A room
+  that wants a password asks for it, in the dialog or, joined from
+  elsewhere, with "Enter password…" over the chat. The pencil's menu:
+  "New private group…", "New public channel…", "New room with
+  channels…" and "Join a room with channels…" are gone; "New room…"
+  and "Join room…" open the dialog. "Rooms on another server…" and
+  "More" are Advanced now.
+
 - Web: a conference link opened with no account gets a join page: a
   name, Join as guest, and a shell of its own with the voice channel
   and the text channel beside it, Leave ending the session (the server

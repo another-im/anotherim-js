@@ -249,7 +249,7 @@ mockHandler('mux.rooms', (args, ctx) => {
     if (String(args.service ?? '') !== MUX_SERVICE) throw new Error('item-not-found');
     return [...world(ctx).rooms.values()]
         .filter((r) => r.info.public)
-        .map((r) => ({ jid: r.info.jid, name: r.info.name })) as unknown as JsonValue;
+        .map((r) => ({ jid: r.info.jid, name: r.info.name, members: r.info.members })) as unknown as JsonValue;
 });
 
 mockHandler('mux.room', (args, ctx) => info(roomAt(ctx, String(args.jid ?? ''))) as unknown as JsonValue);

@@ -1366,9 +1366,9 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The pencil's menu: New chat, a new private group or public channel
-     * (Conversations' two kinds, create-room-sheet.ts), then the `compose`
-     * menu (Join room, Find people, Invite). The floating pencil of a phone
+     * The pencil's menu: New chat, New room, then the `compose` menu (Join
+     * room -- New room's dialog in its other mode, room-sheet.ts -- Find
+     * people, Invite). The floating pencil of a phone
      * opens the same menu, upwards from itself (the user, 2026-11-09: "the
      * bottom's Write button in Android should also behave like a pencil").
      */
@@ -1377,11 +1377,9 @@ export class AimChatList extends LitElement {
         const store = this.store;
         const r = (e.currentTarget as Element).getBoundingClientRect();
         const fab = (e.currentTarget as Element).classList.contains('fab');
-        const create = (kind: 'private' | 'channel') => () => store.ui.open('create-room', { acc: this.acc, kind });
         const items: MenuItem[] = [
             { label: t('New chat…'), icon: 'compose', run: this.#newChat },
-            { label: t('New private group…'), icon: 'group', disabled: !this.acc, run: create('private') },
-            { label: t('New public channel…'), icon: 'globe', disabled: !this.acc, run: create('channel') },
+            { label: t('New room…'), icon: 'group', disabled: !this.acc, run: () => store.ui.open('create-room', { acc: this.acc }) },
             ...menuItems('compose', {}, store),
         ];
         store.ui.menu(fab ? { x: r.right, y: r.top - 8, up: true, items } : { x: r.right, y: r.bottom + 4, items });

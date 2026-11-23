@@ -42,6 +42,8 @@ export interface CreateRequest {
     name: string;
     /** A channel's address local part; a private group's is made here. */
     local?: string;
+    /** The classic room service to make it on; the account's own when not given. */
+    service?: string;
     /** A channel's description. */
     description?: string;
     /** A private group's members, by bare JID. */
@@ -274,7 +276,7 @@ export class RoomCreator {
         const b = this.#backend;
         this.#patch({ ...IDLE, phase: 'working' });
         try {
-            const service = await mucService(b, req.acc);
+            const service = req.service || (await mucService(b, req.acc));
             this.#check();
             if (req.kind === 'channel') {
                 const local = (req.local ?? '').trim();

@@ -558,62 +558,135 @@ def type_into(root, sel, value):
 
 
 def join_room_screens():
-    jr = sheet('aim-join-room-sheet')
+    """
+    Join room and New room, one dialog (views/room-sheet.ts, lane UJ): the
+    MUX service first, the suggested discuss@ on top of Join's list, the
+    service, nickname and password under Advanced, a room that wants a
+    password asking for it, Create with the MUX fields or a classic room's.
+    """
+    jr = sheet('aim-room-sheet')
     open_it = "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })"
+    new_it = "anotherim.store.ui.open('create-room', { acc: 'ann@another.im' })"
     rows = f"[...{jr}.querySelectorAll('.found .pick .l1')].map((l) => l.textContent.trim())"
     hint = f"{jr}.querySelector('.kind-hint').textContent.trim()"
-    fits = (f"(() => {{ const s = {jr}.querySelector('aim-sheet').getBoundingClientRect(); const f = {jr}.querySelector('.found').getBoundingClientRect(); "
-            f"return f.width > 0 && f.left >= s.left + 15 && f.right <= s.right - 15 && f.right <= innerWidth; }})()")
+    listed = ('the MUX rooms listed under the suggested one', f"{rows}.join('|') === 'discuss|Another IM|Tcl 9'")
+    advanced = f"{jr}.querySelector('.advanced').click()"
+    chips = f"[...{jr}.querySelectorAll('.chip-service')].map((c) => c.textContent.trim() + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|')"
+    fits = (f"(() => {{ const s = {jr}.querySelector('aim-sheet').getBoundingClientRect(); return [...{jr}.querySelectorAll('.found, input, select, .chip-service')].every((f) => {{ const r = f.getBoundingClientRect(); "
+            f"return r.width === 0 || (r.left >= s.left + 15 && r.right <= s.right - 15 && r.right <= innerWidth); }}) && document.documentElement.scrollWidth <= innerWidth + 1; }})()")
+    name = lambda v: type_into(jr, '#create-room-name', v)
     out = []
     for theme in ('night', 'day'):
         for kind, w in (('', 1100), (' phone', 380)):
             sfx = f'{kind}' + ('' if theme == 'night' else ' day')
             out.append((f'join room{sfx}', w, 720, [
                 open_it,
-                ("the own server's rooms are listed at once, no service field", f"{jr}.querySelectorAll('.listed').length === 4 && !{jr}.querySelector('#join-room-service')"),
+                listed,
+                ('Join and Create on top, Join on', f"[...{jr}.querySelectorAll('.segmented button')].map((b) => b.textContent.trim() + (b.classList.contains('on') ? '*' : '')).join('|') === 'Join*|Create'"),
                 ('one field, labelled Room name or address', f"{jr}.querySelector('label[for=join-room-jid]').textContent.trim() === 'Room name or address'"),
-                ('the list sits inside the sheet with its 16 px gutters', fits),
-                ('nickname and password are under More', f"!{jr}.querySelector('#join-room-nick') && {jr}.querySelector('.more').getAttribute('aria-expanded') === 'false'"),
+                ('discuss@ marked Suggested', f"{jr}.querySelector('.pick.suggested .count').textContent.trim() === 'Suggested'"),
+                ('server, nickname and password wait under Advanced', f"!{jr}.querySelector('#join-room-nick') && !{jr}.querySelector('.chip-service') && {jr}.querySelector('.advanced').getAttribute('aria-expanded') === 'false'"),
+                ('everything inside the sheet with its 16 px gutters', fits),
             ], '', None, theme))
-            out.append((f'join room name{sfx}', w, 720, [
+            out.append((f'join room discuss{sfx}', w, 720, [
                 open_it,
-                ('listed', f"{jr}.querySelectorAll('.listed').length === 4"),
-                type_into(jr, '#join-room-jid', 'fresh'),
-                ('a bare name is shown as its address on the own service', f"{hint} === 'Joins fresh@conference.another.im'"),
-                ('and offered as a new room', f"{rows}.join('|') === 'Create room “fresh”'"),
-                ('the hint is one line', f"(() => {{ const h = {jr}.querySelector('.kind-hint'); return h.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(h).lineHeight || '18'); }})()"),
+                listed,
+                f"{jr}.querySelector('.pick.suggested').click()",
+                ('one tap puts it in the field', f"{jr}.querySelector('#join-room-jid').value === 'discuss@conference.another.im'"),
+                f"{jr}.querySelector('#join-room').requestSubmit()",
+                ('Join: the sheet goes, the room joined and open', f"!{OVERLAYS}.querySelector('aim-room-sheet') && anotherim.store.state.openChat === 'discuss@conference.another.im?join' && anotherim.store.state.chats.some((c) => c.jid === 'discuss@conference.another.im?join' && c.room_state === 'joined')"),
+            ], '', None, theme))
+            out.append((f'join room advanced{sfx}', w, 720, [
+                open_it,
+                listed,
+                advanced,
+                ('the services as chips, MUX first and chosen', f"{chips} === 'mux.another.im*|conference.another.im'"),
+                ('nickname, password and another server', f"!!{jr}.querySelector('#join-room-nick') && !!{jr}.querySelector('#join-room-password') && !!{jr}.querySelector('#join-room-server')"),
+                f"[...{jr}.querySelectorAll('.chip-service')][1].click()",
+                ('the classic service listed', f"{rows}.join('|') === 'Discuss another.im|tacky|The duck pond|Tcl 9 and friends|quiet@conference.another.im'"),
+                ('inside the sheet', fits),
             ], '', None, theme))
             out.append((f'join room other server{sfx}', w, 720, [
                 open_it,
-                ('listed', f"{jr}.querySelectorAll('.listed').length === 4"),
-                f"{jr}.querySelector('.other-server').click()",
-                ('the server box comes, focused', f"{jr}.activeElement?.id === 'join-room-server'"),
+                listed,
+                advanced,
                 type_into(jr, '#join-room-server', 'example.org'),
                 f"{jr}.querySelector('form.other').requestSubmit()",
-                ("its room service is found from the domain and its rooms listed", f"{rows}.join('|') === 'Example lobby|The club'"),
-                ('the two servers are chips, this one pressed', f"[...{jr}.querySelectorAll('.chip-service')].map((c) => c.textContent.trim() + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|') === 'another.im|example.org*'"),
+                ("its room service is found from the domain and its rooms listed", f"{rows}.join('|') === 'discuss|Example lobby|The club'"),
+                ('a chip of its own, pressed', f"{chips} === 'mux.another.im|conference.another.im|conference.example.org*'"),
                 ('remembered for this account', "JSON.parse(localStorage.getItem('anotherim.roomServices') ?? '{}')['ann@another.im']?.[0] === 'conference.example.org'"),
-                ('the chips stay inside the sheet', f"(() => {{ const s = {jr}.querySelector('aim-sheet').getBoundingClientRect(); return [...{jr}.querySelectorAll('.chip-service')].every((c) => {{ const r = c.getBoundingClientRect(); return r.width > 0 && r.right <= s.right; }}); }})()"),
+                ('inside the sheet', fits),
+            ], '', None, theme))
+            out.append((f'join room name{sfx}', w, 720, [
+                open_it,
+                listed,
+                type_into(jr, '#join-room-jid', 'fresh'),
+                ('a bare name is shown as its address on the MUX service', f"{hint} === 'Joins fresh@mux.another.im'"),
+                ('and offered as a new room', f"{rows}.join('|') === 'Create room “fresh”'"),
+                f"{jr}.querySelector('.pick.create').click()",
+                ('Create, with the name', f"{jr}.querySelector('.mode-create').classList.contains('on') && {jr}.querySelector('#create-room-name').value === 'fresh'"),
             ], '', None, theme))
             out.append((f'join room password{sfx}', w, 720, [
                 open_it,
-                ('listed', f"{jr}.querySelectorAll('.listed').length === 4"),
+                listed,
                 type_into(jr, '#join-room-jid', 'club@example.org'),
                 ("an address at a server's domain resolves to its room service", f"{hint} === 'Joins club@conference.example.org'"),
                 f"{jr}.querySelector('#join-room').requestSubmit()",
-                ('a room that wants a password opens the field again, focused, with why', f"{jr}.activeElement?.id === 'join-room-password' && {jr}.querySelector('.password-error')?.textContent === 'This room needs a password, or the one saved is wrong.'"),
-                ('the sheet is still up for it', f"!!{OVERLAYS}.querySelector('aim-join-room-sheet') && {jr}.querySelector('.join').disabled === false"),
+                ('the room wants a password: asked for, focused, out of Advanced', f"{jr}.activeElement?.id === 'join-room-password' && {jr}.querySelector('.password-error')?.textContent === 'This room needs a password, or the one saved is wrong.' && {jr}.querySelector('.advanced').getAttribute('aria-expanded') === 'false'"),
+                ('the sheet is still up for it', f"!!{OVERLAYS}.querySelector('aim-room-sheet') && {jr}.querySelector('.join').disabled === false"),
+                ('inside the sheet', fits),
             ], '', None, theme))
             out.append((f'join room password ok{sfx}', w, 720, [
                 open_it,
-                ('listed', f"{jr}.querySelectorAll('.listed').length === 4"),
+                listed,
                 type_into(jr, '#join-room-jid', 'club@example.org'),
                 ('resolved', f"{hint} === 'Joins club@conference.example.org'"),
                 f"{jr}.querySelector('#join-room').requestSubmit()",
                 ('asked for the password', f"{jr}.activeElement?.id === 'join-room-password'"),
                 type_into(jr, '#join-room-password', 'duck'),
                 f"{jr}.querySelector('#join-room').requestSubmit()",
-                ('the right one gets in: the sheet goes, the room joined', f"!{OVERLAYS}.querySelector('aim-join-room-sheet') && anotherim.store.state.chats.some((c) => c.jid === 'club@conference.example.org?join' && c.room_state === 'joined')"),
+                ('the right one gets in: the sheet goes, the room joined', f"!{OVERLAYS}.querySelector('aim-room-sheet') && anotherim.store.state.chats.some((c) => c.jid === 'club@conference.example.org?join' && c.room_state === 'joined')"),
+            ], '', None, theme))
+            out.append((f'join room card{sfx}', w, 720, [
+                "anotherim.store.ui.open('join-room', { acc: 'ann@another.im', link: 'xmpp:pond@mux.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg' })",
+                ('the card in place of the list: the room, who invited, members and online', f"(() => {{ const c = {jr}.querySelector('.preview-card'); return !!c && !{jr}.querySelector('.found') && c.querySelector('.room-name').textContent === 'The duck pond' && c.querySelector('.inviter').textContent === 'Invited by pavel' && c.querySelectorAll('.chip').length === 2; }})()"),
+                f"{jr}.querySelector('#join-room').requestSubmit()",
+                ('Join takes the token: the sheet goes, the lobby open', f"!{OVERLAYS}.querySelector('aim-room-sheet') && anotherim.store.state.openChat.startsWith('pond@mux.another.im')"),
+            ], '', None, theme))
+            out.append((f'new room{sfx}', w, 720, [
+                new_it,
+                ('Create on, a name alone, Create shut till it is typed', f"{jr}.querySelector('.mode-create').classList.contains('on') && {jr}.querySelectorAll('#create-room input').length === 1 && {jr}.querySelector('.create').disabled"),
+                name('Любит тебя'),
+                ('named, Create opens', f"!{jr}.querySelector('.create').disabled"),
+                advanced,
+                ('the MUX service chosen; address, description, who can join, channels, listed', f"{chips} === 'mux.another.im*|conference.another.im' && !!{jr}.querySelector('input.description') && {jr}.querySelectorAll('select.join-model option').length === 4 && {jr}.querySelectorAll('select.template option').length === 3 && !!{jr}.querySelector('input.listed')"),
+                ('the address made from the name, in Latin, the service after it, the hint for an invite-only room', f"(() => {{ const s = {jr}.querySelector('input.slug'); const a = [...{jr}.querySelectorAll('.address-row .affix')]; return s.value === 'lyubit-tebya' && a.map((x) => x.textContent).join() === '@mux.another.im' && {jr}.querySelector('.address .hint').textContent === 'Leave empty for a random address'; }})()"),
+                ('inside the sheet', fits),
+                type_into(jr, 'input.slug', 'my.room'),
+                ('a dot refused under the field, Create shut', f"{jr}.querySelector('.address .field-error')?.textContent === 'Letters, digits, - and _ only' && {jr}.querySelector('.create').disabled"),
+                type_into(jr, 'input.slug', 'another'),
+                f"{jr}.querySelector('#create-room').requestSubmit()",
+                ('a taken address said under its field, the dialog kept', f"{jr}.querySelector('.address .field-error')?.textContent === 'This address is taken' && !{jr}.querySelector('p.error')"),
+            ], '', None, theme))
+            out.append((f'new room classic{sfx}', w, 720, [
+                new_it,
+                advanced,
+                f"[...{jr}.querySelectorAll('.chip-service')][1].click()",
+                ('a classic room: invited or anyone, invited first; members and the encryption line', f"[...{jr}.querySelectorAll('select.join-model option')].map((o) => o.value).join() === 'invite,open' && !!{jr}.querySelector('.add-members') && {jr}.querySelector('.note').textContent.includes('end-to-end encrypted') && !{jr}.querySelector('input.slug')"),
+                f"(() => {{ const m = {jr}.querySelector('select.join-model'); m.value = 'open'; m.dispatchEvent(new Event('change')); }})()",
+                name('Kohvik Tallinn'),
+                ("anyone: a public channel, its address from the name on the classic service", f"{jr}.querySelector('input.slug').value === 'kohvik-tallinn' && [...{jr}.querySelectorAll('.address-row .affix')].map((x) => x.textContent).join() === '@conference.another.im' && {jr}.querySelector('.note').textContent.includes('cannot be end-to-end encrypted')"),
+                ('inside the sheet', fits),
+            ], '', None, theme))
+            out.append((f'new room classic made{sfx}', w, 720, [
+                new_it,
+                advanced,
+                f"[...{jr}.querySelectorAll('.chip-service')][1].click()",
+                f"(() => {{ const m = {jr}.querySelector('select.join-model'); m.value = 'open'; m.dispatchEvent(new Event('change')); }})()",
+                name('Kohvik Tallinn'),
+                ('the address from the name', f"{jr}.querySelector('input.slug').value === 'kohvik-tallinn'"),
+                f"{jr}.querySelector('#create-room').requestSubmit()",
+                ('made: the sheet gone, the new room open', f"!{OVERLAYS}.querySelector('aim-room-sheet') && anotherim.store.state.openChat.startsWith('kohvik-tallinn@conference.another.im')"),
             ], '', None, theme))
     return out
 
@@ -695,9 +768,6 @@ def faces_on_circle(root, need_dot=True, need_badge=False):
     return (f"(() => {{ const fs = [...{root}.querySelectorAll('.face')].filter((f) => f.querySelector('aim-avatar')); let dots = 0, nets = 0; "
             f"const ok = fs.every((f) => {{ const a = f.querySelector('aim-avatar'); const n = ({NET})(a); const d = f.querySelector(':scope > .dot'); if (n) nets++; if (d) dots++; return (!n || {ON_CIRCLE}(n, a, 'tl')) && (!d || {ON_CIRCLE}(d, a, 'br')); }}); "
             f"return ok && {'dots > 0' if need_dot else 'true'} && {'nets > 0' if need_badge else 'true'}; }})()")
-
-
-CR = sheet('aim-create-room-sheet')
 
 
 # The card of the sheet of `kind` (overlays.ts draws each in a
@@ -2545,30 +2615,6 @@ SCREENS = [
         "",
         ('the four presets, announcements picked for releases', f"(() => {{ const r = {sheet('aim-mux-access')}; const i = [...r.querySelectorAll('.presets input[type=radio]')]; return i.length === 4 && r.querySelector('input[value=announcements]').checked; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    *[(f'mux create{suffix}', width, 720, [
-        "anotherim.store.ui.open('mux-create', { acc: 'ann@another.im' })",
-        "",
-        ('a name, a description, the channels to start with, who can join, listed', f"(() => {{ const r = {sheet('aim-mux-create')}; return !!r.querySelector('input.name') && !!r.querySelector('input.description') && r.querySelectorAll('select.template option').length === 3 && r.querySelectorAll('select.join-model option').length === 4 && !!r.querySelector('input.listed') && r.querySelector('.create').disabled; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # A new room's address (lane SL, 2026-11-22): made from the name as it
-    # is typed, a Russian one in Latin, between nothing and "@<service>",
-    # the hint for a private group; a dot refused under the field; a taken
-    # one said under the field with the dialog kept. Night and Day, phone too.
-    *[(f'mux create address{suffix}', width, 720, [
-        "anotherim.store.ui.open('mux-create', { acc: 'ann@another.im' })",
-        "",
-        f"(() => {{ const i = {sheet('aim-mux-create')}.querySelector('input.name'); i.value = 'Любит тебя'; i.dispatchEvent(new Event('input')); }})()",
-        "",
-        ('the address made from the name, in Latin, the service after it, the hint for a private group, all inside the sheet', f"(() => {{ const r = {sheet('aim-mux-create')}; const s = r.querySelector('input.slug'); const a = [...r.querySelectorAll('.address-row .affix')]; return s.value === 'lyubit-tebya' && a.map((x) => x.textContent).join() === '@mux.another.im' && r.querySelector('.address .hint').textContent === 'Leave empty for a random address' && [s, ...a].every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().width > 0) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
-        f"(() => {{ const i = {sheet('aim-mux-create')}.querySelector('input.slug'); i.value = 'my.room'; i.dispatchEvent(new Event('input')); }})()",
-        "",
-        ('a dot refused under the field, Create shut', f"(() => {{ const r = {sheet('aim-mux-create')}; return r.querySelector('.address .field-error')?.textContent === 'Letters, digits, - and _ only' && r.querySelector('.create').disabled && r.querySelector('input.slug').getAttribute('aria-invalid') === 'true'; }})()"),
-        f"(() => {{ const i = {sheet('aim-mux-create')}.querySelector('input.slug'); i.value = 'another'; i.dispatchEvent(new Event('input')); }})()",
-        "",
-        f"{sheet('aim-mux-create')}.querySelector('form').requestSubmit()",
-        "",
-        ('a taken address said under its field, the dialog kept', f"(() => {{ const r = {sheet('aim-mux-create')}; const e = r.querySelector('.address .field-error'); return e?.textContent === 'This address is taken' && e.getBoundingClientRect().right <= innerWidth && !r.querySelector('p.error'); }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # A new channel's address: "<room>." before it, "@<service>" after.
     *[(f'mux channel address{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
@@ -2646,16 +2692,6 @@ SCREENS = [
         "",
         ('the landing page with its code, the xmpp: address, when it expires', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.landing')?.value ?? ''; return l.startsWith('https://mux.another.im/i/#xmpp:another@mux.another.im?join;password=') && r.querySelector('input.uri').value === l.split('#')[1] && !!r.querySelector('aim-qr-code') && !!r.querySelector('.expires'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'mux join card{suffix}', width, 720, [
-        "anotherim.store.ui.open('mux-join', { acc: 'ann@another.im', link: 'xmpp:pond@mux.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg' })",
-        "",
-        ('the card: the room, who invited, members and online, Join', f"(() => {{ const r = {sheet('aim-mux-join')}; const c = r.querySelector('.preview-card'); return !!c && c.querySelector('.room-name').textContent === 'The duck pond' && c.querySelector('.inviter').textContent === 'Invited by pavel' && c.querySelectorAll('.chip').length === 2 && c.querySelector('.join').getBoundingClientRect().width > 0; }})()"),
-    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'mux join listing{suffix}', 1100, 720, [
-        "anotherim.store.ui.open('mux-join', { acc: 'ann@another.im' })",
-        "",
-        ('the link field, then the public rooms', f"(() => {{ const r = {sheet('aim-mux-join')}; return !!r.querySelector('#mux-link') && [...r.querySelectorAll('.listing li')].map((li) => li.dataset.jid).join() === 'another@mux.another.im,tcl9@mux.another.im'; }})()"),
-    ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Invite… where it is looked for (the user, 2026-10-25: "i cannot invite
     # anyone there is just no option"): the members page's bar, on its left.
     ('room people invite', 1100, 720, [
@@ -3025,42 +3061,20 @@ SCREENS = [
         ('the code is drawn', f"{sheet('aim-invite-sheet')}.querySelector('aim-qr-code').shadowRoot.querySelector('path').getAttribute('d').length > 100"),
         ('square, and filling its white box', f"(() => {{ const r = {sheet('aim-invite-sheet')}.querySelector('aim-qr-code').getBoundingClientRect(); return Math.abs(r.width - r.height) < 1 && r.width >= 200; }})()"),
     ]),
-    # Join room (lane JSR, 2026-11-17: "we need to manually enter
-    # @server.name and know it"): one field, the own server's rooms under it
-    # at once (its room service found by disco), a name joined there, a
-    # name no room has offered as a new one, another server's rooms by its
-    # domain alone, a password asked again in place. Desktop and phone,
-    # Night and Day.
+    # Join room and New room, one dialog (lane UJ, 2026-11-23; Join's one
+    # field from lane JSR, 2026-11-17). Desktop and phone, Night and Day.
     *join_room_screens(),
     *history_transfer_screens(),
-    # New private group and New public channel (the user, 2026-11-09): in
-    # the pencil's menu under New chat, the phone's floating pencil opening
-    # the same menu upwards from itself, and the sheet of each kind.
+    # New room and Join room in the pencil's menu under New chat, the
+    # phone's floating pencil opening the same menu upwards from itself.
     ('compose menu', 1100, 720, [
         f"{LIST}.querySelector('.title .compose').click()",
-        ('New chat, New private group, New public channel, then Join room', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).slice(0, 4).join('|') === 'New chat…|New private group…|New public channel…|Join room…'"),
+        ('New chat, then New room and Join room', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).slice(0, 3).join('|') === 'New chat…|New room…|Join room…'"),
     ]),
     ('compose menu phone', 380, 720, [
         f"{LIST}.querySelector('.fab').click()",
-        ('the floating pencil opens that menu above itself, on screen', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); const f = {LIST}.querySelector('.fab').getBoundingClientRect(); return m.bottom <= f.top + 1 && m.top >= 0 && m.right <= innerWidth && {OVERLAYS}.querySelectorAll('.menu button.item').length >= 6; }})()"),
+        ('the floating pencil opens that menu above itself, on screen', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); const f = {LIST}.querySelector('.fab').getBoundingClientRect(); return m.bottom <= f.top + 1 && m.top >= 0 && m.right <= innerWidth && {OVERLAYS}.querySelectorAll('.menu button.item').length >= 5; }})()"),
     ]),
-    *[(f'create channel{suffix}', width, 720, [
-        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', kind: 'channel' })",
-        f"(() => {{ const i = {CR}.querySelector('#create-room-name'); i.value = 'Kohvik Tallinn'; i.dispatchEvent(new Event('input')); }})()",
-        ("the address follows the name, on the server's MUC service", f"{CR}.querySelector('#create-room-local').value === 'kohvik-tallinn' && {CR}.querySelector('.service').textContent === '@conference.another.im'"),
-        ('one line says a channel cannot be encrypted, and every field is on screen', f"{CR}.querySelector('.note').textContent.includes('cannot be end-to-end encrypted') && [...{CR}.querySelectorAll('input')].every((i) => {{ const r = i.getBoundingClientRect(); return r.width > 80 && r.right <= innerWidth; }})"),
-        f"{CR}.querySelector('button.create').click()",
-        ('made: the sheet gone, the new room open', f"!{OVERLAYS}.querySelector('aim-create-room-sheet') && anotherim.store.state.openChat.startsWith('kohvik-tallinn@conference.another.im')"),
-    ]) for suffix, width in (('', 1100), (' phone', 360))],
-    *[(f'create group{suffix}', width, 720, [
-        "anotherim.store.ui.open('create-room', { acc: 'ann@another.im', kind: 'private' })",
-        ('a name and Add members, no address, the encryption line', f"!!{CR}.querySelector('#create-room-name') && !{CR}.querySelector('#create-room-local') && !!{CR}.querySelector('.add-members') && {CR}.querySelector('.note').textContent.includes('end-to-end encrypted')"),
-        f"{CR}.querySelector('.add-members').click()",
-        ('the contacts picker, Members, over the sheet', f"{sheet('aim-chat-picker')}.querySelector('aim-sheet').getAttribute('heading') === 'Members' && {sheet('aim-chat-picker')}.querySelectorAll('.picker-row').length > 1"),
-        f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid=\"pavel@another.im\"]').click()",
-        f"{sheet('aim-chat-picker')}.querySelector('.picker-action').click()",
-        ('Pavel back in the sheet as a member', f"[...{CR}.querySelectorAll('.member')].map((m) => m.dataset.jid).join() === 'pavel@another.im'"),
-    ]) for suffix, width in (('', 1100), (' phone', 360))],
     # Contact info as Telegram lays its profile out (the user, 2026-10-12,
     # /tmp/tg.png), in our cards: on a desktop window a dialog in the
     # preferences' bare card, the close button floating in its corner.
@@ -3227,7 +3241,7 @@ SCREENS = [
         ('presence', ["anotherim.store.ui.open('presence', { acc: 'ann@another.im' })"], '340px', None, True),
         ('find-people', ["anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })"], '440px', None, True),
         ('join-room', ["anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })"], '440px', None, True),
-        ('create-room', ["anotherim.store.ui.open('create-room', { acc: 'ann@another.im', kind: 'channel' })"], '440px', None, True),
+        ('create-room', ["anotherim.store.ui.open('create-room', { acc: 'ann@another.im' })"], '440px', None, True),
         ('share-contact', [OPEN_PAVEL, "anotherim.store.ui.open('share-contact', { acc: 'ann@another.im', jid: 'pavel@another.im' })"], '440px', None, True),
         ('adhoc', ["anotherim.store.ui.open('adhoc', { acc: 'ann@another.im', jid: 'another.im', name: 'another.im', node: 'http://jabber.org/protocol/admin#get-online-users-list' })"], '420px', None, True),
         ('relink-device', ["anotherim.store.ui.open('relink-device', { acc: 'ann@another.im' })"], '420px', None, True),
@@ -6000,7 +6014,7 @@ SCREENS += destroyed_screens('night') + destroyed_screens('day')
 # open with "Join to write" over a disabled composer; one tap joins. Then
 # Expert settings' "Follow rooms for push", on. Desktop and phone, Night and
 # Day.
-JR = sheet('aim-join-room-sheet')
+JR = sheet('aim-room-sheet')
 FOLLOW_ROOM_JID = 'pond@conference.another.im'
 TYPE_FOLLOW_ROOM = (f"(() => {{ const i = {JR}.querySelector('#join-room-jid'); i.value = '{FOLLOW_ROOM_JID}'; i.dispatchEvent(new Event('input')); }})()")
 POND_ROW = f"{LIST}.querySelector('li[data-jid=\"{FOLLOW_ROOM_JID}?join\"]')"

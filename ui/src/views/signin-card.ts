@@ -429,32 +429,6 @@ export class AimSignInCard extends LitElement {
                 grid-template-columns: 2fr 1fr;
             }
 
-            .segmented {
-                display: grid;
-                grid-template-columns: 1fr 1fr;
-                gap: 4px;
-                padding: 4px;
-                border-radius: var(--radius-card);
-                background: var(--field);
-            }
-
-            .segmented button {
-                min-height: 38px;
-                border: 0;
-                border-radius: calc(var(--radius-card) - 3px);
-                background: transparent;
-                color: var(--text-dim);
-                font: inherit;
-                font-weight: 700;
-                cursor: pointer;
-            }
-
-            .segmented button.on {
-                background: var(--surface);
-                color: var(--text-primary);
-                box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
-            }
-
             .use-password {
                 justify-self: center;
                 padding: 6px 10px;
