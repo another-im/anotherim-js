@@ -17,12 +17,12 @@ import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from
  *
  *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'joining' | 'compromised' | 'removed' | 'left' | 'failed', conflicts: 0, available: true })
  *
- * puts `another.secret` (an MLS channel of `another`, the account its
+ * puts `another.core` (an MLS channel of `another`, the account its
  * owner) in the list with its history: the "since you joined" notice,
  * two rows filled in from Pavel's device, and the members' messages.
  */
 
-export const MLS_CHANNEL = 'another.secret@muc2.another.im';
+export const MLS_CHANNEL = 'another.core@muc2.another.im';
 const OWN_FP = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
 const PAVEL_FP = '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f';
 const MIRA_FP = '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211';
@@ -205,7 +205,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.voice}`, (args, ctx) => {
 mockHandler('mock.mls_channel', (args, ctx) => {
     const w = world(ctx);
     if (typeof args.available === 'boolean') w.available = args.available;
-    mockAddMlsChannel(ctx, MLS_CHANNEL, 'secret');
+    mockAddMlsChannel(ctx, MLS_CHANNEL, 'core');
     const c = channelOf(ctx, MLS_CHANNEL);
     c.conflicts = Number(args.conflicts ?? 0) || 0;
     const state = String(args.state ?? 'ready');

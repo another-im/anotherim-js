@@ -2290,7 +2290,7 @@ SCREENS = [
         ('the four presets, announcements picked for releases', f"(() => {{ const r = {sheet('aim-muc2-access')}; const i = [...r.querySelectorAll('.presets input[type=radio]')]; return i.length === 4 && r.querySelector('input[value=announcements]').checked; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # MLS channels (lane MLSUI, beta7; https://ns.another.im/mls/1, mock/mls.ts):
-    # `another.secret` joined -- the padlock in its list row and its header,
+    # `another.core` joined -- the padlock in its list row and its header,
     # the "History since you joined" notice between two rows filled in from
     # Pavel's device (each with its history mark) and the members' rows with
     # their shields; the channel's sheet with an unvouched device (who is in
@@ -2300,7 +2300,7 @@ SCREENS = [
     *[(f'mls channel{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' })",
         "",
-        "anotherim.store.openChat('another.secret@muc2.another.im')",
+        "anotherim.store.openChat('another.core@muc2.another.im')",
         "",
         "",
         ('the header\'s padlock is the channel\'s, ready', f"{CHAT}.querySelector('header .tool.mls-lock')?.dataset.mls === 'ready'"),
@@ -2313,12 +2313,12 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'mls_channel', { state: 'compromised' })",
         "",
         "",
-        ('the channel\'s row wears a red shield for its tag', f"(() => {{ const g = {LIST}.querySelector('li[data-jid=\"another.secret@muc2.another.im\"] .mls-glyph'); return !!g && g.dataset.mls === 'compromised' && g.classList.contains('mls-glyph--alert'); }})()"),
+        ('the channel\'s row wears a red shield for its tag', f"(() => {{ const g = {LIST}.querySelector('li[data-jid=\"another.core@muc2.another.im\"] .mls-glyph'); return !!g && g.dataset.mls === 'compromised' && g.classList.contains('mls-glyph--alert'); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     *[(f'mls channel sheet{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mls_channel', { state: 'compromised' })",
         "",
-        "anotherim.store.ui.open('mls-channel', { acc: 'ann@another.im', jid: 'another.secret@muc2.another.im' })",
+        "anotherim.store.ui.open('mls-channel', { acc: 'ann@another.im', jid: 'another.core@muc2.another.im' })",
         "",
         "",
         ('the state, the counts, the history rule', f"(() => {{ const r = {sheet('aim-mls-channel')}; return r.querySelector('.state-line')?.textContent === 'Unverified device in this channel' && r.querySelector('.counts')?.textContent === '4 people · 5 devices' && r.querySelector('.since')?.textContent === 'History since you joined'; }})()"),
@@ -2328,7 +2328,7 @@ SCREENS = [
     *[(f'mls channel gate{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mls_channel', { state: 'compromised' })",
         "",
-        "anotherim.store.openChat('another.secret@muc2.another.im')",
+        "anotherim.store.openChat('another.core@muc2.another.im')",
         "",
         "",
         ('the composer gives way to the gate, its Review inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.review'); return !!b && g.dataset.mls === 'compromised' && g.textContent.includes('Sending paused') && b.getBoundingClientRect().right <= innerWidth && {CHAT}.querySelector('header .tool.mls-lock')?.dataset.mls === 'compromised'; }})()"),

@@ -105,7 +105,7 @@ its messages one MLS group's, joined by external commit.
   left, failed, an unvouched device), the details row, the notices'
   words, the list's glyph.
 - `ui/src/protocol/mock/mls.ts`: `anotherim.backend.notify('mock',
-  'mls_channel', { state })` puts `another.secret` in the list in that
+  'mls_channel', { state })` puts `another.core` in the list in that
   state (ready, joining, compromised, removed, left, failed).
 
 ## Not in this beta
