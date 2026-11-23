@@ -6,7 +6,7 @@ import { formStyles } from './form-styles.js';
 import { t, tn } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { guest, type Guest } from '../state/guest.js';
-import { GUEST_NAME_MAX, type GuestProblem } from '../state/guest-link.js';
+import { GUEST_NAME_MAX, elsewhereLink, type GuestProblem } from '../state/guest-link.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { sameChat } from '../protocol/model.js';
 import type { PlayFrom } from './media-viewer.js';
@@ -33,6 +33,8 @@ export function problemText(p: GuestProblem): string {
             return t('This room does not admit guests');
         case 'failed':
             return t('Could not join the room');
+        case 'foreign':
+            return t("This link is for another server's web app");
         default:
             return '';
     }
@@ -205,6 +207,17 @@ export class AimGuest extends LitElement {
                 gap: 10px;
             }
 
+            .elsewhere {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 100%;
+                min-height: 48px;
+                border-radius: var(--radius-control);
+                font-size: 16px;
+                font-weight: 700;
+                text-decoration: none;
+            }
             .ways .btn {
                 width: 100%;
                 min-height: 48px;
@@ -432,7 +445,8 @@ export class AimGuest extends LitElement {
         if (!link) return nothing;
         const p = g.preview;
         const name = p?.name || link.room.split('@')[0]!;
-        const noGuests = g.problem === 'no-anonymous';
+        const noGuests = g.problem === 'no-anonymous' || g.problem === 'foreign';
+        const elsewhere = g.problem === 'foreign' ? elsewhereLink(link) : null;
         const busy = g.phase === 'joining';
         return html`<div class="page">
             <div class="column" role="region" aria-label=${t('Join {room}', { room: name })}>
@@ -459,6 +473,11 @@ export class AimGuest extends LitElement {
                     : g.phase === 'left'
                       ? html`<p class="line status left" role="status">${t('You left the meeting.')}</p>`
                       : nothing}
+                ${elsewhere
+                    ? html`<a class="btn elsewhere" href=${elsewhere.href} rel="noopener noreferrer"
+                          >${elsewhere.web ? t('Open it there') : t('Open in an XMPP app')}</a
+                      >`
+                    : nothing}
                 ${noGuests
                     ? nothing
                     : html`<label class="field">
@@ -485,7 +504,7 @@ export class AimGuest extends LitElement {
                     ${g.checking && !noGuests
                         ? html`<p class="line status checking" role="status"><span class="spinner" aria-hidden="true"></span>${t('Checking your browser…')}</p>`
                         : nothing}
-                    <button type="button" class="btn ${noGuests ? '' : 'second'} sign-in" ?disabled=${busy} @click=${() => this.#away('guest-sign-in')}>${t('Sign in')}</button>
+                    <button type="button" class="btn ${noGuests && !elsewhere ? '' : 'second'} sign-in" ?disabled=${busy} @click=${() => this.#away('guest-sign-in')}>${t('Sign in')}</button>
                     <button type="button" class="btn second create" ?disabled=${busy} @click=${() => this.#away('guest-register')}>${t('Create an account')}</button>
                 </div>
                 ${noGuests ? nothing : html`<p class="note">${icon('lockOpen', 14)}${t('Guests are not end-to-end encrypted')}</p>`}

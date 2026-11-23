@@ -27,7 +27,7 @@ import { workspaces } from './workspaces.js';
 import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
 import { mlsChannels, needsAppText } from './mls-channels.js';
 import { chatActions } from './chat-actions.js';
-import { guestWebLink, roomServer, webAppBase } from './guest-link.js';
+import { WEB_APPS, guestWebLink, roomServer } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 
@@ -57,6 +57,8 @@ export interface MuxInviteOptions {
 
 interface Account {
     services?: MuxService[] | null;
+    /** Services of other servers read one by one (`mux service`): null for one that is none or did not answer. */
+    foreign?: Map<string, MuxService | null>;
     servicesAsking?: boolean;
     servicesRead?: Promise<void>;
     /** When a failed read may be tried again (ms): not on every redraw while offline. */
@@ -220,16 +222,42 @@ export class Mux extends Observable {
     }
 
     /**
-     * Where guests of a service sign in from a browser link, or '' when
-     * they cannot (lane GL2, 2026-11-23: "when we can"): the service's
-     * policy names anonymous logins of its server (`anonymous_users`, which
-     * an operator without them sets empty) and the app knows a web app for
-     * that server without asking anyone (webAppBase). Nothing is probed.
+     * The MUX service JID names, by what the account knows: one of its own
+     * server's (`services`), else one of another server read once
+     * (`mux service`, asked on first use; null meanwhile and for one that
+     * is none or did not answer).
+     */
+    serviceOf(acc: string, service: string): MuxService | null {
+        const k = low(service);
+        const own = (this.services(acc) ?? []).find((x) => x.jid.toLowerCase() === k);
+        if (own) return own;
+        if (this.services(acc) === null || !k || k.includes('@')) return null;
+        const s = this.#account(acc);
+        s.foreign ??= new Map();
+        if (!s.foreign.has(k)) {
+            s.foreign.set(k, null);
+            void this.#ask<MuxService>('service', { acc, jid: k })
+                .then((x) => void s.foreign!.set(k, x && typeof x === 'object' ? x : null))
+                .catch(() => undefined)
+                .finally(() => this.changed());
+        }
+        return s.foreign.get(k) ?? null;
+    }
+
+    /**
+     * Where a service's guests sign in from a browser link, or '' when they
+     * cannot (lanes GL2, GLX; the user's rulings of 2026-11-23, "when we
+     * can" and guests bound to the room's own server): the service's policy
+     * names anonymous logins of its server (`anonymous_users`, which an
+     * operator without them sets empty) and the web app whose guest page
+     * takes them (`web`, mux -web), on any server; a service that names
+     * none (one before -web) falls back to the built-in WEB_APPS entry for
+     * its server (another.im's). Nothing else is probed.
      */
     guestBaseOf(acc: string, service: string): string {
-        const svc = (this.services(acc) ?? []).find((x) => x.jid.toLowerCase() === low(service));
+        const svc = this.serviceOf(acc, service);
         if (!svc?.policy?.anonymous_users) return '';
-        return webAppBase(roomServer(svc.jid));
+        return svc.policy.web?.trim() || WEB_APPS[roomServer(svc.jid)] || '';
     }
 
     /** The service where Invite a guest makes its meeting: one we may create on whose guests can come; null while the services are read, '' for none. */
@@ -242,7 +270,8 @@ export class Mux extends Observable {
     /**
      * A room's browser link for a token, or '' when guests cannot use one:
      * the room takes guests (`guests`, mux-0 §8.1) and its service's guests
-     * can sign in (guestBaseOf). A classic MUC room is never one.
+     * can sign in from a web app it names (guestBaseOf), on whatever server
+     * the room is. A classic MUC room is never one.
      */
     guestLink(acc: string, room: string, token: string): string {
         const k = low(room);

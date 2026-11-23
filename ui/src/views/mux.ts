@@ -896,9 +896,10 @@ export function lifetimeOf(choice: number, maxLife: number): number {
  * uses, into the whole room or one channel, as a member or (an owner's)
  * as an admin, and a label to know it by; then the link to share -- the
  * room's xmpp: URI with its token -- with its code, and, where guests can
- * use it (Mux.guestLink: the room takes guests, its service's server has
- * anonymous logins, the app knows a web app for it), the same token as a
- * browser link to the guest page (lane GL2, 2026-11-23). The links made
+ * use it (Mux.guestLink: the room, on any server, takes guests, its
+ * service has anonymous logins and names the web app taking them, its
+ * policy's `web`), the same token as a browser link to that web app's
+ * guest page (lanes GL2, GLX, 2026-11-23). The links made
  * before are listed under the form, each revocable.
  *
  * With `service` and no `jid` it is Invite a guest (the New chat menu): a
@@ -927,6 +928,7 @@ export class AimMuxInvite extends LitElement {
     @state() private saving = false;
     @state() private links: MuxInvite[] | null = null;
     #revoking = new Set<string>();
+    #offMux: (() => void) | null = null;
 
     get #guest(): boolean {
         return !!this.service && !this.jid;
@@ -940,7 +942,20 @@ export class AimMuxInvite extends LitElement {
             // A guest's link: no use limit (a guest's reload is a new anonymous JID), a day's life, unless changed.
             this.uses = 0;
             this.expire = 86_400;
-        } else void this.#loadLinks();
+        } else {
+            void this.#loadLinks();
+            // The room's service, read now where it is another server's
+            // (Mux.serviceOf): its policy names the guests' web app.
+            mux(this.store).serviceOf(this.acc, roomOf(this.jid).split('@')[1] ?? '');
+        }
+        // Drawn again as the services answer (a service of another server comes later).
+        this.#offMux = mux(this.store).subscribe(() => this.requestUpdate());
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#offMux?.();
+        this.#offMux = null;
     }
 
     override render() {

@@ -65,7 +65,7 @@ import { addContactNamed } from '../state/contact-name.js';
 import { mux } from '../state/mux.js';
 import { shownJid } from '../protocol/jid.js';
 import { guest } from '../state/guest.js';
-import { guestsHere, isGuestAccount, roomServer } from '../state/guest-link.js';
+import { guestServer, guestsHere, isGuestAccount } from '../state/guest-link.js';
 import './guest.js';
 import { workspaces } from '../state/workspaces.js';
 import './workspace-rail.js';
@@ -689,12 +689,12 @@ export class AimAppShell extends LitElement {
     /**
      * The guest page's Sign in or Create an account: its session dropped,
      * its link kept for the account to come (joined from the room's card
-     * once it connects), the welcome on that way in -- a sign-up on the
-     * room's own server.
+     * once it connects), the welcome on that way in -- a sign-up on this
+     * web app's own server (guestServer), where the guest was hosted.
      */
     #guestAway(stage: SignInStage) {
         const g = guest(this.store);
-        const server = g.link ? roomServer(g.link.room) : '';
+        const server = g.link ? guestServer() : '';
         const uri = g.handBack();
         if (uri) {
             this.#deepLink = classify(uri);

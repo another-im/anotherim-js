@@ -3341,5 +3341,8 @@
   "{n} use": {
     "one": "{n} kasutus",
     "other": "{n} kasutust"
-  }
+  },
+  "This link is for another server's web app": "See link on teise serveri veebirakenduse jaoks",
+  "Open it there": "Ava seal",
+  "Open in an XMPP app": "Ava XMPP-rakenduses"
 }

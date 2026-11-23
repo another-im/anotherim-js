@@ -14,6 +14,8 @@ import {
     GUEST_NOANON_TOKEN,
     GUEST_POWFAIL,
     GUEST_POWFAIL_TOKEN,
+    GUEST_REMOTE,
+    GUEST_REMOTE_TOKEN,
     GUEST_SLOWPOW,
     GUEST_SLOWPOW_TOKEN,
 } from '../src/protocol/mock/guests.js';
@@ -31,6 +33,8 @@ import {
     noAnonymous,
     powRefused,
     pathWithoutGuestLink,
+    guestServer,
+    overrideGuestServer,
     roomServer,
 } from '../src/state/guest-link.js';
 import { classify, takeDeepLink, uriFromPath } from '../src/state/deep-link.js';
@@ -54,8 +58,10 @@ import { FRONT_KEY } from '../src/state/local-keys.js';
 const until = (check: () => void) => vi.waitFor(check, WAIT);
 const link = (room: string, token: string) => `#xmpp:${room}?join;password=${token}`;
 
-async function boot(hash: string, options: { accounts?: string[] } = { accounts: [] }) {
+async function boot(hash: string, options: { accounts?: string[] } = { accounts: [] }, server = '') {
     location.hash = hash;
+    // The server the page signs guests in on: the web app's own (another.im here), else the one named.
+    overrideGuestServer(server);
     const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
     const store = new Store(backend);
     const sent: Array<[string, string, Args]> = [];
@@ -96,6 +102,8 @@ afterEach(() => {
     document.body.replaceChildren();
     location.hash = '';
     localStorage.clear();
+    overrideGuestServer('');
+    vi.unstubAllEnvs();
 });
 
 describe('the link', () => {
@@ -123,7 +131,21 @@ describe('the link', () => {
         expect(replaced).toEqual(['/app/?x']);
     });
 
-    it("names the room's own server: the service's domain without its first label", () => {
+    it("is this web app's own server, never the link's (lane GLX)", () => {
+        const at = (origin: string) => ({ location: { origin } });
+        expect(guestServer(at('https://web.another.im'))).toBe('another.im');
+        expect(guestServer(at('http://localhost:5173'))).toBe('another.im');
+        expect(guestServer({})).toBe('another.im');
+        vi.stubEnv('VITE_GUEST_SERVER', 'Example.org');
+        expect(guestServer(at('https://web.another.im'))).toBe('example.org');
+        vi.unstubAllEnvs();
+        overrideGuestServer('noanon.example');
+        expect(guestServer(at('https://web.another.im'))).toBe('noanon.example');
+        overrideGuestServer('');
+        expect(guestServer(at('https://web.another.im'))).toBe('another.im');
+    });
+
+    it("names a service's server: its domain without its first label", () => {
         expect(roomServer('standup@mux.another.im')).toBe('another.im');
         expect(roomServer('town@muc.noanon.example')).toBe('noanon.example');
         expect(roomServer('room@example.org')).toBe('example.org');
@@ -213,6 +235,34 @@ describe('the join page', () => {
         await backend.stop();
     });
 
+    it("says a link for another server's room is that server's web app's, offers its xmpp: link, signs nothing in (lane GLX)", async () => {
+        const { backend, shell, sent, store } = await boot(link(GUEST_REMOTE, GUEST_REMOTE_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe("This link is for another server's web app"));
+        expect(guest(store).problem).toBe('foreign');
+        // No name, no Join as guest; the room's xmpp: link (no web app known for example.org), Sign in, Create an account.
+        expect(inPage(shell, '#guest-name')).toBeNull();
+        expect(inPage(shell, '.join-guest')).toBeNull();
+        const a = inPage(shell, 'a.elsewhere') as HTMLAnchorElement;
+        expect(a.getAttribute('href')).toBe(guestUri({ room: GUEST_REMOTE, token: GUEST_REMOTE_TOKEN }));
+        expect(a.textContent?.trim()).toBe('Open in an XMPP app');
+        expect(await guest(store).join()).toBe(false);
+        await new Promise((r) => setTimeout(r, 300));
+        expect(adds(sent)).toEqual([]);
+        await backend.stop();
+    });
+
+    it("sends a link for another server's room to that server's web app where the app knows it", async () => {
+        // This page is example.org's; the link is for another.im's room, whose web app the app knows.
+        const { backend, shell, sent } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN), { accounts: [] }, 'example.org');
+        await until(() => expect(inPage(shell, 'a.elsewhere')).not.toBeNull());
+        const a = inPage(shell, 'a.elsewhere') as HTMLAnchorElement;
+        expect(a.getAttribute('href')).toBe(`https://web.another.im/m/${GUEST_MEETING}/${GUEST_MEETING_TOKEN}`);
+        expect(a.textContent?.trim()).toBe('Open it there');
+        expect(adds(sent)).toEqual([]);
+        await backend.stop();
+    });
+
     it('Leave ends the call and the session; the page offers to join again', async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
         await until(() => expect(pageOf(shell)).not.toBeNull());
@@ -282,7 +332,7 @@ describe('the join page', () => {
     });
 
     it('on a server without SASL ANONYMOUS: one line, the other two ways in, no retry', async () => {
-        const { backend, shell, sent, store } = await boot(link(GUEST_NOANON, GUEST_NOANON_TOKEN));
+        const { backend, shell, sent, store } = await boot(link(GUEST_NOANON, GUEST_NOANON_TOKEN), { accounts: [] }, 'noanon.example');
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
@@ -323,7 +373,7 @@ describe("the guest's proof of work", () => {
     });
 
     it('keeps the button held while the solve goes on', async () => {
-        const { backend, shell, store } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN));
+        const { backend, shell, store } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN), { accounts: [] }, 'slowpow.example');
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
@@ -336,7 +386,7 @@ describe("the guest's proof of work", () => {
     });
 
     it('refused: one line, the button back, and trying again signs in anew', async () => {
-        const { backend, shell, sent, store } = await boot(link(GUEST_POWFAIL, GUEST_POWFAIL_TOKEN));
+        const { backend, shell, sent, store } = await boot(link(GUEST_POWFAIL, GUEST_POWFAIL_TOKEN), { accounts: [] }, 'powfail.example');
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();

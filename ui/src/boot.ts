@@ -115,6 +115,10 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // stays half way, for the tile's ring; `?stagefail`: it fails.
         if (params.has('stagehold')) mock.stageHold = true;
         if (params.has('stagefail')) mock.stageFailure = 'file exceeds server limit (2097152 > 1048576)';
+        // `?guestserver=noanon.example`: the guest page signs in there instead
+        // of the web app's own server (guest-link.ts guestServer), for its
+        // screens of a server without ANONYMOUS or a refused proof of work.
+        if (params.get('guestserver')) (await import('./state/guest-link.js')).overrideGuestServer(params.get('guestserver')!);
         return mock;
     }
     // Under dist/web/tacky/, so the Emscripten output beside it keeps

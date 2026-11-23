@@ -14,6 +14,13 @@ import { mockHandler } from './handlers.js';
  *     #xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf  (a server without ANONYMOUS)
  *     #xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj  (the proof of work still solving)
  *     #xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj  (the proof of work refused)
+ *     #xmpp:meetup@mux.example.org?join;password=R3m0teM33tupT0kenAbCdE   (a meeting on another server)
+ *
+ * The page signs in on its own server (guest-link.ts guestServer: the
+ * mock's `another.im`) and takes links for its rooms alone (meetup's is
+ * another server's web app's); `?guestserver=noanon.example` (or
+ * `slowpow.example`, `powfail.example`, `example.org`) makes it that
+ * server's for a screen.
  *
  * Every anonymous sign-in reports its proof of work (`conn <PowProgress>`)
  * before the session comes up.
@@ -41,6 +48,11 @@ export const GUEST_SLOWPOW = 'lab@muc.slowpow.example';
 export const GUEST_SLOWPOW_TOKEN = 'S1owP0wT0kenAbCdEfGhIj';
 export const GUEST_POWFAIL = 'den@muc.powfail.example';
 export const GUEST_POWFAIL_TOKEN = 'P0wFa1lT0kenAbCdEfGhIj';
+/** A meeting on another server's MUX service (example.org, which names its web app): a guest link for it is that web app's (lane GLX). */
+export const GUEST_REMOTE = 'meetup@mux.example.org';
+export const GUEST_REMOTE_TOKEN = 'R3m0teM33tupT0kenAbCdE';
+/** A room of another server's MUX service that takes guests, open to anyone: its browser guest link is that server's web app's (lane GLX). */
+export const MUX_REMOTE_ROOM = 'lounge@mux.example.org';
 
 /**
  * A guest's session drops and comes back (libtacky resumes it), or, with

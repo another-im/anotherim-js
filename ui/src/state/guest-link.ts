@@ -1,9 +1,13 @@
+import { DEFAULT_SERVER } from '../build-config.js';
 import { certificatesByBrowser } from './certificates.js';
 
 /*
  * A conference link opened in the browser by someone with no account
  * (the guests design, mux docs/guests.md G5): the room, its invite token,
- * and the room's own server, where the page signs in anonymously.
+ * and the web app's own server, where the page signs in anonymously: a
+ * guest is bound to the room's own server (the user's ruling of 2026-11-23,
+ * lane GLX), so a link for a room of another server is said to be another
+ * server's web app's (guestServer, `foreign`).
  *
  * MUX hands out the first shape alone (the user's ruling of 2026-11-23; a
  * browser tab is its handler, state/xmpp-handler.ts, through `/i/#`); the
@@ -57,10 +61,9 @@ export function pathWithoutGuestLink(pathname: string): string {
 }
 
 /**
- * The server the room lives on: the domain of the room JID's service
- * without its first label (`mux.another.im` → `another.im`), the
- * service's own domain when it has two labels or fewer. A guest signs in
- * there and nowhere else (the user, 2026-11-23: "no additional domain").
+ * A service's server: its domain without its first label
+ * (`mux.another.im` → `another.im`), the domain itself when it has two
+ * labels or fewer.
  */
 export function roomServer(room: string): string {
     const domain = (room.split('@')[1] ?? room).split('/')[0]!.toLowerCase();
@@ -69,19 +72,19 @@ export function roomServer(room: string): string {
 }
 
 /**
- * The web app of a deployment the app knows by itself, by the room's server
- * (roomServer): where a guest's browser link points when this page is not
- * that web app (the desktop and Android shells, a dev server). Nothing
- * else names a web client: no XEP says where one is, MUX hands out no
- * https link (2026-11-23), and the app never probes a server for one.
+ * The web app of a deployment the app knows by itself, by its XMPP server:
+ * a fallback where a room's MUX service names none in its policy (`web`,
+ * mux -web, which a service before it does not send), and, read
+ * backwards, the server of a page at one of these origins (guestServer).
+ * The service's own word comes first (Mux.guestLink); the app never
+ * probes a server for a web client.
  */
 export const WEB_APPS: Readonly<Record<string, string>> = { 'another.im': 'https://web.another.im/' };
 
 /**
- * Where a guest's browser link to a room on `server` points, or '' when
- * the app knows no web app for it: this page itself when it is the web app
- * served over https (the user is on it, so it is reachable; any prefix it
- * is served at kept), else the built-in WEB_APPS entry for the server.
+ * This page as a web app over https (the user is on it; any prefix it is
+ * served at kept), else the built-in WEB_APPS entry for `server`, else ''.
+ * Kept for the hosts that ask where the app itself is served.
  */
 export function webAppBase(server: string, g: { location?: { protocol?: string; origin?: string; pathname?: string } } & object = globalThis): string {
     const loc = g.location;
@@ -103,13 +106,55 @@ export function guestWebLink(base: string, link: GuestLink): string {
     return `${root}m/${encodeURIComponent(link.room.toLowerCase()).replace(/%40/g, '@')}/${encodeURIComponent(link.token)}`;
 }
 
+let guestServerOverride = '';
+
+/**
+ * The mock's `?guestserver=` (boot.ts, with the mock backend alone): the
+ * server guestServer names, for the guest page's screens of a server
+ * without ANONYMOUS or a proof of work that fails. '' gives it back.
+ */
+export function overrideGuestServer(server: string): void {
+    guestServerOverride = server.trim().toLowerCase();
+}
+
+/**
+ * The server the guest page signs in on, anonymously: this web app's own.
+ * A guest is bound to the room's own server (the user's ruling of
+ * 2026-11-23), so the page takes links for rooms of this server alone and
+ * says another's is for that server's web app (`foreign`). The build's
+ * `VITE_GUEST_SERVER` when named; else the deployment WEB_APPS has at this
+ * page's origin (web.another.im → another.im); else the server a sign-in
+ * names by default (DEFAULT_SERVER). Never the link's: a link names any
+ * server, and a guest's session is the web app's to give.
+ */
+export function guestServer(g: { location?: { origin?: string } } & object = globalThis): string {
+    if (guestServerOverride) return guestServerOverride;
+    const named = String(import.meta.env.VITE_GUEST_SERVER ?? '')
+        .trim()
+        .toLowerCase();
+    if (named) return named;
+    const origin = g.location?.origin;
+    if (origin) for (const [server, base] of Object.entries(WEB_APPS)) if (new URL(base).origin === origin) return server;
+    return DEFAULT_SERVER;
+}
+
 /** Whether this page offers guests a way in: a browser tab, never the desktop or Android app. */
 export function guestsHere(g: object = globalThis): boolean {
     return certificatesByBrowser(g);
 }
 
+/**
+ * Where a link for a room of another server is to be opened instead: that
+ * server's web app's guest page where the app knows it (WEB_APPS), else the
+ * room's `xmpp:` link, for an XMPP app.
+ */
+export function elsewhereLink(link: GuestLink): { web: boolean; href: string } {
+    const base = WEB_APPS[roomServer(link.room)];
+    return base ? { web: true, href: guestWebLink(base, link) } : { web: false, href: guestUri(link) };
+}
+
 /** What went wrong on the way in, said in one line each on the page. */
-export type GuestProblem = '' | 'no-anonymous' | 'pow' | 'unreachable' | 'bad-token' | 'full' | 'closed' | 'failed';
+export type GuestProblem = '' | 'no-anonymous' | 'pow' | 'unreachable' | 'bad-token' | 'full' | 'closed' | 'failed' | 'foreign';
 
 /**
  * A refused join in the room's words (`mux <JoinRefused>`'s condition and

@@ -6,6 +6,8 @@
  *   vite.config.ts into one `__MODULE_<NAME>__` define each; a module that
  *   is off is not in the bundle.
  * - `SSO_BROKER_URL`, `SSO_CLIENT_ID`, `SSO_WEBSOCKET_URL` (`VITE_SSO_*`).
+ * - `GUEST_SERVER` (`VITE_GUEST_SERVER`): where the guest page signs guests
+ *   in (state/guest-link.ts guestServer).
  */
 
 /** A sign-in button on the welcome screen, and the flow behind it. */

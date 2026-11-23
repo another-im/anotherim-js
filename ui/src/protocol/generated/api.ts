@@ -2447,6 +2447,8 @@ export type MuxPolicy = {
     rules_url?: string;
     /** The longest room or channel address. */
     slug_max_length?: number;
+    /** Since 1.3.0-rc1: the web app whose guest page takes the service's guests (`web`, the component's -web), from which a host builds a room's browser guest link WEB/m/ROOM/TOKEN; empty when the service names none, so no browser guest link is offered. */
+    web?: string;
 };
 
 /** The card an invite token shows before joining (the form https://ns.another.im/mux/0#room-info). */
@@ -3873,7 +3875,7 @@ export type XmppLink = {
 export type AccountAddArgs = {
     /** The account's bare JID; for the anonymous form, the server's domain, which stays the account's key (every event's `acc`) whatever JID the server assigns. */
     acc: Jid;
-    /** Since 1.3.0-beta7. 1: the anonymous form. No password, token or OAuth token (each refused), no username; `acc` is the domain and at most one anonymous account per domain is held (a second add updates its nick and endpoint). Nothing of it is stored: no account row, its store a temporary file deleted with its client, no OMEMO device published and nothing encrypted, no roster, bookmarks or archive of the account read, no push registered. Each fresh bind's JID comes with account <Ready> (ejabberd's: 16 or more digits on the domain). The sign-in is RFC 6120 SASL with no `from` in the stream header, never SASL2, Bind 2 or FAST. Every MUX join (native, voice, or a channel joined as a MUC room) carries `<guest/>`. A server that offers no ANONYMOUS refuses the first connect with conn <AuthError> `code` NO_ANONYMOUS: guests cannot join there. A server that asks for a proof of work first (`<pow xmlns='https://ns.another.im/pow/0' algo='sha-256' prefix='PREFIX'>SUFFIX</pow>` beside the mechanisms) has it solved and sent as the ANONYMOUS trace `pow:PREFIX:SUFFIX:COUNTER`, with conn <PowProgress> meanwhile. A host's call that would publish or register the guest at the server is refused with errorcode `{TACKY ANONYMOUS}`: `push set_target` and `set_public_target`, `vcard set_nick`, `avatar publish`, `nick publish`; pins and mutes stay on the device, and any other publish to its PEP is refused not-allowed. A dropped connection is not resumed (XEP-0198 acks only: an anonymous resume would sign in as a new user): the account signs in afresh, account <Ready> telling the new JID, and joins its rooms again, a MUX room with the token it was first joined with. */
+    /** Since 1.3.0-beta7. 1: the anonymous form. No password, token or OAuth token (each refused), no username; `acc` is the domain and at most one anonymous account per domain is held (a second add updates its nick and endpoint). Nothing of it is stored: no account row, its store a temporary file deleted with its client, no OMEMO device published and nothing encrypted, no roster, bookmarks or archive of the account read, no push registered. Each fresh bind's JID comes with account <Ready> (ejabberd's: 16 or more digits on the domain). The stream header carries no `from`; the sign-in is XEP-0388 SASL2 with an inline XEP-0386 Bind 2 where the SASL2 offer lists ANONYMOUS (since 1.3.0-beta7; ejabberd 26.09 offers SASL2 only to a header naming a user), else RFC 6120 SASL and the bind after it; never FAST. Every MUX join (native, voice, or a channel joined as a MUC room) carries `<guest/>`. A server that offers no ANONYMOUS refuses the first connect with conn <AuthError> `code` NO_ANONYMOUS: guests cannot join there. A server that asks for a proof of work first (`<pow xmlns='https://ns.another.im/pow/0' algo='sha-256' prefix='PREFIX'>SUFFIX</pow>` beside the mechanisms) has it solved and sent as the ANONYMOUS trace `pow:PREFIX:SUFFIX:COUNTER`, with conn <PowProgress> meanwhile. A host's call that would publish or register the guest at the server is refused with errorcode `{TACKY ANONYMOUS}`: `push set_target` and `set_public_target`, `vcard set_nick`, `avatar publish`, `nick publish`; pins and mutes stay on the device, and any other publish to its PEP is refused not-allowed. A dropped connection is not resumed (XEP-0198 acks only: an anonymous resume would sign in as a new user): the account signs in afresh, account <Ready> telling the new JID, and joins its rooms again, a MUX room with the token it was first joined with. */
     anonymous?: boolean | 0 | 1;
     /** Accepted for old hosts and ignored: the domain is the JID's. */
     domain?: string;
@@ -8002,6 +8004,13 @@ export type MuxRoomsArgs = {
     acc: Jid;
     /** The service's JID. */
     service: Jid;
+};
+
+export type MuxServiceArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The service's JID (a domain). */
+    jid: Jid;
 };
 
 export type MuxServicesArgs = {
@@ -15994,6 +16003,11 @@ export class MuxWire {
         return this.#backend.request<T>('mux', 'rooms', args);
     }
 
+    /** One MUX service, of any server: its disco#info read as services reads each (the policy form among it), for the service of a room elsewhere; refused when it does not advertise https://ns.another.im/mux/0. */
+    service<T = MuxService>(args: MuxServiceArgs): Promise<T> {
+        return this.#backend.request<T>('mux', 'service', args);
+    }
+
     /** The MUX services of the account's server: its disco#items, each item's disco#info read, those advertising https://ns.another.im/mux/0 kept. At most 50 items are asked. may_create is the per-requester https://ns.another.im/mux/0#create feature. */
     services<T = MuxService[]>(args: MuxServicesArgs): Promise<T> {
         return this.#backend.request<T>('mux', 'services', args);
@@ -19674,6 +19688,10 @@ export class MuxTell {
         this.#backend.notify('mux', 'rooms', args);
     }
 
+    service(args: MuxServiceArgs): void {
+        this.#backend.notify('mux', 'service', args);
+    }
+
     services(args: MuxServicesArgs): void {
         this.#backend.notify('mux', 'services', args);
     }
@@ -21650,6 +21668,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mux.revoke_invite': 'request',
     'mux.room': 'request',
     'mux.rooms': 'request',
+    'mux.service': 'request',
     'mux.services': 'request',
     'mux.set_nick': 'request',
     'mux.set_overwrites': 'request',

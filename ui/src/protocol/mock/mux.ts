@@ -17,8 +17,11 @@ import {
     GUEST_NOANON_TOKEN,
     GUEST_POWFAIL,
     GUEST_POWFAIL_TOKEN,
+    GUEST_REMOTE,
+    GUEST_REMOTE_TOKEN,
     GUEST_SLOWPOW,
     GUEST_SLOWPOW_TOKEN,
+    MUX_REMOTE_ROOM,
     mockAnonymous,
 } from './guests.js';
 
@@ -120,6 +123,15 @@ function world(ctx: MockContext): World {
     rooms.set(GUEST_NOANON, meeting(GUEST_NOANON, 'Town hall'));
     rooms.set(GUEST_SLOWPOW, meeting(GUEST_SLOWPOW, 'Lab sync'));
     rooms.set(GUEST_POWFAIL, meeting(GUEST_POWFAIL, 'Study group'));
+    rooms.set(GUEST_REMOTE, meeting(GUEST_REMOTE, 'Neighbours meetup'));
+    // Another server's room that takes guests, open, not listed: joined by name.
+    rooms.set(MUX_REMOTE_ROOM, {
+        info: { jid: MUX_REMOTE_ROOM, name: 'The lounge', description: 'On another server', join_model: 'open', public: false, members: 9, online: 2, invite_create: 'members' },
+        channels: [channel(MUX_REMOTE_ROOM, 'general', 0, '')],
+        me: '',
+        overwrites: new Map(),
+        guests: true,
+    });
     const guestToken = (room: string, id: string) => ({ room, uses: 0, counter: 0, expire: Date.UTC(2026, 11, 31) * 1000, label: 'meeting', id, grant: 'member' });
     w = {
         rooms,
@@ -131,6 +143,7 @@ function world(ctx: MockContext): World {
             [GUEST_NOANON_TOKEN, guestToken(GUEST_NOANON, 'inv-noanon')],
             [GUEST_SLOWPOW_TOKEN, guestToken(GUEST_SLOWPOW, 'inv-slowpow')],
             [GUEST_POWFAIL_TOKEN, guestToken(GUEST_POWFAIL, 'inv-powfail')],
+            [GUEST_REMOTE_TOKEN, guestToken(GUEST_REMOTE, 'inv-remote')],
         ]),
         seq: 1,
     };
@@ -247,7 +260,14 @@ mockHandler('bookmarks.item', (args, ctx) => {
     return bookmarkItem?.(args, ctx);
 });
 
-mockHandler('mux.services', () => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^[0-9]{16,}$' } }] as unknown as JsonValue);
+mockHandler('mux.services', () => [{ jid: MUX_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25, anonymous_users: '^guest-[0-9a-f]+$|^[0-9]{16,}$', web: 'https://web.another.im/' } }] as unknown as JsonValue);
+
+/** Another server's MUX service (`mux service`): mux.example.org names its web app, any other is none. */
+mockHandler('mux.service', (args) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    if (jid !== 'mux.example.org') throw new Error(`${jid} is no MUX service`);
+    return { jid, name: 'Example rooms', may_create: false, policy: { anonymous_users: '^guest-[0-9a-f]+$', web: 'https://web.example.org/' } } as unknown as JsonValue;
+});
 
 mockHandler('mux.rooms', (args, ctx) => {
     if (String(args.service ?? '') !== MUX_SERVICE) throw new Error('item-not-found');

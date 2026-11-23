@@ -3439,5 +3439,8 @@
     "one": "{n} uso",
     "many": "{n} usos",
     "other": "{n} usos"
-  }
+  },
+  "This link is for another server's web app": "Este enlace es para la aplicación web de otro servidor",
+  "Open it there": "Abrirlo allí",
+  "Open in an XMPP app": "Abrir en una app XMPP"
 }

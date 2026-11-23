@@ -118,6 +118,12 @@ endif
 ifneq ($(SSO_WEBSOCKET_URL),)
 UIENV += VITE_SSO_WEBSOCKET_URL=$(SSO_WEBSOCKET_URL)
 endif
+# GUEST_SERVER: the XMPP server the web app's guest page signs guests in on
+# (ui/src/state/guest-link.ts guestServer), for a deployment of its own;
+# unset, web.another.im's is another.im and any other page's another.im.
+ifneq ($(GUEST_SERVER),)
+UIENV += VITE_GUEST_SERVER=$(GUEST_SERVER)
+endif
 # AUTH_SOURCES: the welcome screen's ways in, a comma list of `xmpp` and
 # `sso`; both when unset. MODULES: the optional feature areas, a comma list
 # out of calls, transports, threads, backup; unset or `all` is every module,

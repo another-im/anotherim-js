@@ -20,6 +20,7 @@ import {
     powRefused,
     forgetName,
     rememberName,
+    guestServer,
     roomServer,
     type GuestLink,
     type GuestProblem,
@@ -43,7 +44,9 @@ export const GUEST_CONNECT_MS = 20_000;
  * A guest's way into a conference from a link (mux docs/guests.md G5),
  * for the browser tab with no account:
  *
- * - the page signs in anonymously on the room's own server when it opens
+ * - the page signs in anonymously on its own server (guestServer), which
+ *   must be the room's (a link for another server's room is said to be
+ *   that server's web app's, `foreign`), when Join as guest is pressed
  *   (`account add -acc <server> -anonymous 1`, libtacky's SASL ANONYMOUS
  *   account, guests.md G1) and reads the link's card (`mux preview`);
  * - Join as guest redeems the token with the typed name (`mux join
@@ -189,7 +192,7 @@ export class Guest extends Observable {
 
     /** Whether Join as guest can be pressed: a session that may join, a name, nothing under way. */
     get canJoin(): boolean {
-        return this.problem !== 'no-anonymous' && this.problem !== 'bad-token' && !this.checking && !!this.name.trim() && this.phase !== 'joining';
+        return this.problem !== 'no-anonymous' && this.problem !== 'bad-token' && this.problem !== 'foreign' && !this.checking && !!this.name.trim() && this.phase !== 'joining';
     }
 
     #checked(): void {
@@ -201,7 +204,10 @@ export class Guest extends Observable {
     open(link: GuestLink): void {
         this.link = { room: link.room.toLowerCase(), token: link.token };
         this.phase = 'page';
-        this.problem = '';
+        // A guest is bound to the room's own server (the user's ruling of
+        // 2026-11-23): this page signs guests in on its own server alone, so a
+        // room of another is that server's web app's to take (the page says so).
+        this.problem = roomServer(this.link.room) === guestServer() ? '' : 'foreign';
         this.preview = null;
         // Nothing is asked of the link's server before Join as guest (the
         // review of PR 150: a link names any server, and the proof of work
@@ -243,7 +249,8 @@ export class Guest extends Observable {
         if (this.problem === 'no-anonymous') return Promise.resolve(false);
         const wait = new Promise<boolean>((resolve) => this.#waiters.push(resolve));
         if (!this.acc && this.link) {
-            const acc = roomServer(this.link.room);
+            // This web app's own server: the room's (open() turned another's away).
+            const acc = guestServer();
             this.acc = acc;
             this.connected = false;
             this.problem = '';
@@ -322,7 +329,7 @@ export class Guest extends Observable {
         if (!link || !this.canJoin) return false;
         rememberName(name);
         this.phase = 'joining';
-        if (this.problem !== 'no-anonymous') this.problem = '';
+        if (this.problem !== 'no-anonymous' && this.problem !== 'foreign') this.problem = '';
         this.changed();
         if (!(await this.#session())) {
             this.phase = 'page';

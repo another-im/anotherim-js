@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Guest links follow the room's server. A room's browser guest link is
+  now built on the web app its service names (`web` in its policy; for
+  another.im https://web.another.im/), for rooms of any server whose
+  service names one, and the guest signs in on that room's own server.
+  Opened in another server's web app, the guest page says "This link is
+  for another server's web app" and offers the right web app's link where
+  known, else the `xmpp:` link ("Open it there" | "Open in an XMPP app").
 - Guest links. Where guests can come (the room lets guests in, its
   server has anonymous sign-in, and the app knows its web app:
   web.another.im, or the web app you are using), a room's "Invite

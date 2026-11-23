@@ -105,8 +105,15 @@ welcome.
   the root. `ui/src/state/guest-link.ts`.
 - The page (`ui/src/views/guest.ts`, state in `ui/src/state/guest.ts`)
   shows the room from the link alone and asks nothing of its server until
-  Join as guest: then it signs in anonymously on the room's own server
-  (the room service's domain without its first label) with libtacky's
+  Join as guest: then it signs in anonymously on the web app's own server
+  (`guestServer`: the build's `VITE_GUEST_SERVER`, `make GUEST_SERVER=`,
+  else the `WEB_APPS` deployment at the page's origin, else
+  `DEFAULT_SERVER`), which must be the room's own (the room service's
+  domain without its first label): a guest is bound to the room's own
+  server (the user's ruling of 2026-11-23), and a link for another
+  server's room says "This link is for another server's web app" with
+  that web app's link where the app knows it, else the room's `xmpp:` link
+  (`foreign`, `elsewhereLink`), nothing signed in. Then, with libtacky's
   `account add -anonymous 1 -nick N`, reads `mux preview`, and joins
   (`mux join -token -nick`), the room's first voice channel joined and its
   text channel open beside it in a shell of its own (a phone: one of the
@@ -125,9 +132,13 @@ welcome.
   `<web app>/m/ROOM/TOKEN` (`guestWebLink`). Offered only when guests can
   use it, nothing probed: the room's `guests` is 1, its service's policy
   names anonymous logins (`anonymous_users` non-empty; an operator
-  without them sets it empty), and a web app is known for the room's
-  server (`webAppBase`: this page when it is the web app over https,
-  else the built-in `WEB_APPS`, another.im → https://web.another.im/).
+  without them sets it empty), and that service names the web app taking
+  its guests (its policy's `web`, mux `-web`; lane GLX), on any server: the
+  link is `<web>/m/ROOM/TOKEN`. The service is the account's own server's
+  (`mux services`) or, for a room elsewhere, read once by `mux service
+  -jid` (libtacky 1.3.0-rc1; `Mux.serviceOf`). A service that names no
+  `web` (one before the option) falls back to the built-in `WEB_APPS`
+  entry of its server (another.im → https://web.another.im/).
   The invite sheet then shows "Browser" | "XMPP app"; "Invite a guest…"
   (the pencil's menu, `guest-invite`, on `Mux.guestService`) makes a
   `meeting` room (`mux create -template meeting -guests 1 -join_model
@@ -154,7 +165,12 @@ welcome.
 - Mock (`ui/src/protocol/mock/guests.ts`): `standup` (a meeting),
   `quiet` (closed to guests), `packed` (full), `town@muc.noanon.example`
   (a server without ANONYMOUS), `lab@muc.slowpow.example` (the proof of
-  work still solving) and `den@muc.powfail.example` (refused).
+  work still solving) and `den@muc.powfail.example` (refused), each with
+  the mock's `?guestserver=` naming that server (the page's own is
+  another.im); `meetup@mux.example.org` (another server's meeting: its
+  link is said to be that server's web app's) and `lounge@mux.example.org`
+  (another server's open room that takes guests; its service,
+  `mux service`, names https://web.example.org/).
 
 ## MLS channels
 

@@ -3543,5 +3543,8 @@
     "few": "{n} використання",
     "many": "{n} використань",
     "other": "{n} використання"
-  }
+  },
+  "This link is for another server's web app": "Це посилання для вебзастосунку іншого сервера",
+  "Open it there": "Відкрити там",
+  "Open in an XMPP app": "Відкрити в XMPP-застосунку"
 }

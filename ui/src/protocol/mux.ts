@@ -43,6 +43,8 @@ export interface MuxService {
         invite_max_uses?: number;
         /** How the service finds anonymous logins of its server (mux-policy-0); '' when the operator says there are none, so no guest signs in there. */
         anonymous_users?: string;
+        /** The web app whose guest page takes the service's guests (mux -web, since libtacky 1.3.0-rc1); '' when it names none. */
+        web?: string;
     };
 }
 

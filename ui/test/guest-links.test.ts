@@ -4,6 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM, MUX_SERVICE } from '../src/protocol/mock/mux.js';
+import { MUX_REMOTE_ROOM } from '../src/protocol/mock/guests.js';
 import { Store } from '../src/state/store.js';
 import { mux } from '../src/state/mux.js';
 import { WEB_APPS, guestLinkOfPath, guestWebLink, webAppBase } from '../src/state/guest-link.js';
@@ -131,6 +132,78 @@ describe('when guests can use a link (Mux.guestLink)', () => {
         expect(m.guestLink(ACC, MUX_ROOM, 'Tok')).toBe('');
         expect(m.guestService(ACC)).toBe('');
         expect(menuItems('compose', {}, store).some((i) => i.label === 'Invite a guest…')).toBe(false);
+    });
+});
+
+describe('the web app the room\'s service names (lane GLX: guests bound to the room\'s own server, its policy\'s `web`)', () => {
+    it("builds the link on the web app the service names, not on a table of the app's", async () => {
+        const { backend, store } = await world({ slug_max_length: 32, anonymous_users: '^guest-', web: 'https://chat.another.im/app' });
+        backend.notify('mock', 'mux_room', {});
+        const m = mux(store);
+        await servicesRead(store);
+        await m.refreshRoom(ACC, MUX_ROOM);
+        expect(m.guestLink(ACC, MUX_ROOM, 'Tok')).toBe('https://chat.another.im/app/m/another@mux.another.im/Tok');
+    });
+
+    it('falls back to the built-in web app of another.im where its service names none (one before -web)', async () => {
+        const { backend, store } = await world({ slug_max_length: 32, anonymous_users: '^guest-', web: '' });
+        backend.notify('mock', 'mux_room', {});
+        const m = mux(store);
+        await servicesRead(store);
+        await m.refreshRoom(ACC, MUX_ROOM);
+        expect(m.guestLink(ACC, MUX_ROOM, 'Tok')).toBe('https://web.another.im/m/another@mux.another.im/Tok');
+    });
+
+    it("for a room of another server: that server's service read once (mux service), its web app's link", async () => {
+        const { backend, store } = await world();
+        const asked: string[] = [];
+        const request = backend.request.bind(backend);
+        backend.request = (<T>(module: string, method: string, args: Record<string, JsonValue>) => {
+            if (module === 'mux' && method === 'service') asked.push(String(args.jid));
+            return request<T>(module, method, args);
+        }) as typeof backend.request;
+        const m = mux(store);
+        await servicesRead(store);
+        await m.refreshRoom(ACC, MUX_REMOTE_ROOM);
+        expect(m.room(ACC, MUX_REMOTE_ROOM)?.guests).toBe(true);
+        // Not known until its service answers; then its own web app, not ours.
+        m.guestLink(ACC, MUX_REMOTE_ROOM, 'Tok');
+        await waitUntil(() => m.guestLink(ACC, MUX_REMOTE_ROOM, 'Tok') !== '');
+        expect(m.guestLink(ACC, MUX_REMOTE_ROOM, 'Tok')).toBe('https://web.example.org/m/lounge@mux.example.org/Tok');
+        expect(asked).toEqual(['mux.example.org']);
+    });
+
+    it('none for a room whose service is no MUX service or names no web app and is not another.im', async () => {
+        const { backend, store } = await world();
+        const request = backend.request.bind(backend);
+        backend.request = (<T>(module: string, method: string, args: Record<string, JsonValue>) =>
+            module === 'mux' && method === 'service'
+                ? Promise.resolve({ jid: args.jid, name: 'x', policy: { anonymous_users: '^guest-', web: '' } } as unknown as T)
+                : request<T>(module, method, args)) as typeof backend.request;
+        const m = mux(store);
+        await servicesRead(store);
+        await m.refreshRoom(ACC, MUX_REMOTE_ROOM);
+        m.guestLink(ACC, MUX_REMOTE_ROOM, 'Tok');
+        await new Promise((r) => setTimeout(r, 100));
+        expect(m.serviceOf(ACC, 'mux.example.org')?.policy?.web).toBe('');
+        expect(m.guestLink(ACC, MUX_REMOTE_ROOM, 'Tok')).toBe('');
+    });
+});
+
+describe("another server's room's invite sheet (lane GLX)", () => {
+    it("offers that server's web app's browser link beside the xmpp: one once its service answers, the same token", async () => {
+        const { store } = await world();
+        await servicesRead(store);
+        expect((await mux(store).join(ACC, MUX_REMOTE_ROOM)).ok).toBe(true);
+        const el = await mount<AimMuxInvite>('aim-mux-invite', { store, acc: ACC, jid: MUX_REMOTE_ROOM });
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await waitUntil(() => !!root.querySelector('input.uri'));
+        const token = root.querySelector<HTMLInputElement>('input.uri')!.value.split('password=')[1]!;
+        await waitUntil(() => !!root.querySelector('.segmented.which button.web'));
+        root.querySelector<HTMLButtonElement>('.segmented.which button.web')!.click();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('input.web')!.value).toBe(`https://web.example.org/m/lounge@mux.example.org/${token}`);
     });
 });
 

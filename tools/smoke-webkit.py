@@ -2944,6 +2944,20 @@ SCREENS = [
         LIST_SCROLLBAR_FADED,
         ('Browser picked: the guest page\'s link with the xmpp: link\'s token, its code, the one-line note', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.another\\.im\\/m\\/another@mux\\.another\\.im\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w && !!r.querySelector('.guest-note') && r.querySelector('.segmented.which button.web').getAttribute('aria-checked') === 'true' && [...r.querySelectorAll('.segmented.which button')].every((b) => b.getBoundingClientRect().right <= innerWidth); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A room of another server's MUX (lane GLX): the browser link is the web
+    # app that server's service names (its policy's `web`), read once.
+    *[(f'mux invite guest link remote{suffix}', width, 720, [
+        "anotherim.store.backend.request('mux', 'join', { acc: 'ann@another.im', room: 'lounge@mux.example.org' })",
+        "",
+        "anotherim.store.ui.open('mux-invite', { acc: 'ann@another.im', jid: 'lounge@mux.example.org' })",
+        "",
+        f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
+        "",
+        f"{sheet('aim-mux-invite')}.querySelector('.segmented.which button.web').click()",
+        "",
+        LIST_SCROLLBAR_FADED,
+        ('Browser picked: that server\'s web app\'s guest page for its room, with the xmpp: link\'s token', f"(() => {{ const r = {sheet('aim-mux-invite')}; const w = r.querySelector('input.web')?.value ?? ''; return /^https:\\/\\/web\\.example\\.org\\/m\\/lounge@mux\\.example\\.org\\/[\\w-]{{22}}$/.test(w) && r.querySelector('aim-qr-code')?.value === w && !!r.querySelector('.guest-note'); }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'guest invite{suffix}', width, 720, [
         "anotherim.store.ui.open('guest-invite', { acc: 'ann@another.im', service: 'mux.another.im' })",
         "",
@@ -11131,7 +11145,12 @@ SCREENS += long_message_screens('night') + long_message_screens('day')
 # (protocol/mock/guests.ts).
 GUEST = f"{SHELL}.querySelector('aim-guest').shadowRoot"
 GUEST_LINK = '&fresh#xmpp:standup@mux.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA'
-GUEST_NOANON_LINK = '&fresh#xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf'
+# The page hosts its guests on its own server (guest-link.ts guestServer):
+# the mock's ?guestserver= makes it one without ANONYMOUS, or one whose proof
+# of work is slow or refused, for those screens.
+GUEST_NOANON_LINK = '&fresh&guestserver=noanon.example#xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf'
+# A meeting on another server's MUX: another server's web app's (lane GLX).
+GUEST_REMOTE_LINK = '&fresh#xmpp:meetup@mux.example.org?join;password=R3m0teM33tupT0kenAbCdE'
 GUEST_FITS = "(() => { const r = " + GUEST + ".querySelector('{sel}').getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"
 GUEST_NAME = f"(() => {{ const i = {GUEST}.querySelector('#guest-name'); i.value = 'Kati'; i.dispatchEvent(new Event('input')); }})()"
 
@@ -11175,6 +11194,15 @@ SCREENS += [
         ('no name and no Join as guest; Sign in and Create an account', f"!{GUEST}.querySelector('#guest-name') && !{GUEST}.querySelector('.join-guest') && [...{GUEST}.querySelectorAll('.ways .btn')].map((b) => b.className.split(' ').at(-1)).join() === 'sign-in,create'"),
         ('they fit the window', GUEST_FITS.replace('{sel}', '.create')),
     ], GUEST_NOANON_LINK, None, 'night'),
+    # A link for a room of another server (lane GLX: a guest is bound to the
+    # room's own server): the page says so and offers the room's xmpp: link
+    # (no web app known for example.org); nothing is signed in.
+    *[(f'guest other server link{suffix}', width, 760, [
+        ("one line says the link is another server's web app's", f"{GUEST}.querySelector('.problem').textContent.includes(\"This link is for another server's web app\")"),
+        ('no name and no Join as guest; the xmpp: link first, then Sign in and Create an account', f"!{GUEST}.querySelector('#guest-name') && !{GUEST}.querySelector('.join-guest') && {GUEST}.querySelector('a.elsewhere').getAttribute('href').startsWith('xmpp:meetup@mux.example.org?join;password=') && [...{GUEST}.querySelectorAll('.ways .btn')].map((b) => b.className.split(' ').at(-1)).join() === 'sign-in,create'"),
+        ('nothing signed in', '!anotherim.store.state.accounts.length'),
+        ('it fits the window', GUEST_FITS.replace('{sel}', '.create')),
+    ], GUEST_REMOTE_LINK, None, theme) for theme, suffix, width in (('night', ' night', 1100), ('day', ' phone day', 380))],
     guest_shell_screen('guest shell night', 1100, 720, 'night'),
     guest_shell_screen('guest shell day', 1100, 720, 'day'),
     guest_shell_screen('guest shell phone night', 380, 760, 'night'),
@@ -11185,12 +11213,12 @@ SCREENS += [
         ('"Checking your browser…" with a spinner while the proof of work runs', f"{GUEST}.querySelector('.checking').textContent.trim() === 'Checking your browser\u2026' && {GUEST}.querySelector('.checking .spinner').getBoundingClientRect().width > 0"),
         ('Join as guest held meanwhile', f"{GUEST}.querySelector('.join-guest').disabled"),
         ('the line fits the window', GUEST_FITS.replace('{sel}', '.checking')),
-    ], '&fresh#xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj', None, 'night'),
+    ], '&fresh&guestserver=slowpow.example#xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj', None, 'night'),
     ('guest browser not verified', 380, 760, [
         GUEST_NAME,
         f"{GUEST}.querySelector('.join-guest').click()",
         ('one line, and the button back', f"{GUEST}.querySelector('.problem').textContent.includes('Could not verify your browser, try again') && !{GUEST}.querySelector('.checking') && !{GUEST}.querySelector('.join-guest').disabled"),
-    ], '&fresh#xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj', None, 'day'),
+    ], '&fresh&guestserver=powfail.example#xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj', None, 'day'),
     ('guest no room', 380, 760, [
         ('a link with no room says so over the welcome', f"{OVERLAYS}.querySelector('.toast').textContent.includes('This link has no room in it.') && !{SHELL}.querySelector('aim-guest')"),
     ], '&fresh#m/Mt7pQ2xV9kL4wR8nB3cHfA', None, 'night'),

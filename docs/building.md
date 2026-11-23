@@ -60,7 +60,9 @@ Everyday targets:
 
 Build knobs: `AUTH_SOURCES` (`xmpp`, `sso`) picks the welcome screen's
 ways in, `SSO_BROKER_URL` names the broker, `MODULES` (`calls`,
-`transports`, `threads`, `backup`) leaves optional areas out of the bundle.
+`transports`, `threads`, `backup`) leaves optional areas out of the bundle,
+`GUEST_SERVER` names the server the guest page signs guests in on (a web
+app of its own deployment; web.another.im's is another.im).
 `XML_LOG=1` (`make app XML_LOG=1`, `make bundle-appimage XML_LOG=1`, the
 Flatpak and Windows goals alike) builds a test shell with the XML log
 below; a build without it has none of that code, and the released builds
