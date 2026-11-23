@@ -185,6 +185,10 @@ tasks.withType<Test>().configureEach {
     // home instead, which the build image keeps (build/.gradle), not the
     // container's throwaway HOME.
     systemProperty("user.home", gradle.gradleUserHomeDir.resolve("robolectric").absolutePath)
+    // The gms variant's Robolectric suites outgrew the test JVM's default
+    // 512 MiB (an OutOfMemoryError in the Test worker since the presence
+    // prompt's tests came); each test class still shares one JVM.
+    maxHeapSize = "2g"
     extensions.configure(JacocoTaskExtension::class.java) {
         isIncludeNoLocationClasses = true
         excludes = listOf("jdk.internal.*")
