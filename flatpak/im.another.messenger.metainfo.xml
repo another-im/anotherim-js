@@ -42,6 +42,14 @@
   </developer>
 
   <releases>
+    <release version="0.8.18" date="2026-11-24" type="stable">
+      <description>
+        <p>
+          another.im 0.8.18, built on libtacky 1.2.26: faster catch-up and
+          first unlock on big accounts and in big rooms.
+        </p>
+      </description>
+    </release>
     <release version="0.8.17" date="2026-11-20" type="stable">
       <description>
         <p>

@@ -8,6 +8,19 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.18 — 2026-11-24
+
+Built on libtacky 1.2.26. A patch of the 0.8 line: speed on big
+accounts.
+
+- Big rooms: a catch-up that brings files no longer reads the whole
+  room again for each file (on a very big room this took seconds per
+  file and could stall the catch-up).
+- The first unlock of an older or restored store no longer reads every
+  room invite of the account again for each room it checks.
+- Catch-up after a reconnect does less work per room and per chat on
+  accounts with many of them.
+
 ## 0.8.17 — 2026-11-20
 
 Built on libtacky 1.2.25. A patch of the 0.8 line.
