@@ -592,6 +592,7 @@ def history_transfer_screens():
                 f"{ht}.querySelector('.devices .device').click()",
                 ('the code comes: seven emoji with their names', f"{stage} === 'compare' && {ht}.querySelectorAll('.emoji li').length === 7 && {ht}.querySelector('.emoji .name').textContent === 'Fish'"),
                 ('the emoji fit the screen', fits),
+                ('every emoji name whole on one line (Mushroom, Strawberry)', f"[...{ht}.querySelectorAll('.emoji .name')].every((n) => {{ const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects().length === 1; }})"),
                 ('the keys are folded away', f"{ht}.querySelector('details.keys') && !{ht}.querySelector('details.keys').open"),
             ], '', None, theme))
             out.append((f'history transfer working{sfx}', w, 720, [
@@ -6475,7 +6476,7 @@ def matrix_screens(theme):
             f"anotherim.store.openChat('{MX_BOB}')",
             f"{MX}.verify('ann@another.im', '@bob:matrix.org')",
             "", "", "",
-            ('the seven emoji fit the phone, four and three', f"(() => {{ const l = [...{MX_SAS}.querySelectorAll('.emoji li')]; return l.length === 7 && l.every((x) => x.getBoundingClientRect().right <= innerWidth) && new Set(l.map((x) => Math.round(x.getBoundingClientRect().top))).size === 2; }})()"),
+            ('the seven emoji fit the phone, wrapped between emoji, each name whole on one line', f"(() => {{ const l = [...{MX_SAS}.querySelectorAll('.emoji li')]; return l.length === 7 && l.every((x) => x.getBoundingClientRect().left >= 0 && x.getBoundingClientRect().right <= innerWidth) && new Set(l.map((x) => Math.round(x.getBoundingClientRect().top))).size >= 2 && l.every((x) => {{ const r = document.createRange(); r.selectNodeContents(x.querySelector('.name')); return r.getClientRects().length === 1; }}); }})()"),
         ], '', None, theme),
         (f'matrix request {theme}', 1100, 720, [
             MX_ON,

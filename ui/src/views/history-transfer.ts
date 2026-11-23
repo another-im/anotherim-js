@@ -78,11 +78,16 @@ export class AimHistoryTransfer extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            /* Seven emoji in one row where it fits, four and three on a phone. */
+            /*
+             * Seven emoji in one row where they fit, else wrapped between
+             * emoji, never inside a name ("Strawberry", not "Strawberr y"):
+             * each takes its name's width.
+             */
             .emoji {
-                display: grid;
-                grid-template-columns: repeat(7, minmax(0, 1fr));
-                gap: 10px 6px;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 10px 8px;
                 margin: 4px 0 14px;
                 padding: 0;
                 list-style: none;
@@ -92,13 +97,10 @@ export class AimHistoryTransfer extends LitElement {
                 display: grid;
                 justify-items: center;
                 gap: 4px;
+                flex: 0 0 auto;
+                min-width: 48px;
+                max-width: 100%;
                 text-align: center;
-            }
-
-            @media (max-width: 480px) {
-                .emoji {
-                    grid-template-columns: repeat(4, minmax(0, 1fr));
-                }
             }
 
             .emoji .glyph {
@@ -109,7 +111,9 @@ export class AimHistoryTransfer extends LitElement {
             .emoji .name {
                 font-size: var(--font-size-tiny);
                 color: var(--text-dim);
-                overflow-wrap: anywhere;
+                /* Whole words; a name wider than the whole row (a long translation) breaks only then. */
+                word-break: normal;
+                overflow-wrap: break-word;
             }
 
             .keys {

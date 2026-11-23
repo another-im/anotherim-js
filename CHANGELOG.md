@@ -62,6 +62,8 @@ new words: the end-to-end tests find controls by their English labels.
   menus and notices.
 - A room's password from an xmpp: join link is kept for rejoining again;
   an invite link's one-time token still is not.
+- The emoji to compare (history transfer, Matrix verification) keep
+  their names whole, wrapping between emoji instead of inside a name.
 
 ## 0.9.0-beta6 — 2026-11-23
 
