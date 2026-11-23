@@ -1125,12 +1125,15 @@ export class AimChatView extends LitElement {
                 display: contents;
             }
 
+            /* Clear of the feed's scrollbar (#157): a classic one is as wide as
+               --feed-bar says (#drawLatest measures it), an overlay one draws
+               over the feed's edge and is cleared by the 16px floor. */
             .latest {
                 position: absolute;
-                right: 14px;
-                bottom: 12px;
-                width: 38px;
-                height: 38px;
+                inset-inline-end: max(16px, calc(var(--feed-bar, 0px) + 10px));
+                bottom: 14px;
+                width: 44px;
+                height: 44px;
                 border-radius: 50%;
                 display: grid;
                 place-items: center;
@@ -1145,13 +1148,17 @@ export class AimChatView extends LitElement {
                 color: var(--text-primary);
             }
 
-            /* What arrived while the reader was up in the history: on the button's shoulder. */
+            /* What arrived while the reader was up in the history: centred on
+               the button's top, never wider than the button (#157). */
             .latest .badge {
                 position: absolute;
-                top: -6px;
-                right: -6px;
+                top: -9px;
+                left: 50%;
+                transform: translateX(-50%);
                 box-sizing: border-box;
                 min-width: 18px;
+                max-width: 100%;
+                overflow: hidden;
                 height: 18px;
                 padding: 0 5px;
                 border-radius: var(--radius-control);
@@ -1573,6 +1580,8 @@ export class AimChatView extends LitElement {
                 if (this.#pinned) el.scrollTop = el.scrollHeight;
                 else if (!this.#placeHeld(el)) this.#keepBottomEdge(el);
                 this.#box = { w: el.clientWidth, h: el.clientHeight };
+                // A classic scrollbar come or gone narrows the box (#157).
+                this.#measureBar();
             });
         }
         this.#observedEl = null;
@@ -3567,14 +3576,33 @@ export class AimChatView extends LitElement {
             ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
             : t('Jump to the latest message');
         return html`<button class="latest" title=${label} aria-label=${label} @click=${this.#toLatest}>
-            ${icon('keyboardArrowDown', 22)}${n ? html`<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
+            ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
         </button>`;
     }
 
     /** The arrow into its place in the feed (`atBottom`). */
     #drawLatest() {
         const slot = this.renderRoot.querySelector<HTMLElement>('.latest-slot');
-        if (slot) render(this.#latestButton(), slot, { host: this });
+        if (!slot) return;
+        render(this.#latestButton(), slot, { host: this });
+        if (slot.firstElementChild) this.#measureBar();
+    }
+
+    /**
+     * The feed's scrollbar on the arrow's side (`--feed-bar`), for the arrow
+     * to stand clear of it (#157): a classic bar takes its width out of the
+     * box, an overlay one (Android, GTK's, macOS's) takes none. `clientLeft`
+     * is a bar drawn on the left, as an RTL feed has it in Chromium.
+     */
+    #measureBar() {
+        const el = this.scroller;
+        const feed = el?.parentElement;
+        if (!el || !feed) return;
+        const all = Math.max(0, el.offsetWidth - el.clientWidth);
+        const left = Math.min(all, el.clientLeft);
+        const bar = getComputedStyle(el).direction === 'rtl' ? left : all - left;
+        const value = `${bar}px`;
+        if (feed.style.getPropertyValue('--feed-bar') !== value) feed.style.setProperty('--feed-bar', value);
     }
 
     #toLatest = () => {

@@ -1518,10 +1518,27 @@ SCREENS = [
         "anotherim.backend.notify('mock', 'incoming', {})",
         ('the incoming message left the viewport up in the history', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight >= 40; }})()"),
         ('and counted itself on the arrow', f"{CHAT}.querySelector('.latest .badge')?.textContent.trim() === '1'"),
-        ('the badge sits on the button\'s shoulder, inside the page', f"(() => {{ const b = {CHAT}.querySelector('.latest').getBoundingClientRect(); const d = {CHAT}.querySelector('.latest .badge').getBoundingClientRect(); return d.width > 0 && d.top < b.top + 4 && d.right > b.right - 4 && d.right <= innerWidth; }})()"),
+        ('the badge sits centred on the button\'s top, inside it', f"(() => {{ const b = {CHAT}.querySelector('.latest').getBoundingClientRect(); const d = {CHAT}.querySelector('.latest .badge').getBoundingClientRect(); return d.width > 0 && d.top < b.top && d.left >= b.left && d.right <= b.right && Math.abs(d.left + d.right - b.left - b.right) < 3; }})()"),
         "anotherim.store.send('on my way')",
         ('our own message takes the feed to the bottom, and the arrow goes', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && !{CHAT}.querySelector('.latest'); }})()"),
     ]),
+    # The arrow to the latest and its badge stand clear of the feed's
+    # scrollbar (#157: on Windows' classic bar the 38px button covered the
+    # bar's foot and arrow, the badge lay on the bar). A classic 16px bar is
+    # forced, since the smoke's WebKitGTK may draw an overlay one; the arrow
+    # is 44px, its right edge and the badge's at least 8px left of the bar.
+    *[(f'chat latest clear of scrollbar{suffix} {theme}', width, height, [
+        "anotherim.store.openChat('pavel@another.im')",
+        ('the chat is open', f"!!{CHAT}?.querySelector('.scroll')"),
+        f"{{ const st = document.createElement('style'); st.textContent = '.scroll::-webkit-scrollbar {{ width: 16px; background: #8888; }} .scroll::-webkit-scrollbar-thumb {{ background: #888; }}'; {CHAT}.appendChild(st); const e = {CHAT}.querySelector('.scroll'); e.style.overflowY = 'hidden'; void e.offsetWidth; e.style.overflowY = ''; }}",
+        f"document.documentElement.dataset.theme = '{theme}'",
+        ('the feed draws a classic 16px scrollbar', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e && e.offsetWidth - e.clientWidth === 16; }})()"),
+        f"{CHAT}.querySelector('.scroll').scrollTop = 0",
+        ('the arrow is offered', f"!!{CHAT}.querySelector('.latest')"),
+        "anotherim.backend.notify('mock', 'incoming', {})",
+        ('a new message is counted on the arrow', f"{CHAT}.querySelector('.latest .badge')?.textContent.trim() === '1'"),
+        ('the 44px arrow and its badge stand left of the scrollbar with a gap', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); const r = s.getBoundingClientRect(); const edge = r.right - (s.offsetWidth - s.clientWidth) - 8; const b = {CHAT}.querySelector('.latest').getBoundingClientRect(); const d = {CHAT}.querySelector('.latest .badge').getBoundingClientRect(); return b.width >= 42 && b.width <= 46 && b.right <= edge && d.right <= edge && d.left >= b.left && d.right <= b.right && d.top < b.top && Math.abs(d.left + d.right - b.left - b.right) < 3; }})()"),
+    ], '', None, theme) for suffix, width, height in (('', 1100, 420), (' phone', 380, 640)) for theme in ('night', 'day')],
     # The default theme (theme.css `night`), put in force the way state/theme.ts
     # does it, so the shot shows the theme and the check reads that every
     # bubble's words are drawn in a colour, not left transparent.

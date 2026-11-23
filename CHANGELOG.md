@@ -22,6 +22,10 @@ new words: the end-to-end tests find controls by their English labels.
   and "Join room…" open the dialog. "Rooms on another server…" and
   "More" are Advanced now.
 
+- The round button to the latest message stands left of the chat's
+  scrollbar with a gap, and is a little larger (44 px); its count of
+  new messages sits centred on the button's top instead of over the
+  scrollbar (#157).
 - A menu opened with a right click or a long press no longer draws the
   blue keyboard mark on its first item; the mark appears once a key is
   pressed, and at once for a menu opened from the keyboard.
