@@ -23,7 +23,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Search in a chat or across an account
 - Albums with captions
 - Silent and scheduled messages (long press on Send)
-- Polls, places, contact cards
+- Places, contact cards
+- Polls in Fluux Messenger's format (urn:fluux:poll:0): Poll in the paperclip's menu of a chat or a room; a tap votes, results as bars with who chose what; Close poll and Results in the message menu
+- Quick replies (XEP-0439): send a message with reply chips and buttons from the paperclip's menu of a one-to-one chat; who pressed which shows under it
 - Stickers and sticker packs
 - Message styling (bold, italic, code, quotes)
 
