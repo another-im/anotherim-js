@@ -19,7 +19,9 @@ new words: the end-to-end tests find controls by their English labels.
   Sending pauses while a device nobody vouched for is in the channel.
   A channel that needs something this app doesn't have is dimmed,
   says "Needs an app with MLS." (or "Needs a newer app.") and doesn't
-  open. The web app carries MLS too. Needs libtacky 1.3.0-beta7.
+  open. A voice channel can be encrypted the same way: its call says
+  "Waiting for keys…" until the keys came, then "End-to-end
+  encrypted". The web app carries MLS too. Needs libtacky 1.3.0-beta7.
 - The chat with yourself: Appearance has "Show self contact as Saved
   messages", on by default. On, it is "Saved messages" with a bookmark
   in the list, the header, the forward picker, the search and

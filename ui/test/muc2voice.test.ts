@@ -175,6 +175,24 @@ describe('a room page with voice channels (the mock)', () => {
         expect(asked('muc2voice', 'unwatch').map((a) => a.jid).sort()).toEqual([STAGE, VOICE]);
     });
 
+    it('says an MLS voice channel is end-to-end encrypted once its frame keys came, waiting for them before (muc2-mls-1 §12)', async () => {
+        const { page, store, backend } = await ownerRoomPage();
+        backend.notify('mock', 'mls_voice', { jid: VOICE, waiting: true });
+        await flush();
+        voiceRow(page, VOICE)!.querySelector<HTMLButtonElement>('button.pick')!.click();
+        const grid = await gridOf(store, VOICE);
+        await waitUntil(() => groupCallGrid(store).call(gridKey(ACC, VOICE))?.e2ee === 'mls');
+        const e2ee = () => grid.shadowRoot!.querySelector<HTMLElement>('[data-testid="groupcall-e2ee"]');
+        await waitUntil(() => e2ee()?.dataset.keys === 'waiting');
+        expect(e2ee()!.textContent!.trim()).toBe('Waiting for keys…');
+        // The keys come with the next commit's status: encrypted.
+        backend.notify('mock', 'mls_voice', { jid: VOICE, waiting: false });
+        backend.notify('mock', 'emit', { module: 'mls', name: 'ChannelStatus', args: { acc: ACC, jid: VOICE, state: 'ready' } });
+        await waitUntil(() => e2ee()?.dataset.keys === 'ready');
+        expect(e2ee()!.textContent!.trim()).toBe('End-to-end encrypted');
+        expect(e2ee()!.classList.contains('e2ee--on')).toBe(true);
+    });
+
     it('joins a voice channel into the grid: kind muc2voice, "Not end-to-end encrypted", Deafen and Share screen, and the row then says we are in it', async () => {
         const { page, store, asked } = await ownerRoomPage();
         voiceRow(page, VOICE)!.querySelector<HTMLButtonElement>('button.pick')!.click();

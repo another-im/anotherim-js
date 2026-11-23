@@ -2343,6 +2343,19 @@ SCREENS = [
         "",
         ('core needs MLS, future a newer app; both dimmed and shut, inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-room')}; const c = r.querySelector('li[data-jid=\"another.core@muc2.another.im\"]'); const f = r.querySelector('li[data-jid=\"another.future@muc2.another.im\"]'); return !!c && !!f && c.classList.contains('needs') && f.classList.contains('needs') && c.querySelector('.l2').textContent === 'Needs an app with MLS.' && f.querySelector('.l2').textContent === 'Needs a newer app.' && f.querySelector('button.pick').disabled && f.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # An MLS voice channel (muc2-mls-1 §12): "Waiting for keys…" under the
+    # call's title until the frame keys came, then "End-to-end encrypted".
+    *[(f'mls voice call{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        f"anotherim.backend.notify('mock', 'mls_voice', {{ jid: 'another.voice@muc2.another.im', waiting: {'true' if waiting else 'false'} }})",
+        "",
+        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "",
+        f"{sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel').shadowRoot.querySelector('button.pick').click()",
+        "",
+        "",
+        (f'the call says {word!r} under its title, inside the window', f"(() => {{ const e = {sheet('aim-group-call-view')}.querySelector('[data-testid=groupcall-e2ee]'); return !!e && e.textContent.trim() === {word!r} && e.getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '', None, theme) for waiting, word, tag in ((False, 'End-to-end encrypted', ''), (True, 'Waiting for keys…', ' waiting')) for theme, suffix0, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380)) for suffix in (tag + suffix0,)],
     *[(f'mls channel new{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'muc2_room', {})",
         "",

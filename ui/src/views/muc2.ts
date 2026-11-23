@@ -401,7 +401,7 @@ export class AimMuc2Room extends LitElement {
                         // A channel that requires what this app lacks: dimmed, its line saying what, never opened.
                         const lacks = mlsChannels(this.store).missing(this.acc, c);
                         const text = (c.kind ?? 'text') === 'text' && !lacks.length;
-                        if (c.kind === 'voice')
+                        if (c.kind === 'voice' && !lacks.length)
                             return html`<li class="voice" data-jid=${c.jid}>
                                 <aim-muc2-voice-channel .store=${this.store} .acc=${this.acc} .room=${roomOf(this.jid)} .channel=${c}></aim-muc2-voice-channel>
                             </li>`;

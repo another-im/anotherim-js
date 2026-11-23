@@ -34,6 +34,12 @@ export const MLS_API = {
     remove: 'channel_remove',
     /** An owner's channel setting: `history_from_members`. */
     set: 'channel_set',
+    /**
+     * A voice channel's frame keys over its own MLS group (muc2-mls-1 §12,
+     * in beta7 by the user's ruling): PLACEHOLDER until MLS-API.md names
+     * the real voice-key status; the mock answers it.
+     */
+    voice: 'voice_keys',
     /** The event: a channel's status changed (fields as {@link MlsChannelStatus}, plus acc and jid). */
     event: 'ChannelStatus',
     /** `muc2 create_channel`'s list of the features a client must have to join (a new MLS channel: [MLS1_NS]). */
@@ -114,6 +120,17 @@ export function requiresOf(c: { requires?: readonly string[] | null } | undefine
 
 export function requiresMls(c: { requires?: readonly string[] | null } | undefined | null): boolean {
     return requiresOf(c).includes(MLS1_NS);
+}
+
+/**
+ * A voice channel's frame keys (`voice#e2ee` mls, §12): `ready` once this
+ * device holds a key of every sender in the call, `waiting` before (their
+ * frames are not played, never in the clear). PLACEHOLDER shape until
+ * MLS-API.md's voice-key status.
+ */
+export interface MlsVoiceKeys {
+    state: 'ready' | 'waiting' | 'none' | (string & {});
+    epoch?: number;
 }
 
 /** Whether the chat row is an MLS channel's: libtacky's `muc2_mls`, or its `requires`. */

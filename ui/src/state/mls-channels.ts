@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
-import { FEATURE_NAMES, MLS1_NS, MLS_API, chatIsMls, isConflict, missingOf, requiresMls, requiresOf, type MlsChannelDevice, type MlsChannelStatus } from '../protocol/mls-channel.js';
+import { FEATURE_NAMES, MLS1_NS, MLS_API, chatIsMls, isConflict, missingOf, requiresMls, requiresOf, type MlsChannelDevice, type MlsChannelStatus, type MlsVoiceKeys } from '../protocol/mls-channel.js';
 import { t } from '../i18n/index.js';
 import { muc2 } from './muc2.js';
 import { Observable, errorText } from './observable.js';
@@ -28,6 +28,7 @@ interface Account {
     asking: Set<string>;
     status: Map<string, MlsChannelStatus>;
     members: Map<string, MlsChannelDevice[]>;
+    voice: Map<string, MlsVoiceKeys>;
     /** Joins on their way, so a second tap does not start another. */
     joining: Map<string, Promise<string>>;
 }
@@ -45,8 +46,9 @@ export class MlsChannels extends Observable {
             if (!k) return;
             const { acc: _acc, jid: _jid, ...rest } = a;
             s.status.set(k, { ...(s.status.get(k) ?? { state: 'off' }), ...(rest as unknown as MlsChannelStatus) });
-            // The devices changed with the epoch: read again when next asked.
+            // The devices (and a voice channel's keys) changed with the epoch: read again when next asked.
             s.members.delete(k);
+            s.voice.delete(k);
             this.changed();
         });
         store.backend.on('conn', 'State', (a: Record<string, JsonValue>) => {
@@ -62,7 +64,7 @@ export class MlsChannels extends Observable {
     #account(acc: string): Account {
         let s = this.#accounts.get(acc);
         if (!s) {
-            s = { asking: new Set(), status: new Map(), members: new Map(), joining: new Map() };
+            s = { asking: new Set(), status: new Map(), members: new Map(), voice: new Map(), joining: new Map() };
             this.#accounts.set(acc, s);
         }
         return s;
@@ -241,6 +243,18 @@ export class MlsChannels extends Observable {
     /** The owner's switch: verified members may fill in older history. */
     async setHistoryFromMembers(acc: string, jid: string, on: boolean): Promise<string> {
         return this.#run(acc, MLS_API.set, { jid: low(jid), history_from_members: on ? 1 : 0 });
+    }
+
+    /**
+     * A voice channel's frame keys (§12); null until read. Asked again
+     * whenever a status event comes for the channel (a commit moves the keys).
+     */
+    voiceKeys(acc: string, jid: string): MlsVoiceKeys | null {
+        const s = this.#account(acc);
+        const k = low(jid);
+        const have = s.voice.get(k);
+        if (!have) this.#read<MlsVoiceKeys>(acc, `v ${k}`, MLS_API.voice, { jid: k }, (v) => void (v && typeof v === 'object' && s.voice.set(k, v)), () => void s.voice.set(k, { state: 'waiting' }));
+        return have ?? null;
     }
 
     async #run(acc: string, method: string, args: Record<string, JsonValue>): Promise<string> {

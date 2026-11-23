@@ -200,6 +200,10 @@ mockHandler(`${MLS_API.module}.${MLS_API.set}`, (args, ctx) => {
     return '';
 });
 
+// A voice channel's frame keys (§12; placeholder verb until MLS-API.md names it): ready
+// unless `mock mls_voice {waiting: true}` (mock/muc2-voice.ts) holds them back.
+mockHandler(`${MLS_API.module}.${MLS_API.voice}`, (_args, ctx) => ({ state: ctx.state.get('mls-voice-waiting') ? 'waiting' : 'ready', epoch: 3 }) as unknown as JsonValue);
+
 /** The smoke's and the tests' MLS channel (see the head of this file). */
 mockHandler('mock.mls_channel', (args, ctx) => {
     const w = world(ctx);
