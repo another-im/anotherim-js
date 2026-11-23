@@ -222,6 +222,10 @@ export const CANNOT_CALL = t('This contact cannot take a call right now.');
 /** How often, and how many times, the store's status is read again while the main tier is on its way under the open chats (`Store.checkMainTier`). */
 export const TIER_POLL_MS = 1_000;
 export const TIER_POLLS = 30;
+/** How many times a chat list re-read on a reconnect is made before it is left to the next one (`Store.#rereadChats`). */
+export const RESEED_TRIES = 3;
+/** How long after a failed chat list re-read it is made again. */
+export const RESEED_RETRY_MS = 2_000;
 
 /** The TCP endpoint and the route the sign-in sheet may name beside the JID (see `Store.signIn`). */
 /** A file's send options: a message's, and whether it is a GIF (`send_file -animation`). */
@@ -2734,23 +2738,46 @@ export class Store {
         // and calls are too: replies and events come in the backend's order,
         // so a `chatlist <Item>` after this answer is newer and has to win
         // over it (a chat read meanwhile would otherwise get its unread back).
-        await Promise.all([
-            this.api
-                .chatList(acc)
-                .catch(() => [] as ChatEntry[])
-                .then((chats) => this.#takeChats(acc, chats)),
-            front ? this.#reseedFront(acc) : undefined,
-        ]);
+        await Promise.all([this.#rereadChats(acc, RESEED_TRIES), front ? this.#reseedFront(acc) : undefined]);
         // The open chat is not re-read: `history.ts` retries what failed on
         // this same `connected`, and a reload would empty the window the
         // reader is reading (`ChatModel::handleEvent`).
     }
 
+    /**
+     * `acc`'s rows read again for `#reseed`. A read that fails is no list:
+     * the rows the page holds stay, and the read is made again
+     * `RESEED_RETRY_MS` later while the session is still up, `tries` in
+     * all. An empty list in its place emptied the account's chat list
+     * after a resumed stream until each chat's next event -- the room on
+     * screen gone from the list and from the search, and the chat closed
+     * (interop #44, runs 20261118-175012 and -183513). An account never
+     * listed yet takes the empty list, as before: there is nothing to keep.
+     */
+    async #rereadChats(acc: string, tries: number): Promise<void> {
+        let rows: ChatEntry[];
+        try {
+            rows = await this.api.chatList(acc);
+        } catch (err) {
+            console.warn(`anotherim: ${acc}'s chat list could not be read again`, err);
+            if (!this.#state.chatsListed.includes(acc)) this.#takeChats(acc, []);
+            if (tries > 1) {
+                setTimeout(() => {
+                    const { accounts, connState } = this.#state;
+                    if (accounts.includes(acc) && connState[acc] === 'connected') void this.#rereadChats(acc, tries - 1);
+                }, RESEED_RETRY_MS);
+            }
+            return;
+        }
+        this.#takeChats(acc, rows);
+    }
+
     /** The account in front's roster, and the calls that outlived a reload of the page (`CallsModel` re-seeds). */
     async #reseedFront(acc: string): Promise<void> {
-        const roster = await this.api.rosterGet(acc).catch(() => [] as RosterItem[]);
+        // A roster that could not be read is not an empty one: the one held stays.
+        const roster = await this.api.rosterGet(acc).catch(() => null);
         if (acc !== this.#state.activeAccount) return;
-        this.#patch({ roster });
+        if (roster) this.#patch({ roster });
         if (this.#mirror) return;
         this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
     }
