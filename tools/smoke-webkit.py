@@ -7585,7 +7585,7 @@ SCREENS += [
         "",
         ('the selector in the header, compact, on the account in front', account_select_in_header(sheet('aim-chat-picker'))),
         ('ann shown', account_select_named(PK, 'ann')),
-        ('the hint: contacts, rooms and chats first', f"{sheet('aim-chat-picker')}.querySelector('.search-hint').textContent.replace(/\\s+/g, ' ').trim().startsWith('Type a name to search your contacts, rooms and chats, or type an address.')"),
+        ('no hint under the field', f"!{sheet('aim-chat-picker')}.querySelector('.search-hint')"),
         ("ann's contacts", f"[...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')].some((b) => b.dataset.jid === 'reed@example.net')"),
         f"{ACCOUNT_SELECT_BTN(sheet('aim-chat-picker'))}.click()",
         "",
