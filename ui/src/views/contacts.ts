@@ -54,7 +54,8 @@ export { rename, remove };
  */
 export function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
     const actions = chatActions(store);
-    const pinned = (chat.pinned ?? 0) > 0;
+    // The workspace in front's pins (each workspace has its own), else the account's.
+    const pinned = actions.pinPlace(acc, chat) > 0;
     return {
         label: pinned ? t('Unpin chat') : t('Pin chat'),
         icon: 'pushPin',

@@ -2080,14 +2080,19 @@ export class AimChatList extends LitElement {
         this.searching = false;
     };
 
-    /** The pinned rows of `acc` as drawn, in list order: where a Ctrl+drag may land (pin-drag.ts). */
+    /**
+     * The pinned rows of `acc` as drawn, in list order: where a Ctrl+drag may
+     * land (pin-drag.ts). A workspace's pins are one list over its accounts:
+     * every pinned row then.
+     */
     #pinRows(acc: string): PinRow[] {
         const out: PinRow[] = [];
+        const one = !this.store || !chatActions(this.store).pinWorkspace();
         for (const li of this.renderRoot.querySelectorAll<HTMLElement>('ul.chats > li[data-place]')) {
-            if (li.dataset.acc !== acc) continue;
+            if (one && li.dataset.acc !== acc) continue;
             const jid = li.dataset.jid ?? '';
             const r = li.getBoundingClientRect();
-            out.push({ key: chatKey(acc, jid), jid, pinned: Number(li.dataset.place), top: r.top, bottom: r.bottom });
+            out.push({ key: chatKey(li.dataset.acc ?? acc, jid), jid, pinned: Number(li.dataset.place), top: r.top, bottom: r.bottom });
         }
         return out;
     }

@@ -10799,6 +10799,22 @@ def workspace_screens(theme, sfx):
             "",
             ('Family in front: its glyph in the header, people of another.im', f"{LIST}.querySelector('.title strong').textContent === 'Family' && !!{LIST}.querySelector('.title .ws-face')"),
         ], '', None, theme),
+        # Pins per workspace (the user, 2026-11-23): Pavel pinned in ann's,
+        # Mira in Everything; each list shows its own pins alone.
+        (f'workspaces pins{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('ann'),
+            "",
+            "anotherim.store.feature('chat-actions').pin('ann@another.im', 'pavel@another.im')",
+            "",
+            ('ann\'s workspace: Pavel pinned, on top with the pin', f"(() => {{ const p = [...{LIST}.querySelectorAll('ul.chats > li[data-pinned]')]; return p.map((li) => li.dataset.jid).join() === 'pavel@another.im' && {LIST}.querySelector('ul.chats > li').dataset.jid === 'pavel@another.im' && !!p[0].querySelector('.state.pin'); }})()"),
+            ws_pick('Everything'),
+            "",
+            "anotherim.store.feature('chat-actions').pin('ann@another.im', 'mira@example.org')",
+            "",
+            ('Everything has its own pins: Mira on top, Pavel not pinned here', f"(() => {{ const p = [...{LIST}.querySelectorAll('ul.chats > li[data-pinned]')]; return p.map((li) => li.dataset.jid).join() === 'mira@example.org' && {LIST}.querySelector('ul.chats > li').dataset.jid === 'mira@example.org'; }})()"),
+            ('the records: ann\'s pins Pavel, Everything\'s Mira', "(() => { const l = anotherim.store.feature('workspaces').list; const of = (n) => (l.find((w) => w.name === n).filter.pins || []).map((p) => p.jid).join(); return of('ann') === 'pavel@another.im' && of('Everything') === 'mira@example.org'; })()"),
+        ], '', None, theme),
         (f'workspaces room{sfx}', 1100, 720, [
             *WS_SETUP,
             ws_pick('Another IM'),

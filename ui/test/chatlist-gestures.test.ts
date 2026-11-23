@@ -342,6 +342,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(transport.sent.some((f) => (f as unknown[])[0] === 'chats' && (f as unknown[])[1] === 'unmute')).toBe(true);
     });
 
+    // With a workspace in front the pin is that workspace's own (`workspaces pin`, workspace-pins.test.ts).
     it("Pin pins, at the row's corner; a pinned chat's says Unpin and unpins", async () => {
         const { el, root, transport } = await list([
             chat({ jid: 'pavel@another.im', name: 'Pavel', last_activity: 5 }),
@@ -351,7 +352,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(actionsOf(root, 'pavel@another.im').at(-1)!.classList.contains('row-pin')).toBe(true);
         tap(buttonOf(root, 'pavel@another.im', 'pin'), W() - 20);
         await flush();
-        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 2)) === '["chatlist","pin"]')).toBe(true);
+        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 2)) === '["workspaces","pin"]')).toBe(true);
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
         await settle();
@@ -362,7 +363,7 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         transport.sent = [];
         tap(pin, W() - 20);
         await flush();
-        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 2)) === '["chatlist","unpin"]')).toBe(true);
+        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 2)) === '["workspaces","unpin"]')).toBe(true);
     });
 
     it('a tap elsewhere puts them away and opens nothing; the next tap opens', async () => {

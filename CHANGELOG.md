@@ -72,6 +72,12 @@ new words: the end-to-end tests find controls by their English labels.
   Gone: "Use tags" in Appearance and the tag editor ("New tag…",
   "Edit tag…" are now "New workspace", "Edit workspace…"). Needs
   libtacky 1.3.0-beta7.
+- Each workspace has its own pinned chats and their order: Pin chat,
+  Unpin chat and Ctrl+drag (Cmd+drag on a Mac) change the workspace in
+  front alone, and sync with it to your other devices. Chats you had
+  pinned stay pinned in every workspace that shows them, in the same
+  order. With "Show workspaces" off the list keeps the account's own
+  pins, as before (and as older versions show them).
 - Disconnect really disconnects: the account goes offline for now and
   stays enabled; Reconnect (the rail's account, the account menu, Set
   status) connects it at once, and so does the next start. Disable is

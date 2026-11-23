@@ -8,7 +8,7 @@ import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat, selfTitle } from './self-chat.js';
 import { chatlistView } from './chatlist-view.js';
-import { workspaces } from './workspaces.js';
+import { pinKey, workspaces, type Workspace } from './workspaces.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
@@ -266,13 +266,28 @@ export class ChatActions {
      * `chatlist`'s own synced list.
      */
     pin(acc: string, jid: string): void {
+        if (this.#wsPin(acc, jid, true)) return;
         this.#edit('chatlist', 'pin', acc, { jid });
         roomMirror(this.#store).pin(acc, jid, true);
     }
 
     unpin(acc: string, jid: string): void {
+        if (this.#wsPin(acc, jid, false)) return;
         this.#edit('chatlist', 'unpin', acc, { jid });
         roomMirror(this.#store).pin(acc, jid, false);
+    }
+
+    /**
+     * A pin or unpin in the workspace in front (pinWorkspace): its own
+     * pins alone (`workspaces pin`, libtacky 1.3.0-beta7), no other
+     * workspace's, nor the account's list or a room's bookmark (both
+     * account-wide). False with no workspace: the account's list then.
+     */
+    #wsPin(acc: string, jid: string, on: boolean): boolean {
+        const w = this.pinWorkspace();
+        if (!w || !acc || !jid) return false;
+        void workspaces(this.#store).pin(w, acc, jid, on).catch(() => undefined);
+        return true;
     }
 
     /**
@@ -283,6 +298,11 @@ export class ChatActions {
      */
     move(acc: string, jid: string, place: number): void {
         if (place < 1) return;
+        const w = this.pinWorkspace();
+        if (w) {
+            void workspaces(this.#store).movePin(w, acc, jid, place).catch(() => undefined);
+            return;
+        }
         this.#edit('chatlist', 'move', acc, { jid, place });
     }
 
@@ -426,8 +446,33 @@ export class ChatActions {
      */
     workspaceRows(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const ws = workspaces(this.#store);
-        const w = chatlistView(this.#store).workspacesShown ? ws.current : null;
-        return w ? this.active(rows, acc).filter((c) => ws.shows(w, c, chatAcc(c, acc))) : this.untagged(rows, acc);
+        const w = this.pinWorkspace();
+        if (!w) return this.untagged(rows, acc);
+        // Each row's `pinned` is its place among the workspace's own pins
+        // (state/workspaces.ts pinPlaces), so the order, the pin glyph, the
+        // menus and the Ctrl+drag read the workspace's.
+        const places = ws.pinPlaces(w);
+        const mine = rows.filter((c) => isListed(c) && ws.shows(w, c, chatAcc(c, acc))).map((c) => {
+            const place = places.get(pinKey(chatAcc(c, acc), c.jid)) ?? 0;
+            return (c.pinned ?? 0) === place ? c : { ...c, pinned: place };
+        });
+        return this.ordered(mine, acc);
+    }
+
+    /**
+     * The workspace whose pins the list draws and the pin verbs change (the
+     * user, 2026-11-23: pins are per workspace): the one in front while
+     * Show workspaces is on; null with it off, when the account in front's
+     * own list (`chatlist pin`) is the list's.
+     */
+    pinWorkspace(): Workspace | null {
+        return chatlistView(this.#store).workspacesShown ? workspaces(this.#store).current : null;
+    }
+
+    /** The 1-based place of chat `jid` of `acc` among the pins the list draws (pinWorkspace), 0 for none. */
+    pinPlace(acc: string, chat: ChatEntry): number {
+        const w = this.pinWorkspace();
+        return w ? workspaces(this.#store).pinPlace(w, acc, chat.jid) : Number(chat.pinned ?? 0);
     }
 
     /** The account in front's conversations, before any workspace or search. */

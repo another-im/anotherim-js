@@ -82,6 +82,8 @@ const FILTER_KEYS = [
     'accounts', 'bot', 'channel', 'chat_accounts', 'chats', 'exclude', 'exclude_accounts', 'groups', 'jid', 'kind', 'muted', 'unread',
     // The workspace keys (libtacky 1.3.0-beta7).
     'auto', 'color', 'domains', 'notify', 'skip_accounts', 'skip_domains', 'skip_types', 'symbol', 'types',
+    // A workspace's own pins (1.3.0-beta7), the pin verbs' alone.
+    'pins',
 ];
 const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
 const COLORS = ['blue', 'green', 'teal', 'purple', 'pink', 'red', 'orange', 'grey'];
@@ -148,10 +150,13 @@ function strictFilter(given: Record<string, unknown>, old: Tag | undefined): Rec
         if (!FILTER_KEYS.includes(key)) throw new Error(`tags set: unknown filter key "${key}"`);
     }
     workspaceKeys(out);
-    // `auto` is ensure's: the host's is ignored, the tag's own kept.
+    // `auto` is ensure's and `pins` the pin verbs': the host's are ignored, the tag's own kept.
     delete out.auto;
+    delete out.pins;
     const auto = (old?.filter as Record<string, unknown> | undefined)?.auto;
     if (typeof auto === 'string' && auto) out.auto = auto;
+    const pins = (old?.filter as Record<string, unknown> | undefined)?.pins;
+    if (Array.isArray(pins)) out.pins = pins;
     return { ...out, ...foreign };
 }
 
@@ -317,6 +322,77 @@ function freshId(s: TagsState): string {
             .padStart(8, '0')}`;
         if (!find(s, id)) return id;
     }
+}
+
+/** tags.tcl's NormPin, as a key: the account bare and lowercased, the chat's bare part lowercased, a room's `?join` kept. */
+function pinOf(acc: unknown, jid: unknown): { acc: string; jid: string } | null {
+    const a = String(acc ?? '').trim().split('/')[0]!.toLowerCase();
+    let j = String(jid ?? '').trim();
+    const join = j.endsWith('?join');
+    if (join) j = j.slice(0, -5);
+    if (!a.includes('@') && !a.includes('.')) return null;
+    if (!j || /^(urn:|https:\/\/)/i.test(j)) return null;
+    const slash = j.indexOf('/');
+    j = slash < 0 ? j.toLowerCase() : j.slice(0, slash).toLowerCase() + j.slice(slash);
+    return { acc: a, jid: join ? `${j.split('/')[0]}?join` : j };
+}
+
+/**
+ * A workspace's pins (tags.tcl pinChange, since 1.3.0-beta7): its own
+ * list, or -- one that never had one -- the account lists' pins of the
+ * chats it shows (ChatEntry.pinned), by place, an equal place in the
+ * accounts' order, taken as its own at its first change. The account
+ * lists are not written.
+ */
+function wsPins(ctx: MockContext, tag: Tag): { acc: string; jid: string }[] {
+    const own = (tag.filter as Record<string, unknown>).pins;
+    if (Array.isArray(own)) return own as { acc: string; jid: string }[];
+    const order: string[] = [];
+    const got: { place: number; at: number; pin: { acc: string; jid: string } }[] = [];
+    for (const c of ctx.chats) {
+        const acc = c.acc || ctx.acc;
+        if (!order.includes(acc)) order.push(acc);
+        const place = Number(c.pinned ?? 0);
+        if (!(place > 0) || !tagMatches(tag.filter, c, acc)) continue;
+        const pin = pinOf(acc, c.jid);
+        if (pin) got.push({ place, at: order.indexOf(acc), pin });
+    }
+    got.sort((a, b) => a.place - b.place || a.at - b.at);
+    return got.map((g) => g.pin);
+}
+
+for (const verb of ['pin', 'unpin', 'move'] as const) {
+    mockHandler(`workspaces.${verb}`, (args, ctx) => {
+        const s = held(ctx);
+        const id = typeof args.id === 'string' ? args.id.trim() : '';
+        if (!id) throw new Error(`workspaces ${verb} needs -id`);
+        if (BUILTIN.some((tag) => tag.id === id)) throw new Error(`a built-in tag has no pins: ${id}`);
+        const tag = s.custom.find((x) => x.id === id);
+        if (!tag) throw new Error(`no such tag: ${id}`);
+        for (const k of ['acc', 'jid'] as const) if (typeof args[k] !== 'string' || !args[k]) throw new Error(`workspaces ${verb} needs -${k}`);
+        const pin = pinOf(args.acc, args.jid);
+        if (!pin) throw new Error(`workspaces ${verb}: no chat JID: ${String(args.jid)}`);
+        const pins = wsPins(ctx, tag);
+        const was = pins.findIndex((p) => p.acc === pin.acc && p.jid === pin.jid);
+        let next = pins;
+        if (verb === 'pin' && was < 0) next = [...pins, pin];
+        if (verb === 'unpin' && was >= 0) next = pins.filter((_, i) => i !== was);
+        if (verb === 'move') {
+            const place = Number(args.place);
+            if (!Number.isInteger(place)) throw new Error('workspaces move needs -place, an integer');
+            if (was < 0) throw new Error(`not pinned in ${id}: ${pin.jid}`);
+            const to = Math.max(0, Math.min(place - 1, pins.length - 1));
+            if (to !== was) {
+                next = pins.filter((_, i) => i !== was);
+                next.splice(to, 0, pins[was]!);
+            }
+        }
+        if (next !== pins) {
+            tag.filter = { ...tag.filter, pins: next } as TagFilter;
+            announce(ctx, s);
+        }
+        return next as unknown as JsonValue;
+    });
 }
 
 /* Module `workspaces` (libtacky 1.3.0-beta7): the same list and verbs as `tags`, which is deprecated. */

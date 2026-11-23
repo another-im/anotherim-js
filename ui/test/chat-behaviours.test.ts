@@ -234,7 +234,8 @@ describe('pinned chats', () => {
     });
 
     it('the mock keeps the pin order and re-emits every row whose place moved', async () => {
-        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        // The account's own list (`chatlist pin`): with the workspaces shown a pin is the one in front's (workspace-pins.test.ts).
+        const backend = new Backend(new MockTransport({ autoScript: false, settings: { chatlist_workspaces: '0' } }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
         await store.begin();

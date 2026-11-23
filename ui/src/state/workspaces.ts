@@ -283,6 +283,64 @@ export class Workspaces extends Observable {
         }
     }
 
+    // -- pins (the user, 2026-11-23: each workspace its own) ---------------
+
+    /**
+     * `w`'s pinned chats in order, as libtacky keeps them (tags.tcl,
+     * TagFilter.pins since 1.3.0-beta7): its own list once it has one; a
+     * workspace that never had one (every tag of before) shows the account
+     * lists' pins (ChatEntry.pinned) of the chats it shows, by place, an
+     * equal place in the accounts' order -- the list its first change takes
+     * as its own, so every pin of before is a pin of every workspace that
+     * shows its chat. Keyed `acc\njid` (pinKey) to the 1-based place.
+     */
+    pinPlaces(w: Workspace): ReadonlyMap<string, number> {
+        const rows = this.#store.state.chats;
+        const accounts = this.#store.state.accounts;
+        const seen = this.#pinsSeen.get(w.id);
+        if (seen && seen.filter === w.filter && seen.rows === rows && seen.accounts === accounts) return seen.places;
+        const places = new Map<string, number>();
+        const own = w.filter.pins;
+        if (Array.isArray(own)) {
+            for (const p of own) {
+                const k = pinKey(String(p.acc ?? ''), String(p.jid ?? ''));
+                if (!places.has(k)) places.set(k, places.size + 1);
+            }
+        } else {
+            const front = this.#store.state.activeAccount;
+            const order = accounts.map(normJid);
+            const got: { place: number; at: number; key: string }[] = [];
+            for (const row of rows) {
+                const place = Number(row.pinned ?? 0);
+                if (!(place > 0)) continue;
+                const acc = chatAcc(row, front);
+                if (!this.shows(w, row, acc)) continue;
+                got.push({ place, at: order.indexOf(normJid(acc)), key: pinKey(acc, row.jid) });
+            }
+            got.sort((a, b) => a.place - b.place || a.at - b.at);
+            for (const g of got) if (!places.has(g.key)) places.set(g.key, places.size + 1);
+        }
+        this.#pinsSeen.set(w.id, { filter: w.filter, rows, accounts, places });
+        return places;
+    }
+
+    /** The 1-based place of chat `jid` of account `acc` among `w`'s pins; 0 for none. */
+    pinPlace(w: Workspace, acc: string, jid: string): number {
+        return this.pinPlaces(w).get(pinKey(acc, jid)) ?? 0;
+    }
+
+    /** Pin `jid` of `acc` in `w` (at its pins' foot), unpin it, or move it to `place` (1-based) among them: `workspaces pin`/`unpin`/`move`, told back as `<Changed>`. */
+    async pin(w: Workspace, acc: string, jid: string, on: boolean): Promise<void> {
+        const args = { id: w.id, acc: normJid(acc), jid };
+        await (on ? this.#store.api.wire.workspaces.pin(args) : this.#store.api.wire.workspaces.unpin(args));
+    }
+
+    async movePin(w: Workspace, acc: string, jid: string, place: number): Promise<void> {
+        await this.#store.api.wire.workspaces.move({ id: w.id, acc: normJid(acc), jid, place });
+    }
+
+    #pinsSeen = new Map<string, { filter: TagFilter; rows: readonly ChatEntry[]; accounts: readonly string[]; places: Map<string, number> }>();
+
     /** Remove a workspace the user deleted: an auto one is not made again. */
     async remove(id: string): Promise<void> {
         await tags(this.#store).remove(id);
@@ -395,6 +453,20 @@ export class Workspaces extends Observable {
         }
         settings.set(ROOM_TAGS, '');
     }
+}
+
+/**
+ * A pin's key, as libtacky's tags.tcl NormPin compares them: the account
+ * bare and lowercased; the chat JID's bare part lowercased, a room PM's
+ * nick as it is, a room's `?join` kept.
+ */
+export function pinKey(acc: string, jid: string): string {
+    let j = jid.trim();
+    const join = j.endsWith('?join');
+    if (join) j = j.slice(0, -5);
+    const slash = j.indexOf('/');
+    j = slash < 0 ? j.toLowerCase() : j.slice(0, slash).toLowerCase() + j.slice(slash);
+    return `${normJid(acc)}\n${join ? j.split('/')[0] + '?join' : j}`;
 }
 
 export function roomKey(acc: string, room: string): string {
