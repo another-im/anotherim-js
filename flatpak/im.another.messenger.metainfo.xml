@@ -42,6 +42,19 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~beta7" date="2026-11-23" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-beta7, built on libtacky 1.3.0-rc1: workspaces
+          instead of tags, with their own pins and notifications; guest
+          links for the browser and meetings; end-to-end encrypted (MLS)
+          channels; rooms with channels are MUX; voice channels and
+          screen sharing in the web app; per-file forward and delete;
+          quick replies, polls, chat wallpapers and GIFs; encrypted
+          history from another device; our own Flatpak repository.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~beta6" date="2026-11-23" type="development">
       <description>
         <p>

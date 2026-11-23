@@ -8,321 +8,49 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Settings has "Licenses", after Expert settings below a line: the app's
-  licence (MPL 2.0) and libtacky's (GPL 3.0), then every component they
-  include grouped by licence -- the Rust crates, the UI's packages, Tcl,
-  SQLCipher, libwebrtc, the fonts, the icons, the emoji data -- each
-  group opening to its components and "View license"; "All notices"
-  shows every component's licence and notice files. The texts ship with
-  the app (`make licenses` writes them).
-- Settings' version lines, at the foot of the categories, read
-  `anotherim-js 0.9.0-beta7 (flatpak)` and `on libtacky 1.3.0-rc1 (Linux
-  x86_64)`, one line each: the package in lower case (flatpak, appimage,
-  deb, rpm, aur, nix, windows, windows portable, macos, android, web) and
-  the system and CPU the app runs on (Web wasm32 in a browser). Hovering
-  or focusing a line (a long press on a phone) shows its details one per
-  line: the app's commit, Tauri, the webview and the UI's libraries;
-  libtacky's commit and the parts the build carries (tacky-media with
-  libwebrtc, libdatachannel or the browser's WebRTC, tacky-omemo,
-  tacky-otr, tacky-mtproto, tacky-olm, tacky-livekit, tacky-mls,
-  openpgp). A click or Enter copies the line with its details ("Version:
-  … / Built on libtacky …" before).
-- Guest links follow the room's server. A room's browser guest link is
-  now built on the web app its service names (`web` in its policy; for
-  another.im https://web.another.im/), for rooms of any server whose
-  service names one, and the guest signs in on that room's own server.
-  Opened in another server's web app, the guest page says "This link is
-  for another server's web app" and offers the right web app's link where
-  known, else the `xmpp:` link ("Open it there" | "Open in an XMPP app").
-- Guest links. Where guests can come (the room lets guests in, its
-  server has anonymous sign-in, and the app knows its web app:
-  web.another.im, or the web app you are using), a room's "Invite
-  link…" offers the same link for a browser beside the `xmpp:` one
-  ("Browser" | "XMPP app"; the code, Copy link and Share… follow the
-  choice): `https://<web app>/m/ROOM/CODE`, the guest page, no account
-  needed. New in the pencil's menu: "Invite a guest…" makes a meeting
-  (a chat and a voice channel, joined by invitation only, so the
-  link's uses and expiry hold) and its personal link, no use limit
-  and a day by default (a guest's reload signs in anew), the browser link first. "Expires after" gains
-  "1 hour" and "Longest allowed" (the service's longest; "Never" where
-  it has none). The sheet lists the links still live, with how many
-  of their uses are spent and until when, each with "Revoke". Room settings: "Guests can join". Classic rooms keep their
-  plain `xmpp:` link.
+## 0.9.0-beta7 — 2026-11-23
 
-- Picked messages: "Delete…" deletes all of them. The selection bar's
-  "Delete" (one own message) and "Delete locally" are one "Delete…",
-  last on the bar ("Delete locally" stays where none of the picked are
-  ours); its question names the count, "Delete 3 messages?". "Delete for
-  everyone" retracts each of ours and deletes the others on this device
-  only; "Delete on this device" deletes them all here. A picked
-  message's own "Delete…" stands for the whole selection. Before, only
-  the one message clicked was retracted.
-- The three buttons of a question such as "Delete message?" stand in
-  one row, the box widening for them; on a phone they stack, the
-  confirm on top.
-- Selection mode ticks files one by one: each picture or file of a
-  message of several has its own tick. Forward… with some files ticked
-  forwards only those. Delete… with some files ticked deletes only
-  those, from this device only, the message staying with the rest
-  ("Delete 2 files locally?"); picked beside whole messages, the whole
-  ones go as before and the dialog says the ticked files go from this
-  device only. Tapping the message itself still picks it whole (#144;
-  libtacky's `message forward` files and `message delete_files`).
-- An encrypted album that failed to send no longer offers "Send without
-  encryption…": its files stay encrypted, Retry sends it again.
-- Web: voice channels work in the browser. The web app could not get
-  into a voice channel's call at all: its libtacky had the LiveKit
-  client compiled in but never started, and the browser's answers to
-  the call's server were dropped. Share screen is on the call screen in
-  desktop browsers too, as on Discord: pick a screen, a window or a tab,
-  and its sound goes with it where the browser offers it (a tab's, and
-  on Windows the system's, in Chrome and Edge; Firefox and Safari share
-  the picture only). The others hear it once they Watch. Stop with the
-  same button or the browser's own bar. Needs libtacky 1.3.0-rc1.
+Built on libtacky 1.3.0-rc1.
 
-- Invite links to rooms with channels are `xmpp:` links only: Copy
-  link, Share… and the QR code all give the room's `xmpp:` address with
-  its code, never a web page. The web app offers itself to the browser
-  as the handler for `xmpp:` links, so such a link opens it; web links
-  made before (`…/i/#…`, `…/m/…`) still open when pasted or followed.
-
-- "Show history" under a retracted message opens what it said again,
-  ours and the other party's, with its earlier edits: the window said
-  "No earlier versions of this message were kept." every time since
-  messages went by their id, while the long-press menu's "Edit
-  history" still worked. It works in a thread's pane too.
-
-- End-to-end encrypted channels (MLS) in rooms with channels: a new
-  channel, or a new room's channels (New room, Advanced), can be
-  "End-to-end encrypted (MLS)", and an owner or admin can
-  turn it on for a channel under "Who can see and write" ("Turn on
-  encryption…", after one question: apps without MLS leave the channel
-  and can't join again). Such a channel wears a padlock in the list and
-  the header; its sheet shows who is in it, each device with its OMEMO
-  trust, and Verify…. History starts when you joined; older messages
-  can come from verified members' devices and carry a small mark.
-  Sending pauses while a device nobody vouched for is in the channel;
-  if the channel's server itself broke the rules, only Leave and Join
-  again are offered; a device you don't trust pauses sending until you
-  trust it; when the owner turns encryption off or the channel's
-  encryption is reset, the channel waits for "Use without encryption"
-  or "Join the new group". The sheet shows a safety code to compare
-  with the others. People join only by accepting an invitation
-  ("Invite…" in the channel's encryption sheet). While the channel
-  checks a member's devices, which can take minutes, it says
-  "Checking devices…" over the message field and what you send goes
-  out by itself once that is done; in a room with many encrypted
-  channels each one shows its own "Joining…" or "Checking devices…"
-  on the room's page. A join the server kept refusing as too busy says
-  so, with Try again.
-  A channel that needs something this app doesn't have is dimmed,
-  says "Needs an app with MLS." (or "Needs a newer app.") and doesn't
-  open. A voice channel can be encrypted the same way: its call says
-  "Waiting for keys…" until the keys came, then "End-to-end
-  encrypted". The web app carries MLS too. Needs libtacky 1.3.0-rc1.
-- Rooms: Join room and New room are one dialog, Join | Create at its
-  top, for rooms with channels (MUX) and classic rooms alike. It uses
-  your server's MUX service where there is one, the classic room
-  service otherwise; the service, the nickname and the password are
-  under Advanced, and so are a new room's address, description, who
-  can join, its channels and listing. On another.im
-  discuss@conference.another.im is suggested at the top of Join. A room
-  that wants a password asks for it, in the dialog or, joined from
-  elsewhere, with "Enter password…" over the chat. The pencil's menu:
-  "New private group…", "New public channel…", "New room with
-  channels…" and "Join a room with channels…" are gone; "New room…"
-  and "Join room…" open the dialog. "Rooms on another server…" and
-  "More" are Advanced now.
-
-- The round button to the latest message stands left of the chat's
-  scrollbar with a gap, and is a little larger (44 px); its count of
-  new messages sits centred on the button's top instead of over the
-  scrollbar (#157).
-- Linux and Windows: "Start with the system" is in Settings,
-  Notifications too, under "Stay connected when closed"; before, only
-  the first-run delivery step had it. On Linux, a start with the
-  setting on but no login entry (after moving between the Flatpak and
-  another build, say) writes the entry again, and the switch shows
-  whether one is there (#159).
-- A menu opened with a right click or a long press no longer draws the
-  blue keyboard mark on its first item; the mark appears once a key is
-  pressed, and at once for a menu opened from the keyboard.
-- Web: a conference link opened with no account gets a join page: a
-  name, Join as guest, and a shell of its own with the voice channel
-  and the text channel beside it, Leave ending the session (the server
-  may ask for a short proof of work first). Nothing stays in the
-  browser after Leave: the session's files, its account, and the name
-  typed, which the page asks for anew each time (#150).
-- Rooms with channels: MUC2 is MUX (Multi-User eXchange) now:
-  the module, its namespaces (`https://ns.another.im/mux/…`), the
-  mock's `mux.another.im` and docs/mux.md follow libtacky's rename.
-- "Updating your messages…" under the start-up wait while an account's
-  messages are opened a little slower once after this update (libtacky
-  builds its new message indexes; about five seconds for 400,000
-  messages). Needs libtacky 1.3.0-rc1.
-- Rooms: the members count stays beside the people button in the
-  chat header while the members list is open, as it is when closed.
-- Jumping to a message (a tap on a reply's quote, a pinned message, a
-  search hit) lights its whole row with a band in the accent colour
-  that fades out after a moment, instead of a ring round the bubble,
-  which on your own messages was the bubble's own colour and could not
-  be seen: among several of your own photos it now shows which one was
-  quoted. With reduced motion asked of the system the band comes and
-  goes without the fade (#152).
-- Rooms: a message someone else wrote that shows a read count under it
-  ("1") now has the same "✓✓ 1 view" row with the readers' faces atop
-  its menu, opening who read it, as yours do.
-- Desktop: menus are a little tighter (rows, the reaction bar and the
-  lines between groups), so your own message's whole menu fits a
-  720-pixel-tall window without scrolling; nothing in it is removed or
-  moved, and a phone's menus are unchanged.
-- Rooms: the "✓✓ N views" row with the readers' faces heads your read
-  message's menu again when the room's eyes are off ("Show who read"),
-  and after a reconnect: the menu now asks for the readers itself and
-  the row comes in, on a right-click, a long press, a picture's or the
-  words' menu alike, and in a thread.
-- Workspaces replace tags. A rail at the window's left edge (a bar
-  under the chat list on a phone) has one workspace per account, one
-  per room with channels you joined (its Text and Voice channels), and
-  your own. Each has a name, a symbol, a colour, its own notifications
-  (Default, All, Mentions, Off) and rules: accounts, kinds of chat
-  (people, groups, rooms, channels, bots, secret chats) and domains
-  shown or left out, chats added or left out by hand. Left out wins,
-  then added, then the rules. A workspace of every account is one with
-  no rule. Your tags become workspaces, nothing lost; the room tags
-  too. A workspace you delete does not come back by itself. At the
-  rail's foot are the workspace's accounts: a click for Set status…,
-  Saved messages and Profile; a right-click for Edit profile,
-  Disconnect and Disable…. Ctrl+1…9 and Ctrl+Alt+↑/↓ switch.
-  Gone: "Use tags" in Appearance and the tag editor ("New tag…",
-  "Edit tag…" are now "New workspace", "Edit workspace…"). Needs
-  libtacky 1.3.0-rc1.
-- Each workspace has its own pinned chats and their order: Pin chat,
-  Unpin chat and Ctrl+drag (Cmd+drag on a Mac) change the workspace in
-  front alone, and sync with it to your other devices. Chats you had
-  pinned stay pinned in every workspace that shows them, in the same
-  order. With "Show workspaces" off the list keeps the account's own
-  pins, as before (and as older versions show them).
-- Disconnect really disconnects: the account goes offline for now and
-  stays enabled; Reconnect (the rail's account, the account menu, Set
-  status) connects it at once, and so does the next start. Disable is
-  kept until the account is enabled again in Settings, Accounts, and
-  offers no Reconnect meanwhile. The tray's Offline is Disconnect.
-- A workspace's own notification setting also keeps push quiet for its
-  chats (those with no setting of their own), and follows from your
-  other devices like the rest of the workspace.
-- The tab bar over the chat list shows roster groups now: All, Groups
-  (group chats and rooms), then one tab per roster group, each with
-  the number of its chats waiting unread. It narrows the workspace in
-  front; a sideways swipe on a phone goes through its tabs.
-- The chat list's right-click menu has "Show workspaces", "Show
-  groups" (it was "Show tags") and "Show search bar" beside "Sort by
-  name". With "Show search bar" off (the default) the search field
-  comes out for one search (the glass or Ctrl+F) and goes when the
-  search is done; on, it is always there.
-- Calls with a Telegram contact (through the gateway): Camera and Share
-  screen are shown dimmed on an audio call, saying why ("Video cannot be
-  added to a call through Telegram."), and no longer flash the screen
-  picker (#153). The security emoji show Telegram's four once the
-  gateway sends them, and none before: our seven only covered the leg to
-  the gateway and could never match (#156).
-- Call notices ("… cannot receive video", "The screen could not be
-  shared.") are shown in the call's own window, and as a notification
-  when that window is minimised, not under it in the main window (#154).
-- Linux: the screen picker comes up over the call window instead of
-  unparented and off-screen (#155; needs libtacky 1.3.0-rc1).
-- NixOS: the repository is a flake (`nix run
-  git+https://dev.another.im/another-im/anotherim-js`), building
-  libtacky from its submodule and the app offline. Contributed (#142).
-- NixOS: "Start with the system" starts the app through its wrapper
-  (`/run/current-system/sw/bin/anotherim`), so it keeps the tray, sound
-  and video after an update; an entry an earlier build wrote is
-  rewritten at the next start. Links and files open without the
-  package's own GIO and GStreamer modules, and evaluating the flake no
-  longer downloads libwebrtc again after a garbage collection.
-  Contributed (#158).
-- Linux builds: libtacky's Rust is kept to itself in the app again
-  (broken since libtacky 1.3 bundled several Rust libraries), and a
-  build now stops if that cannot be done. Contributed (#142).
-- Import encrypted history (on the account page): another device of
-  yours sends the encrypted messages it has once both screens show the
-  same seven emoji and you say they match on both. On Android the
-  sending device asks for your fingerprint or screen lock first; on the
-  desktop and in the browser it does not yet. Closing the sheet while it
-  works only hides it. A message another device handed over wears its
-  own mark, "Handed over by your other device". Contributed (#116).
-- Missed messages between your devices: a device you verified gets the
-  messages it could not read from another of yours by itself. On by
-  default; a switch on the account page, under Encrypted history,
-  turns it off. Contributed (#122).
-- Join room: one field, "Room name or address", with your server's
-  rooms listed under it at once and filtered as you type; a name alone
-  joins that room on your server, or "Create room" makes it. "Rooms on
-  another server…" needs only the server's domain, and the servers used
-  stay as chips. Nickname and password are under "More", and a room that
-  wants a password asks for it again in place. The "Service" field and
-  its "Discover" button are gone.
-- An invite link with a token (XEP-0488), pasted in Join room or opened
-  from outside, joins once with it; the token is no longer kept as the
-  room's password, which failed every later join once it expired.
-- Quick replies (XEP-0439): "Quick replies" in the paperclip's menu of a
-  one-to-one chat sends your message with reply chips and buttons, up to
-  eight of each. Your own message shows them, and who pressed which under
-  it ("Pavel pressed Yes"). Chips over the composer now go once you
-  answered.
-- Polls: "Poll" in the paperclip's menu (right click or long press) of
-  a chat or a room asks a question with 2 to 20 options, Multiple
-  answers, Hide results until voted and an optional end. A poll draws
-  its options as bars with shares and counts; a tap votes, changes or
-  takes back the vote; the count lists who chose what; its creator has
-  "Close poll" and others in a room "Results" in the message menu. The
-  card's Vote and Retract vote buttons are gone (a tap does both).
-- "Set wallpaper…" in a chat's menu, in contact info's More and in a
-  room's menu: a chat's own wallpaper (Pattern, Plain or a picture),
-  accent colour and dim, or with "Use for all chats" the account's
-  default; synced, sealed, to the account's other devices. A chat
-  without one keeps this device's wallpaper and accent.
-- Delta Chat, where your server runs its gateway: your account becomes
-  a Delta Chat address (its card on the account page, with key backup
-  and restore), invite and join by QR code or link, mail contacts and
-  Delta Chat groups; messages are OpenPGP-encrypted on your device, with
-  the lock in the header, on each message, on the contact's card and
-  in Encryption information (verified, key known or no key yet), never
-  "not end-to-end encrypted" for the gateway. Experimental, not yet
-  tried against a real gateway (#124).
-- Private rooms show who joined, left, was removed or banned, and nick
-  changes, as short centred lines; several at once share one line
-  ("Anna, Bob and 3 others joined"). Not unread, not in the chat list.
-- An address with an escaped @ (a Delta Chat contact's
-  bob\40example.org@…) reads bob@example.org on its card, in lists,
-  menus and notices.
-- A room's password from an xmpp: join link is kept for rejoining again;
-  an invite link's one-time token still is not.
-- The emoji to compare (history transfer, Matrix verification) keep
-  their names whole, wrapping between emoji instead of inside a name.
-- An xmpp: link whose password or room holds an escaped ; = & or %
-  (password=s%3Bcret) keeps it whole instead of being cut at the ;.
-- The composer's "Stickers" button is now "Media" (same icon): one
-  sheet with Emoji, Stickers and GIFs tabs, opening on the last one
-  used. GIFs lists the GIFs saved on this device; "Pick a file…" sends a
-  .gif, .webm or .mp4 as a GIF.
-- GIFs: "Save GIF" in the menu of a GIF (a GIF picture, or a clip
-  marked as one) keeps it on this device, at most 200, for the Media
-  sheet's GIFs tab; a GIF sent from there or picked as a .gif, .webm or
-  .mp4 goes as it is, marked a GIF. A GIF clip plays muted and looping
-  in the chat and in the viewer, with no controls.
-- GIFs no longer play by themselves: a GIF stands on its first frame
-  until a tap plays it (a tap again stops it), and the Media sheet's
-  GIFs play while pointed at. Settings → Appearance → "Play GIFs
-  automatically" turns autoplay back on; reduced motion keeps it off.
-  A GIF stops off screen and while the window is hidden.
-- Linux: our own Flatpak repository, https://flatpak.another.im/, so
-  `flatpak update` brings new versions. Betas are published on its beta
-  branch (`flatpak install --from
-  https://flatpak.another.im/another-im-beta.flatpakref`); a stable
-  branch starts with 0.9.0. The release page's Flatpak now updates from
-  the repository too; an older one installed beside it is removed with
-  `flatpak uninstall im.another.messenger//master`.
+- Workspaces replace tags: a rail at the window's left (a bar on a
+  phone) with one workspace per account, per room with channels and
+  your own; each with a name, symbol, colour, notifications (also for
+  push), rules (accounts, kinds of chat, domains) and its own pinned
+  chats, synced to your other devices. Your tags become workspaces.
+  The tab bar over the chat list shows All, Groups and your roster
+  groups. Disconnect keeps the account enabled; Reconnect brings it
+  back at once.
+- Guests: a room's invite link can be a browser link
+  (`https://<web app>/m/ROOM/CODE`) where the room takes guests and its
+  server names its web app; "Invite a guest…" makes a meeting with its
+  own link; live links listed with Revoke. In the web app a link opened
+  with no account joins as a guest, nothing kept after Leave (#150).
+- End-to-end encrypted channels (MLS) in rooms with channels, text and
+  voice; members join by invitation; devices checked against OMEMO.
+- Rooms with channels are MUX (Multi-User eXchange) now. Join room and
+  New room are one dialog (Join | Create, details under Advanced).
+- Web: voice channels work in the browser, and Share screen with its
+  sound in desktop browsers.
+- Selection mode ticks files one by one: Forward… or Delete… only those
+  (#144); one "Delete…" for all picked messages.
+- Calls through Telegram: no video added to an audio call (#153), the
+  gateway's emoji instead of ours (#156); call notices in the call's
+  window (#154); on Linux the screen picker over the call window
+  (#155).
+- Quick replies (XEP-0439), polls, a chat's own wallpaper and accent,
+  GIFs (saved, sent, played on a tap), the Media sheet (Emoji, Stickers,
+  GIFs), Delta Chat through a mail gateway (experimental, #124).
+- Import encrypted history from another device of yours (#116); missed
+  messages between your verified devices (#122).
+- A jump to a message lights its whole row (#152); the latest-message
+  button clears the scrollbar (#157); "Start with the system" in
+  Settings on Linux and Windows (#159); the views row atop a read
+  message's menu; tighter desktop menus.
+- Settings' foot: `anotherim-js <version> (<package>)` and `on libtacky
+  <version> (<system> <CPU>)`, details on hover.
+- "Updating your messages…" once at the first start (new indexes).
+- Linux: our own Flatpak repository, https://flatpak.another.im/ (beta
+  branch for betas). NixOS flake (#142, #158).
 
 ## 0.9.0-beta6 — 2026-11-23
 
