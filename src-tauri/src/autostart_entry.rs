@@ -13,7 +13,8 @@
 //!   script and not a link to the binary says so (Nix's, nix/package.nix:
 //!   the binary sits in a store path that a system update replaces, and
 //!   started bare it misses the wrapper's environment). A bare name is
-//!   looked up on `PATH` now and the file found there written, unresolved
+//!   looked up on `PATH` now, the first there that resolves to one of the
+//!   absolute ones listed (or to the binary) taken, and written unresolved
 //!   (`/run/current-system/sw/bin/anotherim`, which an update keeps), so
 //!   the entry does not depend on the `PATH` of whatever starts it at login;
 //!   an absolute one is written as it is. An entry naming this binary while
@@ -45,8 +46,8 @@ pub fn file_name(id: &str, profile: Option<&str>) -> String {
 
 /// What the entry starts: `$APPIMAGE` when set (absolute), else the first
 /// of `named` (`$ANOTHERIM_LAUNCHER`, a list) that `resolve` finds -- a bare
-/// name as the file on `path_var` that holds it, an absolute path as it is
-/// -- else the first file on `path_var` named as `exe` that `resolve`
+/// name as the file on `path_var` that holds it and resolves to one of the
+/// listed absolute paths or to `exe`, an absolute path as it is -- else the first file on `path_var` named as `exe` that `resolve`
 /// (canonicalize) takes to the same file as `exe`, else `exe`.
 pub fn launcher(
     appimage: Option<&OsStr>,
@@ -58,14 +59,22 @@ pub fn launcher(
     if let Some(image) = appimage.map(Path::new).filter(|p| p.is_absolute()) {
         return image.to_path_buf();
     }
-    for wanted in named.map(|v| std::env::split_paths(v).collect::<Vec<_>>()).unwrap_or_default() {
+    let named: Vec<PathBuf> = named.map(|v| std::env::split_paths(v).collect()).unwrap_or_default();
+    // What a bare name's hit on PATH must be: one of the listed absolute
+    // launchers, or this binary, so that someone else's program of the
+    // name earlier on PATH is never what the entry starts.
+    let ours: Vec<PathBuf> = named.iter().filter(|p| p.is_absolute()).map(PathBuf::as_path).chain([exe]).filter_map(&resolve).collect();
+    for wanted in &named {
         if wanted.is_absolute() {
-            if resolve(&wanted).is_some() {
-                return wanted;
+            if resolve(wanted).is_some() {
+                return wanted.clone();
             }
         } else if wanted.components().count() == 1 {
             let on_path = path_var.and_then(|v| {
-                std::env::split_paths(v).filter(|d| d.is_absolute()).map(|d| d.join(&wanted)).find(|p| resolve(p).is_some())
+                std::env::split_paths(v)
+                    .filter(|d| d.is_absolute())
+                    .map(|d| d.join(wanted))
+                    .find(|p| resolve(p).is_some_and(|r| ours.contains(&r)))
             });
             if let Some(found) = on_path {
                 return found;
@@ -276,6 +285,19 @@ mod tests {
         let wrapper = Path::new("/nix/store/aaa-anotherim/bin/anotherim");
         assert_eq!(launcher(None, named, exe, Some(OsStr::new("/usr/bin")), &links), wrapper);
         assert_eq!(launcher(None, named, exe, None, &links), wrapper);
+        // Someone else's anotherim earlier on PATH is skipped for ours.
+        let theirs = std::env::join_paths(["/home/ann/.local/bin", "/run/current-system/sw/bin"]).unwrap();
+        let links_too = resolver(&[
+            ("/home/ann/.local/bin/anotherim", "/home/ann/Apps/another.im.AppImage"),
+            ("/run/current-system/sw/bin/anotherim", "/nix/store/aaa-anotherim/bin/anotherim"),
+            ("/nix/store/aaa-anotherim/bin/anotherim", "/nix/store/aaa-anotherim/bin/anotherim"),
+            ("/nix/store/aaa-anotherim/libexec/anotherim/anotherim", "/nix/store/aaa-anotherim/libexec/anotherim/anotherim"),
+        ]);
+        assert_eq!(launcher(None, named, exe, Some(&theirs), &links_too), sw);
+        let only_theirs = OsStr::new("/home/ann/.local/bin");
+        assert_eq!(launcher(None, named, exe, Some(only_theirs), &links_too), wrapper);
+        // A bare name alone is taken only when it resolves to this binary.
+        assert_eq!(launcher(None, Some(OsStr::new("anotherim")), exe, Some(only_theirs), &links_too), exe);
         // Nothing listed is there, a relative path, or none listed: the usual rules.
         assert_eq!(launcher(None, Some(OsStr::new("anotherim")), exe, Some(OsStr::new("/usr/bin")), &links), exe);
         assert_eq!(launcher(None, Some(OsStr::new("bin/anotherim")), exe, Some(&path), &links), exe);

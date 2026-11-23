@@ -11,6 +11,13 @@ new words: the end-to-end tests find controls by their English labels.
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).
+- NixOS: "Start with the system" starts the app through its wrapper
+  (`/run/current-system/sw/bin/anotherim`), so it keeps the tray, sound
+  and video after an update; an entry an earlier build wrote is
+  rewritten at the next start. Links and files open without the
+  package's own GIO and GStreamer modules, and evaluating the flake no
+  longer downloads libwebrtc again after a garbage collection.
+  Contributed (#158).
 - Linux builds: libtacky's Rust is kept to itself in the app again
   (broken since libtacky 1.3 bundled several Rust libraries), and a
   build now stops if that cannot be done. Contributed (#142).

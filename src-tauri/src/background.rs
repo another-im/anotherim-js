@@ -355,9 +355,13 @@ mod autostart {
         let appimage = std::env::var_os("APPIMAGE");
         let named = std::env::var_os("ANOTHERIM_LAUNCHER");
         let path = std::env::var_os("PATH");
-        // A file, as state() asks: a directory of the name is no program.
+        // An executable file: a directory of the name, or a file no one may
+        // run, is no program.
         Ok(autostart_entry::launcher(appimage.as_deref(), named.as_deref(), &exe, path.as_deref(), |p| {
-            std::fs::canonicalize(p).ok().filter(|p| p.is_file())
+            use std::os::unix::fs::PermissionsExt;
+            let real = std::fs::canonicalize(p).ok()?;
+            let meta = real.metadata().ok()?;
+            (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(real)
         }))
     }
 
