@@ -75,14 +75,29 @@ export class ChatlistView extends Observable {
         this.#store.settings.set(SHOW_SEARCH, on ? '1' : '0');
     }
 
-    /** The tabs for `rows` (the workspace's chats): All, Groups, then the roster groups by name. */
+    /**
+     * The tabs for `rows` (the workspace's chats): All, Groups, then the
+     * roster groups by name. A list draw asks for them several times (the
+     * bar, its counts, the tab in front, the swipe), each a walk of the
+     * whole roster: worked out once per task for the same rows and roster.
+     */
     tabs(rows: readonly ChatEntry[]): GroupTab[] {
+        const roster = this.#store.state.roster;
+        const m = this.#tabs;
+        if (m && m.rows === rows && m.roster === roster) return m.out;
         const names = new Set<string>();
-        for (const r of this.#store.state.roster) for (const g of r.groups ?? []) if (g) names.add(g);
+        for (const r of roster) for (const g of r.groups ?? []) if (g) names.add(g);
         for (const r of rows) if (isContactChat(r)) for (const g of r.groups ?? []) if (g) names.add(g);
         const groups = [...names].sort((a, b) => a.localeCompare(b));
-        return [{ id: 'all', label: t('All') }, { id: 'groups', label: t('Groups') }, ...groups.map((g) => ({ id: `g:${g}`, label: g }))];
+        const out = [{ id: 'all', label: t('All') }, { id: 'groups', label: t('Groups') }, ...groups.map((g) => ({ id: `g:${g}`, label: g }))];
+        this.#tabs = { rows, roster, out };
+        sameTask(() => {
+            this.#tabs = null;
+        });
+        return out;
     }
+
+    #tabs: { rows: readonly ChatEntry[]; roster: unknown; out: GroupTab[] } | null = null;
 
     /** The tab in front: the one chosen while it is there, else All. */
     active(rows: readonly ChatEntry[]): string {
@@ -113,6 +128,17 @@ export class ChatlistView extends Observable {
         }
         return { count, muted };
     }
+}
+
+/**
+ * Run `forget` once the task that is running ends (a macrotask later): a
+ * value worked out for one list draw -- Lit's updates of the list and its
+ * bars run in that task's microtasks -- is kept for the rest of it and
+ * never outlives it, so nothing it read (a mute's expiry, a language) can
+ * go stale under it.
+ */
+export function sameTask(forget: () => void): void {
+    setTimeout(forget, 0);
 }
 
 /** A contact's one-to-one chat: no room, no private message in one. */

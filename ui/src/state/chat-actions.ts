@@ -9,7 +9,7 @@ import { CHATLIST_SORT } from './preferences.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat, selfTitle } from './self-chat.js';
-import { chatlistView } from './chatlist-view.js';
+import { chatlistView, sameTask } from './chatlist-view.js';
 import { pinKey, workspaces, type Workspace } from './workspaces.js';
 import { roomMirror } from './room-mirror.js';
 import { gateways } from './gateways.js';
@@ -454,12 +454,25 @@ export class ChatActions {
         // (state/workspaces.ts pinPlaces), so the order, the pin glyph, the
         // menus and the Ctrl+drag read the workspace's.
         const places = ws.pinPlaces(w);
+        // One list draw asks for these rows four or five times (the rows,
+        // the groups' bar and its counts, the swipe's tabs and the one in
+        // front), each a filter of every chat by the workspace's rule and a
+        // sort: worked out once per task for the same inputs (sameTask).
+        const m = this.#wsRows;
+        if (m && m.rows === rows && m.acc === acc && m.w === w && m.places === places && m.sort === this.sort) return m.out;
         const mine = rows.filter((c) => isListed(c) && ws.shows(w, c, chatAcc(c, acc))).map((c) => {
             const place = places.get(pinKey(chatAcc(c, acc), c.jid)) ?? 0;
             return (c.pinned ?? 0) === place ? c : { ...c, pinned: place };
         });
-        return this.ordered(mine, acc);
+        const out = this.ordered(mine, acc);
+        this.#wsRows = { rows, acc, w, places, sort: this.sort, out };
+        sameTask(() => {
+            this.#wsRows = null;
+        });
+        return out;
     }
+
+    #wsRows: { rows: readonly ChatEntry[]; acc: string; w: Workspace; places: ReadonlyMap<string, number>; sort: string; out: ChatEntry[] } | null = null;
 
     /**
      * The workspace whose pins the list draws and the pin verbs change (the

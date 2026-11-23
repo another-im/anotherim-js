@@ -169,9 +169,18 @@ export function domainHits(list: readonly string[], domain: string): boolean {
 
 /** A workspace list as the filter holds it: an array (or a string of words, as an older host may keep one). */
 function words(v: unknown): string[] {
-    if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string' && x !== '').map((x) => x.toLowerCase());
+    if (Array.isArray(v)) {
+        // A filter's lists are made once and never changed in place (a
+        // change is a new filter): each read lowercased once, not per row.
+        const seen = wordsOf.get(v);
+        if (seen) return seen;
+        const out = v.filter((x): x is string => typeof x === 'string' && x !== '').map((x) => x.toLowerCase());
+        wordsOf.set(v, out);
+        return out;
+    }
     return typeof v === 'string' ? v.toLowerCase().split(/\s+/).filter(Boolean) : [];
 }
+const wordsOf = new WeakMap<readonly unknown[], string[]>();
 
 function asMap(v: unknown): Record<string, string[]> | undefined {
     return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string[]>) : undefined;
@@ -214,6 +223,13 @@ function asBool(v: unknown): boolean {
 
 /** tags.tcl's NormJid: the bare JID, lowercased; "" for none. */
 export function normJid(j: string): string {
+    // A list draw asks this of the same account for every row (tagMatches,
+    // the workspaces): the last answer is kept.
+    if (j === lastJid) return lastNorm;
     const bare = j.trim().split('/')[0] ?? '';
-    return bare.toLowerCase();
+    lastJid = j;
+    lastNorm = bare.toLowerCase();
+    return lastNorm;
 }
+let lastJid = '';
+let lastNorm = '';
