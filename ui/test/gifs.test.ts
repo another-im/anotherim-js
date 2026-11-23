@@ -292,6 +292,16 @@ describe('Save GIF in the message menu', () => {
         await backend.stop();
     });
 
+    it('follows the menu scope: on the GIF itself, offered; on the words, not (#143)', async () => {
+        const { backend, store } = await onMock();
+        const scoped = (m: Message, scope: { file?: number; text?: boolean }) =>
+            menuItems('message', { acc: ACC, chat, message: m, ...scope }, store).map((i) => i.label);
+        expect(scoped(gifPicture(), { file: 0 })).toContain('Save GIF');
+        expect(scoped(gifPicture(), { text: true })).not.toContain('Save GIF');
+        expect(scoped(png(), { file: 0 })).not.toContain('Save GIF');
+        await backend.stop();
+    });
+
     it('keeps the bytes the message carries', async () => {
         const { backend, store } = await onMock();
         const bytes = vi.spyOn(store, 'attachmentBytes').mockResolvedValue(new Uint8Array([1, 2, 3]));

@@ -21,9 +21,14 @@ export function savableGif(a: Pick<Attachment, 'url' | 'kind' | 'mime' | 'type'>
     return isAnimation(a) && GIF_MIMES.has(mime);
 }
 
-contribute('message', 410, ({ message: m }, store) => {
-    if (m.retracted || m.sticker) return [];
-    const atts = messageAttachments(m).filter(savableGif);
+/*
+ * Opened on a file (#143), that file alone; on the words, none; on the
+ * bubble, every GIF it carries.
+ */
+contribute('message', 410, ({ message: m, file, text }, store) => {
+    if (m.retracted || m.sticker || text) return [];
+    const all = messageAttachments(m);
+    const atts = (file !== undefined ? all.slice(file, file + 1) : all).filter(savableGif);
     return atts.map((a, i) => ({
         label: atts.length > 1 ? t('Save GIF ({n})', { n: i + 1 }) : t('Save GIF'),
         icon: 'bookmark' as const,
