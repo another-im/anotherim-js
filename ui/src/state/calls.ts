@@ -237,6 +237,9 @@ interface Peer {
     screen: MediaStreamTrack | null;
     /** An SFU publisher's screen line (`<MediaAddScreen>`), what `<MediaRemoveScreen>` takes off. */
     screenSender?: RTCRtpSender | null;
+    /** The shared screen's sound on an SFU publisher (`<MediaAddScreen> -audio 1`): its track and its own line. */
+    screenAudio?: MediaStreamTrack | null;
+    screenAudioSender?: RTCRtpSender | null;
     /**
      * The video we offered mid-call (CONTRACT-video.md case 1) and what it
      * was for, until `<Renegotiated>` says how it went: one at a time.
@@ -1302,7 +1305,7 @@ export class Calls {
                 this.#addVideo(key, acc, sid);
                 return;
             case 'MediaAddScreen':
-                this.#addScreen(key, acc, sid);
+                this.#addScreen(key, acc, sid, bool(args.audio));
                 return;
             case 'MediaRemoveScreen':
                 this.#removeScreen(key, acc, sid);
@@ -1624,6 +1627,8 @@ export class Calls {
             peer.screen.stop();
             peer.screen = null;
         }
+        peer.screenAudio?.stop();
+        peer.screenAudio = null;
         peer.pending = null;
         peer.pc.onicecandidate = null;
         peer.pc.onconnectionstatechange = null;
@@ -1689,12 +1694,12 @@ export class Calls {
         });
     }
 
-    /** A publisher's new offer, reported with its screen's line named `screen` (screenMsid). */
+    /** A publisher's new offer, reported with its screen's lines named `screen` and `screen_audio` (screenMsid). */
     async #offerPublisher(peer: Peer, acc: string, sid: string): Promise<void> {
         const offer = await peer.pc.createOffer();
         await peer.pc.setLocalDescription(offer);
         const sdp = peer.pc.localDescription?.sdp ?? offer.sdp ?? '';
-        this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id) : sdp, 'offer');
+        this.api.callsLocalDescription(acc, sid, peer.screen ? screenMsid(sdp, peer.screen.id, peer.screenAudio?.id ?? '') : sdp, 'offer');
     }
 
     /** Screens picked inside the click that shares (`pickScreen`), by account, for the `<MediaAddScreen>` that follows. */
@@ -1706,17 +1711,35 @@ export class Calls {
      * comes after a round trip. Rejects as getDisplayMedia does (the
      * picker closed is a NotAllowedError or an AbortError); the screen
      * waits for the account's `<MediaAddScreen>` (`dropScreen` lets it go).
+     * Its sound is asked for too (a tab's or the system's, where the
+     * browser offers it: Chromium's picker; others give none): resolves
+     * true when the picked capture has an audio track.
      */
-    pickScreen(acc: string): Promise<void> {
-        let asked: Promise<MediaStream>;
-        try {
-            asked = this.#deps.displayMedia({ video: true, audio: false });
-        } catch (err) {
-            asked = Promise.reject(err);
-        }
-        return asked.then((stream) => {
+    pickScreen(acc: string): Promise<boolean> {
+        return this.#displayWithSound().then((stream) => {
             this.dropScreen(acc);
             this.#pickedScreens.set(acc, stream);
+            return stream.getAudioTracks().length > 0;
+        });
+    }
+
+    /**
+     * getDisplayMedia with the screen's sound asked for; a browser that
+     * refuses the audio member itself (a TypeError, not the user's no) is
+     * asked again for the picture alone.
+     */
+    #displayWithSound(): Promise<MediaStream> {
+        const ask = (audio: boolean): Promise<MediaStream> => {
+            try {
+                return this.#deps.displayMedia(audio ? SCREEN_WITH_SOUND : { video: true, audio: false });
+            } catch (err) {
+                return Promise.reject(err);
+            }
+        };
+        return ask(true).catch((err: unknown) => {
+            const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+            if (name === 'TypeError') return ask(false);
+            throw err;
         });
     }
 
@@ -1735,7 +1758,7 @@ export class Calls {
      * and the new offer. Ended from the browser's own bar, the share stops
      * (`onScreenEnded`, the grid's set_screen_share off).
      */
-    #addScreen(key: string, acc: string, sid: string): void {
+    #addScreen(key: string, acc: string, sid: string, sound = false): void {
         const picked = this.#pickedScreens.get(acc);
         this.#pickedScreens.delete(acc);
         this.#enqueue(key, async () => {
@@ -1747,7 +1770,7 @@ export class Calls {
             let stream = picked;
             if (!stream) {
                 try {
-                    stream = await bounded(this.#deps.displayMedia({ video: true, audio: false }), stopStream);
+                    stream = await bounded(sound ? this.#displayWithSound() : this.#deps.displayMedia({ video: true, audio: false }), stopStream);
                 } catch (err) {
                     const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
                     this.#screenEnded(acc, name === 'NotAllowedError' || name === 'AbortError' ? '' : message(err));
@@ -1755,9 +1778,12 @@ export class Calls {
                 }
             }
             const track = stream.getVideoTracks()[0];
-            for (const t of stream.getTracks()) if (t !== track) t.stop();
+            // Its sound only where libtacky announced it (-audio 1).
+            const audio = sound ? (stream.getAudioTracks()[0] ?? null) : null;
+            for (const t of stream.getTracks()) if (t !== track && t !== audio) t.stop();
             if (!track || peer.closed) {
                 track?.stop();
+                audio?.stop();
                 return;
             }
             // A screen of text: sharp rather than smooth.
@@ -1768,6 +1794,11 @@ export class Calls {
             peer.screen = track;
             const tr = peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [new MediaStream([track])] }) as RTCRtpTransceiver | undefined;
             peer.screenSender = tr?.sender ?? null;
+            if (audio) {
+                peer.screenAudio = audio;
+                const ta = peer.pc.addTransceiver(audio, { direction: 'sendonly', streams: [new MediaStream([audio])] }) as RTCRtpTransceiver | undefined;
+                peer.screenAudioSender = ta?.sender ?? null;
+            }
             await this.#offerPublisher(peer, acc, sid);
         });
     }
@@ -1782,9 +1813,13 @@ export class Calls {
             peer.screen = null;
             track.onended = null;
             track.stop();
-            const sender = peer.screenSender;
+            peer.screenAudio?.stop();
+            peer.screenAudio = null;
+            const senders = [peer.screenSender, peer.screenAudioSender];
             peer.screenSender = null;
-            if (sender) {
+            peer.screenAudioSender = null;
+            for (const sender of senders) {
+                if (!sender) continue;
                 try {
                     peer.pc.removeTrack(sender);
                 } catch (err) {
@@ -2113,17 +2148,35 @@ function bool(v: JsonValue | undefined): boolean {
 
 /**
  * An SFU publisher's offer with the screen's track id (`track`, the
- * browser's own) as `screen` in its a=msid and a=ssrc msid lines: the cid
- * libtacky announced the screen under (add_track -cid screen), by which
- * the call's server knows the line as the screen and not the camera.
+ * browser's own) as `screen` in its a=msid and a=ssrc msid lines, and its
+ * sound's (`sound`) as `screen_audio`: the cids libtacky announced them
+ * under (add_track -cid screen, -cid screen_audio), by which the call's
+ * server knows the lines as the screen's and not the camera's or the
+ * microphone's.
  */
-export function screenMsid(sdp: string, track: string): string {
-    if (!track || track === 'screen') return sdp;
+export function screenMsid(sdp: string, track: string, sound = ''): string {
+    const names = new Map<string, string>();
+    if (track && track !== 'screen') names.set(track, 'screen');
+    if (sound && sound !== 'screen_audio') names.set(sound, 'screen_audio');
+    if (names.size === 0) return sdp;
     return sdp
         .split('\r\n')
-        .map((line) => (/^a=(msid|ssrc):/.test(line) ? line.split(' ').map((w) => (w === track ? 'screen' : w)).join(' ') : line))
+        .map((line) => (/^a=(msid|ssrc):/.test(line) ? line.split(' ').map((w) => names.get(w) ?? w).join(' ') : line))
         .join('\r\n');
 }
+
+/**
+ * What a shared screen asks the browser for: the picture and its sound.
+ * Chromium offers a tab's sound (and on Windows and ChromeOS the
+ * system's) in its picker, `systemAudio` lets it offer the latter;
+ * Firefox and Safari give no audio track. The sound keeps playing here
+ * (suppressLocalAudioPlayback off), as Discord's does.
+ */
+const SCREEN_WITH_SOUND = {
+    video: true,
+    audio: { suppressLocalAudioPlayback: false },
+    systemAudio: 'include',
+} as DisplayMediaStreamOptions;
 
 function message(err: unknown): string {
     return err instanceof Error ? err.message : String(err);

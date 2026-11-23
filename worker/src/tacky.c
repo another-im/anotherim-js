@@ -51,6 +51,23 @@ extern int Tackyomemo_Init(Tcl_Interp *);
 extern int Tackycrypto_Init(Tcl_Interp *);
 extern int Tackymls_Init(Tcl_Interp *);
 
+/*
+ * The protocols the backend's browser build carries (platforms/wasm.mk
+ * writes tacky_build.h since libtacky 1.3.0; an older backend has none and
+ * carries no LiveKit).
+ */
+#if defined(__has_include)
+#if __has_include("tacky_build.h")
+#include "tacky_build.h"
+#endif
+#endif
+#ifndef TACKY_BUILD_LIVEKIT
+#define TACKY_BUILD_LIVEKIT 0
+#endif
+#if TACKY_BUILD_LIVEKIT
+extern int Tackylivekit_Init(Tcl_Interp *);
+#endif
+
 static const struct {
     const char *name;
     int (*init)(Tcl_Interp *);
@@ -91,6 +108,16 @@ static const struct {
      * (the MLS addendum's A1: every platform, the web included).
      */
     { "tacky::mls", Tackymls_Init },
+#if TACKY_BUILD_LIVEKIT
+    /*
+     * The LiveKit client, the package tacky::livekit over the Rust
+     * tacky-livekit: a MUX voice channel's call (and a MatrixRTC one's)
+     * signals to its SFU from here, over the page's WebSocket, and its
+     * media is the page's RTCPeerConnections (`-media remote`, <MediaOpen>
+     * -sfu). Without it the web client had no voice channels at all.
+     */
+    { "tacky::livekit", Tackylivekit_Init },
+#endif
 };
 
 /* The embed entry point, staged into the interpreter's filesystem. */

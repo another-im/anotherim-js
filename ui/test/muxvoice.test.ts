@@ -542,12 +542,12 @@ describe('a voice call against a transport the test answers', () => {
         expect(transport.calls('groupcall', 'leave').map(([a]) => a.jid)).toEqual([VOICE]);
     });
 
-    it('offers Share screen only where the backend holds the media: not on the web page yet, getDisplayMedia or not (beta6)', async () => {
+    it('offers Share screen where the backend holds the media, and on the web page where it has getDisplayMedia (beta7)', async () => {
         const info = { room: MUX_ROOM, name: 'Voice', transport: 'livekit', participants: 2, max: 25, video: true, screen: true, stage: false, e2ee: 'none' };
         const md = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
         for (const [engine, display, offered] of [
             ['native', false, true],
-            ['remote', true, false],
+            ['remote', true, true],
             ['remote', false, false],
         ] as const) {
             Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: display ? { getDisplayMedia: () => Promise.reject(new Error('no')) } : {} });
@@ -588,10 +588,11 @@ describe('a voice call against a transport the test answers', () => {
         expect(grid.call(k)!.screen).toBe(false);
         expect(toast).not.toHaveBeenCalled();
         // Picked: shared.
-        pick.mockResolvedValueOnce();
+        pick.mockResolvedValueOnce(false);
         await grid.toggleScreen(k);
         expect(pick).toHaveBeenCalledWith(ACC);
         expect(shares()).toEqual([true]);
+        expect(transport.calls('groupcall', 'set_screen_share')[0]![0]).not.toHaveProperty('audio');
         expect(grid.call(k)!.screen).toBe(true);
         // Stopped from the browser's own bar: the share off at libtacky, quietly.
         ended!(ACC, '');
@@ -600,9 +601,15 @@ describe('a voice call against a transport the test answers', () => {
         expect(grid.call(k)!.screen).toBe(false);
         expect(toast).not.toHaveBeenCalled();
         expect(drop).not.toHaveBeenCalled();
+        // Picked with its sound (a tab's): set_screen_share audio 1, and off again.
+        pick.mockResolvedValueOnce(true);
+        await grid.toggleScreen(k);
+        expect(transport.calls('groupcall', 'set_screen_share').at(-1)![0]).toEqual({ acc: ACC, jid: VOICE, enabled: true, audio: true });
+        await grid.toggleScreen(k);
+        expect(shares()).toEqual([true, false, true, false]);
         // Refused by libtacky: the picked screen let go, and said.
         transport.answers['groupcall.set_screen_share'] = new Error('groupcall.set_screen_share: not-allowed: a moderator stopped your screen sharing');
-        pick.mockResolvedValueOnce();
+        pick.mockResolvedValueOnce(false);
         await grid.toggleScreen(k);
         expect(drop).toHaveBeenCalledWith(ACC);
         expect(grid.call(k)!.screen).toBe(false);

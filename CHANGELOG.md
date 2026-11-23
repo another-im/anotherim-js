@@ -27,6 +27,15 @@ new words: the end-to-end tests find controls by their English labels.
   ones go as before and the dialog says the ticked files go from this
   device only. Tapping the message itself still picks it whole (#144;
   libtacky's `message forward` files and `message delete_files`).
+- Web: voice channels work in the browser. The web app could not get
+  into a voice channel's call at all: its libtacky had the LiveKit
+  client compiled in but never started, and the browser's answers to
+  the call's server were dropped. Share screen is on the call screen in
+  desktop browsers too, as on Discord: pick a screen, a window or a tab,
+  and its sound goes with it where the browser offers it (a tab's, and
+  on Windows the system's, in Chrome and Edge; Firefox and Safari share
+  the picture only). The others hear it once they Watch. Stop with the
+  same button or the browser's own bar. Needs libtacky 1.3.0-beta7.
 
 - Invite links to rooms with channels are `xmpp:` links only: Copy
   link, Share… and the QR code all give the room's `xmpp:` address with

@@ -687,7 +687,7 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
     });
 
     /** A publisher open on an engine whose getDisplayMedia the test answers. */
-    async function publisher(display: () => Promise<MediaStream>) {
+    async function publisher(display: (o?: DisplayMediaStreamOptions) => Promise<MediaStream>) {
         const transport = new StubTransport();
         const backend = new Backend(transport, { timeoutMs: 1000 });
         await backend.start();
@@ -768,10 +768,68 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         expect(transport.notifies('calls', 'local_description')).toHaveLength(1);
     });
 
+    it('<MediaAddScreen> audio 1 puts the picked screen\'s sound on its own sendonly line, msid track `screen_audio`; audio 0 lets it go', async () => {
+        const withSound = () => {
+            const s = screen() as unknown as FakeMediaStream;
+            s.addTrack(new FakeTrack('audio'));
+            return s as unknown as MediaStream;
+        };
+        const asks: DisplayMediaStreamOptions[] = [];
+        let shown = withSound();
+        const { transport, eng, pc } = await publisher((o?: DisplayMediaStreamOptions) => (asks.push(o!), Promise.resolve(shown)));
+        // The click asks for the sound too, and says it came.
+        expect(await eng.pickScreen(ACC)).toBe(true);
+        expect(asks[0]).toMatchObject({ video: true, audio: expect.anything() });
+        expect(asks[0]!.audio).not.toBe(false);
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub', audio: true });
+        await settle();
+        const [video, sound] = (shown as unknown as FakeMediaStream).tracks as [FakeTrack, FakeTrack];
+        expect(pc.calls('addTransceiver').map((a) => [(a as { track: FakeTrack }).track, (a as { direction: string }).direction])).toEqual([
+            [expect.objectContaining({ kind: 'audio' }), 'sendonly'],
+            [video, 'sendonly'],
+            [sound, 'sendonly'],
+        ]);
+        expect(sound.stopped).toBe(false);
+        const offer = String(transport.notifies('calls', 'local_description')[1]!.sdp);
+        expect(offer).toContain('a=msid:S screen\r\n');
+        expect(offer).toContain('a=msid:S screen_audio\r\n');
+        expect(offer).not.toContain(sound.id);
+        // <MediaRemoveScreen>: both lines off, both stopped.
+        transport.emit('calls', 'MediaRemoveScreen', { acc: ACC, sid: 'pub' });
+        await settle();
+        expect(pc.calls('removeTrack')).toEqual([video, sound]);
+        expect(sound.stopped).toBe(true);
+        // Without audio 1 (an older libtacky announced none) the sound is not sent.
+        shown = withSound();
+        await eng.pickScreen(ACC);
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub' });
+        await settle();
+        const [, sound2] = (shown as unknown as FakeMediaStream).tracks as [FakeTrack, FakeTrack];
+        expect(sound2.stopped).toBe(true);
+        expect(pc.calls('addTransceiver')).toHaveLength(4);
+    });
+
+    it('pickScreen says no sound for a picture alone, and asks again without audio where the browser refuses the audio member (TypeError)', async () => {
+        const asks: DisplayMediaStreamOptions[] = [];
+        const { eng } = await publisher((o?: DisplayMediaStreamOptions) => {
+            asks.push(o!);
+            return asks.length === 1 ? Promise.reject(new TypeError('audio not supported')) : Promise.resolve(screen());
+        });
+        expect(await eng.pickScreen(ACC)).toBe(false);
+        expect(asks.map((o) => o.audio === false)).toEqual([false, true]);
+        // The user's no is not asked again.
+        const { eng: eng2 } = await publisher(() => (asks.push({}), Promise.reject(Object.assign(new Error('closed'), { name: 'NotAllowedError' }))));
+        const before = asks.length;
+        await expect(eng2.pickScreen(ACC)).rejects.toMatchObject({ name: 'NotAllowedError' });
+        expect(asks.length - before).toBe(1);
+    });
+
     it("screenMsid names the screen's track `screen` in a=msid and a=ssrc msid lines only", () => {
         const sdp = 'v=0\r\na=msid:S cam1\r\na=msid:S scr9\r\na=ssrc:1 msid:S scr9\r\na=label:scr9\r\n';
         expect(screenMsid(sdp, 'scr9')).toBe('v=0\r\na=msid:S cam1\r\na=msid:S screen\r\na=ssrc:1 msid:S screen\r\na=label:scr9\r\n');
         expect(screenMsid(sdp, '')).toBe(sdp);
+        const both = 'v=0\r\na=msid:S mic1\r\na=msid:S scr9\r\na=msid:S snd4\r\na=ssrc:2 msid:S snd4\r\n';
+        expect(screenMsid(both, 'scr9', 'snd4')).toBe('v=0\r\na=msid:S mic1\r\na=msid:S screen\r\na=msid:S screen_audio\r\na=ssrc:2 msid:S screen_audio\r\n');
     });
 
     it('the subscriber asks for no device, adds no media, and answers the server\'s offers as they come', async () => {

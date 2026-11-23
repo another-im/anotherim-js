@@ -52,6 +52,11 @@ CSP = (
     "form-action 'self'; "
     "frame-ancestors 'none'"
 )
+# ANOTHER_IM_SERVE_CONNECT adds sources to connect-src, for a test rig whose
+# servers a deployment would not have (tools/e2e-web-voice: a loopback SFU
+# on plain ws:); the page's meta must say the same to let them through.
+if os.environ.get("ANOTHER_IM_SERVE_CONNECT"):
+    CSP = CSP.replace("connect-src 'self' https: wss:", "connect-src 'self' https: wss: " + os.environ["ANOTHER_IM_SERVE_CONNECT"], 1)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

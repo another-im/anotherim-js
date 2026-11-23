@@ -110,6 +110,16 @@ const engine = await until((f) => f[0] === 'result' && f[1] === 7);
 check('the media engine is the remote one', engine?.[2] === 'remote', JSON.stringify(engine));
 
 /*
+ * The LiveKit client is in (src/tacky.c registers it where the backend's
+ * build carries it, tacky_build.h): a voice channel's call signals to its
+ * SFU from here. `library version` asks the binding, so its protocols name
+ * livekit only once tacky::livekit loads.
+ */
+send(['library', 'version', {}, 8]);
+const lib = await until((f) => (f[0] === 'result' || f[0] === 'error') && f[1] === 8);
+check('the LiveKit client is in the browser build', Array.isArray(lib?.[2]?.protocols) && lib[2].protocols.includes('livekit'), JSON.stringify(lib));
+
+/*
  * A request that changes something, and the broadcast it causes. The event is
  * the direction the mock transport cannot really exercise: nothing asked for
  * it, and it has to arrive anyway.

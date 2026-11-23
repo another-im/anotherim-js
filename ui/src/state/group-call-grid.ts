@@ -545,9 +545,11 @@ export class GroupCallGrid {
         if (!c || c.kind === 'muji') return;
         const on = !c.screen;
         const page = on && this.#store.state.mediaEngine !== 'native';
+        // The picked screen's sound goes with it where the browser gave one (a tab's, the system's).
+        let audio = false;
         if (page) {
             try {
-                await this.#store.callEngine.pickScreen(c.acc);
+                audio = await this.#store.callEngine.pickScreen(c.acc);
             } catch (err) {
                 const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
                 if (name !== 'NotAllowedError' && name !== 'AbortError') this.#store.ui.toast(t('Could not share the screen: {why}', { why: errorText(err) }), 4000);
@@ -563,7 +565,7 @@ export class GroupCallGrid {
         // The native engine's picker comes up over the call's window (#155).
         const parent = on && !page ? await this.#store.callEngine.screenParent(key) : '';
         try {
-            await this.#store.backend.request('groupcall', 'set_screen_share', { acc: c.acc, jid: c.jid, enabled: on, ...(parent ? { parent_window: parent } : {}) });
+            await this.#store.backend.request('groupcall', 'set_screen_share', { acc: c.acc, jid: c.jid, enabled: on, ...(parent ? { parent_window: parent } : {}), ...(audio ? { audio: true } : {}) });
         } catch (err) {
             if (page) this.#store.callEngine.dropScreen(c.acc);
             const now = this.#calls.get(key);
