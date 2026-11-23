@@ -65,6 +65,15 @@ version or checksum inside libtacky, is followed on the next build. What
 does need the flake changed: a download libtacky's `make lib` adds (the
 offline build names it), or a new layout of the libwebrtc prebuilt.
 
+Two things a Nix user may meet. The libc++ commits are read from the
+prebuilt's `VERSIONS` while the flake is evaluated, so evaluating it
+downloads that prebuilt first (import from derivation: refused where
+`allow-import-from-derivation = false`, as on Hydra), and the three libc++
+trees come by `builtins.fetchGit` at their commits. And the submodules are
+fetched recursively: libtacky's own `tacky-media/third_party/libdatachannel`
+and its dependencies come too, though nothing here builds them; a local
+clone needs `git submodule update --init --recursive` before `nix build .`.
+
 ```sh
 nix run git+https://dev.another.im/another-im/anotherim-js
 ```

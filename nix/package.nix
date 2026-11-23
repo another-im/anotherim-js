@@ -137,7 +137,11 @@ rustPlatform.buildRustPackage {
   meta = {
     description = "An XMPP chat client";
     homepage = "https://another.im";
-    license = lib.licenses.mpl20;
+    # The app's own, and libtacky's, which is linked in.
+    license = with lib.licenses; [
+      mpl20
+      gpl3Plus
+    ];
     mainProgram = "anotherim";
     platforms = [ "x86_64-linux" ];
   };
