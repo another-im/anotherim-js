@@ -117,6 +117,8 @@ Where the account's server runs a Delta Chat gateway (libtacky 1.3, https://ns.a
 ## App
 
 - Night and Day themes, accent colour, wallpaper
+- A chat's own wallpaper and accent ("Set wallpaper…"), or one for all
+  chats of an account, synced sealed to your other devices
 - Five languages: English, Estonian, Ukrainian, Russian, Spanish
 - Tray icon, own title bar on Linux and macOS
 - Backup and restore (XEP-0227)
