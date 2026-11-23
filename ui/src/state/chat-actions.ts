@@ -191,6 +191,22 @@ export class ChatActions {
     }
 
     /**
+     * Join the room a XEP-0488 invite link with a token names
+     * (`xmpp:room?join;password=TOKEN`) through libtacky's `muc
+     * join_by_link`, then bookmark it with autojoin and no password: a
+     * one-shot token kept as the synced bookmark's password would fail every
+     * later sign-in's join once it expired (review13 APP-5). Resolves to the
+     * room's bare JID (`jid` when libtacky names none); rejects with the
+     * room's refusal ("The invite link has expired"), bookmarking nothing.
+     */
+    async joinByLink(acc: string, jid: string, uri: string, nick = ''): Promise<string> {
+        const room = await this.#store.api.wire.muc.join_by_link({ acc, uri, ...(nick ? { nick } : {}) });
+        const joined = String(room || jid).toLowerCase();
+        this.joinRoom(acc, joined, nick);
+        return joined;
+    }
+
+    /**
      * Out of the room, its bookmark kept with autojoin off. Its MUC/Sub
      * subscription ends too while rooms are followed by themselves
      * (state/room-follow.ts), unless `keepFollowing` ("Leave, keep

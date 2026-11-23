@@ -35,6 +35,7 @@ import './new-device-prompt.js';
 import './matrix-sas.js';
 import './connection-notice.js';
 import { connectivity } from '../state/connectivity.js';
+import { errorText } from '../state/observable.js';
 import './pane-divider.js';
 import { AttachedColumns, attachedColumnsStyles } from './attached-columns.js';
 import { chatSide } from './chat-side.js';
@@ -734,8 +735,15 @@ export class AimAppShell extends LitElement {
     #actOnLink(link: DeepLink, acc: string): void {
         void this.#askDeepLink(link).then((yes) => {
             if (!yes) return;
-            if (link.kind === 'join') {
-                chatActions(this.store).joinRoom(acc, link.jid, '', link.password ?? '');
+            if (link.kind === 'join' && link.password) {
+                // A link's token (XEP-0488) joins by the link, never kept as the bookmark's password,
+                // as the Join room sheet does with a pasted one.
+                chatActions(this.store)
+                    .joinByLink(acc, link.jid, link.uri)
+                    .catch((err: unknown) => this.store.ui.toast(t('Could not join {room}: {why}', { room: link.jid, why: errorText(err) }), 5000));
+                void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
+            } else if (link.kind === 'join') {
+                chatActions(this.store).joinRoom(acc, link.jid);
                 // The room's own row (room?join), never the bare address: that
                 // would open a 1:1 chat with the room (libtacky #28).
                 void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);

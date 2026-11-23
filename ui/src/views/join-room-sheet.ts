@@ -729,8 +729,8 @@ export class AimJoinRoomSheet extends LitElement {
 
     #joinByLink(jid: string, uri: string, nick: string) {
         const { store, acc } = this;
-        store.api.wire.muc.join_by_link({ acc, uri, ...(nick ? { nick } : {}) }).then(
-            (room) => chatActions(store).joinRoom(acc, String(room || jid).toLowerCase(), nick),
+        chatActions(store).joinByLink(acc, jid, uri, nick).then(
+            () => {},
             (err: unknown) => {
                 if (this.joining === jid) {
                     this.joining = '';

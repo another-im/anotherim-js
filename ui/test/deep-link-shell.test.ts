@@ -228,12 +228,25 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
-    it('joins a room with the password the link carries, once asked', async () => {
-        const { backend, store, sent } = await boot('#xmpp:club@conf.example?join;password=pw1');
+    it("joins a room by the link's token once asked, keeping no password in the bookmark (XEP-0488, review13 APP-5)", async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:club@conf.example?join;password=pw1');
+        const byLink = () => asked.filter((f) => f[0] === 'muc' && f[1] === 'join_by_link');
+        const dialog = await question(store);
+        expect(byLink()).toEqual([]);
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await until(() => expect(joins(sent)).toHaveLength(1));
+        expect(byLink().map((f) => f[2])).toEqual([{ acc: ACCOUNT, uri: 'xmpp:club@conf.example?join;password=pw1' }]);
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1 }]);
+        await backend.stop();
+    });
+
+    it('joins a room a link names without a token by its bookmark, once asked', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:club@conf.example?join');
         const dialog = await question(store);
         if (dialog.type === 'confirm') dialog.resolve(true);
         await until(() => expect(joins(sent)).toHaveLength(1));
-        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1, password: 'pw1' }]);
+        expect(joins(sent).map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'club@conf.example', autojoin: 1 }]);
+        expect(asked.filter((f) => f[0] === 'muc' && f[1] === 'join_by_link')).toEqual([]);
         await backend.stop();
     });
 
