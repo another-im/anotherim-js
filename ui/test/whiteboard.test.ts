@@ -360,6 +360,12 @@ describe("a contact's board", () => {
         expect(toast).toHaveBeenCalled();
         await until(() => wb.board(r.acc, PAVEL, sid).loaded);
         expect(wb.board(r.acc, PAVEL, sid).doc.size).toBe(0);
+        // Refused as frozen (a room visitor's edits): view only here too, the tools at rest.
+        expect(wb.session(r.acc, PAVEL, sid)!.editable).toBe(false);
+        const { el, root } = await openView(r, sid);
+        expect(el.editable).toBe(false);
+        expect(root.querySelector('.status:not(.clear)')!.textContent).toContain('View only');
+        expect(root.querySelector<HTMLButtonElement>('.tool.t-pen')!.disabled).toBe(true);
         await r.stop();
     });
 });
@@ -377,7 +383,8 @@ function picture(kind: 'png' | 'gif' | 'jpeg' | 'webp' | 'webpl' | 'webpx', w: n
             bin = '\x89PNG\r\n\x1a\n' + be32(13) + 'IHDR' + be32(w) + be32(h) + '\x08\x06\x00\x00\x00' + '\0\0\0\0';
             break;
         case 'gif':
-            bin = 'GIF89a' + le16(w) + le16(h) + '\x80\0\0';
+            // Screen w×h with a 2-colour global table, a graphic control extension, then a w×h frame.
+            bin = 'GIF89a' + le16(w) + le16(h) + '\x80\0\0' + '\0\0\0\xff\xff\xff' + '\x21\xf9\x04\x01\0\0\0\0' + '\x2c' + le16(0) + le16(0) + le16(w) + le16(h) + '\0\x02\x02\x44\x01\0\x3b';
             break;
         case 'jpeg':
             // SOI, an APP0 segment, then SOF0 with the size.
@@ -489,7 +496,6 @@ describe('drawing only the board', () => {
             ['g', 'transform', 'matrix(1 0 0 1 10 20)'],
             ['g', 'transform', 'translate(10,20) rotate(45) scale(2)'],
             ['path', 'stroke-linecap', 'round'],
-            ['path', 'stroke-dasharray', '4 2'],
             ['text', 'font-family', 'DejaVu Sans, sans-serif'],
             ['rect', 'id', 'e1b2-c3'],
         ];
@@ -509,6 +515,14 @@ describe('drawing only the board', () => {
         expect(allowedValue('rect', 'font-size', '12')).toBe(false);
         expect(allowedValue('text', 'font-size', '12')).toBe(true);
         expect(allowedValue('rect', 'Fill', '#fff')).toBe(false);
+        // libtacky's colours and fonts exactly (WBR2 L-d): CSS names in any case, no other word.
+        expect(allowedValue('rect', 'fill', 'RebeccaPurple')).toBe(true);
+        expect(allowedValue('rect', 'fill', 'transparent')).toBe(true);
+        for (const v of ['inherit', 'revert', 'unset', 'initial', 'currentcolor', 'reddish']) expect(allowedValue('rect', 'fill', v), v).toBe(false);
+        expect(allowedValue('rect', 'opacity', '50%')).toBe(false);
+        expect(allowedValue('path', 'stroke-linejoin', 'arcs')).toBe(false);
+        expect(allowedValue('text', 'font-family', ' sans')).toBe(false);
+        expect(allowedValue('g', 'transform', 'translate(1 1) '.repeat(400))).toBe(false);
     });
 
     // WBR-REVIEW.md H1: <use> nests into 10^N copies; nothing that draws another part of the document is drawn.
@@ -587,6 +601,64 @@ describe('drawing only the board', () => {
         expect(allowedValue('image', 'href', picture('png', 2, 2).replace('image/png', 'image/svg+xml'))).toBe(false);
         expect(allowedValue('image', 'href', 'https://evil.example/x.png')).toBe(false);
         expect(allowedValue('rect', 'href', picture('png', 2, 2))).toBe(false);
+    });
+});
+
+describe('the second review (WBR2)', () => {
+    // H-B: stroke-dasharray='0.02' makes one path ~5x10^5 dashes to paint, every repaint.
+    it('draws no dashes: stroke-dasharray and stroke-dashoffset are on no element (H-B)', () => {
+        for (const el of ELEMENTS) {
+            for (const v of ['0.02', '4 2', 'none', '1,1']) expect(allowedValue(el, 'stroke-dasharray', v), `${el} ${v}`).toBe(false);
+            expect(allowedValue(el, 'stroke-dashoffset', '1'), el).toBe(false);
+        }
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const d = new BoardDoc();
+        d.apply([{ op: 'add', id: 'z', name: 'path', attrs: { d: 'M 0 0 L 600 400 L 0 400', stroke: '#000', 'stroke-dasharray': '0.02', 'stroke-dashoffset': '0.01' } }]);
+        new BoardLayer(g).sync(d, 10);
+        expect(g.children[0]!.hasAttribute('stroke-dasharray')).toBe(false);
+        expect(g.children[0]!.hasAttribute('stroke-dashoffset')).toBe(false);
+        expect(g.children[0]!.getAttribute('stroke')).toBe('#000');
+    });
+
+    // H-C: the engines enlarge a GIF to its first frame, whatever the screen says.
+    it("sizes a GIF by its first frame as well as its screen, and refuses one that says no frame (H-C)", () => {
+        const le16 = (n: number) => String.fromCharCode(n & 255, (n >> 8) & 255);
+        const gif = (sw: number, sh: number, left: number, top: number, fw: number, fh: number, opts: { table?: boolean; ext?: string } = {}) =>
+            'data:image/gif;base64,' +
+            btoa(
+                'GIF89a' + le16(sw) + le16(sh) + (opts.table === false ? '\0' : '\x80') + '\0\0' + (opts.table === false ? '' : '\0\0\0\xff\xff\xff') +
+                    (opts.ext ?? '') + '\x2c' + le16(left) + le16(top) + le16(fw) + le16(fh) + '\0\x02\x02\x44\x01\0\x3b',
+            );
+        // The review's file: a 1×1 screen over a 16000×16000 frame.
+        const lying = gif(1, 1, 0, 0, 16000, 16000);
+        expect(pictureSize(lying)).toEqual({ w: 16000, h: 16000 });
+        expect(allowedValue('image', 'href', lying)).toBe(false);
+        expect(allowedValue('image', 'xlink:href', lying)).toBe(false);
+        // The frame's offset counts too.
+        expect(pictureSize(gif(100, 100, 4090, 0, 10, 10))).toEqual({ w: 4100, h: 100 });
+        expect(allowedValue('image', 'href', gif(100, 100, 4090, 0, 10, 10))).toBe(false);
+        // Extensions (an application block of several sub-blocks, a comment) are skipped; no global table either.
+        const app = '\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0';
+        const comment = '\x21\xfe\x05hello\x03abc\0';
+        expect(pictureSize(gif(20, 10, 0, 0, 5000, 5, { table: false, ext: app + comment }))).toEqual({ w: 5000, h: 10 });
+        expect(allowedValue('image', 'href', gif(640, 480, 0, 0, 640, 480, { ext: app + comment }))).toBe(true);
+        // No frame within what is read: refused.
+        expect(pictureSize('data:image/gif;base64,' + btoa('GIF89a' + le16(1) + le16(1) + '\0\0\0\x3b'))).toBeNull();
+        expect(pictureSize('data:image/gif;base64,' + btoa('GIF89a' + le16(1) + le16(1) + '\0\0\0\x21\xfe\x40abc'))).toBeNull();
+    });
+
+    // L-e: a picture over the pixel budget is never built: no element, no href set.
+    it('counts a picture against the pixel budget before it builds it (L-e)', () => {
+        const big = picture('png', 4096, 4096);
+        const d = new BoardDoc();
+        d.apply([0, 1, 2, 3].map((i) => ({ op: 'add', id: `p${i}`, name: 'image', attrs: { href: big, width: '10', height: '10' } }) as WhiteboardOp));
+        const made = vi.spyOn(document, 'createElementNS');
+        const layer = new BoardLayer(document.createElementNS('http://www.w3.org/2000/svg', 'g') as SVGGElement, () => 0);
+        made.mockClear();
+        layer.sync(d, 100);
+        expect(made.mock.calls.filter((c) => c[1] === 'image')).toHaveLength(Math.floor(MAX_DRAWN_PIXELS / (4096 * 4096)));
+        expect(layer.truncated).toBe(true);
+        made.mockRestore();
     });
 });
 

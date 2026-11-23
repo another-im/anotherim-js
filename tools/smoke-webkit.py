@@ -10389,7 +10389,10 @@ SCREENS += whiteboard_screens('night') + whiteboard_screens('day') + whiteboard_
 # server (which the CSP allows, so only the board's sanitiser stands in the
 # way) and at a foreign one; an image at both; and H1's nesting: groups of
 # ten <use>s, each naming the group before, six deep (10^6 copies were
-# the board to draw them). The board must ask neither server for anything,
+# the board to draw them); and the second review's two (WBR2): a path
+# dashed every 0.02 units (H-B) and a GIF whose screen says 1×1 over a
+# 16000×16000 first frame (H-C, with a control that WebKit believes the
+# frame). The board must ask neither server for anything,
 # hold no <use> (nor symbol, pattern, marker, mask, clipPath) and no such
 # attribute, and keep drawing at frame speed. Two controls prove the probe
 # can see a leak: the same values set by hand on an element outside the
@@ -10407,8 +10410,29 @@ WB_PROBE_ATTRS = ['fill', 'stroke', 'mask', 'clip-path', 'marker-end', 'filter']
 WB_PROBE_DEPTH = 6
 
 
+def _wb_lying_gif():
+    """WBR2 H-C: a GIF whose screen says 1×1 and whose first frame is 16000×16000 (one colour)."""
+    import base64
+    import struct
+    head = b'GIF89a' + struct.pack('<HH', 1, 1) + b'\x80\0\0' + b'\0\0\0\xff\xff\xff'
+    frame = b'\x2c' + struct.pack('<HHHH', 0, 0, 16000, 16000) + b'\0'
+    # LZW min code size 2, then a clear code and an end code alone: a valid, empty raster (all background).
+    data = b'\x02\x02\x44\x01\0'
+    return 'data:image/gif;base64,' + base64.b64encode(head + frame + data + b'\x3b').decode()
+
+
+WB_LYING_GIF = _wb_lying_gif()
+
+
 def _wb_probe_ops():
     ops = []
+    # WBR2 H-B: a dash this small makes one path hundreds of thousands of dashes to paint.
+    ops.append({'op': 'add', 'id': 'dash', 'name': 'path',
+                'attrs': {'d': 'M 10 10 L 590 390 L 10 390 L 590 10', 'stroke': '#000', 'stroke-width': '2',
+                          'stroke-dasharray': '0.02', 'stroke-dashoffset': '0.01'}})
+    # WBR2 H-C: the lying GIF, on both hrefs.
+    ops.append({'op': 'add', 'id': 'gif-lie', 'name': 'image',
+                'attrs': {'x': '10', 'y': '10', 'width': '40', 'height': '40', 'href': WB_LYING_GIF, 'xlink:href': WB_LYING_GIF}})
     for attr in WB_PROBE_ATTRS:
         for tag, form in WB_PROBE_VECTORS:
             for where, origin in (('self', ''), ('evil', EVIL)):
@@ -10496,6 +10520,13 @@ def whiteboard_probe_screens():
             ('no fill or stroke but a colour; no href but a data: picture on an image (C1)',
              f"[...{WB_DOC}.querySelectorAll('*')].every((e) => ['fill', 'stroke'].every((a) => !e.hasAttribute(a) || /^(#[0-9a-f]{{3,6}}|none|[a-z]+)$/i.test(e.getAttribute(a))) "
              "&& [e.getAttribute('href'), e.getAttributeNS('http://www.w3.org/1999/xlink', 'href')].every((h) => h === null || (e.localName === 'image' && h.startsWith('data:image/'))))"),
+            ('no dash on any element: stroke-dasharray and stroke-dashoffset dropped (WBR2 H-B)',
+             f"{WB_DOC}.querySelector('path') && ![...{WB_DOC}.querySelectorAll('*')].some((e) => e.hasAttribute('stroke-dasharray') || e.hasAttribute('stroke-dashoffset'))"),
+            ('the lying GIF (1×1 screen, 16000×16000 frame) is not set on the board (WBR2 H-C)',
+             f"(() => {{ const i = [...{WB_DOC}.querySelectorAll('image')]; return i.length >= 5 && i.every((e) => !(e.getAttribute('href') || '').startsWith('data:image/gif') && !(e.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '').startsWith('data:image/gif')); }})()"),
+            # Its control: this engine takes the first frame's size, not the screen's.
+            f"window.__wbGif = 0; (() => {{ const i = new Image(); i.onload = () => {{ window.__wbGif = i.naturalWidth; }}; i.src = {json.dumps(WB_LYING_GIF)}; }})()",
+            ("control: WebKit sizes the lying GIF by its frame (16000), so its screen's 1×1 is no bound", "window.__wbGif === 16000"),
             ('the six-deep nesting is groups and one rectangle, and frames keep coming (H1)',
              f"{WB_DOC}.querySelectorAll('g').length === {WB_PROBE_DEPTH + 1} && {WB_DOC}.querySelectorAll('rect').length === 2 && window.__wbN >= 20 && window.__wbGap < 1000"),
             _wb_wait,

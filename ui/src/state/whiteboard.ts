@@ -251,7 +251,14 @@ export class Whiteboards extends Observable {
             if (r.rev) b.doc.rev = r.rev;
             return true;
         } catch (err) {
-            this.#store.ui.toast(errorText(err));
+            const why = errorText(err);
+            this.#store.ui.toast(why);
+            // Refused as frozen (a room visitor's edits, the peer's "whiteboard off"): view only
+            // here too until libtacky says otherwise, so the tools rest rather than draw for nobody.
+            if (why.includes('WHITEBOARD FROZEN') || /\bis frozen\b/.test(why)) {
+                const s = this.session(b.acc, b.jid, b.sid);
+                if (s?.editable) this.#upsert({ ...s, editable: false } as unknown as Record<string, JsonValue>);
+            }
             await this.load(b.acc, b.jid, b.sid);
             return false;
         }

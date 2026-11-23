@@ -21,9 +21,13 @@ import type { BoardDoc } from '../state/whiteboard-doc.js';
  *   URL: no `url(`, no `image-set(`, no CSS escape (`u\rl(`, `\75 rl(`),
  *   no quote -- the CSS parser reads presentation attributes, so a value
  *   is only ever letters, digits and the punctuation its grammar needs.
- *   No mask, clip-path or marker-* at all.
+ *   No mask, clip-path or marker-* at all, and no dashes: a tiny
+ *   stroke-dasharray makes one path hundreds of thousands of dashes to
+ *   paint, every repaint (WBR2 H-B; Psi sends none, our tools draw none).
  * - href: on an image only, a data: PNG, JPEG, GIF or WebP whose header
- *   says at most MAX_PICTURE_SIDE pixels a side (no decompression bomb).
+ *   says at most MAX_PICTURE_SIDE pixels a side (no decompression bomb; a
+ *   GIF's first frame counts, since it enlarges the picture), counted
+ *   against the pixel budget before the element is built.
  * - Cost: at most `limit` elements, MAX_DRAWN_CHARS characters of values
  *   and MAX_DRAWN_PIXELS pixels of pictures are drawn; what is over is not
  *   and `truncated` says so. One sync builds new elements for at most
@@ -55,15 +59,34 @@ const ID = /^[A-Za-z0-9._:-]{1,64}$/;
 const NUM = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
 const NUMBER = new RegExp(`^${NUM}$`);
 const LENGTH = new RegExp(`^${NUM}(?:px|pt|pc|mm|cm|in|em|ex|%)?$`);
-const DASHES = new RegExp(`^(?:none|\\s*${NUM}%?(?:(?:\\s*,\\s*|\\s+)${NUM}%?)*\\s*)$`);
-const OPACITY = new RegExp(`^${NUM}%?$`);
-const COLOUR = /^(?:#[0-9A-Fa-f]{3,4}|#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{8}|none|currentColor|[A-Za-z]{3,20})$/;
+const HEX = /^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/;
+/** CSS's named colours and transparent, any case (libtacky's COLOURS). */
+const NAMED_COLOURS: ReadonlySet<string> = new Set(
+    (
+        'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue ' +
+        'chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey ' +
+        'darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray ' +
+        'darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen ' +
+        'fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender ' +
+        'lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey ' +
+        'lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen ' +
+        'magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen ' +
+        'mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange ' +
+        'orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple ' +
+        'rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray ' +
+        'slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen transparent'
+    ).split(' '),
+);
+/** A colour: #rgb #rgba #rrggbb #rrggbbaa, none, currentColor, a CSS colour name (not inherit, revert or any other word). */
+const COLOUR = { test: (v: string): boolean => v === 'none' || v === 'currentColor' || HEX.test(v) || (/^[A-Za-z]+$/.test(v) && NAMED_COLOURS.has(v.toLowerCase())) } as RegExp;
 const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- \t\n\r]*$/;
 const POINTS = /^[0-9eE.,+\- \t\n\r]*$/;
-const TRANSFORM = new RegExp(
+const TRANSFORM_RE = new RegExp(
     `^\\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\\s*\\(\\s*${NUM}(?:(?:\\s*,\\s*|\\s+)${NUM}){0,5}\\s*\\)(?:\\s*,\\s*|\\s*))+$`,
 );
-const FONT_FAMILY = /^[A-Za-z0-9 ,-]{1,100}$/;
+/** A transform of numbers, at most 4096 characters (libtacky's bound). */
+const TRANSFORM = { test: (v: string): boolean => v.length <= 4096 && TRANSFORM_RE.test(v) } as RegExp;
+const FONT_FAMILY = /^[A-Za-z0-9][A-Za-z0-9 ,-]{0,63}$/;
 const PICTURE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/;
 
 const keywords = (...w: string[]): RegExp => new RegExp(`^(?:${w.join('|')})$`);
@@ -71,22 +94,21 @@ const keywords = (...w: string[]): RegExp => new RegExp(`^(?:${w.join('|')})$`);
 /** Each attribute drawn, and the grammar its value must match. */
 const GRAMMAR: ReadonlyMap<string, RegExp> = new Map<string, RegExp>([
     ['id', ID],
-    ...['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'stroke-width', 'stroke-dashoffset', 'font-size'].map(
+    ...['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'stroke-width', 'font-size'].map(
         (a) => [a, LENGTH] as [string, RegExp],
     ),
     ['stroke-miterlimit', NUMBER],
-    ...['opacity', 'fill-opacity', 'stroke-opacity'].map((a) => [a, OPACITY] as [string, RegExp]),
+    ...['opacity', 'fill-opacity', 'stroke-opacity'].map((a) => [a, NUMBER] as [string, RegExp]),
     ...['fill', 'stroke'].map((a) => [a, COLOUR] as [string, RegExp]),
-    ['fill-rule', keywords('nonzero', 'evenodd', 'inherit')],
-    ['stroke-linecap', keywords('butt', 'round', 'square', 'inherit')],
-    ['stroke-linejoin', keywords('miter', 'miter-clip', 'round', 'bevel', 'arcs', 'inherit')],
-    ['stroke-dasharray', DASHES],
+    ['fill-rule', keywords('nonzero', 'evenodd')],
+    ['stroke-linecap', keywords('butt', 'round', 'square')],
+    ['stroke-linejoin', keywords('miter', 'round', 'bevel')],
     ['vector-effect', keywords('none', 'non-scaling-stroke')],
     ['font-family', FONT_FAMILY],
     ['font-weight', /^(?:normal|bold|bolder|lighter|[1-9]00)$/],
     ['font-style', keywords('normal', 'italic', 'oblique')],
     ['text-anchor', keywords('start', 'middle', 'end')],
-    ['preserveAspectRatio', /^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?: (?:meet|slice))?$/],
+    ['preserveAspectRatio', /^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:[ \t]+(?:meet|slice))?$/],
     ['d', PATH_DATA],
     ['points', POINTS],
     ['transform', TRANSFORM],
@@ -95,7 +117,7 @@ const GRAMMAR: ReadonlyMap<string, RegExp> = new Map<string, RegExp>([
 /** Every element's attributes, by exact name: libtacky's own list (WB-API.md, WBF-L), so both sides draw the same. */
 const COMMON = [
     'id', 'transform', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin',
-    'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'vector-effect',
+    'stroke-miterlimit', 'opacity', 'vector-effect',
 ];
 const OWN: Readonly<Record<string, readonly string[]>> = {
     g: [],
@@ -154,7 +176,7 @@ export function pictureSize(uri: string): { w: number; h: number } | null {
     const be32 = (i: number) => at(i) * 0x1000000 + ((at(i + 1) << 16) | (at(i + 2) << 8) | at(i + 3));
     if (bin.length < 12) return null;
     if (bin.startsWith('\x89PNG\r\n\x1a\n') && bin.slice(12, 16) === 'IHDR' && bin.length >= 24) return { w: be32(16), h: be32(20) };
-    if (bin.startsWith('GIF87a') || bin.startsWith('GIF89a')) return { w: le16(6), h: le16(8) };
+    if (bin.startsWith('GIF87a') || bin.startsWith('GIF89a')) return gifSize(at, le16);
     if (bin.startsWith('RIFF') && bin.slice(8, 12) === 'WEBP') {
         const chunk = bin.slice(12, 16);
         if (chunk === 'VP8 ' && bin.length >= 30) return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
@@ -186,6 +208,35 @@ export function pictureSize(uri: string): { w: number; h: number } | null {
     return null;
 }
 
+/**
+ * A GIF's size as the engines draw it: its first frame enlarges the
+ * logical screen (WebKit, Gecko and Chromium alike), so the size is the
+ * screen's or the first image descriptor's offset plus size, whichever is
+ * larger (WBR2 H-C: a 1×1 screen over a 16000×16000 frame). Null when no
+ * descriptor comes within the bytes read.
+ */
+function gifSize(at: (i: number) => number, le16: (i: number) => number): { w: number; h: number } | null {
+    const packed = at(10);
+    if (packed < 0) return null;
+    let i = 13 + (packed & 0x80 ? 3 * (1 << ((packed & 7) + 1)) : 0);
+    for (;;) {
+        const b = at(i);
+        if (b === 0x2c) {
+            if (at(i + 8) < 0) return null;
+            return { w: Math.max(le16(6), le16(i + 1) + le16(i + 5)), h: Math.max(le16(8), le16(i + 3) + le16(i + 7)) };
+        }
+        if (b !== 0x21 || at(i + 1) < 0) return null;
+        // An extension: its label, then sub-blocks until an empty one.
+        i += 2;
+        for (;;) {
+            const n = at(i);
+            if (n < 0) return null;
+            i += 1 + n;
+            if (n === 0) break;
+        }
+    }
+}
+
 /** What a drawn node was made from, to redraw only what changed. */
 interface Drawn {
     el: SVGElement;
@@ -195,6 +246,14 @@ interface Drawn {
     /** Its values' characters and its picture's pixels, as last drawn. */
     chars: number;
     pixels: number;
+}
+
+/** The pixels a picture element would decode to (its first allowed href's header); 0 for anything else. */
+function pixelsOf(e: WhiteboardElement): number {
+    if (e.name !== 'image') return 0;
+    const href = ['href', 'xlink:href'].map((k) => e.attrs[k] ?? '').find((v) => allowedValue('image', 'href', v));
+    const s = href ? pictureSize(href) : null;
+    return s ? s.w * s.h : 0;
 }
 
 function charsOf(e: WhiteboardElement): number {
@@ -267,14 +326,16 @@ export class BoardLayer {
                     over = true;
                     continue;
                 }
-                const d = this.#draw(e);
-                if (pixels + d.pixels > MAX_DRAWN_PIXELS) {
+                // A picture's pixels counted before anything is built or set (WBR2 L-e).
+                const px = had && had.name === e.name && sameAttrs(had.attrs, e.attrs) ? had.pixels : pixelsOf(e);
+                if (pixels + px > MAX_DRAWN_PIXELS) {
                     over = true;
                     continue;
                 }
+                const d = this.#draw(e, px);
                 n++;
                 chars += c;
-                pixels += d.pixels;
+                pixels += px;
                 keep.add(id);
                 if (d.el === cursor) cursor = cursor.nextSibling;
                 else parent.insertBefore(d.el, cursor);
@@ -306,7 +367,7 @@ export class BoardLayer {
         this.unfinished = late;
     }
 
-    #draw(e: WhiteboardElement): Drawn {
+    #draw(e: WhiteboardElement, px: number): Drawn {
         let d = this.#drawn.get(e.id);
         if (!d || d.name !== e.name) {
             d?.el.remove();
@@ -323,12 +384,7 @@ export class BoardLayer {
                 else unsetAttr(d.el, k);
             }
             d.attrs = { ...e.attrs };
-            d.pixels = 0;
-            if (e.name === 'image') {
-                const href = ['href', 'xlink:href'].map((k) => e.attrs[k] ?? '').find((v) => allowedValue('image', 'href', v));
-                const s = href ? pictureSize(href) : null;
-                if (s) d.pixels = s.w * s.h;
-            }
+            d.pixels = px;
         }
         return d;
     }
