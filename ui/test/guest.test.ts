@@ -24,6 +24,7 @@ import {
     guestUri,
     isGuestAccount,
     joinProblem,
+    noAnonymous,
     pathWithoutGuestLink,
     roomServer,
 } from '../src/state/guest-link.js';
@@ -127,6 +128,12 @@ describe('the link', () => {
         expect(joinProblem('', '', 'not-authorized: expired-token')).toBe('bad-token');
         expect(joinProblem('conflict', '')).toBe('failed');
     });
+
+    it('tells no ANONYMOUS by libtacky\u2019s code, any other refusal apart', () => {
+        expect(noAnonymous({ code: 'NO_ANONYMOUS' })).toBe(true);
+        expect(noAnonymous({ code: '' })).toBe(false);
+        expect(noAnonymous({})).toBe(false);
+    });
 });
 
 describe('the join page', () => {
@@ -136,7 +143,7 @@ describe('the join page', () => {
         expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
         await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('Daily standup'));
         expect(inPage(shell, '.chip.online')?.textContent).toBe('3 online');
-        expect(adds(sent).map((f) => f[2])).toEqual([{ acc: 'another.im', anonymous: 1 }]);
+        expect(adds(sent).map((f) => f[2])).toEqual([{ acc: 'another.im', anonymous: 1, nick: 'guest' }]);
         expect(isGuestAccount('another.im')).toBe(true);
         expect(localStorage.getItem(GUEST_ACCOUNT_KEY)).toBe('another.im');
         // The three ways in, in that order.
@@ -156,6 +163,9 @@ describe('the join page', () => {
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(guest(store).phase).toBe('in'));
         expect(localStorage.getItem(GUEST_NAME_KEY)).toBe('Kati');
+        // The name for every join from now on (account set -nick), and the JID the server assigned.
+        expect(sent.find((f) => f[0] === 'account' && f[1] === 'set')?.[2]).toEqual({ acc: 'another.im', nick: 'Kati' });
+        expect(guest(store).jid).toBe('guest-7f3a2c@another.im/web');
         expect(asked.find((f) => f[0] === 'muc2' && f[1] === 'join')?.[2]).toEqual({ acc: 'another.im', room: GUEST_MEETING, token: GUEST_MEETING_TOKEN, nick: 'Kati' });
         await until(() => expect(asked.some((f) => f[0] === 'groupcall' && f[1] === 'join' && f[2].jid === 'standup.meeting@muc2.another.im')).toBe(true));
         await until(() => expect(groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@muc2.another.im'))).not.toBeNull());

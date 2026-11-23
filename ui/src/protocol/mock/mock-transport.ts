@@ -632,6 +632,7 @@ export class MockTransport implements Transport {
                 this.#emit('account', 'Added', { acc });
                 return null;
             case 'account.set':
+                if ('nick' in args && mockAnonymous(this.#featureState).has(acc)) mockAnonymous(this.#featureState).set(acc, String(args.nick ?? ''));
                 this.#storeAccountFields(acc, args);
                 return null;
             case 'account.link_device':
@@ -652,7 +653,7 @@ export class MockTransport implements Transport {
                     if (/(^|\.)noanon\./.test(acc)) {
                         this.#later(() => {
                             this.#featureState.set(`conn:${acc}`, 'disconnected');
-                            this.#emit('conn', 'AuthError', { acc, message: 'The server offers no ANONYMOUS sign-in' });
+                            this.#emit('conn', 'AuthError', { acc, message: 'The server offers no ANONYMOUS sign-in', code: 'NO_ANONYMOUS' });
                             this.#emit('conn', 'State', { acc, state: 'disconnected' });
                         }, 200);
                         return null;
@@ -660,6 +661,7 @@ export class MockTransport implements Transport {
                     this.#later(() => {
                         this.#featureState.set(`conn:${acc}`, 'connected');
                         this.#emit('conn', 'Bound', { acc, jid: `guest-7f3a2c@${acc}/web` });
+                        this.#emit('account', 'Ready', { acc, jid: `guest-7f3a2c@${acc}`, full: `guest-7f3a2c@${acc}/web`, nick: mockAnonymous(this.#featureState).get(acc) ?? '' });
                         this.#emit('conn', 'State', { acc, state: 'connected' });
                     }, 300);
                     return null;

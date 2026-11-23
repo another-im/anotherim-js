@@ -9,6 +9,7 @@ import { gridKey, groupCallGrid } from './group-call-grid.js';
 import {
     GUEST_ACCOUNT_KEY,
     GUEST_NAME_MAX,
+    GUEST_PLACEHOLDER_NICK,
     guestUri,
     joinProblem,
     markGuestAccount,
@@ -96,9 +97,10 @@ export class Guest extends Observable {
             if (!mine(a) || this.connected) return;
             this.#fail('unreachable');
         });
-        b.on('conn', 'Bound', (a: Record<string, JsonValue>) => {
+        // The JID the server assigned, at each bind (libtacky's anonymous account, since 1.3.0-beta7).
+        b.on('account', 'Ready', (a: Record<string, JsonValue>) => {
             if (!mine(a)) return;
-            this.jid = String(a.jid ?? '');
+            this.jid = String(a.full ?? a.jid ?? '');
             this.changed();
         });
         // Told before the join's error frame, so the join's failure reads it.
@@ -190,10 +192,10 @@ export class Guest extends Observable {
             this.problem = '';
             markGuestAccount(acc, true);
             writeStale(acc);
-            const nick = this.name.trim();
             // libtacky's anonymous account (since 1.3.0-beta7): no password,
-            // nothing kept past the session; the nick is every join's.
-            this.#store.backend.notify('account', 'add', { acc, anonymous: 1, ...(nick ? { nick } : {}) });
+            // nothing kept past the session; the nick, required, is every
+            // join's (a placeholder until a name is typed: the join names it).
+            this.#store.api.wire.account.add({ acc, anonymous: 1, nick: this.name.trim() || GUEST_PLACEHOLDER_NICK });
             this.#store.api.accountEnable(acc);
             clearTimeout(this.#timer);
             this.#timer = setTimeout(() => this.#fail('unreachable'), GUEST_CONNECT_MS);
@@ -253,6 +255,8 @@ export class Guest extends Observable {
             return false;
         }
         if (!this.preview) void this.#readCard();
+        // The name for every join from now on (the text channels' too).
+        this.#store.api.wire.account.set({ acc: this.acc, nick: name });
         this.#refusal = null;
         const m = muc2(this.#store);
         const r = await m.join(this.acc, link.room, { token: link.token, nick: name });
