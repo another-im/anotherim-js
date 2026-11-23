@@ -37,6 +37,10 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Join room in one field: your server's rooms listed and filtered as
   you type, a name alone joins it there, another server by its domain,
   invite links with a token (XEP-0488)
+- Join room and New room are one dialog (Join | Create): MUX first,
+  the classic room service otherwise, both under Advanced with the
+  nickname and password; discuss@conference.another.im suggested on
+  another.im; a room that wants a password asks for it
 - Members with roles; kick, ban, invite
 - @-mentions, rooms on "mentions only"
 
@@ -98,7 +102,7 @@ Where the account's server runs a Delta Chat gateway (libtacky 1.3, https://ns.a
 
 - The account is a Delta Chat address: its card on the account's page (key, backup code, restore, the gateway's three settings)
 - Invite (QR code and link) and Join (camera or paste), with the verification line in the chat
-- A mail address in Add contact; a Delta Chat group in New private group, its members, name and picture
+- A mail address in Add contact; a Delta Chat group in New room, its members, name and picture
 - The OpenPGP lock on a message, in the chat's header, on the contact's card and in Encryption information: verified by SecureJoin, encrypted and not verified, or no key yet
 
 ## Notifications

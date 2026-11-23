@@ -8,20 +8,16 @@ import {
     JOIN_MODELS,
     PRESETS,
     SLUG_MAX,
-    TEMPLATES,
     addressRefusal,
     isLobby,
     isSlug,
     slugOf,
     presetOf,
-    tokenOfLink,
     type MuxChannel,
     type MuxInvite,
     type MuxJoinModel,
-    type MuxListing,
     type MuxOverwrites,
     type MuxPreset,
-    type MuxPreview,
     type MuxTemplate,
 } from '../protocol/mux.js';
 import { mux } from '../state/mux.js';
@@ -32,7 +28,6 @@ import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
 import { registerComposerGate } from './composer-gates.js';
-import { contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -66,7 +61,7 @@ export function joinModelLabel(m: string | undefined): string {
     }
 }
 
-function templateLabel(x: MuxTemplate): string {
+export function templateLabel(x: MuxTemplate): string {
     switch (x) {
         case 'team':
             return t('Team: general, random, voice');
@@ -107,11 +102,8 @@ function permissionLabels(allow: string[]): string[] {
     return out;
 }
 
-const styles = css`
-    :host {
-        display: contents;
-    }
-
+/** A new room's or channel's address field (`addressField`), shared with the room sheet. */
+export const addressStyles = css`
     /* A new room's or channel's address: the slug between its room and service. */
     .field > .address-row {
         display: flex;
@@ -141,6 +133,12 @@ const styles = css`
 
     .field > .field-error {
         color: var(--negative);
+    }
+`;
+
+const styles = css`
+    :host {
+        display: contents;
     }
 
     .head {
@@ -251,19 +249,6 @@ const styles = css`
         height: 180px;
     }
 
-    .listing {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-    }
-
-    .listing li {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 6px 0;
-    }
-
     .sent {
         display: flex;
         align-items: center;
@@ -293,7 +278,7 @@ function byCategory(list: MuxChannel[]): Array<[string, MuxChannel[]]> {
  */
 @customElement('aim-mux-room')
 export class AimMuxRoom extends LitElement {
-    static override styles = [sharedStyles, formStyles, styles];
+    static override styles = [sharedStyles, formStyles, addressStyles, styles];
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
@@ -484,7 +469,7 @@ export class AimMuxRoom extends LitElement {
 /** The room's own settings: name, description, listed or not, how one joins. */
 @customElement('aim-mux-settings')
 export class AimMuxSettings extends LitElement {
-    static override styles = [sharedStyles, formStyles, styles];
+    static override styles = [sharedStyles, formStyles, addressStyles, styles];
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
@@ -556,18 +541,18 @@ export class AimMuxSettings extends LitElement {
 }
 
 /** The longest slug the service takes: its policy's `slug-max-length`, else 32. */
-function slugMax(policy: { slug_max_length?: number } | undefined): number {
+export function slugMax(policy: { slug_max_length?: number } | undefined): number {
     const n = Number(policy?.slug_max_length);
     return Number.isInteger(n) && n > 0 ? n : SLUG_MAX;
 }
 
 /** What is wrong with a typed address: '' for a slug, or empty (the service picks one). */
-function slugProblem(slug: string, max: number): string {
+export function slugProblem(slug: string, max: number): string {
     if (!slug || isSlug(slug, max)) return '';
     return slug.length > max ? t('At most {n} characters', { n: max }) : t('Letters, digits, - and _ only');
 }
 
-function refusalText(kind: 'taken' | 'malformed'): string {
+export function refusalText(kind: 'taken' | 'malformed'): string {
     return kind === 'taken' ? t('This address is taken') : t('Letters, digits, - and _ only');
 }
 
@@ -576,7 +561,7 @@ function refusalText(kind: 'taken' | 'malformed'): string {
  * service puts around it (`<room>.` for a channel, `@<service>`), its
  * problem under it, else a hint.
  */
-function addressField(o: { slug: string; prefix?: string; domain: string; max: number; error: string; hint: string; onInput: (value: string) => void }): TemplateResult {
+export function addressField(o: { slug: string; prefix?: string; domain: string; max: number; error: string; hint: string; onInput: (value: string) => void }): TemplateResult {
     return html`<label class="field address"
         ><span>${t('Address')}</span>
         <span class="address-row" dir="ltr">
@@ -602,7 +587,7 @@ function addressField(o: { slug: string; prefix?: string; domain: string; max: n
 /** A new text channel in the room: its name, its address, and a category if wanted. */
 @customElement('aim-mux-channel-new')
 export class AimMuxChannelNew extends LitElement {
-    static override styles = [sharedStyles, formStyles, styles];
+    static override styles = [sharedStyles, formStyles, addressStyles, styles];
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
@@ -727,7 +712,7 @@ export class AimMuxChannelNew extends LitElement {
  */
 @customElement('aim-mux-access')
 export class AimMuxAccess extends LitElement {
-    static override styles = [sharedStyles, formStyles, styles];
+    static override styles = [sharedStyles, formStyles, addressStyles, styles];
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
@@ -845,154 +830,6 @@ export class AimMuxAccess extends LitElement {
     }
 }
 
-/** A new room: where (the services that let this account create), its name, listed or not, how one joins, what channels it starts with. */
-@customElement('aim-mux-create')
-export class AimMuxCreate extends LitElement {
-    static override styles = [sharedStyles, formStyles, styles];
-
-    @property({ attribute: false }) store!: Store;
-    @property({ type: String }) acc = '';
-    @property({ attribute: false }) close: () => void = () => undefined;
-    @state() private service = '';
-    @state() private name = '';
-    @state() private description = '';
-    @state() private listed = false;
-    @state() private model: MuxJoinModel = 'invite';
-    @state() private template: MuxTemplate = 'private-group';
-    /** The address asked for, `<slug>@<service>`; made from the name until edited. */
-    @state() private slug = '';
-    @state() private slugEdited = false;
-    /** The address's own refusal (taken, not a slug), under its field. */
-    @state() private slugError = '';
-    @state() private error = '';
-    @state() private saving = false;
-    #off: (() => void) | null = null;
-
-    override connectedCallback() {
-        super.connectedCallback();
-        this.#off = mux(this.store).subscribe(() => this.requestUpdate());
-    }
-
-    override disconnectedCallback() {
-        super.disconnectedCallback();
-        this.#off?.();
-        this.#off = null;
-    }
-
-    override render() {
-        const services = mux(this.store).creatable(this.acc);
-        const service = this.service || services?.[0]?.jid || '';
-        return html`<aim-sheet data-sheet="mux-create" heading=${t('New room with channels')}>
-            ${services === null
-                ? html`<p class="caption">${t('Loading…')}</p>`
-                : !services.length
-                  ? html`<p class="caption none">${t('Your server has no service for rooms with channels.')}</p>`
-                  : html`<form id="mux-create" @submit=${this.#save}>
-                        ${services.length > 1
-                            ? html`<label class="field"
-                                  ><span>${t('Server')}</span>
-                                  <select class="service" @change=${(e: Event) => (this.service = (e.target as HTMLSelectElement).value)}>
-                                      ${services.map((s) => html`<option value=${s.jid} ?selected=${s.jid === service}>${s.name || s.jid}</option>`)}
-                                  </select></label
-                              >`
-                            : nothing}
-                        <label class="field"
-                            ><span>${t('Name')}</span>
-                            <input type="text" class="name" maxlength="100" autocomplete="off" .value=${this.name} @input=${this.#name}
-                        /></label>
-                        ${addressField({
-                            slug: this.slug,
-                            domain: service,
-                            max: slugMax(services.find((s) => s.jid === service)?.policy),
-                            error: this.slugError,
-                            hint: this.template === 'private-group' ? t('Leave empty for a random address') : '',
-                            onInput: this.#slug,
-                        })}
-                        <label class="field"
-                            ><span>${t('Description')}</span>
-                            <input
-                                type="text"
-                                class="description"
-                                maxlength="1000"
-                                placeholder=${t('optional')}
-                                .value=${this.description}
-                                @input=${(e: Event) => (this.description = (e.target as HTMLInputElement).value)}
-                        /></label>
-                        <label class="field"
-                            ><span>${t('Channels')}</span>
-                            <select class="template" @change=${(e: Event) => (this.template = (e.target as HTMLSelectElement).value as MuxTemplate)}>
-                                ${TEMPLATES.map((x) => html`<option value=${x} ?selected=${x === this.template}>${templateLabel(x)}</option>`)}
-                            </select></label
-                        >
-                        <label class="field"
-                            ><span>${t('Who can join')}</span>
-                            <select class="join-model" @change=${(e: Event) => (this.model = (e.target as HTMLSelectElement).value as MuxJoinModel)}>
-                                ${JOIN_MODELS.map((m) => html`<option value=${m} ?selected=${m === this.model}>${joinModelLabel(m)}</option>`)}
-                            </select></label
-                        >
-                        <label class="tick"
-                            ><input type="checkbox" class="listed" .checked=${this.listed} @change=${(e: Event) => (this.listed = (e.target as HTMLInputElement).checked)} />${t(
-                                'Listed on the server',
-                            )}</label
-                        >
-                    </form>`}
-            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
-            <button slot="actions" type="submit" form="mux-create" class="btn create" ?disabled=${this.saving || !service || !this.name.trim() || !!this.slugError}>
-                ${this.saving ? t('Creating…') : t('Create')}
-            </button>
-        </aim-sheet>`;
-    }
-
-    #max(): number {
-        const services = mux(this.store).creatable(this.acc) ?? [];
-        const service = this.service || services[0]?.jid || '';
-        return slugMax(services.find((s) => s.jid === service)?.policy);
-    }
-
-    #name = (e: Event) => {
-        this.name = (e.target as HTMLInputElement).value;
-        if (this.slugEdited) return;
-        this.slug = slugOf(this.name, this.#max());
-        this.slugError = '';
-    };
-
-    #slug = (value: string) => {
-        this.slug = value;
-        // Emptied, it follows the name again.
-        this.slugEdited = value !== '';
-        this.slugError = slugProblem(value, this.#max());
-    };
-
-    #save = async (e: Event) => {
-        e.preventDefault();
-        const service = this.service || mux(this.store).creatable(this.acc)?.[0]?.jid || '';
-        if (this.saving || !service || !this.name.trim() || this.slugError) return;
-        this.saving = true;
-        this.error = '';
-        try {
-            const room = await mux(this.store).create(this.acc, {
-                service,
-                name: this.name.trim(),
-                ...(this.slug ? { slug: this.slug } : {}),
-                ...(this.description.trim() ? { description: this.description.trim() } : {}),
-                public: this.listed,
-                join_model: this.model,
-                template: this.template,
-            });
-            this.close();
-            this.store.ui.open('mux-room', { acc: this.acc, jid: room });
-        } catch (err) {
-            const why = errorText(err);
-            const kind = this.slug ? addressRefusal(why) : '';
-            if (kind) this.slugError = refusalText(kind);
-            else this.error = why;
-        } finally {
-            this.saving = false;
-        }
-    };
-}
-
 const EXPIRY: Array<[number, () => string]> = [
     [86_400, () => t('1 day')],
     [604_800, () => t('7 days')],
@@ -1008,7 +845,7 @@ const USES = [0, 1, 5, 25];
  */
 @customElement('aim-mux-invite')
 export class AimMuxInvite extends LitElement {
-    static override styles = [sharedStyles, formStyles, styles];
+    static override styles = [sharedStyles, formStyles, addressStyles, styles];
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
@@ -1132,155 +969,6 @@ export class AimMuxInvite extends LitElement {
 }
 
 /**
- * Join a room with channels: a link pasted (or handed in by the shell) is
- * read into the card it opens -- the room, who invited, how many are
- * there -- and joined from it; below, the rooms the account's services
- * list, each opening its room page.
- */
-@customElement('aim-mux-join')
-export class AimMuxJoin extends LitElement {
-    static override styles = [sharedStyles, formStyles, styles];
-
-    @property({ attribute: false }) store!: Store;
-    @property({ type: String }) acc = '';
-    /** A link handed in (a deep link, a pasted one). */
-    @property({ type: String }) link = '';
-    @property({ attribute: false }) close: () => void = () => undefined;
-    @state() private pasted = '';
-    @state() private card: { room: string; token: string; preview: MuxPreview } | null = null;
-    @state() private error = '';
-    @state() private busy = false;
-    @state() private sent = false;
-    @state() private listing: MuxListing[] | null = null;
-    #off: (() => void) | null = null;
-
-    override connectedCallback() {
-        super.connectedCallback();
-        const m = mux(this.store);
-        this.#off = m.subscribe(() => {
-            this.requestUpdate();
-            void this.#list();
-        });
-        if (this.link) {
-            this.pasted = this.link;
-            void this.#read();
-        }
-        void this.#list();
-    }
-
-    override disconnectedCallback() {
-        super.disconnectedCallback();
-        this.#off?.();
-        this.#off = null;
-    }
-
-    #listed = false;
-    async #list() {
-        const services = mux(this.store).services(this.acc);
-        if (!services || this.#listed) return;
-        this.#listed = true;
-        const all: MuxListing[] = [];
-        for (const s of services) all.push(...(await mux(this.store).listing(this.acc, s.jid).catch(() => [])));
-        this.listing = all;
-    }
-
-    override render() {
-        const c = this.card;
-        return html`<aim-sheet data-sheet="mux-join" heading=${t('Join a room with channels')}>
-            ${c
-                ? html`<section class="card preview-card">
-                      <div class="head">
-                          <aim-avatar .acc=${this.acc} .jid=${c.room} .name=${c.preview.name || c.room} ?room=${true}></aim-avatar>
-                          <div class="two">
-                              <span class="l1 room-name">${c.preview.name || c.room}</span>
-                              ${c.preview.inviter ? html`<span class="l2 inviter">${t('Invited by {who}', { who: c.preview.inviter })}</span>` : nothing}
-                          </div>
-                      </div>
-                      ${c.preview.description ? html`<p class="caption">${c.preview.description}</p>` : nothing}
-                      <div class="chips">
-                          ${typeof c.preview.members === 'number' ? html`<span class="chip">${tn('{n} member', '{n} members', c.preview.members)}</span>` : nothing}
-                          ${typeof c.preview.online === 'number' ? html`<span class="chip">${tn('{n} online', '{n} online', c.preview.online)}</span>` : nothing}
-                      </div>
-                      ${this.sent
-                          ? html`<p class="sent knock-sent">${icon('schedule', 16)}${t('Request sent')}</p>`
-                          : html`<button type="button" class="btn join" ?disabled=${this.busy} @click=${() => void this.#join(c.room, c.token)}>${t('Join')}</button>`}
-                  </section>`
-                : html`<form class="field" @submit=${this.#submit}>
-                      <label class="top" for="mux-link">${t('Invite link')}</label>
-                      <span class="row-inline">
-                          <input
-                              id="mux-link"
-                              type="text"
-                              class="paste"
-                              placeholder="xmpp:…?join;password=…"
-                              autocomplete="off"
-                              spellcheck="false"
-                              .value=${this.pasted}
-                              @input=${(e: Event) => (this.pasted = (e.target as HTMLInputElement).value)}
-                          />
-                          <button class="btn open-link" type="submit" ?disabled=${!this.pasted.trim() || this.busy}>${t('Open')}</button>
-                      </span>
-                  </form>`}
-            ${this.busy && !c ? html`<p class="caption reading">${t('Loading…')}</p>` : nothing}
-            ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-            ${!c && this.listing?.length
-                ? html`<div class="rule"></div>
-                      <p class="caption">${t('Public rooms')}</p>
-                      <ul class="listing">
-                          ${this.listing.map(
-                              (r) => html`<li data-jid=${r.jid}>
-                                  <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${r.name || r.jid} ?room=${true}></aim-avatar>
-                                  <span class="two"
-                                      ><span class="l1">${r.name || r.jid}</span
-                                      ><span class="l2"
-                                          >${typeof r.members === 'number' ? tn('{n} member', '{n} members', r.members) : r.jid}${r.join_model ? ` · ${joinModelLabel(r.join_model)}` : ''}</span
-                                      ></span
-                                  >
-                                  <button type="button" class="btn btn--quiet see" @click=${() => this.store.ui.open('mux-room', { acc: this.acc, jid: r.jid })}>${t('Open')}</button>
-                              </li>`,
-                          )}
-                      </ul>`
-                : nothing}
-        </aim-sheet>`;
-    }
-
-    #submit = (e: Event) => {
-        e.preventDefault();
-        void this.#read();
-    };
-
-    async #read() {
-        this.error = '';
-        const got = tokenOfLink(this.pasted);
-        if (!got) {
-            this.error = t('That is not an invite link.');
-            return;
-        }
-        this.busy = true;
-        try {
-            const preview = await mux(this.store).preview(this.acc, got.room, got.token);
-            this.card = { room: got.room.toLowerCase(), token: got.token, preview };
-        } catch (err) {
-            this.error = /expired/i.test(errorText(err)) ? t('This link has expired.') : t('This link does not open a room.');
-        } finally {
-            this.busy = false;
-        }
-    }
-
-    async #join(room: string, token: string) {
-        this.busy = true;
-        this.error = '';
-        const r = await mux(this.store).join(this.acc, room, { token });
-        this.busy = false;
-        if (r.ok) {
-            this.close();
-            await this.store.openChat(`${room}?join`, this.acc);
-        } else if (r.knocked) this.sent = true;
-        else this.error = r.error;
-    }
-}
-
-/**
  * The card on a channel's details page: the room it belongs to, opening
  * the room's page (muc-details.ts). Nothing for any other room.
  */
@@ -1316,20 +1004,6 @@ registerComposerGate(({ store, acc, chat }) => {
     </div>`;
 });
 
-contribute('compose', 115, (_ctx, store) => {
-    const acc = store.state.activeAccount;
-    if (!acc) return [];
-    // Offered once the account's server is known to have a MUX service (read when first asked).
-    const services = mux(store).services(acc);
-    if (!services?.length) return [];
-    return [
-        services.some((s) => s.may_create !== false)
-            ? { label: t('New room with channels…'), icon: 'forum', run: () => store.ui.open('mux-create', { acc }) }
-            : null,
-        { label: t('Join a room with channels…'), icon: 'link', run: () => store.ui.open('mux-join', { acc }) },
-    ];
-});
-
 registerDialog('mux-room', { surfaces: ['modal'], width: '440px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-mux-room .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-mux-room>`;
@@ -1353,27 +1027,16 @@ registerDialog('mux-access', { surfaces: ['modal'], width: '400px' }, (props, { 
         .close=${close}
     ></aim-mux-access>`;
 });
-registerDialog('mux-create', { surfaces: ['modal'], width: '420px' }, (props, { store, close }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-mux-create .store=${store} .acc=${acc} .close=${close}></aim-mux-create>`;
-});
 registerDialog('mux-invite', { surfaces: ['modal'], width: '400px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-mux-invite .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .close=${close}></aim-mux-invite>`;
 });
-registerDialog('mux-join', { surfaces: ['modal'], width: '420px' }, (props, { store, close }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-mux-join .store=${store} .acc=${acc} .link=${String(props.link ?? '')} .close=${close}></aim-mux-join>`;
-});
-
 declare global {
     interface HTMLElementTagNameMap {
         'aim-mux-room': AimMuxRoom;
         'aim-mux-settings': AimMuxSettings;
         'aim-mux-channel-new': AimMuxChannelNew;
         'aim-mux-access': AimMuxAccess;
-        'aim-mux-create': AimMuxCreate;
         'aim-mux-invite': AimMuxInvite;
-        'aim-mux-join': AimMuxJoin;
     }
 }

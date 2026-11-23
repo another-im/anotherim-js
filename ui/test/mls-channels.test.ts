@@ -15,6 +15,7 @@ import '../src/views/features.js';
 import { byPerson, filledFromLine, mlsComposerNote, mlsLockButton, mlsNoticeText } from '../src/views/mls-channel.js';
 import type { AimMlsChannel } from '../src/views/mls-channel.js';
 import type { AimMuxAccess, AimMuxChannelNew, AimMuxRoom } from '../src/views/mux.js';
+import type { AimRoomSheet } from '../src/views/room-sheet.js';
 import { serviceText } from '../src/views/rows/service-row.js';
 import { composerGate } from '../src/views/composer-gates.js';
 import { waitUntil } from './timing.js';
@@ -527,6 +528,48 @@ describe('turning MLS on and a new MLS channel', () => {
             el.requestUpdate();
             return !!root.querySelector('.mls-on');
         });
+    });
+
+    it("offers MLS for a new room's channels under Advanced on a MUX service, and makes every text channel but the lobby MLS", async () => {
+        const { store, transport } = await world();
+        const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, mode: 'create' });
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await waitUntil(() => {
+            el.requestUpdate();
+            return !!root.querySelector('select.template') && mlsChannels(store).available(ACC) === true;
+        });
+        // The lobby alone (a private group): nothing to encrypt, no tick.
+        await el.updateComplete;
+        expect(root.querySelector('input.mls')).toBeNull();
+        const name = root.querySelector<HTMLInputElement>('#create-room-name')!;
+        name.value = 'Key club';
+        name.dispatchEvent(new Event('input'));
+        const tpl = root.querySelector<HTMLSelectElement>('select.template')!;
+        tpl.value = 'community';
+        tpl.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        const tick = root.querySelector<HTMLInputElement>('input.mls')!;
+        expect(tick.closest('label')!.textContent!.trim()).toBe('End-to-end encrypted (MLS)');
+        tick.checked = true;
+        tick.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        expect(root.querySelector('.mls-hint')!.textContent).toBe('Only apps with MLS can join. History since joining.');
+        const asked: Array<Record<string, unknown>> = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method, args] = frame as unknown as [string, string, Record<string, unknown>];
+            if (module === 'mls' && method === 'channel_enable') asked.push(args);
+            send(frame);
+        };
+        root.querySelector<HTMLFormElement>('#create-room')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await waitUntil(() => store.ui.state.sheets.some((x) => x.kind === 'mux-room'));
+        const room = String(store.ui.state.sheets.find((x) => x.kind === 'mux-room')!.props.jid);
+        const slug = room.split('@')[0];
+        expect(asked.map((a) => a.jid).sort()).toEqual([`${slug}.announcements@mux.another.im`, `${slug}.random@mux.another.im`]);
+        expect(asked.every((a) => a.on === 1)).toBe(true);
+        await waitUntil(() => (mux(store).channels(ACC, room) ?? []).filter((c) => requiresMls(c)).length === 2);
+        expect(requiresMls(mux(store).channel(ACC, room, room))).toBe(false);
     });
 
     it('makes a new channel MLS when ticked', async () => {

@@ -439,7 +439,7 @@ export class AimAppShell extends LitElement {
         // the Qt client: while the store is locked or a migration is pending,
         // `storage` is the only module tacky installs, so anything else the UI
         // asked for would go unanswered.
-        if (s.storageBlocked) {
+        if (s.storageBlocked || s.storageUpgrading) {
             // In `call` (the split-vault design, 2026-10-20) the accounts are
             // open and a call rings, connects and is drawn -- its sheet and
             // the dock's strip -- over the gate, which keeps the chats shut.
@@ -449,11 +449,11 @@ export class AimAppShell extends LitElement {
             // call answered over the phone's lock screen -- is connected and
             // rings, and a call nobody can see could not be answered.
             if (s.storageStatus === 'call' || s.storageStatus === 'unlocked') {
-                return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>
+                return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus} .upgrading=${s.storageUpgrading}></aim-storage-gate>
                     <aim-call-dock .store=${this.store}></aim-call-dock>
                     <aim-overlays .store=${this.store}></aim-overlays>`;
             }
-            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
+            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus} .upgrading=${s.storageUpgrading}></aim-storage-gate>`;
         }
 
         // A conference link opened with no account (state/guest.ts): the
@@ -608,7 +608,7 @@ export class AimAppShell extends LitElement {
         backMayChange(this.store);
         // No header bar on screen: the window buttons float over its corner (window-controls.ts).
         const s = this.snapshot;
-        if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');
+        if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || s.storageUpgrading || this.#welcomePhase(s) !== 'done');
     }
 
     #welcome(s: AppState) {
@@ -788,8 +788,8 @@ export class AimAppShell extends LitElement {
         if (!acc || (here && acc !== here)) return;
         this.#deepLink = null;
         // A join link with a token of a room on one of the server's MUX
-        // services (XEP-0488's shape): once asked, the room's own card,
-        // joined from there. Nothing goes to the room before the answer, and
+        // services (XEP-0488's shape): once asked, Join room with the room's
+        // card, joined from there. Nothing goes to the room before the answer, and
         // a plain room's password never goes to it as a token.
         if (link.kind === 'join' && link.password) {
             void mux(this.store)
@@ -799,8 +799,8 @@ export class AimAppShell extends LitElement {
                     const asked = this.#guestHandedBack;
                     this.#guestHandedBack = false;
                     if (!yes) this.#actOnLink(link, acc);
-                    else if (asked) this.store.ui.open('mux-join', { acc, link: link.uri });
-                    else void this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('mux-join', { acc, link: link.uri }));
+                    else if (asked) this.store.ui.open('join-room', { acc, link: link.uri });
+                    else void this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('join-room', { acc, link: link.uri }));
                 });
             return;
         }

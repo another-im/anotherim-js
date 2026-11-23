@@ -6,7 +6,7 @@ import { AimDataForm } from '../src/views/data-form.js';
 import '../src/views/backend-notice.js';
 import '../src/views/contacts-sheet.js';
 import type { AimContactsSheet } from '../src/views/contacts-sheet.js';
-import '../src/views/join-room-sheet.js';
+import '../src/views/room-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
@@ -96,7 +96,7 @@ describe('the Join room sheet', () => {
     it('drops the Room hint once the address is no longer one, and asks nothing for it', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const el = document.createElement('aim-join-room-sheet');
+        const el = document.createElement('aim-room-sheet');
         el.store = store;
         el.acc = ACC;
         document.body.appendChild(el);

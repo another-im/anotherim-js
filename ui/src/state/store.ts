@@ -148,6 +148,13 @@ export interface AppState {
     storageBlocked: boolean;
     /** The store's own word for why, shown on the gate. Empty before the read. */
     storageStatus: StorageStatus;
+    /**
+     * An account's store is doing its one-time work at the first open after
+     * an update (libtacky 1.3.0-beta7's index builds, `storage <Upgrading>`
+     * until the last `<Upgraded>`): the gate's wait says "Updating your
+     * messages…" meanwhile, since the account answers nothing until then.
+     */
+    storageUpgrading: boolean;
     /** A fatal reason the shell shows instead of the app. */
     fatal: string;
 }
@@ -347,11 +354,28 @@ export class Store {
         mediaEngine: '',
         storageBlocked: true,
         storageStatus: '',
+        storageUpgrading: false,
         fatal: '',
     };
 
     constructor(backend: Backend) {
         this.#backend = backend;
+        // The one-time store work at the first open after an update, per
+        // account: on from the first <Upgrading>, off after the last
+        // <Upgraded>. Listened for here, not in #wire(): libtacky emits it
+        // while taco builds the account's client, inside tacky_create, and
+        // the shell (tacky_ready) and the worker hand those frames over at
+        // `backend.start()`, before `begin()` -- missed, the line would never
+        // show and the wait would look like the hang it is meant to explain.
+        const upgrading = new Set<string>();
+        backend.on('storage', 'Upgrading', (args) => {
+            upgrading.add(str(args.acc));
+            if (!this.#state.storageUpgrading) this.#patch({ storageUpgrading: true });
+        });
+        backend.on('storage', 'Upgraded', (args) => {
+            upgrading.delete(str(args.acc));
+            if (upgrading.size === 0 && this.#state.storageUpgrading) this.#patch({ storageUpgrading: false });
+        });
         this.api = new TackyApi(backend);
         this.avatars = new Avatars(backend, this.api);
         this.colors = new Colors(this.api);

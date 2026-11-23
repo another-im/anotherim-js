@@ -236,6 +236,24 @@ export class MlsChannels extends Observable {
     }
 
     /**
+     * A new room's text channels made MLS (the room dialog's Create, its
+     * Advanced tick): every text channel but the lobby, which is the room's
+     * open face. '' when done, else the first refusal's words.
+     */
+    async encryptRoom(acc: string, room: string): Promise<string> {
+        const k = low(room);
+        const list = mux(this.#store).channels(acc, k) ?? [];
+        let why = '';
+        for (const c of list) {
+            if ((c.kind ?? 'text') !== 'text' || low(c.jid) === k || requiresMls(c)) continue;
+            const w = await this.#run(acc, MLS_API.enable, { jid: low(c.jid), on: 1 });
+            why ||= w;
+        }
+        if (list.length) await mux(this.#store).refreshChannels(acc, k);
+        return why;
+    }
+
+    /**
      * Whether opening the channel should ask for its group: not known yet,
      * not joined (`none`), or a join that failed; never after the user left
      * (the gate's Join again is theirs) nor while in or on the way.

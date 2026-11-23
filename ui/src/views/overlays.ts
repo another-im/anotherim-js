@@ -1102,7 +1102,7 @@ export class AimOverlays extends LitElement {
                       </div>`
                     : d.type === 'prompt'
                       ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
-                            <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
+                            <input id="dlg-in" type=${d.secret ? 'password' : 'text'} .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
                       : nothing}
                 <div class="buttons">
                     <button type="button" class="btn btn--quiet cancel" @click=${cancel}>${t('Cancel')}</button>

@@ -21,9 +21,10 @@ import { MUX_ROOM, MUX_TOKEN } from '../src/protocol/mock/mux.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
-import type { AimMuxAccess, AimMuxCreate, AimMuxInvite, AimMuxJoin, AimMuxRoom } from '../src/views/mux.js';
+import type { AimMuxAccess, AimMuxInvite, AimMuxRoom } from '../src/views/mux.js';
+import type { AimRoomSheet } from '../src/views/room-sheet.js';
+import '../src/views/room-sheet.js';
 import { composerGate } from '../src/views/composer-gates.js';
-import { menuItems } from '../src/views/menus.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { waitUntil } from './timing.js';
 
@@ -238,23 +239,19 @@ describe('the mux state', () => {
         expect(composerGate({ store, acc: ACC, chat: row({ jid: 'tcl@conference.x', room_state: 'joined' }), messages: [] })).toBeNull();
     });
 
-    it('offers a new room and a join in the pencil\'s menu only once the server is known to have a service', async () => {
+    it('offers a service in New room only where this account may create, in Join room always', async () => {
         const { transport, store } = await setup();
-        store.state.activeAccount = ACC;
-        const labels = () => menuItems('compose', {}, store).map((i) => i.label);
-        expect(labels()).not.toContain('Join a room with channels…');
-        transport.answer('mux', 'services', [{ jid: 'mux.x', may_create: true }]);
+        const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, mode: 'create' });
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await waitUntil(() => transport.calls('mux', 'services').length > 0);
+        transport.answer('mux', 'services', [{ jid: 'mux.x', may_create: false }]);
         await flush();
-        expect(labels()).toEqual(expect.arrayContaining(['New room with channels…', 'Join a room with channels…']));
-        // A service that lets this account join but not create.
-        const other = await setup();
-        other.store.state.activeAccount = ACC;
-        menuItems('compose', {}, other.store);
-        other.transport.answer('mux', 'services', [{ jid: 'mux.x', may_create: false }]);
-        await flush();
-        const words = menuItems('compose', {}, other.store).map((i) => i.label);
-        expect(words).toContain('Join a room with channels…');
-        expect(words).not.toContain('New room with channels…');
+        await el.updateComplete;
+        expect([...root.querySelectorAll('.chip-service')].map((c) => c.textContent!.trim())).toEqual([]);
+        root.querySelector<HTMLButtonElement>('.mode-join')!.click();
+        await el.updateComplete;
+        expect([...root.querySelectorAll('.chip-service')].map((c) => c.textContent!.trim())).toEqual(['mux.x']);
     });
 
     it('takes a failed permissions read as no verdict on membership, and asks again on reconnect (RV-PR138 M2)', async () => {
@@ -395,17 +392,18 @@ describe('MUX rooms against the mock', () => {
 
     it('makes a room from the service, with its template, and opens its page', async () => {
         const { store } = await world();
-        const el = await mount<AimMuxCreate>('aim-mux-create', { store, acc: ACC, close: () => undefined });
+        const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, mode: 'create' });
         const root = el.shadowRoot!;
-        await waitUntil(() => !!root.querySelector('input.name'));
-        const name = root.querySelector<HTMLInputElement>('input.name')!;
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await waitUntil(() => !!root.querySelector('select.template'));
+        const name = root.querySelector<HTMLInputElement>('#create-room-name')!;
         name.value = 'Bike club';
         name.dispatchEvent(new Event('input'));
         const tpl = root.querySelector<HTMLSelectElement>('select.template')!;
         tpl.value = 'community';
         tpl.dispatchEvent(new Event('change'));
         await el.updateComplete;
-        root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        root.querySelector<HTMLFormElement>('#create-room')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await waitUntil(() => store.ui.state.sheets.some((s) => s.kind === 'mux-room'));
         const room = String(store.ui.state.sheets.find((s) => s.kind === 'mux-room')!.props.jid);
         expect(room).toMatch(/@mux\.another\.im$/);
@@ -445,12 +443,13 @@ describe('MUX rooms against the mock', () => {
     it("opens a pasted link's card, joins from it and lands in the room's lobby", async () => {
         const { store } = await world();
         let closed = false;
-        const el = await mount<AimMuxJoin>('aim-mux-join', { store, acc: ACC, link: `https://mux.another.im/i/#xmpp:pond@mux.another.im?join;password=${MUX_TOKEN}`, close: () => (closed = true) });
+        const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, prefill: `https://mux.another.im/i/#xmpp:pond@mux.another.im?join;password=${MUX_TOKEN}` });
+        el.addEventListener('close', () => (closed = true));
         const root = el.shadowRoot!;
         await waitUntil(() => !!root.querySelector('.preview-card'));
         expect(root.querySelector('.preview-card .room-name')!.textContent).toBe('The duck pond');
         expect(root.querySelector('.inviter')!.textContent).toBe('Invited by pavel');
-        root.querySelector<HTMLButtonElement>('.preview-card .join')!.click();
+        root.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
         await waitUntil(() => closed);
         await waitUntil(() => store.state.chats.some((c) => c.mux_room === 'pond@mux.another.im' && c.room_state === 'joined'));
         expect(store.state.openChat.replace(/\?join$/, '')).toBe('pond@mux.another.im');
@@ -458,7 +457,7 @@ describe('MUX rooms against the mock', () => {
 
     it('says a bad link is none, and an expired one so', async () => {
         const { store } = await world();
-        const el = await mount<AimMuxJoin>('aim-mux-join', { store, acc: ACC, link: 'xmpp:pond@mux.another.im?join;password=nope' });
+        const el = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC, prefill: 'xmpp:pond@mux.another.im?join;password=nope' });
         const root = el.shadowRoot!;
         await waitUntil(() => !!root.querySelector('.error'));
         expect(root.querySelector('.error')!.textContent).toBe('This link does not open a room.');
@@ -466,17 +465,21 @@ describe('MUX rooms against the mock', () => {
 
     it('asks to join a knock room from its listing and says the request went', async () => {
         const { store } = await world();
-        const join = await mount<AimMuxJoin>('aim-mux-join', { store, acc: ACC });
-        await waitUntil(() => !!join.shadowRoot!.querySelector('.listing li[data-jid="tcl9@mux.another.im"]'));
+        const join = await mount<AimRoomSheet>('aim-room-sheet', { store, acc: ACC });
+        const jr = join.shadowRoot!;
+        const listed = () => [...jr.querySelectorAll('.found .pick .l2')].map((l) => l.textContent!.trim());
+        await waitUntil(() => listed().includes('tcl9@mux.another.im'));
         // pond is not listed: invite only and private.
-        expect(join.shadowRoot!.querySelector('.listing li[data-jid="pond@mux.another.im"]')).toBeNull();
-        join.shadowRoot!.querySelector<HTMLButtonElement>('li[data-jid="tcl9@mux.another.im"] .see')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-room', props: { jid: 'tcl9@mux.another.im' } });
+        expect(listed()).not.toContain('pond@mux.another.im');
+        [...jr.querySelectorAll<HTMLButtonElement>('.found .pick')].find((b) => b.querySelector('.l2')?.textContent === 'tcl9@mux.another.im')!.click();
+        await join.updateComplete;
+        jr.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
+        // A knock room: the request filed, said in the sheet, which stays.
+        await waitUntil(() => !!jr.querySelector('.knock-sent'));
+        expect(jr.querySelector('.knock-sent')!.textContent).toContain('Request sent');
+        // The room's page says the same.
         const el = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: 'tcl9@mux.another.im' });
         const root = el.shadowRoot!;
-        await waitUntil(() => !!root.querySelector('.join'));
-        expect(root.querySelector('.join')!.textContent!.trim()).toBe('Ask to join');
-        root.querySelector<HTMLButtonElement>('.join')!.click();
         await waitUntil(() => !!root.querySelector('.knock-sent'));
         expect(root.querySelector('.knock-sent')!.textContent).toContain('Request sent');
         expect(store.state.chats.some((c) => c.mux_room === 'tcl9@mux.another.im')).toBe(false);

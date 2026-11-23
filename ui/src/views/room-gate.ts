@@ -14,7 +14,8 @@ import { sharedStyles } from './shared-styles.js';
  * why, and the way back in. "Join" and "Try again" are both `bookmarks item
  * -autojoin 1`, which joins a room we are not in; a nickname in use or refused is
  * changed the way the room page changes it, in the bookmark, which joins
- * again under the new one. A join held for the room's CAPTCHA offers
+ * again under the new one; a room that wants a password asks for it
+ * ("Enter password…") and joins with it. A join held for the room's CAPTCHA offers
  * "Verify…", its dialog again (views/captcha-sheet.ts). A destroyed room
  * (state/destroyed-rooms.ts) offers no Join, which would make it again,
  * empty: Remove takes its bookmark away (`bookmarks remove`) and closes its
@@ -67,16 +68,24 @@ export class AimRoomGate extends LitElement {
         }
         return html`<span class="why" role="status">${g.why}</span>
             ${g.nick ? html`<button class="btn btn--quiet nick" @click=${this.#pickNick}>${t('Change my nickname…')}</button>` : nothing}
-            ${g.verify
+            ${g.password
+                ? html`<button class="btn btn--quiet password" @click=${this.#askPassword}>${t('Enter password…')}</button>`
+                : g.verify
                 ? html`<button class="btn btn--quiet verify" @click=${this.#verify}>${t('Verify…')}</button>`
                 : html`<button class="btn btn--quiet join" @click=${() => this.#join(g.followed && this.store ? roomFollow(this.store).nickOf(this.acc, this.jid) : '')}>
                       ${g.failed ? t('Try again') : g.followed ? t('Join to write') : t('Join')}
                   </button>`}`;
     }
 
-    #join(nick = '') {
-        if (this.store) chatActions(this.store).joinRoom(this.acc, this.jid, nick || this.nick);
+    #join(nick = '', password = '') {
+        if (this.store) chatActions(this.store).joinRoom(this.acc, this.jid, nick || this.nick, password);
     }
+
+    /** A room that wants a password: asked for, and joined with it (kept in the bookmark, as Join room keeps it). */
+    #askPassword = async () => {
+        const password = await this.store?.ui.prompt({ title: t('Password'), text: roomOf(this.jid), label: t('Password'), confirm: t('Join'), secret: true });
+        if (password) this.#join('', password);
+    };
 
     /** A destroyed room's bookmark away, and its chat out of the list. */
     #remove = () => {

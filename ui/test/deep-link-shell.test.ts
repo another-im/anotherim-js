@@ -292,7 +292,7 @@ describe('a deep link that would act for the user', () => {
         expect(previews()).toEqual([]);
         expect(dialog.title).toBe('Join pond@mux.another.im?');
         if (dialog.type === 'confirm') dialog.resolve(true);
-        await until(() => expect(store.ui.state.sheets.at(-1)?.kind).toBe('mux-join'));
+        await until(() => expect(store.ui.state.sheets.at(-1)?.kind).toBe('join-room'));
         expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: ACCOUNT, link: 'xmpp:pond@mux.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg' });
         expect(joins(sent)).toEqual([]);
         await backend.stop();

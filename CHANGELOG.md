@@ -9,7 +9,8 @@ new words: the end-to-end tests find controls by their English labels.
 ## Unreleased
 
 - End-to-end encrypted channels (MLS) in rooms with channels: a new
-  channel can be "End-to-end encrypted (MLS)", and an owner or admin can
+  channel, or a new room's channels (New room, Advanced), can be
+  "End-to-end encrypted (MLS)", and an owner or admin can
   turn it on for a channel under "Who can see and write" ("Turn on
   encryption…", after one question: apps without MLS leave the channel
   and can't join again). Such a channel wears a padlock in the list and
@@ -35,6 +36,20 @@ new words: the end-to-end tests find controls by their English labels.
   open. A voice channel can be encrypted the same way: its call says
   "Waiting for keys…" until the keys came, then "End-to-end
   encrypted". The web app carries MLS too. Needs libtacky 1.3.0-beta7.
+- Rooms: Join room and New room are one dialog, Join | Create at its
+  top, for rooms with channels (MUX) and classic rooms alike. It uses
+  your server's MUX service where there is one, the classic room
+  service otherwise; the service, the nickname and the password are
+  under Advanced, and so are a new room's address, description, who
+  can join, its channels and listing. On another.im
+  discuss@conference.another.im is suggested at the top of Join. A room
+  that wants a password asks for it, in the dialog or, joined from
+  elsewhere, with "Enter password…" over the chat. The pencil's menu:
+  "New private group…", "New public channel…", "New room with
+  channels…" and "Join a room with channels…" are gone; "New room…"
+  and "Join room…" open the dialog. "Rooms on another server…" and
+  "More" are Advanced now.
+
 - Web: a conference link opened with no account gets a join page: a
   name, Join as guest, and a shell of its own with the voice channel
   and the text channel beside it, Leave ending the session (the server
@@ -44,6 +59,12 @@ new words: the end-to-end tests find controls by their English labels.
 - Rooms with channels: MUC2 is MUX (Multi-User eXchange) now:
   the module, its namespaces (`https://ns.another.im/mux/…`), the
   mock's `mux.another.im` and docs/mux.md follow libtacky's rename.
+- "Updating your messages…" under the start-up wait while an account's
+  messages are opened a little slower once after this update (libtacky
+  builds its new message indexes; about five seconds for 400,000
+  messages). Needs libtacky 1.3.0-beta7.
+- Rooms: the members count stays beside the people button in the
+  chat header while the members list is open, as it is when closed.
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).

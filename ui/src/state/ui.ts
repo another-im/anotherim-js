@@ -214,6 +214,8 @@ export type DialogSpec =
           placeholder?: string;
           /** The confirm button is destructive (a ban): drawn red. */
           danger?: boolean;
+          /** The answer is a password: the field hides it. */
+          secret?: boolean;
           /**
            * Whose the text is, read-only beside the field, with the field's
            * label shown (a contact's name over their address: state/contact-name.ts).
@@ -612,6 +614,7 @@ export class Ui {
         confirm?: string;
         placeholder?: string;
         danger?: boolean;
+        secret?: boolean;
         address?: string;
     }): Promise<string | null> {
         return new Promise((resolve) => {
@@ -627,6 +630,7 @@ export class Ui {
                     confirm: opts.confirm ?? 'OK',
                     placeholder: opts.placeholder,
                     danger: opts.danger,
+                    secret: opts.secret,
                     address: opts.address,
                     resolve: (value) => {
                         this.#patch({ dialog: null });

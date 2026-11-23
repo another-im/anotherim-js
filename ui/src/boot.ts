@@ -106,6 +106,11 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         });
         // `?decrypt=fail`: turning database encryption off fails, the store left encrypted.
         if (params.get('decrypt') === 'fail') mock.decryptFailure = 'storage migration failed: no space left on device';
+        // `?upgrade`: each account's store does its one-time index build at
+        // start, four pieces, as an existing store's first open after an
+        // update does (`storage <Upgrading>`); `?upgrade=hold` stays at the
+        // second piece, for a screen that must not change under a check.
+        if (params.has('upgrade')) mock.storeUpgrade = params.get('upgrade') === 'hold' ? 'hold' : 'run';
         // `?stagehold`: a tray's file put up ahead of Send (state/staging.ts)
         // stays half way, for the tile's ring; `?stagefail`: it fails.
         if (params.has('stagehold')) mock.stageHold = true;
