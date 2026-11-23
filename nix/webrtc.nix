@@ -23,19 +23,21 @@
 
 let
   webrtcMk = builtins.readFile (src + "/webrtc.mk");
-  # NAME ?= value, the first assignment in webrtc.mk (a value ends at a
-  # space, a comment or the line's end).
+  # NAME ?= value, the last assignment of it in webrtc.mk at the start of a
+  # line (a value ends at a space, a tab, a comment or the line's end). For
+  # a variable webrtc.mk assigns per host, that is its non-Mac branch.
   pin =
     name:
     let
-      m = builtins.match "(.*\n)?${name} *[:?]?= *([^ \n#]+)[^\n]*\n.*" webrtcMk;
+      m = builtins.match "(.*\n)?${name}[ \t]*[:?]?=[ \t]*([^ \t\n#]+)[^\n]*\n.*" webrtcMk;
     in
     if m == null then
       throw "anotherim: libtacky's tacky-media/webrtc.mk defines no ${name}"
     else
       builtins.elemAt m 1;
-  # A value with its $(NAME)s expanded, `linux` naming what differs on this
-  # host (webrtc.mk assigns those per host, the Mac's first).
+  # A value with its $(NAME)s expanded, `linux` naming this host's value of
+  # those webrtc.mk assigns per host, rather than relying on which branch
+  # `pin` lands on.
   linux = {
     WEBRTC_CLANG_HOST = "Linux_x64";
   };
@@ -122,7 +124,7 @@ let
     dontConfigure = true;
     dontBuild = true;
     dontFixup = true;
-    installPhase = "tar -xzOf $src webrtc/VERSIONS > $out";
+    installPhase = "tar -xOf $src webrtc/VERSIONS > $out";
   };
   versions = builtins.readFile versionsFile;
   ver =

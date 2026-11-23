@@ -140,9 +140,17 @@ pub fn child_env(env: &[(OsString, OsString)], set_here: &[&str]) -> Vec<Change>
     if in_appimage(env) {
         out.extend(RUNTIME_VARS.iter().map(|v| Change::Remove((*v).into())));
     }
+    // What a package's wrapper names as the app's launcher (autostart_entry.rs):
+    // the app's own business, not a viewer's.
+    if get(LAUNCHER_VAR).is_some() {
+        out.push(Change::Remove(LAUNCHER_VAR.into()));
+    }
     out.extend(set_here.iter().chain(TOKEN_VARS).map(|v| Change::Remove((*v).into())));
     out
 }
+
+/// The wrapper's launcher list (autostart_entry::launcher).
+const LAUNCHER_VAR: &str = "ANOTHERIM_LAUNCHER";
 
 /// Whether `env` is an AppImage's (the runtime sets `APPIMAGE`).
 fn in_appimage(env: &[(OsString, OsString)]) -> bool {
@@ -421,6 +429,14 @@ mod tests {
         let cmd = command(OsStr::new("/a.pdf"), None);
         let token = cmd.get_envs().find(|(k, _)| *k == "XDG_ACTIVATION_TOKEN").map(|(_, v)| v);
         assert_eq!(token, Some(None), "an inherited token is removed, none set");
+    }
+
+    #[test]
+    fn the_wrappers_launcher_list_is_not_passed_on() {
+        let env = vec![(OsString::from("ANOTHERIM_LAUNCHER"), OsString::from("anotherim:/nix/store/x/bin/anotherim"))];
+        let c = child_env(&env, &[]);
+        assert!(c.iter().any(|x| matches!(x, Change::Remove(k) if k == "ANOTHERIM_LAUNCHER")), "{c:?}");
+        assert!(!child_env(&[], &[]).iter().any(|x| matches!(x, Change::Remove(k) if k == "ANOTHERIM_LAUNCHER")));
     }
 
     #[test]

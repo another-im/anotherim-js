@@ -140,8 +140,9 @@ rustPlatform.buildRustPackage {
     # viewer must not load this package's GIO and GStreamer modules). Then
     # tray-icon's libayatana-appindicator3, opened by name; xdg-open for
     # links and files and gsettings for the clock format. ANOTHERIM_LAUNCHER
-    # is what the autostart entry starts (autostart_entry.rs): this
-    # wrapper by name, not the binary in this store path.
+    # is what the autostart entry starts (autostart_entry.rs): this wrapper
+    # as PATH has it (the profile's, which an update keeps), else this
+    # wrapper itself, never the bare binary.
     makeShellWrapper $out/libexec/anotherim/anotherim $out/bin/anotherim \
       --run ${lib.escapeShellArg ''
         ANOTHERIM_APPRUN_UNSET=
@@ -158,7 +159,7 @@ rustPlatform.buildRustPackage {
           glib.bin
         ]
       } \
-      --set ANOTHERIM_LAUNCHER anotherim
+      --set ANOTHERIM_LAUNCHER "anotherim:$out/bin/anotherim"
   '';
   postFixup = ''
     remove-references-to -t ${libtacky} -t ${libtacky.cargoVendor} $out/libexec/anotherim/anotherim

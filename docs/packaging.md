@@ -74,7 +74,8 @@ prebuilt's `VERSIONS` while the flake is evaluated, so evaluating it
 downloads that prebuilt the first time (import from derivation: refused
 where `allow-import-from-derivation = false`, as on Hydra; the file is kept
 as its own small store path, which the installed media library refers to,
-so a garbage collection does not make the next evaluation fetch it again),
+so a garbage collection does not make the next evaluation fetch it again;
+`nix flake check --no-build` cannot make it, and fails until one build has),
 and the three libc++
 trees come by `builtins.fetchGit` at their commits. And the submodules are
 fetched recursively: libtacky's own `tacky-media/third_party/libdatachannel`

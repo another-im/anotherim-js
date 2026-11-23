@@ -322,7 +322,16 @@ mod autostart {
 
     /// An entry whose program is gone, to point at this copy.
     pub fn stale(id: &str) -> bool {
-        write_at_start(id, false, Some(true))
+        write_at_start(id, false, Some(true)) || superseded(id)
+    }
+
+    /// An entry that starts this binary while a launcher is there to start
+    /// instead (autostart_entry::superseded): rewritten at start, as a stale
+    /// one is.
+    fn superseded(id: &str) -> bool {
+        let text = file(id).and_then(|f| std::fs::read_to_string(f).ok());
+        let (Ok(exe), Ok(launcher)) = (std::env::current_exe(), launcher()) else { return false };
+        autostart_entry::superseded(text.as_deref(), &exe, &launcher)
     }
 
     /// Whether this start writes the entry (autostart_entry::write_at_start).
@@ -346,7 +355,10 @@ mod autostart {
         let appimage = std::env::var_os("APPIMAGE");
         let named = std::env::var_os("ANOTHERIM_LAUNCHER");
         let path = std::env::var_os("PATH");
-        Ok(autostart_entry::launcher(appimage.as_deref(), named.as_deref(), &exe, path.as_deref(), |p| std::fs::canonicalize(p).ok()))
+        // A file, as state() asks: a directory of the name is no program.
+        Ok(autostart_entry::launcher(appimage.as_deref(), named.as_deref(), &exe, path.as_deref(), |p| {
+            std::fs::canonicalize(p).ok().filter(|p| p.is_file())
+        }))
     }
 
     pub fn set(id: &str, on: bool) -> Result<(), String> {

@@ -27,12 +27,13 @@
 
 let
   read = path: builtins.readFile (src + "/${path}");
-  # NAME := value, as a makefile of libtacky's states a pin (a value ends
-  # at a space, a comment or the line's end).
+  # NAME := value, as a makefile of libtacky's states a pin: its last
+  # assignment at the start of a line (a value ends at a space, a tab, a
+  # comment or the line's end).
   pin =
     text: name:
     let
-      m = builtins.match "(.*\n)?${name} *[:?]?= *([^ \n#]+)[^\n]*\n.*" text;
+      m = builtins.match "(.*\n)?${name}[ \t]*[:?]?=[ \t]*([^ \t\n#]+)[^\n]*\n.*" text;
     in
     if m == null then throw "libtacky: its makefiles define no ${name}" else builtins.elemAt m 1;
 
