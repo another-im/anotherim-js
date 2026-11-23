@@ -3137,7 +3137,6 @@
   "Sort by activity": "Ordenar por actividad",
   "Sort chats": "Ordenar chats",
   "They can take no kind of secret chat": "No pueden recibir ningún tipo de chat secreto",
-  "This channel needs an app with MLS.": "Este canal necesita una app con MLS.",
   "You can't see this channel.": "No puedes ver este canal.",
   "This channel is full.": "Este canal está lleno.",
   "Encryption is not available here.": "El cifrado no está disponible aquí.",
@@ -3171,5 +3170,7 @@
   "Apps without MLS will leave {channel} and can’t join it again.": "Las apps sin MLS saldrán de {channel} y no podrán volver.",
   "Turn on": "Activar",
   "Sending paused: an unverified device is here.": "Envío en pausa: hay un dispositivo sin verificar.",
-  "Only apps with MLS can join. History since joining.": "Solo pueden entrar apps con MLS. Historial desde la entrada."
+  "Only apps with MLS can join. History since joining.": "Solo pueden entrar apps con MLS. Historial desde la entrada.",
+  "Needs an app with {feature}.": "Necesita una app con {feature}.",
+  "Needs a newer app.": "Necesita una app más reciente."
 }

@@ -1,7 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
 import type { MlsChannelDevice, MlsChannelStatus } from '../mls-channel.js';
-import { MLS_API, MLS_NOTICE } from '../mls-channel.js';
+import { MLS1_NS, MLS_API, MLS_NOTICE, requiresMls } from '../mls-channel.js';
 import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from './muc2.js';
@@ -15,14 +15,18 @@ import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from
  * undecided one; `unvouched` adds a device whose credential does not
  * check.
  *
- *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'joining' | 'compromised' | 'removed' | 'left' | 'failed', conflicts: 0, available: true })
+ *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'joining' | 'compromised' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false })
  *
  * puts `another.core` (an MLS channel of `another`, the account its
  * owner) in the list with its history: the "since you joined" notice,
- * two rows filled in from Pavel's device, and the members' messages.
+ * two rows filled in from Pavel's device, and the members' messages;
+ * `unknown` adds `another.future`, a channel requiring a feature nobody
+ * knows (dimmed in the list and on the room's page, never joined).
  */
 
 export const MLS_CHANNEL = 'another.core@muc2.another.im';
+export const FUTURE_CHANNEL = 'another.future@muc2.another.im';
+export const FUTURE_NS = 'https://ns.another.im/future/9';
 const OWN_FP = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
 const PAVEL_FP = '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f';
 const MIRA_FP = '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211';
@@ -61,7 +65,7 @@ function channelOf(ctx: MockContext, jid: string): Channel {
     const k = jid.toLowerCase();
     let c = w.channels.get(k);
     if (!c) {
-        const mls = !!mockMuc2Channel(ctx, k)?.mls;
+        const mls = requiresMls(mockMuc2Channel(ctx, k));
         c = { status: { state: 'off' }, devices: [], conflicts: 0 };
         if (mls) c.status = { state: 'joining' };
         w.channels.set(k, c);
@@ -142,7 +146,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.members}`, (args, ctx) => {
 mockHandler(`${MLS_API.module}.${MLS_API.join}`, (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
     if (!world(ctx).available) throw new Error('not_available');
-    if (!mockMuc2Channel(ctx, jid)?.mls) throw new Error('feature-not-implemented');
+    if (!requiresMls(mockMuc2Channel(ctx, jid))) throw new Error('feature-not-implemented');
     const c = channelOf(ctx, jid);
     if (c.conflicts > 0) {
         c.conflicts--;
@@ -167,8 +171,8 @@ mockHandler(`${MLS_API.module}.${MLS_API.enable}`, (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
     const ch = mockMuc2Channel(ctx, jid);
     if (!ch) throw new Error('item-not-found');
-    if (ch.mls) throw new Error('conflict: already MLS');
-    ch.mls = true;
+    if (requiresMls(ch)) throw new Error('conflict: already MLS');
+    ch.requires = [...(ch.requires ?? []), MLS1_NS];
     const c = channelOf(ctx, jid);
     joined(ctx, jid, c);
     notice(ctx, jid, 'enabled', nowUs(), ctx.acc);
@@ -206,6 +210,8 @@ mockHandler('mock.mls_channel', (args, ctx) => {
     const w = world(ctx);
     if (typeof args.available === 'boolean') w.available = args.available;
     mockAddMlsChannel(ctx, MLS_CHANNEL, 'core');
+    // A channel requiring a feature no app here knows: listed, dimmed, never joined.
+    if (args.unknown === true) mockAddMlsChannel(ctx, FUTURE_CHANNEL, 'future', [FUTURE_NS], 27);
     const c = channelOf(ctx, MLS_CHANNEL);
     c.conflicts = Number(args.conflicts ?? 0) || 0;
     const state = String(args.state ?? 'ready');

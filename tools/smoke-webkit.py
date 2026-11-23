@@ -2333,6 +2333,16 @@ SCREENS = [
         "",
         ('the composer gives way to the gate, its Review inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.review'); return !!b && g.dataset.mls === 'compromised' && g.textContent.includes('Sending paused') && b.getBoundingClientRect().right <= innerWidth && {CHAT}.querySelector('header .tool.mls-lock')?.dataset.mls === 'compromised'; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A build without MLS, and a channel requiring a feature no app here
+    # knows: both dimmed on the room's page, saying what they need, not opened.
+    *[(f'mls needs room{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mls_channel', { state: 'joining', available: false, unknown: true })",
+        "",
+        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "",
+        "",
+        ('core needs MLS, future a newer app; both dimmed and shut, inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-room')}; const c = r.querySelector('li[data-jid=\"another.core@muc2.another.im\"]'); const f = r.querySelector('li[data-jid=\"another.future@muc2.another.im\"]'); return !!c && !!f && c.classList.contains('needs') && f.classList.contains('needs') && c.querySelector('.l2').textContent === 'Needs an app with MLS.' && f.querySelector('.l2').textContent === 'Needs a newer app.' && f.querySelector('button.pick').disabled && f.getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'mls channel new{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'muc2_room', {})",
         "",

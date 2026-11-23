@@ -3,6 +3,7 @@ import type { ChatEntry } from '../model.js';
 import type { Muc2Channel, Muc2Invite, Muc2Overwrite, Muc2Room } from '../muc2.js';
 import { HAT_ADMIN, HAT_EVERYONE, HAT_MODERATOR } from '../muc2.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
+import { MLS1_NS } from '../mls-channel.js';
 import { nowUs } from './fixtures.js';
 import { mockAddRoom } from './rooms.js';
 
@@ -43,7 +44,7 @@ interface MockMuc2Room {
 }
 
 function channel(jid: string, name: string, position: number, category: string, kind: Muc2Channel['kind'] = 'text'): Muc2Channel {
-    return { jid, name, kind, position, category, privacy: 'inherit', mls: false };
+    return { jid, name, kind, position, category, privacy: 'inherit' };
 }
 
 function world(ctx: MockContext): World {
@@ -176,6 +177,7 @@ function channelRow(ctx: MockContext, room: string, r: MockMuc2Room, c: Muc2Chan
         pinned: 0,
         muc2_room: room,
         muc2_kind: c.kind ?? 'text',
+        ...(c.requires?.length ? { requires: [...c.requires] } : {}),
     };
     ctx.chats.push(row);
     // Its members pane and hats as a room of mock/rooms.ts.
@@ -497,22 +499,22 @@ export function mockMlsChannelRow(ctx: MockContext, jid: string): ChatEntry | nu
     for (const [k, r] of world(ctx).rooms) {
         const c = r.channels.find((x) => low(x.jid) === low(jid));
         if (!c) continue;
-        c.mls = true;
+        c.requires = [...new Set([...(c.requires ?? []), MLS1_NS])];
         const row = channelRow(ctx, k, r, c);
-        row.muc2_mls = true;
+        row.requires = [...c.requires];
         row.room_state = 'joined';
         return row;
     }
     return null;
 }
 
-/** Add an MLS channel to `another` (mock/mls.ts's `mls_channel`): the account owns the room. */
-export function mockAddMlsChannel(ctx: MockContext, jid: string, name: string): void {
+/** Add a channel requiring `requires` to `another` (mock/mls.ts's `mls_channel`): the account owns the room. */
+export function mockAddMlsChannel(ctx: MockContext, jid: string, name: string, requires: string[] = [MLS1_NS], position = 25): void {
     const r = world(ctx).rooms.get(MUC2_ROOM)!;
     r.me = 'owner';
     if (!r.channels.some((x) => low(x.jid) === low(jid))) {
-        const c = channel(jid, name, 25, 'Text');
-        c.mls = true;
+        const c = channel(jid, name, position, 'Text');
+        c.requires = requires;
         r.channels.push(c);
     }
     ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
@@ -527,10 +529,10 @@ export function mockMuc2Channel(ctx: MockContext, jid: string): Muc2Channel | un
     return undefined;
 }
 
-// A new channel asked for with `mls`: an MLS channel (https://ns.another.im/mls/1).
+// A new channel asked for with `requires` (an MLS channel: https://ns.another.im/mls/1 among them).
 const createChannel = findMockHandler('muc2.create_channel');
 mockHandler('muc2.create_channel', (args, ctx) => {
     const out = createChannel?.(args, ctx) as unknown as { channels?: Muc2Channel[] } | undefined;
-    if (args.mls === true && out?.channels?.[0]) out.channels[0].mls = true;
+    if (Array.isArray(args.requires) && args.requires.length && out?.channels?.[0]) out.channels[0].requires = args.requires.map(String);
     return out as unknown as JsonValue;
 });

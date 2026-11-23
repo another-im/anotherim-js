@@ -5,7 +5,8 @@ import type { Store } from '../state/store.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { roomOf } from '../protocol/model.js';
 import type { MlsChannelDevice, MlsNoticeKind } from '../protocol/mls-channel.js';
-import { joinErrorText, mlsChannels, type MlsView } from '../state/mls-channels.js';
+import { joinErrorText, mlsChannels, needsAppText, type MlsView } from '../state/mls-channels.js';
+import { MLS1_NS } from '../protocol/mls-channel.js';
 import { muc2 } from '../state/muc2.js';
 import { omemoDevices } from '../state/omemo.js';
 import { registerDialog } from './sheets/registry.js';
@@ -37,7 +38,7 @@ export function mlsLine(v: MlsView): string {
         case 'joining':
             return t('Joining…');
         case 'unsupported':
-            return t('This channel needs an app with MLS.');
+            return needsAppText([MLS1_NS]);
         case 'removed':
             return t('You were removed from this channel.');
         case 'left':
@@ -436,6 +437,10 @@ function groups(fp: string): string {
  */
 registerComposerGate(({ store, acc, chat }) => {
     const m = mlsChannels(store);
+    // Any channel that requires what this app lacks, MLS or a feature it does not know.
+    const lacks = m.missing(acc, chat);
+    if (lacks.length)
+        return html`<div class="composer-gate needs-gate" role="status" style="padding:12px 16px;color:var(--text-dim);text-align:center">${needsAppText(lacks)}</div>`;
     const v = m.view(acc, chat);
     if (v === 'off' || v === 'ready') return null;
     const jid = roomOf(chat.jid);

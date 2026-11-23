@@ -3231,7 +3231,6 @@
   "Sort by activity": "Сортувати за активністю",
   "Sort chats": "Сортування чатів",
   "They can take no kind of secret chat": "Їм недоступний жоден вид секретного чату",
-  "This channel needs an app with MLS.": "Цьому каналу потрібен застосунок з MLS.",
   "You can't see this channel.": "Вам не видно цей канал.",
   "This channel is full.": "Канал заповнений.",
   "Encryption is not available here.": "Шифрування тут недоступне.",
@@ -3265,5 +3264,7 @@
   "Apps without MLS will leave {channel} and can’t join it again.": "Застосунки без MLS залишать {channel} і не зможуть повернутися.",
   "Turn on": "Увімкнути",
   "Sending paused: an unverified device is here.": "Надсилання призупинено: тут неперевірений пристрій.",
-  "Only apps with MLS can join. History since joining.": "Увійти можуть лише застосунки з MLS. Історія — від моменту входу."
+  "Only apps with MLS can join. History since joining.": "Увійти можуть лише застосунки з MLS. Історія — від моменту входу.",
+  "Needs an app with {feature}.": "Потрібен застосунок з {feature}.",
+  "Needs a newer app.": "Потрібна новіша версія застосунку."
 }

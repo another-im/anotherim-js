@@ -6,15 +6,15 @@ import { Store } from '../src/state/store.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUC2_ROOM } from '../src/protocol/mock/muc2.js';
-import { MLS_CHANNEL } from '../src/protocol/mock/mls.js';
-import { isMlsRefusal } from '../src/protocol/mls-channel.js';
+import { FUTURE_CHANNEL, FUTURE_NS, MLS_CHANNEL } from '../src/protocol/mock/mls.js';
+import { MLS1_NS, refusalRequires, requiresMls } from '../src/protocol/mls-channel.js';
 import { JOIN_RETRIES, joinErrorText, mlsChannels } from '../src/state/mls-channels.js';
 import { muc2 } from '../src/state/muc2.js';
 import { joinFailure } from '../src/state/chat-actions.js';
 import '../src/views/features.js';
 import { byPerson, mlsLockButton, mlsNoticeText } from '../src/views/mls-channel.js';
 import type { AimMlsChannel } from '../src/views/mls-channel.js';
-import type { AimMuc2Access, AimMuc2ChannelNew } from '../src/views/muc2.js';
+import type { AimMuc2Access, AimMuc2ChannelNew, AimMuc2Room } from '../src/views/muc2.js';
 import { serviceText } from '../src/views/rows/service-row.js';
 import { composerGate } from '../src/views/composer-gates.js';
 import { waitUntil } from './timing.js';
@@ -58,7 +58,7 @@ function channelRow(store: Store): ChatEntry | undefined {
 async function mlsWorld(args: Record<string, unknown> = {}) {
     const w = await world();
     w.backend.notify('mock', 'mls_channel', { state: 'ready', ...args });
-    await waitUntil(() => !!channelRow(w.store)?.muc2_mls);
+    await waitUntil(() => requiresMls(channelRow(w.store)));
     return w;
 }
 
@@ -98,7 +98,7 @@ describe('MLS channel states', () => {
         const { store } = await mlsWorld({ state: 'joining', available: false });
         const m = mlsChannels(store);
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'unsupported');
-        expect(gateText(store, channelRow(store)!)).toBe('This channel needs an app with MLS.');
+        expect(gateText(store, channelRow(store)!)).toBe('Needs an app with MLS.');
     });
 
     it('says a removal and a leave, with Join again after a leave', async () => {
@@ -147,10 +147,46 @@ describe('joining an MLS channel', () => {
         expect(asked).not.toContain('muc.join');
     });
 
-    it('words the service refusing a XEP-0045 join of an MLS channel (§9)', () => {
-        expect(isMlsRefusal('not-acceptable', 'needs a client with MLS')).toBe(true);
-        const row = { jid: 'x.y@muc2.example', groupchat: true, autojoin: true, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], room_state: 'error', room_error: 'not-acceptable', room_reason: 'needs a client with MLS' } as ChatEntry;
-        expect(joinFailure(row)).toBe('This channel needs an app with MLS.');
+    it('words the service refusing a join with <requires/>: the feature by name, else a newer app', () => {
+        const row = (over: Partial<ChatEntry>) =>
+            ({ jid: 'x.y@muc2.example', groupchat: true, autojoin: true, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], room_state: 'error', room_error: 'not-acceptable', ...over }) as ChatEntry;
+        expect(refusalRequires(row({ room_requires: [MLS1_NS] }))).toEqual([MLS1_NS]);
+        expect(joinFailure(row({ room_requires: [MLS1_NS] }))).toBe('Needs an app with MLS.');
+        expect(joinFailure(row({ room_requires: [FUTURE_NS] }))).toBe('Needs a newer app.');
+        // A service that says it in words only.
+        expect(joinFailure(row({ room_reason: 'needs a client with MLS' }))).toBe('Needs an app with MLS.');
+        expect(refusalRequires(row({ room_error: 'forbidden' }))).toBeNull();
+    });
+
+    it('dims a channel requiring what this app lacks on the room page, and never opens or joins it', async () => {
+        const { backend, store, transport } = await world();
+        backend.notify('mock', 'mls_channel', { state: 'joining', available: false, unknown: true });
+        await waitUntil(() => requiresMls(channelRow(store)));
+        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await waitUntil(() => mlsChannels(store).available(ACC) === false);
+        const el = await mount<AimMuc2Room>('aim-muc2-room', { store, acc: ACC, jid: MUC2_ROOM });
+        const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.requestUpdate();
+            return !!root.querySelector(`li[data-jid="${FUTURE_CHANNEL}"]`);
+        });
+        const future = root.querySelector(`li[data-jid="${FUTURE_CHANNEL}"]`)!;
+        const core = root.querySelector(`li[data-jid="${MLS_CHANNEL}"]`)!;
+        expect(future.classList.contains('needs')).toBe(true);
+        expect(future.querySelector('.l2')!.textContent).toBe('Needs a newer app.');
+        expect(core.querySelector('.l2')!.textContent).toBe('Needs an app with MLS.');
+        expect(future.querySelector<HTMLButtonElement>('button.pick')!.disabled).toBe(true);
+        const asked: string[] = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method] = frame as unknown as [string, string];
+            asked.push(`${module}.${method}`);
+            send(frame);
+        };
+        await muc2(store).openChannel(ACC, FUTURE_CHANNEL);
+        await muc2(store).openChannel(ACC, MLS_CHANNEL);
+        expect(asked.filter((x) => x === 'muc.join' || x === 'mls.channel_join' || x === 'bookmarks.add')).toEqual([]);
+        expect(store.state.openChat).not.toBe(FUTURE_CHANNEL);
     });
 });
 
@@ -244,7 +280,7 @@ describe('turning MLS on and a new MLS channel', () => {
         expect(ask!.title).toBe('Turn on encryption');
         expect(ask!.text).toBe('Apps without MLS will leave dev and can’t join it again.');
         ask!.resolve(true);
-        await waitUntil(() => !!muc2(store).channel(ACC, MUC2_ROOM, ch)?.mls);
+        await waitUntil(() => requiresMls(muc2(store).channel(ACC, MUC2_ROOM, ch)));
         await waitUntil(() => {
             el.requestUpdate();
             return !!root.querySelector('.mls-on');
@@ -273,6 +309,7 @@ describe('turning MLS on and a new MLS channel', () => {
         await el.updateComplete;
         expect(root.querySelector('.mls-hint')!.textContent).toBe('Only apps with MLS can join. History since joining.');
         root.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        await waitUntil(() => !!muc2(store).channel(ACC, MUC2_ROOM, 'another.vault@muc2.another.im')?.mls);
+        await waitUntil(() => requiresMls(muc2(store).channel(ACC, MUC2_ROOM, 'another.vault@muc2.another.im')));
+        expect(muc2(store).channel(ACC, MUC2_ROOM, 'another.vault@muc2.another.im')!.requires).toEqual([MLS1_NS]);
     });
 });

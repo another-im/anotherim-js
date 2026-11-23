@@ -38,8 +38,8 @@ export const MLS_API = {
     voice: 'voice_keys',
     /** The event: a channel's status changed (fields as {@link MlsChannelStatus}, plus acc and jid). */
     event: 'ChannelStatus',
-    /** `muc2 create_channel`'s flag for a new MLS channel. */
-    createFlag: 'mls',
+    /** `muc2 create_channel`'s list of the features a client must have to join (a new MLS channel: [MLS1_NS]). */
+    requiresArg: 'requires',
 } as const;
 
 /** What a channel is to this device. */
@@ -98,9 +98,34 @@ export interface MlsVoiceKeys {
     epoch?: number;
 }
 
-/** Whether the chat row is an MLS channel's (libtacky's flag on the row). */
-export function chatIsMls(c: Pick<ChatEntry, 'muc2_mls'> | undefined | null): boolean {
-    return !!c?.muc2_mls;
+/**
+ * What a channel requires of a client (the channel's `requires`, feature
+ * vars; the row's and the room's channel list's alike): an MLS channel is
+ * one whose list holds MLS1_NS.
+ */
+export function requiresOf(c: { requires?: readonly string[] | null } | undefined | null): readonly string[] {
+    return Array.isArray(c?.requires) ? c!.requires! : [];
+}
+
+export function requiresMls(c: { requires?: readonly string[] | null } | undefined | null): boolean {
+    return requiresOf(c).includes(MLS1_NS);
+}
+
+/** Whether the chat row is an MLS channel's. */
+export function chatIsMls(c: Pick<ChatEntry, 'requires'> | undefined | null): boolean {
+    return requiresMls(c);
+}
+
+/** The features this app knows by name: the word "Needs an app with {X}" names. */
+export const FEATURE_NAMES: Readonly<Record<string, string>> = { [MLS1_NS]: 'MLS' };
+
+/**
+ * What of `requires` this build lacks: every feature it does not know,
+ * and MLS where the build carries none (`mls` false; undefined while not
+ * read counts as had, so nothing blinks).
+ */
+export function missingOf(requires: readonly string[], mls: boolean | undefined): string[] {
+    return requires.filter((ns) => (ns === MLS1_NS ? mls === false : true));
 }
 
 /** The notice rows libtacky writes into an MLS channel's chat: Message content `type`. */
@@ -114,9 +139,16 @@ export const MLS_NOTICE = 'mls_channel';
  */
 export type MlsNoticeKind = 'joined' | 'enabled' | 'disabled' | 'removed' | 'left' | 'unvouched';
 
-/** A service refusal of a XEP-0045 join to an MLS channel (§9). */
-export function isMlsRefusal(condition: string | undefined, text: string | undefined): boolean {
-    return condition === 'not-acceptable' && /needs a client with MLS/i.test(text ?? '');
+/**
+ * A service refusal of a join to a channel that requires what the client
+ * lacks: not-acceptable with `<requires/>` (the row's `room_requires`, the
+ * feature vars), or, from a service that only says it in words, "needs a
+ * client with MLS". The features it names; null for any other refusal.
+ */
+export function refusalRequires(c: Pick<ChatEntry, 'room_error' | 'room_reason' | 'room_requires'>): string[] | null {
+    if (c.room_error !== 'not-acceptable') return null;
+    if (Array.isArray(c.room_requires) && c.room_requires.length) return [...c.room_requires];
+    return /needs a client with MLS/i.test(c.room_reason ?? '') ? [MLS1_NS] : null;
 }
 
 /** A join error whose first word says the epoch moved: tried again without a word. */

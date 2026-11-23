@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
-import { MLS_API, chatIsMls, isConflict, type MlsChannelDevice, type MlsChannelStatus, type MlsVoiceKeys } from '../protocol/mls-channel.js';
+import { FEATURE_NAMES, MLS1_NS, MLS_API, chatIsMls, isConflict, missingOf, requiresMls, requiresOf, type MlsChannelDevice, type MlsChannelStatus, type MlsVoiceKeys } from '../protocol/mls-channel.js';
 import { t } from '../i18n/index.js';
 import { muc2 } from './muc2.js';
 import { Observable, errorText } from './observable.js';
@@ -100,11 +100,25 @@ export class MlsChannels extends Observable {
         if (typeof chat !== 'string') {
             if (chatIsMls(chat)) return true;
             if (!chat.muc2_room) return false;
-            return !!muc2(this.#store).channel(acc, chat.muc2_room, chat.jid)?.mls;
+            return requiresMls(muc2(this.#store).channel(acc, chat.muc2_room, chat.jid));
         }
         const row = this.#row(acc, chat);
         if (row) return this.isMls(acc, row);
         return this.#account(acc).status.get(low(chat))?.state !== undefined && this.#account(acc).status.get(low(chat))?.state !== 'off';
+    }
+
+    /**
+     * What a channel requires that this build lacks (the row's `requires`,
+     * else the room's channel list's): an unknown feature always, MLS where
+     * the build carries none. Empty for a channel this app can open.
+     */
+    missing(acc: string, c: ChatEntry | { jid: string; requires?: string[] } | undefined): string[] {
+        if (!c) return [];
+        let req = requiresOf(c);
+        const room = (c as ChatEntry).muc2_room;
+        if (!req.length && room) req = requiresOf(muc2(this.#store).channel(acc, room, c.jid));
+        if (!req.length) return [];
+        return missingOf(req, req.includes(MLS1_NS) ? this.available(acc) : true);
     }
 
     #row(acc: string, jid: string): ChatEntry | undefined {
@@ -125,7 +139,7 @@ export class MlsChannels extends Observable {
     /** What the page draws for an MLS channel; `off` for any other chat. */
     view(acc: string, chat: ChatEntry | string | undefined): MlsView {
         if (!chat || !this.isMls(acc, chat)) return 'off';
-        if (this.available(acc) === false) return 'unsupported';
+        if (this.available(acc) === false || (typeof chat !== 'string' && this.missing(acc, chat).length)) return 'unsupported';
         const jid = typeof chat === 'string' ? chat : chat.jid;
         const st = this.status(acc, jid);
         if (!st) return 'joining';
@@ -243,6 +257,13 @@ export class MlsChannels extends Observable {
             this.changed();
         }
     }
+}
+
+/** What a channel needs that this app lacks, in one line: "Needs an app with MLS.", or for a feature it does not know, "Needs a newer app.". */
+export function needsAppText(features: readonly string[]): string {
+    const named = features.map((ns) => FEATURE_NAMES[ns]).filter((x): x is string => !!x);
+    if (named.length && named.length === features.length) return t('Needs an app with {feature}.', { feature: named.join(', ') });
+    return t('Needs a newer app.');
 }
 
 /** A failed join in a few words. */

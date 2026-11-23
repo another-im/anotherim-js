@@ -3047,7 +3047,6 @@
   "Sort by activity": "Järjesta tegevuse järgi",
   "Sort chats": "Järjesta vestlused",
   "They can take no kind of secret chat": "Neile ei sobi ükski salavestluse liik",
-  "This channel needs an app with MLS.": "See kanal vajab MLS-iga rakendust.",
   "You can't see this channel.": "Sa ei näe seda kanalit.",
   "This channel is full.": "Kanal on täis.",
   "Encryption is not available here.": "Krüpteerimine pole siin saadaval.",
@@ -3081,5 +3080,7 @@
   "Apps without MLS will leave {channel} and can’t join it again.": "MLS-ita rakendused lahkuvad kanalist {channel} ega saa enam liituda.",
   "Turn on": "Lülita sisse",
   "Sending paused: an unverified device is here.": "Saatmine peatatud: siin on kontrollimata seade.",
-  "Only apps with MLS can join. History since joining.": "Liituda saavad ainult MLS-iga rakendused. Ajalugu liitumisest alates."
+  "Only apps with MLS can join. History since joining.": "Liituda saavad ainult MLS-iga rakendused. Ajalugu liitumisest alates.",
+  "Needs an app with {feature}.": "Vajab rakendust, milles on {feature}.",
+  "Needs a newer app.": "Vajab uuemat rakendust."
 }

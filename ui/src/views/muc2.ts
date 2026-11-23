@@ -25,7 +25,8 @@ import {
     type Muc2Template,
 } from '../protocol/muc2.js';
 import { muc2 } from '../state/muc2.js';
-import { mlsChannels } from '../state/mls-channels.js';
+import { mlsChannels, needsAppText } from '../state/mls-channels.js';
+import { requiresMls } from '../protocol/mls-channel.js';
 import { channelGlyph, enableMls } from './mls-channel.js';
 import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
@@ -397,15 +398,19 @@ export class AimMuc2Room extends LitElement {
                 ${byCategory(list).map(
                     ([cat, chans]) => html`${cat ? html`<li class="cat">${cat}</li>` : nothing}
                     ${chans.map((c) => {
-                        const text = (c.kind ?? 'text') === 'text';
+                        // A channel that requires what this app lacks: dimmed, its line saying what, never opened.
+                        const lacks = mlsChannels(this.store).missing(this.acc, c);
+                        const text = (c.kind ?? 'text') === 'text' && !lacks.length;
                         if (c.kind === 'voice')
                             return html`<li class="voice" data-jid=${c.jid}>
                                 <aim-muc2-voice-channel .store=${this.store} .acc=${this.acc} .room=${roomOf(this.jid)} .channel=${c}></aim-muc2-voice-channel>
                             </li>`;
-                        return html`<li class=${text ? 'text' : 'later'} data-jid=${c.jid}>
+                        return html`<li class="${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}" data-jid=${c.jid}>
                             <button type="button" class="pick" ?disabled=${!text} @click=${() => this.#open(c)}>
-                                ${text ? channelGlyph(this.store, this.acc, !!c.mls, 16) : icon('forum', 16)}
-                                <span class="two"><span class="l1">${c.name || c.jid}</span>${text ? nothing : html`<span class="l2">${t('Later')}</span>`}</span>
+                                ${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16) : icon('forum', 16)}
+                                <span class="two"
+                                    ><span class="l1">${c.name || c.jid}</span>${text ? nothing : html`<span class="l2">${lacks.length ? needsAppText(lacks) : t('Later')}</span>`}</span
+                                >
                             </button>
                             ${manage && text
                                 ? html`<button
@@ -805,7 +810,7 @@ export class AimMuc2Access extends LitElement {
     /** The channel's encryption: MLS on, or the way to turn it on (this sheet is a manager's). */
     #encryption() {
         const room = muc2(this.store).channel(this.acc, this.jid, this.channel);
-        if (room?.mls)
+        if (requiresMls(room))
             return html`<p class="mls-on" style="display:flex;align-items:center;gap:6px;color:var(--text-dim)">${icon('lock', 16)}${t('End-to-end encrypted (MLS)')}</p>`;
         if (mlsChannels(this.store).available(this.acc) !== true) return nothing;
         return html`<div class="actions">

@@ -1459,8 +1459,12 @@ export interface ChatEntry {
     muc2_room?: string;
     /** A MUC2 channel's kind: `text` (a room row), later `voice` or `feed`. */
     muc2_kind?: 'text' | 'voice' | 'feed' | (string & {});
-    /** A MUC2 channel that is MLS (https://ns.another.im/mls/1): no MUC face, its chat libtacky's mls module's (protocol/mls-channel.ts). */
-    muc2_mls?: boolean;
+    /**
+     * A MUC2 channel's `requires`: the feature vars a client must have to
+     * join it (https://ns.another.im/mls/1 for an MLS channel: no MUC face,
+     * its chat libtacky's mls module's; protocol/mls-channel.ts).
+     */
+    requires?: string[];
     autojoin: boolean;
     last_activity: number;
     unread: number;
@@ -1500,6 +1504,8 @@ export interface ChatEntry {
      * {@link joinFailure} words; "" or absent unless room_state is `error`.
      */
     room_error?: string;
+    /** A join refused not-acceptable with `<requires/>`: the features the channel requires (protocol/mls-channel.ts refusalRequires). */
+    room_requires?: string[];
     /**
      * The chat's newest message, whole, in the shape `message/history`
      * returns; absent when the chat has no history. What the row previews

@@ -1,4 +1,6 @@
 import { channelGlyph } from './mls-channel.js';
+import { mlsChannels, needsAppText } from '../state/mls-channels.js';
+import { requiresMls } from '../protocol/mls-channel.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -820,6 +822,13 @@ export class AimChatList extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* A channel that requires what this app lacks: dimmed, never opened. */
+            li.needs .name,
+            li.needs .face,
+            li.needs .needs-line {
+                opacity: 0.6;
+            }
+
             /* An MLS channel (views/mls-channel.ts): its padlock for the tag, red with a device nobody vouched for. */
             .mls-glyph {
                 display: inline-flex;
@@ -1552,11 +1561,13 @@ export class AimChatList extends LitElement {
      * feed channel stays "Later".
      */
     #ghost(g: Muc2Ghost) {
-        const text = g.kind === 'text';
-        const voice = g.kind === 'voice';
+        // A channel that requires what this app lacks (an MLS channel in a build without MLS, a feature it does not know): dimmed, never joined.
+        const lacks = mlsChannels(this.store!).missing(g.acc, g);
+        const text = g.kind === 'text' && !lacks.length;
+        const voice = g.kind === 'voice' && !lacks.length;
         const live = text || voice;
-        const line = text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
-        return html`<li class="muc2-channel muc2-ghost ${live ? '' : 'later'} ${voice ? 'voice' : ''}" data-jid=${g.jid}>
+        const line = lacks.length ? needsAppText(lacks) : text ? t('Not joined') : voice ? this.#voiceLine(g) : t('Later');
+        return html`<li class="muc2-channel muc2-ghost ${live ? '' : 'later'} ${voice ? 'voice' : ''} ${lacks.length ? 'needs' : ''}" data-jid=${g.jid}>
             <button
                 class="row"
                 aria-disabled=${live ? 'false' : 'true'}
@@ -1566,7 +1577,7 @@ export class AimChatList extends LitElement {
                     else if (voice) this.#joinVoice(g);
                 }}
             >
-                <span class="face ghost-face">${icon(text ? 'tag' : 'volumeUp', 18)}</span>
+                <span class="face ghost-face">${g.kind === 'voice' ? icon('volumeUp', 18) : channelGlyph(this.store, g.acc, requiresMls(g), 18)}</span>
                 <span class="who">
                     <span class="line"><span class="title"><span class="name">${g.name}</span></span></span>
                     <span class="line"><span class="preview">${line}</span></span>
@@ -1657,6 +1668,8 @@ export class AimChatList extends LitElement {
         // A MUC2 channel under its room's row: the channel's own name, a channel's glyph.
         const roomName = closable ? this.#roomNames.get(key) : undefined;
         const chan = roomName !== undefined && !!this.store;
+        // A channel that requires what this app lacks: dimmed, its line saying what it needs.
+        const lacks = c.muc2_room && this.store ? mlsChannels(this.store).missing(acc, c) : [];
         const shownName = chan ? channelName(c, roomName, muc2(this.store!).channel(acc, c.muc2_room!, c.jid)) : name;
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
@@ -1725,7 +1738,7 @@ export class AimChatList extends LitElement {
         const place = closable && c.pinned ? c.pinned : 0;
         const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
         return html`<li
-            class="${chan ? 'muc2-channel' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${chan ? 'muc2-channel' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             style=${swipe ? `--reveal-w:${swipe.width}px` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
@@ -1829,7 +1842,9 @@ export class AimChatList extends LitElement {
                     </span>
                     <span class="line">
                         <span class="preview">${direct ? experimentalBadge() : nothing}
-                            ${typed
+                            ${lacks.length
+                                ? html`<span class="needs-line">${needsAppText(lacks)}</span>`
+                                : typed
                                 ? html`<span class="typing-line">${typingDots()}${typed}</span>`
                                 : draft
                                   ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
