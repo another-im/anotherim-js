@@ -110,7 +110,7 @@ async function pickAccount(store: Store, el: AimChatPicker, acc: string) {
 }
 
 describe('the forward picker', () => {
-    it('lists every chat but the current one, the chat with oneself first as a contact\'s row, under a 560px sheet', async () => {
+    it('lists every chat but the current one, the chat with oneself first as Saved messages, under a 560px sheet', async () => {
         const { store, el, root, jids } = await mounted('forward');
         const sheet = root.querySelector('aim-sheet')!;
         expect(sheet.getAttribute('heading')).toBe('Forward to');
@@ -125,11 +125,11 @@ describe('the forward picker', () => {
         expect(jids()).toEqual([ACC, ...others, REED]);
         expect(sections(root)).toEqual(['Chats', 'Contacts']);
         expect(root.querySelector('.segments')).toBeNull();
-        // Ourselves: our name over our address, our picture, as a contact's row.
+        // Ourselves: Saved messages over our address, a bookmark for a face (Appearance's switch, on by default since 2026-11-23).
         const self = root.querySelector('.picker-row')!;
-        expect(self.querySelector('.name')!.textContent).toBe('ann');
+        expect(self.querySelector('.name')!.textContent).toBe('Saved messages');
         expect(self.querySelector('.sub')!.textContent).toBe(ACC);
-        expect((self.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('');
+        expect((self.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('bookmark');
         // A person carries the address, a room its kind.
         expect(root.querySelector(`.picker-row[data-jid="${MIRA}"] .sub`)!.textContent).toBe(MIRA);
         expect(root.querySelector('.picker-row[data-jid="tacky@conference.another.im"] .sub')!.textContent).toBe('Room');
@@ -137,13 +137,13 @@ describe('the forward picker', () => {
         el.remove();
     });
 
-    it('names the chat with ourselves "Saved messages" with a bookmark once Appearance\'s switch is on, our address under it (the user, 2026-11-23)', async () => {
-        const { el, root } = await mounted('forward', {}, (store) => store.settings.set(SAVED_MESSAGES, '1'));
+    it('names the chat with ourselves as a contact\'s row, our name over our address and our picture, once Appearance\'s switch is off (the user, 2026-11-23)', async () => {
+        const { el, root } = await mounted('forward', {}, (store) => store.settings.set(SAVED_MESSAGES, '0'));
         const self = root.querySelector('.picker-row')!;
         expect((self as HTMLElement).dataset.jid).toBe(ACC);
-        expect(self.querySelector('.name')!.textContent).toBe('Saved messages');
+        expect(self.querySelector('.name')!.textContent).toBe('ann');
         expect(self.querySelector('.sub')!.textContent).toBe(ACC);
-        expect((self.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('bookmark');
+        expect((self.querySelector('aim-avatar') as HTMLElement & { mark: string }).mark).toBe('');
         el.remove();
     });
 
@@ -217,7 +217,7 @@ describe('the forward picker', () => {
         expect(action().textContent!.trim()).toBe('Send to 2 chats');
         row(MIRA).click();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Forward to ann');
+        expect(action().textContent!.trim()).toBe('Forward to Saved messages');
         row(ACC).click();
         await el.updateComplete;
         expect(action().textContent!.trim()).toBe('Select chats');

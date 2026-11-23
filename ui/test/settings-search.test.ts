@@ -109,10 +109,11 @@ describe('the settings search', () => {
             expect(shown(root).pages).toEqual(['Appearance']);
         }
         const sw = root.querySelector<HTMLButtonElement>('.switch.saved-messages')!;
-        expect(sw.getAttribute('aria-checked')).toBe('false');
+        // On by default (the user, 2026-11-23).
+        expect(sw.getAttribute('aria-checked')).toBe('true');
         sw.click();
         await wait(20);
-        expect(preferences(store).get(SAVED_MESSAGES)).toBe('1');
+        expect(preferences(store).get(SAVED_MESSAGES)).toBe('0');
         await backend.stop();
     });
 

@@ -77,11 +77,11 @@ function row(chat: string, ago: number, state: CallLogState, direction: CallLogD
 const texts = (root: ShadowRoot, sel: string) => [...root.querySelectorAll(sel)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
 
 describe('Calls in the account menu (the user, 2026-11-01)', () => {
-    it('comes right after the chat with ourselves, above Contacts, with the telephone, opens the log of the account the menu is for, and is greyed out without one', async () => {
+    it('comes right after Saved messages, above Contacts, with the telephone, opens the log of the account the menu is for, and is greyed out without one', async () => {
         const { backend, store } = await opened();
         const items = accountMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Calls')).toBe(labels.indexOf('Chat with myself') + 1);
+        expect(labels.indexOf('Calls')).toBe(labels.indexOf('Saved messages') + 1);
         expect(labels.indexOf('Contacts')).toBe(labels.indexOf('Calls') + 1);
         const calls = items.find((i) => i.label === 'Calls')!;
         expect(calls).toMatchObject({ icon: 'call', disabled: false });

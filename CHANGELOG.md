@@ -9,11 +9,11 @@ new words: the end-to-end tests find controls by their English labels.
 ## Unreleased
 
 - The chat with yourself: Appearance has "Show self contact as Saved
-  messages", off by default. Off, the chat is your own contact, your
-  name and picture everywhere, and the account menu's "Saved messages"
-  is now "Chat with myself". On, it is "Saved messages" with a bookmark
+  messages", on by default. On, it is "Saved messages" with a bookmark
   in the list, the header, the forward picker, the search and
-  notifications, and the account menu says "Saved messages" again.
+  notifications, and in the account menu. Off, the chat is your own
+  contact, your name and picture everywhere, and the account menu's
+  entry is "Chat with myself".
   Either way its menus no longer offer Block…, Mute…, Start call, Add
   to contacts, Rename… or Remove…, and its row has no swipe (#140, with
   thanks to desa, #141).

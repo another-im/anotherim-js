@@ -13,13 +13,14 @@ import { DEFAULTS, SAVED_MESSAGES } from './preferences.js';
  * draws a synthetic one (`withSelfRow`) so My profile's Open chat opens a
  * chat and not the blank pane, and the first message makes it real.
  *
- * By default it looks like any contact's chat, the contact being oneself:
- * our name (`selfName`), our picture and our address, no "Saved messages"
- * and no bookmark for a face (the user, 2026-10-27: "rename "Saved
- * messages" - let it look like just like self raw contact"). Appearance's
- * "Show self contact as Saved messages" (SAVED_MESSAGES, the user,
- * 2026-11-23) names it "Saved messages" with a bookmark for a face
- * instead, wherever the chat is named: `selfTitle` and `selfMark`. Either
+ * Appearance's "Show self contact as Saved messages" (SAVED_MESSAGES, on
+ * by default, the user, 2026-11-23) names it "Saved messages" with a
+ * bookmark for a face wherever the chat is named: `selfTitle` and
+ * `selfMark`. Switched off, it looks like any contact's chat, the contact
+ * being oneself: our name (`selfName`), our picture and our address, no
+ * "Saved messages" and no bookmark for a face (the user, 2026-10-27:
+ * "rename "Saved messages" - let it look like just like self raw
+ * contact"). Either
  * way its menus offer nothing that is about another person -- no Block…,
  * Mute…, Start call, secret chat, Add to contacts, Rename… or Remove…
  * (#140). Nothing changes on the wire.

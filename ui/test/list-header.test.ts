@@ -148,7 +148,7 @@ describe('the chat list header', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         // The account's own items (2026-11-05), Calls among them; no account listed yet, so no Change account; Settings the gear's.
-        expect(labels).toEqual(['Set status…', 'My profile', 'Chat with myself', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery']);
+        expect(labels).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts', 'Bookmarks', 'Stickers', 'Service discovery']);
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         store.ui.closeAll();

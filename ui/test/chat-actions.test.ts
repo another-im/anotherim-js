@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ownPresence } from '../src/state/own-presence.js';
-import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
+import { SAVED_MESSAGES, STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
 import type { Attachment, ChatEntry, Message, RosterItem, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { USERNAME_ASK_MS, byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
@@ -624,10 +624,12 @@ describe('the self chat in the list order', () => {
         expect(transport.sent.some((f) => f[0] === 'chatlist' && String(f[1]).includes('pin'))).toBe(true);
     });
 
-    it('keeps its place under a search that finds it, by its JID or by the name it shows (ours), and is gone under one that does not', async () => {
+    it('keeps its place under a search that finds it, by its JID or by the name it shows (ours, Saved messages switched off), and is gone under one that does not', async () => {
         const { store } = await seeded(rows(3));
         const a = chatActions(store);
         a.setFilter('saved');
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC]);
+        store.settings.set(SAVED_MESSAGES, '0');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([]);
         vi.spyOn(ownPresence(store), 'name').mockReturnValue('Ann Lee');
         a.setFilter('lee');
@@ -640,13 +642,14 @@ describe('the self chat in the list order', () => {
 
     it('is drawn where the rows put it: in its place unpinned, first pinned', async () => {
         const plain = await list(rows());
-        expect(names(plain.el)).toEqual(['First pin', 'Second pin', 'Newest', 'Middle', 'ann', 'Aa Anna']);
+        // Saved messages by default (Appearance's switch, on since 2026-11-23).
+        expect(names(plain.el)).toEqual(['First pin', 'Second pin', 'Newest', 'Middle', 'Saved messages', 'Aa Anna']);
         plain.el.remove();
         const { el, store } = await list(rows(3));
-        expect(names(el)).toEqual(['ann', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
+        expect(names(el)).toEqual(['Saved messages', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
         chatActions(store).setSort('name');
         await el.updateComplete;
-        expect(names(el)[0]).toBe('ann');
+        expect(names(el)[0]).toBe('Saved messages');
         el.remove();
     });
 
