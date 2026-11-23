@@ -69,8 +69,6 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Missed messages between your verified devices, fetched by themselves;
   a switch on the account page (work in progress)
 - Local store encrypted by default with the system keyring
-- "Updating your messages…" with a bar per account at the first start
-  after an update that reworks the store (work in progress)
 - Messages lock with the device (Android, macOS, Windows)
 - Screenshot protection (Android, macOS)
 

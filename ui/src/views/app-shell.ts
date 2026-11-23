@@ -44,7 +44,6 @@ import { chatSide } from './chat-side.js';
 import './xml-console-chip.js';
 import './sheets/xml-console.js';
 import './storage-gate.js';
-import './store-upgrade.js';
 import './sticker-pack-sheet.js';
 import './call-dock.js';
 import './chat-list.js';
@@ -423,7 +422,7 @@ export class AimAppShell extends LitElement {
         // the Qt client: while the store is locked or a migration is pending,
         // `storage` is the only module tacky installs, so anything else the UI
         // asked for would go unanswered.
-        if (s.storageBlocked) {
+        if (s.storageBlocked || s.storageUpgrading) {
             // In `call` (the split-vault design, 2026-10-20) the accounts are
             // open and a call rings, connects and is drawn -- its sheet and
             // the dock's strip -- over the gate, which keeps the chats shut.
@@ -433,12 +432,11 @@ export class AimAppShell extends LitElement {
             // call answered over the phone's lock screen -- is connected and
             // rings, and a call nobody can see could not be answered.
             if (s.storageStatus === 'call' || s.storageStatus === 'unlocked') {
-                return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>
+                return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus} .upgrading=${s.storageUpgrading}></aim-storage-gate>
                     <aim-call-dock .store=${this.store}></aim-call-dock>
-                    <aim-overlays .store=${this.store}></aim-overlays>
-                    <aim-store-upgrade .store=${this.store}></aim-store-upgrade>`;
+                    <aim-overlays .store=${this.store}></aim-overlays>`;
             }
-            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
+            return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus} .upgrading=${s.storageUpgrading}></aim-storage-gate>`;
         }
 
         // A refused sign-in, across the top: the one connection trouble the
@@ -538,7 +536,6 @@ export class AimAppShell extends LitElement {
             <aim-matrix-sas .store=${this.store}></aim-matrix-sas>
             <aim-history-transfer .store=${this.store}></aim-history-transfer>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
-            <aim-store-upgrade .store=${this.store}></aim-store-upgrade>
         `;
     }
 
@@ -580,7 +577,7 @@ export class AimAppShell extends LitElement {
         backMayChange(this.store);
         // No header bar on screen: the window buttons float over its corner (window-controls.ts).
         const s = this.snapshot;
-        if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');
+        if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || s.storageUpgrading || this.#welcomePhase(s) !== 'done');
     }
 
     #welcome(s: AppState) {

@@ -415,8 +415,6 @@ PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
 DB_SWITCH = f"{PREFS}.querySelector('.switch.db-encryption')"
 ATT_SWITCH = f"{PREFS}.querySelector('.database .attachments-encryption')"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
-# "Updating your messages…", the whole window while a store does its one-time work at start.
-UPG = f"{SHELL}.querySelector('aim-store-upgrade').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
 ROWS = f"[...{CHAT}.querySelectorAll('aim-message-row')]"
@@ -4212,36 +4210,13 @@ SCREENS = [
     # "Updating your messages…" (the user, 2026-11-23): an existing store's
     # one-time index build at the first start after an update (libtacky
     # 1.3.0-beta7, `storage <Upgrading>`) must not look like a hang. The
-    # mock's `?upgrade=hold` stays at the second of four pieces: the whole
-    # window on the theme's background, the title, one bar a quarter full,
-    # "1 of 4", no account name for the one account, no button, and not yet
-    # "This happens once." Night and Day, the desktop and the phone.
+    # mock's `?upgrade=hold` never finishes it: the start-up wait stays, with
+    # the one line under it, nothing behind. Night, Day and the phone.
     *[(f'store upgrade{suffix}', width, 720, [
-        ('the screen is up, over the whole window', f"(() => {{ const e = {SHELL}.querySelector('aim-store-upgrade'); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(); return r.left === 0 && r.top === 0 && Math.abs(r.width - innerWidth) < 1 && Math.abs(r.height - innerHeight) < 1; }})()"),
-        ('on the theme\'s background', f"getComputedStyle({SHELL}.querySelector('aim-store-upgrade')).backgroundColor !== 'rgba(0, 0, 0, 0)'"),
-        ('Updating your messages…, one bar a quarter full, 1 of 4', f"(() => {{ const u = {UPG}; return u.querySelector('.title').textContent === 'Updating your messages…' && u.querySelectorAll('.row').length === 1 && u.querySelector('.bar span').style.width === '25%' && u.querySelector('.count').textContent === '1 of 4'; }})()"),
-        ('no account name for the one account, no button, nothing about once yet', f"(() => {{ const u = {UPG}; return !u.querySelector('.who') && !u.querySelector('button, a, input') && !u.querySelector('.once'); }})()"),
-        ('the bar is drawn in the accent and fits the window', f"(() => {{ const u = {UPG}; const r = u.querySelector('.wait').getBoundingClientRect(); const s = u.querySelector('.bar span'); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && s.getBoundingClientRect().width > 0 && getComputedStyle(s).backgroundColor !== 'rgba(0, 0, 0, 0)'; }})()"),
-    ], '&upgrade=hold&quiet', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
-    # Past half a minute (the patience set to nothing here), "This happens
-    # once." under the bars; a second account's store at work names both.
-    ('store upgrade once', 1100, 720, [
-        ('the screen is up', f"(() => {{ const e = {SHELL}.querySelector('aim-store-upgrade'); return !!e && !e.hidden; }})()"),
-        "anotherim.store.feature('store-upgrade', () => null).patienceMs = 0; anotherim.backend.notify('mock', 'emit', { module: 'storage', name: 'Upgrading', args: { acc: 'work@example.org', step: 'indexes', done: 0, total: 0 } })",
-        ('This happens once., both accounts named over their bars', f"(() => {{ const u = {UPG}; return u.querySelector('.once').textContent === 'This happens once.' && [...u.querySelectorAll('.who')].map((e) => e.textContent).join(' ') === 'ann@another.im work@example.org' && u.querySelectorAll('.bar').length === 2; }})()"),
-        ('the second bar, with no total yet, is indeterminate and counts nothing', f"(() => {{ const r = {UPG}.querySelector('.row[data-acc=\"work@example.org\"]'); return r.querySelector('.bar').classList.contains('indeterminate') && !r.querySelector('.count'); }})()"),
-    ], '&upgrade=hold&quiet'),
-    # <Upgraded> for each account takes the screen down, the app behind it.
-    ('store upgrade gone', 1100, 720, [
-        ('the screen is up', f"(() => {{ const e = {SHELL}.querySelector('aim-store-upgrade'); return !!e && !e.hidden; }})()"),
-        "anotherim.backend.notify('mock', 'emit', { module: 'storage', name: 'Upgrading', args: { acc: 'work@example.org', step: 'indexes', done: 1, total: 2 } })",
-        ('two bars', f"{UPG}.querySelectorAll('.bar').length === 2"),
-        "anotherim.backend.notify('mock', 'emit', { module: 'storage', name: 'Upgraded', args: { acc: 'ann@another.im', step: 'indexes' } })",
-        ('one bar left, unnamed', f"(() => {{ const u = {UPG}; return u.querySelectorAll('.bar').length === 1 && !u.querySelector('.who'); }})()"),
-        "anotherim.backend.notify('mock', 'emit', { module: 'storage', name: 'Upgraded', args: { acc: 'work@example.org', step: 'indexes' } })",
-        ('the screen is gone, the chat list there', f"{SHELL}.querySelector('aim-store-upgrade').hidden === true && !!{SHELL}.querySelector('aim-chat-list')"),
-    ], '&upgrade=hold&quiet'),
-] + [
+        ('the wait, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
+        ('Loading…, and Updating your messages… under it', f"(() => {{ const l = {GATE}.querySelector('.loading'); return !!l && !!l.querySelector('.spinner') && l.querySelector('p').textContent === 'Loading…' && l.querySelector('.blurb').textContent === 'Updating your messages…'; }})()"),
+        ('no field, no button', f"!{GATE}.querySelector('input, button')"),
+    ], '&upgrade=hold&quiet', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # Settings › Data and storage's Encryption card (since 2026-11-09;
     # Privacy and security's from 2026-11-03, Media and storage's Database
     # card from 2026-11-01, About before) over the stand-in keyring: encrypted at start, the status

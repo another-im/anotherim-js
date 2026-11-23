@@ -247,6 +247,8 @@ export class AimStorageGate extends LitElement {
 
     /** The store's own word for why: `locked`, `pending-encrypt`, `pending-decrypt`, or "" before it answered. */
     @property({ type: String }) status = '';
+    /** An account's store is doing its one-time work after an update (`storageUpgrading`): the wait, with a word on it. */
+    @property({ type: Boolean }) upgrading = false;
 
     @state() private entry = '';
     /** Encrypting: the passphrase typed a second time, since no copy of it is kept anywhere. */
@@ -546,6 +548,10 @@ export class AimStorageGate extends LitElement {
         const s = this.status;
         if (c?.tierStep === 'encrypt') return this.#encryptingCard(c);
         if (c && this.confirmStartOver) return this.#startOverCard(c);
+        // The one-time index build at the first open after an update (the
+        // user, 2026-11-23: five seconds on 400,000 messages must not look
+        // like a hang): the plain wait, with the one line that says so.
+        if (this.upgrading) return this.#loading(null, t('Updating your messages…'));
         // Unlocked, the messages about to open again without a prompt: the plain wait.
         if (c && s === 'call' && c.relockPending && !c.overLockScreen) return this.#loading();
         if (c && (s === 'call' || (c.tierStep === 'migrate' && s === 'unlocked'))) return this.#lockedCard(c, s === 'call');

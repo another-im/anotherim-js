@@ -8,13 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Updating your messages: the first start after this update opens each
-  account's messages a little slower once (libtacky builds its new
-  message indexes; about five seconds for 400,000 messages). The app
-  shows "Updating your messages…" with a progress bar per account
-  meanwhile, nothing to press, and adds "This happens once." past half
-  a minute. A new or empty store has nothing to update and shows
-  nothing. Needs libtacky 1.3.0-beta7.
+- "Updating your messages…" under the start-up wait while an account's
+  messages are opened a little slower once after this update (libtacky
+  builds its new message indexes; about five seconds for 400,000
+  messages). Needs libtacky 1.3.0-beta7.
 - Import encrypted history (on the account page): another device of
   yours sends the encrypted messages it has once both screens show the
   same seven emoji and you say they match on both. On Android the

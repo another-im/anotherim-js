@@ -9,7 +9,6 @@ import { Store } from './state/store.js';
 import { oauthSignIn } from './state/oauth-signin.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
-import { storeUpgrade } from './state/store-upgrade.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, pageWatchesNetwork } from './state/shell.js';
 import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './views/app-shell.js';
@@ -151,10 +150,6 @@ export async function main(): Promise<void> {
     const backend = new Backend(transport, { firstToken: firstToken(win.number) });
     stopOnPageHide(window, backend);
     const store = new Store(backend);
-    // The one-time store upgrade's progress (`storage <Upgrading>`), listened
-    // for before the store begins: it comes as the known accounts' clients
-    // are built, before any view is on screen (views/store-upgrade.ts).
-    storeUpgrade(store);
     // Encryption on by default: a plaintext store is encrypted at start with
     // this device's key, wherever it keeps one (state/storage.ts).
     installAutoEncrypt();

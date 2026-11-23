@@ -148,6 +148,13 @@ export interface AppState {
     storageBlocked: boolean;
     /** The store's own word for why, shown on the gate. Empty before the read. */
     storageStatus: StorageStatus;
+    /**
+     * An account's store is doing its one-time work at the first open after
+     * an update (libtacky 1.3.0-beta7's index builds, `storage <Upgrading>`
+     * until the last `<Upgraded>`): the gate's wait says "Updating your
+     * messages…" meanwhile, since the account answers nothing until then.
+     */
+    storageUpgrading: boolean;
     /** A fatal reason the shell shows instead of the app. */
     fatal: string;
 }
@@ -347,6 +354,7 @@ export class Store {
         mediaEngine: '',
         storageBlocked: true,
         storageStatus: '',
+        storageUpgrading: false,
         fatal: '',
     };
 
@@ -2416,6 +2424,18 @@ export class Store {
         for (const name of ['Unlocked', 'MigrationComplete'] as const) {
             this.#backend.on('storage', name, () => detach(this.#recheckStorage(), 'storage.status'));
         }
+
+        // The one-time store work at the first open after an update, per
+        // account: on from the first <Upgrading>, off after the last <Upgraded>.
+        const upgrading = new Set<string>();
+        this.#backend.on('storage', 'Upgrading', (args) => {
+            upgrading.add(str(args.acc));
+            if (!this.#state.storageUpgrading) this.#patch({ storageUpgrading: true });
+        });
+        this.#backend.on('storage', 'Upgraded', (args) => {
+            upgrading.delete(str(args.acc));
+            if (upgrading.size === 0 && this.#state.storageUpgrading) this.#patch({ storageUpgrading: false });
+        });
 
         // Every `calls <...>`: the state ones and, with a remote engine, the
         // four media ones. One handler, because the engine is one thing.
