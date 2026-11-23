@@ -41,6 +41,12 @@ for the UI and cargo for the shell's crates (`cargo fetch --locked --manifest-pa
 src-tauri/Cargo.toml` and `cd ui && npm ci` in a prepare step that may use
 the network, then the build offline).
 
+The settings' version line names the package in brackets, `anotherim-js
+0.9.0 (deb)`. The shell finds it at run time (the Flatpak, an AppImage,
+the Nix store, pacman's, dpkg's or rpm's database, the Windows installer's
+`uninstall.exe`); a package says it outright with `ANOTHERIM_PACKAGE=<word>`
+in the cargo build's environment (`deb`, `rpm`, `aur`, `nix`, ...).
+
 ## Nix
 
 The repository is a flake (`flake.nix`, `nix/`) that builds the desktop

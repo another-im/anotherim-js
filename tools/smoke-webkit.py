@@ -4523,10 +4523,10 @@ SCREENS = [
         ('the dialog names seven categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 7 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 7 && [...{PREFS}.querySelectorAll('.side .nav-item.category .label')].map((l) => l.textContent.trim()).join() === 'Accounts,Appearance,Behaviour,Calls and notifications,Data and storage,Privacy,Expert settings' && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts' && !{PREFS}.querySelector('.side .add-account')"),
         ('Accounts lists each account with its picture and dot, then Add an account', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.pane .card.accounts .rows > *')]; const a = rows.filter((r) => r.classList.contains('account-row')); return a.length >= 1 && a.every((r) => !!r.querySelector('aim-avatar') && !!r.querySelector('.dot')) && rows.at(-1).classList.contains('add-account') && rows.at(-1).textContent.includes('Add an account'); }})()"),
         # The version lines in the side's bottom left corner (the user, 2026-11-22: "put it in the left bottom corner"); Expert settings last of the categories.
-        ('the version lines sit in the bottom left corner of the side, two dim lines: Version: … (Web) and Built on libtacky …', f"(() => {{ const f = {PREFS}.querySelector('.side > .version-foot'); const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const r = f?.getBoundingClientRect(); const l = f ? [...f.querySelectorAll('span')].map((x) => x.textContent.trim()) : []; return !!f && l.length === 2 && /^Version: \\S+ \\(Web\\)/.test(l[0]) && !/\\+\\d/.test(l[0]) && /^Built on libtacky \\S/.test(l[1]) && s.bottom - r.bottom <= 40 && r.left - s.left <= 24 && getComputedStyle(f).color === getComputedStyle({PREFS}.querySelector('.nav-item:not([aria-current]) .glyph')).color; }})()"),
+        ('the version lines sit in the bottom left corner of the side, two lines: anotherim-js … (web) and on libtacky … (Web wasm32), "on" dim, the rest in the primary colour', f"(() => {{ const f = {PREFS}.querySelector('.side > .version-foot'); const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const r = f?.getBoundingClientRect(); const b = f ? [...f.querySelectorAll(':scope > .line')] : []; const l = b.map((x) => x.textContent.replace(/\\s+/g, ' ').trim()); return !!f && l.length === 2 && /^anotherim-js \\S+ \\(web\\)$/.test(l[0]) && !/\\+\\d/.test(l[0]) && /^on libtacky \\S+ \\(Web wasm32\\)$/.test(l[1]) && s.bottom - r.bottom <= 40 && r.left - s.left <= 24 && f.querySelectorAll('.dim').length === 1 && getComputedStyle(f.querySelector('.dim')).color !== getComputedStyle(b[1]).color && getComputedStyle(b[0]).color === getComputedStyle(b[1]).color; }})()"),
         "window.__copied = ''; anotherim.store.ui.copy = (text) => { window.__copied = text; return Promise.resolve(); }",
-        f"{PREFS}.querySelector('.side > .version-foot').click()",
-        ('a tap copies both lines', f"window.__copied === [...{PREFS}.querySelectorAll('.side > .version-foot span')].map((x) => x.textContent.trim()).join('\\n')"),
+        f"{PREFS}.querySelector('.side > .version-foot .tacky-version').click()",
+        ('a click on the libtacky line copies it with its commit and the parts the build carries, media first', f"/^libtacky \\S+ \\(Web wasm32\\)\\ncommit \\S+\\ntacky-media \\(browser WebRTC\\)\\ntacky-omemo \\(OMEMO 0\\.3 · OMEMO 2\\)\\n/.test(window.__copied)"),
         ('Expert settings last of the categories, with its glyph', f"[...{PREFS}.querySelectorAll('.side .nav-item.category')].at(-1).dataset.section === 'expert' && {PREFS}.querySelector('.nav-item[data-section=\"expert\"] .glyph svg').dataset.icon === 'terminal'"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
@@ -4548,7 +4548,7 @@ SCREENS = [
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
         ('the list names seven categories, each with its glyph, Accounts first, nothing atop them', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side') && {PREFS}.querySelector('.settings > *:not(.search-box)').classList.contains('categories')"),
-        ('the version lines under the list, two dim lines inside the window; Expert settings last of the categories', f"(() => {{ const f = {PREFS}.querySelector('.categories + .version-foot'); const l = f ? [...f.querySelectorAll('span')].map((x) => x.textContent.trim()) : []; return !!f && l.length === 2 && /^Version: /.test(l[0]) && /^Built on libtacky /.test(l[1]) && f.getBoundingClientRect().right <= innerWidth + 0.5 && [...{PREFS}.querySelectorAll('.category')].at(-1).dataset.section === 'expert'; }})()"),
+        ('the version lines under the list, two lines inside the window, one line each; Expert settings last of the categories', f"(() => {{ const f = {PREFS}.querySelector('.categories + .version-foot'); const l = f ? [...f.querySelectorAll(':scope > .line')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()) : []; return !!f && l.length === 2 && /^anotherim-js /.test(l[0]) && /^on libtacky /.test(l[1]) && f.getBoundingClientRect().right <= innerWidth + 0.5 && [...{PREFS}.querySelectorAll('.category')].at(-1).dataset.section === 'expert'; }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"accounts\"]').click()",
         ('Accounts opens with each account and Add an account last, Back ahead of the heading', f"(() => {{ const rows = [...{PREFS}.querySelectorAll('.card.accounts .rows > *')]; return {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Accounts' && !!{PREFS}.querySelector('.back') && rows.some((r) => r.classList.contains('account-row')) && rows.at(-1).classList.contains('add-account'); }})()"),
         f"{PREFS}.querySelector('.back').click()",
@@ -4952,20 +4952,51 @@ for _theme in ('night', 'day'):
             ('nothing runs past the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
         ], '&tray', None, _theme))
 
-# The version lines at the foot of the categories (the user, 2026-11-22):
-# the side's bottom left corner of the desktop dialog, the end of the
-# phone's list, in Night and Day.
+# The version lines at the foot of the categories (the user, 2026-11-22;
+# two lines since 2026-11-23: `anotherim-js 0.9.0-beta7 (flatpak)` and
+# `on libtacky 1.3.0-rc1 (Linux x86_64)`, each one line, never broken): the
+# side's bottom left corner of the desktop dialog, the end of the phone's
+# list, in Night and Day; each line's details above the lines on focus
+# (libtacky's) and on hover (the app's, desktop), and a click's "Copied".
+VFOOT = f"{PREFS}.querySelector('.version-foot')"
+VFOOT_LINES = f"[...{VFOOT}.querySelectorAll(':scope > .line')]"
+VFOOT_ONE_LINE = f"{VFOOT_LINES}.every((b) => b.getBoundingClientRect().height < parseFloat(getComputedStyle(b).lineHeight) * 1.5 && getComputedStyle(b).whiteSpace === 'nowrap')"
+VFOOT_INSIDE = "(el) => { const r = el.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5 && r.height > 0; }"
 for _theme in ('night', 'day'):
-    for _w, _h in ((1440, 960), (380, 900)):
+    for _w, _h in ((1440, 960), (360, 900)):
         _phone = ' phone' if _w < 500 else ''
-        _foot = f"{PREFS}.querySelector('.version-foot')"
+        _open = ["anotherim.store.ui.open('preferences')", *([f"{VFOOT}.scrollIntoView({{ block: 'end' }})"] if _phone else [])]
         SCREENS.append((f'settings version foot{_phone} {_theme}', _w, _h, [
-            "anotherim.store.ui.open('preferences')",
-            *([f"{_foot}.scrollIntoView({{ block: 'end' }})"] if _phone else []),
-            ('two lines: Version: … (Web) · commit, Built on libtacky … · commit, no tag +N', f"(() => {{ const l = [...{_foot}.querySelectorAll('span')].map((x) => x.textContent.trim()); return l.length === 2 && /^Version: \\S+ \\(Web\\)( · [0-9a-f]{{7,}}(-dirty)?)?$/.test(l[0]) && /^Built on libtacky \\S/.test(l[1]); }})()"),
-            ('dim and small, inside the window', f"(() => {{ const f = {_foot}; const r = f.getBoundingClientRect(); return parseFloat(getComputedStyle(f).fontSize) < parseFloat(getComputedStyle({PREFS}.querySelector('.category .title, .nav-item .label')).fontSize) && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && r.height > 0; }})()"),
-            *([] if _phone else [('in the bottom left corner of the side', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const r = {_foot}.getBoundingClientRect(); return {_foot}.parentElement.classList.contains('side') && s.bottom - r.bottom <= 40 && r.left - s.left <= 24; }})()")]),
+            *_open,
+            ('two lines: anotherim-js … (web), on libtacky … (Web wasm32), no tag +N, no commit in them', f"(() => {{ const l = {VFOOT_LINES}.map((x) => x.textContent.replace(/\\s+/g, ' ').trim()); return l.length === 2 && /^anotherim-js \\S+ \\(web\\)$/.test(l[0]) && !/\\+\\d/.test(l[0]) && /^on libtacky \\S+ \\(Web wasm32\\)$/.test(l[1]); }})()"),
+            ('each one line, none broken', VFOOT_ONE_LINE),
+            ('and whole: neither line cut short at this width', f"{VFOOT_LINES}.every((b) => b.scrollWidth <= b.clientWidth + 1)"),
+            ('small, inside the window, "on" dim and the rest brighter', f"(() => {{ const f = {VFOOT}; const b = {VFOOT_LINES}; return parseFloat(getComputedStyle(f).fontSize) < parseFloat(getComputedStyle({PREFS}.querySelector('.category .title, .nav-item .label')).fontSize) && ({VFOOT_INSIDE})(f) && getComputedStyle(f.querySelector('.dim')).color !== getComputedStyle(b[1]).color && !f.querySelector('.tip'); }})()"),
+            *([] if _phone else [('in the bottom left corner of the side', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const r = {VFOOT}.getBoundingClientRect(); return {VFOOT}.parentElement.classList.contains('side') && s.bottom - r.bottom <= 40 && r.left - s.left <= 24; }})()")]),
         ], '&tray', None, _theme))
+        SCREENS.append((f'settings version foot tip{_phone} {_theme}', _w, _h, [
+            *_open,
+            # The window may not have the system's focus here: the event the browser would send as well.
+            f"{VFOOT_LINES}[1].focus(); {VFOOT_LINES}[1].dispatchEvent(new FocusEvent('focus'))",
+            ('focus on the libtacky line opens its details above the lines: its commit, then the parts the build carries one per line, media first', f"(() => {{ const t = {VFOOT}.querySelector('.tip.tacky'); if (!t) return false; const l = t.textContent.split('\\n'); return t.getAttribute('role') === 'tooltip' && /^commit /.test(l[0]) && l[1] === 'tacky-media (browser WebRTC)' && l.includes('tacky-omemo (OMEMO 0.3 · OMEMO 2)') && l.includes('tacky-mls (MLS, RFC 9420)') && t.getBoundingClientRect().bottom <= {VFOOT_LINES}[0].getBoundingClientRect().top + 6; }})()"),
+            ('the details inside the window, the lines still one line each', f"({VFOOT_INSIDE})({VFOOT}.querySelector('.tip')) && {VFOOT_ONE_LINE}"),
+            ('within the foot\'s width: nothing clipped, no sideways scroll in the column', f"(() => {{ const t = {VFOOT}.querySelector('.tip').getBoundingClientRect(); const f = {VFOOT}.getBoundingClientRect(); const c = {VFOOT}.parentElement; return t.left >= f.left - 0.5 && t.right <= f.right + 0.5 && c.scrollWidth <= c.clientWidth + 1; }})()"),
+        ], '&tray', None, _theme))
+        SCREENS.append((f'settings version foot copied{_phone} {_theme}', _w, _h, [
+            *_open,
+            "window.__copied = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (text) => { window.__copied = text; return Promise.resolve(); } } })",
+            f"{VFOOT_LINES}[0].click()",
+            ('a click on the app line copies it with its commit and the UI\'s libraries, and says Copied', f"anotherim.store.ui.state.toast === 'Copied' && /^anotherim-js \\S+ \\(web\\)\\ncommit \\S+\\n/.test(window.__copied) && /\\nlit \\d/.test(window.__copied)"),
+        ], '&tray', None, _theme))
+    SCREENS.append((f'settings version foot app tip {_theme}', 1440, 960, [
+        "anotherim.store.ui.open('preferences')",
+        f"{VFOOT_LINES}[0].dispatchEvent(new PointerEvent('pointerenter', {{ pointerType: 'mouse' }}))",
+        ('hover on the app line opens its details: its commit, the browser, the UI\'s libraries', f"(() => {{ const t = {VFOOT}.querySelector('.tip.app'); if (!t) return false; const l = t.textContent.split('\\n'); return /^commit /.test(l[0]) && l.some((x) => /^lit \\d/.test(x)) && l.length >= 3; }})()"),
+        f"{VFOOT_LINES}[0].dispatchEvent(new PointerEvent('pointerleave', {{ pointerType: 'mouse' }}))",
+        ('and closes as the pointer leaves', f"!{VFOOT}.querySelector('.tip')"),
+        f"{VFOOT_LINES}[0].dispatchEvent(new PointerEvent('pointerenter', {{ pointerType: 'mouse' }}))",
+        ('open again for the picture', f"!!{VFOOT}.querySelector('.tip.app')"),
+    ], '&tray', None, _theme))
 
 # Settings, Notifications (the user, 2026-10-12: Sound and throttling;
 # #40: the built-in sounds with a preview; 2026-10-27: one card, Sound a

@@ -15,7 +15,8 @@ import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, buildKindOf, commitOf, deviceKeyStatus, packageWord, sectionId, tackyParts, versionFootLines } from '../src/views/preferences.js';
+import { SECTION_ALIASES, browserWord, buildKindOf, buildTargetOf, commitOf, deviceKeyStatus, libraryParts, packageWord, runtimeLines, sectionId, tackyParts, targetWords, versionFoot, versionFootCopy, versionFootLines } from '../src/views/preferences.js';
+import { MOCK_PROTOCOLS } from '../src/protocol/mock/preferences.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
@@ -1730,30 +1731,91 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
-    it('words the two version lines at the foot: the app with its package and commit, libtacky with its own (the user, 2026-11-22)', () => {
-        expect(versionFootLines('0.9.0-beta4', 'v0.9.0-beta4-0-g1a2b3c4d', '1.3.0-beta3 (89617364)', 'Flatpak')).toEqual([
-            'Version: 0.9.0-beta4 (Flatpak) · 1a2b3c4d',
-            'Built on libtacky 1.3.0-beta3 · 89617364',
-        ]);
-        // Never the last tag and the commits since it (0.8.11 read "0.8.10 +4", 2026-11-17).
-        expect(versionFootLines('0.8.11', 'v0.8.10-4-g7e57e68e', 'v1.2.11-3-g1a2b3c4-dirty', 'Web')).toEqual([
-            'Version: 0.8.11 (Web) · 7e57e68e',
-            'Built on libtacky 1.2.11 · 1a2b3c4-dirty',
-        ]);
-        // No commit named: the version alone.
-        expect(versionFootLines('0.9.0', 'unknown', 'unknown', 'Android gms')).toEqual(['Version: 0.9.0 (Android gms)', 'Built on libtacky unknown']);
-        expect(packageWord('desktop', 'flatpak')).toBe('Flatpak');
-        expect(packageWord('desktop', 'appimage')).toBe('AppImage');
-        expect(packageWord('desktop', 'linux')).toBe('Linux');
-        expect(packageWord('desktop', 'windows')).toBe('Windows');
-        expect(packageWord('desktop', 'macos')).toBe('macOS');
+    it('words the two version lines at the foot: the app and its package, libtacky and its system and CPU, and each line\'s details (the user, 2026-11-23)', () => {
+        const input = {
+            version: '0.9.0-beta7',
+            appDescribe: 'v0.9.0-beta7-0-g1a2b3c4d',
+            tackyDescribe: '1.3.0-rc1 (89617364)',
+            pkg: 'flatpak',
+            target: 'Linux x86_64',
+            runtime: ['Tauri 2.12.5', 'WebKitGTK 2.50.4'],
+            libraries: ['lit 3.3.1'],
+            parts: ['tacky-media (libwebrtc)', 'tacky-omemo (OMEMO 0.3 · OMEMO 2)'],
+        };
+        const foot = versionFoot(input);
+        expect(versionFootLines(foot)).toEqual(['anotherim-js 0.9.0-beta7 (flatpak)', 'on libtacky 1.3.0-rc1 (Linux x86_64)']);
+        // The commits and the rest are the lines' details, never in the lines.
+        expect(foot.appDetails).toEqual(['commit 1a2b3c4d', 'Tauri 2.12.5', 'WebKitGTK 2.50.4', 'lit 3.3.1']);
+        expect(foot.tackyDetails).toEqual(['commit 89617364', 'tacky-media (libwebrtc)', 'tacky-omemo (OMEMO 0.3 · OMEMO 2)']);
+        // A click copies the line ("on" left out) and its details.
+        expect(versionFootCopy(foot, 'app')).toBe('anotherim-js 0.9.0-beta7 (flatpak)\ncommit 1a2b3c4d\nTauri 2.12.5\nWebKitGTK 2.50.4\nlit 3.3.1');
+        expect(versionFootCopy(foot, 'tacky')).toBe('libtacky 1.3.0-rc1 (Linux x86_64)\ncommit 89617364\ntacky-media (libwebrtc)\ntacky-omemo (OMEMO 0.3 · OMEMO 2)');
+        // Never the last tag and the commits since it (0.8.11 read "0.8.10 +4", 2026-11-17); the parts not known yet.
+        const old = versionFoot({ ...input, version: '0.8.11', appDescribe: 'v0.8.10-4-g7e57e68e', tackyDescribe: 'v1.2.11-3-g1a2b3c4-dirty', pkg: 'web', target: 'Web wasm32', parts: null });
+        expect(versionFootLines(old)).toEqual(['anotherim-js 0.8.11 (web)', 'on libtacky 1.2.11 (Web wasm32)']);
+        expect([old.appDetails[0], old.tackyDetails]).toEqual(['commit 7e57e68e', ['commit 1a2b3c4-dirty', '…']]);
+        // No commit named: a dash.
+        const bare = versionFoot({ ...input, version: '0.9.0', appDescribe: 'unknown', tackyDescribe: 'unknown', pkg: 'android gms', target: 'Android arm64-v8a', parts: [] });
+        expect(versionFootLines(bare)).toEqual(['anotherim-js 0.9.0 (android gms)', 'on libtacky unknown (Android arm64-v8a)']);
+        expect([bare.appDetails[0], bare.tackyDetails]).toEqual(['commit —', ['commit —']]);
+        // The package in lower case (the user, 2026-11-23).
+        expect(packageWord('desktop', 'flatpak')).toBe('flatpak');
+        expect(packageWord('desktop', 'appimage')).toBe('appimage');
+        expect(packageWord('desktop', 'deb')).toBe('deb');
+        expect(packageWord('desktop', 'rpm')).toBe('rpm');
+        expect(packageWord('desktop', 'aur')).toBe('aur');
+        expect(packageWord('desktop', 'nix')).toBe('nix');
+        expect(packageWord('desktop', 'linux')).toBe('linux');
+        expect(packageWord('desktop', 'windows-setup')).toBe('windows');
+        expect(packageWord('desktop', 'windows-portable')).toBe('windows portable');
+        expect(packageWord('desktop', 'windows')).toBe('windows');
+        expect(packageWord('desktop', 'macos')).toBe('macos');
         // The build kind not known (yet): the webview's system.
-        expect(packageWord('desktop', '', 'macos')).toBe('macOS');
-        expect(packageWord('desktop', '')).toBe('Desktop');
-        expect(packageWord('android', 'gms')).toBe('Android gms');
-        expect(packageWord('android', 'free')).toBe('Android');
-        expect(packageWord('android', '')).toBe('Android');
-        expect(packageWord('browser', '')).toBe('Web');
+        expect(packageWord('desktop', '', 'macos')).toBe('macos');
+        expect(packageWord('desktop', '')).toBe('desktop');
+        expect(packageWord('android', 'gms')).toBe('android gms');
+        expect(packageWord('android', 'free')).toBe('android');
+        expect(packageWord('android', '')).toBe('android');
+        expect(packageWord('browser', '')).toBe('web');
+        // The parts libtacky carries, media first, by their crates, with what each speaks.
+        expect(libraryParts('desktop', 'webrtc', ['omemo', 'olm', 'otr', 'mtproto', 'livekit', 'matrixrtc', 'mls', 'openpgp'])).toEqual([
+            'tacky-media (libwebrtc)',
+            'tacky-omemo (OMEMO 0.3 · OMEMO 2)',
+            'tacky-otr (OTR 3)',
+            'tacky-mtproto (MTProto 2.0)',
+            'tacky-olm (Olm · Megolm)',
+            'tacky-livekit (LiveKit · MatrixRTC)',
+            'tacky-mls (MLS, RFC 9420)',
+            'openpgp (tacky-crypto, rPGP)',
+        ]);
+        expect(libraryParts('desktop', 'datachannel', ['omemo', 'livekit', 'zrtp'])).toEqual(['tacky-media (libdatachannel)', 'tacky-omemo (OMEMO 0.3 · OMEMO 2)', 'tacky-livekit (LiveKit)', 'zrtp']);
+        // No backend opened: no media; in a tab the page's own WebRTC.
+        expect(libraryParts('android', '', ['otr'])).toEqual(['tacky-otr (OTR 3)']);
+        expect(libraryParts('browser', 'remote', [])).toEqual(['tacky-media (browser WebRTC)']);
+        // The shell, the webview and the browser.
+        expect(runtimeLines('desktop', { os: 'linux', arch: 'x86_64', tauri: '2.12.5', webview: '2.50.4' }, '')).toEqual(['Tauri 2.12.5', 'WebKitGTK 2.50.4']);
+        expect(runtimeLines('desktop', { os: 'windows', arch: 'x86_64', tauri: '2.12.5', webview: '131.0.2903.86' }, '')).toEqual(['Tauri 2.12.5', 'WebView2 131.0.2903.86']);
+        expect(runtimeLines('android', { os: 'android', arch: 'aarch64', tauri: '2.12.5', webview: '' }, '')).toEqual(['Tauri 2.12.5', 'Android System WebView']);
+        expect(runtimeLines('desktop', null, '')).toEqual([]);
+        expect(runtimeLines('browser', null, 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0')).toEqual(['Firefox 140.0']);
+        expect(browserWord('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.85 Safari/537.36')).toBe('Chrome 131.0.6778.85');
+        expect(browserWord('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15')).toBe('Safari 18.2');
+        expect(browserWord('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.86')).toBe('Edge 131.0.2903.86');
+        expect(browserWord('curl/8')).toBe('');
+        // The system and CPU, in each platform's own words.
+        expect(targetWords('desktop', { os: 'linux', arch: 'x86_64' })).toBe('Linux x86_64');
+        expect(targetWords('desktop', { os: 'linux', arch: 'aarch64' })).toBe('Linux aarch64');
+        expect(targetWords('desktop', { os: 'windows', arch: 'x86_64' })).toBe('Windows x86_64');
+        expect(targetWords('desktop', { os: 'windows', arch: 'aarch64' })).toBe('Windows arm64');
+        expect(targetWords('desktop', { os: 'macos', arch: 'aarch64' })).toBe('macOS arm64');
+        expect(targetWords('desktop', { os: 'macos', arch: 'x86_64' })).toBe('macOS x86_64');
+        expect(targetWords('android', { os: 'android', arch: 'aarch64' })).toBe('Android arm64-v8a');
+        expect(targetWords('android', { os: 'android', arch: 'arm' })).toBe('Android armeabi-v7a');
+        expect(targetWords('android', { os: 'android', arch: 'x86_64' })).toBe('Android x86_64');
+        expect(targetWords('browser', null)).toBe('Web wasm32');
+        // Not said yet: the system alone.
+        expect(targetWords('desktop', null, 'linux')).toBe('Linux');
+        expect(targetWords('android', null)).toBe('Android');
         expect(tackyParts('1.2.14 (5b201e0b)')).toEqual({ version: '1.2.14', commit: '5b201e0b' });
         expect(tackyParts('1.2.14 (3d7e9f3a-dirty)')).toEqual({ version: '1.2.14', commit: '3d7e9f3a-dirty' });
         expect(tackyParts('(5b201e0b)')).toEqual({ version: '', commit: '5b201e0b' });
@@ -1767,7 +1829,7 @@ describe('the settings categories', () => {
     });
 
     for (const wide of [false, true]) {
-        it(`keeps the version lines at the foot of the ${wide ? "dialog's side, its bottom left corner" : 'list'}, both copied with a tap, and none on Expert settings`, async () => {
+        it(`keeps the two version lines at the foot of the ${wide ? "dialog's side, its bottom left corner" : 'list'}, one line each, their details on focus, a click copies, none on Expert settings`, async () => {
             if (!wide) narrowWindow();
             const { backend, store, overlays } = await opened();
             store.ui.open('preferences');
@@ -1776,19 +1838,52 @@ describe('the settings categories', () => {
             await el.updateComplete;
             const root = el.shadowRoot!;
             expect(root.querySelector('.card.about, .category[data-section="about"], .category[data-section="advanced"]')).toBeNull();
-            const foot = root.querySelector<HTMLButtonElement>(wide ? '.side > .version-foot' : '.version-foot')!;
+            const foot = root.querySelector<HTMLElement>(wide ? '.side > .version-foot' : '.version-foot')!;
             expect(foot).toBeTruthy();
             // After the categories: the side's last (no Install app in the test), the list's after its card.
             if (wide) expect(foot.previousElementSibling?.classList.contains('nav-item')).toBe(true);
             else expect(foot.previousElementSibling?.classList.contains('categories')).toBe(true);
-            const lines = [...foot.querySelectorAll('span')].map((l) => l.textContent!.trim());
-            expect(lines).toEqual(versionFootLines(__APP_VERSION__, __APP_COMMIT__, __TACKY_VERSION__, 'Web'));
-            expect(lines[0]).toMatch(/^Version: \S+ \(Web\)/);
-            expect(lines[0]).not.toMatch(/\+\d/);
-            expect(lines[1]).toMatch(/^Built on libtacky /);
+            const lines = [...foot.querySelectorAll<HTMLButtonElement>(':scope > .line')];
+            const words = lines.map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
+            expect(words).toHaveLength(2);
+            expect(words[0]).toMatch(/^anotherim-js \S+ \(web\)$/);
+            expect(words[1]).toMatch(/^on libtacky \S+ \(Web wasm32\)$/);
+            // "on" dim, the rest in the primary text colour; one line each.
+            expect([...foot.querySelectorAll('.dim')].map((d) => d.textContent)).toEqual(['on']);
+            for (const l of lines) expect(getComputedStyle(l).whiteSpace).toBe('nowrap');
+            // Each line is a button: focus (or hover, or a long press) opens its details above the lines.
+            expect(lines.every((l) => l.tagName === 'BUTTON')).toBe(true);
+            expect(foot.querySelector('.tip')).toBeNull();
+            lines[1]!.dispatchEvent(new FocusEvent('focus'));
+            await el.updateComplete;
+            // The parts libtacky carries (the mock's media status and `library version`), media first.
+            const parts = libraryParts('browser', '', MOCK_PROTOCOLS);
+            const want = versionFoot({ version: __APP_VERSION__, appDescribe: __APP_COMMIT__, tackyDescribe: __TACKY_VERSION__, pkg: 'web', target: 'Web wasm32', runtime: [], libraries: __UI_LIBRARIES__, parts });
+            expect(versionFootLines(want)).toEqual(words);
+            await vi.waitFor(async () => {
+                await el.updateComplete;
+                expect(foot.querySelector('.tip.tacky')!.textContent).toBe(want.tackyDetails.join('\n'));
+            }, WAIT);
+            expect(foot.querySelector('.tip')!.getAttribute('role')).toBe('tooltip');
+            expect(lines[1]!.getAttribute('aria-describedby')).toBe('version-tip');
+            expect(want.tackyDetails[1]).toBe('tacky-media (browser WebRTC)');
+            // Escape closes it; the app line's details: its commit and the UI's libraries (no browser in the test's agent).
+            lines[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            await el.updateComplete;
+            expect(foot.querySelector('.tip')).toBeNull();
+            lines[0]!.dispatchEvent(new Event('contextmenu', { cancelable: true }));
+            await el.updateComplete;
+            const appTip = foot.querySelector('.tip.app')!.textContent!.split('\n');
+            expect(appTip[0]).toBe(want.appDetails[0]);
+            expect(appTip).toEqual(expect.arrayContaining(__UI_LIBRARIES__));
+            expect(__UI_LIBRARIES__.some((l) => /^lit \d/.test(l))).toBe(true);
+            // A click (Enter on a focused button) copies the line and its details.
             const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
-            foot.click();
-            expect(copy).toHaveBeenLastCalledWith(lines.join('\n'), 'Copied');
+            lines[1]!.click();
+            expect(copy).toHaveBeenLastCalledWith(versionFootCopy(want, 'tacky'), 'Copied');
+            expect(copy.mock.lastCall![0]).toMatch(/^libtacky \S+ \(Web wasm32\)\ncommit /);
+            lines[0]!.click();
+            expect(copy.mock.lastCall![0]).toBe(['anotherim-js ' + __APP_VERSION__ + ' (web)', ...appTip].join('\n'));
             if (wide) root.querySelector<HTMLButtonElement>('.nav-item[data-section="expert"]')!.click();
             else root.querySelector<HTMLButtonElement>('.category[data-section="expert"]')!.click();
             await el.updateComplete;
@@ -1802,11 +1897,12 @@ describe('the settings categories', () => {
     it("names the Android app's build in the version line, free or with Google Play services", async () => {
         const g = globalThis as { AndroidShell?: unknown };
         await expect(buildKindOf()).resolves.toBe('');
+        await expect(buildTargetOf()).resolves.toBeNull();
         try {
             for (const [kind, words] of [
-                ['gms', '(Android gms)'],
-                ['free', '(Android)'],
-                ['', '(Android)'],
+                ['gms', '(android gms)'],
+                ['free', '(android)'],
+                ['', '(android)'],
             ]) {
                 const { backend, store, overlays } = await opened();
                 g.AndroidShell = fakeAndroidShell({ buildKind: () => kind });

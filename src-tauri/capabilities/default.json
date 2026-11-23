@@ -78,6 +78,7 @@
         "allow-link-open",
         "allow-deep-link-take",
         "allow-build-kind",
+        "allow-build-target",
         "allow-device-screen-locked",
         "allow-window-frame",
         "allow-window-frame-set",

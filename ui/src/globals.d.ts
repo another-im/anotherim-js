@@ -6,6 +6,8 @@ declare const __APP_COMMIT__: string;
 declare const __TACKY_VERSION__: string;
 /** When it was built, "YYYY-MM-DD HH:MMZ" (SOURCE_DATE_EPOCH's time where the build sets it). */
 declare const __BUILD_DATE__: string;
+/** The UI's own libraries as bundled, `name version` each (vite.config.ts `uiLibraries`): "lit 3.3.1". */
+declare const __UI_LIBRARIES__: string[];
 
 /*
  * The feature modules of this build (`MODULES=`, `VITE_MODULES`), one literal

@@ -30,6 +30,8 @@
 // is the libtacky binding alone, which is what the tests exercise.
 #[cfg(feature = "desktop")]
 pub mod app;
+/// The package and the system the version foot names.
+pub mod build_info;
 pub mod args;
 #[cfg(feature = "desktop")]
 mod clipboard;

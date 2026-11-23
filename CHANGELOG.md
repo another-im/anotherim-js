@@ -8,6 +8,18 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Settings' version lines, at the foot of the categories, read
+  `anotherim-js 0.9.0-beta7 (flatpak)` and `on libtacky 1.3.0-rc1 (Linux
+  x86_64)`, one line each: the package in lower case (flatpak, appimage,
+  deb, rpm, aur, nix, windows, windows portable, macos, android, web) and
+  the system and CPU the app runs on (Web wasm32 in a browser). Hovering
+  or focusing a line (a long press on a phone) shows its details one per
+  line: the app's commit, Tauri, the webview and the UI's libraries;
+  libtacky's commit and the parts the build carries (tacky-media with
+  libwebrtc, libdatachannel or the browser's WebRTC, tacky-omemo,
+  tacky-otr, tacky-mtproto, tacky-olm, tacky-livekit, tacky-mls,
+  openpgp). A click or Enter copies the line with its details ("Version:
+  … / Built on libtacky …" before).
 - Guest links follow the room's server. A room's browser guest link is
   now built on the web app its service names (`web` in its policy; for
   another.im https://web.another.im/), for rooms of any server whose

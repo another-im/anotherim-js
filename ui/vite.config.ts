@@ -532,6 +532,24 @@ function tackyVersion(dir: string, describe: string): string {
 
 const BUILD = buildInfo();
 
+/**
+ * The UI's own libraries as the build bundles them, `name version` each
+ * (package.json's dependencies, the installed versions): the version foot's
+ * app details.
+ */
+function uiLibraries(): string[] {
+    const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
+    return Object.keys(pkg.dependencies ?? {})
+        .sort()
+        .map((name) => {
+            try {
+                return `${name} ${(JSON.parse(readFileSync(resolve(__dirname, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version}`;
+            } catch {
+                return name;
+            }
+        });
+}
+
 export default defineConfig({
     // Relative, so the same build serves at the root of a host and under a
     // path such as the rig's /app (index.html, the manifest and the worker
@@ -552,6 +570,7 @@ export default defineConfig({
         __APP_COMMIT__: JSON.stringify(BUILD.commit),
         __TACKY_VERSION__: JSON.stringify(BUILD.tacky),
         __BUILD_DATE__: JSON.stringify(BUILD.date),
+        __UI_LIBRARIES__: JSON.stringify(uiLibraries()),
         ...moduleDefines(process.env.VITE_MODULES),
     },
     plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback(), guestLinks(), mapsBeside()],

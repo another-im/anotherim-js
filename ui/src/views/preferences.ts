@@ -554,30 +554,69 @@ export class AimPreferences extends LitElement {
                 margin-top: 12px;
             }
 
-            /* The version, two small dim lines: the side's bottom left
-               corner in the dialog, the end of the list on a phone. Its
-               words can be selected; a tap copies both lines. */
+            /* The version, two small lines, one line each (the user,
+               2026-11-23): the side's bottom left corner in the dialog,
+               the end of the list on a phone. Its words can be selected,
+               and a line too long for the column ends in an ellipsis,
+               never a break. "on" dim, the rest in the primary text
+               colour. A line opens its details on hover, focus or a
+               long press (the tip), above the lines. */
             .version-foot {
+                position: relative;
                 display: block;
-                width: 100%;
                 margin: 16px 0 0;
-                padding: 8px 14px;
-                border-radius: var(--radius-control);
-                text-align: left;
-                font-size: var(--font-size-small);
+                padding: 8px 6px;
+                min-width: 0;
+                font-size: var(--font-size-tiny);
                 line-height: 1.45;
-                color: var(--text-dim);
+                color: var(--text-primary);
                 user-select: text;
                 -webkit-user-select: text;
-                cursor: pointer;
             }
 
-            .version-foot:hover {
-                background: var(--menu-hover);
-            }
-
-            .version-foot span {
+            /* Each line a button: a click or Enter copies its details. */
+            .version-foot .line {
                 display: block;
+                width: 100%;
+                padding: 0 2px;
+                border: 0;
+                border-radius: 2px;
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-align: left;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                cursor: pointer;
+                user-select: text;
+                -webkit-user-select: text;
+            }
+
+            .version-foot .line:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: -1px;
+            }
+
+            .version-foot .dim {
+                color: var(--text-dim);
+            }
+
+            /* Within the foot's width (the side would clip it), a long
+               line wrapping inside the tip rather than past it. */
+            .version-foot .tip {
+                position: absolute;
+                left: 0;
+                right: 0;
+                bottom: calc(100% - 4px);
+                z-index: 2;
+                padding: 8px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                box-shadow: var(--shadow-sheet);
+                color: var(--text-primary);
+                white-space: pre-wrap;
                 overflow-wrap: anywhere;
             }
 
@@ -614,6 +653,12 @@ export class AimPreferences extends LitElement {
     @state() private appCerts: CertificateTrust[] | null = null;
     /** Which build of the app this is (`buildKindOf`), '' until known and in a browser. */
     @state() private buildKind = '';
+    /** The system and CPU the binary runs on (`buildTargetOf`), null until known and in a browser. */
+    @state() private buildTarget: BuildTarget | null = null;
+    /** The parts the libtacky build carries, one per line of its version's details (`libraryParts`), null until it answers. */
+    @state() private parts: string[] | null = null;
+    /** Which line's details are open (hover, focus, a long press): the app's, libtacky's, or none. */
+    @state() private versionTip: 'app' | 'tacky' | null = null;
     /** The dialog (a desktop window) rather than the list (phone width, Android). */
     @state() private wide = dialogLayout();
     /** The call devices as `state/call-devices.ts` has them, for the Calls page. */
@@ -719,6 +764,8 @@ export class AimPreferences extends LitElement {
     }
 
     async #loadBuildKind() {
+        void libraryCarries(this.store, androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser').then((p) => (this.parts = p));
+        this.buildTarget = await buildTargetOf();
         this.buildKind = await buildKindOf();
     }
 
@@ -982,18 +1029,62 @@ export class AimPreferences extends LitElement {
 
     /**
      * The version in the side's bottom left corner, and at the end of the
-     * phone's list (the user, 2026-11-22: "version information -- put it in
-     * the left bottom corner. Just like: `Version: 0.9.0-beta (Flatpak) ·
-     * commit` / `Built on libtacky 1.3.0-beta1 · commit` -- and remove this
-     * from Expert settings"): two dim lines, selectable, a tap copies both.
+     * phone's list: two lines, one line each (the user, 2026-11-23):
+     * `anotherim-js 0.9.0-beta7 (flatpak)` and `on libtacky 1.3.0-rc1 (Linux
+     * x86_64)`, "on" dim. Each line is a button: its details open above the
+     * lines on hover, keyboard focus or a long press (the app's commit, the
+     * shell, the webview and the UI's libraries; libtacky's commit and the
+     * parts the build carries), one per line, and a click or Enter copies
+     * the line with them.
      */
     #versionFoot() {
         const host: VersionHost = androidShell() ? 'android' : TauriTransport.available() ? 'desktop' : 'browser';
         const os = host === 'desktop' ? desktopKey(this.store).os : undefined;
-        const lines = versionFootLines(__APP_VERSION__, __APP_COMMIT__, __TACKY_VERSION__, packageWord(host, this.buildKind, os));
-        return html`<button type="button" class="version-foot" title=${t('Copy')} @click=${() => void this.store.ui.copy(lines.join('\n'), t('Copied'))}>
-            ${lines.map((l, i) => html`<span class=${i ? 'tacky-version' : 'app-version'}>${l}</span>`)}
-        </button>`;
+        const foot = versionFoot({
+            version: __APP_VERSION__,
+            appDescribe: __APP_COMMIT__,
+            tackyDescribe: __TACKY_VERSION__,
+            pkg: packageWord(host, this.buildKind, os),
+            target: targetWords(host, this.buildTarget, os),
+            runtime: runtimeLines(host, this.buildTarget, typeof navigator === 'undefined' ? '' : navigator.userAgent),
+            libraries: __UI_LIBRARIES__,
+            parts: this.parts,
+        });
+        const open = this.versionTip;
+        const line = (which: 'app' | 'tacky', words: unknown) =>
+            html`<button
+                type="button"
+                class="line ${which}-version"
+                aria-describedby=${open === which ? 'version-tip' : nothing}
+                aria-expanded=${open === which ? 'true' : 'false'}
+                @pointerenter=${(e: PointerEvent) => {
+                    if (e.pointerType === 'mouse') this.versionTip = which;
+                }}
+                @pointerleave=${(e: PointerEvent) => {
+                    if (e.pointerType === 'mouse' && this.shadowRoot?.activeElement !== e.currentTarget) this.versionTip = null;
+                }}
+                @focus=${() => (this.versionTip = which)}
+                @blur=${() => {
+                    if (this.versionTip === which) this.versionTip = null;
+                }}
+                @contextmenu=${(e: Event) => {
+                    // A long press on a touch screen: the details, not the system's menu.
+                    e.preventDefault();
+                    this.versionTip = which;
+                }}
+                @click=${() => void this.store.ui.copy(versionFootCopy(foot, which), t('Copied'))}
+                @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === 'Escape' && this.versionTip) {
+                        e.stopPropagation();
+                        this.versionTip = null;
+                    }
+                }}
+            >${words}</button>`;
+        return html`<div class="version-foot">
+            ${line('app', html`anotherim-js ${foot.appVersion} (${foot.pkg})`)}
+            ${line('tacky', html`<span class="dim">${t('on')}</span> libtacky ${foot.tackyVersion} (${foot.target})`)}
+            ${open ? html`<div class="tip ${open}" id="version-tip" role="tooltip">${(open === 'app' ? foot.appDetails : foot.tackyDetails).join('\n')}</div>` : nothing}
+        </div>`;
     }
 
     /**
@@ -2532,26 +2623,68 @@ export class AimPreferences extends LitElement {
     }
 }
 
-/** The desktop app's packages by `build_kind`'s word (src-tauri/src/app.rs): names, not translated. */
-const DESKTOP_BUILDS: Readonly<Record<string, string>> = { appimage: 'AppImage', flatpak: 'Flatpak', linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+/** The desktop app's packages by `build_kind`'s word (src-tauri/src/build_info.rs): names, not translated. */
+const DESKTOP_BUILDS: Readonly<Record<string, string>> = {
+    appimage: 'appimage',
+    flatpak: 'flatpak',
+    deb: 'deb',
+    rpm: 'rpm',
+    aur: 'aur',
+    nix: 'nix',
+    linux: 'linux',
+    'windows-setup': 'windows',
+    'windows-portable': 'windows portable',
+    windows: 'windows',
+    macos: 'macos',
+    ios: 'ios',
+};
 
-/** The webview's own word for its system, where the build kind is not known yet. */
-const OS_WORDS: Readonly<Record<DesktopOs, string>> = { linux: 'Linux', windows: 'Windows', macos: 'macOS' };
+/** A system's name in the libtacky line (Rust's `std::env::consts::OS` words). */
+const OS_WORDS: Readonly<Record<string, string>> = { linux: 'Linux', windows: 'Windows', macos: 'macOS', android: 'Android', ios: 'iOS', freebsd: 'FreeBSD' };
 
 /** Where the page runs, for the version line. */
 export type VersionHost = 'android' | 'desktop' | 'browser';
 
 /**
- * The package the app came in, in the version line's brackets: the
- * desktop's by `build_kind` (Flatpak, AppImage, Linux, Windows, macOS), its
- * system while that is not known yet, the Android app's (`Android`, or
- * `Android gms` for the build with Google Play services), `Web` in a tab.
- * Names, not translated.
+ * What the shell's `build_target` says: the system and CPU as Rust names
+ * them (`std::env::consts`: linux, x86_64), the Tauri it is built on and
+ * the webview's version ('' where it does not say).
+ */
+export type BuildTarget = { os: string; arch: string; tauri?: string; webview?: string };
+
+/**
+ * The package the app came in, in the version line's brackets, in lower
+ * case (the user, 2026-11-23): the desktop's by `build_kind` (flatpak,
+ * appimage, deb, rpm, aur, nix, linux for a build of one's own, windows for
+ * the installer, windows portable, macos), its system while that is not
+ * known yet, the Android app's (`android`, or `android gms` for the build
+ * with Google Play services), `web` in a tab. Names, not translated.
  */
 export function packageWord(host: VersionHost, kind: string, os?: DesktopOs): string {
-    if (host === 'browser') return 'Web';
-    if (host === 'android') return kind === 'gms' ? 'Android gms' : 'Android';
-    return DESKTOP_BUILDS[kind] ?? (os ? OS_WORDS[os] : 'Desktop');
+    if (host === 'browser') return 'web';
+    if (host === 'android') return kind === 'gms' ? 'android gms' : 'android';
+    return DESKTOP_BUILDS[kind] ?? os ?? 'desktop';
+}
+
+/** Android's ABI names for Rust's CPUs. */
+const ANDROID_ABIS: Readonly<Record<string, string>> = { aarch64: 'arm64-v8a', arm: 'armeabi-v7a', x86: 'x86', x86_64: 'x86_64' };
+
+/**
+ * The system and CPU the binary runs on, in the libtacky line's brackets:
+ * `Linux x86_64`, `Linux aarch64`, `Windows x86_64`, `macOS arm64` (Apple's
+ * and Microsoft's word for aarch64), `Android arm64-v8a` (its ABI), `Web
+ * wasm32` in a tab (the backend is wasm there); the system alone while the
+ * shell has not said.
+ */
+export function targetWords(host: VersionHost, target: BuildTarget | null, os?: DesktopOs): string {
+    if (host === 'browser') return 'Web wasm32';
+    const sys = target?.os ?? (host === 'android' ? 'android' : os);
+    const word = sys ? (OS_WORDS[sys] ?? sys) : 'Desktop';
+    const arch = target?.arch;
+    if (!arch) return word;
+    if (sys === 'android') return `${word} ${ANDROID_ABIS[arch] ?? arch}`;
+    if (arch === 'aarch64' && (sys === 'macos' || sys === 'ios' || sys === 'windows')) return `${word} arm64`;
+    return `${word} ${arch}`;
 }
 
 /**
@@ -2587,20 +2720,167 @@ export function tackyParts(describe: string): { version: string; commit: string 
     return { version: d, commit: '' };
 }
 
+/** The version foot's words (`versionFoot`). */
+export type VersionFoot = {
+    appVersion: string;
+    pkg: string;
+    tackyVersion: string;
+    target: string;
+    /** The app line's details, one per line: its commit, the shell and webview it runs in, the UI's libraries. */
+    appDetails: string[];
+    /** The libtacky line's details, one per line: its commit, then the parts the build carries ("…" until known). */
+    tackyDetails: string[];
+};
+
+/** What `versionFoot` words. */
+export type VersionFootInput = {
+    version: string;
+    /** The app's `git describe` (`__APP_COMMIT__`). */
+    appDescribe: string;
+    /** libtacky's own version and commit (`__TACKY_VERSION__`). */
+    tackyDescribe: string;
+    pkg: string;
+    target: string;
+    /** The shell and the webview (`runtimeLines`). */
+    runtime: readonly string[];
+    /** The UI's libraries (`__UI_LIBRARIES__`). */
+    libraries: readonly string[];
+    /** The parts libtacky carries (`libraryParts`), null until known. */
+    parts: readonly string[] | null;
+};
+
 /**
- * The two lines at the foot of the settings (the user, 2026-11-22):
- * "Version: 0.9.0-beta4 (Flatpak) · 1a2b3c4d" and "Built on libtacky
- * 1.3.0-beta3 · 89617364", each without its "· commit" when the build
- * names none.
+ * The two lines at the foot of the settings (the user, 2026-11-23):
+ * `anotherim-js 0.9.0-beta7 (flatpak)`, `on libtacky 1.3.0-rc1 (Linux
+ * x86_64)`, and each line's details: its commit (never a tag "+N"); for
+ * the app the shell and webview it runs in and the UI's libraries, for
+ * libtacky the parts the build carries, one per line. libtacky's version
+ * is its own LibraryVersion.
  */
-export function versionFootLines(version: string, appDescribe: string, tackyDescribe: string, pkg: string): [string, string] {
-    const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
-    const app = commitOf(appDescribe);
-    const tacky = tackyParts(tackyDescribe);
-    return [
-        `${t('Version:')} ${join(`${version} (${pkg})`, app)}`,
-        `${t('Built on libtacky')} ${join(tacky.version, tacky.commit)}`,
-    ];
+export function versionFoot(i: VersionFootInput): VersionFoot {
+    const tacky = tackyParts(i.tackyDescribe);
+    const app = commitOf(i.appDescribe);
+    return {
+        appVersion: i.version,
+        pkg: i.pkg,
+        tackyVersion: tacky.version || tacky.commit || 'unknown',
+        target: i.target,
+        appDetails: [`commit ${app || '—'}`, ...i.runtime, ...i.libraries],
+        tackyDetails: [`commit ${tacky.commit || '—'}`, ...(i.parts ?? ['…'])],
+    };
+}
+
+/** The foot's two lines as text. */
+export function versionFootLines(foot: VersionFoot): [string, string] {
+    return [`anotherim-js ${foot.appVersion} (${foot.pkg})`, `${t('on')} libtacky ${foot.tackyVersion} (${foot.target})`];
+}
+
+/** What a click on a line copies: the line (libtacky's without "on") and its details, one per line. */
+export function versionFootCopy(foot: VersionFoot, which: 'app' | 'tacky'): string {
+    const head = which === 'app' ? `anotherim-js ${foot.appVersion} (${foot.pkg})` : `libtacky ${foot.tackyVersion} (${foot.target})`;
+    return [head, ...(which === 'app' ? foot.appDetails : foot.tackyDetails)].join('\n');
+}
+
+/** Each system's webview by name. */
+const WEBVIEWS: Readonly<Record<string, string>> = { linux: 'WebKitGTK', windows: 'WebView2', macos: 'WebKit', ios: 'WebKit', android: 'Android System WebView' };
+
+/** The browser a tab runs in, from its user agent: `Firefox 140.0`, `Chrome 131.0.6778.85`, `Safari 18.2`; '' when it says none of them. */
+export function browserWord(ua: string): string {
+    const m =
+        /\b(Firefox)\/([\d.]+)/.exec(ua) ??
+        /\b(Edg)\/([\d.]+)/.exec(ua) ??
+        /\b(Chrome|Chromium)\/([\d.]+)/.exec(ua) ??
+        (/\bSafari\//.test(ua) ? /\b(Version)\/([\d.]+)/.exec(ua) : null);
+    if (!m) return '';
+    const name = m[1] === 'Edg' ? 'Edge' : m[1] === 'Version' ? 'Safari' : m[1]!;
+    return `${name} ${m[2]}`;
+}
+
+/**
+ * The app line's runtime details: Tauri and the webview the shell runs
+ * (`build_target`: WebKitGTK, WebView2, WebKit, Android System WebView,
+ * with its version where it says one); in a tab the browser.
+ */
+export function runtimeLines(host: VersionHost, target: BuildTarget | null, ua: string): string[] {
+    if (host === 'browser') {
+        const b = browserWord(ua);
+        return b ? [b] : [];
+    }
+    if (!target) return [];
+    const out: string[] = [];
+    if (target.tauri) out.push(`Tauri ${target.tauri}`);
+    const webview = WEBVIEWS[target.os];
+    if (webview) out.push(target.webview ? `${webview} ${target.webview}` : webview);
+    return out;
+}
+
+/** The media backends by the library they run on. */
+const MEDIA_LIBS: Readonly<Record<string, string>> = { webrtc: 'libwebrtc', datachannel: 'libdatachannel' };
+
+/**
+ * Each end-to-end protocol `library version` names as the libtacky part
+ * that carries it, with what it speaks; in the user's order (2026-11-23),
+ * matrixrtc folded into tacky-livekit, which carries it.
+ */
+const PROTOCOL_PARTS: ReadonlyArray<readonly [protocol: string, part: string, speaks: string]> = [
+    ['omemo', 'tacky-omemo', 'OMEMO 0.3 · OMEMO 2'],
+    ['otr', 'tacky-otr', 'OTR 3'],
+    ['mtproto', 'tacky-mtproto', 'MTProto 2.0'],
+    ['olm', 'tacky-olm', 'Olm · Megolm'],
+    ['livekit', 'tacky-livekit', 'LiveKit'],
+    ['mls', 'tacky-mls', 'MLS, RFC 9420'],
+    ['openpgp', 'openpgp', 'tacky-crypto, rPGP'],
+];
+
+/**
+ * The parts the libtacky build carries, one line each, for libtacky's
+ * version's details: `tacky-media (libwebrtc)` or `(libdatachannel)` from
+ * `media status`'s backend (`browser WebRTC` in a tab, where the page's
+ * own WebRTC carries the calls; left out when no backend opened), then
+ * each protocol `library version` names (`PROTOCOL_PARTS`), MatrixRTC with
+ * tacky-livekit; a protocol a later library adds as its own name.
+ */
+export function libraryParts(host: VersionHost, backend: string, protocols: readonly string[]): string[] {
+    const out: string[] = [];
+    if (host === 'browser') out.push('tacky-media (browser WebRTC)');
+    else if (backend) out.push(`tacky-media (${MEDIA_LIBS[backend] ?? backend})`);
+    const has = new Set(protocols);
+    for (const [protocol, part, speaks] of PROTOCOL_PARTS) {
+        if (!has.has(protocol)) continue;
+        out.push(`${part} (${protocol === 'livekit' && has.has('matrixrtc') ? `${speaks} · MatrixRTC` : speaks})`);
+    }
+    const named = new Set([...PROTOCOL_PARTS.map(([p]) => p), 'matrixrtc']);
+    for (const p of protocols) if (!named.has(p)) out.push(p);
+    return out;
+}
+
+/**
+ * What the libtacky build carries (`libraryParts`): its media backend
+ * (`media status`) and the end-to-end protocols `library version` names;
+ * whichever does not answer is left out.
+ */
+export async function libraryCarries(store: Store, host: VersionHost): Promise<string[]> {
+    const [media, protocols] = await Promise.all([
+        store.api.wire.media.status().then((m) => String(m?.backend ?? ''), () => ''),
+        store.api.wire.library.version().then((v) => (Array.isArray(v?.protocols) ? v.protocols : []), () => [] as string[]),
+    ]);
+    return libraryParts(host, media, protocols);
+}
+
+/**
+ * The system and CPU the shell's binary runs on (`build_target`, desktop
+ * and Android), null in a browser or from a shell without it.
+ */
+export async function buildTargetOf(): Promise<BuildTarget | null> {
+    if (!TauriTransport.available()) return null;
+    try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const t = await invoke<Partial<BuildTarget> | null>('build_target');
+        if (!t || typeof t.os !== 'string' || typeof t.arch !== 'string') return null;
+        return { os: t.os, arch: t.arch, tauri: typeof t.tauri === 'string' ? t.tauri : '', webview: typeof t.webview === 'string' ? t.webview : '' };
+    } catch {
+        return null;
+    }
 }
 
 /**

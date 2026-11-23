@@ -902,23 +902,34 @@ fn deep_link_take() -> Option<String> {
     crate::deep_link::take()
 }
 
-/// Which package of the desktop app this is, for About's "Runs in": the
-/// Flatpak, an AppImage (whose runtime sets `$APPIMAGE`), any other Linux
-/// install (the .deb, `make app`), Windows or macOS. The Android app's
-/// build is the shell's to say (`buildKind` on its bridge).
+/// Which package of the desktop app this is, for the settings' version
+/// foot: `build_info::package_kind` (flatpak, appimage, deb, rpm, aur, nix,
+/// linux, windows-setup, windows-portable, macos). The Android app's build
+/// is the shell's to say (`buildKind` on its bridge).
 #[tauri::command]
-fn build_kind() -> &'static str {
-    if cfg!(windows) {
-        "windows"
-    } else if cfg!(target_os = "macos") {
-        "macos"
-    } else if std::env::var_os("FLATPAK_ID").is_some() {
-        "flatpak"
-    } else if std::env::var_os("APPIMAGE").is_some() {
-        "appimage"
-    } else {
-        "linux"
-    }
+fn build_kind() -> String {
+    crate::build_info::package_kind()
+}
+
+/// What the version foot says of the shell (`build_target`).
+#[derive(serde::Serialize)]
+struct BuildTarget {
+    /// The system and CPU the binary runs on, as Rust names them (`build_info::target`).
+    os: &'static str,
+    arch: &'static str,
+    /// The Tauri the shell is built on.
+    tauri: &'static str,
+    /// The webview's version (WebKitGTK's, WebView2's, WebKit's, the Android System WebView's), "" when it does not say.
+    webview: String,
+}
+
+/// The system, the CPU, Tauri and the webview the app runs on, for the
+/// settings' version foot. Async: Android's webview version is read on its
+/// activity's thread.
+#[tauri::command]
+async fn build_target() -> BuildTarget {
+    let [os, arch] = crate::build_info::target();
+    BuildTarget { os, arch, tauri: tauri::VERSION, webview: tauri::webview_version().unwrap_or_default() }
 }
 
 fn backend_args() -> Vec<String> {
@@ -1672,7 +1683,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                     + &crate::clock::init_script())
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_open, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move, window_frame::display_caps])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_open, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move, window_frame::display_caps])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
