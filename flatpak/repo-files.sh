@@ -108,7 +108,10 @@ cat >> "$repo/index.html" <<END
 <p>The remote alone (the runtime comes from Flathub, which must be added too):</p>
 <pre><code>flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --if-not-exists another-im ${url}another-im.flatpakrepo</code></pre>
-<p>Installed from the release page's .flatpak before this repository existed? Remove that copy:
+<p>Installed from a release page's .flatpak? From 0.9.0-beta7 on it already updates from here (its remote is
+<code>messenger-origin</code>), so no .flatpakref is needed; if one added the remote <code>another-im</code> as well,
+remove it: <code>flatpak remote-delete --user another-im</code>.</p>
+<p>Installed from a release page's .flatpak before this repository existed? Remove that copy:
 <code>flatpak uninstall im.another.messenger//master</code>.</p>
 <p>Signed with the OpenPGP key <code>$fpr</code> (id <code>$keyid</code>).</p>
 <p><a href="https://another.im/">another.im</a> ·

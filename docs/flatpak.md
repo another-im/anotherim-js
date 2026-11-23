@@ -50,6 +50,15 @@ starting the old one:
 flatpak uninstall im.another.messenger//master
 ```
 
+Installed from a release page bundle (0.9.0-beta7 and later), the app
+already updates from this repository: the bundle adds a remote of its own,
+`messenger-origin`, with the same URL, so no `.flatpakref` is needed.
+Installing one afterwards adds a second remote, `another-im`, and fails
+with "already installed"; remove that one again
+(`flatpak remote-delete --user another-im`), or keep the bundle's. Until
+the first update, the bundle's remote is titled with the bundle's file
+name.
+
 ## Branches
 
 | branch | what goes there |
@@ -60,7 +69,11 @@ flatpak uninstall im.another.messenger//master
 The ref is `app/im.another.messenger/x86_64/<branch>`. A branch only moves
 forward: a commit is refused unless its version is newer than the one the
 branch's head carries (read from the head's metainfo) and the head is not
-dated after now. Each commit is dated when it is made, and its subject
+dated after now. `ALLOW_OLDER=1` lets the commit in, but cannot help
+with a head dated in the future: the new commit is dated now, older than
+that head, and clients refuse the update ("Update is older than current
+version") all the same. Then wait until that date has passed, or make a
+fresh commit then; a commit dated later is accepted. Each commit is dated when it is made, and its subject
 (`im.another.messenger <version>`) and body name the version and the
 build. Without that, a patch of an older line (an 0.8.x after 0.9.0)
 would either downgrade every user or make every update fail with "Update
