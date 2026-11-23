@@ -24,6 +24,9 @@ import type { BoardDoc } from '../state/whiteboard-doc.js';
  *   No mask, clip-path or marker-* at all, and no dashes: a tiny
  *   stroke-dasharray makes one path hundreds of thousands of dashes to
  *   paint, every repaint (WBR2 H-B; Psi sends none, our tools draw none).
+ *   No number in a length, path data, points or a transform past
+ *   MAX_COORD (1e5) in magnitude: huge radii and coordinates cost seconds
+ *   a paint too (WBR3 H-D).
  * - href: on an image only, a data: PNG, JPEG, GIF or WebP whose header
  *   says at most MAX_PICTURE_SIDE pixels a side (no decompression bomb; a
  *   GIF's every frame counts, since a frame enlarges the picture), counted
@@ -58,7 +61,20 @@ export const DRAW_BUDGET_MS = 100;
 const ID = /^[A-Za-z0-9._:-]{1,64}$/;
 const NUM = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
 const NUMBER = new RegExp(`^${NUM}$`);
-const LENGTH = new RegExp(`^${NUM}(?:px|pt|pc|mm|cm|in|em|ex|%)?$`);
+/** The largest magnitude of any number drawn (WBR3 H-D: a circle of r=1e9 takes seconds to paint; Psi's coordinates are canvas pixels). */
+export const MAX_COORD = 1e5;
+const NUM_G = new RegExp(NUM, 'g');
+/** Whether every number in `v` is at most MAX_COORD in magnitude (and finite). */
+function bounded(v: string): boolean {
+    for (const m of v.matchAll(NUM_G)) {
+        const x = Number(m[0]);
+        if (!(Math.abs(x) <= MAX_COORD)) return false;
+    }
+    return true;
+}
+/** A grammar whose numbers are bounded too. */
+const withBound = (re: RegExp): RegExp => ({ test: (v: string): boolean => re.test(v) && bounded(v) }) as RegExp;
+const LENGTH = withBound(new RegExp(`^${NUM}(?:px|pt|pc|mm|cm|in|em|ex|%)?$`));
 const HEX = /^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/;
 /** CSS's named colours and transparent, any case (libtacky's COLOURS). */
 const NAMED_COLOURS: ReadonlySet<string> = new Set(
@@ -79,13 +95,13 @@ const NAMED_COLOURS: ReadonlySet<string> = new Set(
 );
 /** A colour: #rgb #rgba #rrggbb #rrggbbaa, none, currentColor (any case), a CSS colour name (not inherit, revert or any other word). */
 const COLOUR = { test: (v: string): boolean => v === 'none' || v.toLowerCase() === 'currentcolor' || HEX.test(v) || (/^[A-Za-z]+$/.test(v) && NAMED_COLOURS.has(v.toLowerCase())) } as RegExp;
-const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- \t\n\r]*$/;
-const POINTS = /^[0-9eE.,+\- \t\n\r]*$/;
+const PATH_DATA = withBound(/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- \t\n\r]*$/);
+const POINTS = withBound(/^[0-9eE.,+\- \t\n\r]*$/);
 const TRANSFORM_RE = new RegExp(
     `^\\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\\s*\\(\\s*${NUM}(?:(?:\\s*,\\s*|\\s+)${NUM}){0,5}\\s*\\)(?:\\s*,\\s*|\\s*))+$`,
 );
 /** A transform of numbers, at most 4096 characters (libtacky's bound). */
-const TRANSFORM = { test: (v: string): boolean => v.length <= 4096 && TRANSFORM_RE.test(v) } as RegExp;
+const TRANSFORM = { test: (v: string): boolean => v.length <= 4096 && TRANSFORM_RE.test(v) && bounded(v) } as RegExp;
 const FONT_FAMILY = /^[A-Za-z0-9 ,-]{1,100}$/;
 const OPACITY = new RegExp(`^${NUM}%?$`);
 const PICTURE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/;
@@ -151,9 +167,14 @@ export function allowedValue(element: string, name: string, value: string): bool
 
 /** Whether a picture's data: URI is drawn: a raster type, its size, its header's pixels. */
 function pictureOk(value: string): boolean {
-    if (value.length > MAX_PICTURE || !PICTURE.test(value)) return false;
+    return !!allowedPicture(value);
+}
+
+/** A picture's size when it is one drawn (a raster data: URI of bounded length and sides); null when not. */
+function allowedPicture(value: string): { w: number; h: number } | null {
+    if (value.length > MAX_PICTURE || !PICTURE.test(value)) return null;
     const s = pictureSize(value);
-    return !!s && s.w > 0 && s.h > 0 && s.w <= MAX_PICTURE_SIDE && s.h <= MAX_PICTURE_SIDE;
+    return s && s.w > 0 && s.h > 0 && s.w <= MAX_PICTURE_SIDE && s.h <= MAX_PICTURE_SIDE ? s : null;
 }
 
 /** The pixels a side a data: PNG, JPEG, GIF or WebP says it has, from its header alone; null when it says none. */
@@ -280,12 +301,16 @@ interface Drawn {
     pixels: number;
 }
 
-/** The pixels a picture element would decode to (its first allowed href's header); 0 for anything else. */
+/** The pixels a picture element would decode to (its first allowed href's header, measured once); 0 for anything else. */
 function pixelsOf(e: WhiteboardElement): number {
     if (e.name !== 'image') return 0;
-    const href = ['href', 'xlink:href'].map((k) => e.attrs[k] ?? '').find((v) => allowedValue('image', 'href', v));
-    const s = href ? pictureSize(href) : null;
-    return s ? s.w * s.h : 0;
+    for (const k of ['href', 'xlink:href']) {
+        const v = e.attrs[k];
+        if (v === undefined) continue;
+        const s = allowedPicture(v);
+        if (s) return s.w * s.h;
+    }
+    return 0;
 }
 
 function charsOf(e: WhiteboardElement): number {
@@ -302,6 +327,10 @@ function charsOf(e: WhiteboardElement): number {
 export class BoardLayer {
     readonly #layer: SVGGElement;
     readonly #drawn = new Map<string, Drawn>();
+    /** Each picture element's measure by its hrefs, drawn or not (WBR3 L-h: one over the budget is not walked again each sync). */
+    readonly #measured = new Map<string, { href: string; xlink: string; px: number }>();
+    /** How many pictures were measured (read their headers): for the tests. */
+    measures = 0;
     readonly #now: () => number;
     /** Element -> board id, for the eraser's hit test. */
     readonly ids = new WeakMap<Element, string>();
@@ -359,7 +388,7 @@ export class BoardLayer {
                     continue;
                 }
                 // A picture's pixels counted before anything is built or set (WBR2 L-e).
-                const px = had && had.name === e.name && sameAttrs(had.attrs, e.attrs) ? had.pixels : pixelsOf(e);
+                const px = this.#pixels(e);
                 if (pixels + px > MAX_DRAWN_PIXELS) {
                     over = true;
                     continue;
@@ -395,8 +424,21 @@ export class BoardLayer {
             d.el.remove();
             this.#drawn.delete(id);
         }
+        for (const id of this.#measured.keys()) if (!doc.elements.has(id)) this.#measured.delete(id);
         this.truncated = over;
         this.unfinished = late;
+    }
+
+    #pixels(e: WhiteboardElement): number {
+        if (e.name !== 'image') return 0;
+        const href = e.attrs.href ?? '';
+        const xlink = e.attrs['xlink:href'] ?? '';
+        const m = this.#measured.get(e.id);
+        if (m && m.href === href && m.xlink === xlink) return m.px;
+        this.measures++;
+        const px = pixelsOf(e);
+        this.#measured.set(e.id, { href, xlink, px });
+        return px;
     }
 
     #draw(e: WhiteboardElement, px: number): Drawn {

@@ -11,7 +11,7 @@ import { omemoRooms } from '../src/state/omemo-room.js';
 import { menuItems } from '../src/views/menus.js';
 import { boardChat, boardShown, type AimWhiteboardBar } from '../src/views/whiteboard-bar.js';
 import { paperBox, shapeOp, strokePath, type AimWhiteboardView } from '../src/views/whiteboard-view.js';
-import { allowedValue, BoardLayer, ELEMENTS, MAX_DRAWN_CHARS, MAX_DRAWN_PIXELS, MAX_VALUE, pictureSize } from '../src/views/whiteboard-svg.js';
+import { allowedValue, BoardLayer, ELEMENTS, MAX_COORD, MAX_DRAWN_CHARS, MAX_DRAWN_PIXELS, MAX_VALUE, pictureSize } from '../src/views/whiteboard-svg.js';
 import type { WhiteboardOp } from '../src/protocol/whiteboard.js';
 import { BoardDoc } from '../src/state/whiteboard-doc.js';
 import '../src/views/whiteboard-bar.js';
@@ -684,6 +684,68 @@ describe('the second review (WBR2)', () => {
         expect(made.mock.calls.filter((c) => c[1] === 'image')).toHaveLength(Math.floor(MAX_DRAWN_PIXELS / (4096 * 4096)));
         expect(layer.truncated).toBe(true);
         made.mockRestore();
+    });
+});
+
+describe('the third check (WBR3)', () => {
+    // H-D: a circle of r=1e9 (or an arc of radius 1e9) takes seconds to paint, every repaint.
+    it('takes no number past 1e5 in a length, path data, points or a transform (H-D)', () => {
+        const big: Array<[string, string, string]> = [
+            ['circle', 'r', '1e9'],
+            ['circle', 'r', '100001'],
+            ['circle', 'r', '-1e99999'],
+            ['ellipse', 'rx', '3e6'],
+            ['rect', 'width', '2e9px'],
+            ['rect', 'rx', '5e8'],
+            ['path', 'stroke-width', '1e6'],
+            ['text', 'font-size', '1e6'],
+            ['path', 'd', 'M300 -999999700 A1e9 1e9 0 0 1 300 1000000300'],
+            ['path', 'd', 'M 0 0 L 100000.5 0'],
+            ['polyline', 'points', '0,0 1e6,0'],
+            ['g', 'transform', 'translate(1e6 0)'],
+            ['g', 'transform', 'matrix(1 0 0 1 200000 0)'],
+            ['g', 'transform', 'scale(1e30)'],
+            ['g', 'transform', 'scale(1e999)'],
+        ];
+        for (const [el, a, v] of big) expect(allowedValue(el, a, v), `${el} ${a}=${v}`).toBe(false);
+        const fine: Array<[string, string, string]> = [
+            ['circle', 'r', '1e5'],
+            ['circle', 'r', '-100000'],
+            ['rect', 'width', '600'],
+            ['path', 'd', 'M 60 340 A 50 50 0 0 1 300 340 Z'],
+            ['path', 'd', 'M1e2-1e2L.5.5'],
+            ['polyline', 'points', '110,185 200,110 290,185'],
+            ['g', 'transform', 'matrix(1 0 0 1 10 20)'],
+            ['g', 'transform', 'scale(1e-30)'],
+            ['g', 'transform', 'skewX(89.9999)'],
+        ];
+        for (const [el, a, v] of fine) expect(allowedValue(el, a, v), `${el} ${a}=${v}`).toBe(true);
+        expect(MAX_COORD).toBe(1e5);
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const d = new BoardDoc();
+        d.apply([{ op: 'add', id: 'c', name: 'circle', attrs: { cx: '300', cy: '200', r: '1e9', 'stroke-width': '1e6', stroke: '#000' } }]);
+        new BoardLayer(g).sync(d, 10);
+        expect(g.children[0]!.hasAttribute('r')).toBe(false);
+        expect(g.children[0]!.hasAttribute('stroke-width')).toBe(false);
+        expect(g.children[0]!.getAttribute('cx')).toBe('300');
+    });
+
+    // L-h: a picture left out by the pixel budget is measured once, not on every sync.
+    it('measures each picture once while its href stays, drawn or not (L-h)', () => {
+        const big = picture('png', 4096, 4096);
+        const d = new BoardDoc();
+        d.apply([0, 1, 2, 3].map((i) => ({ op: 'add', id: `p${i}`, name: 'image', attrs: { href: big } }) as WhiteboardOp));
+        const layer = new BoardLayer(document.createElementNS('http://www.w3.org/2000/svg', 'g') as SVGGElement, () => 0);
+        layer.sync(d, 100);
+        expect(layer.truncated).toBe(true);
+        expect(layer.measures).toBe(4);
+        for (let i = 0; i < 5; i++) layer.sync(d, 100);
+        expect(layer.measures).toBe(4);
+        // A changed href is measured again; a removed element is forgotten.
+        d.apply([{ op: 'set', id: 'p3', attrs: { href: picture('png', 10, 10) } }, { op: 'remove', id: 'p2' }, { op: 'remove', id: 'p1' }]);
+        layer.sync(d, 100);
+        expect(layer.measures).toBe(5);
+        expect(layer.truncated).toBe(false);
     });
 });
 

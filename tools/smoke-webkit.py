@@ -10392,7 +10392,8 @@ SCREENS += whiteboard_screens('night') + whiteboard_screens('day') + whiteboard_
 # the board to draw them); and the second review's two (WBR2): a path
 # dashed every 0.02 units (H-B) and a GIF whose screen says 1×1 over a
 # 16000×16000 first frame (H-C, with a control that WebKit believes the
-# frame). The board must ask neither server for anything,
+# frame); and the third check's (WBR3 H-D): 200 circles of radius 1e9 and
+# 200 arcs of radius 1e9, a repaint timed after a zoom. The board must ask neither server for anything,
 # hold no <use> (nor symbol, pattern, marker, mask, clipPath) and no such
 # attribute, and keep drawing at frame speed. Two controls prove the probe
 # can see a leak: the same values set by hand on an element outside the
@@ -10430,6 +10431,12 @@ def _wb_probe_ops():
     ops.append({'op': 'add', 'id': 'dash', 'name': 'path',
                 'attrs': {'d': 'M 10 10 L 590 390 L 10 390 L 590 10', 'stroke': '#000', 'stroke-width': '2',
                           'stroke-dasharray': '0.02', 'stroke-dashoffset': '0.01'}})
+    # WBR3 H-D: huge radii, widths and an arc of radius 1e9 (seconds a paint in Firefox, 1000 of them).
+    for k in range(200):
+        ops.append({'op': 'add', 'id': f'huge-c{k}', 'name': 'circle',
+                    'attrs': {'cx': '300', 'cy': '200', 'r': '1e9', 'stroke-width': '1e6', 'stroke': '#1565c0', 'fill': 'none'}})
+        ops.append({'op': 'add', 'id': f'huge-a{k}', 'name': 'path',
+                    'attrs': {'d': 'M300 -999999700 A1e9 1e9 0 0 1 300 1000000300', 'stroke-width': '1e6', 'stroke': '#c62828', 'fill': 'none'}})
     # WBR2 H-C: the lying GIF, on both hrefs.
     ops.append({'op': 'add', 'id': 'gif-lie', 'name': 'image',
                 'attrs': {'x': '10', 'y': '10', 'width': '40', 'height': '40', 'href': WB_LYING_GIF, 'xlink:href': WB_LYING_GIF}})
@@ -10527,6 +10534,14 @@ def whiteboard_probe_screens():
             # Its control: this engine takes the first frame's size, not the screen's.
             f"window.__wbGif = 0; (() => {{ const i = new Image(); i.onload = () => {{ window.__wbGif = i.naturalWidth; }}; i.src = {json.dumps(WB_LYING_GIF)}; }})()",
             ("control: WebKit sizes the lying GIF by its frame (16000), so its screen's 1×1 is no bound", "window.__wbGif === 16000"),
+            ('no number past 1e5 on the board: the huge circles have no radius or width, the arcs no path (WBR3 H-D)',
+             f"(() => {{ const c = [...{WB_DOC}.querySelectorAll('circle')]; const a = [...{WB_DOC}.querySelectorAll('path')].filter((p) => p.getAttribute('stroke') === '#c62828' && !p.getAttribute('stroke-linecap')); "
+             "return c.length === 200 && c.every((e) => !e.hasAttribute('r') && !e.hasAttribute('stroke-width')) && a.length >= 200 && a.every((e) => !e.hasAttribute('d') && !e.hasAttribute('stroke-width')); })()"),
+            # A repaint timed: zoom in, then the longest gap over twenty frames.
+            "window.__wbGap2 = 0; window.__wbN2 = 0; (() => { let last = performance.now(); const tick = (t) => { window.__wbGap2 = Math.max(window.__wbGap2, t - last); last = t; if (++window.__wbN2 < 20) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })(); "
+            f"{WB}.querySelector('.tool.zoom-in').click()",
+            "",
+            ('a repaint of the whole board (zoomed) keeps frame speed (WBR3 H-D)', "window.__wbN2 >= 20 && window.__wbGap2 < 1000"),
             ('the six-deep nesting is groups and one rectangle, and frames keep coming (H1)',
              f"{WB_DOC}.querySelectorAll('g').length === {WB_PROBE_DEPTH + 1} && {WB_DOC}.querySelectorAll('rect').length === 2 && window.__wbN >= 20 && window.__wbGap < 1000"),
             _wb_wait,
