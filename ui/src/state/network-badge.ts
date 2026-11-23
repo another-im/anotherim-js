@@ -156,3 +156,21 @@ export function networkBadges(store: Store): {
         },
     };
 }
+
+/**
+ * The network of the gateway a call's peer is behind, in a word ('' for a
+ * bridge we know no network of), or null for a peer behind none: what a
+ * call screen and `Calls` need to know a gateway's call keeps the
+ * contents it started with (#153) and that our SAS covers only the leg to
+ * the gateway (#156). Asked of the gateway's domain once when unknown.
+ */
+export function callGateway(store: Store, acc: string, peer: string): string | null {
+    if (!acc || !peer) return null;
+    const g = gatewayChats(store).want(acc, peer);
+    return g ? networkName(g) : null;
+}
+
+/** `Calls` told where gateways are known (`callGateway`). */
+export function useCallGateways(store: Store): void {
+    store.callEngine.useGateway((acc, peer) => callGateway(store, acc, peer));
+}

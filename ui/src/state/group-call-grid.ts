@@ -560,8 +560,10 @@ export class GroupCallGrid {
             return;
         }
         this.#set({ ...now0, screen: on });
+        // The native engine's picker comes up over the call's window (#155).
+        const parent = on && !page ? await this.#store.callEngine.screenParent(key) : '';
         try {
-            await this.#store.backend.request('groupcall', 'set_screen_share', { acc: c.acc, jid: c.jid, enabled: on });
+            await this.#store.backend.request('groupcall', 'set_screen_share', { acc: c.acc, jid: c.jid, enabled: on, ...(parent ? { parent_window: parent } : {}) });
         } catch (err) {
             if (page) this.#store.callEngine.dropScreen(c.acc);
             const now = this.#calls.get(key);

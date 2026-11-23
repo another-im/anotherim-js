@@ -70,4 +70,10 @@ export const callButtonStyles = css`
     .cbtn .label {
         text-shadow: inherit;
     }
+
+    /* A button this call cannot use (a gateway's call takes no video, #153): its title says why, a press says it on the call. */
+    .cbtn[aria-disabled='true'] .disc {
+        opacity: 0.45;
+        filter: none;
+    }
 `;

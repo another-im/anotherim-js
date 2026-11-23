@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
-import type { Call } from '../state/calls.js';
+import { noVideoReason, type Call } from '../state/calls.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
 import { nativeCalls, type AudioRoute } from '../state/native-calls.js';
 import { mapStats, qualityBars, type CallStats, type StatsEntry, type StatsSample } from '../state/call-stats.js';
@@ -22,7 +22,7 @@ import './avatar.js';
 import { NO_HINT, strangerHint, type StrangerHint } from '../state/stranger-name.js';
 import { addressStyles, strangerGlyph } from './address-tag.js';
 import { gatewayChats } from '../state/gateway-chat.js';
-import { networkName } from '../state/network-badge.js';
+import { callGateway, networkName } from '../state/network-badge.js';
 import type { CallWindowMode } from '../state/call-window.js';
 
 /**
@@ -1307,7 +1307,7 @@ export class AimCallView extends LitElement {
                     : nothing}
                 ${this.several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
                 <div class="statusline">${this.#status(c)}</div>
-                ${c.state === 'active' && c.sas.length ? this.#keys(c) : nothing}
+                ${c.state === 'active' && sasShown(c, callGateway(this.store, c.acc, c.peer)) ? this.#keys(c) : nothing}
                 ${why
                     ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}" title=${c.state === 'failed' && why !== c.endedReason ? c.endedReason : nothing}>${why}</div>`
                     : nothing}
@@ -1315,7 +1315,7 @@ export class AimCallView extends LitElement {
             <div class="controls">${this.#buttons(c, terminal, ringingIn)}</div>
             ${this.panel === 'settings' && !terminal ? this.#settings(c) : nothing}
             ${this.panel === 'stats' && !terminal ? this.#statsPanel(c) : nothing}
-            ${this.panel === 'keys' && !terminal ? this.#keysPanel(c) : nothing}
+            ${this.panel === 'keys' && !terminal && sasShown(c, callGateway(this.store, c.acc, c.peer)) ? this.#keysPanel(c) : nothing}
         </div>`;
     }
 
@@ -1420,9 +1420,11 @@ export class AimCallView extends LitElement {
         // Switches keep their label; aria-pressed and the solid disc say the state.
         // An audio call's camera is off: on, it adds video.
         const camOn = c.video && !c.cameraOff;
+        // A gateway's audio call takes no video (#153): both drawn unusable, with why.
+        const noVideo = noVideoReason(c, callGateway(this.store, c.acc, c.peer));
         return html`
-            ${cameraButton(c) ? this.#button('camera', camOn ? 'videoCam' : 'videoCamOff', t('Camera'), '', true, camOn) : nothing}
-            ${c.state === 'active' && c.canScreen ? this.#button('screen', 'screenShare', t('Share screen'), '', true, c.screen) : nothing}
+            ${cameraButton(c) ? this.#button('camera', camOn ? 'videoCam' : 'videoCamOff', t('Camera'), '', true, camOn, noVideo) : nothing}
+            ${c.state === 'active' && c.canScreen ? this.#button('screen', 'screenShare', t('Share screen'), '', true, c.screen, noVideo) : nothing}
             ${this.#button('mute', c.muted ? 'micOff' : 'mic', t('Mute'), '', true, c.muted)}
             ${nativeCalls(this.store).available ? this.#speaker() : nothing}
             ${this.#button('hangup', 'callEnd', t('Hang up'), 'negative', true)}
@@ -1471,11 +1473,13 @@ export class AimCallView extends LitElement {
     }
 
     /** One round button; `pressed` makes it a switch (aria-pressed, the solid disc), its label fixed. */
-    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative', labelled = false, pressed?: boolean) {
+    /** `blocked`: why the button cannot work on this call; it stays pressable, and the press says that on the call. */
+    #button(action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative', labelled = false, pressed?: boolean, blocked = '') {
         return html`<button
             class="cbtn ${tone ? `cbtn--${tone}` : ''}"
             data-action=${action}
-            title=${label}
+            title=${blocked || label}
+            aria-disabled=${blocked ? 'true' : nothing}
             aria-pressed=${pressed === undefined ? nothing : pressed ? 'true' : 'false'}
             @click=${() => this.store.callAction(this.sid, action)}
         >
@@ -1663,6 +1667,17 @@ export class AimCallView extends LitElement {
             </p>
             <div class="compare">${t('If they differ, someone is between the gateway and {peer}.', { peer: this.peerName || c.peer })}</div>`;
     }
+}
+
+/**
+ * Whether the call's security emoji are shown: a gateway's own (Telegram's
+ * four), or ours on a call through no gateway. Ours on a gateway's call
+ * cover only the leg to the gateway, which nobody on the other side can
+ * compare (#156): none until the gateway's come. `gateway` as
+ * `callGateway` answers.
+ */
+export function sasShown(c: Pick<Call, 'sas' | 'sasGateway'>, gateway: string | null): boolean {
+    return c.sas.length > 0 && (c.sasGateway || gateway === null);
 }
 
 /** The security emoji read aloud: their names, or the emoji themselves where they have none (a gateway's). */

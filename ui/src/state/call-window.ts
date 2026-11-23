@@ -93,6 +93,19 @@ export interface CallWindowHostShell {
     onAction(fn: (key: string, action: string) => void): void;
     /** A call window's page came up and asks for its call. */
     onHello(fn: (key: string) => void): void;
+    /**
+     * The window the call's screen picker comes up over (#155), as the
+     * desktop portal names a parent: the call's window, else this one; ''
+     * where the shell cannot name one. Optional: a shell without a portal
+     * has none.
+     */
+    screenParent?(key: string): Promise<string>;
+    /**
+     * A notice of the call's (its `warning`) where its window is not seen
+     * (#154): minimised or hidden, the system's notification says it; up,
+     * the window's own line under the name does. Optional.
+     */
+    notice?(key: string, title: string, body: string): Promise<void>;
 }
 
 /**
@@ -126,6 +139,8 @@ export class CallWindows {
     #told = new Map<string, Call | null>();
     /** Calls whose window could not be made: the sheet has them. */
     #failed = new Set<string>();
+    /** The notice each call last had, so a notice is told once. */
+    #warned = new Map<string, string>();
     #listeners = new Set<() => void>();
     #unsubscribe: (() => void) | null = null;
 
@@ -142,6 +157,9 @@ export class CallWindows {
                 const label = this.#labels.get(key);
                 if (label) this.#tell(key, label, true);
             });
+            // The screen picker over the call's window (#155).
+            const parent = shell.screenParent?.bind(shell);
+            if (parent) store.callEngine.useScreenParent((key) => parent(key));
         }
     }
 
@@ -202,7 +220,10 @@ export class CallWindows {
             }
             if (c.state !== 'ringing') this.#rang(c.key);
             const label = this.#labels.get(c.key);
-            if (label) this.#tell(c.key, label);
+            if (label) {
+                this.#tell(c.key, label);
+                this.#notice(c);
+            }
         }
         for (const key of [...this.#seen]) {
             if (s.calls[key]) continue;
@@ -213,6 +234,7 @@ export class CallWindows {
             const label = this.#labels.get(key);
             this.#labels.delete(key);
             this.#told.delete(key);
+            this.#warned.delete(key);
             if (this.owner && had) {
                 if (label) this.shell.sync(label, { key, call: null, engine: s.mediaEngine });
                 void this.shell.close(key).catch((err: unknown) => console.warn('anotherim: the call window did not close', err));
@@ -250,6 +272,18 @@ export class CallWindows {
                 this.#labels.delete(key);
                 this.#fallBack(key);
             });
+    }
+
+    /**
+     * A new notice on a call in its own window (`warning`): the window
+     * shows it under the name; the shell puts it in a system notification
+     * as well when that window is down (#154). The owner's alone.
+     */
+    #notice(c: Call): void {
+        if (!this.owner || !c.warning || this.#warned.get(c.key) === c.warning) return;
+        this.#warned.set(c.key, c.warning);
+        const name = this.store.state.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || c.peer;
+        void this.shell.notice?.(c.key, callWindowTitle(name), c.warning).catch(() => undefined);
     }
 
     /** The call in this window's sheet after all. */
@@ -612,6 +646,15 @@ export const tauriCallHost: CallWindowHostShell = {
     },
     onHello(fn) {
         void import('@tauri-apps/api/event').then(({ listen }) => listen<{ key: string }>(HELLO, (e) => fn(e.payload.key)));
+    },
+    async screenParent(key) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        return invoke<string>('call_window_parent', { key }).catch(() => '');
+    },
+    async notice(key, title, body) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        if (await invoke<boolean>('call_window_shown', { key }).catch(() => true)) return;
+        await invoke('notify_show', { key: `call-notice:${key}`, title, body, silent: true });
     },
 };
 

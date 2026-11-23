@@ -55,6 +55,8 @@ const PEER = 'pavel@example.test';
 
 class BootTransport extends FakeTransport {
     rows: JsonValue = [];
+    /** `calls status`'s answer: '' (an engine that adds no video) unless a test says. */
+    status: JsonValue = '';
     constructor(private readonly engine: MediaEngine) {
         super();
     }
@@ -69,6 +71,7 @@ class BootTransport extends FakeTransport {
             'audio.get_volume': 1,
             'chatlist.get': [{ jid: PEER, name: 'Pavel', source: 'roster', last_activity: 1, callable: true }],
             'calls.list': this.rows,
+            'calls.status': this.status,
         };
         const key = `${module}.${method}`;
         const value = key in answers ? answers[key]! : key.endsWith('.list') || key.endsWith('.get') ? [] : '';
@@ -76,9 +79,10 @@ class BootTransport extends FakeTransport {
     }
 }
 
-async function booted(engine: MediaEngine = 'native', rows: JsonValue = []) {
+async function booted(engine: MediaEngine = 'native', rows: JsonValue = [], status: JsonValue = '') {
     const transport = new BootTransport(engine);
     transport.rows = rows;
+    transport.status = status;
     const backend = new Backend(transport, { timeoutMs: 1000 });
     const store = new Store(backend);
     await backend.start();
@@ -88,7 +92,7 @@ async function booted(engine: MediaEngine = 'native', rows: JsonValue = []) {
 }
 
 /** The main window's side of the shell, recording. */
-function hostShell(opts: { failOpen?: boolean; failRaise?: boolean } = {}) {
+function hostShell(opts: { failOpen?: boolean; failRaise?: boolean; shown?: boolean } = {}) {
     const log: string[] = [];
     const syncs: Array<[string, CallSync]> = [];
     let action: ((key: string, action: string) => void) | null = null;
@@ -115,6 +119,15 @@ function hostShell(opts: { failOpen?: boolean; failRaise?: boolean } = {}) {
         },
         onHello(fn) {
             hello = fn;
+        },
+        async screenParent(key) {
+            log.push(`parent ${key}`);
+            return 'wayland:call-2';
+        },
+        async notice(key, title, body) {
+            // As tauriCallHost: the system's notification only for a window that is down.
+            if (opts.shown ?? true) return;
+            log.push(`notice ${key} "${title}" "${body}"`);
         },
     };
     return { shell, log, syncs, act: (k: string, a: string) => action?.(k, a), hello: (k: string) => hello?.(k) };
@@ -216,6 +229,47 @@ describe('the main window owns the call windows', () => {
         await flush();
         expect(h.syncs.at(-1)).toEqual(['call-2', { key: 's1', call: null, engine: 'native' }]);
         expect(h.log.at(-1)).toBe('close s1');
+    });
+
+    it('says a refused video in the call window, not under it in the main window, and a notice in the system once when that window is down (#154)', async () => {
+        const { transport, store } = await booted('native', [], { media: { backend: 'webrtc' }, backends: {}, screen: true });
+        const h = hostShell({ shown: false });
+        useCallWindows(store, h.shell, true);
+        transport.event('calls', 'Outgoing', { acc: ACC, sid: 's1', to: PEER, video: false });
+        transport.event('calls', 'Active', { acc: ACC, sid: 's1' });
+        await flush();
+        const toasts: string[] = [];
+        store.ui.toast = (m: string) => void toasts.push(m);
+        store.callAction('s1', 'camera');
+        await flush();
+        transport.event('calls', 'Renegotiated', { acc: ACC, sid: 's1', video_local: false, video_remote: false, rejected: true, reason: 'content-reject' });
+        await flush();
+        expect(toasts).toEqual([]);
+        expect(store.state.calls.s1!.warning).toBe('Pavel cannot receive video');
+        expect(h.syncs.at(-1)![1].call).toMatchObject({ warning: 'Pavel cannot receive video' });
+        expect(h.log.filter((l) => l.startsWith('notice'))).toEqual(['notice s1 "Call with Pavel" "Pavel cannot receive video"']);
+        // The same words again are not a new notice.
+        transport.event('calls', 'VideoTrack', { acc: ACC, sid: 's1', name: 'tv-1' });
+        await flush();
+        expect(h.log.filter((l) => l.startsWith('notice')).length).toBe(1);
+    });
+
+    it('keeps the toast for a refused video where the call has no window, and names the call window to the screen picker (#155)', async () => {
+        const { transport, store } = await booted('native', [], { media: { backend: 'webrtc' }, backends: {}, screen: true });
+        const toasts: string[] = [];
+        store.ui.toast = (m: string) => void toasts.push(m);
+        transport.event('calls', 'Outgoing', { acc: ACC, sid: 's1', to: PEER, video: false });
+        transport.event('calls', 'Active', { acc: ACC, sid: 's1' });
+        await flush();
+        store.callAction('s1', 'camera');
+        await flush();
+        transport.event('calls', 'Renegotiated', { acc: ACC, sid: 's1', video_local: false, video_remote: false, rejected: true, reason: 'content-reject' });
+        await flush();
+        expect(toasts).toEqual(['Pavel cannot receive video']);
+        const h = hostShell();
+        useCallWindows(store, h.shell, true);
+        expect(await store.callEngine.screenParent('s1')).toBe('wayland:call-2');
+        expect(h.log).toContain('parent s1');
     });
 
     it('raises the window of a call ringing at us once, and never again for its changes', async () => {

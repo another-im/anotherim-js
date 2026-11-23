@@ -4018,6 +4018,22 @@ SCREENS = [
         ('four emoji and no empty name slots', f"{CALLVIEW}.querySelectorAll('.panel--keys .sas span').length === 4 && {CALLVIEW}.querySelectorAll('.panel--keys .sas small').length === 0"),
         ('words for the other person\'s Telegram app, no "seven"', f"(() => {{ const t = {CALLVIEW}.querySelector('.panel--keys').textContent.replace(/\\s+/g, ' '); return t.includes(\"Compare these 4 emoji with the other person's Telegram app.\") && !t.includes('seven'); }})()"),
     ]),
+    # A call to a Telegram user through the gateway (#153, #156): Camera and
+    # Share screen drawn unusable with why (the gateway bridges the call as
+    # it started), a press saying it on the call; our seven, which cover
+    # only the leg to the gateway, not shown until the gateway's four come.
+    ('call gateway audio only', 1100, 720, [
+        RING_GATEWAY,
+        ANSWER,
+        CONNECT,
+        ('Camera, where the engine adds video, drawn unusable, its title saying why', f"(() => {{ const b = {CALLVIEW}.querySelector('[data-action=camera]'); return !!b ? b.getAttribute('aria-disabled') === 'true' && b.title === 'Video cannot be added to a call through Telegram.' : !anotherim.store.state.calls[{SID}].addVideo; }})()"),
+        ('and Share screen too, where the webview shares one', f"(() => {{ const b = {CALLVIEW}.querySelector('[data-action=screen]'); return !b || (b.getAttribute('aria-disabled') === 'true' && b.title === 'Video cannot be added to a call through Telegram.'); }})()"),
+        ('no emoji of ours on the band', f"!{CALLVIEW}.querySelector('.keys')"),
+        f"{CALLVIEW}.querySelector('[data-action=camera]')?.click()",
+        ('a press says why on the call, and the camera stays off', f"!{CALLVIEW}.querySelector('[data-action=camera]') || ({CALLVIEW}.querySelector('.why')?.textContent.trim() === 'Video cannot be added to a call through Telegram.' && {CALLVIEW}.querySelector('[data-action=camera]').getAttribute('aria-pressed') === 'false')"),
+        f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID}, gateway: 1 }})",
+        ('the gateway\'s four, once they come', f"{CALLVIEW}.querySelector('.keys')?.textContent.trim() === '🎅🍓🚲🦉'"),
+    ]),
     ('call security panel gateway phone', 380, 720, [
         RING_GATEWAY,
         ANSWER,

@@ -10,6 +10,7 @@ import { AimAudioLevelRow } from '../src/views/audio-level-row.js';
 import { AimCallNotice } from '../src/views/call-notice.js';
 import { AimCallView, callWindowStatus, selfView } from '../src/views/call-view.js';
 import { installNativeCalls } from '../src/state/native-calls.js';
+import { useCallGateways } from '../src/state/network-badge.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { useFrameSource } from '../src/protocol/video-frames.js';
@@ -858,6 +859,28 @@ describe('the call screen', () => {
         expect(words).not.toContain('seven');
     });
 
+    it('our seven on a Telegram contact\'s call are not shown: they cover only the leg to the gateway (#156)', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: '100200300@telegram.example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        await flush();
+        w.transport.event('calls', 'Security', {
+            acc: ACC,
+            sid: 's',
+            encryption: 'none',
+            sas: [9, 26, 2, 54, 40, 31, 11],
+            sas_emoji: ['🐓', '🌽', '🦁', '🚀', '🎁', '🤖', '🐢'],
+            sas_names: ['Rooster', 'Corn', 'Lion', 'Rocket', 'Gift', 'Robot', 'Turtle'],
+        });
+        await w.settle();
+        expect(root(w).querySelector('.keys')).toBeNull();
+        // The gateway's own four, when they come, are.
+        w.transport.event('calls', 'Security', { acc: ACC, sid: 's', encryption: 'none', sas: [], sas_emoji: ['🔭', '🐟', '🍉', '📡'], sas_names: ['', '', '', ''] });
+        await w.settle();
+        expect(root(w).querySelector('.keys')!.textContent!.trim()).toBe('🔭🐟🍉📡');
+    });
+
     it('our seven (with indices and names) are no gateway\'s: the names under them and the seven-emoji words', async () => {
         const w = await window_();
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
@@ -1373,6 +1396,33 @@ describe('video added to a call, and the screen (#80, #81)', () => {
         w.store.callEngine.showStreams('s', stream(1), stream(1));
         await w.settle();
         expect(actions(w.view()!.shadowRoot!)).toEqual(['camera', 'mute', 'hangup']);
+    });
+
+    it('a Telegram contact\'s audio call: Camera and Share screen drawn unusable with why, and a press says it on the call, asking nothing (#153)', async () => {
+        const w = await window_('native');
+        useCallGateways(w.store);
+        w.transport.status = { media: { backend: 'webrtc' }, backends: {}, screen: true };
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: '100200300@telegram.example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        await flush();
+        // Any change draws it again, the gateway's domain answered by now.
+        w.transport.event('calls', 'PeerState', { acc: ACC, sid: 's', held: false, audio_muted: false, video_muted: false });
+        await w.settle();
+        const r = w.view()!.shadowRoot!;
+        expect(actions(r)).toEqual(['camera', 'screen', 'mute', 'hangup']);
+        const why = 'Video cannot be added to a call through Telegram.';
+        for (const a of ['camera', 'screen']) {
+            expect(r.querySelector(`[data-action=${a}]`)!.getAttribute('aria-disabled')).toBe('true');
+            expect(r.querySelector(`[data-action=${a}]`)!.getAttribute('title')).toBe(why);
+        }
+        expect(r.querySelector('[data-action=mute]')!.hasAttribute('aria-disabled')).toBe(false);
+        w.transport.sent = [];
+        r.querySelector<HTMLButtonElement>('[data-action=screen]')!.click();
+        r.querySelector<HTMLButtonElement>('[data-action=camera]')!.click();
+        await w.settle();
+        expect(w.transport.calls('calls', 'set_video')).toEqual([]);
+        expect(text(w.view()!)).toContain(why);
     });
 
     it('with the native engine\'s webrtc backend: the Camera on an audio call, Share screen where `calls status` says screen', async () => {

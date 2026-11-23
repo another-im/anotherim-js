@@ -1908,10 +1908,12 @@ export class TackyApi {
      * renegotiates (webrtc, libtacky 1.2.0-beta4) on adds a video content,
      * and `<Renegotiated>` says how it went. `source` picks what it sends:
      * the screen the user picks (where `calls status` says `screen`) or
-     * the camera; left out, the source stays.
+     * the camera; left out, the source stays. `parentWindow` (libtacky
+     * 1.3.0-beta7, with the screen) is the window the desktop portal's
+     * picker comes up over, `wayland:<handle>` or `x11:<XID>` (#155).
      */
-    callsSetVideo(acc: string, sid: string, on: boolean, source?: 'camera' | 'screen'): Promise<string> {
-        return this.wire.calls.set_video<string>({ acc, sid, on: on ? 1 : 0, ...(source ? { source } : {}) });
+    callsSetVideo(acc: string, sid: string, on: boolean, source?: 'camera' | 'screen', parentWindow = ''): Promise<string> {
+        return this.wire.calls.set_video<string>({ acc, sid, on: on ? 1 : 0, ...(source ? { source } : {}), ...(source === 'screen' && on && parentWindow ? { parent_window: parentWindow } : {}) });
     }
 
     /** What calls can do here (libtacky 1.2.0-beta4: `screen`, set_video's screen source), and the media backend that opened. */

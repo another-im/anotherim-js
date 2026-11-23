@@ -13,7 +13,7 @@ import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiv
 import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './views/app-shell.js';
 import { useAvatars, useNetworkBadges } from './views/avatar.js';
-import { networkBadges } from './state/network-badge.js';
+import { networkBadges, useCallGateways } from './state/network-badge.js';
 import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
@@ -224,6 +224,8 @@ export async function main(): Promise<void> {
     useAvatars(store.avatars);
     // The network a contact on a gateway lives on, on their picture.
     useNetworkBadges(networkBadges(store));
+    // A gateway's call keeps the contents it started with (#153).
+    useCallGateways(store);
     useTints(store.colors);
     const inTauri = TauriTransport.available();
     // A press on empty space keeps the caret in the field, and in the shells

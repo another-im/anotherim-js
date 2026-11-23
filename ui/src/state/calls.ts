@@ -284,6 +284,10 @@ export class Calls {
     #engine: () => MediaEngine | '' = () => '';
     /** The camera allowed before the native engine opens it (the Android app asks the system); granted elsewhere. */
     #cameraPermission: () => Promise<boolean> = () => Promise.resolve(true);
+    /** The network of the gateway a peer is behind ('' for one with no word for it), null for no gateway: the store's. */
+    #gateway: (acc: string, peer: string) => string | null = () => null;
+    /** The window the screen picker comes up over (the shell's handle for the portal), '' for none. */
+    #screenParent: (key: string) => Promise<string> = () => Promise.resolve('');
     /** What the native engine can do, from `calls status`, once asked: null until then. */
     #nativeCaps: NativeCaps | null = null;
     #nativeAsked = false;
@@ -336,6 +340,42 @@ export class Calls {
     /** How the camera is asked for before the native engine opens it on a call that had none (the Android shell's dialog). */
     useCameraPermission(fn: () => Promise<boolean>): void {
         this.#cameraPermission = fn;
+    }
+
+    /**
+     * Whether a peer is a gateway's user, and the gateway's network in a
+     * word (`gateway-chat.ts`): such a call keeps the contents it started
+     * with (#153; libtacky refuses the content-add, tackygram bridges
+     * Telegram's call as it is), so Camera and Share screen add no video
+     * to its audio call.
+     */
+    useGateway(fn: (acc: string, peer: string) => string | null): void {
+        this.#gateway = fn;
+    }
+
+    /**
+     * Where the shell names the window the native engine's screen picker
+     * comes up over (#155: the call's window, as the desktop portal takes a
+     * parent); '' leaves the picker on its own.
+     */
+    useScreenParent(fn: (key: string) => Promise<string>): void {
+        this.#screenParent = fn;
+    }
+
+    /** The window a screen picker for `key` comes up over (`useScreenParent`), '' when the shell names none in time. */
+    screenParent(key: string): Promise<string> {
+        return bounded(this.#screenParent(key).catch(() => ''), undefined, PARENT_MS).catch(() => '');
+    }
+
+    /** Say `text` on the call itself, the line under its name (a call window's notices, #154). */
+    warn(key: string, text: string): void {
+        if (!text) return;
+        this.#update(key, (c) => (c.warning === text ? c : { ...c, warning: text }));
+    }
+
+    /** Why video cannot be added to this call now, '' when it can (`noVideoReason`). */
+    noVideoReason(c: Call): string {
+        return noVideoReason(c, this.#gateway(c.acc, c.peer));
     }
 
     /** Where the chats' notices go; the store keeps them in `AppState`. */
@@ -551,6 +591,7 @@ export class Calls {
             if (!c.screen) this.tellMuted(key, 'video', false);
             return;
         }
+        if (this.#refuseVideo(key, c)) return;
         if (peer.pending || c.state !== 'active') return;
         this.#enqueue(key, async () => {
             let fresh: MediaStream;
@@ -611,6 +652,8 @@ export class Calls {
             return;
         }
         if (peer.screen || peer.pending || c.state !== 'active') return;
+        // Refused before the picker is asked: a gateway's call takes no video it did not start with.
+        if (!videoSender(peer.pc) && this.#refuseVideo(key, c)) return;
         // Asked now, still inside the click: getDisplayMedia wants the gesture.
         let asked: Promise<MediaStream>;
         try {
@@ -709,6 +752,7 @@ export class Calls {
             this.#withCamera(key, () => this.#nativeSetVideo(key, true, 'camera'));
             return;
         }
+        if (this.#refuseVideo(key, c)) return;
         if (!c.addVideo || c.state !== 'active' || this.#nativePending.has(key)) return;
         this.#nativePending.set(key, 'camera');
         this.#update(key, (x) => ({ ...x, video: true, cameraOff: false }));
@@ -729,10 +773,10 @@ export class Calls {
     }
 
     /** `calls set_video`; refused, what the button did is undone. */
-    #nativeSetVideo(key: string, on: boolean, source?: 'camera' | 'screen'): Promise<boolean> {
+    #nativeSetVideo(key: string, on: boolean, source?: 'camera' | 'screen', parent = ''): Promise<boolean> {
         const c = this.#calls[key];
         if (!c) return Promise.resolve(false);
-        return this.api.callsSetVideo(c.acc, c.sid, on, source).then(
+        return this.api.callsSetVideo(c.acc, c.sid, on, source, parent).then(
             () => true,
             (err: unknown) => {
                 console.warn('anotherim: calls set_video refused', message(err));
@@ -764,15 +808,34 @@ export class Calls {
      */
     #nativeShare(key: string, c: Call): void {
         if (c.screen || !c.canScreen || c.state !== 'active' || this.#nativePending.has(key)) return;
+        // Refused here, before the portal's picker is asked (#153).
+        if (this.#refuseVideo(key, c)) return;
         const had = c.video;
         if (!had) this.#nativePending.set(key, 'screen');
         // An audio call's camera is off: that is what comes back after.
         this.#update(key, (x) => ({ ...x, video: true, screen: true, cameraOff: had ? x.cameraOff : true }));
-        void this.#nativeSetVideo(key, true, 'screen').then((ok) => {
-            const now = this.#calls[key];
-            // Marked once there is a content; an offered one is marked at its <Renegotiated>.
-            if (ok && had && now?.screen) this.api.callsSetScreenShare(now.acc, now.sid, true).catch(() => undefined);
-        });
+        void this.screenParent(key)
+            .then((parent) => {
+                // Stopped while the shell named the window: nothing was asked.
+                if (!this.#calls[key]?.screen) {
+                    if (!had) this.#nativeVideoUndone(key, '', true);
+                    return false;
+                }
+                return this.#nativeSetVideo(key, true, 'screen', parent);
+            })
+            .then((ok) => {
+                const now = this.#calls[key];
+                // Marked once there is a content; an offered one is marked at its <Renegotiated>.
+                if (ok && had && now?.screen) this.api.callsSetScreenShare(now.acc, now.sid, true).catch(() => undefined);
+            });
+    }
+
+    /** Video asked for on a call that cannot take it (`noVideoReason`): said on the call, and nothing asked. */
+    #refuseVideo(key: string, c: Call): boolean {
+        const why = this.noVideoReason(c);
+        if (!why) return false;
+        this.#update(key, (x) => (x.warning === why ? x : { ...x, warning: why }));
+        return true;
     }
 
     /** Stop sharing: the mark off, and the camera back as it was (on, or muted). */
@@ -1997,6 +2060,21 @@ interface NativeCaps {
     video: boolean;
     /** It captures a screen (desktop Linux, the portal). */
     screen: boolean;
+}
+
+/** How long the shell may take to name the screen picker's parent window (a Wayland export is a round trip). */
+export const PARENT_MS = 2500;
+
+/**
+ * Why video cannot be added to a call, '' when it can: one with no video
+ * content to a gateway's user (`gateway` the network's word, '' for none,
+ * null for no gateway), whose call keeps the contents it started with
+ * (#153; libtacky's RenegBlocked). A call that started with video keeps
+ * its Camera and may put the screen on it.
+ */
+export function noVideoReason(c: Pick<Call, 'video'>, gateway: string | null): string {
+    if (c.video || gateway === null) return '';
+    return gateway ? t('Video cannot be added to a call through {network}.', { network: gateway }) : t('Video cannot be added to a call through a gateway.');
 }
 
 /** calls.tcl `ScreenLost`'s warning, before the backend's reason. */

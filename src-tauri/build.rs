@@ -70,6 +70,8 @@ const COMMANDS: &[&str] = &[
     "call_window_rang",
     "call_window_raise",
     "call_window_close",
+    "call_window_parent",
+    "call_window_shown",
     "call_window_attach",
     "call_window_done",
     "call_window_mini",

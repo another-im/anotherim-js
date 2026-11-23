@@ -2611,6 +2611,8 @@
   "Video": "Відео",
   "Video bitrate in / out": "Бітрейт відео: вхід / вихід",
   "Video call": "Відеодзвінок",
+  "Video cannot be added to a call through a gateway.": "До дзвінка через шлюз не можна додати відео.",
+  "Video cannot be added to a call through {network}.": "До дзвінка через {network} не можна додати відео.",
   "Video codec": "Відеокодек",
   "Video group call": "Груповий відеодзвінок",
   "Video jitter": "Джитер відео",

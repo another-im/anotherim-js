@@ -95,6 +95,17 @@ new words: the end-to-end tests find controls by their English labels.
   name". With "Show search bar" off (the default) the search field
   comes out for one search (the glass or Ctrl+F) and goes when the
   search is done; on, it is always there.
+- Calls with a Telegram contact (through the gateway): Camera and Share
+  screen are shown dimmed on an audio call, saying why ("Video cannot be
+  added to a call through Telegram."), and no longer flash the screen
+  picker (#153). The security emoji show Telegram's four once the
+  gateway sends them, and none before: our seven only covered the leg to
+  the gateway and could never match (#156).
+- Call notices ("… cannot receive video", "The screen could not be
+  shared.") are shown in the call's own window, and as a notification
+  when that window is minimised, not under it in the main window (#154).
+- Linux: the screen picker comes up over the call window instead of
+  unparented and off-screen (#155; needs libtacky 1.3.0-beta7).
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).

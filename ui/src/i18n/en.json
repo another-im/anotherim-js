@@ -2507,6 +2507,8 @@
   "Video": "",
   "Video bitrate in / out": "",
   "Video call": "",
+  "Video cannot be added to a call through a gateway.": "",
+  "Video cannot be added to a call through {network}.": "",
   "Video codec": "",
   "Video group call": "",
   "Video jitter": "",

@@ -117,6 +117,84 @@ pub async fn call_window_raise(app: AppHandle, window: WebviewWindow, key: Strin
     }
 }
 
+/// The window the screen picker of call `key` comes up over (#155): the
+/// call's own window where it has one, else the page window that asks
+/// (a group call drawn in the main window), named as the desktop portal
+/// takes a parent -- `wayland:<xdg-foreign handle>` or `x11:<XID>` --
+/// and kept exported while that window lasts, so the picker can still
+/// find it when the person takes their time. "" where none can be named
+/// (not Linux, no GDK backend that knows): the picker comes up on its own.
+#[tauri::command]
+pub async fn call_window_parent(app: AppHandle, window: WebviewWindow, key: String) -> Result<String, String> {
+    from_page(&window)?;
+    key_fits(&key)?;
+    #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        Ok(parents::name(&app, &window, &key).await)
+    }
+    #[cfg(not(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android"))))]
+    {
+        let _ = (app, key);
+        Ok(String::new())
+    }
+}
+
+/// Whether the call `key`'s window is up where the person sees it: there,
+/// neither minimised nor hidden. Its notices go to the system's
+/// notifications otherwise (#154: the page's line under the call's name is
+/// not seen in a window that is down).
+#[tauri::command]
+pub async fn call_window_shown(app: AppHandle, window: WebviewWindow, key: String) -> Result<bool, String> {
+    from_page(&window)?;
+    key_fits(&key)?;
+    #[cfg(mobile)]
+    {
+        let _ = (app, key);
+        Err(MOBILE.to_owned())
+    }
+    #[cfg(desktop)]
+    {
+        use tauri::Manager;
+        let Some(w) = CALLS.label_of(&key).and_then(|label| app.get_webview_window(&label)) else { return Ok(false) };
+        Ok(w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+    }
+}
+
+/// The parents named to the portal, by window: exported once per window
+/// and let go with it.
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod parents {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    use tauri::{AppHandle, Manager, WebviewWindow};
+
+    use crate::portal::{self, Parent};
+
+    static KEPT: Mutex<Option<HashMap<String, Parent>>> = Mutex::new(None);
+
+    pub(super) async fn name(app: &AppHandle, asking: &WebviewWindow, key: &str) -> String {
+        let window = super::CALLS.label_of(key).and_then(|label| app.get_webview_window(&label)).unwrap_or_else(|| asking.clone());
+        let label = window.label().to_owned();
+        if let Some(id) = KEPT.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(&label).map(|p| p.id.clone()) {
+            return id;
+        }
+        let parent = portal::parent(&window).await;
+        let id = parent.id.clone();
+        if !id.is_empty() {
+            // Another ask may have kept one meanwhile: the first stays, this one is taken back.
+            KEPT.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).entry(label).or_insert(parent);
+        }
+        id
+    }
+
+    /// The window `label` went: its handle is taken back.
+    pub(super) fn forget(label: &str) {
+        let gone = KEPT.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(label));
+        drop(gone);
+    }
+}
+
 /// The call is over and dismissed: its window goes, hanging nothing up.
 #[tauri::command]
 pub async fn call_window_close(app: AppHandle, window: WebviewWindow, key: String) -> Result<(), String> {
@@ -310,6 +388,8 @@ pub(crate) fn bring_up_call(app: &AppHandle, key: &str, token: Option<String>) -
 /// A call window is gone: what it kept is written down, and its call hung
 /// up when nobody let it go.
 pub(crate) fn gone(app: &AppHandle, label: &str) {
+    #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+    parents::forget(label);
     #[cfg(desktop)]
     desk::gone(app, label);
     #[cfg(mobile)]

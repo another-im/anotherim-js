@@ -2553,6 +2553,8 @@
   "Video": "Video",
   "Video bitrate in / out": "Video bitikiirus sisse / välja",
   "Video call": "Videokõne",
+  "Video cannot be added to a call through a gateway.": "Kõnele läbi lüüsi ei saa videot lisada.",
+  "Video cannot be added to a call through {network}.": "Kõnele läbi võrgu {network} ei saa videot lisada.",
   "Video codec": "Videokodek",
   "Video group call": "Grupi videokõne",
   "Video jitter": "Video värin",

@@ -422,9 +422,13 @@ export class Store {
         });
         this.#calls.onNotices((callNotices) => this.#patch({ callNotices }));
         // Our video refused mid-call (a peer that bridges sound only): said in passing, the call goes on.
+        // A call in a window of its own says it there (#154): a toast here
+        // would be under that window.
         this.#calls.onVideoRefused((c) => {
             const name = this.#state.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || c.peer;
-            this.ui.toast(t('{name} cannot receive video', { name }), 5000);
+            const text = t('{name} cannot receive video', { name });
+            if (this.peekFeature<{ covers(key: string): boolean }>('call-windows')?.covers(c.key)) this.#calls.warn(c.key, text);
+            else this.ui.toast(text, 5000);
         });
         this.history = new ChatHistory(backend, this.api, {
             onMessages: (messages) => {

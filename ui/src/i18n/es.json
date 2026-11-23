@@ -2582,6 +2582,8 @@
   "Video": "Vídeo",
   "Video bitrate in / out": "Tasa de bits de vídeo entrada / salida",
   "Video call": "Videollamada",
+  "Video cannot be added to a call through a gateway.": "No se puede añadir vídeo a una llamada a través de una pasarela.",
+  "Video cannot be added to a call through {network}.": "No se puede añadir vídeo a una llamada a través de {network}.",
   "Video codec": "Códec de vídeo",
   "Video group call": "Videollamada grupal",
   "Video jitter": "Jitter de vídeo",
