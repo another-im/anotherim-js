@@ -27,6 +27,8 @@ new words: the end-to-end tests find controls by their English labels.
   ones go as before and the dialog says the ticked files go from this
   device only. Tapping the message itself still picks it whole (#144;
   libtacky's `message forward` files and `message delete_files`).
+- An encrypted album that failed to send no longer offers "Send without
+  encryption…": its files stay encrypted, Retry sends it again.
 - Web: voice channels work in the browser. The web app could not get
   into a voice channel's call at all: its libtacky had the LiveKit
   client compiled in but never started, and the browser's answers to

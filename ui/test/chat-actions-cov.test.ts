@@ -68,6 +68,20 @@ describe('the message menu, for a send that failed', () => {
         expect(transport.calls('message', 'resend').at(-1)![0]).toEqual({ acc: ACC, chat: PAVEL, id: 'r43', plaintext: 1 });
     });
 
+    it('offers no "Send without encryption…" for an album sealed in OMEMO, which libtacky refuses to send in the clear', async () => {
+        const { store } = await seededStore({ [ACC]: [chat] });
+        const files = [
+            attachment({ type: 'image', name: 'a.jpg', mime: 'image/jpeg', url: 'aesgcm://h/a.jpg#k' }),
+            attachment({ type: 'image', name: 'b.jpg', mime: 'image/jpeg', url: 'aesgcm://h/b.jpg#k' }),
+        ];
+        const album = failed({ encryption: 'omemo', fail_reason: 'encrypt', content: { type: 'media', caption: 'trip', attachments: files } });
+        expect(failedItem(store, album, 'Retry')).toBeDefined();
+        expect(failedItem(store, album, 'Send without encryption…')).toBeUndefined();
+        // One file sealed the old way (OMEMO 0.3 style) still has the escape hatch.
+        const one = failed({ encryption: 'omemo', fail_reason: 'encrypt', content: { type: 'media', caption: '', attachments: [files[0]!] } });
+        expect(failedItem(store, one, 'Send without encryption…')).toBeDefined();
+    });
+
     it('re-uploads a file that never landed, and says so instead when the file is no longer on the device', async () => {
         const { transport, store } = await seededStore({ [ACC]: [chat] });
         const upload = failed({

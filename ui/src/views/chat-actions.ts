@@ -56,7 +56,16 @@ export function canRetry(m: Message): boolean {
  * all. A delivery failure takes the plain retry instead.
  */
 export function canResendPlain(m: Message): boolean {
-    return canRetry(m) && m.encryption === 'omemo' && m.fail_reason === 'encrypt';
+    return canRetry(m) && m.encryption === 'omemo' && m.fail_reason === 'encrypt' && !isSealedAlbum(m);
+}
+
+/**
+ * An OMEMO row of several files is an album sealed in OMEMO 2 envelopes,
+ * which libtacky never sends in the clear (`resend -plaintext` refuses it
+ * since 1.3.0-beta7): Retry is its only way out.
+ */
+function isSealedAlbum(m: Message): boolean {
+    return m.encryption === 'omemo' && (m.content?.attachments?.length ?? 0) > 1;
 }
 
 /** Our own and not withdrawn: a retraction is sticky, and tacky refuses an edit past one. */
