@@ -33,6 +33,8 @@ export type AccountInfo = {
     acc?: string;
     /** Since 1.3.0-beta7. 1 for an anonymous account (account add -anonymous 1): `jid` is then its domain, and nothing but the endpoint fields and `nick` is set. */
     anonymous?: boolean;
+    /** Since 1.3.0-beta7. Whether `disconnect` holds the account off the network in this process (`enabled` stays 1). */
+    disconnected?: boolean;
     enabled: boolean;
     /** How many times the account's XEP-0484 FAST token has been presented (its last `count`); null when no token is held or it was never presented. */
     fast_token_count?: number;
@@ -266,6 +268,8 @@ export type CallRow = {
     category?: ContentCategory;
     /** `none`, or `omemo` once the peer's DTLS fingerprint was opened with OMEMO. */
     encryption?: string;
+    /** Since 1.3.0-beta7. The peer is a gateway's user (its domain's disco#info has an identity of category gateway): that identity's type, `telegram` for tackygram; "" for anyone else, and until the domain answered. Such a call shows no SAS of ours (sas empty until the gateway's own emoji come, calls.tcl "A gateway's SAS") and takes no video it did not start with (set_video on an audio call is <Renegotiated> rejected at once). */
+    gateway?: string;
     /** For one leg of a group call (see `groupcall`) the call's room; `""` for a one-to-one call. A leg never rings: it has no <Outgoing> or <Incoming>, and its <Active>, <Ended>, <Failed>, <Warning>, <VideoTrack>, <VideoPreview> and <VideoEnded> are the group call's, by the sid `groupcall <PeerJoined>` gave. Leave legs out of one-to-one call screens. */
     group?: Jid;
     /** We put the call on hold (set_hold). */
@@ -410,6 +414,8 @@ export type ChatEntry = {
     muted_until?: string;
     /** Since 1.3.0-beta7, beside mux_room: the channel's kind, text, voice or feed. */
     mux_kind?: string;
+    /** Since 1.3.0-beta7, beside mux_room: an MLS text channel (https://ns.another.im/mls/1), whose chat mls fills: no XEP-0045 join, messages encryption mls. */
+    mux_mls?: boolean;
     /** Since 1.3.0-beta7. A room row that is a MUX channel (its disco#info carries the https://ns.another.im/mux/0#channel form): the MUX room it belongs to, so a host groups a room's channels under it (the lobby's is its own JID). Learnt from the channel's disco#info and kept in the account's store; absent for every other row. */
     mux_room?: Jid;
     /** The room's bookmark name, else (since 1.2.1) the name the room's disco#info identity gives, kept across restarts (a bookmark `accept_invite` or `bookmarks join` wrote names none); for a MUC PM the nick when nothing else names it; for a person the roster name, else the nick they publish (XEP-0172 over PEP), else the nick their own latest 1:1 message or subscribe carried (XEP-0172 §4.2/§4.3; never a room's, a PM's or a relayed one, never for a JID the roster names). "" when none says. */
@@ -437,6 +443,8 @@ export type ChatEntry = {
     pm?: boolean;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
     presence?: string;
+    /** Since 1.3.0-beta7, beside mux_room: the feature vars a client needs to use the MUX channel (mux-0 7.1), as learnt from its disco#info or the room's channel list; https://ns.another.im/mls/1 for an MLS channel (mux_mls). Empty or absent for none. */
+    requires?: string[];
     /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0-beta1. */
     resource?: string;
     /** A MUC PM's (`pm`): the room's chat JID (`room@muc?join`), the chat to open for the room itself; absent on other rows. */
@@ -1437,7 +1445,7 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.3.0 also `openpgp`: a Delta Chat mail (module `chatmail`), sender_fp `pgp:<fingerprint>` of a verified signer, untrusted_sender while that key is not one SecureJoin verified (a mail that does not open is `unreadable:urn:xmpp:openpgp:0`); and `mls` (a build with WITH_MLS=1): a row of a room's MLS group (https://ns.another.im/mls/0), sender_fp the sending device's OMEMO fingerprint and untrusted_sender as OMEMO's; a host that does not know the value shows the generic encrypted mark. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of an MTProto secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is the MTProto random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.2.0 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). Since 1.3.0 also `openpgp`: a Delta Chat mail (module `chatmail`), sender_fp `pgp:<fingerprint>` of a verified signer, untrusted_sender while that key is not one SecureJoin verified (a mail that does not open is `unreadable:urn:xmpp:openpgp:0`); and `mls`: a row of a room's MLS group (https://ns.another.im/mls/0) or, since 1.3.0-beta7, of a MUX channel's (https://ns.another.im/mls/1), sender_fp the sending device's OMEMO fingerprint and untrusted_sender as OMEMO's; a host that does not know the value shows the generic encrypted mark. */
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
@@ -1567,7 +1575,7 @@ export type MessageContent = {
     attrs?: Dict;
     /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (for `call_invite` the sender's body, or one tacky wrote for a bodyless invite; for `invite` since 1.2.6 always tacky's own words, "<inviter> invites you to the room <room>" or "Invitation to the room <room>", never the body it came with: a server writes the room's password into the body of an invite it relays, and the password stays out of the body, previews and notifications). Since 1.1.5 also `contact` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body). */
     body?: string;
-    /** Since 1.3.0. `mls_stranger` only: the bare JID of the member whose commit added the device, '' when that member's own MLS credential does not check (the JID it claims is not taken). */
+    /** Since 1.3.0. `mls_stranger` only: the bare JID of the member whose commit added the device, '' when that member's own MLS credential does not check (the JID it claims is not taken). Since 1.3.0-beta7 `mls_channel` `enabled`/`disabled`: who turned MLS on or off, as the service names them; "" when it does not. */
     by?: Jid;
     /** `media` only. */
     caption?: string;
@@ -1575,7 +1583,7 @@ export type MessageContent = {
     count?: number;
     /** Since 1.0.0-beta2. `unreadable` only: how many of `count` were keyed for this device and would not decrypt. */
     crypto?: number;
-    /** Since 1.0.0-beta4. `omemo_session` only: the device id. Since 1.3.0 `mls_stranger` too: the OMEMO device id of the device added, 0 for one whose credential does not check. */
+    /** Since 1.0.0-beta4. `omemo_session` only: the device id. Since 1.3.0 `mls_stranger` too: the OMEMO device id of the device added, 0 for one whose credential does not check. Since 1.3.0-beta7 `mls_channel` `unvouched`: the OMEMO device id its credential claims, 0 for none. */
     device?: number;
     /** `call`: `in` or `out`. Since 1.0.0-beta4 `omemo_session`: always `in` since 1.1.1 (told at the device's first message to us in the session), kept for compatibility; before 1.1.1 also `out` when this device started the session from the device's OMEMO 0.3 bundle for a message to the chat, told at that send. */
     direction?: string;
@@ -1589,14 +1597,16 @@ export type MessageContent = {
     id?: string;
     /** `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides; since 1.2.0 also a relayed invite naming its inviter by occupant JID, which before read as the room's own bare JID). For a relayed (XEP-0045) invite it is only the room's word. */
     inviter?: Jid;
-    /** Since 1.3.0 `mls_stranger`: the bare JID of the device added, which has no affiliation in the room; '' for a device whose credential does not check (no JID is vouched for). Since 1.3.0 `muc_membership`: the person's real bare JID where the room says it, '' where it does not. `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). */
+    /** Since 1.3.0 `mls_stranger`: the bare JID of the device added, which has no affiliation in the room; '' for a device whose credential does not check (no JID is vouched for). Since 1.3.0 `muc_membership`: the person's real bare JID where the room says it, '' where it does not. `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). Since 1.3.0-beta7 `mls_channel` `unvouched`: the JID the device's credential claims, "" when it names none. */
     jid?: Jid;
-    /** Since 1.3.0 `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`. `service` only (since 1.1.5, https://ns.another.im/service/0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. */
+    /** Since 1.3.0 `muc_membership`: `joined`, `left`, `removed`, `banned` or `renamed`. `service` only (since 1.1.5, https://ns.another.im/service/0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. Since 1.3.0-beta7 `mls_channel`: joined, left, removed, enabled, disabled, unvouched, locked (the channel's encryption turned off or its group replaced; `reason` off or regroup), or refused (the service took a commit mls/1 forbids: one that adds a member, or one given to another sender; `reason` says which). */
     kind?: string;
     /** Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted. */
     last_ts?: TimestampUs;
     /** `location` only (XEP-0080, since 1.0.0-beta8): latitude in decimal degrees, WGS84. */
     lat?: number;
+    /** Since 1.3.0-beta7. `mls_channel` `unvouched` only: the device's leaf index in the channel's group (mls channel_remove). */
+    leaf?: number;
     /** `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has. */
     live?: boolean;
     /** `location` only (since 1.1.5): a live location that its sender stopped; absent while it runs, on a still one, and on one that ran out without a stop: past `live_until` a host shows it ended (docs/protocol/live-location-0.md §4). */
@@ -1621,7 +1631,7 @@ export type MessageContent = {
     poll?: Poll;
     /** Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today). */
     profile?: string;
-    /** `call`: the backend's reason text, often empty. `invite`: the inviter's reason, often empty. */
+    /** `call`: the backend's reason text, often empty. `invite`: the inviter's reason, often empty. Since 1.3.0-beta7 `mls_channel` `refused`: what the service did, in words. */
     reason?: string;
     /** `invite`: the room invited to (a bare JID; its chat is `room?join`). `call_invite`: the call's room, what `groupcall` methods take as `jid`; `""` (since 1.3.0) for an invite to a direct Jingle session, which carries `sid` instead. */
     room?: Jid;
@@ -1633,7 +1643,7 @@ export type MessageContent = {
     tel?: string[];
     /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. Since 1.3.0-beta7, `mls_channel` (module `mls`): a MUX MLS channel's notice in its chat, `kind` `joined` (this device joined the group: history starts here), `left`, `removed` (the group put this device out), `enabled` and `disabled` (MLS turned on or off, `by` who where the service says), `unvouched` (a device whose credential does not check is in the group; `jid`, `device`, `leaf`), with an English `body`; never unread or notified. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
@@ -1821,6 +1831,58 @@ export type MixParticipant = {
     nick?: string;
 };
 
+/** Since 1.3.0-beta7. A device (leaf) of a MUX channel's MLS group (`mls channel_members`). */
+export type MlsChannelDevice = {
+    /** Its OMEMO device id; 0 for one whose credential does not check. */
+    device: number;
+    /** Its OMEMO fingerprint (hex); "" when not known. */
+    fingerprint: string;
+    /** The bare JID its credential states; "" for one whose credential does not check. */
+    jid: Jid;
+    /** Its leaf index in the group, for channel_remove. */
+    leaf: number;
+    /** OMEMO's trust in it (`trusted`, `undecided`, `untrusted`, `verified`, ...), `own` for this device, `unknown` for one whose credential does not check. */
+    trust: string;
+    /** OMEMO-verified by the user. */
+    verified: boolean;
+    /** Its MLS credential checks under its OMEMO identity, it is on its JID's device list and its JID is in the channel's participant list (mls-1 §8). A device this device's own trust policy declines is still vouched (its `trust` says so; the channel is `untrusted`, never asked to remove it); one that is not vouched makes the channel compromised. */
+    vouched: boolean;
+};
+
+/** Since 1.3.0-beta7. Where a MUX channel stands with MLS (`mls channel_status`, <ChannelStatus>). */
+export type MlsChannelStatus = {
+    /** The epoch authenticator (RFC 9420 §8.7), hex: two members comparing it (with `epoch`) out of band see a fork the service could make; "" when not in the group. */
+    authenticator?: string;
+    /** The devices in the group, this one included. */
+    devices?: number;
+    /** The group's epoch; 0 until joined. */
+    epoch?: number;
+    /** Why it failed or is compromised, in words; "" otherwise. */
+    error?: string;
+    /** The channel's history rule; `since-join` for an MLS channel. */
+    history?: string;
+    /** Whether members' verified devices may hand each other the channel's history. */
+    history_from_members?: boolean;
+    /** The channel. */
+    jid: Jid;
+    /** When this device last joined the group (history since-join: what came before it opens only from members' devices, history_from_members); 0 when never. */
+    joined_at?: TimestampUs;
+    /** The epoch this device joined at (history since-join: nothing before it opens here); -1 when not in the group. */
+    joined_epoch?: number;
+    /** A `locked` channel's cause: `off` (encryption turned off by the owner) or `regroup` (its group replaced); "" otherwise. */
+    lock?: string;
+    /** The channel's cap on devices (mls#max-devices). */
+    max_devices?: number;
+    /** The distinct JIDs among the vouched devices. */
+    people?: number;
+    /** `off` (not an MLS channel, or not known as one yet), `none` (MLS, this device not in its group), `joining`, `verifying` (in the group, a device's OMEMO key still being fetched or its JID being looked up in the channel's participant list: sends wait), `ready`, `untrusted` (since 1.3.0-beta7's A7 fixes: every device checks, but this device's own trust policy declines one, e.g. a contact's unverified new device under blind trust: our sends wait, its rows are marked untrusted_sender, nobody is asked to remove it; trusting or removing it ends this), `compromised` (nothing is sent: a device whose credential does not verify, that is gone from its JID's device list or whose JID is not in the participant list is in the group, and the service is asked to remove it; or the group names another external sender; or the service took a commit mls/1 forbids, `error` says which, which stays until channel_leave and channel_join), `locked` (a channel this device was in had its encryption turned off by the owner or its group replaced: the group kept, nothing sent, `lock` says which, until channel_unlock), `left` (channel_leave), `removed` (the group put this device out; it stays out until channel_join), `failed` (`error` says why). */
+    state: string;
+    /** Devices whose credential checks but which this device's own trust policy declines (state `untrusted`). */
+    untrusted?: number;
+    /** Devices whose credential does not check (or whose key is still fetched). */
+    unvouched?: number;
+};
+
 /** Since 1.3.0. A device in a room's MLS group (`mls members`). */
 export type MlsMember = {
     /** Its OMEMO device id, which its MLS credential states and its OMEMO identity signed. */
@@ -1849,6 +1911,20 @@ export type MlsStatus = {
     ready: boolean;
     /** Devices in the group whose JID has no affiliation in the room (a member added them); the next device to speak removes them. Show a warning while it is above 0. */
     strangers: number;
+};
+
+/** Since 1.3.0-beta7. A voice call's frame keys (`mls voice_keys`). */
+export type MlsVoiceKeys = {
+    /** Why there is no answer, "" otherwise. */
+    error?: string;
+    /** Our current key index (0..255), -1 before the first. */
+    index: number;
+    /** The voice channel. */
+    jid: Jid;
+    /** The occupant ids of the participants whose key has not come. */
+    missing: string[];
+    /** `none` (no frame encryption: a plain channel, or no call), `waiting` (an MLS call before our key is out: joining the group, the SFU), `partial` (our key is out, some participants' keys have not come: nothing of theirs plays), `ready` (every participant's key here). */
+    state: string;
 };
 
 /** The last XEP-0107 mood a JID published, ours included (mood get, list, <Changed>); a mood past its expiry is none. */
@@ -2157,7 +2233,7 @@ export type MuxChannel = {
     jid: Jid;
     /** text, voice or feed. */
     kind: string;
-    /** Whether it is MLS-encrypted. */
+    /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1 (since 1.3.0-beta7; the `mls` flag before). */
     mls?: boolean;
     /** Its name. */
     name?: string;
@@ -2165,6 +2241,8 @@ export type MuxChannel = {
     node?: string;
     /** Its place in the list. */
     position?: number;
+    /** Since 1.3.0-beta7. The feature vars a client needs to use the channel (mux-0 7.1); empty for a plain channel any XEP-0045 client may join. */
+    requires?: string[];
 };
 
 /** What a MUX room's or channel's disco#info says of the channel itself (the form https://ns.another.im/mux/0#channel). */
@@ -2173,12 +2251,14 @@ export type MuxChannelInfo = {
     category?: string;
     /** text, voice or feed. */
     kind: string;
-    /** Whether the channel is MLS-encrypted. */
+    /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1 (since 1.3.0-beta7; the `mls` flag before). */
     mls?: boolean;
     /** Its place in the room's channel list. */
     position?: number;
     /** inherit, hats or explicit. */
     privacy?: string;
+    /** Since 1.3.0-beta7. The feature vars a client needs to use the channel (mux-0 7.1); empty for a plain channel any XEP-0045 client may join. */
+    requires?: string[];
     /** The room the channel belongs to (a client never derives it from the channel's JID). */
     room: Jid;
     /** Seconds between two messages of one member; 0 for none. */
@@ -2449,7 +2529,7 @@ export type MuxSubscription = {
     level: string;
 };
 
-/** Since 1.3.0-beta6. A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings. */
+/** Since 1.3.0-beta7 (in 1.3.0-beta6 under the module's old name). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings. */
 export type MuxVoiceInfo = {
     /** The media's end-to-end encryption: `none` (the SFU operator hears everything; show it), `mls` (not joined by this release). */
     e2ee: string;
@@ -3456,10 +3536,12 @@ export type Tag = {
     name: string;
 };
 
-/** The display filters a tag is made of, each optional. `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
+/** The display filters a tag is made of, each optional (since 1.3.0-beta7 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors)). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
 export type TagFilter = {
     /** Only chats of these accounts (bare JIDs); absent or empty for any account. */
     accounts?: Jid[];
+    /** What made the tag, for a host that draws tags as workspaces: `account <acc>` (one per account) or `room <acc> <room>` (one per MUX room joined), JIDs bare and lowercased; absent for one the user made. Set by `ensure` alone: `set` ignores one from the host and keeps the tag's own. Since 1.3.0-beta7. */
+    auto?: string;
     /** A selector like `kind`: only chats whose row's `bot` is true (true) or false (false); absent for both. With kind `chat`, true is a Bots folder and false a People one. Since 1.2.0; an older version keeps the key and ignores it. */
     bot?: boolean;
     /** A selector like `kind`: only chats whose row's `channel` is true (true) or false (false); absent for both. With kind `muc`, true is a Channels folder and false a Groups one. Since 1.2.0; an older version keeps the key and ignores it. */
@@ -3468,6 +3550,10 @@ export type TagFilter = {
     chat_accounts?: Record<string, Jid[]>;
     /** Chats always shown, whatever the selectors say: bare JIDs, lowercased, a room without its `?join`. A tag with chats and no selector shows these alone. Since 1.2.0; an older version keeps the key and ignores it. */
     chats?: Jid[];
+    /** A workspace's colour, a palette name: `blue`, `green`, `teal`, `purple`, `pink`, `red`, `orange` or `grey` (the host picks the shade for its theme). Since 1.3.0-beta7; an older version keeps the key and ignores it. */
+    color?: string;
+    /** A selector: only chats whose JID's domain is one of these (lowercased, no `@`); `*.example.org` takes example.org and its subdomains. Synced as one `<domains/>` element, the domains between spaces. Since 1.3.0-beta7; an older version keeps the key and ignores it. */
+    domains?: string[];
     /** Chats never shown, a chosen one or one the selectors pick: bare JIDs, lowercased, a room without its `?join`. Since 1.2.0; an older version keeps the key and ignores it. */
     exclude?: Jid[];
     /** The same as `chat_accounts` for `exclude`: an excluded chat named here is left out only on those accounts' rows. Every key must be in `exclude`. Synced as `<exclude acc='...'/>`; a version before 1.3.0 ignores it (the chat left out on every account) and drops it when it saves the tag again. Since 1.3.0. */
@@ -3480,11 +3566,25 @@ export type TagFilter = {
     kind?: string;
     /** Only muted chats (true) or only chats that are not muted (false); absent for both. */
     muted?: boolean;
+    /** A workspace's own notifications: `all`, `mentions` or `none`; absent to follow the chats' own. The host applies it. Since 1.3.0-beta7; an older version keeps the key and ignores it. */
+    notify?: string;
+    /** A workspace's pins, first pinned first: each the account and the chat JID as the chat list keys it (`room@service?join` for a room). Changed by `workspaces pin`, `unpin` and `move` alone (`set` ignores it and keeps the tag's own). Absent for a workspace that never had pins of its own: it shows the pins of the account lists (ChatEntry.pinned) of the chats it shows, and its first change takes those, in place order, as its own; present and empty for one whose pins were all taken off. Synced as one `<pins/>` element, each pin `ACC/CHAT` between spaces (the chat's %, spaces and other blanks percent-encoded); a version before 1.3.0-beta7 keeps it as it came (and drops an empty one). No limit on how many. Since 1.3.0-beta7. */
+    pins?: TagMatch[];
+    /** Never chats of these accounts (bare JIDs), checked first. Synced as one `<skip_accounts/>` element, the JIDs between spaces. Since 1.3.0-beta7; an older version keeps the key and ignores it. */
+    skip_accounts?: Jid[];
+    /** Never chats of these domains (as `domains`), whatever else holds but a chat in `chats`. Since 1.3.0-beta7; an older version keeps the key and ignores it. */
+    skip_domains?: string[];
+    /** Never these kinds of chat (as `types`), whatever else holds but a chat in `chats`. Since 1.3.0-beta7; an older version keeps the key and ignores it. */
+    skip_types?: string[];
+    /** A workspace's symbol: one glyph (at most 4 characters, no space), drawn by the host. Since 1.3.0-beta7; an older version keeps the key and ignores it. */
+    symbol?: string;
+    /** A selector: only these kinds of chat, any of them: `people`, `bots`, `groups`, `channels` (rooms and MIX channels by the row's `channel`), `rooms` (a MUX room's channels: the row's `mux_room`), `secret` (OTR and MTProto secret chats). Synced as one `<types/>` element, the words between spaces. Since 1.3.0-beta7; an older version keeps the key and ignores it. */
+    types?: string[];
     /** Only chats with unread messages or marked unread (`ChatEntry.marked_unread`, since 1.2.14) (true), or only chats with neither (false); absent for both. */
     unread?: boolean;
 };
 
-/** One chat `tags match` found: which account's, and its chat JID as the chat list keys it (a room with `?join`). Other fields may arrive, as strings. */
+/** One chat on an account: what `tags match` found, or a workspace's pin (TagFilter.pins); the account, and the chat JID as the chat list keys it (a room with `?join`). Other fields may arrive, as strings. */
 export type TagMatch = {
     acc: Jid;
     jid: Jid;
@@ -3828,7 +3928,22 @@ export type AccountChangePasswordArgs = {
     password: string;
 };
 
+export type AccountConnectArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type AccountDisableArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type AccountDisconnectArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type AccountDisconnectedArgs = {
     /** The account's bare JID. */
     acc: Jid;
 };
@@ -4527,6 +4642,8 @@ export type CallsSetVideoArgs = {
     acc: Jid;
     /** Camera on (1) or off (0). */
     on: boolean | 0 | 1;
+    /** Since 1.3.0-beta7, with source screen: the window the screen picker comes up over, as xdg-desktop-portal's ScreenCast.Start takes it (`wayland:<xdg-foreign handle>`, `x11:<XID in hex>`); left out or "", the picker comes up on its own. Only the webrtc backend's portal takes it. */
+    parent_window?: string;
     /** The call. */
     sid: string;
     /** Since 1.2.0, with on: `screen` sends a screen the user picks (the desktop portal) instead of the camera, on the same video content (added on an audio call); `camera` goes back; left out, the source stays. With on 0 the source is switched too, muted: on 0 source camera after a share lets the screen go (the portal session ends) and leaves the camera off. An error where the backend captures no screen (`calls status` screen 0) or is the page's. A screen that ends by itself mutes our video and says <ScreenShare> for us with enabled 0 and a <Warning>. Mark the content with set_screen_share. */
@@ -5425,6 +5542,8 @@ export type GroupcallSetScreenShareArgs = {
     enabled: boolean | 0 | 1;
     /** The call's id, the Matrix chat's bare JID. */
     jid: Jid;
+    /** Since 1.3.0-beta7, with enabled 1: the window the webrtc backend's screen picker comes up over, as calls set_video's parent_window. */
+    parent_window?: string;
 };
 
 export type GroupcallSetVideoArgs = {
@@ -6207,7 +6326,7 @@ export type MessageResendArgs = {
     chat: Jid;
     /** Since 1.2.0. The message's id (Message.id). */
     id?: string;
-    /** 1 sends a failed OMEMO row again without encryption. */
+    /** 1 sends a failed OMEMO row again without encryption; since 1.3.0-beta7 not an album sealed in OMEMO 2 envelopes (one whose files are encrypted, whatever its `encryption` says now), which stays as it is, its <Status> carrying `error`, kept as the row's. */
     plaintext?: boolean | 0 | 1;
 };
 
@@ -6849,6 +6968,81 @@ export type MlsAvailableArgs = {
     acc: Jid;
 };
 
+export type MlsChannelEnableArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUX channel's bare JID. */
+    jid: Jid;
+    /** 1 (default) to turn MLS on, 0 to turn it off. */
+    on?: boolean | 0 | 1;
+};
+
+export type MlsChannelInviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MLS channel. */
+    jid: Jid;
+    /** A line to go with it. */
+    reason?: string;
+    /** Who is invited (a bare JID). */
+    to: Jid;
+};
+
+export type MlsChannelJoinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUX channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelLeaveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUX channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelMembersArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUX channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelRemoveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUX channel's bare JID. */
+    jid: Jid;
+    /** The device's leaf index (MlsChannelDevice.leaf). */
+    leaf: number;
+    /** `unvouched`, `gone` (our own device OMEMO no longer lists) or empty. */
+    reason?: string;
+};
+
+export type MlsChannelSetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** 1 to let members' verified devices fill in each other's history, 0 not to. */
+    history_from_members: boolean | 0 | 1;
+    /** The MUX channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelStatusArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MUX channel's bare JID. */
+    jid: Jid;
+};
+
+export type MlsChannelUnlockArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The MLS channel. */
+    jid: Jid;
+};
+
 export type MlsDisableArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -6874,6 +7068,13 @@ export type MlsStatusArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The room. */
+    jid: Jid;
+};
+
+export type MlsVoiceKeysArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The voice channel. */
     jid: Jid;
 };
 
@@ -7609,6 +7810,8 @@ export type MuxCreateChannelArgs = {
     position?: number;
     /** inherit (default), hats or explicit. */
     privacy?: string;
+    /** Since 1.3.0-beta7. The feature vars a client needs to join it (mux-0 7.1): https://ns.another.im/mls/1 for an MLS text channel (refused on a public channel). A channel with requirements has no XEP-0045 face. */
+    requires?: string[];
     /** The room's bare JID (its lobby's). */
     room: Jid;
     /** Its address within the room. */
@@ -7824,6 +8027,8 @@ export type MuxUpdateChannelArgs = {
     category?: string;
     /** With privacy hats: the hats that see it; given without privacy, privacy hats is sent beside them. */
     hats?: string[];
+    /** Since 1.3.0-beta7. An MLS channel's history-from-members (mls channel_set). */
+    history_from_members?: boolean | 0 | 1;
     /** The channel's JID. */
     jid: Jid;
     /** A new name. */
@@ -7832,6 +8037,8 @@ export type MuxUpdateChannelArgs = {
     position?: number;
     /** inherit, hats or explicit. */
     privacy?: string;
+    /** Since 1.3.0-beta7. The channel's requirements, the whole list (empty: none); adding https://ns.another.im/mls/1 turns MLS on (mls channel_enable does it). */
+    requires?: string[];
     /** A new address (a rename: the old JID redirects). */
     slug?: string;
 };
@@ -9372,6 +9579,22 @@ export type StoriesPublishArgs = {
 
 export type TagsActiveArgs = Record<string, never>;
 
+export type TagsDismissArgs = {
+    /** The auto key, as TagFilter.auto. */
+    auto: string;
+};
+
+export type TagsEnsureArgs = {
+    /** `account <acc>` or `room <acc> <room>`. */
+    auto: string;
+    /** The new tag's TagFilter; `auto` in it is ignored. */
+    filter?: Dict;
+    /** A custom tag with no `auto` to give the key to. */
+    id?: string;
+    /** The new tag's name; required when one is made. */
+    name?: string;
+};
+
 export type TagsListArgs = Record<string, never>;
 
 export type TagsMatchArgs = {
@@ -9387,6 +9610,8 @@ export type TagsOrderArgs = {
 };
 
 export type TagsRemoveArgs = {
+    /** For an auto workspace: false when its cause went (a room left), so a later `ensure` makes it again; true (the default) when the user removed it. Since 1.3.0-beta7. */
+    gone?: boolean | 0 | 1;
     /** The tag's id. */
     id: string;
 };
@@ -9635,6 +9860,88 @@ export type WebxdcUpdatesArgs = {
     since?: number;
 };
 
+export type WorkspacesActiveArgs = Record<string, never>;
+
+export type WorkspacesDismissArgs = {
+    /** The auto key, as TagFilter.auto. */
+    auto: string;
+};
+
+export type WorkspacesEnsureArgs = {
+    /** `account <acc>` or `room <acc> <room>`. */
+    auto: string;
+    /** The new tag's TagFilter; `auto` in it is ignored. */
+    filter?: Dict;
+    /** A custom tag with no `auto` to give the key to. */
+    id?: string;
+    /** The new tag's name; required when one is made. */
+    name?: string;
+};
+
+export type WorkspacesListArgs = Record<string, never>;
+
+export type WorkspacesMatchArgs = {
+    /** One account's chats only; absent for every account that is signed in. */
+    acc?: Jid;
+    /** The tag's id. */
+    id: string;
+};
+
+export type WorkspacesMoveArgs = {
+    /** The chat's account. */
+    acc: Jid;
+    /** The workspace's id (a custom tag). */
+    id: string;
+    /** The chat JID as the chat list keys it (ChatEntry.jid). */
+    jid: Jid;
+    /** The 1-based place among the workspace's pins; before the first is the first, past the foot the foot. */
+    place: number;
+};
+
+export type WorkspacesOrderArgs = {
+    /** Custom tag ids in their new order. */
+    ids: string[];
+};
+
+export type WorkspacesPinArgs = {
+    /** The chat's account. */
+    acc: Jid;
+    /** The workspace's id (a custom tag). */
+    id: string;
+    /** The chat JID as the chat list keys it (ChatEntry.jid). */
+    jid: Jid;
+};
+
+export type WorkspacesRemoveArgs = {
+    /** For an auto workspace: false when its cause went (a room left), so a later `ensure` makes it again; true (the default) when the user removed it. Since 1.3.0-beta7. */
+    gone?: boolean | 0 | 1;
+    /** The tag's id. */
+    id: string;
+};
+
+export type WorkspacesSelectArgs = {
+    /** The tag's id. */
+    id: string;
+};
+
+export type WorkspacesSetArgs = {
+    /** The TagFilter, whole; {} for no filter at all. */
+    filter: Dict;
+    /** The tag to change; absent to make one. */
+    id?: string;
+    /** The tag's name, trimmed, not empty. */
+    name: string;
+};
+
+export type WorkspacesUnpinArgs = {
+    /** The chat's account. */
+    acc: Jid;
+    /** The workspace's id (a custom tag). */
+    id: string;
+    /** The chat JID as the chat list keys it (ChatEntry.jid). */
+    jid: Jid;
+};
+
 // -- events ---------------------------------------------------------------
 
 /** An account was added, or is known at start. */
@@ -9676,8 +9983,18 @@ export type AccountCertificateUntrustedEvent = {
     token?: string;
 };
 
+/** A `disconnect` is over (`connect`, `enable`): the account dials again. */
+export type AccountConnectedEvent = {
+    acc?: Jid;
+};
+
 /** An account was disabled. */
 export type AccountDisabledEvent = {
+    acc?: Jid;
+};
+
+/** The account was taken off the network for this process (`disconnect`); it stays enabled. */
+export type AccountDisconnectedEvent = {
     acc?: Jid;
 };
 
@@ -10138,6 +10455,8 @@ export type CallsSecurityEvent = {
     dtls_remote?: string;
     encryption?: string;
     fingerprint?: string;
+    /** Since 1.3.0-beta7: CallRow.gateway. With a gateway and none of its emoji yet, sas, sas_emoji and sas_names are empty: our seven cover only the leg to the gateway. */
+    gateway?: string;
     sas?: number[];
     sas_emoji?: string[];
     sas_names?: string[];
@@ -10793,8 +11112,10 @@ export type HistoryrelayRelayedEvent = {
     chats?: string[];
     /** The messages kept. */
     count?: number;
-    /** Since 1.3.0. The OMEMO device id of our device that handed them over (each kept row's `transferred_from`). */
+    /** Since 1.3.0. The OMEMO device id of our device that handed them over (each kept row's `transferred_from`). Since 1.3.0-beta7 a channel member's device too (`jid` says whose). */
     device?: number;
+    /** Since 1.3.0-beta7. The bare JID of the device that handed them over: ours, or a channel member's. */
+    jid?: Jid;
 };
 
 /** On the device that asked: the other device took the request and is asking its user (the key exchange is done: the other device has <Requested>). Show the code, ask the user whether the other screen shows the same, then `confirm` or `cancel`. */
@@ -11471,6 +11792,42 @@ export type MixPresenceChangedEvent = {
     show?: string;
     /** Its <status/> text, '' when none. */
     status?: string;
+};
+
+/** A MUX channel's MLS state changed: joining, joined, a device added or removed, an unvouched device seen, left, removed, failed, turned off. The fields are MlsChannelStatus's. */
+export type MlsChannelStatusEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The epoch authenticator (RFC 9420 §8.7), hex: two members comparing it (with `epoch`) out of band see a fork the service could make; "" when not in the group. */
+    authenticator?: string;
+    /** The devices in the group, this one included. */
+    devices?: number;
+    /** The group's epoch; 0 until joined. */
+    epoch?: number;
+    /** Why it failed or is compromised, in words; "" otherwise. */
+    error?: string;
+    /** The channel's history rule; `since-join` for an MLS channel. */
+    history?: string;
+    /** Whether members' verified devices may hand each other the channel's history. */
+    history_from_members?: boolean;
+    /** The channel. */
+    jid: Jid;
+    /** When this device last joined the group (history since-join: what came before it opens only from members' devices, history_from_members); 0 when never. */
+    joined_at?: TimestampUs;
+    /** The epoch this device joined at (history since-join: nothing before it opens here); -1 when not in the group. */
+    joined_epoch?: number;
+    /** A `locked` channel's cause: `off` (encryption turned off by the owner) or `regroup` (its group replaced); "" otherwise. */
+    lock?: string;
+    /** The channel's cap on devices (mls#max-devices). */
+    max_devices?: number;
+    /** The distinct JIDs among the vouched devices. */
+    people?: number;
+    /** `off` (not an MLS channel, or not known as one yet), `none` (MLS, this device not in its group), `joining`, `verifying` (in the group, a device's OMEMO key still being fetched or its JID being looked up in the channel's participant list: sends wait), `ready`, `untrusted` (since 1.3.0-beta7's A7 fixes: every device checks, but this device's own trust policy declines one, e.g. a contact's unverified new device under blind trust: our sends wait, its rows are marked untrusted_sender, nobody is asked to remove it; trusting or removing it ends this), `compromised` (nothing is sent: a device whose credential does not verify, that is gone from its JID's device list or whose JID is not in the participant list is in the group, and the service is asked to remove it; or the group names another external sender; or the service took a commit mls/1 forbids, `error` says which, which stays until channel_leave and channel_join), `locked` (a channel this device was in had its encryption turned off by the owner or its group replaced: the group kept, nothing sent, `lock` says which, until channel_unlock), `left` (channel_leave), `removed` (the group put this device out; it stays out until channel_join), `failed` (`error` says why). */
+    state: string;
+    /** Devices whose credential checks but which this device's own trust policy declines (state `untrusted`). */
+    untrusted?: number;
+    /** Devices whose credential does not check (or whose key is still fetched). */
+    unvouched?: number;
 };
 
 /** A room's MLS state changed: turned on or off, the group made or joined, a member added or removed, a stranger seen. The fields are MlsStatus's. */
@@ -12567,7 +12924,7 @@ export type StoriesRetractedEvent = {
     jid: Jid;
 };
 
-/** The tags or the active one changed, here or on another device: the whole list and the active id, so a host redraws its tabs from the event alone. */
+/** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The tags or the active one changed, here or on another device: the whole list and the active id, so a host redraws its tabs from the event alone. */
 export type TagsChangedEvent = {
     /** The active tag's id. */
     active: string;
@@ -12646,11 +13003,21 @@ export type WebxdcUpdateEvent = {
     serial: number;
 };
 
+/** The tags or the active one changed, here or on another device: the whole list and the active id, so a host redraws its tabs from the event alone. */
+export type WorkspacesChangedEvent = {
+    /** The active tag's id. */
+    active: string;
+    /** Every tag, as `tags list` answers. */
+    tags: Tag[];
+};
+
 /** Every event by `module.Name`, as `Backend.on(module, name, ...)` hears it. */
 export interface TackyEvents {
     'account.Added': AccountAddedEvent;
     'account.CertificateUntrusted': AccountCertificateUntrustedEvent;
+    'account.Connected': AccountConnectedEvent;
     'account.Disabled': AccountDisabledEvent;
+    'account.Disconnected': AccountDisconnectedEvent;
     'account.Enabled': AccountEnabledEvent;
     'account.Ready': AccountReadyEvent;
     'account.Removed': AccountRemovedEvent;
@@ -12795,6 +13162,7 @@ export interface TackyEvents {
     'mix.Invited': MixInvitedEvent;
     'mix.ParticipantsChanged': MixParticipantsChangedEvent;
     'mix.PresenceChanged': MixPresenceChangedEvent;
+    'mls.ChannelStatus': MlsChannelStatusEvent;
     'mls.Status': MlsStatusEvent;
     'mood.Changed': MoodChangedEvent;
     'mtproto.Error': MtprotoErrorEvent;
@@ -12899,6 +13267,7 @@ export interface TackyEvents {
     'video.PreferredCamera': VideoPreferredCameraEvent;
     'webxdc.Realtime': WebxdcRealtimeEvent;
     'webxdc.Update': WebxdcUpdateEvent;
+    'workspaces.Changed': WorkspacesChangedEvent;
 }
 
 // -- methods --------------------------------------------------------------
@@ -12931,9 +13300,24 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'change_password', args);
     }
 
+    /** Connect an enabled account now: one `disconnect` held off (`<Connected>` says it is held no more), or one offline for any other reason. Refused for a disabled account, which `enable` connects. Fails with -errorcode {TACKY ACCOUNT DISABLED} on a disabled account. */
+    connect<T = string>(args: AccountConnectArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'connect', args);
+    }
+
     /** Disconnect the account and keep it disabled, across restarts: the per-account offline mode. While the stream is up, every push target the account declared (`push set_target`) is first disabled on the server (XEP-0357 `disable`, waiting at most 2 s for the answers; the targets stay declared and the device token is untouched, and the first fresh session after `enable` enables them again); then what the account has going ends (calls hang up, transfers fail, requests still out are answered `account disabled`), its stream closes and the account dials nothing (`connect`, `conn resume`, `network_changed`, `set_online`, a resource conflict, the connect at unlock) and makes no link preview until `enable`; its outbox is kept for that connect. An `enable` before the push answers keeps the stream and enables the targets again at once. Its conn state is `disconnected`. Since 1.2.0 the push withdrawal is done here (it was the installation `offline` setting's, now removed). */
     disable(args: AccountDisableArgs): void {
         this.#backend.notify('account', 'disable', args);
+    }
+
+    /** Take the account off the network for this process: what `disable` does to the stream (push targets disabled on the server first, at most 2 s; calls and transfers ended; the stream closed; no dial on the session's retries, `conn resume`, `network_changed`, `set_online` or the backend's connect) but nothing is written, so the next start connects it again, and `connect` (or `enable`) connects it at once. Its conn state is `disconnected`; `<Disconnected>` says so. A disabled account, or one disconnected already, is left as it is. */
+    disconnect<T = string>(args: AccountDisconnectArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'disconnect', args);
+    }
+
+    /** Whether `disconnect` holds the account off the network in this process. */
+    disconnected<T = boolean>(args: AccountDisconnectedArgs): Promise<T> {
+        return this.#backend.request<T>('account', 'disconnected', args);
     }
 
     /** Enable the account and connect it. */
@@ -14133,7 +14517,7 @@ export class GroupcallWire {
     }
 }
 
-/** Since 1.3.0. Messages this device cannot read, asked of another device of the account and handed over without a question (https://ns.another.im/history-relay/0, docs/protocol/history-relay-0.md). Where `historytransfer` hands over everything at once on the word of two people at two screens, this answers a device the user already verified (OMEMO's own verification of an own device, needed on both): it asks for the messages its runs of unreadable messages count, by their ids, 50 at a time, 10 s after the last catch-up that stored something, when such a device comes online or is verified, once after a history transfer here ends (never during one) or on `ask`, and the other device answers by itself (at most 2000 messages an hour per device), sealed to a one-time key of the request. A device nobody verified is told nothing and asks nothing; a device that refuses or answers nothing usable is asked again after 10 minutes, one whose answer did not come in time (30 s) after a minute. Only OMEMO and MLS messages (`encryption` omemo or mls) are handed over, never a secret chat's; a message of the holder's own that has no stanza-id yet is found by its origin-id; a message kept is marked `Message.transferred_from` with the device that handed it over. The setting `history_relay` "0" turns both the answering and the asking off for the account; unset, they are on. */
+/** Since 1.3.0. Messages this device cannot read, asked of another device of the account and handed over without a question (https://ns.another.im/history-relay/0, docs/protocol/history-relay-0.md). Where `historytransfer` hands over everything at once on the word of two people at two screens, this answers a device the user already verified (OMEMO's own verification of an own device, needed on both): it asks for the messages its runs of unreadable messages count, by their ids, 50 at a time, 10 s after the last catch-up that stored something, when such a device comes online or is verified, once after a history transfer here ends (never during one) or on `ask`, and the other device answers by itself (at most 2000 messages an hour per device), sealed to a one-time key of the request. A device nobody verified is told nothing and asks nothing; a device that refuses or answers nothing usable is asked again after 10 minutes, one whose answer did not come in time (30 s) after a minute. Only OMEMO and MLS messages (`encryption` omemo or mls) are handed over, never a secret chat's; a message of the holder's own that has no stanza-id yet is found by its origin-id; a message kept is marked `Message.transferred_from` with the device that handed it over. The setting `history_relay` "0" turns both the answering and the asking off for the account; unset, they are on. Since 1.3.0-beta7 also between members of a MUX MLS channel whose `history-from-members` is on (https://ns.another.im/mls/1 §10): a device asks another account's device that is a vouched member of the channel's group and that the user verified (OMEMO), online and speaking this, for that channel's messages alone, and answers such a member's device in turn only for that channel and only when it verified that device too; the request is sealed to a one-time key the asked device's <info/> answer hands out. */
 export class HistoryrelayWire {
     readonly #backend: WireBackend;
 
@@ -14959,7 +15343,7 @@ export class MixWire {
     }
 }
 
-/** Since 1.3.0. Messaging Layer Security (RFC 9420) for a group chat's messages (https://ns.another.im/mls/0, docs/protocol/mls-0.md): one group secret every member derives, so a message costs nothing per member, where OMEMO wraps a key for every device. The room stays an ordinary XEP-0045 room; a client that does not speak this sees a line saying so in place of each message. `enable` turns it on for a room: this device makes the group and adds the members' devices that published key packages, or waits for the welcome of a device that did. From then on a message, a correction, a reaction and a retraction to that room go out sealed, and what comes is opened before it is stored. A member is known by their OMEMO identity, which signs their MLS key. Only where the build carries it (`available`): a build made with WITH_MLS=1 (experimental, off by default); not the browser or iOS builds yet. Only members-only, non-anonymous rooms. A device is added to a room's group only when OMEMO would encrypt to it (trusted, or undecided under blind trust), and removed by the next member who speaks once OMEMO would not, once its JID loses its affiliation, or once it turned MLS off for the room (`disable`). Rows it opens are Message `encryption` `mls`, with the sender's OMEMO fingerprint as `sender_fp` and `untrusted_sender` as OMEMO's; a sealed message this device cannot read is `unreadable:https://ns.another.im/mls/0` when it is in no group for the room, or counted in the chat's run of unreadable messages (not_for_us) when it is of an epoch before this device joined. */
+/** Since 1.3.0. Messaging Layer Security (RFC 9420) for a group chat's messages (https://ns.another.im/mls/0, docs/protocol/mls-0.md): one group secret every member derives, so a message costs nothing per member, where OMEMO wraps a key for every device. The room stays an ordinary XEP-0045 room; a client that does not speak this sees a line saying so in place of each message. `enable` turns it on for a room: this device makes the group and adds the members' devices that published key packages, or waits for the welcome of a device that did. From then on a message, a correction, a reaction and a retraction to that room go out sealed, and what comes is opened before it is stored. A member is known by their OMEMO identity, which signs their MLS key. Only where the build carries it (`available`): since 1.3.0-beta7 every build unless made with WITH_MLS=0. Only members-only, non-anonymous rooms. A device is added to a room's group only when OMEMO would encrypt to it (trusted, or undecided under blind trust), and removed by the next member who speaks once OMEMO would not, once its JID loses its affiliation, or once it turned MLS off for the room (`disable`). Rows it opens are Message `encryption` `mls`, with the sender's OMEMO fingerprint as `sender_fp` and `untrusted_sender` as OMEMO's; a sealed message this device cannot read is `unreadable:https://ns.another.im/mls/0` when it is in no group for the room, or counted in the chat's run of unreadable messages (not_for_us) when it is of an epoch before this device joined. Since 1.3.0-beta7 also a MUX text channel whose requirements name https://ns.another.im/mls/1 (docs/protocol/mls-1.md, the `-ds service` profile): the channel's service is the Delivery Service, ordering commits by IQ with one verdict per epoch, serving the group's GroupInfo and tree, fanning handshake and application messages out as bodyless groupchat from the channel into its archive, and proposing removals only. Such a channel has no XEP-0045 face: no muc join, no MUC/Sub; its chat is channel?join, filled by this module (ChatEntry mux_mls). A device joins by an external commit after checking the whole tree: every leaf's credential bound to its OMEMO identity and allowed as OMEMO would encrypt to it, the group's external sender exactly the channel's; an unvouched leaf holds every send and is reported to the service. The `channel_*` verbs and <ChannelStatus> are a channel's; the room verbs (`enable`, `status`, ...) stay mls/0's. Built in every build since 1.3.0-beta7 (WITH_MLS=1 the default, the browser and iOS included). Live rows come as the MUC/Sub `messages` item the service sends a subscribed member's bare JID (the room's join subscribes the channel at level all); a commit that adds anyone, or whose committer is not the JID the service stamped, is not applied (the channel is compromised, the service's fault said); a member's message from a device not judged yet (its OMEMO key fetched, its JID read in the channel's participant list) is held up to 30 s, then shown or dropped. A leaf's JID must be in the channel's participant list. Since the A7 review (1.3.0-beta7): a commit is applied only when its proposals are mls/1's (the held ones by reference, a SelfRemove, an Update keeping its JID, an ExternalInit, an inline Remove of the committer's own devices) and its path keeps the committer's JID; a handshake row without the service's stamp is refused as a wrong one; a device is reported to the service only on cryptographic facts, never for this device's own trust policy; a downgrade (encryption turned off, the group replaced) of a channel this device was in locks it until `channel_unlock`; a row's nick comes from its sender's vouched JID; a catch-up that cannot reach the channel's epoch joins again; a removed device stays out until channel_join. */
 export class MlsWire {
     readonly #backend: WireBackend;
 
@@ -14970,6 +15354,51 @@ export class MlsWire {
     /** Whether this build carries MLS. Not whether the account is ready for it this moment: `enable` refuses while the account has no OMEMO identity yet. */
     available<T = boolean>(args: MlsAvailableArgs): Promise<T> {
         return this.#backend.request<T>('mls', 'available', args);
+    }
+
+    /** An owner turns MLS on (or off) for an existing channel: https://ns.another.im/mls/1 added to (taken out of) the channel's requirements by mux update_channel -requires. On, the service puts the channel's XEP-0045 occupants out and this device joins the group once the channel says MLS is on; off, the group is forgotten and the channel is a plaintext one from then on (earlier rows stay MLS rows). Warn the user in one line: clients without MLS leave the channel and cannot join it again. ""; refusals in mux update_channel's words. */
+    channel_enable<T = string>(args: MlsChannelEnableArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_enable', args);
+    }
+
+    /** Invite someone into an MLS channel, the only way anyone gets in (mls-1 §4, the user's ruling: nobody is added without knowing it): a single-use token of the channel's room scoped to the channel (mux invite), sent as a XEP-0249 invitation naming the channel, which their server keeps and pushes while they are away. They accept it with muc accept_invite: their own device then joins the room with the token, the channel subscribed, and the channel's group by its own external commit. Answers the token's MuxInvite. Refused `not_mls` for a channel that is not an MLS channel, else in mux invite's words. */
+    channel_invite<T = MuxInvite>(args: MlsChannelInviteArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_invite', args);
+    }
+
+    /** This device into a MUX channel's MLS group: the channel's disco#info read, the GroupInfo the service serves checked (every leaf vouched by its OMEMO identity, the group's external sender the channel's), then an external commit; the service's conflict (another commit came first) is tried again, up to five times. A channel whose service holds no group yet gets this device's. Nobody is ever added by others: no Add, no Welcome (mls-1 §4); a device of one's own account joins the same way. <ChannelStatus> says how it went (state joining, then ready, verifying, compromised or failed). A channel of a room joined natively (mux join) is joined by itself; this is for a host that opens one first, or after a failure, a leave or a removal. Refused `not_available` without MLS or an OMEMO identity. ""; the outcome comes as <ChannelStatus>. */
+    channel_join<T = string>(args: MlsChannelJoinArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_join', args);
+    }
+
+    /** This device out of the channel's group (a SelfRemove proposal); the group is forgotten here and what is sent to the channel fails until channel_join. Leaving the MUX room (mux leave) leaves its channels' groups too. "". */
+    channel_leave<T = string>(args: MlsChannelLeaveArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_leave', args);
+    }
+
+    /** Every device (leaf) of the channel's group, ours included, with whether its credential is vouched by its OMEMO identity; empty while this device is in no group for the channel. */
+    channel_members<T = MlsChannelDevice[]>(args: MlsChannelMembersArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_members', args);
+    }
+
+    /** Ask the channel's service to remove a device from the group (<remove/> of mls-1 §5.4): one of our own JID's always; another's with mute-members, or as `unvouched` (a device whose credential does not check: the service removes it and records who asked). The device goes with the next commit. ""; a refusal in the service's words. */
+    channel_remove<T = string>(args: MlsChannelRemoveArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_remove', args);
+    }
+
+    /** An owner's setting of the channel's MLS: whether members' verified devices may hand each other the channel's history (`history-from-members`, mls-1 §10; on by default for a closed channel). ""; refusals in mux update_channel's words. */
+    channel_set<T = string>(args: MlsChannelSetArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_set', args);
+    }
+
+    /** Where a MUX channel stands with MLS. */
+    channel_status<T = MlsChannelStatus>(args: MlsChannelStatusArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_status', args);
+    }
+
+    /** The user's confirmation of a `locked` channel (mls-1 §9): its encryption was turned off by the owner (a disabled row, or the channel's info without the requirement), or its group was replaced (another mls#group-id), on a channel this device had joined; until then the local group is kept and nothing is sent. Turned off: the channel is used in clear from now on. Replaced: the old group goes and the new one is joined (an external commit). Ask the user first, in one line: their messages there would no longer be end-to-end encrypted, or they would join a new encrypted group. ""; refused `not_locked` for a channel that is not locked. */
+    channel_unlock<T = string>(args: MlsChannelUnlockArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'channel_unlock', args);
     }
 
     /** This device stops sealing what it sends to the room and tells the room so (https://ns.another.im/mls/0 `leave`): from then on its messages go in the clear, and the next member who speaks removes it from the group; until then what others send sealed is still opened. Warn the user in one line: their messages go in the clear, the others' stay sealed. "". */
@@ -14990,6 +15419,11 @@ export class MlsWire {
     /** Where a room stands. */
     status<T = MlsStatus>(args: MlsStatusArgs): Promise<T> {
         return this.#backend.request<T>('mls', 'status', args);
+    }
+
+    /** A MUX voice call's frame keys over its channel's own MLS group (mls-1 §12; a voice channel whose voice#e2ee is mls): whether our key is out and whose keys we hold. For the call screen's "Waiting for keys…" and "End-to-end encrypted". */
+    voice_keys<T = MlsVoiceKeys>(args: MlsVoiceKeysArgs): Promise<T> {
+        return this.#backend.request<T>('mls', 'voice_keys', args);
     }
 }
 
@@ -15477,7 +15911,7 @@ export class MuxWire {
         return this.#backend.request<T>('mux', 'invites', args);
     }
 
-    /** Join a MUX room as a member (the native <join/> IQ to the room JID): membership, not a session; a text channel's chat is then muc join's. Errors in words by condition: registration-required (a knock filed, waiting for approval), not-authorized (an invite needed, or the token expired, used up or revoked), forbidden (banned), conflict (the nick is another member's), item-not-found, gone, redirect. Each refusal is also <JoinRefused> with the condition and the application condition (approval-required for a knock filed), for a host to tell them apart without reading the words. On success the room's space node notifications are taken (<ChannelsChanged>) and <Joined> and <PermissionsChanged> follow. A member's join again is no new membership: the token is not used. */
+    /** Join a MUX room as a member (the native <join/> IQ to the room JID): membership, not a session; a text channel's chat is then muc join's (one with requirements, an MLS channel's, mls channel_join's). Errors in words by condition: registration-required (a knock filed, waiting for approval), not-authorized (an invite needed, or the token expired, used up or revoked), forbidden (banned), conflict (the nick is another member's), item-not-found, gone, redirect. Each refusal is also <JoinRefused> with the condition and the application condition (approval-required for a knock filed), for a host to tell them apart without reading the words. On success the room's space node notifications are taken (<ChannelsChanged>) and <Joined> and <PermissionsChanged> follow. A member's join again is no new membership: the token is not used. Since 1.3.0-beta7 the join carries our XEP-0115 caps, a channel whose requirements (MuxChannel.requires) this client lacks is left out of the subscriptions, and a refusal for missing features (not-acceptable with <requires/>) is the word missing_features and each feature a line after it. */
     join<T = MuxJoined>(args: MuxJoinArgs): Promise<T> {
         return this.#backend.request<T>('mux', 'join', args);
     }
@@ -15558,7 +15992,7 @@ export class MuxWire {
     }
 }
 
-/** MUX voice channels (https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md), since 1.3.0-beta6: the verbs a voice channel has beyond groupcall's (which join, leave, mute, camera and screen share on the channel's JID): following a channel's occupancy without joining (the sidebar), its #info form, deafen, the raised hand, and a moderator's actions. Work in progress: frame E2EE (MLS) is not built, so a channel that encrypts its media is refused. */
+/** MUX voice channels (https://ns.another.im/mux/voice/0, the MUX service's docs/protocol/mux-voice-0.md), since 1.3.0-beta7: the verbs a voice channel has beyond groupcall's (which join, leave, mute, camera and screen share on the channel's JID): following a channel's occupancy without joining (the sidebar), its #info form, deafen, the raised hand, and a moderator's actions. Work in progress: frame E2EE (MLS) is not built, so a channel that encrypts its media is refused. Since 1.3.0-beta7 a voice channel whose voice#e2ee is `mls` (its requires names https://ns.another.im/mls/1) is joined with frame encryption: the voice channel's own MLS group first (our external commit), then <join/>, our key at index 0 set and sent in the group before anything is published (mls-1 §12); a commit that adds a leaf sends our current key again, one that removes a leaf a new key (index + 1), and every hour a new one; members' keys come as the group's application messages, taken only from the JID the participant list gives their occupant id; a participant without a key plays nothing; leaving ends with a SelfRemove. A device that cannot (no MLS, no frame hook) is refused no-e2ee and never joins in clear. `mls voice_keys` says where the keys stand. */
 export class MuxvoiceWire {
     readonly #backend: WireBackend;
 
@@ -16701,7 +17135,7 @@ export class StoriesWire {
     }
 }
 
-/** The chat list's tags (like folders): named sets of display filters a host shows its conversations under, one for every account at once. Three built-in tags are fixed (`all`: no filter; `unread`: unread chats; `groupchats`: rooms); custom tags are made, edited and removed here, and the active tag is the one in front on this device. The custom list belongs to the installation and is synced to the user's other devices through every account's private PEP node https://ns.another.im/tags/0, sealed to the account's own devices and signed as drafts are (pte_seal), so the server can neither read nor plant one; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
+/** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The chat list's tags (like folders): named sets of display filters a host shows its conversations under, one for every account at once. Three built-in tags are fixed (`all`: no filter; `unread`: unread chats; `groupchats`: rooms); custom tags are made, edited and removed here, and the active tag is the one in front on this device. The custom list belongs to the installation and is synced to the user's other devices through every account's private PEP node https://ns.another.im/tags/0, sealed to the account's own devices and signed as drafts are (pte_seal), so the server can neither read nor plant one; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
 export class TagsWire {
     readonly #backend: WireBackend;
 
@@ -16709,37 +17143,47 @@ export class TagsWire {
         this.#backend = backend;
     }
 
-    /** The active tag's id (`all` until one is chosen). This device's choice, kept in the installation's settings, not synced. */
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The active tag's id (`all` until one is chosen). This device's choice, kept in the installation's settings, not synced. */
     active<T = string>(args: TagsActiveArgs = {}): Promise<T> {
         return this.#backend.request<T>('tags', 'active', args);
     }
 
-    /** Every tag in the order a host draws them: the three built-in ones first, then the custom ones as made or as `order` put them. */
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Never make the auto workspace `auto` again (`ensure` answers '' for it from now on, on every device: synced as `<gone/>` beside the tags), and remove the tag that has it if there is one. Refused for a key that is no `account <acc>` or `room <acc> <room>`. */
+    dismiss<T = string>(args: TagsDismissArgs): Promise<T> {
+        return this.#backend.request<T>('tags', 'dismiss', args);
+    }
+
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The id of the auto workspace `auto`: the custom tag whose TagFilter.auto it is, made when there is none -- named `name`, with `filter` (as `set` takes it), its id `t` and the first 8 hex digits of the SHA-1 of the key, so two devices make one -- unless the user removed or dismissed it before, then ''. With `id`, a custom tag that has no `auto` takes this one instead of a new tag being made. Answers the tag's id; '' for a key the user removed (`remove`) or dismissed. The tag itself comes with `<Changed>` and `list`. */
+    ensure<T = string>(args: TagsEnsureArgs): Promise<T> {
+        return this.#backend.request<T>('tags', 'ensure', args);
+    }
+
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Every tag in the order a host draws them: the three built-in ones first, then the custom ones as made or as `order` put them. */
     list<T = Tag[]>(args: TagsListArgs = {}): Promise<T> {
         return this.#backend.request<T>('tags', 'list', args);
     }
 
-    /** The chats one tag shows, over every account's chat list (`chatlist get`) or one account's: the rows whose fields satisfy every filter the tag has. A host that holds the rows applies the same rule itself; this is the reference and what a host without the rows asks. Fails on an id that is no tag. */
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. The chats one tag shows, over every account's chat list (`chatlist get`) or one account's: the rows whose fields satisfy every filter the tag has. A host that holds the rows applies the same rule itself; this is the reference and what a host without the rows asks. Fails on an id that is no tag. */
     match<T = TagMatch[]>(args: TagsMatchArgs): Promise<T> {
         return this.#backend.request<T>('tags', 'match', args);
     }
 
-    /** Put the custom tags in a new order: the ids given first, in that order, every custom tag left out after them as it was; the built-ins stay first. Synced as any change and told as `<Changed>` when the order moved. Refused for a built-in or an id that is no custom tag. */
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Put the custom tags in a new order: the ids given first, in that order, every custom tag left out after them as it was; the built-ins stay first. Synced as any change and told as `<Changed>` when the order moved. Refused for a built-in or an id that is no custom tag. */
     order<T = Tag[]>(args: TagsOrderArgs): Promise<T> {
         return this.#backend.request<T>('tags', 'order', args);
     }
 
-    /** Remove a custom tag; the active tag falls back to `all` when it was this one. Refused for a built-in. */
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Remove a custom tag; the active tag falls back to `all` when it was this one. Refused for a built-in. An auto workspace removed is not made again by `ensure` (since 1.3.0-beta7) unless `gone` is false. */
     remove<T = string>(args: TagsRemoveArgs): Promise<T> {
         return this.#backend.request<T>('tags', 'remove', args);
     }
 
-    /** Make a tag the active one on this device; `<Changed>` says so. Fails on an id that is no tag. */
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Make a tag the active one on this device; `<Changed>` says so. Fails on an id that is no tag. */
     select<T = string>(args: TagsSelectArgs): Promise<T> {
         return this.#backend.request<T>('tags', 'select', args);
     }
 
-    /** Make a custom tag (no id) or change one (its id): its name and its filters, whole. A built-in id is refused, as is an empty name, a `kind` other than `chat` or `muc`, a non-boolean `unread` or `muted`, and a filter key this version does not know. */
+    /** Deprecated since 1.3.0-beta7, use workspaces (module `workspaces`, the same list and verbs); kept working for older hosts. Make a custom tag (no id) or change one (its id): its name and its filters, whole. A built-in id is refused, as is an empty name, a `kind` other than `chat` or `muc`, a non-boolean `unread` or `muted`, and a filter key this version does not know. */
     set<T = Tag>(args: TagsSetArgs): Promise<T> {
         return this.#backend.request<T>('tags', 'set', args);
     }
@@ -16891,6 +17335,75 @@ export class WebxdcWire {
     }
 }
 
+/** The workspaces (since 1.3.0-beta7; the successor of the deprecated `tags`, the same synced list behind both): the views a host draws as a rail, each a named set of rules with a symbol, a colour and a notification setting (TagFilter), one per account and per MUX room made by `ensure`, the user's own made by `set`. The three built-ins (`all`, `unread`, `groupchats`) are listed for older hosts. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node https://ns.another.im/tags/0, sealed and signed (pte_seal), newest list winning; the active one is this device's. Each workspace has its own pinned chats in its own order (`pin`, `unpin`, `move`, TagFilter.pins; this module's alone). Every other verb answers as `tags`' of the same name; `<Changed>` is told with every `tags <Changed>`. */
+export class WorkspacesWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The active tag's id (`all` until one is chosen). This device's choice, kept in the installation's settings, not synced. */
+    active<T = string>(args: WorkspacesActiveArgs = {}): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'active', args);
+    }
+
+    /** Never make the auto workspace `auto` again (`ensure` answers '' for it from now on, on every device: synced as `<gone/>` beside the tags), and remove the tag that has it if there is one. Refused for a key that is no `account <acc>` or `room <acc> <room>`. */
+    dismiss<T = string>(args: WorkspacesDismissArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'dismiss', args);
+    }
+
+    /** The id of the auto workspace `auto`: the custom tag whose TagFilter.auto it is, made when there is none -- named `name`, with `filter` (as `set` takes it), its id `t` and the first 8 hex digits of the SHA-1 of the key, so two devices make one -- unless the user removed or dismissed it before, then ''. With `id`, a custom tag that has no `auto` takes this one instead of a new tag being made. Answers the tag's id; '' for a key the user removed (`remove`) or dismissed. The tag itself comes with `<Changed>` and `list`. */
+    ensure<T = string>(args: WorkspacesEnsureArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'ensure', args);
+    }
+
+    /** Every tag in the order a host draws them: the three built-in ones first, then the custom ones as made or as `order` put them. */
+    list<T = Tag[]>(args: WorkspacesListArgs = {}): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'list', args);
+    }
+
+    /** The chats one tag shows, over every account's chat list (`chatlist get`) or one account's: the rows whose fields satisfy every filter the tag has. A host that holds the rows applies the same rule itself; this is the reference and what a host without the rows asks. Fails on an id that is no tag. */
+    match<T = TagMatch[]>(args: WorkspacesMatchArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'match', args);
+    }
+
+    /** Move a chat pinned in one workspace to another place among its pins, the others shifting (the list's drag). Refused for a chat not pinned there. Answers the workspace's pins after the change. */
+    move<T = TagMatch[]>(args: WorkspacesMoveArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'move', args);
+    }
+
+    /** Put the custom tags in a new order: the ids given first, in that order, every custom tag left out after them as it was; the built-ins stay first. Synced as any change and told as `<Changed>` when the order moved. Refused for a built-in or an id that is no custom tag. */
+    order<T = Tag[]>(args: WorkspacesOrderArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'order', args);
+    }
+
+    /** Pin a chat in one workspace, at the foot of its pins; a chat pinned there already stays where it is. The workspace's pins are its own (TagFilter.pins): a workspace that has none yet takes the account lists' pins of the chats it shows first, so the pins of before stay. The account lists (`chatlist pin`) are not touched. Synced with the list and told as `<Changed>`; a pin that changes nothing writes nothing. Refused for a built-in or an id that is no tag, and for a JID that is no chat JID. Answers the workspace's pins after the change. */
+    pin<T = TagMatch[]>(args: WorkspacesPinArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'pin', args);
+    }
+
+    /** Remove a custom tag; the active tag falls back to `all` when it was this one. Refused for a built-in. An auto workspace removed is not made again by `ensure` (since 1.3.0-beta7) unless `gone` is false. */
+    remove<T = string>(args: WorkspacesRemoveArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'remove', args);
+    }
+
+    /** Make a tag the active one on this device; `<Changed>` says so. Fails on an id that is no tag. */
+    select<T = string>(args: WorkspacesSelectArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'select', args);
+    }
+
+    /** Make a custom tag (no id) or change one (its id): its name and its filters, whole. A built-in id is refused, as is an empty name, a `kind` other than `chat` or `muc`, a non-boolean `unread` or `muted`, and a filter key this version does not know. */
+    set<T = Tag>(args: WorkspacesSetArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'set', args);
+    }
+
+    /** Take a chat's pin off in one workspace, as `pin` puts it there; a chat not pinned there is no change. Answers the workspace's pins after the change. */
+    unpin<T = TagMatch[]>(args: WorkspacesUnpinArgs): Promise<T> {
+        return this.#backend.request<T>('workspaces', 'unpin', args);
+    }
+}
+
 /** `account` with every method sent as a notify (no token, no reply). */
 export class AccountTell {
     readonly #backend: WireBackend;
@@ -16915,8 +17428,20 @@ export class AccountTell {
         this.#backend.notify('account', 'change_password', args);
     }
 
+    connect(args: AccountConnectArgs): void {
+        this.#backend.notify('account', 'connect', args);
+    }
+
     disable(args: AccountDisableArgs): void {
         this.#backend.notify('account', 'disable', args);
+    }
+
+    disconnect(args: AccountDisconnectArgs): void {
+        this.#backend.notify('account', 'disconnect', args);
+    }
+
+    disconnected(args: AccountDisconnectedArgs): void {
+        this.#backend.notify('account', 'disconnected', args);
     }
 
     enable(args: AccountEnableArgs): void {
@@ -18618,6 +19143,42 @@ export class MlsTell {
         this.#backend.notify('mls', 'available', args);
     }
 
+    channel_enable(args: MlsChannelEnableArgs): void {
+        this.#backend.notify('mls', 'channel_enable', args);
+    }
+
+    channel_invite(args: MlsChannelInviteArgs): void {
+        this.#backend.notify('mls', 'channel_invite', args);
+    }
+
+    channel_join(args: MlsChannelJoinArgs): void {
+        this.#backend.notify('mls', 'channel_join', args);
+    }
+
+    channel_leave(args: MlsChannelLeaveArgs): void {
+        this.#backend.notify('mls', 'channel_leave', args);
+    }
+
+    channel_members(args: MlsChannelMembersArgs): void {
+        this.#backend.notify('mls', 'channel_members', args);
+    }
+
+    channel_remove(args: MlsChannelRemoveArgs): void {
+        this.#backend.notify('mls', 'channel_remove', args);
+    }
+
+    channel_set(args: MlsChannelSetArgs): void {
+        this.#backend.notify('mls', 'channel_set', args);
+    }
+
+    channel_status(args: MlsChannelStatusArgs): void {
+        this.#backend.notify('mls', 'channel_status', args);
+    }
+
+    channel_unlock(args: MlsChannelUnlockArgs): void {
+        this.#backend.notify('mls', 'channel_unlock', args);
+    }
+
     disable(args: MlsDisableArgs): void {
         this.#backend.notify('mls', 'disable', args);
     }
@@ -18632,6 +19193,10 @@ export class MlsTell {
 
     status(args: MlsStatusArgs): void {
         this.#backend.notify('mls', 'status', args);
+    }
+
+    voice_keys(args: MlsVoiceKeysArgs): void {
+        this.#backend.notify('mls', 'voice_keys', args);
     }
 }
 
@@ -20062,6 +20627,14 @@ export class TagsTell {
         this.#backend.notify('tags', 'active', args);
     }
 
+    dismiss(args: TagsDismissArgs): void {
+        this.#backend.notify('tags', 'dismiss', args);
+    }
+
+    ensure(args: TagsEnsureArgs): void {
+        this.#backend.notify('tags', 'ensure', args);
+    }
+
     list(args: TagsListArgs = {}): void {
         this.#backend.notify('tags', 'list', args);
     }
@@ -20211,6 +20784,63 @@ export class WebxdcTell {
     }
 }
 
+/** `workspaces` with every method sent as a notify (no token, no reply). */
+export class WorkspacesTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    active(args: WorkspacesActiveArgs = {}): void {
+        this.#backend.notify('workspaces', 'active', args);
+    }
+
+    dismiss(args: WorkspacesDismissArgs): void {
+        this.#backend.notify('workspaces', 'dismiss', args);
+    }
+
+    ensure(args: WorkspacesEnsureArgs): void {
+        this.#backend.notify('workspaces', 'ensure', args);
+    }
+
+    list(args: WorkspacesListArgs = {}): void {
+        this.#backend.notify('workspaces', 'list', args);
+    }
+
+    match(args: WorkspacesMatchArgs): void {
+        this.#backend.notify('workspaces', 'match', args);
+    }
+
+    move(args: WorkspacesMoveArgs): void {
+        this.#backend.notify('workspaces', 'move', args);
+    }
+
+    order(args: WorkspacesOrderArgs): void {
+        this.#backend.notify('workspaces', 'order', args);
+    }
+
+    pin(args: WorkspacesPinArgs): void {
+        this.#backend.notify('workspaces', 'pin', args);
+    }
+
+    remove(args: WorkspacesRemoveArgs): void {
+        this.#backend.notify('workspaces', 'remove', args);
+    }
+
+    select(args: WorkspacesSelectArgs): void {
+        this.#backend.notify('workspaces', 'select', args);
+    }
+
+    set(args: WorkspacesSetArgs): void {
+        this.#backend.notify('workspaces', 'set', args);
+    }
+
+    unpin(args: WorkspacesUnpinArgs): void {
+        this.#backend.notify('workspaces', 'unpin', args);
+    }
+}
+
 /** Every module's methods sent as notifies: `wire.tell.calls.accept(...)`. */
 export class TackyTell {
     readonly account: AccountTell;
@@ -20285,6 +20915,7 @@ export class TackyTell {
     readonly vcard: VcardTell;
     readonly video: VideoTell;
     readonly webxdc: WebxdcTell;
+    readonly workspaces: WorkspacesTell;
 
     constructor(backend: WireBackend) {
         this.account = new AccountTell(backend);
@@ -20359,6 +20990,7 @@ export class TackyTell {
         this.vcard = new VcardTell(backend);
         this.video = new VideoTell(backend);
         this.webxdc = new WebxdcTell(backend);
+        this.workspaces = new WorkspacesTell(backend);
     }
 }
 
@@ -20437,6 +21069,7 @@ export class TackyWire {
     readonly vcard: VcardWire;
     readonly video: VideoWire;
     readonly webxdc: WebxdcWire;
+    readonly workspaces: WorkspacesWire;
 
     constructor(backend: WireBackend) {
         this.tell = new TackyTell(backend);
@@ -20512,6 +21145,7 @@ export class TackyWire {
         this.vcard = new VcardWire(backend);
         this.video = new VideoWire(backend);
         this.webxdc = new WebxdcWire(backend);
+        this.workspaces = new WorkspacesWire(backend);
     }
 }
 
@@ -20521,7 +21155,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'account.add_from_uri': 'request',
     'account.certificates': 'request',
     'account.change_password': 'request',
+    'account.connect': 'request',
     'account.disable': 'notify',
+    'account.disconnect': 'request',
+    'account.disconnected': 'request',
     'account.enable': 'notify',
     'account.exists': 'request',
     'account.get': 'request',
@@ -20859,10 +21496,20 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mix.set_config': 'request',
     'mix.set_nick': 'request',
     'mls.available': 'request',
+    'mls.channel_enable': 'request',
+    'mls.channel_invite': 'request',
+    'mls.channel_join': 'request',
+    'mls.channel_leave': 'request',
+    'mls.channel_members': 'request',
+    'mls.channel_remove': 'request',
+    'mls.channel_set': 'request',
+    'mls.channel_status': 'request',
+    'mls.channel_unlock': 'request',
     'mls.disable': 'request',
     'mls.enable': 'request',
     'mls.members': 'request',
     'mls.status': 'request',
+    'mls.voice_keys': 'request',
     'mood.clear': 'request',
     'mood.get': 'request',
     'mood.list': 'request',
@@ -21157,6 +21804,8 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'stories.mark_viewed': 'request',
     'stories.publish': 'request',
     'tags.active': 'request',
+    'tags.dismiss': 'request',
+    'tags.ensure': 'request',
     'tags.list': 'request',
     'tags.match': 'request',
     'tags.order': 'request',
@@ -21185,4 +21834,16 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'webxdc.send_realtime': 'request',
     'webxdc.send_update': 'request',
     'webxdc.updates': 'request',
+    'workspaces.active': 'request',
+    'workspaces.dismiss': 'request',
+    'workspaces.ensure': 'request',
+    'workspaces.list': 'request',
+    'workspaces.match': 'request',
+    'workspaces.move': 'request',
+    'workspaces.order': 'request',
+    'workspaces.pin': 'request',
+    'workspaces.remove': 'request',
+    'workspaces.select': 'request',
+    'workspaces.set': 'request',
+    'workspaces.unpin': 'request',
 };
