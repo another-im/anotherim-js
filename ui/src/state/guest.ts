@@ -1,10 +1,10 @@
 import type { JsonValue } from '../protocol/frames.js';
-import type { Muc2Channel, Muc2Preview } from '../protocol/muc2.js';
+import type { MuxChannel, MuxPreview } from '../protocol/mux.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
-import { muc2 } from './muc2.js';
+import { mux } from './mux.js';
 import { roomRow } from './bookmarks.js';
-import { muc2Voice } from './muc2-voice.js';
+import { muxVoice } from './mux-voice.js';
 import { gridKey, groupCallGrid } from './group-call-grid.js';
 import { forgetCached, watchCached } from './attachments.js';
 import { forgetLocal } from './local-keys.js';
@@ -40,13 +40,13 @@ export const GUEST_POW_EVENT = 'PowProgress';
 export const GUEST_CONNECT_MS = 20_000;
 
 /**
- * A guest's way into a conference from a link (muc2 docs/guests.md G5),
+ * A guest's way into a conference from a link (mux docs/guests.md G5),
  * for the browser tab with no account:
  *
  * - the page signs in anonymously on the room's own server when it opens
  *   (`account add -acc <server> -anonymous 1`, libtacky's SASL ANONYMOUS
- *   account, guests.md G1) and reads the link's card (`muc2 preview`);
- * - Join as guest redeems the token with the typed name (`muc2 join
+ *   account, guests.md G1) and reads the link's card (`mux preview`);
+ * - Join as guest redeems the token with the typed name (`mux join
  *   -token -nick`; libtacky declares the anonymous account a guest in the
  *   join), joins the room's voice channel (`groupcall join`) and opens its
  *   text channel beside it;
@@ -67,7 +67,7 @@ export class Guest extends Observable {
     /** The full JID the server bound for it. */
     jid = '';
     connected = false;
-    preview: Muc2Preview | null = null;
+    preview: MuxPreview | null = null;
     /** Whether the card is being read. */
     reading = false;
     /**
@@ -105,7 +105,7 @@ export class Guest extends Observable {
                 if (back && this.phase === 'in' && this.voice && !groupCallGrid(store).call(gridKey(this.acc, this.voice))) {
                     this.#callSeen = false;
                     groupCallGrid(store).drawnElsewhere(gridKey(this.acc, this.voice));
-                    void muc2Voice(store).join(this.acc, this.voice, this.link?.room ?? '');
+                    void muxVoice(store).join(this.acc, this.voice, this.link?.room ?? '');
                 }
                 this.#settle(true);
                 this.changed();
@@ -143,7 +143,7 @@ export class Guest extends Observable {
             this.changed();
         });
         // Told before the join's error frame, so the join's failure reads it.
-        b.on('muc2', 'JoinRefused', (a: Record<string, JsonValue>) => {
+        b.on('mux', 'JoinRefused', (a: Record<string, JsonValue>) => {
             if (!mine(a)) return;
             this.#refusal = { condition: String(a.condition ?? ''), app: String(a.app ?? '') };
         });
@@ -211,7 +211,7 @@ export class Guest extends Observable {
         this.changed();
     }
 
-    /** Read the link's card on the session Join as guest made (`muc2 preview`): the room's name for the shell, a spent token said before the join. */
+    /** Read the link's card on the session Join as guest made (`mux preview`): the room's name for the shell, a spent token said before the join. */
     async #readCard(): Promise<void> {
         const link = this.link;
         if (!link) return;
@@ -220,7 +220,7 @@ export class Guest extends Observable {
         try {
             if (!this.acc || !this.connected) return;
             try {
-                this.preview = await muc2(this.#store).preview(this.acc, link.room, link.token);
+                this.preview = await mux(this.#store).preview(this.acc, link.room, link.token);
             } catch (err) {
                 this.problem = joinProblem('', '', errorText(err)) === 'bad-token' ? 'bad-token' : this.problem;
             }
@@ -335,7 +335,7 @@ export class Guest extends Observable {
         // The name for every join from now on (the text channels' too).
         quietly(() => this.#store.api.wire.account.set({ acc: this.acc, nick: name }));
         this.#refusal = null;
-        const m = muc2(this.#store);
+        const m = mux(this.#store);
         const r = await m.join(this.acc, link.room, { token: link.token, nick: name });
         if (!r.ok) {
             const why = this.#refusal as { condition: string; app: string } | null;
@@ -345,7 +345,7 @@ export class Guest extends Observable {
             return false;
         }
         await m.refreshChannels(this.acc, link.room);
-        const channels: Muc2Channel[] = m.channels(this.acc, link.room) ?? [];
+        const channels: MuxChannel[] = m.channels(this.acc, link.room) ?? [];
         this.voice = channels.find((c) => c.kind === 'voice')?.jid.toLowerCase() ?? '';
         this.text = (channels.find((c) => (c.kind ?? 'text') === 'text')?.jid ?? link.room).toLowerCase();
         this.phase = 'in';
@@ -354,7 +354,7 @@ export class Guest extends Observable {
         if (this.voice) {
             // The shell draws the call beside the channel: no sheet over it.
             groupCallGrid(this.#store).drawnElsewhere(gridKey(this.acc, this.voice));
-            await muc2Voice(this.#store).join(this.acc, this.voice, link.room);
+            await muxVoice(this.#store).join(this.acc, this.voice, link.room);
         }
         return true;
     }

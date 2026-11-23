@@ -506,7 +506,7 @@ export interface MessageContent {
     active?: boolean;
     /** `call_invite`: whether anyone is in the call, as its room last said; absent while not known. */
     live?: boolean;
-    /** `call_invite`: an invite to a MUC2 voice channel ("come to voice", XEP-0482 with <voice channel/>), `room` the channel. */
+    /** `call_invite`: an invite to a MUX voice channel ("come to voice", XEP-0482 with <voice channel/>), `room` the channel. */
     voice?: boolean;
 }
 
@@ -657,7 +657,7 @@ export interface CallInvite {
     active: boolean;
     /** Anyone is in the call, as its room last said: true, false, or null while the room has not answered. */
     live: boolean | null;
-    /** A MUC2 voice channel's ("come to voice"): `room` is the channel; absent otherwise. */
+    /** A MUX voice channel's ("come to voice"): `room` is the channel; absent otherwise. */
     voice?: boolean;
 }
 
@@ -1460,14 +1460,14 @@ export interface ChatEntry {
     nick?: string;
     room_name?: string;
     /**
-     * A MUC2 channel's room (libtacky's `muc2` module, from the channel's
-     * disco#info `https://ns.another.im/muc2/0#channel` form): the room's
+     * A MUX channel's room (libtacky's `mux` module, from the channel's
+     * disco#info `https://ns.another.im/mux/0#channel` form): the room's
      * JID, the lobby's own on the lobby. The list groups a room's channels
      * under it by this, never by the channel's address. Absent on other rows.
      */
-    muc2_room?: string;
-    /** A MUC2 channel's kind: `text` (a room row), later `voice` or `feed`. */
-    muc2_kind?: 'text' | 'voice' | 'feed' | (string & {});
+    mux_room?: string;
+    /** A MUX channel's kind: `text` (a room row), later `voice` or `feed`. */
+    mux_kind?: 'text' | 'voice' | 'feed' | (string & {});
     autojoin: boolean;
     last_activity: number;
     unread: number;

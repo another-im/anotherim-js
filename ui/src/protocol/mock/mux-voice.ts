@@ -1,20 +1,20 @@
 import type { JsonValue } from '../frames.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
-import { mockVoiceChannel } from './muc2.js';
+import { mockVoiceChannel } from './mux.js';
 import { mockGuestNick } from './guests.js';
 
 /*
- * The MUC2 world's voice channels as libtacky's muc2voice route answers
- * them (the service's muc2-voice-0): `another`'s Voice (three in it:
+ * The MUX world's voice channels as libtacky's muxvoice route answers
+ * them (the service's mux-voice-0): `another`'s Voice (three in it:
  * Pavel with his camera, Mira muted, Kalev sharing his screen) and Stage
- * (a stage: Oksana a speaker, Liis with her hand up). `muc2voice channel`
+ * (a stage: Oksana a speaker, Liis with her hand up). `muxvoice channel`
  * reads the #info form, `watch` the occupancy, `groupcall join` on a voice
  * channel puts the account in (a <State> joining then live, kind
- * muc2voice, e2ee none), and every change after it -- our microphone,
+ * muxvoice, e2ee none), and every change after it -- our microphone,
  * camera, screen, deafen, hand, a moderator's action, a leave -- comes as a
  * new <State> (idle while we are out) as libtacky sends it.
  *
- *     anotherim.backend.notify('mock', 'voiceMoved', { jid: 'another.voice@muc2.another.im', to: 'another.stage@muc2.another.im' })
+ *     anotherim.backend.notify('mock', 'voiceMoved', { jid: 'another.voice@mux.another.im', to: 'another.stage@mux.another.im' })
  *
  * moves us as a moderator would (<Moved>, then the join of `to`).
  *
@@ -23,7 +23,7 @@ import { mockGuestNick } from './guests.js';
  * stream, and only then does the participant's row carry `screen`; it says
  * 0 when we stop watching, the sharer stops or leaves, or we leave.
  *
- *     anotherim.backend.notify('mock', 'voiceShare', { jid: 'another.voice@muc2.another.im', nick: 'pavel', enabled: true })
+ *     anotherim.backend.notify('mock', 'voiceShare', { jid: 'another.voice@mux.another.im', nick: 'pavel', enabled: true })
  *
  * starts or stops someone's share (<ScreenShare>).
  */
@@ -84,22 +84,22 @@ function row(occupant_id: string, nick: string, over: Partial<Row> = {}): Row {
 }
 
 function voices(ctx: MockContext): Map<string, Channel> {
-    let m = ctx.state.get('muc2voice') as Map<string, Channel> | undefined;
+    let m = ctx.state.get('muxvoice') as Map<string, Channel> | undefined;
     if (m) return m;
     m = new Map([
         [
-            'another.voice@muc2.another.im',
+            'another.voice@mux.another.im',
             {
-                jid: 'another.voice@muc2.another.im',
+                jid: 'another.voice@mux.another.im',
                 stage: false,
                 joined: false,
                 rows: [row('occ-pavel', 'pavel', { camera: true }), row('occ-mira', 'mira', { self_mute: true }), row('occ-kalev', 'kalev', { screen: true })],
             },
         ],
         [
-            'another.stage@muc2.another.im',
+            'another.stage@mux.another.im',
             {
-                jid: 'another.stage@muc2.another.im',
+                jid: 'another.stage@mux.another.im',
                 stage: true,
                 joined: false,
                 rows: [row('occ-oksana', 'oksana', { speaker: true }), row('occ-liis', 'liis', { hand: true, hand_since: Date.UTC(2026, 10, 22, 12, 4) * 1000 })],
@@ -107,16 +107,16 @@ function voices(ctx: MockContext): Map<string, Channel> {
         ],
         [
             // The guests' meeting (mock/guests.ts): two in it already.
-            'standup.meeting@muc2.another.im',
+            'standup.meeting@mux.another.im',
             {
-                jid: 'standup.meeting@muc2.another.im',
+                jid: 'standup.meeting@mux.another.im',
                 stage: false,
                 joined: false,
                 rows: [row('occ-pavel', 'pavel', { camera: true }), row('occ-mira', 'mira', { self_mute: true })],
             },
         ],
     ]);
-    ctx.state.set('muc2voice', m);
+    ctx.state.set('muxvoice', m);
     return m;
 }
 
@@ -148,7 +148,7 @@ function state(ctx: MockContext, c: Channel, phase?: string): Record<string, Jso
         acc: ctx.acc,
         jid: c.jid,
         chat: c.jid,
-        kind: 'muc2voice',
+        kind: 'muxvoice',
         phase: p,
         count: c.rows.length,
         hosted: false,
@@ -184,15 +184,15 @@ function tell(ctx: MockContext, c: Channel): void {
     ctx.emit('groupcall', 'State', state(ctx, c));
 }
 
-mockHandler('muc2voice.channel', (args, ctx) => {
+mockHandler('muxvoice.channel', (args, ctx) => {
     const c = need(ctx, String(args.jid ?? ''));
     const at = mockVoiceChannel(ctx, c.jid)!;
     return { room: at.room, name: at.name, transport: 'livekit', participants: c.rows.length, max: 25, video: true, screen: true, stage: c.stage, e2ee: 'none' } as unknown as JsonValue;
 });
 
-mockHandler('muc2voice.watch', (args, ctx) => need(ctx, String(args.jid ?? '')).rows as unknown as JsonValue);
+mockHandler('muxvoice.watch', (args, ctx) => need(ctx, String(args.jid ?? '')).rows as unknown as JsonValue);
 
-mockHandler('muc2voice.unwatch', (args, ctx) => {
+mockHandler('muxvoice.unwatch', (args, ctx) => {
     need(ctx, String(args.jid ?? ''));
     return '';
 });
@@ -207,7 +207,7 @@ function inCall(ctx: MockContext, jid: string): [Channel, Row] {
 function join(ctx: MockContext, c: Channel): void {
     const at = mockVoiceChannel(ctx, c.jid)!;
     if (!at.member) {
-        ctx.emit('groupcall', 'Warning', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice', code: 'not-member', reason: 'not a member of the room' });
+        ctx.emit('groupcall', 'Warning', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', code: 'not-member', reason: 'not a member of the room' });
         throw new Error('forbidden: not a member of the room');
     }
     // One voice channel per room: joining this one leaves the other.
@@ -217,7 +217,7 @@ function join(ctx: MockContext, c: Channel): void {
     if (!c.rows.some((r) => r.occupant_id === SELF)) c.rows.push(row(SELF, mockGuestNick(ctx.state, ctx.acc) || 'ann', { speaker: !c.stage || at.owner }));
     ctx.emit('groupcall', 'State', state(ctx, c, 'joining'));
     ctx.later(() => {
-        ctx.emit('groupcall', 'Joined', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice' });
+        ctx.emit('groupcall', 'Joined', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice' });
         tell(ctx, c);
     }, 20);
 }
@@ -226,7 +226,7 @@ function join(ctx: MockContext, c: Channel): void {
 function unwatch(ctx: MockContext, c: Channel, id: string): void {
     if (!c.watching?.delete(id)) return;
     const nick = c.rows.find((x) => x.occupant_id === id)?.nick ?? '';
-    ctx.emit('groupcall', 'StreamWatch', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice', nick, occupant_id: id, watching: false, stream: '' });
+    ctx.emit('groupcall', 'StreamWatch', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', nick, occupant_id: id, watching: false, stream: '' });
 }
 
 function leave(ctx: MockContext, c: Channel, reason = ''): void {
@@ -234,7 +234,7 @@ function leave(ctx: MockContext, c: Channel, reason = ''): void {
     c.joined = false;
     c.rows = c.rows.filter((r) => r.occupant_id !== SELF);
     ctx.emit('groupcall', 'State', state(ctx, c, 'ended'));
-    ctx.emit('groupcall', 'Left', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice', reason });
+    ctx.emit('groupcall', 'Left', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', reason });
     tell(ctx, c);
 }
 
@@ -304,7 +304,7 @@ mockHandler('groupcall.watch_stream', (args, ctx) => {
     // The subscription comes up a moment later, as the SFU's track does.
     ctx.later(() => {
         if (!c.watching?.has(r.occupant_id)) return;
-        ctx.emit('groupcall', 'StreamWatch', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice', nick: r.nick, occupant_id: r.occupant_id, watching: true, stream: 'mock-remote-grid-2' });
+        ctx.emit('groupcall', 'StreamWatch', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', nick: r.nick, occupant_id: r.occupant_id, watching: true, stream: 'mock-remote-grid-2' });
         tell(ctx, c);
     }, 20);
     return '';
@@ -317,19 +317,19 @@ mockHandler('mock.voiceShare', (args, ctx) => {
     if (!r) throw new Error('item-not-found: not in the call');
     r.screen = args.enabled === true || args.enabled === 1;
     if (!r.screen) unwatch(ctx, c, r.occupant_id);
-    ctx.emit('groupcall', 'ScreenShare', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice', nick: r.nick, peer: '', sid: r.occupant_id, enabled: r.screen, self: false });
+    ctx.emit('groupcall', 'ScreenShare', { acc: ctx.acc, jid: c.jid, kind: 'muxvoice', nick: r.nick, peer: '', sid: r.occupant_id, enabled: r.screen, self: false });
     tell(ctx, c);
     return null;
 });
 
-mockHandler('muc2voice.set_deafen', (args, ctx) => {
+mockHandler('muxvoice.set_deafen', (args, ctx) => {
     const [c, mine] = inCall(ctx, String(args.jid ?? ''));
     mine.self_deaf = args.enabled === true || args.enabled === 1;
     tell(ctx, c);
     return '';
 });
 
-mockHandler('muc2voice.set_hand', (args, ctx) => {
+mockHandler('muxvoice.set_hand', (args, ctx) => {
     const [c, mine] = inCall(ctx, String(args.jid ?? ''));
     if (!c.stage) throw new Error('not-allowed: not a stage');
     mine.hand = args.raised === true || args.raised === 1;
@@ -338,7 +338,7 @@ mockHandler('muc2voice.set_hand', (args, ctx) => {
     return '';
 });
 
-mockHandler('muc2voice.moderate', (args, ctx) => {
+mockHandler('muxvoice.moderate', (args, ctx) => {
     const c = need(ctx, String(args.jid ?? ''));
     const at = mockVoiceChannel(ctx, c.jid)!;
     if (!at.owner) throw new Error('forbidden: you may not do that here');
@@ -391,7 +391,7 @@ mockHandler('muc2voice.moderate', (args, ctx) => {
 mockHandler('mock.voiceMoved', (args, ctx) => {
     const from = need(ctx, String(args.jid ?? ''));
     const to = channelAt(ctx, String(args.to ?? ''));
-    ctx.emit('muc2voice', 'Moved', { acc: ctx.acc, jid: from.jid, to: to?.jid ?? '', by: 'occ-pavel' });
+    ctx.emit('muxvoice', 'Moved', { acc: ctx.acc, jid: from.jid, to: to?.jid ?? '', by: 'occ-pavel' });
     if (from.joined) leave(ctx, from, 'moved');
     if (to) join(ctx, to);
     return null;
@@ -406,7 +406,7 @@ function leaveRoomVoice(ctx: MockContext, room: string): void {
     for (const c of voices(ctx).values()) if (c.joined && mockVoiceChannel(ctx, c.jid)?.room === low(room)) leave(ctx, c, 'left-room');
 }
 
-for (const method of ['muc2.leave', 'muc2.destroy']) {
+for (const method of ['mux.leave', 'mux.destroy']) {
     const before = findMockHandler(method);
     mockHandler(method, (args, ctx) => {
         const answer = before?.(args, ctx);

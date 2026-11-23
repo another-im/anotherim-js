@@ -40,7 +40,7 @@ export function problemText(p: GuestProblem): string {
 
 /**
  * A conference link in a browser tab with no account (state/guest.ts,
- * muc2 docs/guests.md G5): first the join page -- the room's card from the
+ * mux docs/guests.md G5): first the join page -- the room's card from the
  * link, a name, Join as guest, Sign in, Create an account, in that order --
  * then, as a guest, a shell of its own: the room's voice channel's call
  * and its text channel beside it, our name with the guest mark, "Not

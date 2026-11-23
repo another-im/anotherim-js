@@ -3,8 +3,8 @@ import { roomOf } from './model.js';
 import { parseXmppUri } from './xmpp-uri.js';
 
 /*
- * MUC2 rooms as libtacky's `muc2` module reports them (the MUC2 design §2-§5,
- * the component's specs muc2-0, muc2-perm-0, muc2-policy-0): a room is a
+ * MUX rooms as libtacky's `mux` module reports them (the MUX design §2-§5,
+ * the component's specs mux-0, mux-perm-0, mux-policy-0): a room is a
  * place with members, hats and channels; its JID is also its first text
  * channel (the lobby), every other text channel a XEP-0045 room of its own.
  * The chat itself is the muc module's; these are the room's facts around it.
@@ -13,47 +13,47 @@ import { parseXmppUri } from './xmpp-uri.js';
  * report with less still types.
  */
 
-export const MUC2_NS = 'https://ns.another.im/muc2/0';
-export const MUC2_HAT = 'https://ns.another.im/muc2/hat/';
-export const HAT_EVERYONE = `${MUC2_HAT}everyone`;
-export const HAT_MEMBER = `${MUC2_HAT}member`;
-export const HAT_MODERATOR = `${MUC2_HAT}moderator`;
-export const HAT_ADMIN = `${MUC2_HAT}admin`;
-export const HAT_OWNER = `${MUC2_HAT}owner`;
+export const MUX_NS = 'https://ns.another.im/mux/0';
+export const MUX_HAT = 'https://ns.another.im/mux/hat/';
+export const HAT_EVERYONE = `${MUX_HAT}everyone`;
+export const HAT_MEMBER = `${MUX_HAT}member`;
+export const HAT_MODERATOR = `${MUX_HAT}moderator`;
+export const HAT_ADMIN = `${MUX_HAT}admin`;
+export const HAT_OWNER = `${MUX_HAT}owner`;
 
-export type Muc2JoinModel = 'open' | 'knock' | 'invite' | 'closed';
-export const JOIN_MODELS: readonly Muc2JoinModel[] = ['open', 'knock', 'invite', 'closed'];
-export type Muc2Template = 'private-group' | 'team' | 'community';
-export const TEMPLATES: readonly Muc2Template[] = ['private-group', 'team', 'community'];
-export type Muc2Kind = 'text' | 'voice' | 'feed';
-export type Muc2Level = 'all' | 'mentions' | 'none';
+export type MuxJoinModel = 'open' | 'knock' | 'invite' | 'closed';
+export const JOIN_MODELS: readonly MuxJoinModel[] = ['open', 'knock', 'invite', 'closed'];
+export type MuxTemplate = 'private-group' | 'team' | 'community';
+export const TEMPLATES: readonly MuxTemplate[] = ['private-group', 'team', 'community'];
+export type MuxKind = 'text' | 'voice' | 'feed';
+export type MuxLevel = 'all' | 'mentions' | 'none';
 
-/** A MUC2 service of the account's server (`muc2 services`). */
-export interface Muc2Service {
+/** A MUX service of the account's server (`mux services`). */
+export interface MuxService {
     jid: string;
     name?: string;
     /** This account may create rooms there (the service's #create feature for it). */
     may_create?: boolean;
-    /** The service's policy form (muc2-policy-0), the fields the page reads. */
+    /** The service's policy form (mux-policy-0), the fields the page reads. */
     policy?: { slug_max_length?: number; rules_url?: string; invite_max_lifetime?: number; invite_max_uses?: number };
 }
 
-/** A public room as the service lists it (`muc2 rooms`). */
-export interface Muc2Listing {
+/** A public room as the service lists it (`mux rooms`). */
+export interface MuxListing {
     jid: string;
     name?: string;
     description?: string;
     members?: number;
     online?: number;
-    join_model?: Muc2JoinModel | (string & {});
+    join_model?: MuxJoinModel | (string & {});
 }
 
-/** A room's disco#info, its `#room` form read (`muc2 room`). */
-export interface Muc2Room {
+/** A room's disco#info, its `#room` form read (`mux room`). */
+export interface MuxRoom {
     jid: string;
     name?: string;
     description?: string;
-    join_model?: Muc2JoinModel | (string & {});
+    join_model?: MuxJoinModel | (string & {});
     public?: boolean;
     members?: number;
     online?: number;
@@ -76,18 +76,18 @@ export interface Muc2Room {
 }
 
 /** What the page knows of a room: its facts, and our standing there (from our permissions and joins). */
-export interface Muc2RoomState extends Muc2Room {
+export interface MuxRoomState extends MuxRoom {
     /** We hold everything there (an owner's, or a hat's `administrator`). */
     owner?: boolean;
     /** Our join was filed and waits for a moderator (a knock room). */
     knocked?: boolean;
 }
 
-/** A channel of a room (`muc2 channels`, the space node's items). */
-export interface Muc2Channel {
+/** A channel of a room (`mux channels`, the space node's items). */
+export interface MuxChannel {
     jid: string;
     name?: string;
-    kind?: Muc2Kind | (string & {});
+    kind?: MuxKind | (string & {});
     position?: number;
     category?: string;
     privacy?: 'inherit' | 'hats' | 'explicit' | (string & {});
@@ -95,31 +95,31 @@ export interface Muc2Channel {
     autojoin?: boolean;
 }
 
-/** One's own permissions in a room or a channel (`<permissions/>`, muc2-perm-0 §6). */
-export interface Muc2Permissions {
+/** One's own permissions in a room or a channel (`<permissions/>`, mux-perm-0 §6). */
+export interface MuxPermissions {
     version?: string;
     allow: string[];
     /** While timed out: when it ends (µs since the epoch); 0 or absent otherwise. */
     until?: number;
 }
 
-/** The answer to `muc2 join`. */
-export interface Muc2Joined {
+/** The answer to `mux join`. */
+export interface MuxJoined {
     room?: string;
     nick?: string;
     occupant_id?: string;
-    permissions?: Muc2Permissions;
-    subscriptions?: Array<{ channel: string; level: Muc2Level | (string & {}) }>;
+    permissions?: MuxPermissions;
+    subscriptions?: Array<{ channel: string; level: MuxLevel | (string & {}) }>;
 }
 
-/** What `muc2 create` and `create_channel` answer: the room and the channels made. */
-export interface Muc2Created {
+/** What `mux create` and `create_channel` answer: the room and the channels made. */
+export interface MuxCreated {
     room: string;
-    channels: Muc2Channel[];
+    channels: MuxChannel[];
 }
 
-/** One overwrite of a channel (muc2-perm-0 §6): a hat's or a member's. */
-export interface Muc2Overwrite {
+/** One overwrite of a channel (mux-perm-0 §6): a hat's or a member's. */
+export interface MuxOverwrite {
     hat?: string;
     jid?: string;
     allow?: string[];
@@ -127,13 +127,13 @@ export interface Muc2Overwrite {
     until?: number;
 }
 
-export interface Muc2Overwrites {
+export interface MuxOverwrites {
     version?: string;
-    overwrites: Muc2Overwrite[];
+    overwrites: MuxOverwrite[];
 }
 
-/** An invite link made (`muc2 invite`) or listed (`muc2 invites`, no token). */
-export interface Muc2Invite {
+/** An invite link made (`mux invite`) or listed (`mux invites`, no token). */
+export interface MuxInvite {
     id?: string;
     token?: string;
     uri?: string;
@@ -150,8 +150,8 @@ export interface Muc2Invite {
     creator?: string;
 }
 
-/** The invite card (`muc2 preview`): what a link opens, before joining. */
-export interface Muc2Preview {
+/** The invite card (`mux preview`): what a link opens, before joining. */
+export interface MuxPreview {
     name?: string;
     description?: string;
     avatar?: string;
@@ -163,7 +163,7 @@ export interface Muc2Preview {
     expire?: number;
 }
 
-/** The longest slug a service takes when its policy does not say (muc2-0 §5.1 `slug-max-length`). */
+/** The longest slug a service takes when its policy does not say (mux-0 §5.1 `slug-max-length`). */
 export const SLUG_MAX = 32;
 
 /** Cyrillic letters in Latin (Russian, Ukrainian and Belarusian, passport style), for a slug made from a name. */
@@ -179,7 +179,7 @@ export function transliterate(s: string): string {
 }
 
 /**
- * A slug from a room's or a channel's name (`[a-z0-9_-]{1,max}`, muc2-0
+ * A slug from a room's or a channel's name (`[a-z0-9_-]{1,max}`, mux-0
  * §3): lower case, Cyrillic in Latin, accents off, every run of anything
  * else one `-`, trimmed to `max`; '' when nothing is left.
  */
@@ -213,14 +213,14 @@ export function addressRefusal(words: string): 'taken' | 'malformed' | '' {
     return '';
 }
 
-/** Whether a chat row is a MUC2 channel (the lobby included). */
-export function isMuc2(c: Pick<ChatEntry, 'muc2_room'>): boolean {
-    return !!c.muc2_room;
+/** Whether a chat row is a MUX channel (the lobby included). */
+export function isMux(c: Pick<ChatEntry, 'mux_room'>): boolean {
+    return !!c.mux_room;
 }
 
 /** Whether a row is a room's lobby: the channel whose JID is the room's. */
-export function isLobby(c: Pick<ChatEntry, 'jid' | 'muc2_room'>): boolean {
-    return !!c.muc2_room && roomOf(c.jid).toLowerCase() === roomOf(c.muc2_room).toLowerCase();
+export function isLobby(c: Pick<ChatEntry, 'jid' | 'mux_room'>): boolean {
+    return !!c.mux_room && roomOf(c.jid).toLowerCase() === roomOf(c.mux_room).toLowerCase();
 }
 
 /*
@@ -228,11 +228,11 @@ export function isLobby(c: Pick<ChatEntry, 'jid' | 'muc2_room'>): boolean {
  * four shapes of overwrites over the built-in hats, never a grid of
  * permissions. `hats` gates the channel on one hat of the room's.
  */
-export type Muc2Preset = 'open' | 'announcements' | 'hats' | 'private';
-export const PRESETS: readonly Muc2Preset[] = ['open', 'announcements', 'hats', 'private'];
+export type MuxPreset = 'open' | 'announcements' | 'hats' | 'private';
+export const PRESETS: readonly MuxPreset[] = ['open', 'announcements', 'hats', 'private'];
 
 /** The overwrites a preset stands for. */
-export function presetOverwrites(preset: Muc2Preset, hat = ''): Muc2Overwrite[] {
+export function presetOverwrites(preset: MuxPreset, hat = ''): MuxOverwrite[] {
     switch (preset) {
         case 'open':
             return [];
@@ -264,7 +264,7 @@ function same(a: string[] | undefined, b: string[] | undefined): boolean {
     return x === y;
 }
 
-function sameEntries(have: Muc2Overwrite[], want: Muc2Overwrite[]): boolean {
+function sameEntries(have: MuxOverwrite[], want: MuxOverwrite[]): boolean {
     const live = have.filter((o) => (o.allow?.length || o.deny?.length) && !o.until);
     if (live.length !== want.length) return false;
     return want.every((w) => live.some((o) => o.hat === w.hat && !o.jid && same(o.allow, w.allow) && same(o.deny, w.deny)));
@@ -274,7 +274,7 @@ function sameEntries(have: Muc2Overwrite[], want: Muc2Overwrite[]): boolean {
  * Which preset a channel's overwrites are, with the hat of a hat-gated one;
  * `custom` for anything else (set by another client, or a member's own).
  */
-export function presetOf(list: Muc2Overwrite[]): { preset: Muc2Preset | 'custom'; hat?: string } {
+export function presetOf(list: MuxOverwrite[]): { preset: MuxPreset | 'custom'; hat?: string } {
     for (const p of ['open', 'announcements', 'private'] as const) if (sameEntries(list, presetOverwrites(p))) return { preset: p };
     const hat = list.find((o) => o.hat && o.hat !== HAT_EVERYONE && same(o.allow, ['view', 'send']))?.hat;
     if (hat && sameEntries(list, presetOverwrites('hats', hat))) return { preset: 'hats', hat };
@@ -287,7 +287,7 @@ export function presetOf(list: Muc2Overwrite[]): { preset: Muc2Preset | 'custom'
  * A member's own entry and any timed one (a timeout, `until`) are never
  * the presets' to clear: they are left as they are.
  */
-export function presetChange(have: Muc2Overwrite[], preset: Muc2Preset, hat = ''): Muc2Overwrite[] {
+export function presetChange(have: MuxOverwrite[], preset: MuxPreset, hat = ''): MuxOverwrite[] {
     const want = presetOverwrites(preset, hat);
     const keep = new Set(want.map((o) => o.hat));
     const gone = have.filter((o) => !!o.hat && !o.until && !keep.has(o.hat)).map((o) => ({ hat: o.hat!, allow: [], deny: [] }));
@@ -295,7 +295,7 @@ export function presetChange(have: Muc2Overwrite[], preset: Muc2Preset, hat = ''
 }
 
 /** A channel's place in its room's list: by category's first place, then position, then name. */
-export function channelOrder(channels: readonly Muc2Channel[]): Muc2Channel[] {
+export function channelOrder(channels: readonly MuxChannel[]): MuxChannel[] {
     const catAt = new Map<string, number>();
     for (const c of [...channels].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))) {
         const k = c.category ?? '';
@@ -310,8 +310,8 @@ export function channelOrder(channels: readonly Muc2Channel[]): Muc2Channel[] {
 }
 
 /** The head row of a room in the chat list, above its channels. */
-export interface Muc2Head {
-    muc2_head: true;
+export interface MuxHead {
+    mux_head: true;
     acc: string;
     /** The room's JID. */
     room: string;
@@ -335,8 +335,8 @@ export interface Muc2Head {
  * or a voice channel): drawn dimmed under its room, Discord's way; a press
  * joins and opens a text one.
  */
-export interface Muc2Ghost {
-    muc2_ghost: true;
+export interface MuxGhost {
+    mux_ghost: true;
     acc: string;
     room: string;
     jid: string;
@@ -345,14 +345,14 @@ export interface Muc2Ghost {
     kind: string;
 }
 
-export type ListItem = ChatEntry | Muc2Head | Muc2Ghost;
+export type ListItem = ChatEntry | MuxHead | MuxGhost;
 
-export function isHead(x: ListItem): x is Muc2Head {
-    return (x as Muc2Head).muc2_head === true;
+export function isHead(x: ListItem): x is MuxHead {
+    return (x as MuxHead).mux_head === true;
 }
 
-export function isGhost(x: ListItem): x is Muc2Ghost {
-    return (x as Muc2Ghost).muc2_ghost === true;
+export function isGhost(x: ListItem): x is MuxGhost {
+    return (x as MuxGhost).mux_ghost === true;
 }
 
 /** A chat row of the list: neither a room's head nor a channel not joined. */
@@ -360,13 +360,13 @@ export function isRow(x: ListItem): x is ChatEntry {
     return !isHead(x) && !isGhost(x);
 }
 
-/** Whether `groupRooms` puts a row under its room: a MUC2 channel that is not pinned (a pin keeps its own place). */
+/** Whether `groupRooms` puts a row under its room: a MUX channel that is not pinned (a pin keeps its own place). */
 export function grouped(c: ChatEntry): boolean {
-    return !!c.muc2_room && !c.pinned;
+    return !!c.mux_room && !c.pinned;
 }
 
 /**
- * The chat list with each MUC2 room's channels grouped under one head row,
+ * The chat list with each MUX room's channels grouped under one head row,
  * where the room's first row (the most recent) stood: the head (`room`'s
  * name, the channels' unread summed, the muted apart), then the channels
  * in the room's order (`order`, by JID; else by name), unless collapsed.
@@ -385,14 +385,14 @@ export function groupRooms(
         total?: (acc: string, room: string) => number | null;
         /**
          * The room's channels when read, for the ones not in the list (a
-         * {@link Muc2Ghost} each, in the room's order among the rows); none
+         * {@link MuxGhost} each, in the room's order among the rows); none
          * when absent or null.
          */
-        channels?: (acc: string, room: string) => readonly Muc2Channel[] | null;
+        channels?: (acc: string, room: string) => readonly MuxChannel[] | null;
     },
 ): ListItem[] {
     const groups = new Map<string, ChatEntry[]>();
-    const key = (c: ChatEntry) => `${opts.acc(c)}\u001f${roomOf(c.muc2_room!).toLowerCase()}`;
+    const key = (c: ChatEntry) => `${opts.acc(c)}\u001f${roomOf(c.mux_room!).toLowerCase()}`;
     for (const c of rows) {
         if (!grouped(c)) continue;
         const k = key(c);
@@ -413,7 +413,7 @@ export function groupRooms(
         if (done.has(k)) continue;
         done.add(k);
         const acc = opts.acc(c);
-        const room = roomOf(c.muc2_room!);
+        const room = roomOf(c.mux_room!);
         const members = groups.get(k)!;
         const order = opts.order(acc, room);
         const at = (r: ChatEntry) => {
@@ -424,7 +424,7 @@ export function groupRooms(
         const loud = members.filter((r) => !muted(r));
         const collapsed = opts.collapsed(acc, room);
         out.push({
-            muc2_head: true,
+            mux_head: true,
             acc,
             room,
             name: opts.name(acc, room, members),
@@ -439,15 +439,15 @@ export function groupRooms(
         if (collapsed) continue;
         const all = opts.channels?.(acc, room);
         const listed = new Set(members.map((r) => roomOf(r.jid).toLowerCase()));
-        const ghosts: Muc2Ghost[] = (all ?? [])
+        const ghosts: MuxGhost[] = (all ?? [])
             .filter((ch) => !listed.has(ch.jid.toLowerCase()))
-            .map((ch) => ({ muc2_ghost: true, acc, room, jid: ch.jid.toLowerCase(), name: ch.name || ch.jid.split('@')[0]!, kind: ch.kind ?? 'text' }));
+            .map((ch) => ({ mux_ghost: true, acc, room, jid: ch.jid.toLowerCase(), name: ch.name || ch.jid.split('@')[0]!, kind: ch.kind ?? 'text' }));
         if (!ghosts.length) {
             out.push(...sorted);
             continue;
         }
         // The lobby first, then every channel in the room's order, the ones not joined among them.
-        const place = (x: ChatEntry | Muc2Ghost) => {
+        const place = (x: ChatEntry | MuxGhost) => {
             const jid = isGhost(x) ? x.jid : roomOf(x.jid).toLowerCase();
             if (jid === room.toLowerCase()) return -1;
             const i = order ? order.indexOf(jid) : -1;
@@ -463,7 +463,7 @@ export function groupRooms(
  * with the room's "Room · " in front taken off (a channel's disco name is
  * "Room · channel").
  */
-export function channelName(c: Pick<ChatEntry, 'jid' | 'name'>, roomName: string, channel?: Muc2Channel): string {
+export function channelName(c: Pick<ChatEntry, 'jid' | 'name'>, roomName: string, channel?: MuxChannel): string {
     if (channel?.name) return channel.name;
     const n = c.name ?? '';
     const lead = `${roomName} · `;

@@ -35,8 +35,8 @@ probe() {
         echo " ok   $1 -> ${2:-(no redirect)}"
     fi
 }
-probe '/m/standup@muc2.another.im/Mt7pQ2xV9kL4wR8nB3cHfA' '/#xmpp:standup@muc2.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA'
-probe '/m/standup%40muc2.another.im/Mt7p' '/#xmpp:standup@muc2.another.im?join;password=Mt7p'
+probe '/m/standup@mux.another.im/Mt7pQ2xV9kL4wR8nB3cHfA' '/#xmpp:standup@mux.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA'
+probe '/m/standup%40mux.another.im/Mt7p' '/#xmpp:standup@mux.another.im?join;password=Mt7p'
 probe '/m/Mt7pQ2xV9kL4wR8nB3cHfA' '/#m/Mt7pQ2xV9kL4wR8nB3cHfA'
 probe '/i/' '/'
 probe '/m/' '/'
@@ -50,8 +50,8 @@ python3 - "$here/tools/serve.py" <<'PY' || failures=$((failures + 1))
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location('serve', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 want = {
-    '/m/standup@muc2.another.im/Mt7p': '/#xmpp:standup@muc2.another.im?join;password=Mt7p',
-    '/m/standup%40muc2.another.im/Mt7p': '/#xmpp:standup@muc2.another.im?join;password=Mt7p',
+    '/m/standup@mux.another.im/Mt7p': '/#xmpp:standup@mux.another.im?join;password=Mt7p',
+    '/m/standup%40mux.another.im/Mt7p': '/#xmpp:standup@mux.another.im?join;password=Mt7p',
     '/m/Mt7p': '/#m/Mt7p', '/i/': '/', '/m/a%0d%0aSet-Cookie:x=1/tok': '/', '/m/a@b.c/t%0d%0aX:1': '/', '/x': None,
 }
 bad = [(p, m.guest_redirect(p), w) for p, w in want.items() if m.guest_redirect(p) != w]

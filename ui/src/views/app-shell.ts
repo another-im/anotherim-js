@@ -61,7 +61,7 @@ import { dispatchShortcut } from './shortcuts.js';
 import { backMayChange, onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
-import { muc2 } from '../state/muc2.js';
+import { mux } from '../state/mux.js';
 import { shownJid } from '../protocol/jid.js';
 import { guest } from '../state/guest.js';
 import { guestsHere, isGuestAccount, roomServer } from '../state/guest-link.js';
@@ -787,20 +787,20 @@ export class AimAppShell extends LitElement {
         // A link clicked in a chat waits for that chat's account.
         if (!acc || (here && acc !== here)) return;
         this.#deepLink = null;
-        // A join link with a token of a room on one of the server's MUC2
+        // A join link with a token of a room on one of the server's MUX
         // services (XEP-0488's shape): once asked, the room's own card,
         // joined from there. Nothing goes to the room before the answer, and
         // a plain room's password never goes to it as a token.
         if (link.kind === 'join' && link.password) {
-            void muc2(this.store)
+            void mux(this.store)
                 .knownRoom(acc, link.jid)
                 .then((yes) => {
                     // From the guest page's Sign in or Create an account: asked there already.
                     const asked = this.#guestHandedBack;
                     this.#guestHandedBack = false;
                     if (!yes) this.#actOnLink(link, acc);
-                    else if (asked) this.store.ui.open('muc2-join', { acc, link: link.uri });
-                    else void this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('muc2-join', { acc, link: link.uri }));
+                    else if (asked) this.store.ui.open('mux-join', { acc, link: link.uri });
+                    else void this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('mux-join', { acc, link: link.uri }));
                 });
             return;
         }

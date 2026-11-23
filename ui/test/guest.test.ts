@@ -17,7 +17,7 @@ import {
     GUEST_SLOWPOW,
     GUEST_SLOWPOW_TOKEN,
 } from '../src/protocol/mock/guests.js';
-import { MUC2_TOKEN } from '../src/protocol/mock/muc2.js';
+import { MUX_TOKEN } from '../src/protocol/mock/mux.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { guest } from '../src/state/guest.js';
@@ -45,7 +45,7 @@ import { FRONT_KEY } from '../src/state/local-keys.js';
 
 /*
  * The guest's way into a conference from a link (state/guest.ts,
- * views/guest.ts, muc2 docs/guests.md G5) on the mock: the route, the join
+ * views/guest.ts, mux docs/guests.md G5) on the mock: the route, the join
  * page and its card, Join as guest into the voice channel with the text
  * channel beside it, Leave ending the session, the one-line problems, and
  * the two other ways in handing the link back.
@@ -100,8 +100,8 @@ afterEach(() => {
 
 describe('the link', () => {
     it('reads the short form /m/ROOM/TOKEN under any prefix, and nothing else', () => {
-        expect(guestLinkOfPath('/m/Standup@muc2.another.im/Mt7p')).toEqual({ room: 'standup@muc2.another.im', token: 'Mt7p' });
-        expect(guestLinkOfPath('/app/m/standup%40muc2.another.im/a%2Bb/')).toEqual({ room: 'standup@muc2.another.im', token: 'a+b' });
+        expect(guestLinkOfPath('/m/Standup@mux.another.im/Mt7p')).toEqual({ room: 'standup@mux.another.im', token: 'Mt7p' });
+        expect(guestLinkOfPath('/app/m/standup%40mux.another.im/a%2Bb/')).toEqual({ room: 'standup@mux.another.im', token: 'a+b' });
         expect(guestLinkOfPath('/m/Mt7p')).toBeNull();
         expect(guestLinkOfPath('/m/no-room/Mt7p')).toBeNull();
         expect(guestLinkOfPath('/app/')).toBeNull();
@@ -110,21 +110,21 @@ describe('the link', () => {
     });
 
     it('turns the short form into the join link the app already understands', () => {
-        const uri = uriFromPath('/m/standup@muc2.another.im/a+b')!;
-        expect(uri).toBe(guestUri({ room: 'standup@muc2.another.im', token: 'a+b' }));
-        expect(classify(uri)).toEqual({ kind: 'join', uri, jid: 'standup@muc2.another.im', password: 'a+b' });
+        const uri = uriFromPath('/m/standup@mux.another.im/a+b')!;
+        expect(uri).toBe(guestUri({ room: 'standup@mux.another.im', token: 'a+b' }));
+        expect(classify(uri)).toEqual({ kind: 'join', uri, jid: 'standup@mux.another.im', password: 'a+b' });
     });
 
     it('takes the short form off the location as it takes the fragment', () => {
         const replaced: string[] = [];
-        const loc = { hash: '', pathname: '/app/m/standup@muc2.another.im/Mt7p', search: '?x' } as Location;
+        const loc = { hash: '', pathname: '/app/m/standup@mux.another.im/Mt7p', search: '?x' } as Location;
         const hist = { replaceState: (_s: unknown, _t: string, url: string) => replaced.push(url) } as unknown as History;
-        expect(takeDeepLink(loc, hist)).toMatchObject({ kind: 'join', jid: 'standup@muc2.another.im', password: 'Mt7p' });
+        expect(takeDeepLink(loc, hist)).toMatchObject({ kind: 'join', jid: 'standup@mux.another.im', password: 'Mt7p' });
         expect(replaced).toEqual(['/app/?x']);
     });
 
     it("names the room's own server: the service's domain without its first label", () => {
-        expect(roomServer('standup@muc2.another.im')).toBe('another.im');
+        expect(roomServer('standup@mux.another.im')).toBe('another.im');
         expect(roomServer('town@muc.noanon.example')).toBe('noanon.example');
         expect(roomServer('room@example.org')).toBe('example.org');
     });
@@ -194,9 +194,9 @@ describe('the join page', () => {
         // The name for every join from now on (account set -nick), and the JID the server assigned.
         expect(sent.find((f) => f[0] === 'account' && f[1] === 'set')?.[2]).toEqual({ acc: 'another.im', nick: 'Kati' });
         expect(guest(store).jid).toBe('guest-7f3a2c@another.im/web');
-        expect(asked.find((f) => f[0] === 'muc2' && f[1] === 'join')?.[2]).toEqual({ acc: 'another.im', room: GUEST_MEETING, token: GUEST_MEETING_TOKEN, nick: 'Kati' });
-        await until(() => expect(asked.some((f) => f[0] === 'groupcall' && f[1] === 'join' && f[2].jid === 'standup.meeting@muc2.another.im')).toBe(true));
-        await until(() => expect(groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@muc2.another.im'))).not.toBeNull());
+        expect(asked.find((f) => f[0] === 'mux' && f[1] === 'join')?.[2]).toEqual({ acc: 'another.im', room: GUEST_MEETING, token: GUEST_MEETING_TOKEN, nick: 'Kati' });
+        await until(() => expect(asked.some((f) => f[0] === 'groupcall' && f[1] === 'join' && f[2].jid === 'standup.meeting@mux.another.im')).toBe(true));
+        await until(() => expect(groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@mux.another.im'))).not.toBeNull());
         await pageOf(shell)!.updateComplete;
         // The guest shell: the room, our name with the guest mark, no end-to-end encryption, Leave; the call and the channel.
         expect(inPage(shell, '[data-testid="guest-room"]')?.textContent).toBe('Daily standup');
@@ -218,12 +218,12 @@ describe('the join page', () => {
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
-        await until(() => expect(groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@muc2.another.im'))).not.toBeNull());
+        await until(() => expect(groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@mux.another.im'))).not.toBeNull());
         await pageOf(shell)!.updateComplete;
         (inPage(shell, '.leave') as HTMLButtonElement).click();
         await until(() => expect(guest(store).phase).toBe('left'));
         await until(() => expect(removes(sent).map((f) => f[2])).toEqual([{ acc: 'another.im' }]));
-        expect(sent.some((f) => f[0] === 'groupcall' && f[1] === 'leave') || groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@muc2.another.im')) === null).toBe(true);
+        expect(sent.some((f) => f[0] === 'groupcall' && f[1] === 'leave') || groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@mux.another.im')) === null).toBe(true);
         expect(localStorage.getItem(GUEST_ACCOUNT_KEY)).toBeNull();
         await pageOf(shell)!.updateComplete;
         expect(inPage(shell, '.left')?.textContent).toBe('You left the meeting.');
@@ -240,7 +240,7 @@ describe('the join page', () => {
         await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
-        const key = gridKey('another.im', 'standup.meeting@muc2.another.im');
+        const key = gridKey('another.im', 'standup.meeting@mux.another.im');
         await until(() => expect(groupCallGrid(store).call(key)).not.toBeNull());
         await groupCallGrid(store).leave(key);
         await until(() => expect(guest(store).phase).toBe('left'));
@@ -273,7 +273,7 @@ describe('the join page', () => {
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('This link has expired or is not valid'));
-        expect(asked.some((f) => f[0] === 'muc2' && f[1] === 'join')).toBe(false);
+        expect(asked.some((f) => f[0] === 'mux' && f[1] === 'join')).toBe(false);
         expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
         await backend.stop();
     });
@@ -362,8 +362,8 @@ describe('the other two ways in', () => {
         expect((card as unknown as { stage: string }).stage).toBe('menu');
         // An account signs in: the room's card opens on it, not asked again.
         store.signIn('me@another.im', 'pw');
-        await until(() => expect(store.ui.state.sheets.some((s) => s.kind === 'muc2-join')).toBe(true));
-        const sheet = store.ui.state.sheets.find((s) => s.kind === 'muc2-join')!;
+        await until(() => expect(store.ui.state.sheets.some((s) => s.kind === 'mux-join')).toBe(true));
+        const sheet = store.ui.state.sheets.find((s) => s.kind === 'mux-join')!;
         expect(sheet.props).toMatchObject({ acc: 'me@another.im', link: guestUri({ room: GUEST_MEETING, token: GUEST_MEETING_TOKEN }) });
         expect(store.ui.state.dialog).toBeNull();
         await backend.stop();
@@ -503,7 +503,7 @@ describe('what a guest leaves in the browser', () => {
 
 describe('around it', () => {
     it('with an account, the link is the room card as before: no guest page', async () => {
-        const { backend, shell, store } = await boot(link('pond@muc2.another.im', MUC2_TOKEN), {});
+        const { backend, shell, store } = await boot(link('pond@mux.another.im', MUX_TOKEN), {});
         await until(() => expect(store.state.connState[ACCOUNT]).toBe('connected'));
         await new Promise((r) => setTimeout(r, 100));
         expect(pageOf(shell)).toBeNull();

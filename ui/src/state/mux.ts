@@ -6,22 +6,22 @@ import {
     groupRooms,
     presetChange,
     slugOf,
-    type Muc2Channel,
-    type Muc2Invite,
-    type Muc2Joined,
-    type Muc2JoinModel,
-    type Muc2Listing,
-    type Muc2Overwrites,
-    type Muc2Permissions,
-    type Muc2Preset,
-    type Muc2Preview,
-    type Muc2Created,
-    type Muc2Room,
-    type Muc2RoomState,
-    type Muc2Service,
-    type Muc2Template,
+    type MuxChannel,
+    type MuxInvite,
+    type MuxJoined,
+    type MuxJoinModel,
+    type MuxListing,
+    type MuxOverwrites,
+    type MuxPermissions,
+    type MuxPreset,
+    type MuxPreview,
+    type MuxCreated,
+    type MuxRoom,
+    type MuxRoomState,
+    type MuxService,
+    type MuxTemplate,
     type ListItem,
-} from '../protocol/muc2.js';
+} from '../protocol/mux.js';
 import { isMuted } from './mute.js';
 import { roomTags } from './room-tags.js';
 import { chatActions } from './chat-actions.js';
@@ -29,19 +29,19 @@ import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
-export type Muc2JoinResult = { ok: true; joined: Muc2Joined } | { ok: false; knocked: true } | { ok: false; knocked: false; error: string };
+export type MuxJoinResult = { ok: true; joined: MuxJoined } | { ok: false; knocked: true } | { ok: false; knocked: false; error: string };
 
-export interface Muc2CreateOptions {
+export interface MuxCreateOptions {
     service: string;
     name: string;
     slug?: string;
     description?: string;
     public: boolean;
-    join_model: Muc2JoinModel;
-    template: Muc2Template;
+    join_model: MuxJoinModel;
+    template: MuxTemplate;
 }
 
-export interface Muc2InviteOptions {
+export interface MuxInviteOptions {
     channel?: string;
     /** Seconds the link lives; 0 for the service's longest. */
     expire?: number;
@@ -53,27 +53,27 @@ export interface Muc2InviteOptions {
 }
 
 interface Account {
-    services?: Muc2Service[] | null;
+    services?: MuxService[] | null;
     servicesAsking?: boolean;
     servicesRead?: Promise<void>;
     /** When a failed read may be tried again (ms): not on every redraw while offline. */
     servicesRetry?: number;
-    rooms: Map<string, Muc2Room>;
-    channels: Map<string, Muc2Channel[]>;
+    rooms: Map<string, MuxRoom>;
+    channels: Map<string, MuxChannel[]>;
     /** Our permissions by room or channel JID (lower case). */
-    perms: Map<string, Muc2Permissions>;
+    perms: Map<string, MuxPermissions>;
     asking: Set<string>;
     /** Rooms whose join waits for a moderator. */
     knocked: Set<string>;
     /** The last `<JoinRefused>` per room: its conditions, which the join's error words do not carry. */
     refusals: Map<string, { condition: string; app: string }>;
-    /** Rooms we joined or left this session (`muc2 join`, `<Joined>`, `leave`, `<Left>`): true for in. */
+    /** Rooms we joined or left this session (`mux join`, `<Joined>`, `leave`, `<Left>`): true for in. */
     membership: Map<string, boolean>;
     /** When a failed permissions read may be asked again (ms), by room or channel. */
     permsRetry: Map<string, number>;
 }
 
-const COLLAPSED_KEY = 'aim.muc2.collapsed';
+const COLLAPSED_KEY = 'aim.mux.collapsed';
 
 function readCollapsed(): Set<string> {
     try {
@@ -85,8 +85,8 @@ function readCollapsed(): Set<string> {
 }
 
 /**
- * A knock filed (muc2-0 §8): the join refused with registration-required
- * and the service's <approval-required/>, as `muc2 <JoinRefused>` names
+ * A knock filed (mux-0 §8): the join refused with registration-required
+ * and the service's <approval-required/>, as `mux <JoinRefused>` names
  * them. A bare registration-required (a room that wants registering) is
  * not a request filed.
  */
@@ -101,7 +101,7 @@ const ROW_WAIT_MS = 1500;
 const PERMS_RETRY_MS = 30_000;
 
 /**
- * MUC2 rooms for the page (libtacky's `muc2` module): the services of the
+ * MUX rooms for the page (libtacky's `mux` module): the services of the
  * account's server, a room's facts, its channels and our permissions there,
  * and the verbs -- create a room or a channel, change the room, join or
  * leave it, make invite links, read the card a link opens, and a channel's
@@ -110,7 +110,7 @@ const PERMS_RETRY_MS = 30_000;
  * `<Joined>`, `<Left>`) keep it current. The chat of a channel is the muc
  * module's, joined through the bookmarks as any room.
  */
-export class Muc2 extends Observable {
+export class Mux extends Observable {
     #store: Store;
     #accounts = new Map<string, Account>();
     #collapsed = readCollapsed();
@@ -119,7 +119,7 @@ export class Muc2 extends Observable {
         super();
         this.#store = store;
         const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
-            store.backend.on('muc2', name, (a: Record<string, JsonValue>) => {
+            store.backend.on('mux', name, (a: Record<string, JsonValue>) => {
                 fn(a, this.#account(String(a.acc ?? '')));
                 this.changed();
             });
@@ -178,11 +178,11 @@ export class Muc2 extends Observable {
     }
 
     #ask<T>(method: string, args: Record<string, JsonValue>): Promise<T> {
-        return this.#store.backend.request<T>('muc2', method, args);
+        return this.#store.backend.request<T>('mux', method, args);
     }
 
-    /** The account's MUC2 services; null until read (asked once, again after a failure). */
-    services(acc: string): Muc2Service[] | null {
+    /** The account's MUX services; null until read (asked once, again after a failure). */
+    services(acc: string): MuxService[] | null {
         void this.#loadServices(acc);
         return this.#account(acc).services ?? null;
     }
@@ -193,7 +193,7 @@ export class Muc2 extends Observable {
         if (s.servicesAsking && s.servicesRead) return s.servicesRead;
         if (Date.now() < (s.servicesRetry ?? 0)) return Promise.resolve();
         s.servicesAsking = true;
-        return (s.servicesRead = this.#ask<Muc2Service[]>('services', { acc })
+        return (s.servicesRead = this.#ask<MuxService[]>('services', { acc })
             .then((list) => void (s.services = Array.isArray(list) ? list : []))
             .catch(() => void (s.servicesRetry = Date.now() + 60_000))
             .finally(() => {
@@ -203,8 +203,8 @@ export class Muc2 extends Observable {
     }
 
     /**
-     * Whether `room` is a MUC2 room as far as the account knows without
-     * asking the room: on one of its server's MUC2 services (read from the
+     * Whether `room` is a MUX room as far as the account knows without
+     * asking the room: on one of its server's MUX services (read from the
      * account's own server when not yet), or read as one already.
      */
     async knownRoom(acc: string, room: string): Promise<boolean> {
@@ -217,7 +217,7 @@ export class Muc2 extends Observable {
     }
 
     /** The policy of the service a room is on, when that service is one the account's server lists. */
-    policyOf(acc: string, room: string): Muc2Service['policy'] | undefined {
+    policyOf(acc: string, room: string): MuxService['policy'] | undefined {
         const domain = low(room).split('@')[1] ?? '';
         return (this.services(acc) ?? []).find((x) => x.jid.toLowerCase() === domain)?.policy;
     }
@@ -236,14 +236,14 @@ export class Muc2 extends Observable {
     }
 
     /** The services where this account may make a room. */
-    creatable(acc: string): Muc2Service[] | null {
+    creatable(acc: string): MuxService[] | null {
         const all = this.services(acc);
         return all ? all.filter((x) => x.may_create !== false) : null;
     }
 
     /** A service's public rooms, asked each time. */
-    async listing(acc: string, service: string): Promise<Muc2Listing[]> {
-        const list = await this.#ask<Muc2Listing[]>('rooms', { acc, service });
+    async listing(acc: string, service: string): Promise<MuxListing[]> {
+        const list = await this.#ask<MuxListing[]>('rooms', { acc, service });
         return Array.isArray(list) ? list : [];
     }
 
@@ -251,7 +251,7 @@ export class Muc2 extends Observable {
      * A room's facts and our standing there (`member`; for a member, whether
      * we hold everything, from our permissions, asked here); null until read.
      */
-    room(acc: string, room: string): Muc2RoomState | null {
+    room(acc: string, room: string): MuxRoomState | null {
         const s = this.#account(acc);
         const k = low(room);
         const r = s.rooms.get(k);
@@ -268,12 +268,12 @@ export class Muc2 extends Observable {
         };
     }
 
-    async refreshRoom(acc: string, room: string): Promise<Muc2Room | null> {
+    async refreshRoom(acc: string, room: string): Promise<MuxRoom | null> {
         const s = this.#account(acc);
         const k = low(room);
         s.asking.add(`r ${k}`);
         try {
-            const r = await this.#ask<Muc2Room>('room', { acc, jid: k });
+            const r = await this.#ask<MuxRoom>('room', { acc, jid: k });
             if (r && typeof r === 'object') s.rooms.set(k, { ...r, jid: r.jid || k });
             return s.rooms.get(k) ?? null;
         } catch {
@@ -285,7 +285,7 @@ export class Muc2 extends Observable {
     }
 
     /** A room's channels, in the room's order; null until read. */
-    channels(acc: string, room: string): Muc2Channel[] | null {
+    channels(acc: string, room: string): MuxChannel[] | null {
         const s = this.#account(acc);
         const k = low(room);
         const c = s.channels.get(k);
@@ -306,7 +306,7 @@ export class Muc2 extends Observable {
         return o;
     }
 
-    #orders = new WeakMap<Muc2Channel[], string[]>();
+    #orders = new WeakMap<MuxChannel[], string[]>();
 
     /** How many channels the room has, when its list was read. */
     channelCount(acc: string, room: string): number | null {
@@ -324,7 +324,7 @@ export class Muc2 extends Observable {
         const s = this.#account(acc);
         const known = s.membership.get(k);
         if (known !== undefined) return known;
-        // The room says, from our <permissions/> there (libtacky since its muc2 rows of 1bc0c490).
+        // The room says, from our <permissions/> there (libtacky since its mux rows of 1bc0c490).
         const told = s.rooms.get(k)?.member;
         if (typeof told === 'boolean') return told;
         // A service that does not say: a channel of it bookmarked and joining.
@@ -332,7 +332,7 @@ export class Muc2 extends Observable {
     }
 
     /** A channel as its room lists it. */
-    channel(acc: string, room: string, jid: string): Muc2Channel | undefined {
+    channel(acc: string, room: string, jid: string): MuxChannel | undefined {
         return this.#account(acc).channels.get(low(room))?.find((c) => low(c.jid) === low(jid));
     }
 
@@ -341,7 +341,7 @@ export class Muc2 extends Observable {
         const k = low(room);
         s.asking.add(`c ${k}`);
         try {
-            const list = await this.#ask<Muc2Channel[]>('channels', { acc, room: k });
+            const list = await this.#ask<MuxChannel[]>('channels', { acc, room: k });
             s.channels.set(k, Array.isArray(list) ? list : []);
             // The room's tag follows its channels (made now when the room was just joined).
             if (this.member(acc, k)) void roomTags(this.#store).sync(acc, k, this.order(acc, k) ?? [], this.roomName(acc, k));
@@ -354,13 +354,13 @@ export class Muc2 extends Observable {
     }
 
     /** Our permissions in a room or a channel: from the join, an event, else asked once. */
-    permissions(acc: string, jid: string): Muc2Permissions | null {
+    permissions(acc: string, jid: string): MuxPermissions | null {
         const s = this.#account(acc);
         const k = low(jid);
         const p = s.perms.get(k);
         if (!p && !s.asking.has(`p ${k}`) && acc && Date.now() >= (s.permsRetry.get(k) ?? 0)) {
             s.asking.add(`p ${k}`);
-            this.#ask<Muc2Permissions>('permissions', { acc, jid: k })
+            this.#ask<MuxPermissions>('permissions', { acc, jid: k })
                 .then((v) => {
                     if (v && Array.isArray(v.allow)) s.perms.set(k, v);
                 })
@@ -382,8 +382,8 @@ export class Muc2 extends Observable {
     }
 
     /** Make a room; its JID, or throws with the service's words. */
-    async create(acc: string, o: Muc2CreateOptions): Promise<string> {
-        const created = await this.#ask<Muc2Created>('create', {
+    async create(acc: string, o: MuxCreateOptions): Promise<string> {
+        const created = await this.#ask<MuxCreated>('create', {
             acc,
             service: o.service,
             name: o.name,
@@ -410,11 +410,11 @@ export class Muc2 extends Observable {
     }
 
     /** Join a room (a token from a link, or none for an open room or a knock). */
-    async join(acc: string, room: string, opts: { token?: string; nick?: string } = {}): Promise<Muc2JoinResult> {
+    async join(acc: string, room: string, opts: { token?: string; nick?: string } = {}): Promise<MuxJoinResult> {
         const k = low(room);
         const s = this.#account(acc);
         try {
-            const joined = await this.#ask<Muc2Joined>('join', {
+            const joined = await this.#ask<MuxJoined>('join', {
                 acc,
                 room: k,
                 ...(opts.token ? { token: opts.token } : {}),
@@ -472,7 +472,7 @@ export class Muc2 extends Observable {
     }
 
     /** The room's settings changed: '' when done, else the room's words. */
-    async update(acc: string, room: string, fields: { name?: string; description?: string; public?: boolean; join_model?: Muc2JoinModel }): Promise<string> {
+    async update(acc: string, room: string, fields: { name?: string; description?: string; public?: boolean; join_model?: MuxJoinModel }): Promise<string> {
         const args: Record<string, JsonValue> = { room: low(room) };
         if (fields.name !== undefined) args.name = fields.name;
         if (fields.description !== undefined) args.description = fields.description;
@@ -486,7 +486,7 @@ export class Muc2 extends Observable {
     /** Make a channel; its JID, or throws with the room's words. Its address is made from its name unless given. */
     async createChannel(acc: string, room: string, o: { name: string; slug?: string; kind?: string; category?: string; privacy?: string }): Promise<string> {
         const slug = o.slug || slugOf(o.name) || `c${Date.now().toString(36)}`;
-        const made = await this.#ask<Muc2Created>('create_channel', {
+        const made = await this.#ask<MuxCreated>('create_channel', {
             acc,
             room: low(room),
             slug,
@@ -533,7 +533,7 @@ export class Muc2 extends Observable {
     }
 
     /** Make an invite link. */
-    async invite(acc: string, room: string, o: Muc2InviteOptions = {}): Promise<Muc2Invite> {
+    async invite(acc: string, room: string, o: MuxInviteOptions = {}): Promise<MuxInvite> {
         const args: Record<string, JsonValue> = { acc, room: low(room) };
         if (o.channel) args.channel = low(o.channel);
         if (o.expire) args.expire = o.expire;
@@ -541,11 +541,11 @@ export class Muc2 extends Observable {
         if (o.grant && o.grant !== 'member') args.grant = o.grant;
         if (o.hats?.length) args.hats = o.hats;
         if (o.label) args.label = o.label;
-        return this.#ask<Muc2Invite>('invite', args);
+        return this.#ask<MuxInvite>('invite', args);
     }
 
-    async invites(acc: string, room: string): Promise<Muc2Invite[]> {
-        const list = await this.#ask<Muc2Invite[]>('invites', { acc, room: low(room) });
+    async invites(acc: string, room: string): Promise<MuxInvite[]> {
+        const list = await this.#ask<MuxInvite[]>('invites', { acc, room: low(room) });
         return Array.isArray(list) ? list : [];
     }
 
@@ -554,18 +554,18 @@ export class Muc2 extends Observable {
     }
 
     /** The card a link opens; throws with the room's words (an expired link, say). */
-    async preview(acc: string, room: string, token: string): Promise<Muc2Preview> {
-        return this.#ask<Muc2Preview>('preview', { acc, room: low(room), token });
+    async preview(acc: string, room: string, token: string): Promise<MuxPreview> {
+        return this.#ask<MuxPreview>('preview', { acc, room: low(room), token });
     }
 
     /** A channel's overwrites, asked each time (they are a manager's). */
-    async overwrites(acc: string, channel: string): Promise<Muc2Overwrites> {
-        const o = await this.#ask<Muc2Overwrites>('overwrites', { acc, channel: low(channel) });
+    async overwrites(acc: string, channel: string): Promise<MuxOverwrites> {
+        const o = await this.#ask<MuxOverwrites>('overwrites', { acc, channel: low(channel) });
         return { version: o?.version ?? '', overwrites: Array.isArray(o?.overwrites) ? o.overwrites : [] };
     }
 
     /** Put a channel on a preset: '' when done, else the room's words. */
-    async setPreset(acc: string, channel: string, have: Muc2Overwrites, preset: Muc2Preset, hat = ''): Promise<string> {
+    async setPreset(acc: string, channel: string, have: MuxOverwrites, preset: MuxPreset, hat = ''): Promise<string> {
         const entries = presetChange(have.overwrites, preset, hat);
         if (!entries.length) return '';
         return this.#run(acc, 'set_overwrites', {
@@ -579,7 +579,7 @@ export class Muc2 extends Observable {
     rowsOf(acc: string, room: string): ChatEntry[] {
         const k = low(room);
         const s = this.#store.state;
-        return s.chats.filter((c) => !!c.muc2_room && low(roomOf(c.muc2_room)) === k && chatAcc(c, s.activeAccount) === acc);
+        return s.chats.filter((c) => !!c.mux_room && low(roomOf(c.mux_room)) === k && chatAcc(c, s.activeAccount) === acc);
     }
 
     /** A room's name: its facts', else its lobby row's, else its address. */
@@ -594,7 +594,7 @@ export class Muc2 extends Observable {
 
     /**
      * The rows as the chat list draws them: each room's channels under its
-     * head (protocol/muc2.ts groupRooms), folded ones left out. The list and
+     * head (protocol/mux.ts groupRooms), folded ones left out. The list and
      * the keys that step through it (state/keys.ts) both take this.
      */
     group(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string, ghosts = false): ListItem[] {
@@ -642,6 +642,6 @@ function low(jid: string): string {
     return roomOf(jid).toLowerCase();
 }
 
-export function muc2(store: Store): Muc2 {
-    return store.feature('muc2', (s) => new Muc2(s));
+export function mux(store: Store): Mux {
+    return store.feature('mux', (s) => new Mux(s));
 }

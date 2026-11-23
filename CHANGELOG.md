@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms with channels are MUX (Multi-User eXchange), no longer MUC2:
+  the module, its namespaces (`https://ns.another.im/mux/…`), the
+  mock's `mux.another.im` and docs/mux.md follow libtacky's rename.
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).

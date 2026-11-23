@@ -2,7 +2,7 @@ import { certificatesByBrowser } from './certificates.js';
 
 /*
  * A conference link opened in the browser by someone with no account
- * (the guests design, muc2 docs/guests.md G5): the room, its invite token,
+ * (the guests design, mux docs/guests.md G5): the room, its invite token,
  * and the room's own server, where the page signs in anonymously.
  *
  * The link comes in three shapes, all of them the room and a XEP-0488
@@ -54,7 +54,7 @@ export function pathWithoutGuestLink(pathname: string): string {
 
 /**
  * The server the room lives on: the domain of the room JID's service
- * without its first label (`muc2.another.im` → `another.im`), the
+ * without its first label (`mux.another.im` → `another.im`), the
  * service's own domain when it has two labels or fewer. A guest signs in
  * there and nowhere else (the user, 2026-11-23: "no additional domain").
  */
@@ -73,7 +73,7 @@ export function guestsHere(g: object = globalThis): boolean {
 export type GuestProblem = '' | 'no-anonymous' | 'pow' | 'unreachable' | 'bad-token' | 'full' | 'closed' | 'failed';
 
 /**
- * A refused join in the room's words (`muc2 <JoinRefused>`'s condition and
+ * A refused join in the room's words (`mux <JoinRefused>`'s condition and
  * application condition, else the error text): a full room is
  * `service-unavailable` (XEP-0045's occupant limit), a room closed to
  * guests `forbidden` (the room config's `guests` 0), a spent, revoked or

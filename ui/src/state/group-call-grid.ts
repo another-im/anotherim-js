@@ -2,7 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { GroupcallWire } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
 import { callDevices } from './call-devices.js';
-import { muc2Voice, occupantOf, type VoiceOccupant } from './muc2-voice.js';
+import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
 import { errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -33,20 +33,20 @@ import { t } from '../i18n/index.js';
  * The screen opens as we enter a call (`joining` or `live`) and closes as
  * it ends; put aside, the chat's call card brings it back.
  *
- * A MUC2 voice channel's call (kind `muc2voice`, libtacky's muc2voice
+ * A MUX voice channel's call (kind `muxvoice`, libtacky's muxvoice
  * route over the same LiveKit client) is drawn here too: each row's
  * `voice` (the channel's occupancy item: muted or deafened by themselves
  * or a moderator, camera, screen, hand, speaker) and `occupant_id` (what a
  * moderator's action names), our own `voice` and the call's `e2ee`
  * (`none`: said on the screen). Deafen and the raised hand are
- * state/muc2-voice.ts's verbs; the screen is groupcall set_screen_share.
+ * state/mux-voice.ts's verbs; the screen is groupcall set_screen_share.
  * There a shared screen is watched only when asked (Discord's streams):
  * `<ScreenShare>` and the occupancy say who shares, `watchStream` is
  * groupcall watch_stream, and `<StreamWatch>` brings the screen's stream
  * (and takes it away when the share or our watching ends).
  */
 
-export type GridKind = 'muji' | 'matrixrtc' | 'muc2voice';
+export type GridKind = 'muji' | 'matrixrtc' | 'muxvoice';
 
 export interface GridParticipant {
     /** Their nick in the call's room (MatrixRTC: their Matrix user id): the tile's id. */
@@ -261,7 +261,7 @@ export class GroupCallGrid {
             const k = gridKey(acc, str(a.jid));
             const sid = str(a.sid);
             const nick = str(a.nick);
-            if (!nick || !sid || str(a.kind) === 'matrixrtc' || str(a.kind) === 'muc2voice') return;
+            if (!nick || !sid || str(a.kind) === 'matrixrtc' || str(a.kind) === 'muxvoice') return;
             const m = this.#sids.get(k) ?? new Map<string, string>();
             m.set(nick, sid);
             this.#sids.set(k, m);
@@ -303,14 +303,14 @@ export class GroupCallGrid {
         on('groupcall', 'ScreenShare', (acc, a) => {
             const k = gridKey(acc, str(a.jid));
             const c = this.#calls.get(k);
-            const who = c?.kind === 'muc2voice' ? str(a.sid) || str(a.nick) : str(a.nick);
+            const who = c?.kind === 'muxvoice' ? str(a.sid) || str(a.nick) : str(a.nick);
             if (!who || bool(a.self) || !c) return;
             const set = this.#sharing.get(k) ?? new Set<string>();
             if (bool(a.enabled)) set.add(who);
             else {
                 set.delete(who);
                 // Only that member's watch ends: a member with the same nick keeps theirs.
-                if (c.kind === 'muc2voice') this.#watched.get(k)?.delete(who);
+                if (c.kind === 'muxvoice') this.#watched.get(k)?.delete(who);
             }
             this.#sharing.set(k, set);
             this.#patchParticipants(k);
@@ -335,9 +335,9 @@ export class GroupCallGrid {
         const was = this.#calls.get(k);
         const preview = a.preview && typeof a.preview === 'object' && !Array.isArray(a.preview) ? (a.preview as Record<string, JsonValue>) : {};
         const since = Number(a.since ?? 0);
-        const kind: GridKind = str(a.kind) === 'matrixrtc' ? 'matrixrtc' : str(a.kind) === 'muc2voice' ? 'muc2voice' : 'muji';
+        const kind: GridKind = str(a.kind) === 'matrixrtc' ? 'matrixrtc' : str(a.kind) === 'muxvoice' ? 'muxvoice' : 'muji';
         this.#rawParticipants.set(k, a.participants);
-        const voice = kind === 'muc2voice' ? occupantOf(a.voice) : null;
+        const voice = kind === 'muxvoice' ? occupantOf(a.voice) : null;
         const next: GridCall = {
             key: k,
             acc,
@@ -348,7 +348,7 @@ export class GroupCallGrid {
             video: bool(a.video),
             camera: bool(a.camera),
             // A voice channel's call says our microphone itself (a moderator's mute holds it off).
-            muted: kind === 'muc2voice' && typeof a.muted === 'boolean' ? a.muted || !!voice?.server_mute : (was?.muted ?? false),
+            muted: kind === 'muxvoice' && typeof a.muted === 'boolean' ? a.muted || !!voice?.server_mute : (was?.muted ?? false),
             preview: str(preview.name) || str(preview.id),
             since: since > 0 ? Math.floor(since / 1000) : 0,
             participants: this.#participants(k, kind, a.participants),
@@ -356,7 +356,7 @@ export class GroupCallGrid {
             self: was?.self ?? -1,
             screen: bool(a.screen),
             voice,
-            e2ee: kind === 'muc2voice' ? str(a.e2ee) || 'none' : '',
+            e2ee: kind === 'muxvoice' ? str(a.e2ee) || 'none' : '',
         };
         this.#set(next);
         // Brought up once, by the window that holds the calls (not a call window mirroring them).
@@ -394,9 +394,9 @@ export class GroupCallGrid {
         const sharing = this.#sharing.get(k);
         const watched = this.#watched.get(k);
         return participantsOf(list, this.#sids.get(k) ?? new Map()).map((p) => {
-            const shares = p.sharing || !!sharing?.has(kind === 'muc2voice' ? p.occupantId || p.nick : p.nick);
+            const shares = p.sharing || !!sharing?.has(kind === 'muxvoice' ? p.occupantId || p.nick : p.nick);
             // A MatrixRTC call's screens come by themselves: their stream is the picture.
-            if (kind !== 'muc2voice') return { ...p, sharing: shares, watching: false };
+            if (kind !== 'muxvoice') return { ...p, sharing: shares, watching: false };
             const said = watched?.get(p.occupantId);
             if (!shares && !said) {
                 watched?.delete(p.occupantId);
@@ -496,7 +496,7 @@ export class GroupCallGrid {
         if (this.canSetMute) {
             this.#store.backend.request('groupcall', 'set_mute', { acc: c.acc, jid: c.jid, enabled: muted }).catch((err) => {
                 // A voice channel refuses our unmute while a moderator's mute holds: off again, and said.
-                if (c.kind !== 'muc2voice') return;
+                if (c.kind !== 'muxvoice') return;
                 const now = this.#calls.get(key);
                 if (now) this.#set({ ...now, muted: !muted });
                 if (this.#store.state.mediaEngine === 'native') callDevices(this.#store).setMuted('capture', !muted);
@@ -588,7 +588,7 @@ export class GroupCallGrid {
      */
     async watchStream(key: string, occupantId: string, on: boolean): Promise<void> {
         const c = this.#calls.get(key);
-        if (!c || c.kind !== 'muc2voice' || !occupantId) return;
+        if (!c || c.kind !== 'muxvoice' || !occupantId) return;
         const m = this.#watched.get(key) ?? new Map<string, string | null>();
         this.#watched.set(key, m);
         const before = m.get(occupantId);
@@ -620,7 +620,7 @@ export class GroupCallGrid {
      */
     async toggleDeafen(key: string): Promise<void> {
         const c = this.#calls.get(key);
-        if (!c || c.kind !== 'muc2voice') return;
+        if (!c || c.kind !== 'muxvoice') return;
         const on = !c.voice?.self_deaf;
         const mine = c.voice ?? null;
         if (mine) this.#set({ ...c, voice: { ...mine, self_deaf: on } });
@@ -632,7 +632,7 @@ export class GroupCallGrid {
             this.#mutedBeforeDeaf.delete(key);
             if (was === false && this.#calls.get(key)?.muted) this.toggleMute(key);
         }
-        if (!(await muc2Voice(this.#store).setDeafen(c.acc, c.jid, on))) {
+        if (!(await muxVoice(this.#store).setDeafen(c.acc, c.jid, on))) {
             const now = this.#calls.get(key);
             if (now?.voice) this.#set({ ...now, voice: { ...now.voice, self_deaf: !on } });
         }
@@ -644,10 +644,10 @@ export class GroupCallGrid {
     /** A voice channel's call on a stage: raise our hand, or lower it. */
     async toggleHand(key: string): Promise<void> {
         const c = this.#calls.get(key);
-        if (!c || c.kind !== 'muc2voice') return;
+        if (!c || c.kind !== 'muxvoice') return;
         const on = !c.voice?.hand;
         if (c.voice) this.#set({ ...c, voice: { ...c.voice, hand: on } });
-        if (!(await muc2Voice(this.#store).setHand(c.acc, c.jid, on))) {
+        if (!(await muxVoice(this.#store).setHand(c.acc, c.jid, on))) {
             const now = this.#calls.get(key);
             if (now?.voice) this.#set({ ...now, voice: { ...now.voice, hand: !on } });
         }

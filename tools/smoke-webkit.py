@@ -2405,34 +2405,34 @@ SCREENS = [
         "",
         ('the hats filled in their hues, two hues, words 4.5:1 on each', f"(() => {{ const p = __pal; const h = [...{sheet('aim-muc-details')}.querySelectorAll('.occupant .hat.hued')]; return h.length >= 2 && new Set(h.map((x) => p.css(x, 'background-color'))).size >= 2 && h.every((x) => p.cr(p.css(x, 'color'), p.css(x, 'background-color')) >= 4.5); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # MUC2 rooms with channels (lane UI, gc3): the mock's room `another`
+    # MUX rooms with channels (lane UI, gc3): the mock's room `another`
     # owned, its three text channels under the room's row in the chat list
     # (the row's picture and name, "3 channels", the channels set in under
     # it), the room's page, a channel's presets, a new room, an invite link
     # made and the card a link opens. Night and Day, a phone's width too.
-    *[(f'muc2 chat list{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux chat list{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        ('the room\'s row above its three channels, each set in under it, by its own name', f"(() => {{ const L = {LIST}; const h = L.querySelector('li.muc2-head[data-room=\"another@muc2.another.im\"]'); if (!h) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; const at = lis.indexOf(h); const ch = lis.slice(at + 1, at + 4); return h.querySelector('.name').textContent === 'Another IM' && h.querySelector('.preview').textContent === '3 channels' && ch.every((li) => li.classList.contains('muc2-channel')) && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases' && ch.every((li) => li.querySelector('.face').getBoundingClientRect().left > h.querySelector('.face').getBoundingClientRect().left + 10); }})()"),
-        ('the fold chevron inside the row, nothing sideways', f"(() => {{ const L = {LIST}; const f = L.querySelector('li.muc2-head .fold').getBoundingClientRect(); const h = L.querySelector('li.muc2-head').getBoundingClientRect(); const sc = L.querySelector('.scroll'); return f.right <= h.right + 0.5 && f.width > 0 && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+        ('the room\'s row above its three channels, each set in under it, by its own name', f"(() => {{ const L = {LIST}; const h = L.querySelector('li.mux-head[data-room=\"another@mux.another.im\"]'); if (!h) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; const at = lis.indexOf(h); const ch = lis.slice(at + 1, at + 4); return h.querySelector('.name').textContent === 'Another IM' && h.querySelector('.preview').textContent === '3 channels' && ch.every((li) => li.classList.contains('mux-channel')) && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases' && ch.every((li) => li.querySelector('.face').getBoundingClientRect().left > h.querySelector('.face').getBoundingClientRect().left + 10); }})()"),
+        ('the fold chevron inside the row, nothing sideways', f"(() => {{ const L = {LIST}; const f = L.querySelector('li.mux-head .fold').getBoundingClientRect(); const h = L.querySelector('li.mux-head').getBoundingClientRect(); const sc = L.querySelector('.scroll'); return f.right <= h.right + 0.5 && f.width > 0 && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'muc2 chat list folded{suffix}', 1100, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux chat list folded{suffix}', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        f"{LIST}.querySelector('li.muc2-head .fold').click()",
+        f"{LIST}.querySelector('li.mux-head .fold').click()",
         "",
-        ('folded: the row alone, the channels\' unread on it', f"(() => {{ const L = {LIST}; return L.querySelectorAll('li.muc2-channel').length === 0 && L.querySelector('li.muc2-head .badge')?.textContent === '2'; }})()"),
+        ('folded: the row alone, the channels\' unread on it', f"(() => {{ const L = {LIST}; return L.querySelectorAll('li.mux-channel').length === 0 && L.querySelector('li.mux-head .badge')?.textContent === '2'; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    *[(f'muc2 room{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux room{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        ('the room: its name, members, how one joins; its channels by category, the voice ones rows of their own', f"(() => {{ const r = {sheet('aim-muc2-room')}; return r.querySelector('.room-name')?.textContent === 'Another IM' && r.querySelector('.members').textContent === '42 members' && r.querySelector('.join-model').textContent === 'Anyone can join' && [...r.querySelectorAll('.channels li.text .l1')].map((x) => x.textContent).join() === 'general,dev,releases' && !r.querySelector('.channels li.later') && r.querySelectorAll('.channels li.voice aim-muc2-voice-channel').length === 2 && [...r.querySelectorAll('.channels .cat')].map((x) => x.textContent).join() === 'Text,Voice'; }})()"),
-        ('the owner\'s verbs, each inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-room')}; const b = [...r.querySelectorAll('.actions .btn')]; return b.map((x) => x.textContent.trim()).join() === 'New channel…,Invite link…,Room settings…,Hats…,Delete room…' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
-        ('a lock on each text channel for who may see and write', f"{sheet('aim-muc2-room')}.querySelectorAll('.channels li.text .access').length === 3"),
+        ('the room: its name, members, how one joins; its channels by category, the voice ones rows of their own', f"(() => {{ const r = {sheet('aim-mux-room')}; return r.querySelector('.room-name')?.textContent === 'Another IM' && r.querySelector('.members').textContent === '42 members' && r.querySelector('.join-model').textContent === 'Anyone can join' && [...r.querySelectorAll('.channels li.text .l1')].map((x) => x.textContent).join() === 'general,dev,releases' && !r.querySelector('.channels li.later') && r.querySelectorAll('.channels li.voice aim-mux-voice-channel').length === 2 && [...r.querySelectorAll('.channels .cat')].map((x) => x.textContent).join() === 'Text,Voice'; }})()"),
+        ('the owner\'s verbs, each inside the sheet', f"(() => {{ const r = {sheet('aim-mux-room')}; const b = [...r.querySelectorAll('.actions .btn')]; return b.map((x) => x.textContent.trim()).join() === 'New channel…,Invite link…,Room settings…,Hats…,Delete room…' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
+        ('a lock on each text channel for who may see and write', f"{sheet('aim-mux-room')}.querySelectorAll('.channels li.text .access').length === 3"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    # MUC2 voice channels (lane UIV, gc3): the room page's two voice
+    # MUX voice channels (lane UIV, gc3): the room page's two voice
     # channels with who is in each call (the mock's Voice: Pavel's camera,
     # Mira muted, Kalev live; Stage: Liis's hand), an owner's menu button on
     # each row; then Voice joined into the group-call grid -- "Not
@@ -2441,22 +2441,22 @@ SCREENS = [
     # only on Watch (a tile of its own, focused) until Stop watching,
     # Pavel's menu with the moderator's actions. Night and Day, a phone's
     # width too.
-    *[(f'muc2 voice room{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux voice room{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        ('Voice: three in it, each with their marks, a Live badge for the screen', f"(() => {{ const v = {sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel')?.shadowRoot; if (!v) return false; const m = (id) => [...v.querySelectorAll(`li[data-occupant=${{id}}] [data-mark]`)].map((x) => x.dataset.mark).join(); return v.querySelector('.l2')?.textContent === '3 in voice' && m('occ-pavel') === 'camera' && m('occ-mira') === 'muted' && m('occ-kalev') === 'screen' && v.querySelector('li[data-occupant=occ-kalev] .live')?.textContent === 'Live'; }})()"),
-        ('Stage: a raised hand', f"!!{sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.stage@muc2.another.im\"] aim-muc2-voice-channel')?.shadowRoot.querySelector('li[data-occupant=occ-liis] [data-mark=hand]')"),
-        ('an owner\'s menu button on each row, inside the sheet, nothing sideways', f"(() => {{ const v = {sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel').shadowRoot; const b = [...v.querySelectorAll('[data-action=occupant-menu]')]; return b.length === 3 && b.every((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right <= innerWidth) && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
+        ('Voice: three in it, each with their marks, a Live badge for the screen', f"(() => {{ const v = {sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel')?.shadowRoot; if (!v) return false; const m = (id) => [...v.querySelectorAll(`li[data-occupant=${{id}}] [data-mark]`)].map((x) => x.dataset.mark).join(); return v.querySelector('.l2')?.textContent === '3 in voice' && m('occ-pavel') === 'camera' && m('occ-mira') === 'muted' && m('occ-kalev') === 'screen' && v.querySelector('li[data-occupant=occ-kalev] .live')?.textContent === 'Live'; }})()"),
+        ('Stage: a raised hand', f"!!{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.stage@mux.another.im\"] aim-mux-voice-channel')?.shadowRoot.querySelector('li[data-occupant=occ-liis] [data-mark=hand]')"),
+        ('an owner\'s menu button on each row, inside the sheet, nothing sideways', f"(() => {{ const v = {sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel').shadowRoot; const b = [...v.querySelectorAll('[data-action=occupant-menu]')]; return b.length === 3 && b.every((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right <= innerWidth) && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'muc2 voice call{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux voice call{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        ('the Voice row is there to join', f"!!{sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel')?.shadowRoot.querySelector('li[data-occupant=occ-pavel]')"),
-        f"{sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel').shadowRoot.querySelector('button.pick').click()",
+        ('the Voice row is there to join', f"!!{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel')?.shadowRoot.querySelector('li[data-occupant=occ-pavel]')"),
+        f"{sheet('aim-mux-room')}.querySelector('li.voice[data-jid=\"another.voice@mux.another.im\"] aim-mux-voice-channel').shadowRoot.querySelector('button.pick').click()",
         "",
         ('the grid: Voice, live, "Not end-to-end encrypted" under the title', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && g.querySelector('[data-testid=groupcall-e2ee]')?.textContent.trim() === 'Not end-to-end encrypted' && /\\d:\\d\\d$/.test(g.querySelector('.status').textContent.trim()); }})()"),
         ('Camera, Mute, Deafen, Share screen and Leave, inside the window', f"(() => {{ const b = [...{sheet('aim-group-call-view')}.querySelectorAll('.controls [data-action]')]; return b.map((x) => x.dataset.action).join() === 'camera,mute,deafen,screen,leave' && b.every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().bottom <= innerHeight); }})()"),
@@ -2475,123 +2475,123 @@ SCREENS = [
         "",
         ('Pavel\'s menu: Mute, Stop camera, Deafen, Move to…, Disconnect, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return l.map((b) => b.textContent.trim()).join('|') === 'Mute|Stop camera|Deafen|Move to…|Disconnect' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'muc2 access{suffix}', 1100, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux access{suffix}', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        "anotherim.store.ui.open('muc2-access', { acc: 'ann@another.im', jid: 'another@muc2.another.im', channel: 'another.releases@muc2.another.im', name: 'releases' })",
+        "anotherim.store.ui.open('mux-access', { acc: 'ann@another.im', jid: 'another@mux.another.im', channel: 'another.releases@mux.another.im', name: 'releases' })",
         "",
-        ('the four presets, announcements picked for releases', f"(() => {{ const r = {sheet('aim-muc2-access')}; const i = [...r.querySelectorAll('.presets input[type=radio]')]; return i.length === 4 && r.querySelector('input[value=announcements]').checked; }})()"),
+        ('the four presets, announcements picked for releases', f"(() => {{ const r = {sheet('aim-mux-access')}; const i = [...r.querySelectorAll('.presets input[type=radio]')]; return i.length === 4 && r.querySelector('input[value=announcements]').checked; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    *[(f'muc2 create{suffix}', width, 720, [
-        "anotherim.store.ui.open('muc2-create', { acc: 'ann@another.im' })",
+    *[(f'mux create{suffix}', width, 720, [
+        "anotherim.store.ui.open('mux-create', { acc: 'ann@another.im' })",
         "",
-        ('a name, a description, the channels to start with, who can join, listed', f"(() => {{ const r = {sheet('aim-muc2-create')}; return !!r.querySelector('input.name') && !!r.querySelector('input.description') && r.querySelectorAll('select.template option').length === 3 && r.querySelectorAll('select.join-model option').length === 4 && !!r.querySelector('input.listed') && r.querySelector('.create').disabled; }})()"),
+        ('a name, a description, the channels to start with, who can join, listed', f"(() => {{ const r = {sheet('aim-mux-create')}; return !!r.querySelector('input.name') && !!r.querySelector('input.description') && r.querySelectorAll('select.template option').length === 3 && r.querySelectorAll('select.join-model option').length === 4 && !!r.querySelector('input.listed') && r.querySelector('.create').disabled; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A new room's address (lane SL, 2026-11-22): made from the name as it
     # is typed, a Russian one in Latin, between nothing and "@<service>",
     # the hint for a private group; a dot refused under the field; a taken
     # one said under the field with the dialog kept. Night and Day, phone too.
-    *[(f'muc2 create address{suffix}', width, 720, [
-        "anotherim.store.ui.open('muc2-create', { acc: 'ann@another.im' })",
+    *[(f'mux create address{suffix}', width, 720, [
+        "anotherim.store.ui.open('mux-create', { acc: 'ann@another.im' })",
         "",
-        f"(() => {{ const i = {sheet('aim-muc2-create')}.querySelector('input.name'); i.value = 'Любит тебя'; i.dispatchEvent(new Event('input')); }})()",
+        f"(() => {{ const i = {sheet('aim-mux-create')}.querySelector('input.name'); i.value = 'Любит тебя'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        ('the address made from the name, in Latin, the service after it, the hint for a private group, all inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-create')}; const s = r.querySelector('input.slug'); const a = [...r.querySelectorAll('.address-row .affix')]; return s.value === 'lyubit-tebya' && a.map((x) => x.textContent).join() === '@muc2.another.im' && r.querySelector('.address .hint').textContent === 'Leave empty for a random address' && [s, ...a].every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().width > 0) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
-        f"(() => {{ const i = {sheet('aim-muc2-create')}.querySelector('input.slug'); i.value = 'my.room'; i.dispatchEvent(new Event('input')); }})()",
+        ('the address made from the name, in Latin, the service after it, the hint for a private group, all inside the sheet', f"(() => {{ const r = {sheet('aim-mux-create')}; const s = r.querySelector('input.slug'); const a = [...r.querySelectorAll('.address-row .affix')]; return s.value === 'lyubit-tebya' && a.map((x) => x.textContent).join() === '@mux.another.im' && r.querySelector('.address .hint').textContent === 'Leave empty for a random address' && [s, ...a].every((x) => x.getBoundingClientRect().right <= innerWidth && x.getBoundingClientRect().width > 0) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+        f"(() => {{ const i = {sheet('aim-mux-create')}.querySelector('input.slug'); i.value = 'my.room'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        ('a dot refused under the field, Create shut', f"(() => {{ const r = {sheet('aim-muc2-create')}; return r.querySelector('.address .field-error')?.textContent === 'Letters, digits, - and _ only' && r.querySelector('.create').disabled && r.querySelector('input.slug').getAttribute('aria-invalid') === 'true'; }})()"),
-        f"(() => {{ const i = {sheet('aim-muc2-create')}.querySelector('input.slug'); i.value = 'another'; i.dispatchEvent(new Event('input')); }})()",
+        ('a dot refused under the field, Create shut', f"(() => {{ const r = {sheet('aim-mux-create')}; return r.querySelector('.address .field-error')?.textContent === 'Letters, digits, - and _ only' && r.querySelector('.create').disabled && r.querySelector('input.slug').getAttribute('aria-invalid') === 'true'; }})()"),
+        f"(() => {{ const i = {sheet('aim-mux-create')}.querySelector('input.slug'); i.value = 'another'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        f"{sheet('aim-muc2-create')}.querySelector('form').requestSubmit()",
+        f"{sheet('aim-mux-create')}.querySelector('form').requestSubmit()",
         "",
-        ('a taken address said under its field, the dialog kept', f"(() => {{ const r = {sheet('aim-muc2-create')}; const e = r.querySelector('.address .field-error'); return e?.textContent === 'This address is taken' && e.getBoundingClientRect().right <= innerWidth && !r.querySelector('p.error'); }})()"),
+        ('a taken address said under its field, the dialog kept', f"(() => {{ const r = {sheet('aim-mux-create')}; const e = r.querySelector('.address .field-error'); return e?.textContent === 'This address is taken' && e.getBoundingClientRect().right <= innerWidth && !r.querySelector('p.error'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # A new channel's address: "<room>." before it, "@<service>" after.
-    *[(f'muc2 channel address{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux channel address{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        "anotherim.store.ui.open('muc2-channel-new', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "anotherim.store.ui.open('mux-channel-new', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        f"(() => {{ const i = {sheet('aim-muc2-channel-new')}.querySelector('input.name'); i.value = 'Новости'; i.dispatchEvent(new Event('input')); }})()",
+        f"(() => {{ const i = {sheet('aim-mux-channel-new')}.querySelector('input.name'); i.value = 'Новости'; i.dispatchEvent(new Event('input')); }})()",
         "",
-        ('the channel\'s address between the room and the service, inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-channel-new')}; const s = r.querySelector('input.slug'); const a = [...r.querySelectorAll('.address-row .affix')]; return s.value === 'novosti' && a.map((x) => x.textContent).join() === 'another.,@muc2.another.im' && [s, ...a].every((x) => x.getBoundingClientRect().right <= innerWidth) && s.getBoundingClientRect().width >= 40 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
-        ('nothing to scroll in the sheet', f"(() => {{ const b = {sheet('aim-muc2-channel-new')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('the channel\'s address between the room and the service, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-channel-new')}; const s = r.querySelector('input.slug'); const a = [...r.querySelectorAll('.address-row .affix')]; return s.value === 'novosti' && a.map((x) => x.textContent).join() === 'another.,@mux.another.im' && [s, ...a].every((x) => x.getBoundingClientRect().right <= innerWidth) && s.getBoundingClientRect().width >= 40 && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+        ('nothing to scroll in the sheet', f"(() => {{ const b = {sheet('aim-mux-channel-new')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A room joined has a tag of its own, every channel of the room under
     # it, the ones not joined dimmed; a press on one joins it and opens its
     # chat with no sheet between (the user, 2026-11-22).
-    *[(f'muc2 room tag{suffix}', width, 720, [
-        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+    *[(f'mux room tag{suffix}', width, 720, [
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        f"{sheet('aim-muc2-room')}.querySelector('.join').click()",
+        f"{sheet('aim-mux-room')}.querySelector('.join').click()",
         "",
-        "anotherim.store.ui.closeKind('muc2-room')",
+        "anotherim.store.ui.closeKind('mux-room')",
         "",
         ('the room\'s tag in the bar', f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].some((t) => t.textContent.includes('Another IM'))"),
         f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
         "",
-        ('under it the room, its lobby, then dev, releases, Voice and Stage not joined, dimmed, in the room\'s order, the voice rows live', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('muc2-channel')); return lis[0]?.classList.contains('muc2-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('muc2-ghost')) && !L.querySelector('li.muc2-ghost.later') && [...L.querySelectorAll('li.muc2-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
-        f"{LIST}.querySelector('li.muc2-ghost[data-jid=\"another.dev@muc2.another.im\"] button.row').click()",
+        ('under it the room, its lobby, then dev, releases, Voice and Stage not joined, dimmed, in the room\'s order, the voice rows live', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('mux-channel')); return lis[0]?.classList.contains('mux-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('mux-ghost')) && !L.querySelector('li.mux-ghost.later') && [...L.querySelectorAll('li.mux-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
+        f"{LIST}.querySelector('li.mux-ghost[data-jid=\"another.dev@mux.another.im\"] button.row').click()",
         "",
-        ('a press on dev joins it and opens its chat, no sheet', f"anotherim.store.state.openChat === 'another.dev@muc2.another.im' && anotherim.store.ui.state.sheets.length === 0 && !!{SHELL}.querySelector('aim-chat-view')"),
+        ('a press on dev joins it and opens its chat, no sheet', f"anotherim.store.state.openChat === 'another.dev@mux.another.im' && anotherim.store.ui.state.sheets.length === 0 && !!{SHELL}.querySelector('aim-chat-view')"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # The same, left on the room's tag: the shot of the bar and the channels.
-    *[(f'muc2 room tag list{suffix}', width, 720, [
-        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+    *[(f'mux room tag list{suffix}', width, 720, [
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        f"{sheet('aim-muc2-room')}.querySelector('.join').click()",
+        f"{sheet('aim-mux-room')}.querySelector('.join').click()",
         "",
-        "anotherim.store.ui.closeKind('muc2-room')",
+        "anotherim.store.ui.closeKind('mux-room')",
         "",
         ('the room\'s tag in the bar', f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].some((t) => t.textContent.includes('Another IM'))"),
         f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
         "",
-        ('under it the room, its lobby, then dev, releases, Voice and Stage not joined, dimmed, in the room\'s order, the voice rows live', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('muc2-channel')); return lis[0]?.classList.contains('muc2-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('muc2-ghost')) && !L.querySelector('li.muc2-ghost.later') && [...L.querySelectorAll('li.muc2-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
+        ('under it the room, its lobby, then dev, releases, Voice and Stage not joined, dimmed, in the room\'s order, the voice rows live', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li')]; const ch = lis.filter((li) => li.classList.contains('mux-channel')); return lis[0]?.classList.contains('mux-head') && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases,Voice,Stage' && ch.slice(1).every((li) => li.classList.contains('mux-ghost')) && !L.querySelector('li.mux-ghost.later') && [...L.querySelectorAll('li.mux-ghost.voice button.row')].every((b) => b.getAttribute('aria-disabled') === 'false') && L.querySelector('.scroll').scrollWidth <= L.querySelector('.scroll').clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A voice channel's row in the list (lane UIV): live, one press joins
     # its call into the group-call grid, as the room page's voice row does.
-    *[(f'muc2 voice row{suffix}', width, 720, [
-        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+    *[(f'mux voice row{suffix}', width, 720, [
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        f"{sheet('aim-muc2-room')}.querySelector('.join').click()",
+        f"{sheet('aim-mux-room')}.querySelector('.join').click()",
         "",
-        "anotherim.store.ui.closeKind('muc2-room')",
+        "anotherim.store.ui.closeKind('mux-room')",
         "",
         f"[...{LIST}.querySelector('aim-tag-bar').shadowRoot.querySelectorAll('.tab')].find((t) => t.textContent.includes('Another IM')).click()",
         "",
-        ('Voice\'s row is live, Stage\'s too', f"(() => {{ const L = {LIST}; const v = L.querySelector('li.muc2-ghost.voice[data-jid=\"another.voice@muc2.another.im\"] button.row'); return !!v && v.getAttribute('aria-disabled') === 'false' && L.querySelectorAll('li.muc2-ghost.voice').length === 2 && !L.querySelector('li.muc2-ghost.later'); }})()"),
-        f"{LIST}.querySelector('li.muc2-ghost.voice[data-jid=\"another.voice@muc2.another.im\"] button.row').click()",
+        ('Voice\'s row is live, Stage\'s too', f"(() => {{ const L = {LIST}; const v = L.querySelector('li.mux-ghost.voice[data-jid=\"another.voice@mux.another.im\"] button.row'); return !!v && v.getAttribute('aria-disabled') === 'false' && L.querySelectorAll('li.mux-ghost.voice').length === 2 && !L.querySelector('li.mux-ghost.later'); }})()"),
+        f"{LIST}.querySelector('li.mux-ghost.voice[data-jid=\"another.voice@mux.another.im\"] button.row').click()",
         "",
         ('one press: the grid of Voice, "Not end-to-end encrypted", Deafen among the buttons', f"(() => {{ const g = {sheet('aim-group-call-view')}; return g.querySelector('[data-testid=groupcall-title]')?.textContent === 'Voice' && !!g.querySelector('[data-testid=groupcall-e2ee]') && !!g.querySelector('.controls [data-action=deafen]') && g.querySelectorAll('aim-call-tile').length === 4; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # The room's page: a channel picked closes it and opens the channel.
-    *[(f'muc2 room channel click{suffix}', 1100, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux room channel click{suffix}', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        f"{sheet('aim-muc2-room')}.querySelector('li[data-jid=\"another.dev@muc2.another.im\"] button.pick').click()",
+        f"{sheet('aim-mux-room')}.querySelector('li[data-jid=\"another.dev@mux.another.im\"] button.pick').click()",
         "",
-        ('the page gone, dev open', "anotherim.store.ui.state.sheets.length === 0 && anotherim.store.state.openChat === 'another.dev@muc2.another.im'"),
+        ('the page gone, dev open', "anotherim.store.ui.state.sheets.length === 0 && anotherim.store.state.openChat === 'another.dev@mux.another.im'"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    *[(f'muc2 invite link{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+    *[(f'mux invite link{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        "anotherim.store.ui.open('muc2-invite', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
+        "anotherim.store.ui.open('mux-invite', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
-        f"{sheet('aim-muc2-invite')}.querySelector('form').requestSubmit()",
+        f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
         "",
-        ('the landing page with its code, the xmpp: address, when it expires', f"(() => {{ const r = {sheet('aim-muc2-invite')}; const l = r.querySelector('input.landing')?.value ?? ''; return l.startsWith('https://muc2.another.im/i/#xmpp:another@muc2.another.im?join;password=') && r.querySelector('input.uri').value === l.split('#')[1] && !!r.querySelector('aim-qr-code') && !!r.querySelector('.expires'); }})()"),
+        ('the landing page with its code, the xmpp: address, when it expires', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.landing')?.value ?? ''; return l.startsWith('https://mux.another.im/i/#xmpp:another@mux.another.im?join;password=') && r.querySelector('input.uri').value === l.split('#')[1] && !!r.querySelector('aim-qr-code') && !!r.querySelector('.expires'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'muc2 join card{suffix}', width, 720, [
-        "anotherim.store.ui.open('muc2-join', { acc: 'ann@another.im', link: 'xmpp:pond@muc2.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg' })",
+    *[(f'mux join card{suffix}', width, 720, [
+        "anotherim.store.ui.open('mux-join', { acc: 'ann@another.im', link: 'xmpp:pond@mux.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg' })",
         "",
-        ('the card: the room, who invited, members and online, Join', f"(() => {{ const r = {sheet('aim-muc2-join')}; const c = r.querySelector('.preview-card'); return !!c && c.querySelector('.room-name').textContent === 'The duck pond' && c.querySelector('.inviter').textContent === 'Invited by pavel' && c.querySelectorAll('.chip').length === 2 && c.querySelector('.join').getBoundingClientRect().width > 0; }})()"),
+        ('the card: the room, who invited, members and online, Join', f"(() => {{ const r = {sheet('aim-mux-join')}; const c = r.querySelector('.preview-card'); return !!c && c.querySelector('.room-name').textContent === 'The duck pond' && c.querySelector('.inviter').textContent === 'Invited by pavel' && c.querySelectorAll('.chip').length === 2 && c.querySelector('.join').getBoundingClientRect().width > 0; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
-    *[(f'muc2 join listing{suffix}', 1100, 720, [
-        "anotherim.store.ui.open('muc2-join', { acc: 'ann@another.im' })",
+    *[(f'mux join listing{suffix}', 1100, 720, [
+        "anotherim.store.ui.open('mux-join', { acc: 'ann@another.im' })",
         "",
-        ('the link field, then the public rooms', f"(() => {{ const r = {sheet('aim-muc2-join')}; return !!r.querySelector('#muc2-link') && [...r.querySelectorAll('.listing li')].map((li) => li.dataset.jid).join() === 'another@muc2.another.im,tcl9@muc2.another.im'; }})()"),
+        ('the link field, then the public rooms', f"(() => {{ const r = {sheet('aim-mux-join')}; return !!r.querySelector('#mux-link') && [...r.querySelectorAll('.listing li')].map((li) => li.dataset.jid).join() === 'another@mux.another.im,tcl9@mux.another.im'; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # Invite… where it is looked for (the user, 2026-10-25: "i cannot invite
     # anyone there is just no option"): the members page's bar, on its left.
@@ -10605,14 +10605,14 @@ def long_message_screens(theme):
 
 SCREENS += long_message_screens('night') + long_message_screens('day')
 
-# -- guests (views/guest.ts, muc2 docs/guests.md G5) ---------------------------------
+# -- guests (views/guest.ts, mux docs/guests.md G5) ---------------------------------
 # A conference link opened with no account (`&fresh` and the link in the
 # fragment): the join page -- the room's card, a name, Join as guest, Sign
 # in, Create an account -- then the guest's own shell, the meeting's call
 # beside its text channel. The mock's anonymous sign-in and its meeting
 # (protocol/mock/guests.ts).
 GUEST = f"{SHELL}.querySelector('aim-guest').shadowRoot"
-GUEST_LINK = '&fresh#xmpp:standup@muc2.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA'
+GUEST_LINK = '&fresh#xmpp:standup@mux.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA'
 GUEST_NOANON_LINK = '&fresh#xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf'
 GUEST_FITS = "(() => { const r = " + GUEST + ".querySelector('{sel}').getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"
 GUEST_NAME = f"(() => {{ const i = {GUEST}.querySelector('#guest-name'); i.value = 'Kati'; i.dispatchEvent(new Event('input')); }})()"
@@ -10621,7 +10621,7 @@ GUEST_NAME = f"(() => {{ const i = {GUEST}.querySelector('#guest-name'); i.value
 def guest_page_screen(name, width, height, theme):
     return (name, width, height, [
         ('the join page covers the window', f"(() => {{ const g = {SHELL}.querySelector('aim-guest'); const r = g.getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight && !{SHELL}.querySelector('aim-welcome'); }})()"),
-        ("the room from the link, nothing asked of its server yet", f"{GUEST}.querySelector('.room-name').textContent === 'standup' && {GUEST}.querySelector('.sub').textContent === 'standup@muc2.another.im' && !anotherim.store.state.accounts.length"),
+        ("the room from the link, nothing asked of its server yet", f"{GUEST}.querySelector('.room-name').textContent === 'standup' && {GUEST}.querySelector('.sub').textContent === 'standup@mux.another.im' && !anotherim.store.state.accounts.length"),
         ('a name field, then the three ways in, in that order', f"!!{GUEST}.querySelector('#guest-name') && [...{GUEST}.querySelectorAll('.ways .btn')].map((b) => b.className.split(' ').at(-1)).join() === 'join-guest,sign-in,create'"),
         ('no name, no join', f"{GUEST}.querySelector('.join-guest').disabled"),
         GUEST_NAME,
