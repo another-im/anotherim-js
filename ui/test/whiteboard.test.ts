@@ -71,6 +71,7 @@ describe('the switch', () => {
 
     it('is offered in Expert settings only where libtacky has the module, off by default, and writes whiteboard_enabled', async () => {
         const r = await rig();
+        r.store.api.whiteboard = false;
         const overlays = await overlaysFor(r.store);
         r.store.ui.open('preferences', { section: 'expert' });
         let prefs = await sheetEl<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');

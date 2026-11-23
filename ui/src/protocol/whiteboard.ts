@@ -1,5 +1,6 @@
 import type { Backend } from './backend.js';
 import type { JsonValue } from './frames.js';
+import { WhiteboardWire, type WhiteboardOp as WireOp } from './generated/api.js';
 
 /*
  * libtacky's `whiteboard` module (since 1.3.0-rc2): a shared SVG board in a
@@ -159,46 +160,41 @@ export function editEventOf(args: Record<string, JsonValue>): WhiteboardEditEven
     };
 }
 
-/** The module's calls, typed; one per WB-API.md method. */
+/** The module's calls (the generated `WhiteboardWire`), their answers read defensively. */
 export class WhiteboardApi {
-    readonly #backend: Backend;
+    readonly #wire: WhiteboardWire;
 
     constructor(backend: Backend) {
-        this.#backend = backend;
+        this.#wire = new WhiteboardWire(backend);
     }
 
     invite(acc: string, jid: string, opts: { title?: string; copyOf?: string } = {}): Promise<string> {
-        return this.#backend.request<string>('whiteboard', 'invite', {
-            acc,
-            jid,
-            ...(opts.title ? { title: opts.title } : {}),
-            ...(opts.copyOf ? { copy_of: opts.copyOf } : {}),
-        });
+        return this.#wire.invite<string>({ acc, jid, ...(opts.title ? { title: opts.title } : {}), ...(opts.copyOf ? { copy_of: opts.copyOf } : {}) });
     }
 
-    accept(acc: string, jid: string, sid: string): Promise<JsonValue> {
-        return this.#backend.request('whiteboard', 'accept', { acc, jid, sid });
+    accept(acc: string, jid: string, sid: string): Promise<string> {
+        return this.#wire.accept<string>({ acc, jid, sid });
     }
 
-    decline(acc: string, jid: string, sid: string): Promise<JsonValue> {
-        return this.#backend.request('whiteboard', 'decline', { acc, jid, sid });
+    decline(acc: string, jid: string, sid: string): Promise<string> {
+        return this.#wire.decline<string>({ acc, jid, sid });
     }
 
-    leave(acc: string, jid: string, sid: string): Promise<JsonValue> {
-        return this.#backend.request('whiteboard', 'leave', { acc, jid, sid });
+    leave(acc: string, jid: string, sid: string): Promise<string> {
+        return this.#wire.leave<string>({ acc, jid, sid });
     }
 
-    forget(acc: string, jid: string, sid: string): Promise<JsonValue> {
-        return this.#backend.request('whiteboard', 'forget', { acc, jid, sid });
+    forget(acc: string, jid: string, sid: string): Promise<string> {
+        return this.#wire.forget<string>({ acc, jid, sid });
     }
 
     async sessions(acc: string, jid = ''): Promise<WhiteboardSession[]> {
-        const r = await this.#backend.request<JsonValue>('whiteboard', 'sessions', jid ? { acc, jid } : { acc });
+        const r = await this.#wire.sessions<JsonValue>(jid ? { acc, jid } : { acc });
         return Array.isArray(r) ? r.map((s) => sessionOf(s)).filter((s): s is WhiteboardSession => !!s) : [];
     }
 
     async document(acc: string, jid: string, sid: string): Promise<WhiteboardDocument> {
-        const r = await this.#backend.request<JsonValue>('whiteboard', 'document', { acc, jid, sid });
+        const r = await this.#wire.document<JsonValue>({ acc, jid, sid });
         const o = isObj(r) ? r : {};
         const root = isObj(o.root) ? o.root : {};
         const list = Array.isArray(o.elements) ? o.elements : [];
@@ -210,12 +206,12 @@ export class WhiteboardApi {
     }
 
     async edit(acc: string, jid: string, sid: string, ops: WhiteboardOp[]): Promise<WhiteboardEditReply> {
-        const r = await this.#backend.request<JsonValue>('whiteboard', 'edit', { acc, jid, sid, ops: ops as unknown as JsonValue });
+        const r = await this.#wire.edit<JsonValue>({ acc, jid, sid, ops: ops as WireOp[] });
         const o = isObj(r) ? r : {};
         return { rev: Number(o.rev) || 0, ids: Array.isArray(o.ids) ? o.ids.map(String) : [] };
     }
 
     svg(acc: string, jid: string, sid: string): Promise<string> {
-        return this.#backend.request<string>('whiteboard', 'svg', { acc, jid, sid });
+        return this.#wire.svg<string>({ acc, jid, sid });
     }
 }

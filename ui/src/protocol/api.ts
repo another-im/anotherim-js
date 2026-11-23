@@ -129,7 +129,7 @@ export const CHAT_STYLE: boolean = true satisfies ChatsKeepStyle;
  * and the flag disagree.
  */
 type HasWhiteboard = 'whiteboard' extends keyof TackyWire ? true : false;
-export const WHITEBOARD: boolean = false satisfies HasWhiteboard;
+export const WHITEBOARD: boolean = true satisfies HasWhiteboard;
 
 /** What `chats set_style` takes besides the account; no `jid` is the account's default. */
 export interface ChatStyleArgs {

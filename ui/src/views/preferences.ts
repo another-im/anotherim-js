@@ -1795,6 +1795,16 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(SECRET_FOREIGN_MTPROTO, on ? '1' : '0'),
                   })
                 : nothing,
+            // Off by default, the whole feature hidden (the user, 2026-11-23).
+            this.store.api.whiteboard
+                ? toggleRow({
+                      title: t('Whiteboard'),
+                      subtitle: t('Draw together in a chat. Works with Psi.'),
+                      checked: p.get(WHITEBOARD_ENABLED) === '1',
+                      cls: 'whiteboard-enabled',
+                      onChange: (on) => p.set(WHITEBOARD_ENABLED, on ? '1' : '0'),
+                  })
+                : nothing,
             // Off by default: a file goes through the server (the user,
             // 2026-10-23); here since 2026-11-16, from Data and storage.
             toggleRow({
@@ -1811,16 +1821,6 @@ export class AimPreferences extends LitElement {
                 cls: 'follow-rooms',
                 onChange: (on) => p.set(FOLLOW_ROOMS, on ? '1' : '0'),
             }),
-            // Off by default, the whole feature hidden (the user, 2026-11-23).
-            this.store.api.whiteboard
-                ? toggleRow({
-                      title: t('Whiteboard'),
-                      subtitle: t('Draw together in a chat. Works with Psi.'),
-                      checked: p.get(WHITEBOARD_ENABLED) === '1',
-                      cls: 'whiteboard-enabled',
-                      onChange: (on) => p.set(WHITEBOARD_ENABLED, on ? '1' : '0'),
-                  })
-                : nothing,
         ]);
     }
 

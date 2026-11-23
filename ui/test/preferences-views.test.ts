@@ -1123,7 +1123,7 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         await go(el, 'expert');
         const titles = [...root.querySelectorAll('.experimental .row .title')].map((t) => t.textContent?.trim());
-        expect(titles).toEqual(['Always send files directly', 'Follow rooms for push']);
+        expect(titles).toEqual(['Whiteboard', 'Always send files directly', 'Follow rooms for push']);
         const sw = root.querySelector<HTMLButtonElement>('.experimental .switch.file-transfer-p2p')!;
         expect(sw.getAttribute('aria-checked')).toBe('false');
         expect(sw.closest('.row')!.textContent).toContain('May break normal file sending.');
@@ -1459,7 +1459,7 @@ describe('Data and storage', () => {
         expect([...root.querySelectorAll('.settings > .card')].map((c) => c.getAttribute('aria-label'))).toEqual(['Log', 'Experimental', 'Custom CSS']);
         // The log first, off: its switch alone; then the experimental switches.
         expect(rows('logs')).toEqual(['Write a log file']);
-        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Always send files directly', 'Follow rooms for push']);
+        expect(rows('experimental')).toEqual(['Telegram secret chats', 'Matrix E2E encryption', 'Allow foreign E2EE in XMPP', 'Whiteboard', 'Always send files directly', 'Follow rooms for push']);
         root.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
