@@ -42,6 +42,14 @@ the Android apk (UnifiedPush, or FCM in the `-gms` one), the Linux AppImage
 and Flatpak, the Windows installer and portable zip, and the browser client
 as a tarball to serve yourself ([docs/building.md](docs/building.md#serving-the-browser-client)).
 
+On Linux the Flatpak also comes from our repository, which keeps it up to
+date; the beta branch is the way to test betas ([docs/flatpak.md](docs/flatpak.md)):
+
+```sh
+flatpak install --from https://flatpak.another.im/another-im.flatpakref        # stable
+flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref   # betas
+```
+
 | platform | minimum |
 |---|---|
 | Chromium browsers | 97 (`'wasm-unsafe-eval'` in the CSP) |

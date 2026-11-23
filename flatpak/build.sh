@@ -2,6 +2,7 @@
 # Build the Flatpak bundle into dist/.
 #
 #   flatpak/build.sh [--keep-repo]
+#   flatpak/build.sh --repo DIR --branch NAME --gpg-sign KEYRING
 #
 # `make bundle-flatpak` runs it in this clone's flatpak image
 # (docker/flatpak.sh, which installs the pinned GNOME runtime first).
@@ -18,6 +19,16 @@
 # because an ostree repo that already holds a commit for this ref is a second
 # input nobody records.
 #
+# --repo DIR --branch NAME --gpg-sign KEYRING commit the build into a kept
+# repository instead, the one the users' remote is (docs/flatpak.md): DIR is
+# never cleared, the app goes in as app/im.another.messenger/x86_64/NAME
+# (`stable` or `beta`), the commit and the summary are signed with the one
+# secret key in KEYRING (an exported keyring file; it is imported into a
+# GNUPGHOME of this run's own and that is removed again), and the summary,
+# static deltas and appstream are brought up to date, with the branches'
+# history pruned to its last three commits. The bundle is exported from that
+# commit as before, so one build serves the repository and the release page.
+#
 # Companion to ../docker/appimage.sh. The Qt client's flatpak/build.sh is
 # this file's original.
 set -euo pipefail
@@ -29,16 +40,48 @@ cd "$project"
 manifest=flatpak/im.another.messenger.yml
 app_id=im.another.messenger
 
+usage() {
+    echo "usage: flatpak/build.sh [--keep-repo] | --repo DIR --branch NAME --gpg-sign KEYRING" >&2
+    exit 2
+}
 keep_repo=0
+repo=flatpak/repo
+branch=
+keyring=
 while [ "$#" -gt 0 ]; do
     case $1 in
         --keep-repo) keep_repo=1 ;;
-        *) echo "usage: flatpak/build.sh [--keep-repo]" >&2; exit 2 ;;
+        --repo) [ "$#" -ge 2 ] || usage; repo=$2; keep_repo=1; shift ;;
+        --branch) [ "$#" -ge 2 ] || usage; branch=$2; shift ;;
+        --gpg-sign) [ "$#" -ge 2 ] || usage; keyring=$2; shift ;;
+        *) usage ;;
     esac
     shift
 done
 
 die() { printf 'flatpak/build.sh: %s\n' "$*" >&2; exit 1; }
+
+# A kept repository takes signed commits on a named branch only: an unsigned
+# commit there would make every user's update fail its signature check.
+if [ "$repo" != flatpak/repo ]; then
+    [ -n "$branch" ] && [ -n "$keyring" ] || die "--repo needs --branch and --gpg-sign"
+fi
+case $branch in
+    ''|stable|beta) ;;
+    *) die "branch $branch: the repository's branches are stable and beta" ;;
+esac
+gpg_args=()
+if [ -n "$keyring" ]; then
+    [ -r "$keyring" ] || die "no keyring at $keyring"
+    command -v gpg >/dev/null || die "gpg is not on PATH"
+    gnupghome=$(mktemp -d)
+    chmod 700 "$gnupghome"
+    gpg --homedir "$gnupghome" --batch --quiet --import "$keyring"
+    key=$(gpg --homedir "$gnupghome" --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+    [ -n "$key" ] || die "no secret key in $keyring"
+    gpg_args=(--gpg-sign="$key" --gpg-homedir="$gnupghome")
+    printf '==> signing with %s\n' "$key" >&2
+fi
 
 command -v flatpak-builder >/dev/null || die "flatpak-builder is not on PATH"
 command -v flatpak >/dev/null || die "flatpak is not on PATH"
@@ -59,7 +102,14 @@ version=$(sed -n 's/^ *"version": *"\([0-9][0-9A-Za-z.+-]*\)".*/\1/p' src-tauri/
 # every tree that has ever built a Flatpak -- which is what it did until
 # 2026-09-27, when the Qt client's ctest case for it was dropped. With no set
 # present that check passes, and the next build writes a fresh one anyway.
-trap 'rm -f flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json flatpak/node-modules.tar.gz ui/build-info.json flatpak/im.another.messenger.features.yml' EXIT
+cleanup() {
+    rm -f flatpak/another-im-sources.json flatpak/another-im-cargo-sources.json flatpak/node-modules.tar.gz ui/build-info.json flatpak/im.another.messenger.features.yml
+    if [ -n "${gnupghome-}" ]; then
+        gpgconf --homedir "$gnupghome" --kill all 2>/dev/null || true
+        rm -rf "$gnupghome"
+    fi
+}
+trap cleanup EXIT
 # Other cargo features than the manifest's `desktop` (`make bundle-flatpak
 # XML_LOG=1` hands TAURI_FEATURES in): a copy of the manifest beside it
 # that builds with them, removed with the rest.
@@ -95,7 +145,7 @@ printf '{"commit": "%s", "tacky": "%s", "date": "%s"}\n' "$commit" "$tacky" "$bu
 printf '==> build info: %s, libtacky %s, %s\n' "$commit" "$tacky" "$built" >&2
 
 if [ "$keep_repo" -eq 0 ]; then
-    rm -rf flatpak/repo
+    rm -rf "$repo"
 fi
 
 # The repo refuses a write that would leave less than 3 % of the disk free,
@@ -103,11 +153,15 @@ fi
 # gigabytes held back for an export of a few dozen megabytes (the 0.3.1
 # build failed so with 42 GB free). Made here so its threshold can be
 # lowered to what the export needs, a fixed 500 MB.
-if [ ! -d flatpak/repo/objects ]; then
-    ostree init --repo=flatpak/repo --mode=archive-z2
+if [ ! -d "$repo/objects" ]; then
+    mkdir -p "$repo"
+    ostree init --repo="$repo" --mode=archive-z2
 fi
-ostree config --repo=flatpak/repo set core.min-free-space-percent 0
-ostree config --repo=flatpak/repo set core.min-free-space-size 500MB
+ostree config --repo="$repo" set core.min-free-space-percent 0
+ostree config --repo="$repo" set core.min-free-space-size 500MB
+
+branch_args=()
+[ -z "$branch" ] || branch_args=(--default-branch="$branch")
 
 # No --disable-updates, whatever libtacky's own Makefile does: it stops
 # flatpak-builder refreshing an already-mirrored git repo, so a stale mirror
@@ -116,8 +170,19 @@ ostree config --repo=flatpak/repo set core.min-free-space-size 500MB
 # either way.
 flatpak-builder --force-clean --ccache --disable-rofiles-fuse \
     --override-source-date-epoch="$SOURCE_DATE_EPOCH" \
-    --repo=flatpak/repo \
+    --repo="$repo" ${branch_args[@]+"${branch_args[@]}"} ${gpg_args[@]+"${gpg_args[@]}"} \
     flatpak/build-dir "$manifest"
+
+# The kept repository's summary (what a client reads first, signed), the
+# static deltas an update downloads instead of single objects, and the
+# appstream branch software centres list the app from.
+if [ -n "$branch" ]; then
+    flatpak build-update-repo --generate-static-deltas --prune --prune-depth=3 \
+        --title="another.im" --homepage=https://another.im/ \
+        ${gpg_args[@]+"${gpg_args[@]}"} "$repo"
+    printf '==> %s: app/%s/x86_64/%s = %s\n' "$repo" "$app_id" "$branch" \
+        "$(ostree rev-parse --repo="$repo" "app/$app_id/x86_64/$branch")" >&2
+fi
 
 # --runtime-repo is what lets `flatpak install` on the bundle go and fetch
 # org.gnome.Platform; without it the install fails on a machine that has no
@@ -125,7 +190,7 @@ flatpak-builder --force-clean --ccache --disable-rofiles-fuse \
 mkdir -p dist
 out=dist/another-im-tauri-$version-x86_64.flatpak
 rm -f "$out"
-flatpak build-bundle flatpak/repo "$out" "$app_id" \
+flatpak build-bundle "$repo" "$out" "$app_id" ${branch:+"$branch"} \
     --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 
 sha256sum "$out"

@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: our own Flatpak repository, https://flatpak.another.im/, with
+  a `stable` and a `beta` branch, so `flatpak update` brings new
+  versions; betas are published on the beta branch
+  (`flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref`).
+
 ## 0.9.0-beta6 — 2026-11-23
 
 Built on libtacky 1.3.0-beta6.

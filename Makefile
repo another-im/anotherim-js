@@ -28,7 +28,7 @@ NODE   ?= node
 # GitHub's public https, by the targets that need them (tacky-checkout)
 # and only when one is missing.
 HOST_GOALS    := help docker-build docker-shell docker-image \
-                 bundle-appimage bundle-flatpak docker-android bundle-android bundle-android-gms \
+                 bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish docker-android bundle-android bundle-android-gms \
                  test-android-device \
                  docker-windows bundle-windows bundle-macos icon-macos \
                  web-image web-up web-down
@@ -287,7 +287,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
-        app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
+        app app-release bundle bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
 
@@ -869,6 +869,47 @@ bundle-appimage: check-pins
 bundle-flatpak: check-pins
 	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
 	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" docker/run.sh flatpak env TAURI_FEATURES=$(TAURI_FEATURES) docker/flatpak.sh
+
+# Our Flatpak repository (docs/flatpak.md): a signed OSTree repository kept on
+# the release machine at FLATPAK_REPO, with the app on two branches, `stable`
+# for the releases and `beta` for the betas and release candidates, uploaded
+# to the host behind FLATPAK_URL. The signing key is KEYCHAIN's
+# flatpak-repo.gpg (never in git), its public half flatpak-repo.pub.asc. The
+# repository and the key are mounted into the flatpak image, so the repository
+# outlives every run; the build is bundle-flatpak's, committed there too.
+FLATPAK_REPO ?= /data/another-releases/flatpak
+KEYCHAIN     ?= /data/another-im/keychain
+FLATPAK_DEST ?= flatpak-host:/srv/flatpak
+FLATPAK_URL  ?= https://flatpak.another.im/
+FLATPAK_VERSION = $(shell sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' $(TAURI)/tauri.conf.json | head -1)
+# A version with a pre-release part (0.9.0-beta6, 1.0.0-rc1) is a beta.
+FLATPAK_CHANNEL = $(if $(findstring -,$(FLATPAK_VERSION)),beta,stable)
+BRANCH ?= $(FLATPAK_CHANNEL)
+
+## flatpak-repo: build the Flatpak into our repository's branch BRANCH (stable or
+##   beta, by default the version's: a -beta/-rc version is beta; another one
+##   wants FORCE_BRANCH=1), signed with KEYCHAIN's flatpak-repo.gpg; also leaves
+##   the bundle in dist/ (docs/flatpak.md)
+flatpak-repo: check-pins
+	@case "$(BRANCH)" in stable|beta) ;; *) echo "flatpak-repo: BRANCH=$(BRANCH): the branches are stable and beta"; exit 1 ;; esac
+	@if [ "$(BRANCH)" != "$(FLATPAK_CHANNEL)" ] && [ -z "$(FORCE_BRANCH)" ]; then \
+	    echo "flatpak-repo: $(FLATPAK_VERSION) belongs on $(FLATPAK_CHANNEL), not $(BRANCH) (FORCE_BRANCH=1 to insist)"; exit 1; fi
+	@test -r "$(KEYCHAIN)/flatpak-repo.gpg" || { echo "flatpak-repo: no signing key at $(KEYCHAIN)/flatpak-repo.gpg"; exit 1; }
+	mkdir -p "$(FLATPAK_REPO)"
+	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
+	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" \
+	ANOTHER_IM_RUN_MOUNTS="$${ANOTHER_IM_RUN_MOUNTS-} $(FLATPAK_REPO):/flatpak-repo $(KEYCHAIN)/flatpak-repo.gpg:/flatpak-repo.gpg:ro" \
+	    docker/run.sh flatpak env TAURI_FEATURES=$(TAURI_FEATURES) docker/flatpak.sh \
+	        --repo /flatpak-repo --branch $(BRANCH) --gpg-sign /flatpak-repo.gpg
+	$(MAKE) --no-print-directory flatpak-repo-files
+
+## flatpak-repo-files: the remote and install files and index.html in FLATPAK_REPO's root
+flatpak-repo-files:
+	flatpak/repo-files.sh "$(FLATPAK_REPO)" "$(KEYCHAIN)/flatpak-repo.pub.asc" "$(FLATPAK_URL)"
+
+## flatpak-publish: upload FLATPAK_REPO to FLATPAK_DEST (rsync) and check FLATPAK_URL serves it
+flatpak-publish:
+	flatpak/publish.sh "$(FLATPAK_REPO)" "$(FLATPAK_DEST)" "$(FLATPAK_URL)"
 
 # The source tarballs the Android and Windows passes share with the native
 # build's downloads; the $$ is expanded in the backend's make, against its pins.
