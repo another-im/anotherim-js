@@ -44,6 +44,7 @@ import { chatSide } from './chat-side.js';
 import './xml-console-chip.js';
 import './sheets/xml-console.js';
 import './storage-gate.js';
+import './store-upgrade.js';
 import './sticker-pack-sheet.js';
 import './call-dock.js';
 import './chat-list.js';
@@ -434,7 +435,8 @@ export class AimAppShell extends LitElement {
             if (s.storageStatus === 'call' || s.storageStatus === 'unlocked') {
                 return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>
                     <aim-call-dock .store=${this.store}></aim-call-dock>
-                    <aim-overlays .store=${this.store}></aim-overlays>`;
+                    <aim-overlays .store=${this.store}></aim-overlays>
+                    <aim-store-upgrade .store=${this.store}></aim-store-upgrade>`;
             }
             return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
         }
@@ -536,6 +538,7 @@ export class AimAppShell extends LitElement {
             <aim-matrix-sas .store=${this.store}></aim-matrix-sas>
             <aim-history-transfer .store=${this.store}></aim-history-transfer>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
+            <aim-store-upgrade .store=${this.store}></aim-store-upgrade>
         `;
     }
 

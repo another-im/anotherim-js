@@ -9,6 +9,7 @@ import { Store } from './state/store.js';
 import { oauthSignIn } from './state/oauth-signin.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
+import { storeUpgrade } from './state/store-upgrade.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, pageWatchesNetwork } from './state/shell.js';
 import { deviceLock, reopenLockChat } from './state/device-lock.js';
 import './views/app-shell.js';
@@ -106,6 +107,11 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         });
         // `?decrypt=fail`: turning database encryption off fails, the store left encrypted.
         if (params.get('decrypt') === 'fail') mock.decryptFailure = 'storage migration failed: no space left on device';
+        // `?upgrade`: each account's store does its one-time index build at
+        // start, four pieces, as an existing store's first open after an
+        // update does (`storage <Upgrading>`); `?upgrade=hold` stays at the
+        // second piece, for a screen that must not change under a check.
+        if (params.has('upgrade')) mock.storeUpgrade = params.get('upgrade') === 'hold' ? 'hold' : 'run';
         // `?stagehold`: a tray's file put up ahead of Send (state/staging.ts)
         // stays half way, for the tile's ring; `?stagefail`: it fails.
         if (params.has('stagehold')) mock.stageHold = true;
@@ -145,6 +151,10 @@ export async function main(): Promise<void> {
     const backend = new Backend(transport, { firstToken: firstToken(win.number) });
     stopOnPageHide(window, backend);
     const store = new Store(backend);
+    // The one-time store upgrade's progress (`storage <Upgrading>`), listened
+    // for before the store begins: it comes as the known accounts' clients
+    // are built, before any view is on screen (views/store-upgrade.ts).
+    storeUpgrade(store);
     // Encryption on by default: a plaintext store is encrypted at start with
     // this device's key, wherever it keeps one (state/storage.ts).
     installAutoEncrypt();
