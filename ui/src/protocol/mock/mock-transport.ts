@@ -45,6 +45,8 @@ export class MockTransport implements Transport {
     #timers = new Set<ReturnType<typeof setTimeout>>();
     #accounts = new Set<string>([ACCOUNT]);
     #enabled = new Set<string>([ACCOUNT]);
+    /** The accounts `account disconnect` holds off for this run (libtacky 1.3.0-beta7). */
+    #disconnected = new Set<string>();
     #passwords = new Map<string, string>([[ACCOUNT, 'hunter2']]);
     /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
     #websocketUrls = new Map<string, string>();
@@ -642,6 +644,7 @@ export class MockTransport implements Transport {
                     acc,
                     jid: acc,
                     enabled: this.#enabled.has(acc),
+                    disconnected: this.#disconnected.has(acc),
                     resource: 'web',
                     password: this.#passwords.get(acc) ?? '',
                     websocket_url: this.#websocketUrls.get(acc) ?? '',
@@ -672,6 +675,7 @@ export class MockTransport implements Transport {
             case 'account.oauth_finish':
                 return this.#oauthFinish(args);
             case 'account.enable':
+                if (this.#disconnected.delete(acc)) this.#emit('account', 'Connected', { acc });
                 this.#enabled.add(acc);
                 this.#emit('account', 'Enabled', { acc });
                 this.#emit('conn', 'State', { acc, state: 'connecting' });
@@ -712,10 +716,26 @@ export class MockTransport implements Transport {
                 this.#later(() => this.#emit('conn', 'State', { acc, state: 'connected' }), 500);
                 return null;
             case 'account.disable':
+                this.#disconnected.delete(acc);
                 this.#enabled.delete(acc);
                 this.#emit('account', 'Disabled', { acc });
                 this.#emit('conn', 'State', { acc, state: 'disconnected' });
                 return null;
+            // libtacky 1.3.0-beta7: off for this run (kept enabled), and on again; a disabled one is refused.
+            case 'account.disconnect':
+                if (!this.#enabled.has(acc) || this.#disconnected.has(acc)) return '';
+                this.#disconnected.add(acc);
+                this.#emit('account', 'Disconnected', { acc });
+                this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                return '';
+            case 'account.connect':
+                if (!this.#enabled.has(acc)) throw new Error(`account connect: ${acc} is disabled; enable it first`);
+                if (this.#disconnected.delete(acc)) this.#emit('account', 'Connected', { acc });
+                this.#emit('conn', 'State', { acc, state: 'connecting' });
+                this.#later(() => this.#emit('conn', 'State', { acc, state: 'connected' }), 500);
+                return '';
+            case 'account.disconnected':
+                return this.#disconnected.has(acc);
 
             case 'storage.status':
                 // A bare string, as `storage.tcl` returns it: `plaintext`,

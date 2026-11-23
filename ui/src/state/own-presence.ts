@@ -142,12 +142,13 @@ export class OwnPresence {
 
     /**
      * Show `next` at once, send it, and put the previous presence back when
-     * the send fails. An account the menu disconnected is connected first
-     * (accounts.ts `reconnect`): setting a status ends its offline spell.
+     * the send fails. An account Disconnect took offline is connected first
+     * (accounts.ts `reconnect`): setting a status ends its offline spell. A
+     * disabled one is not: Enable is Settings'.
      */
     async #shown(acc: string, next: Partial<Pick<OwnIdentity, 'show' | 'status'>>, send: () => Promise<unknown>): Promise<void> {
         const accounts = accountsState(this.#store);
-        if (accounts.known(acc) && !accounts.enabled(acc)) await accounts.reconnect(acc);
+        if (accounts.disconnected(acc)) await accounts.reconnect(acc);
         const before = this.of(acc);
         const shown = { ...before, ...next };
         this.#set(acc, shown);

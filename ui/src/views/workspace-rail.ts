@@ -331,7 +331,7 @@ export class AimWorkspaceRail extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const again = () => this.requestUpdate();
-        this.#off = [workspaces(this.store).subscribe(again), this.store.subscribe(again)];
+        this.#off = [workspaces(this.store).subscribe(again), this.store.subscribe(again), accountsState(this.store).subscribe(again)];
     }
 
     override disconnectedCallback() {
@@ -404,7 +404,7 @@ export class AimWorkspaceRail extends LitElement {
             ${accs.map((acc) => {
                 const line = accountLine(this.store, acc);
                 const name = accountName(this.store, acc);
-                const off = !accountsState(this.store).enabled(acc);
+                const off = accountsState(this.store).disconnected(acc);
                 return html`<button
                     class="me ${off ? 'off' : ''}"
                     data-acc=${acc}

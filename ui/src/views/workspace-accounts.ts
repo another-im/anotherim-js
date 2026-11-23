@@ -39,25 +39,24 @@ export function accountPopoverItems(store: Store, acc: string): MenuItem[] {
 /**
  * A right-click (a long press) on an account's picture: Edit profile,
  * Disconnect (Reconnect while it is disconnected), a line, Disable… (asked
- * first). Disconnect keeps the picture, greyed; Disable takes it off the
- * rail (Settings, Accounts enables it again).
+ * first). Disconnect closes the stream for this run and keeps the
+ * picture, greyed (the next start connects it); Disable is kept and takes
+ * the picture off the rail (Settings, Accounts enables it again).
  */
 export function accountContextItems(store: Store, acc: string): MenuItem[] {
     const accounts = accountsState(store);
-    const off = accounts.known(acc) && !accounts.enabled(acc);
-    return [
-        { label: t('Edit profile'), icon: 'edit', run: () => store.ui.open('profile-edit', { acc }) },
-        off
-            ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
-            : { label: t('Disconnect'), icon: 'cloudOff', run: () => accounts.disconnect(acc) },
-        {
-            label: t('Disable…'),
-            icon: 'block',
-            danger: true,
-            separator: true,
-            run: () => void confirmDisable(store, acc),
-        },
-    ];
+    const off = accounts.disconnected(acc);
+    // Disabled (Settings, Accounts enables it): neither Reconnect nor Disconnect.
+    const disabled = accounts.known(acc) && !accounts.enabled(acc);
+    const items: MenuItem[] = [{ label: t('Edit profile'), icon: 'edit', run: () => store.ui.open('profile-edit', { acc }) }];
+    if (!disabled)
+        items.push(
+            off
+                ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
+                : { label: t('Disconnect'), icon: 'cloudOff', run: () => accounts.disconnect(acc) },
+        );
+    items.push({ label: t('Disable…'), icon: 'block', danger: true, separator: true, disabled, run: () => void confirmDisable(store, acc) });
+    return items;
 }
 
 /** Disable an account after asking: it stays on this device with its messages and does not connect. */

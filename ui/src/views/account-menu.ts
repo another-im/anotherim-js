@@ -205,6 +205,8 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
     const enabled = a.enabled(acc);
     const known = a.known(acc);
     if (known && !enabled) return { text: off, tone: stateTone(state, enabled, known) };
+    // Taken off the network by Disconnect for this run: enabled still, offline.
+    if (a.disconnected(acc)) return { text: t('Disconnected'), tone: stateTone('disconnected', false, known) };
     if (state !== 'connected') return { text: stateText(state, enabled, known, a.routeKind(acc)), tone: stateTone(state, enabled, known) };
     const me = ownPresence(store).of(acc);
     return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };
@@ -350,8 +352,10 @@ export function appMenuItems(store: Store, acc: string, addAccount: () => void):
     const has = !!acc;
     const accounts = accountsState(store);
     const { console, settings, window } = appItems(store, acc);
-    // Held offline by Disconnect: the account is there, not enabled.
-    const off = has && accounts.known(acc) && !accounts.enabled(acc);
+    // Taken off the network by Disconnect (for this run): Reconnect. A
+    // disabled account has neither: Settings, Accounts enables it.
+    const off = has && accounts.disconnected(acc);
+    const disabled = has && accounts.known(acc) && !accounts.enabled(acc);
     const actions = chatActions(store);
     const byName = actions.sort === 'name';
     const view = chatlistView(store);
@@ -361,7 +365,7 @@ export function appMenuItems(store: Store, acc: string, addAccount: () => void):
         // Set status ends a Disconnect too (own-presence.ts `#shown`), Offline there starts one.
         off
             ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
-            : { label: t('Disconnect'), icon: 'cloudOff', disabled: !has, run: () => accounts.disconnect(acc) },
+            : { label: t('Disconnect'), icon: 'cloudOff', disabled: !has || disabled, run: () => accounts.disconnect(acc) },
         {
             label: t('Log out…'),
             icon: 'logout',

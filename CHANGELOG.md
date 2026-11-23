@@ -72,6 +72,14 @@ new words: the end-to-end tests find controls by their English labels.
   Gone: "Use tags" in Appearance and the tag editor ("New tag…",
   "Edit tag…" are now "New workspace", "Edit workspace…"). Needs
   libtacky 1.3.0-beta7.
+- Disconnect really disconnects: the account goes offline for now and
+  stays enabled; Reconnect (the rail's account, the account menu, Set
+  status) connects it at once, and so does the next start. Disable is
+  kept until the account is enabled again in Settings, Accounts, and
+  offers no Reconnect meanwhile. The tray's Offline is Disconnect.
+- A workspace's own notification setting also keeps push quiet for its
+  chats (those with no setting of their own), and follows from your
+  other devices like the rest of the workspace.
 - The tab bar over the chat list shows roster groups now: All, Groups
   (group chats and rooms), then one tab per roster group, each with
   the number of its chats waiting unread. It narrows the workspace in

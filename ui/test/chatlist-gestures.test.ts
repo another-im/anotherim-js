@@ -91,8 +91,8 @@ async function seeded(chats: ChatEntry[], wss: unknown[] = WSS) {
     transport.answer('roster', 'get', [] as never);
     await flush();
     transport.answer('calls', 'list', []);
-    transport.answer('tags', 'list', wss as never);
-    transport.answer('tags', 'active', 'all');
+    transport.answer('workspaces', 'list', wss as never);
+    transport.answer('workspaces', 'active', 'all');
     await begun;
     await flush();
     transport.sent = [];
@@ -541,7 +541,7 @@ describe("a swipe from left to right switches to the next workspace, and nothing
         expect(row.style.transform).toBe('');
         expect(revealed(root)).toEqual([]);
         expect(closes(transport)).toEqual([]);
-        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 3)) === JSON.stringify(['tags', 'select', { id: 'tunread' }]))).toBe(true);
+        expect(transport.sent.some((f) => JSON.stringify((f as unknown[]).slice(0, 3)) === JSON.stringify(['workspaces', 'select', { id: 'tunread' }]))).toBe(true);
         // The click the swipe may end with opens nothing.
         const opened: unknown[] = [];
         el.addEventListener('open-chat', (e) => opened.push((e as CustomEvent).detail));

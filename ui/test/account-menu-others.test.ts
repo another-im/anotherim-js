@@ -191,22 +191,38 @@ describe('the aux menu from the keyboard', () => {
 });
 
 describe('Disconnect and Reconnect', () => {
-    it('Disconnect disables the account, the aux menu then offers Reconnect, which enables it again', async () => {
+    it('Disconnect disconnects the account for this run, kept enabled; the aux menu then offers Reconnect, which connects it again', async () => {
         const { backend, store } = await withAccounts([]);
         const accounts = accountsState(store);
-        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(true), WAIT);
+        await vi.waitFor(() => expect(accounts.connState(ACCOUNT)).toBe('connected'), WAIT);
         appMenuItems(store, ACCOUNT, () => {})
             .find((i) => i.label === 'Disconnect')!
             .run();
-        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
+        await vi.waitFor(() => expect(accounts.connState(ACCOUNT)).toBe('disconnected'), WAIT);
+        expect(accounts.disconnected(ACCOUNT)).toBe(true);
+        expect(accounts.enabled(ACCOUNT)).toBe(true);
         const items = appMenuItems(store, ACCOUNT, () => {});
         expect(items.map((i) => i.label)).not.toContain('Disconnect');
         items.find((i) => i.label === 'Reconnect')!.run();
-        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(true), WAIT);
+        await vi.waitFor(() => expect(accounts.connState(ACCOUNT)).toBe('connected'), WAIT);
+        expect(accounts.disconnected(ACCOUNT)).toBe(false);
         await backend.stop();
     });
 
-    it('a disconnected account says Disconnected on its row and in the menus, and Settings still says disabled', async () => {
+    it('a disabled account is offered neither Disconnect nor Reconnect: Enable is Settings\'', async () => {
+        const { backend, store } = await withAccounts([]);
+        const accounts = accountsState(store);
+        accounts.disable(ACCOUNT);
+        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
+        const items = appMenuItems(store, ACCOUNT, () => {});
+        expect(items.find((i) => i.label === 'Reconnect')).toBeUndefined();
+        expect(items.find((i) => i.label === 'Disconnect')).toMatchObject({ disabled: true });
+        expect(await accounts.reconnect(ACCOUNT)).toBe(false);
+        expect(accounts.enabled(ACCOUNT)).toBe(false);
+        await backend.stop();
+    });
+
+    it('a disconnected account says Disconnected on its row and in the menus, and a disabled one says disabled in Settings', async () => {
         const { backend, store } = await withAccounts([]);
         const accounts = accountsState(store);
         const list = document.createElement('aim-chat-list') as HTMLElement & { store: Store; acc: string; updateComplete: Promise<unknown>; requestUpdate(): void };
@@ -217,8 +233,10 @@ describe('Disconnect and Reconnect', () => {
         await vi.waitFor(() => expect(accounts.connState(ACCOUNT)).toBe('connected'), WAIT);
         expect(accountLine(store, ACCOUNT).text).not.toBe('Disconnected');
         accounts.disconnect(ACCOUNT);
-        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
+        await vi.waitFor(() => expect(accounts.disconnected(ACCOUNT)).toBe(true), WAIT);
         expect(accountLine(store, ACCOUNT).text).toBe('Disconnected');
+        accounts.disable(ACCOUNT);
+        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
         expect(accountLine(store, ACCOUNT, 'disabled').text).toBe('disabled');
         list.requestUpdate();
         await list.updateComplete;
@@ -230,7 +248,7 @@ describe('Disconnect and Reconnect', () => {
         const { backend, store } = await withAccounts([]);
         const accounts = accountsState(store);
         accounts.disconnect(ACCOUNT);
-        await vi.waitFor(() => expect(accounts.enabled(ACCOUNT)).toBe(false), WAIT);
+        await vi.waitFor(() => expect(accounts.disconnected(ACCOUNT)).toBe(true), WAIT);
         const { ownPresence } = await import('../src/state/own-presence.js');
         const reconnect = vi.spyOn(accounts, 'reconnect').mockResolvedValue(true);
         await ownPresence(store)

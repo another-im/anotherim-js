@@ -44,13 +44,20 @@ export class AccountsState extends Observable {
      * rather than drawing them "disabled" (#48). Added again, they are back.
      */
     #removed = new Set<string>();
+    /** Accounts `account disconnect` holds off the network for this run. */
+    #disconnected = new Set<string>();
 
     constructor(store: Store) {
         super();
         this.#store = store;
         const { backend } = store;
         backend.on('account', 'Enabled', (a) => this.#setEnabled(String(a.acc ?? ''), true));
-        backend.on('account', 'Disabled', (a) => this.#setEnabled(String(a.acc ?? ''), false));
+        backend.on('account', 'Disabled', (a) => {
+            this.#setDisconnected(String(a.acc ?? ''), false);
+            this.#setEnabled(String(a.acc ?? ''), false);
+        });
+        backend.on('account', 'Disconnected', (a) => this.#setDisconnected(String(a.acc ?? ''), true));
+        backend.on('account', 'Connected', (a) => this.#setDisconnected(String(a.acc ?? ''), false));
         backend.on('account', 'Added', (a) => {
             const acc = String(a.acc ?? '');
             if (this.#removed.delete(acc)) this.changed();
@@ -160,61 +167,49 @@ export class AccountsState extends Observable {
     }
 
     enable(acc: string): void {
-        this.#hold(acc, false);
         this.#store.api.accountEnable(acc);
     }
 
-    /** Disable the account outright (Settings, the workspace rail's Disable): it leaves the rail's footer. */
+    /**
+     * Disable the account (Settings, the rail's Disable…): kept across
+     * restarts, it connects only once it is enabled again (Settings,
+     * Accounts); no Reconnect is offered meanwhile.
+     */
     disable(acc: string): void {
-        this.#hold(acc, false);
         this.#store.api.accountDisable(acc);
     }
 
     /**
-     * Whether `acc` was taken offline by Disconnect rather than disabled:
-     * the workspace rail's footer keeps drawing it, greyed, with Reconnect
-     * (state/workspaces.ts). Per installation (HELD_OFFLINE).
+     * Whether Disconnect took `acc` off the network for this run (libtacky's
+     * `account disconnect`, 1.3.0-beta7): enabled still, connected again by
+     * Reconnect or the next start.
      */
-    heldOffline(acc: string): boolean {
-        return heldList(this.#store.settings.get(HELD_OFFLINE, '')).includes(acc.toLowerCase());
-    }
-
-    #hold(acc: string, on: boolean): void {
-        const a = acc.toLowerCase();
-        const raw = this.#store.settings.get(HELD_OFFLINE, '');
-        const held = heldList(raw).filter((x) => x !== a);
-        if (on) held.push(a);
-        const next = held.length ? JSON.stringify(held) : '';
-        if (next !== raw) this.#store.settings.set(HELD_OFFLINE, next);
+    disconnected(acc: string): boolean {
+        return this.#disconnected.has(acc);
     }
 
     /**
-     * The account menu's Disconnect (the user, 2026-11-01: "sets offline
-     * mode for account until 'reconnect' or 'set status' will be used"):
-     * the app's one offline mode, per account (the app-wide switch went on
-     * 2026-11-02). Its push registration is withdrawn first, as Log out
-     * withdraws it, while the session can still send it, so the server stops
-     * waking this device for it; then the account is disabled, which
-     * libtacky keeps across a restart. Reconnect, or Set status, enables it
-     * again, and that connect registers push as every connect does.
+     * Disconnect (the account menu, the rail's account, the tray's Offline;
+     * the user, 2026-11-23: "Disconnect must really DISCONNECT, not
+     * disable"): libtacky's `account disconnect` closes the stream now --
+     * the push targets disabled on the server first, so it stops waking
+     * this device -- and dials nothing until Reconnect (or Set status), but
+     * keeps nothing: the next start connects it. Its picture stays, greyed.
      */
     disconnect(acc: string): void {
-        this.#hold(acc, true);
-        const push = this.#store.peekFeature<Push>('push');
-        if (!push) {
-            this.#store.api.accountDisable(acc);
-            return;
-        }
-        void push.forget(acc).finally(() => this.#store.api.accountDisable(acc));
+        this.#setDisconnected(acc, true);
+        void this.#store.api.wire.account.disconnect({ acc }).catch(() => this.#setDisconnected(acc, false));
     }
 
     /**
-     * Connect a disconnected account again (Reconnect, Set status):
-     * resolves true once it is connected, false when `ms` passed first. An
-     * account connected already resolves at once.
+     * Connect a disconnected account again (Reconnect, Set status) with
+     * `account connect`: resolves true once it is connected, false when `ms`
+     * passed first or the account is disabled (libtacky refuses it: Enable
+     * is Settings'). An account connected already resolves at once.
      */
     reconnect(acc: string, ms = 20_000): Promise<boolean> {
-        if (this.enabled(acc) && this.connState(acc) === 'connected') return Promise.resolve(true);
+        if (this.known(acc) && !this.enabled(acc)) return Promise.resolve(false);
+        if (this.connState(acc) === 'connected' && !this.disconnected(acc)) return Promise.resolve(true);
         return new Promise((resolve) => {
             const timer = setTimeout(() => {
                 off();
@@ -226,8 +221,20 @@ export class AccountsState extends Observable {
                 off();
                 resolve(true);
             });
-            if (!this.enabled(acc)) this.enable(acc);
+            this.#setDisconnected(acc, false);
+            this.#store.api.wire.account.connect({ acc }).catch(() => {
+                clearTimeout(timer);
+                off();
+                resolve(false);
+            });
         });
+    }
+
+    #setDisconnected(acc: string, on: boolean): void {
+        if (this.#disconnected.has(acc) === on) return;
+        if (on) this.#disconnected.add(acc);
+        else this.#disconnected.delete(acc);
+        this.changed();
     }
 
     /**
@@ -237,7 +244,6 @@ export class AccountsState extends Observable {
      * device no longer has.
      */
     remove(acc: string): void {
-        this.#hold(acc, false);
         // What the page keeps of it outside the store goes too (U13).
         this.#store.peekFeature<RoomMirror>('room-mirror')?.forget(acc);
         forgetLocal(acc);
@@ -402,18 +408,3 @@ export function stateTone(state: string, enabled: boolean, known: boolean): 'goo
     }
 }
 
-/**
- * The accounts Disconnect took offline (not disabled outright), as a JSON
- * list of bare JIDs: the workspace rail's footer keeps them, greyed. Per
- * installation, not synced.
- */
-export const HELD_OFFLINE = 'ws_held_offline';
-
-function heldList(raw: string): string[] {
-    try {
-        const v: unknown = JSON.parse(raw || '[]');
-        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-        return [];
-    }
-}

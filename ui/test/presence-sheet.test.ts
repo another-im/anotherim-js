@@ -12,9 +12,8 @@ async function mounted(disconnected = false) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     if (disconnected) {
-        // Held offline by Disconnect: known to libtacky, not enabled.
-        vi.spyOn(accountsState(store), 'known').mockReturnValue(true);
-        vi.spyOn(accountsState(store), 'enabled').mockReturnValue(false);
+        // Taken off the network by Disconnect for this run (libtacky's account disconnect).
+        vi.spyOn(accountsState(store), 'disconnected').mockReturnValue(true);
     }
     const el = document.createElement('aim-presence-sheet');
     el.store = store;

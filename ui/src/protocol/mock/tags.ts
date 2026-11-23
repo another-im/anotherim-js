@@ -3,7 +3,7 @@ import type { Tag, TagFilter } from '../generated/api.js';
 import type { ChatEntry } from '../model.js';
 import { tagMatches } from '../../state/tag-filter.js';
 import { nowUs } from './fixtures.js';
-import { mockHandler, type MockContext } from './handlers.js';
+import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 
 /*
  * The chat list's tags (libtacky's tags.tcl), which the app draws as
@@ -50,6 +50,8 @@ function find(s: TagsState, id: string): Tag | undefined {
 
 function announce(ctx: MockContext, s: TagsState): void {
     ctx.emit('tags', 'Changed', { tags: all(s) as unknown as JsonValue, active: s.active });
+    // The successor's name, told with it (libtacky 1.3.0-beta7).
+    ctx.emit('workspaces', 'Changed', { tags: all(s) as unknown as JsonValue, active: s.active });
 }
 
 function idArg(method: string, raw: unknown): string {
@@ -316,3 +318,22 @@ function freshId(s: TagsState): string {
         if (!find(s, id)) return id;
     }
 }
+
+/* Module `workspaces` (libtacky 1.3.0-beta7): the same list and verbs as `tags`, which is deprecated. */
+for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match', 'ensure', 'dismiss']) {
+    mockHandler(`workspaces.${verb}`, (args, ctx) => findMockHandler(`tags.${verb}`)!(args, ctx));
+}
+
+/**
+ * A newer list from another own device (tags.tcl applyRemote): `tag` put in
+ * the list (replacing the one of its id), announced as tacky does.
+ */
+mockHandler('mock.remoteWorkspace', (args, ctx) => {
+    const s = held(ctx);
+    const tag = args.tag as unknown as Tag;
+    const at = s.custom.findIndex((x) => x.id === tag.id);
+    if (at < 0) s.custom.push(tag);
+    else s.custom[at] = tag;
+    announce(ctx, s);
+    return null;
+});

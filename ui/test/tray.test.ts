@@ -205,7 +205,7 @@ describe('the tray, the page side', () => {
         expect(transport.calls('presence', 'set')).toHaveLength(0);
     });
 
-    it('takes every enabled account offline, and connects back only those on the next status', async () => {
+    it('disconnects every enabled account for this run, and connects back only those on the next status', async () => {
         const { st, transport, begun, store } = await booted();
         answerAcc(transport, 'chatlist', 'get', A, []);
         answerAcc(transport, 'chatlist', 'get', B, []);
@@ -214,7 +214,7 @@ describe('the tray, the page side', () => {
         await begun;
         localStorage.clear();
         accountsState(store);
-        // A is enabled, B was switched off by hand. The accounts state
+        // A is enabled, B was disabled by hand. The accounts state
         // exists since boot, so its enabled set comes from the events.
         transport.event('account', 'Enabled', { acc: A });
         transport.event('account', 'Disabled', { acc: B });
@@ -222,20 +222,22 @@ describe('the tray, the page side', () => {
         transport.sent = [];
         st.status('offline');
         await flush();
-        expect(transport.calls('account', 'disable').map(([a]) => a)).toEqual([{ acc: A }]);
+        expect(transport.calls('account', 'disconnect').map(([a]) => a)).toEqual([{ acc: A }]);
+        expect(transport.calls('account', 'disable')).toHaveLength(0);
         expect(transport.calls('presence', 'set')).toHaveLength(0);
-        transport.event('account', 'Disabled', { acc: A });
+        transport.event('account', 'Disconnected', { acc: A });
 
         transport.sent = [];
         st.status('dnd');
         await flush();
-        expect(transport.calls('account', 'enable').map(([a]) => a)).toEqual([{ acc: A }]);
-        // Twice is not twice: what was taken offline is forgotten once given back.
-        transport.event('account', 'Enabled', { acc: A });
+        // A connected again; B, disabled, is not.
+        expect(transport.calls('account', 'connect').map(([a]) => a)).toEqual([{ acc: A }]);
+        expect(transport.calls('account', 'enable')).toHaveLength(0);
+        transport.event('account', 'Connected', { acc: A });
         transport.sent = [];
         st.status('available');
         await flush();
-        expect(transport.calls('account', 'enable')).toHaveLength(0);
+        expect(transport.calls('account', 'connect')).toHaveLength(0);
     });
 
     it('quits on Ctrl+Q through the shell', async () => {

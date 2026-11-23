@@ -1,7 +1,7 @@
 import type { Tag, TagFilter } from '../protocol/generated/api.js';
 import { keyOf } from '../protocol/message-key.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
-import { accountsState, HELD_OFFLINE } from './accounts.js';
+import { accountsState } from './accounts.js';
 import { chatlistView, SHOW_WORKSPACES } from './chatlist-view.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
@@ -126,7 +126,7 @@ export class Workspaces extends Observable {
             }
         });
         store.settings.subscribe((key) => {
-            if (key === HELD_OFFLINE || key === SHOW_WORKSPACES) this.changed();
+            if (key === SHOW_WORKSPACES) this.changed();
         });
     }
 
@@ -218,13 +218,13 @@ export class Workspaces extends Observable {
 
     /**
      * The accounts the rail's footer draws for `w`: those it takes that are
-     * enabled, or held offline by Disconnect (greyed there); not one
-     * disabled outright.
+     * enabled -- a disconnected one among them, greyed there -- never a
+     * disabled one.
      */
     footerAccounts(w: Workspace | null): string[] {
         const acc = accountsState(this.#store);
         const of = w ? this.accountsOf(w) : this.#store.state.accounts;
-        return of.filter((a) => !acc.known(a) || acc.enabled(a) || acc.heldOffline(normJid(a)));
+        return of.filter((a) => !acc.known(a) || acc.enabled(a));
     }
 
     /**

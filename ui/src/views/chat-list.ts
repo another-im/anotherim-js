@@ -1255,7 +1255,7 @@ export class AimChatList extends LitElement {
         const me = store ? ownPresence(store).of(acc) : null;
         const name = (store && ownPresence(store).name(acc)) || shortJid(acc);
         // A disabled account was taken down by Disconnect (account-menu.ts accountLine).
-        const line = !acc ? '' : known && !enabled ? t('Disconnected') : !online ? stateText(state, enabled, known, route) : me?.status || showText(me?.show ?? 'available');
+        const line = !acc ? '' : known && (!enabled || !!a?.disconnected(acc)) ? t('Disconnected') : !online ? stateText(state, enabled, known, route) : me?.status || showText(me?.show ?? 'available');
         // The dot: the show's colour while online (as a peer's), the connection's otherwise.
         const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
         // What waits in the accounts not in front, as Telegram marks its account switcher.
@@ -2200,7 +2200,7 @@ export class AimChatList extends LitElement {
         const box = this.#peekBox;
         const rows = this.#rowsUnder(this.peekTab).slice(0, PEEK_ROWS);
         const at = pageShift(0, box.width, this.#rtl());
-        const empty = this.peekTab === 'all' ? t('No conversations yet.') : t('No chats under this tag.');
+        const empty = this.peekTab === 'all' ? t('No conversations yet.') : (this.#groupsShown ? t('No chats in this group.') : t('No chats in this workspace.'));
         return html`<div
             class="peek"
             inert

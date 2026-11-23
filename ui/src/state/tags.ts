@@ -57,7 +57,7 @@ export class Tags extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
-        store.backend.on('tags', 'Changed', (args) => {
+        store.backend.on('workspaces', 'Changed', (args) => {
             this.#wire = tagList(args.tags);
             this.#loaded = true;
             this.#listAt = ++this.#gen;
@@ -170,8 +170,8 @@ export class Tags extends Observable {
         const { wire } = this.#store.api;
         const gen = ++this.#gen;
         const [list, active] = await Promise.all([
-            wire.tags.list<unknown>({}),
-            wire.tags.active<unknown>({}),
+            wire.workspaces.list<unknown>({}),
+            wire.workspaces.active<unknown>({}),
             this.#store.settings.read(TAG_ONLINE).catch(() => ''),
             this.#store.settings.read(TAG_PICKED_ON).catch(() => ''),
         ]);
@@ -191,8 +191,8 @@ export class Tags extends Observable {
         this.#activeAt = ++this.#gen;
         this.changed();
         const { wire } = this.#store.api;
-        wire.tags.select({ id }).catch(() =>
-            wire.tags.active<unknown>({}).then(
+        wire.workspaces.select({ id }).catch(() =>
+            wire.workspaces.active<unknown>({}).then(
                 (active) => {
                     if (typeof active !== 'string' || !active || active === this.#active) return;
                     this.#active = active;
@@ -212,7 +212,7 @@ export class Tags extends Observable {
      */
     async save(input: { id?: string; name: string; filter: TagFilter }): Promise<Tag> {
         const { online, picked_on: picked, ...filter } = input.filter as TagFilter & { online?: unknown; picked_on?: unknown };
-        const kept = oneTag(await this.#store.api.wire.tags.set<unknown>({ ...input, filter }));
+        const kept = oneTag(await this.#store.api.wire.workspaces.set<unknown>({ ...input, filter }));
         const wire = this.#wire;
         const at = wire.findIndex((x) => x.id === kept.id);
         this.#wire = at < 0 ? [...wire, kept] : wire.map((x, i) => (i === at ? kept : x));
@@ -228,7 +228,7 @@ export class Tags extends Observable {
      * `gone` is false: its cause went (a room left).
      */
     async remove(id: string, gone = true): Promise<void> {
-        await this.#store.api.wire.tags.remove({ id, ...(gone ? {} : { gone: false }) });
+        await this.#store.api.wire.workspaces.remove({ id, ...(gone ? {} : { gone: false }) });
         this.#wire = this.#wire.filter((x) => x.id !== id);
         this.#keepOnline(id, false);
         this.#keepPicked(id, undefined);
@@ -238,7 +238,7 @@ export class Tags extends Observable {
 
     /** Put the custom tags in the order of `ids` (`tags order`); the rest keep their places after them. */
     async order(ids: readonly string[]): Promise<void> {
-        const list = tagList(await this.#store.api.wire.tags.order<unknown>({ ids: [...ids] }));
+        const list = tagList(await this.#store.api.wire.workspaces.order<unknown>({ ids: [...ids] }));
         if (list.length) this.#wire = list;
         this.changed();
     }
@@ -249,7 +249,7 @@ export class Tags extends Observable {
      * that tag (one with no `auto` yet) takes the key instead.
      */
     async ensure(auto: string, name: string, filter: TagFilter = {}, id = ''): Promise<string> {
-        const got = await this.#store.api.wire.tags.ensure<unknown>({ auto, ...(name ? { name } : {}), filter: filter as unknown as Dict, ...(id ? { id } : {}) });
+        const got = await this.#store.api.wire.workspaces.ensure<unknown>({ auto, ...(name ? { name } : {}), filter: filter as unknown as Dict, ...(id ? { id } : {}) });
         // The list as it is now, whatever `<Changed>` says and when.
         await this.refresh();
         return typeof got === 'string' ? got : '';
@@ -257,7 +257,7 @@ export class Tags extends Observable {
 
     /** Never make the auto workspace `auto` again, and remove it if it is there (`tags dismiss`). */
     async dismiss(auto: string): Promise<void> {
-        await this.#store.api.wire.tags.dismiss({ auto });
+        await this.#store.api.wire.workspaces.dismiss({ auto });
         await this.refresh();
     }
 }

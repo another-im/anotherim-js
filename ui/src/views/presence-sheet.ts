@@ -194,10 +194,10 @@ export class AimPresenceSheet extends LitElement {
         this.#off = undefined;
     }
 
-    /** Held offline by Disconnect (or Offline here): the account is there, not enabled. */
+    /** Taken off the network by Disconnect (or Offline here) for this run; a disabled account reads so too. */
     get #disconnected(): boolean {
         const a = accountsState(this.store);
-        return a.known(this.acc) && !a.enabled(this.acc);
+        return a.disconnected(this.acc) || (a.known(this.acc) && !a.enabled(this.acc));
     }
 
     #seed() {

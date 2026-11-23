@@ -207,13 +207,14 @@ describe('the account menu', () => {
         const down = vi.spyOn(state, 'disconnect');
         item('Disconnect')!.run();
         expect(down).toHaveBeenCalledWith(ACCOUNT);
-        await vi.waitFor(() => expect(state.enabled(ACCOUNT)).toBe(false), WAIT);
+        await vi.waitFor(() => expect(state.disconnected(ACCOUNT)).toBe(true), WAIT);
+        expect(state.enabled(ACCOUNT)).toBe(true);
         expect(item('Disconnect')).toBeUndefined();
         expect(item('Reconnect')).toMatchObject({ icon: 'refresh' });
         const up = vi.spyOn(state, 'reconnect');
         item('Reconnect')!.run();
         expect(up).toHaveBeenCalledWith(ACCOUNT);
-        await vi.waitFor(() => expect(state.enabled(ACCOUNT)).toBe(true), WAIT);
+        await vi.waitFor(() => expect(state.disconnected(ACCOUNT)).toBe(false), WAIT);
         expect(item('Disconnect')).toBeDefined();
         await backend.stop();
     });

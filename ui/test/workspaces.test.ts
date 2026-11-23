@@ -176,6 +176,23 @@ describe('notifications', () => {
     });
 });
 
+describe('a workspace from another device', () => {
+    it("its notification setting, changed there, comes with the synced list (workspaces <Changed>) and is applied here", async () => {
+        const { store, backend } = await world();
+        const pavel = 'pavel@another.im';
+        await waitUntil(() => store.state.chats.some((c) => c.jid === pavel));
+        const ws = workspaces(store);
+        const remote = (notify: string) =>
+            backend.notify('mock', 'remoteWorkspace', { tag: { id: 'tremote01', name: 'Phone', builtin: false, filter: { chats: [pavel], notify } } as never });
+        remote('none');
+        await waitUntil(() => ws.list.some((w) => w.id === 'tremote01' && w.notify === 'none'));
+        expect(ws.silences(ACC, pavel, true)).toBe(true);
+        remote('all');
+        await waitUntil(() => ws.list.some((w) => w.id === 'tremote01' && w.notify === 'all'));
+        expect(ws.silences(ACC, pavel, false)).toBe(false);
+    });
+});
+
 describe('the rail', () => {
     async function rail(store: Store) {
         const el = document.createElement('aim-workspace-rail') as AimWorkspaceRail;
@@ -211,10 +228,17 @@ describe('the rail', () => {
         const foot = () => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.foot .me')].map((b) => `${b.dataset.acc}${b.classList.contains('off') ? ' off' : ''}`);
         await waitUntil(() => foot().length === 2);
         expect(foot()).toEqual([ACC, BOB]);
+        // Disconnect: for this run, kept enabled; the picture stays, greyed.
         accountsState(store).disconnect(BOB);
-        await waitUntil(() => !accountsState(store).enabled(BOB));
+        await waitUntil(() => accountsState(store).disconnected(BOB));
         await el.updateComplete;
+        expect(accountsState(store).enabled(BOB)).toBe(true);
         expect(foot()).toEqual([ACC, `${BOB} off`]);
+        // Reconnect from its menu: connected again, not greyed.
+        accountContextItems(store, BOB).find((i) => i.label === 'Reconnect')!.run();
+        await waitUntil(() => !accountsState(store).disconnected(BOB));
+        await el.updateComplete;
+        expect(foot()).toEqual([ACC, BOB]);
         accountsState(store).disable(BOB);
         await waitUntil(() => foot().length === 1);
         expect(foot()).toEqual([ACC]);
@@ -242,7 +266,8 @@ describe('the rail', () => {
         await waitUntil(() => disable.mock.calls.length === 1);
         expect(disable).toHaveBeenCalledWith(ACC);
         await waitUntil(() => !accountsState(store).enabled(ACC));
-        expect(accountContextItems(store, ACC)[1]!.label).toBe('Reconnect');
+        // Disabled: no Reconnect, nor Disconnect -- Enable is Settings'.
+        expect(accountContextItems(store, ACC).map((i) => i.label)).toEqual(['Edit profile', 'Disable…']);
     });
 });
 

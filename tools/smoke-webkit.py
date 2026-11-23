@@ -10766,6 +10766,17 @@ def workspace_screens(theme, sfx):
             "",
             ('a right-click on bob: Edit profile, Disconnect, a line, Disable…', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Edit profile|Disconnect|-|Disable…'; }})()"),
         ], '', None, theme),
+        (f'workspaces account disconnected{sfx}', 1100, 720, [
+            *WS_SETUP,
+            ws_pick('Everything'),
+            "",
+            "anotherim.store.feature('accounts').disconnect('bob@work.example')",
+            "",
+            ('Disconnect: bob stays at the foot, greyed, enabled still', f"{RAIL}.querySelector('.foot .me[data-acc=\"bob@work.example\"]')?.classList.contains('off') && anotherim.store.feature('accounts').enabled('bob@work.example')"),
+            f"{RAIL}.querySelector('.foot .me[data-acc=\"bob@work.example\"]').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true, clientX: 60, clientY: 640 }}))",
+            "",
+            ('its menu offers Reconnect', f"[...{MENU}.querySelectorAll('button.item')].map((b) => b.querySelector('.label').textContent.trim()).join('|') === 'Edit profile|Reconnect|Disable…'"),
+        ], '', None, theme),
         (f'workspaces disable confirm{sfx}', 1100, 720, [
             *WS_SETUP,
             ws_pick('Everything'),

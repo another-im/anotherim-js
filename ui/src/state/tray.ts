@@ -310,23 +310,27 @@ export class Tray extends Observable {
     }
 
     /**
-     * The tray's Status submenu. Offline disables every enabled account and
-     * remembers which; any other status enables those again first, then sets
+     * The tray's Status submenu. Offline disconnects every enabled account
+     * for this run (accounts.ts `disconnect`, 0.9.0-beta7: nothing is kept,
+     * the next start connects them); any other status connects the
+     * disconnected ones again first (a disabled one stays so), then sets
      * every account's show alone, so each keeps its status text (the
      * account's mood, own-presence.ts) and whether it follows the mood.
      */
     async setStatus(show: TrayStatus): Promise<void> {
         const accounts = accountsState(this.#store);
         const all = this.#store.state.accounts;
+        // The list an older build kept of the accounts it disabled for Offline: enabled again, once.
+        const before = this.#takenOffline();
+        if (before.length) {
+            for (const acc of before) if (all.includes(acc) && accounts.known(acc) && !accounts.enabled(acc)) accounts.enable(acc);
+            this.#remember([]);
+        }
         if (show === 'offline') {
-            const taken = all.filter((acc) => accounts.enabled(acc));
-            const before = this.#takenOffline();
-            this.#remember([...new Set([...before, ...taken])]);
-            for (const acc of taken) accounts.disable(acc);
+            for (const acc of all) if (accounts.enabled(acc)) accounts.disconnect(acc);
             return;
         }
-        for (const acc of this.#takenOffline()) if (all.includes(acc) && !accounts.enabled(acc)) accounts.enable(acc);
-        this.#remember([]);
+        await Promise.all(all.filter((acc) => accounts.disconnected(acc)).map((acc) => accounts.reconnect(acc)));
         const own = ownPresence(this.#store);
         await Promise.all(
             all.map((acc) =>

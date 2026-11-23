@@ -115,7 +115,7 @@ describe('the tray’s count when things change under it', () => {
 });
 
 describe('the tray’s Offline, with a storage that will not keep it', () => {
-    it('takes the accounts offline though the storage refuses, and reads a broken entry as none', async () => {
+    it('takes the accounts offline though the storage refuses (nothing is kept: Disconnect is for this run), and reads a broken entry as none', async () => {
         const { transport, store, begun } = await opened([A]);
         answerList(transport, A, []);
         await finish(transport, begun);
@@ -133,11 +133,14 @@ describe('the tray’s Offline, with a storage that will not keep it', () => {
         transport.event('account', 'Enabled', { acc: A });
         await flush();
         await tray.setStatus('offline');
-        await until(() => transport.calls('account', 'disable').length > 0, 'account disable');
-        expect(transport.calls('account', 'disable')[0]![0]).toEqual({ acc: A });
-        // Nothing remembered, so Online connects nothing back.
+        await until(() => transport.calls('account', 'disconnect').length > 0, 'account disconnect');
+        expect(transport.calls('account', 'disconnect')[0]![0]).toEqual({ acc: A });
+        // Online connects back the account Disconnect took, whatever the storage.
+        transport.event('account', 'Disconnected', { acc: A });
+        await flush();
         void tray.setStatus('available');
         await flush();
+        expect(transport.calls('account', 'connect').map(([a]) => a)).toEqual([{ acc: A }]);
         expect(transport.calls('account', 'enable')).toHaveLength(0);
     });
 
