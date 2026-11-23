@@ -12,6 +12,12 @@ new words: the end-to-end tests find controls by their English labels.
   messages are opened a little slower once after this update (libtacky
   builds its new message indexes; about five seconds for 400,000
   messages). Needs libtacky 1.3.0-beta7.
+- NixOS: the repository is a flake (`nix run
+  git+https://dev.another.im/another-im/anotherim-js`), building
+  libtacky from its submodule and the app offline. Contributed (#142).
+- Linux builds: libtacky's Rust is kept to itself in the app again
+  (broken since libtacky 1.3 bundled several Rust libraries), and a
+  build now stops if that cannot be done. Contributed (#142).
 - Import encrypted history (on the account page): another device of
   yours sends the encrypted messages it has once both screens show the
   same seven emoji and you say they match on both. On Android the

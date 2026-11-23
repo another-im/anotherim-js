@@ -124,6 +124,10 @@ apart: libtacky on its own (`make release-build`, then `make install
 PREFIX=/usr DESTDIR=...`, offline over its `make vendor` tarball), and this
 app against it, e.g. [docs/packaging.md](docs/packaging.md).
 
+On NixOS (x86_64) the repository is a flake: `nix run
+git+https://dev.another.im/another-im/anotherim-js` builds libtacky from the
+submodule and the app, offline (docs/packaging.md, "Nix").
+
 ## How it fits together
 
 The UI does not speak XMPP itself. Protocol, storage, encryption, calls and
