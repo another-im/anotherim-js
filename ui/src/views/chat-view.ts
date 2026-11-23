@@ -135,6 +135,7 @@ import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { SwipeClose, inCloseEdge, ownHorizontalGesture, swipeMayStart } from './swipe-close.js';
 import { linkPreviews, secretChat } from '../state/link-previews.js';
+import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
@@ -653,6 +654,13 @@ export class AimChatView extends LitElement {
                is a button. The keyboard's focus keeps its mark. */
             .who-button:focus-visible {
                 background: var(--menu-hover);
+            }
+
+            /* A guest's channel: the name only, nothing to open. */
+            .who-button:disabled {
+                cursor: default;
+                opacity: 1;
+                color: inherit;
             }
 
             .who {
@@ -2715,10 +2723,16 @@ export class AimChatView extends LitElement {
         // A Telegram secret chat's lock: its blue once set up, dim before.
         const tgReady = !secret || !store || mtproto(store).info(this.acc, chat.jid).state === 'ready';
         const address = hint.address;
-        return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
-                ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
-            </button>
-            <button class="who-button" data-window-drag-through title=${plain ? info : nothing} @click=${this.#openInfo}>
+        // A guest's channel (views/guest.ts): no way back to a list it has
+        // not got, no details, people, calls or encryption from an anonymous
+        // session; the search stays.
+        const guest = isGuestAccount(this.acc);
+        return html`${guest
+                ? nothing
+                : html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
+                      ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
+                  </button>`}
+            <button class="who-button" data-window-drag-through title=${plain && !guest ? info : nothing} ?disabled=${guest} @click=${this.#openInfo}>
                 <aim-avatar
                     .acc=${this.acc}
                     .jid=${secret ? mtprotoPeer(chat) : chat.jid}
@@ -2761,15 +2775,17 @@ export class AimChatView extends LitElement {
                 ${plain ? nothing : this.#presencePop(chat)}
             </button>
             <span class="tools" data-window-drag>
-                ${this.#lockButton()} ${chat.groupchat ? this.#peopleButton(chat) : nothing} ${this.#callButtons()}
+                ${guest ? nothing : this.#lockButton()} ${chat.groupchat && !guest ? this.#peopleButton(chat) : nothing} ${guest ? nothing : this.#callButtons()}
                 ${store
                     ? html`<button class="tool search" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
                           ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
                       </button>`
                     : nothing}
-                <button class="tool" title=${t('Conversation details')} @click=${this.#details}>
-                    ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
-                </button>
+                ${guest
+                    ? nothing
+                    : html`<button class="tool" title=${t('Conversation details')} @click=${this.#details}>
+                          ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
+                      </button>`}
             </span>`;
     }
 
@@ -4178,7 +4194,7 @@ export class AimChatView extends LitElement {
             ?newlineEnter=${newlineEnter(store)}
             ?media=${!secret}
             ?sendMenu=${true}
-            ?textOnly=${secret}
+            ?textOnly=${secret || isGuestAccount(this.acc)}
             @send-menu=${(e: CustomEvent<SendMenuDetail>) => this.#onSendMenu(e.detail)}
             @media=${() => this.#openMedia()}
             ?attachMenu=${!secret}

@@ -148,6 +148,32 @@ export const CACHE = 'anotherim-attachments';
  */
 const PLAIN_CACHE = 'anotherim-attachments-plain';
 
+/**
+ * Who hears of every answer the two caches keep, by its URL: a guest's
+ * session (state/guest.ts), whose room's files go with it.
+ */
+let cacheWatch: ((url: string) => void) | null = null;
+
+export function watchCached(fn: ((url: string) => void) | null): void {
+    cacheWatch = fn;
+}
+
+/** Tell the watcher a URL was kept (the caches' own put, below). */
+export function noteCached(url: string): void {
+    cacheWatch?.(url);
+}
+
+/** Drop these URLs from both caches (a guest's files at Leave, or at the next start). */
+export async function forgetCached(urls: Iterable<string>): Promise<void> {
+    if (typeof caches === 'undefined') return;
+    try {
+        const kept = [await caches.open(CACHE), await caches.open(PLAIN_CACHE)];
+        for (const url of urls) for (const c of kept) await c.delete(url);
+    } catch {
+        // No storage to delete from: nothing was kept.
+    }
+}
+
 /** How many bytes of thumbnails `Attachments` holds in memory across chats. */
 const KEPT_BYTES = 32 * 1024 * 1024;
 
@@ -1525,6 +1551,7 @@ export class Attachments {
         if (typeof caches === 'undefined') return;
         try {
             await (await caches.open(cache)).put(url, new Response(bytes));
+            noteCached(url);
         } catch {
             // Out of quota, or no storage at all. Not worth failing a transfer
             // that has already succeeded.

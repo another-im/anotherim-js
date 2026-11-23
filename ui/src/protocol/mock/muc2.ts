@@ -5,6 +5,21 @@ import { HAT_ADMIN, HAT_EVERYONE, HAT_MODERATOR } from '../muc2.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 import { nowUs } from './fixtures.js';
 import { mockAddRoom } from './rooms.js';
+import {
+    GUEST_CLOSED,
+    GUEST_CLOSED_TOKEN,
+    GUEST_FULL,
+    GUEST_FULL_TOKEN,
+    GUEST_MEETING,
+    GUEST_MEETING_TOKEN,
+    GUEST_NOANON,
+    GUEST_NOANON_TOKEN,
+    GUEST_POWFAIL,
+    GUEST_POWFAIL_TOKEN,
+    GUEST_SLOWPOW,
+    GUEST_SLOWPOW_TOKEN,
+    mockAnonymous,
+} from './guests.js';
 
 /*
  * A MUC2 service as the component answers (the MUC2 design §2-§5,
@@ -40,6 +55,10 @@ interface MockMuc2Room {
     me: '' | 'owner' | 'admin' | 'member';
     overwrites: Map<string, { version: number; list: Muc2Overwrite[] }>;
     knocked?: boolean;
+    /** The room config's `guests` (guests.md G3): false refuses a guest `forbidden`. */
+    guests?: boolean;
+    /** At its occupant limit: a join is refused `service-unavailable`. */
+    full?: boolean;
 }
 
 function channel(jid: string, name: string, position: number, category: string, kind: Muc2Channel['kind'] = 'text'): Muc2Channel {
@@ -85,9 +104,33 @@ function world(ctx: MockContext): World {
         me: '',
         overwrites: new Map(),
     });
+    // The rooms a guest link opens (mock/guests.ts): a meeting (the lobby and one voice channel), one closed to guests, a full one, one on a server without ANONYMOUS.
+    const meeting = (jid: string, name: string, over: Partial<MockMuc2Room> = {}): MockMuc2Room => ({
+        info: { jid, name, description: '', join_model: 'invite', public: false, members: 3, online: 3 },
+        channels: [channel(jid, 'chat', 0, ''), channel(jid.replace('@', '.meeting@'), 'Meeting', 10, '', 'voice')],
+        me: '',
+        overwrites: new Map(),
+        guests: true,
+        ...over,
+    });
+    rooms.set(GUEST_MEETING, meeting(GUEST_MEETING, 'Daily standup'));
+    rooms.set(GUEST_CLOSED, meeting(GUEST_CLOSED, 'Board meeting', { guests: false }));
+    rooms.set(GUEST_FULL, meeting(GUEST_FULL, 'All hands', { full: true }));
+    rooms.set(GUEST_NOANON, meeting(GUEST_NOANON, 'Town hall'));
+    rooms.set(GUEST_SLOWPOW, meeting(GUEST_SLOWPOW, 'Lab sync'));
+    rooms.set(GUEST_POWFAIL, meeting(GUEST_POWFAIL, 'Study group'));
+    const guestToken = (room: string, id: string) => ({ room, uses: 0, counter: 0, expire: Date.UTC(2026, 11, 31) * 1000, label: 'meeting', id, grant: 'member' });
     w = {
         rooms,
-        tokens: new Map([[MUC2_TOKEN, { room: 'pond@muc2.another.im', uses: 0, counter: 5, expire: Date.UTC(2026, 11, 31) * 1000, label: 'friends', id: 'inv-1', grant: 'member' }]]),
+        tokens: new Map([
+            [MUC2_TOKEN, { room: 'pond@muc2.another.im', uses: 0, counter: 5, expire: Date.UTC(2026, 11, 31) * 1000, label: 'friends', id: 'inv-1', grant: 'member' }],
+            [GUEST_MEETING_TOKEN, guestToken(GUEST_MEETING, 'inv-meet')],
+            [GUEST_CLOSED_TOKEN, guestToken(GUEST_CLOSED, 'inv-closed')],
+            [GUEST_FULL_TOKEN, guestToken(GUEST_FULL, 'inv-full')],
+            [GUEST_NOANON_TOKEN, guestToken(GUEST_NOANON, 'inv-noanon')],
+            [GUEST_SLOWPOW_TOKEN, guestToken(GUEST_SLOWPOW, 'inv-slowpow')],
+            [GUEST_POWFAIL_TOKEN, guestToken(GUEST_POWFAIL, 'inv-powfail')],
+        ]),
         seq: 1,
     };
     ctx.state.set('muc2', w);
@@ -275,6 +318,22 @@ mockHandler('muc2.join', (args, ctx) => {
     if (r.me) return { room, nick: 'ann', occupant_id: 'occ-ann', permissions: perms(r, room), subscriptions: [{ channel: room, level: 'all' }] } as unknown as JsonValue;
     const token = String(args.token ?? '');
     let scope = '';
+    // A guest (an anonymous account, guests.md G3): in by a live token alone, never past a room closed to guests or full, and a member only while there.
+    if (mockAnonymous(ctx.state).has(ctx.acc)) {
+        const tk = w.tokens.get(token);
+        if (!tk || tk.room !== room) refuse(ctx, room, 'not-authorized', '', 'The invite link is not valid');
+        if (r.guests === false) refuse(ctx, room, 'forbidden', '', 'This room does not admit guests');
+        if (r.full) refuse(ctx, room, 'service-unavailable', '', 'The room is full');
+        const nick = String(args.nick ?? '') || mockAnonymous(ctx.state).get(ctx.acc) || 'guest';
+        ctx.state.set(`guest-nick:${ctx.acc}`, nick);
+        r.me = 'member';
+        ctx.later(() => {
+            ctx.emit('muc2', 'Joined', { acc: ctx.acc, room, nick, occupant_id: 'occ-ann' });
+            permsEvent(ctx, room, r, room);
+        }, 10);
+        return { room, nick, occupant_id: 'occ-ann', guest: true, permissions: perms(r, room), subscriptions: [{ channel: room, level: 'all' }] } as unknown as JsonValue;
+    }
+    if (r.full) refuse(ctx, room, 'service-unavailable', '', 'The room is full');
     if (token) {
         const tk = w.tokens.get(token);
         if (!tk || tk.room !== room) refuse(ctx, room, 'not-authorized', '', 'The room takes new members by invitation only');

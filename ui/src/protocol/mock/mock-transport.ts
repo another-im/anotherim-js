@@ -15,6 +15,7 @@ import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
 import { mockScheduleSubmit } from './schedule.js';
 import { quickOf } from './quick-replies.js';
+import { mockAnonymous } from './guests.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -606,6 +607,8 @@ export class MockTransport implements Transport {
             case 'account.remove':
                 this.#accounts.delete(acc);
                 this.#enabled.delete(acc);
+                mockAnonymous(this.#featureState).delete(acc);
+                this.#featureState.delete(`conn:${acc}`);
                 this.#emit('account', 'Removed', { acc });
                 return null;
             case 'account.get':
@@ -624,11 +627,14 @@ export class MockTransport implements Transport {
                 };
             case 'account.add':
                 this.#accounts.add(acc);
+                // libtacky's anonymous account (guests, since 1.3.0-beta7): the server binds a JID of its own.
+                if (args.anonymous === 1 || args.anonymous === true) mockAnonymous(this.#featureState).set(acc, String(args.nick ?? ''));
                 if ('password' in args) this.#passwords.set(acc, String(args.password ?? ''));
                 this.#storeAccountFields(acc, args);
                 this.#emit('account', 'Added', { acc });
                 return null;
             case 'account.set':
+                if ('nick' in args && mockAnonymous(this.#featureState).has(acc)) mockAnonymous(this.#featureState).set(acc, String(args.nick ?? ''));
                 this.#storeAccountFields(acc, args);
                 return null;
             case 'account.link_device':
@@ -643,6 +649,40 @@ export class MockTransport implements Transport {
                 this.#enabled.add(acc);
                 this.#emit('account', 'Enabled', { acc });
                 this.#emit('conn', 'State', { acc, state: 'connecting' });
+                if (mockAnonymous(this.#featureState).has(acc)) {
+                    this.#featureState.set(`conn:${acc}`, 'connecting');
+                    // The guest's proof of work, solved inside the add (mock/guests.ts):
+                    // progress, then the session; `slowpow.` keeps solving, `powfail.` is refused.
+                    for (const [state, tries, at] of [['solving', 0, 20], ['progress', 40000, 80], ['progress', 90000, 150]] as const) {
+                        this.#later(() => this.#emit('conn', 'PowProgress', { acc, state, difficulty: 4, tries, elapsed_ms: at }), at);
+                    }
+                    if (/(^|\.)slowpow\./.test(acc)) return null;
+                    if (/(^|\.)powfail\./.test(acc)) {
+                        this.#later(() => {
+                            this.#featureState.set(`conn:${acc}`, 'disconnected');
+                            this.#emit('conn', 'AuthError', { acc, message: 'The proof of work was not accepted', code: 'POW_REJECTED' });
+                            this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                        }, 200);
+                        return null;
+                    }
+                    // A server without SASL ANONYMOUS refuses the sign-in (`noanon.example`, any `noanon.` domain).
+                    if (/(^|\.)noanon\./.test(acc)) {
+                        this.#later(() => {
+                            this.#featureState.set(`conn:${acc}`, 'disconnected');
+                            this.#emit('conn', 'AuthError', { acc, message: 'The server offers no ANONYMOUS sign-in', code: 'NO_ANONYMOUS' });
+                            this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                        }, 200);
+                        return null;
+                    }
+                    this.#later(() => this.#emit('conn', 'PowProgress', { acc, state: 'solved', difficulty: 4, tries: 120000, elapsed_ms: 250 }), 250);
+                    this.#later(() => {
+                        this.#featureState.set(`conn:${acc}`, 'connected');
+                        this.#emit('conn', 'Bound', { acc, jid: `guest-7f3a2c@${acc}/web` });
+                        this.#emit('account', 'Ready', { acc, jid: `guest-7f3a2c@${acc}`, full: `guest-7f3a2c@${acc}/web`, nick: mockAnonymous(this.#featureState).get(acc) ?? '', guest: true });
+                        this.#emit('conn', 'State', { acc, state: 'connected' });
+                    }, 300);
+                    return null;
+                }
                 this.#later(() => this.#emit('conn', 'State', { acc, state: 'connected' }), 500);
                 return null;
             case 'account.disable':
@@ -1296,7 +1336,8 @@ export class MockTransport implements Transport {
                 if (args.event === 'ConnError') return null;
                 this.#emit('conn', 'State', {
                     acc,
-                    state: this.#enabled.has(acc) ? 'connected' : 'disconnected',
+                    // An anonymous account says where its sign-in is (refused, or not yet in).
+                    state: (this.#featureState.get(`conn:${acc}`) as string | undefined) ?? (this.#enabled.has(acc) ? 'connected' : 'disconnected'),
                 });
                 return null;
 

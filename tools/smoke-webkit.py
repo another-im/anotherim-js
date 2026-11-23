@@ -10605,6 +10605,90 @@ def long_message_screens(theme):
 
 SCREENS += long_message_screens('night') + long_message_screens('day')
 
+# -- guests (views/guest.ts, muc2 docs/guests.md G5) ---------------------------------
+# A conference link opened with no account (`&fresh` and the link in the
+# fragment): the join page -- the room's card, a name, Join as guest, Sign
+# in, Create an account -- then the guest's own shell, the meeting's call
+# beside its text channel. The mock's anonymous sign-in and its meeting
+# (protocol/mock/guests.ts).
+GUEST = f"{SHELL}.querySelector('aim-guest').shadowRoot"
+GUEST_LINK = '&fresh#xmpp:standup@muc2.another.im?join;password=Mt7pQ2xV9kL4wR8nB3cHfA'
+GUEST_NOANON_LINK = '&fresh#xmpp:town@muc.noanon.example?join;password=N0An0nHere0Tok3nAbCdEf'
+GUEST_FITS = "(() => { const r = " + GUEST + ".querySelector('{sel}').getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"
+GUEST_NAME = f"(() => {{ const i = {GUEST}.querySelector('#guest-name'); i.value = 'Kati'; i.dispatchEvent(new Event('input')); }})()"
+
+
+def guest_page_screen(name, width, height, theme):
+    return (name, width, height, [
+        ('the join page covers the window', f"(() => {{ const g = {SHELL}.querySelector('aim-guest'); const r = g.getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight && !{SHELL}.querySelector('aim-welcome'); }})()"),
+        ("the room from the link, nothing asked of its server yet", f"{GUEST}.querySelector('.room-name').textContent === 'standup' && {GUEST}.querySelector('.sub').textContent === 'standup@muc2.another.im' && !anotherim.store.state.accounts.length"),
+        ('a name field, then the three ways in, in that order', f"!!{GUEST}.querySelector('#guest-name') && [...{GUEST}.querySelectorAll('.ways .btn')].map((b) => b.className.split(' ').at(-1)).join() === 'join-guest,sign-in,create'"),
+        ('no name, no join', f"{GUEST}.querySelector('.join-guest').disabled"),
+        GUEST_NAME,
+        ('a name, and Join as guest can be pressed', f"!{GUEST}.querySelector('.join-guest').disabled"),
+        ('the buttons fit the window', GUEST_FITS.replace('{sel}', '.create')),
+        ('guests are told they are not end-to-end encrypted', f"{GUEST}.querySelector('.note').textContent.includes('not end-to-end encrypted')"),
+        ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
+    ], GUEST_LINK, None, theme)
+
+
+def guest_shell_screen(name, width, height, theme):
+    return (name, width, height, [
+        GUEST_NAME,
+        f"{GUEST}.querySelector('.join-guest').click()",
+        ('in: the room, our name with the guest mark, not end-to-end encrypted', f"{GUEST}.querySelector('[data-testid=\"guest-room\"]').textContent === 'Daily standup' && {GUEST}.querySelector('.guest-mark').textContent === 'Guest' && !!{GUEST}.querySelector('.e2ee')"),
+        ("the voice channel's call with its two and us", f"(() => {{ const v = {GUEST}.querySelector('aim-group-call-view'); return !!v && v.shadowRoot.querySelectorAll('aim-call-tile').length >= 3; }})()"),
+        ('the text channel beside it (a phone: under its tab)', f"(() => {{ const tab = {GUEST}.querySelector('.tab-chat'); if (tab && tab.offsetParent) tab.click(); return true; }})()"),
+        ('the text channel is drawn', f"(() => {{ const c = {GUEST}.querySelector('aim-chat-view'); return !!c && c.getBoundingClientRect().height > 100; }})()"),
+        ('no chat list, no settings', f"!{SHELL}.querySelector('aim-chat-list') && !{SHELL}.querySelector('aim-welcome')"),
+        ('Leave is on screen', GUEST_FITS.replace('{sel}', '.leave')),
+    ], GUEST_LINK, None, theme)
+
+
+SCREENS += [
+    guest_page_screen('guest join night', 1100, 720, 'night'),
+    guest_page_screen('guest join day', 1100, 720, 'day'),
+    guest_page_screen('guest join phone night', 380, 760, 'night'),
+    guest_page_screen('guest join phone day', 380, 760, 'day'),
+    ('guest no anonymous', 380, 760, [
+        GUEST_NAME,
+        f"{GUEST}.querySelector('.join-guest').click()",
+        ('one line says guests cannot join here', f"{GUEST}.querySelector('.problem').textContent.includes('Guest joining is not available on this server')"),
+        ('no name and no Join as guest; Sign in and Create an account', f"!{GUEST}.querySelector('#guest-name') && !{GUEST}.querySelector('.join-guest') && [...{GUEST}.querySelectorAll('.ways .btn')].map((b) => b.className.split(' ').at(-1)).join() === 'sign-in,create'"),
+        ('they fit the window', GUEST_FITS.replace('{sel}', '.create')),
+    ], GUEST_NOANON_LINK, None, 'night'),
+    guest_shell_screen('guest shell night', 1100, 720, 'night'),
+    guest_shell_screen('guest shell day', 1100, 720, 'day'),
+    guest_shell_screen('guest shell phone night', 380, 760, 'night'),
+    guest_shell_screen('guest shell phone day', 380, 760, 'day'),
+    ('guest checking browser', 380, 760, [
+        GUEST_NAME,
+        f"{GUEST}.querySelector('.join-guest').click()",
+        ('"Checking your browser…" with a spinner while the proof of work runs', f"{GUEST}.querySelector('.checking').textContent.trim() === 'Checking your browser\u2026' && {GUEST}.querySelector('.checking .spinner').getBoundingClientRect().width > 0"),
+        ('Join as guest held meanwhile', f"{GUEST}.querySelector('.join-guest').disabled"),
+        ('the line fits the window', GUEST_FITS.replace('{sel}', '.checking')),
+    ], '&fresh#xmpp:lab@muc.slowpow.example?join;password=S1owP0wT0kenAbCdEfGhIj', None, 'night'),
+    ('guest browser not verified', 380, 760, [
+        GUEST_NAME,
+        f"{GUEST}.querySelector('.join-guest').click()",
+        ('one line, and the button back', f"{GUEST}.querySelector('.problem').textContent.includes('Could not verify your browser, try again') && !{GUEST}.querySelector('.checking') && !{GUEST}.querySelector('.join-guest').disabled"),
+    ], '&fresh#xmpp:den@muc.powfail.example?join;password=P0wFa1lT0kenAbCdEfGhIj', None, 'day'),
+    ('guest no room', 380, 760, [
+        ('a link with no room says so over the welcome', f"{OVERLAYS}.querySelector('.toast').textContent.includes('This link has no room in it.') && !{SHELL}.querySelector('aim-guest')"),
+    ], '&fresh#m/Mt7pQ2xV9kL4wR8nB3cHfA', None, 'night'),
+    ('guest leave', 1100, 720, [
+        GUEST_NAME,
+        f"{GUEST}.querySelector('.join-guest').click()",
+        ('in', f"!!{GUEST}.querySelector('.leave')"),
+        f"{GUEST}.querySelector('.leave').click()",
+        ('left: the page again, to join again', f"{GUEST}.querySelector('.left').textContent === 'You left the meeting.' && {GUEST}.querySelector('.join-guest').textContent.trim() === 'Join again'"),
+    ], GUEST_LINK, None, 'night'),
+    ('guest sign in keeps the link', 380, 760, [
+        f"{GUEST}.querySelector('.sign-in').click()",
+        ('the page gone, the sign-in in its place', f"!{SHELL}.querySelector('aim-guest') && {WELCOME}.querySelector('aim-signin-card').shadowRoot.querySelector('h2').textContent.trim() === 'Sign in'"),
+    ], GUEST_LINK, None, 'night'),
+]
+
 
 def _probe_clean(text, name):
     try:

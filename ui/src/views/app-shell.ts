@@ -63,6 +63,9 @@ import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { muc2 } from '../state/muc2.js';
 import { shownJid } from '../protocol/jid.js';
+import { guest } from '../state/guest.js';
+import { guestsHere, isGuestAccount, roomServer } from '../state/guest-link.js';
+import './guest.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -245,6 +248,15 @@ export class AimAppShell extends LitElement {
      * with its address (#109). '' for a link from outside the app.
      */
     #deepLinkOn = '';
+    /**
+     * A conference link the guest page handed back (Sign in, Create an
+     * account): the welcome opens on that way in, and the link waits for
+     * the account and opens the room's card then, without asking again.
+     */
+    #guestHandedBack = false;
+    @state() private welcomeStage: { stage: SignInStage; server: string } | null = null;
+    #offGuest: (() => void) | undefined;
+    #onPageHide = () => guest(this.store).pageHide();
 
     #onKey = (e: KeyboardEvent) => {
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
@@ -292,6 +304,9 @@ export class AimAppShell extends LitElement {
             () => this.sheet !== 'none' || !!this.renderRoot.querySelector('aim-welcome'),
         );
         this.#offRequests = subscriptionRequests(this.store).subscribe(() => this.requestUpdate());
+        // A guest's page and shell (state/guest.ts) stand in for the whole window while up.
+        this.#offGuest = guest(this.store).subscribe(() => this.requestUpdate());
+        window.addEventListener('pagehide', this.#onPageHide);
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             // An account may have come up before the accounts were known:
@@ -335,6 +350,8 @@ export class AimAppShell extends LitElement {
         this.removeEventListener('scroll', this.#stayPut);
         this.#offLayer?.();
         this.#offRequests?.();
+        this.#offGuest?.();
+        window.removeEventListener('pagehide', this.#onPageHide);
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -439,6 +456,18 @@ export class AimAppShell extends LitElement {
             return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
         }
 
+        // A conference link opened with no account (state/guest.ts): the
+        // join page, then the guest's own shell; the call's media and the
+        // dialogs as everywhere.
+        if (guest(this.store).active) {
+            return html`<aim-guest
+                    .store=${this.store}
+                    @guest-sign-in=${() => this.#guestAway('menu')}
+                    @guest-register=${() => this.#guestAway('register')}
+                ></aim-guest>
+                <aim-call-dock .store=${this.store}></aim-call-dock>
+                <aim-overlays .store=${this.store}></aim-overlays>`;
+        }
         // A refused sign-in, across the top: the one connection trouble the
         // user has to act on. Everything else is the corner bubble's.
         const error = s.connError[s.activeAccount];
@@ -567,8 +596,10 @@ export class AimAppShell extends LitElement {
         // The same screen for both products (`views/welcome.ts`): the brand
         // while the backend boots, the sign-in card while there is no
         // account, and kept up while a sign-in the card sent is watched.
-        const phase = welcomePhase(s);
-        const held = this.pendingSignIn || s.accounts.every((acc) => acc === this.refusedSignIn);
+        // A guest's anonymous session is no account of the user's (state/guest.ts).
+        const own = s.accounts.some(isGuestAccount) ? s.accounts.filter((acc) => !isGuestAccount(acc)) : s.accounts;
+        const phase = welcomePhase(own === s.accounts ? s : { ...s, accounts: own });
+        const held = this.pendingSignIn || own.every((acc) => acc === this.refusedSignIn);
         return phase === 'done' && held && s.accountsKnown && !s.storageBlocked && !s.fatal ? 'signin' : phase;
     }
 
@@ -587,6 +618,8 @@ export class AimAppShell extends LitElement {
         return html`<aim-welcome
             .store=${this.store}
             .phase=${phase}
+            .startStage=${this.welcomeStage?.stage ?? null}
+            .startServer=${this.welcomeStage?.server ?? ''}
             ?busy=${backup?.busy ?? false}
             .restoreError=${backup?.error ?? ''}
             @sign-in-pending=${(e: CustomEvent<{ acc: string }>) => {
@@ -620,6 +653,24 @@ export class AimAppShell extends LitElement {
         } catch (err) {
             this.store.ui.toast(t('Could not sign in with the code: {reason}', { reason: reason(err) }), 5000);
         }
+    }
+
+    /**
+     * The guest page's Sign in or Create an account: its session dropped,
+     * its link kept for the account to come (joined from the room's card
+     * once it connects), the welcome on that way in -- a sign-up on the
+     * room's own server.
+     */
+    #guestAway(stage: SignInStage) {
+        const g = guest(this.store);
+        const server = g.link ? roomServer(g.link.room) : '';
+        const uri = g.handBack();
+        if (uri) {
+            this.#deepLink = classify(uri);
+            this.#deepLinkOn = '';
+            this.#guestHandedBack = true;
+        }
+        this.welcomeStage = { stage, server: stage === 'register' ? server : '' };
     }
 
     #keepInvite(uri: string) {
@@ -659,6 +710,11 @@ export class AimAppShell extends LitElement {
         const s = this.store.state;
         if (!s.accountsKnown) return;
         const here = this.#deepLinkOn;
+        if (link.kind === 'no-room') {
+            this.#deepLink = null;
+            this.store.ui.toast(t('This link has no room in it. Ask for the whole link.'), 6000);
+            return;
+        }
         if (link.kind === 'unknown') {
             this.#deepLink = null;
             this.store.ui.toast(t('The link is not one this app can open: {uri}', { uri: link.uri }), 5000);
@@ -670,7 +726,14 @@ export class AimAppShell extends LitElement {
             this.#openSheet('register', link.host);
             return;
         }
-        if (!s.accounts.length) {
+        if (!s.accounts.some((acc) => !isGuestAccount(acc))) {
+            // A conference link in a browser tab: the guest's join page
+            // (state/guest.ts), unless it handed the link back for a sign-in.
+            if (link.kind === 'join' && link.password && guestsHere() && !this.#guestHandedBack) {
+                this.#deepLink = null;
+                guest(this.store).open({ room: link.jid, token: link.password });
+                return;
+            }
             if (link.kind === 'login') {
                 // A link from a page or a message signs in only on yes: a
                 // code scanned or pasted on the sign-in card is the user's own act.
@@ -731,7 +794,14 @@ export class AimAppShell extends LitElement {
         if (link.kind === 'join' && link.password) {
             void muc2(this.store)
                 .knownRoom(acc, link.jid)
-                .then((yes) => (yes ? this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('muc2-join', { acc, link: link.uri })) : this.#actOnLink(link, acc)));
+                .then((yes) => {
+                    // From the guest page's Sign in or Create an account: asked there already.
+                    const asked = this.#guestHandedBack;
+                    this.#guestHandedBack = false;
+                    if (!yes) this.#actOnLink(link, acc);
+                    else if (asked) this.store.ui.open('muc2-join', { acc, link: link.uri });
+                    else void this.#askDeepLink(link).then((ok) => ok && this.store.ui.open('muc2-join', { acc, link: link.uri }));
+                });
             return;
         }
         this.#actOnLink(link, acc);

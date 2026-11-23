@@ -1,6 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 import { mockVoiceChannel } from './muc2.js';
+import { mockGuestNick } from './guests.js';
 
 /*
  * The MUC2 world's voice channels as libtacky's muc2voice route answers
@@ -104,6 +105,16 @@ function voices(ctx: MockContext): Map<string, Channel> {
                 rows: [row('occ-oksana', 'oksana', { speaker: true }), row('occ-liis', 'liis', { hand: true, hand_since: Date.UTC(2026, 10, 22, 12, 4) * 1000 })],
             },
         ],
+        [
+            // The guests' meeting (mock/guests.ts): two in it already.
+            'standup.meeting@muc2.another.im',
+            {
+                jid: 'standup.meeting@muc2.another.im',
+                stage: false,
+                joined: false,
+                rows: [row('occ-pavel', 'pavel', { camera: true }), row('occ-mira', 'mira', { self_mute: true })],
+            },
+        ],
     ]);
     ctx.state.set('muc2voice', m);
     return m;
@@ -203,7 +214,7 @@ function join(ctx: MockContext, c: Channel): void {
     for (const o of voices(ctx).values()) if (o !== c && o.joined && mockVoiceChannel(ctx, o.jid)?.room === at.room) leave(ctx, o, 'moved');
     c.joined = true;
     c.since = Date.now() * 1000;
-    if (!c.rows.some((r) => r.occupant_id === SELF)) c.rows.push(row(SELF, 'ann', { speaker: !c.stage || at.owner }));
+    if (!c.rows.some((r) => r.occupant_id === SELF)) c.rows.push(row(SELF, mockGuestNick(ctx.state, ctx.acc) || 'ann', { speaker: !c.stage || at.owner }));
     ctx.emit('groupcall', 'State', state(ctx, c, 'joining'));
     ctx.later(() => {
         ctx.emit('groupcall', 'Joined', { acc: ctx.acc, jid: c.jid, kind: 'muc2voice' });

@@ -84,6 +84,49 @@ The media is the platform's: the desktop and Android shells' webrtc
 backend runs the LiveKit legs; the web page holds an SFU call's legs
 itself (state/calls.ts) but does not capture a screen for one yet.
 
+## Guests (a conference link in the browser)
+
+The guests design (muc2 docs/guests.md G5): a browser tab with no account
+that opens a join link with a token gets a join page instead of the
+welcome.
+
+- Links: `#xmpp:ROOM?join;password=TOKEN` (the deep link), the
+  component's landing page `/i/#xmpp:…` (or `/m/#xmpp:…`), and the short
+  form `/m/ROOM/TOKEN`. The web image's nginx, `tools/serve.py` and the dev
+  server send `/m/…` and `/i/…` to the root with the link in the fragment
+  (the app's base is relative); `/m/TOKEN` alone names no room and lands on
+  the root. `ui/src/state/guest-link.ts`.
+- The page (`ui/src/views/guest.ts`, state in `ui/src/state/guest.ts`)
+  shows the room from the link alone and asks nothing of its server until
+  Join as guest: then it signs in anonymously on the room's own server
+  (the room service's domain without its first label) with libtacky's
+  `account add -anonymous 1 -nick N`, reads `muc2 preview`, and joins
+  (`muc2 join -token -nick`), the room's first voice channel joined and its
+  text channel open beside it in a shell of its own (a phone: one of the
+  two under tabs). The channel has no Back, details, people, calls or
+  paperclip, a member's profile has no actions, and nothing else opens in
+  the channel's place. A drop waits for libtacky to bring the session back
+  ("Reconnecting…"); Leave, hanging up, the session's end for good or
+  closing the tab end it (`account remove`), with the room's files the
+  session put in the attachment caches and the account named in front; a
+  closed tab's are removed at the next start. No push is ever registered
+  for a guest. Sign in and Create an account keep the link and open the
+  room's card once an account connects (the sign-up on the room's server).
+- `/m/TOKEN` with no room is said so ("This link has no room in it").
+- The proof of work a guest solves before the server takes the session
+  (the user's ruling of 2026-11-23; libtacky solves it inside the
+  anonymous add): "Checking your browser…" with a spinner while it runs,
+  Join as guest held; refused (`code` POW_REQUIRED or POW_REJECTED), one
+  line, the button back.
+- One line each: no SASL ANONYMOUS on the server (`conn <AuthError>`
+  `code` `NO_ANONYMOUS`; the other two ways stay), unreachable, a bad or
+  spent token, a full room (`service-unavailable`), a room closed to
+  guests (`forbidden`).
+- Mock (`ui/src/protocol/mock/guests.ts`): `standup` (a meeting),
+  `quiet` (closed to guests), `packed` (full), `town@muc.noanon.example`
+  (a server without ANONYMOUS), `lab@muc.slowpow.example` (the proof of
+  work still solving) and `den@muc.powfail.example` (refused).
+
 ## Not in this beta
 
 Feed channels are listed, greyed, as "Later". Channel order and

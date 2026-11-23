@@ -31,7 +31,7 @@ HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish docker-android bundle-android bundle-android-gms \
                  test-android-device \
                  docker-windows bundle-windows bundle-macos icon-macos \
-                 web-image web-up web-down
+                 web-image web-up web-down test-web-redirects
 ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms coverage-android
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
@@ -286,7 +286,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check check-macos audit release-check i18n-extract i18n-check css-vars \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
-        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down test-web-redirects systemd-unit web-smoke bench-store bench-catchup bench-lists bench-typing perf-lists-profile webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak flatpak-repo flatpak-repo-files flatpak-publish bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
@@ -682,6 +682,11 @@ web-up: web-image
 	    --read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges \
 	    -p $(WEB_BIND):$(WEB_PORT):$(WEB_CONTAINER_PORT) $(WEB_IMAGE):latest
 	@echo "web client on http://$(WEB_BIND):$(WEB_PORT)/ (proxy web.another.im here)"
+
+## test-web-redirects: the conference links' redirects of the web image's nginx (and tools/serve.py),
+##   probed with curl, CR/LF in the path included (tools/test-web-redirects.sh; needs podman or docker)
+test-web-redirects:
+	tools/test-web-redirects.sh
 
 ## web-down: stop and remove it
 web-down:
