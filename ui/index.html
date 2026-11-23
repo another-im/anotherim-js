@@ -17,7 +17,10 @@
               cannot run code.
             - img-src / media-src blob: and data:: thumbnails, avatars and
               decrypted attachments are object and data URLs; no remote image
-              is ever put in the DOM, by design (see message-row.ts).
+              is ever put in the DOM, by design (see message-row.ts). The
+              desktop shell's policy says the same (no https: since the
+              whiteboard review, WBR C1): a peer's whiteboard value that slips
+              a URL past views/whiteboard-svg.ts still fetches nothing.
             - connect-src https: wss:: XEP-0363 uploads and downloads by XHR,
               and the XMPP WebSocket; ipc: and http://ipc.localhost are the
               desktop shell's IPC, which shares this page and whose own policy

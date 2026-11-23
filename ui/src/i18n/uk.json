@@ -3556,6 +3556,8 @@
   "Rectangle": "Прямокутник",
   "Redo": "Повторити",
   "The board is full.": "Дошка заповнена.",
+  "This board isn't end-to-end encrypted.": "Ця дошка не має наскрізного шифрування.",
+  "Part of this board is not shown.": "Частину дошки не показано.",
   "This board has ended.": "Дошку закрито.",
   "Undo": "Скасувати",
   "View only": "Лише перегляд",

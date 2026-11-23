@@ -3452,6 +3452,8 @@
   "Rectangle": "Rectángulo",
   "Redo": "Rehacer",
   "The board is full.": "La pizarra está llena.",
+  "This board isn't end-to-end encrypted.": "Esta pizarra no tiene cifrado de extremo a extremo.",
+  "Part of this board is not shown.": "Parte de la pizarra no se muestra.",
   "This board has ended.": "Esta pizarra ha terminado.",
   "Undo": "Deshacer",
   "View only": "Solo lectura",

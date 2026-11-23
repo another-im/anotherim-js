@@ -26,10 +26,20 @@ export function boardChat(acc: string, chat: ChatEntry | null | undefined): bool
     return !!chat && !isSecret(chat) && !isMtproto(chat) && !isPm(chat) && !isSelfChat(chat, acc);
 }
 
+/**
+ * Whether the chat shows its boards: a board chat, or a room occupant's PM,
+ * where a board that occupant started with us directly lives (libtacky keys
+ * it to `room/nick`; WBR-REVIEW.md M6). We start none in a PM ourselves.
+ */
+export function boardShown(acc: string, chat: ChatEntry | null | undefined): boolean {
+    return boardChat(acc, chat) || (!!chat && isPm(chat));
+}
+
 contribute('chat-header', 62, ({ acc, chat }, store) => {
     if (!store.api.whiteboard) return [];
     const wb = whiteboards(store);
-    if (!wb.enabled || !boardChat(acc, chat)) return [];
+    if (!wb.enabled || !boardShown(acc, chat)) return [];
+    if (!boardChat(acc, chat) && !wb.active(acc, chat.jid)) return [];
     return [{ label: t('Whiteboard'), icon: 'whiteboard', run: () => void wb.start(acc, chat.jid) }];
 });
 
@@ -96,7 +106,7 @@ export class AimWhiteboardBar extends LitElement {
         if (!this.store.api.whiteboard) return nothing;
         const wb = whiteboards(this.store);
         const chat = this.chat;
-        if (!chat || !wb.enabled || !boardChat(this.acc, chat)) return nothing;
+        if (!chat || !wb.enabled || !boardShown(this.acc, chat)) return nothing;
         const s = wb.active(this.acc, chat.jid);
         if (!s) return nothing;
         const { acc } = this;

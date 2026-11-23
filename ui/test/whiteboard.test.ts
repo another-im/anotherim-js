@@ -1,14 +1,18 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
+import type { ChatEntry } from '../src/protocol/model.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { SAMPLE } from '../src/protocol/mock/whiteboard.js';
 import { WHITEBOARD_ENABLED } from '../src/state/preferences.js';
-import { whiteboards } from '../src/state/whiteboard.js';
+import { boardInClear, whiteboards } from '../src/state/whiteboard.js';
+import { omemoChats } from '../src/state/omemo-chat.js';
+import { omemoRooms } from '../src/state/omemo-room.js';
 import { menuItems } from '../src/views/menus.js';
-import { boardChat, type AimWhiteboardBar } from '../src/views/whiteboard-bar.js';
+import { boardChat, boardShown, type AimWhiteboardBar } from '../src/views/whiteboard-bar.js';
 import { paperBox, shapeOp, strokePath, type AimWhiteboardView } from '../src/views/whiteboard-view.js';
-import { allowedValue, BoardLayer } from '../src/views/whiteboard-svg.js';
+import { allowedValue, BoardLayer, ELEMENTS, MAX_DRAWN_CHARS, MAX_DRAWN_PIXELS, MAX_VALUE, pictureSize } from '../src/views/whiteboard-svg.js';
+import type { WhiteboardOp } from '../src/protocol/whiteboard.js';
 import { BoardDoc } from '../src/state/whiteboard-doc.js';
 import '../src/views/whiteboard-bar.js';
 import '../src/views/preferences.js';
@@ -216,7 +220,7 @@ describe('a board of ours', () => {
         expect(el.scale).toBeCloseTo(before * 1.25);
         await until(() => wb.active(r.acc, PAVEL)?.state === 'open');
         await el.updateComplete;
-        expect(root.querySelector('.status')).toBeNull();
+        expect(root.querySelector('.status:not(.clear)')).toBeNull();
         expect(root.querySelector<HTMLButtonElement>('.tool.t-pen')!.disabled).toBe(false);
         await r.stop();
     });
@@ -274,6 +278,65 @@ describe("a contact's board", () => {
         await r.stop();
     });
 
+    // WBR-REVIEW.md M5: Psi's #omemo is not spoken, so a board in an encrypted chat goes in the clear.
+    it("says on the board that it isn't end-to-end encrypted when the chat is (M5)", async () => {
+        const r = await on();
+        const wb = whiteboards(r.store);
+        const sid = await wb.startNew(r.acc, PAVEL);
+        await until(() => wb.active(r.acc, PAVEL)?.state === 'open');
+        const { el, root } = await openView(r, sid);
+        const chats = omemoChats(r.store);
+        const real = chats.get.bind(chats);
+        let omemo = false;
+        vi.spyOn(chats, 'get').mockImplementation((acc, jid) => ({ ...real(acc, jid), known: true, enabled: omemo }));
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(root.querySelector('.status.clear')).toBeNull();
+        omemo = true;
+        el.requestUpdate();
+        await el.updateComplete;
+        expect(root.querySelector('.status.clear')!.textContent!.trim()).toBe("This board isn't end-to-end encrypted.");
+        expect(boardInClear(r.store, r.acc, PAVEL)).toBe(true);
+        // A room reads the room's padlock.
+        const rooms = omemoRooms(r.store);
+        let roomOn = false;
+        vi.spyOn(rooms, 'get').mockImplementation(() => ({ enabled: roomOn }) as never);
+        expect(boardInClear(r.store, r.acc, `${ROOM}?join`)).toBe(false);
+        roomOn = true;
+        expect(boardInClear(r.store, r.acc, `${ROOM}?join`)).toBe(true);
+        expect(boardInClear(r.store, r.acc, ROOM)).toBe(true);
+        omemo = false;
+        expect(boardInClear(r.store, r.acc, PAVEL)).toBe(false);
+        await r.stop();
+    });
+
+    // WBR-REVIEW.md M6: libtacky keys a board a room occupant starts with us directly to `room/nick`.
+    it("a room occupant's own board shows in the PM with them, not the room, and Join takes it there (M6)", async () => {
+        const r = await on();
+        const wb = whiteboards(r.store);
+        const pmJid = `${ROOM}/mira`;
+        const sid = await r.backend.request<string>('mock', 'whiteboard_invite', { jid: pmJid });
+        await until(() => wb.active(r.acc, pmJid)?.state === 'invited');
+        expect(wb.active(r.acc, ROOM)).toBeUndefined();
+        expect(wb.active(r.acc, `${ROOM}?join`)).toBeUndefined();
+        const pm = { jid: pmJid, groupchat: false, pm: true, name: 'mira' } as ChatEntry;
+        expect(boardChat(r.acc, pm)).toBe(false);
+        expect(boardShown(r.acc, pm)).toBe(true);
+        expect(menuItems('chat-header', { acc: r.acc, chat: pm }, r.store).some((i) => i.label === 'Whiteboard')).toBe(true);
+        expect(menuItems('chat-header', { acc: r.acc, chat: { ...pm, jid: `${ROOM}/other` } }, r.store).some((i) => i.label === 'Whiteboard')).toBe(false);
+        const bar = document.createElement('aim-whiteboard-bar') as AimWhiteboardBar;
+        Object.assign(bar, { store: r.store, acc: r.acc, chat: pm });
+        document.body.append(bar);
+        await bar.updateComplete;
+        expect(bar.shadowRoot!.querySelector('.join')).not.toBeNull();
+        await overlaysFor(r.store);
+        bar.shadowRoot!.querySelector<HTMLButtonElement>('.join')!.click();
+        await until(() => wb.active(r.acc, pmJid)?.state === 'open');
+        expect(r.sent.find((x) => x.m === 'whiteboard' && x.n === 'accept')!.a.jid).toBe(pmJid);
+        expect(wb.session(r.acc, pmJid, sid)!.jid).toBe(pmJid);
+        await r.stop();
+    });
+
     it('a refused edit says why and reads the drawing again', async () => {
         const r = await on();
         const wb = whiteboards(r.store);
@@ -291,52 +354,221 @@ describe("a contact's board", () => {
     });
 });
 
+/** A data: URI whose header says `w`×`h` pixels, for each raster type the board draws. */
+function picture(kind: 'png' | 'gif' | 'jpeg' | 'webp' | 'webpl' | 'webpx', w: number, h: number): string {
+    const be32 = (n: number) => String.fromCharCode((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+    const be16 = (n: number) => String.fromCharCode((n >> 8) & 255, n & 255);
+    const le16 = (n: number) => String.fromCharCode(n & 255, (n >> 8) & 255);
+    const le24 = (n: number) => String.fromCharCode(n & 255, (n >> 8) & 255, (n >> 16) & 255);
+    let bin: string;
+    let mime = kind.startsWith('webp') ? 'webp' : kind;
+    switch (kind) {
+        case 'png':
+            bin = '\x89PNG\r\n\x1a\n' + be32(13) + 'IHDR' + be32(w) + be32(h) + '\x08\x06\x00\x00\x00' + '\0\0\0\0';
+            break;
+        case 'gif':
+            bin = 'GIF89a' + le16(w) + le16(h) + '\x80\0\0';
+            break;
+        case 'jpeg':
+            // SOI, an APP0 segment, then SOF0 with the size.
+            bin = '\xff\xd8' + '\xff\xe0' + be16(16) + 'JFIF\0\x01\x01\0\0\x01\0\x01\0\0' + '\xff\xc0' + be16(17) + '\x08' + be16(h) + be16(w) + '\x03' + '\0'.repeat(9);
+            mime = 'jpeg';
+            break;
+        case 'webp':
+            bin = 'RIFF\0\0\0\0WEBPVP8 ' + '\0\0\0\0' + '\0\0\0' + '\x9d\x01\x2a' + le16(w) + le16(h) + '\0\0';
+            break;
+        case 'webpl': {
+            const a = w - 1;
+            const b = h - 1;
+            bin = 'RIFF\0\0\0\0WEBPVP8L' + '\0\0\0\0' + '\x2f' + String.fromCharCode(a & 255, ((a >> 8) & 0x3f) | ((b & 3) << 6), (b >> 2) & 255, (b >> 10) & 0xf) + '\0\0\0\0\0';
+            break;
+        }
+        default:
+            bin = 'RIFF\0\0\0\0WEBPVP8X' + '\0\0\0\0' + '\0\0\0\0' + le24(w - 1) + le24(h - 1) + '\0\0';
+    }
+    return `data:image/${mime};base64,${btoa(bin)}`;
+}
+
 describe('drawing only the board', () => {
-    it('drops elements, attributes and values that reach outside the board', () => {
+    it("draws Psi's elements alone and drops attributes and values that reach outside the board", () => {
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
         const layer = new BoardLayer(g);
         const d = new BoardDoc();
+        const png = picture('png', 2, 2);
         d.apply([
-            { op: 'add', id: 'ok', name: 'rect', attrs: { x: '1', fill: 'url(#grad)', onclick: 'alert(1)', style: 'x' } },
+            { op: 'add', id: 'ok', name: 'rect', attrs: { x: '1', fill: 'url(#grad)', stroke: '#1565c0', onclick: 'alert(1)', style: 'x' } },
             { op: 'add', id: 'bad', name: 'script', text: 'alert(1)' },
             { op: 'add', id: 'fo', name: 'foreignObject' },
             { op: 'add', id: 'in', name: 'circle', parent: 'fo' },
             { op: 'add', id: 'img', name: 'image', attrs: { 'xlink:href': 'https://evil.example/x.png', width: '9' } },
-            { op: 'add', id: 'img2', name: 'image', attrs: { href: 'data:image/png;base64,iVBORw0KGgo=' } },
-            { op: 'add', id: 'u', name: 'use', attrs: { href: '#ok', fill: 'url(https://evil.example/f)' } },
+            { op: 'add', id: 'img2', name: 'image', attrs: { href: png } },
+            { op: 'add', id: 'u', name: 'use', attrs: { href: '#ok' } },
+            { op: 'add', id: 'grp', name: 'g', attrs: { transform: 'matrix(1 0 0 1 10 20)' } },
+            { op: 'add', id: 'p', name: 'path', parent: 'grp', attrs: { d: 'M 1 2 L 3 4', mask: 'url(#m)', 'clip-path': 'url(#c)', 'marker-end': 'url(#k)' } },
         ]);
         layer.sync(d, 100);
-        expect([...g.children].map((c) => c.localName)).toEqual(['rect', 'image', 'image', 'use']);
+        expect([...g.children].map((c) => c.localName)).toEqual(['rect', 'image', 'image', 'g']);
         const rect = g.children[0]!;
-        expect(rect.getAttribute('fill')).toBe('url(#grad)');
+        // No in-board references either: nothing on the board can be referred to.
+        expect(rect.hasAttribute('fill')).toBe(false);
+        expect(rect.getAttribute('stroke')).toBe('#1565c0');
         expect(rect.hasAttribute('onclick')).toBe(false);
         expect(rect.hasAttribute('style')).toBe(false);
         expect(g.children[1]!.getAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBeNull();
         expect(g.children[1]!.getAttribute('width')).toBe('9');
-        expect(g.children[2]!.getAttribute('href')).toBe('data:image/png;base64,iVBORw0KGgo=');
-        expect(g.children[3]!.getAttribute('href')).toBe('#ok');
-        expect(g.children[3]!.hasAttribute('fill')).toBe(false);
+        expect(g.children[2]!.getAttribute('href')).toBe(png);
+        const path = g.children[3]!.firstElementChild!;
+        expect(g.children[3]!.getAttribute('transform')).toBe('matrix(1 0 0 1 10 20)');
+        expect(path.getAttribute('d')).toBe('M 1 2 L 3 4');
+        expect(['mask', 'clip-path', 'marker-end'].some((a) => path.hasAttribute(a))).toBe(false);
         expect(layer.topId(rect)).toBe('ok');
+        expect(layer.topId(path)).toBe('grp');
         // A change redraws in place; a removal takes the node away.
-        d.apply([{ op: 'set', id: 'ok', attrs: { x: '5' } }, { op: 'remove', id: 'img' }, { op: 'move', id: 'u', before: 'ok' }]);
+        d.apply([{ op: 'set', id: 'ok', attrs: { x: '5' } }, { op: 'remove', id: 'img' }, { op: 'move', id: 'grp', before: 'ok' }]);
         layer.sync(d, 100);
         expect(g.children[1]).toBe(rect);
         expect(rect.getAttribute('x')).toBe('5');
-        expect([...g.children].map((c) => c.localName)).toEqual(['use', 'rect', 'image']);
-        // At most `limit` elements are drawn.
+        expect([...g.children].map((c) => c.localName)).toEqual(['g', 'rect', 'image']);
+        // At most `limit` elements are drawn, and the layer says some are not.
+        expect(layer.truncated).toBe(false);
         layer.sync(d, 1);
         expect(g.children).toHaveLength(1);
+        expect(layer.truncated).toBe(true);
     });
 
-    it('allows only data: pictures and in-board references', () => {
-        expect(allowedValue('image', 'xlink:href', 'data:image/jpeg;base64,AAAA')).toBe(true);
-        expect(allowedValue('image', 'xlink:href', 'data:image/svg+xml;base64,AAAA')).toBe(false);
-        expect(allowedValue('use', 'href', '#a')).toBe(true);
-        expect(allowedValue('use', 'href', 'other.svg#a')).toBe(false);
-        expect(allowedValue('rect', 'fill', 'javascript:x')).toBe(false);
-        expect(allowedValue('rect', 'fill', "url('#a')")).toBe(true);
+    // WBR-REVIEW.md C1: the CSS parser reads presentation attributes, escapes and image functions included.
+    it('takes no value that could name a URL, however it is spelt (C1)', () => {
+        const vectors = [
+            'u\\rl(https://evil.example/t.png)',
+            '\\75 rl(https://evil.example/t.png)',
+            '\\55 RL(https://evil.example/t.png)',
+            "image-set('https://evil.example/t.png' 1x)",
+            'image-set("https://evil.example/t.png" 1x)',
+            "-webkit-image-set('https://evil.example/t.png' 1x)",
+            "cross-fade('https://evil.example/a.png', 'https://evil.example/b.png', 50%)",
+            "src('https://evil.example/t.png')",
+            'URL(https://evil.example/t.png)',
+            'url (https://evil.example/t.png)',
+            'url(#ok)',
+            "url('#ok')",
+            'url(https://evil.example/t.png)',
+            '#fff url(https://evil.example/t.png)',
+            'red\;',
+            "'x'",
+            'expression(alert(1))',
+        ];
+        for (const attr of ['fill', 'stroke', 'color', 'mask', 'clip-path', 'marker-start', 'marker-mid', 'marker-end', 'filter', 'cursor', 'transform', 'd', 'points', 'stroke-width', 'font-family', 'x', 'opacity']) {
+            for (const v of vectors) expect(allowedValue('rect', attr, v), `${attr}=${v}`).toBe(false);
+        }
+        for (const attr of ['mask', 'clip-path', 'marker-start', 'marker-mid', 'marker-end', 'style', 'filter']) {
+            expect(allowedValue('path', attr, 'none'), attr).toBe(false);
+        }
+        // Each grammar's own values pass.
+        const good: Array<[string, string, string]> = [
+            ['rect', 'fill', '#c62828'],
+            ['rect', 'fill', '#FFF'],
+            ['rect', 'fill', 'none'],
+            ['rect', 'stroke', 'currentColor'],
+            ['rect', 'stroke', 'red'],
+            ['rect', 'stroke-width', '2.5'],
+            ['rect', 'x', '-1e3'],
+            ['rect', 'width', '50%'],
+            ['rect', 'fill-opacity', '0.6'],
+            ['path', 'd', 'M 60 340 C 140 300 220 380 300 340 S 460 300 540 340 Z'],
+            ['polyline', 'points', '110,185 200,110 290,185'],
+            ['g', 'transform', 'matrix(1 0 0 1 10 20)'],
+            ['g', 'transform', 'translate(10,20) rotate(45) scale(2)'],
+            ['path', 'stroke-linecap', 'round'],
+            ['path', 'stroke-dasharray', '4 2'],
+            ['text', 'font-family', 'DejaVu Sans, sans-serif'],
+            ['rect', 'id', 'e1b2-c3'],
+        ];
+        for (const [el, a, v] of good) expect(allowedValue(el, a, v), `${el} ${a}=${v}`).toBe(true);
+        expect(allowedValue('g', 'transform', 'matrix(1 0 0 1 10 \\32 0)')).toBe(false);
+        expect(allowedValue('g', 'transform', 'translate(10 20) url(#x)')).toBe(false);
+        expect(allowedValue('path', 'd', 'M 1 2 L url(#x)')).toBe(false);
+        expect(allowedValue('rect', 'fill', '#c62828"')).toBe(false);
         expect(allowedValue('path', 'd', 'M'.repeat(300 * 1024))).toBe(false);
         expect(allowedValue('rect', 'id', 'a b')).toBe(false);
+        expect(allowedValue('rect', 'HREF', 'https://evil.example/x')).toBe(false);
+    });
+
+    // WBR-REVIEW.md H1: <use> nests into 10^N copies; nothing that draws another part of the document is drawn.
+    it('draws no use, symbol, pattern, marker, mask or clipPath, so no nesting multiplies (H1)', () => {
+        for (const el of ['use', 'symbol', 'pattern', 'marker', 'mask', 'clipPath', 'defs', 'linearGradient', 'radialGradient', 'stop', 'tspan', 'foreignObject', 'svg', 'a', 'animate', 'set', 'style', 'filter', 'feImage']) {
+            expect(ELEMENTS.has(el), el).toBe(false);
+            expect(allowedValue(el, 'x', '1'), el).toBe(false);
+        }
+        expect([...ELEMENTS].sort()).toEqual(['circle', 'ellipse', 'g', 'image', 'line', 'path', 'polygon', 'polyline', 'rect', 'text']);
+        expect(allowedValue('use', 'href', '#a')).toBe(false);
+        expect(allowedValue('image', 'href', '#a')).toBe(false);
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        const layer = new BoardLayer(g);
+        const d = new BoardDoc();
+        const ops: WhiteboardOp[] = [{ op: 'add', id: 'l0', name: 'g' }, { op: 'add', id: 'r0', name: 'rect', parent: 'l0', attrs: { width: '1', height: '1' } }];
+        for (let i = 1; i <= 8; i++) {
+            ops.push({ op: 'add', id: `l${i}`, name: 'g' });
+            for (let k = 0; k < 10; k++) ops.push({ op: 'add', id: `u${i}-${k}`, name: 'use', parent: `l${i}`, attrs: { href: `#l${i - 1}`, 'xlink:href': `#l${i - 1}`, x: String(k) } });
+        }
+        d.apply(ops);
+        layer.sync(d, 5000);
+        expect(g.querySelectorAll('use, symbol, pattern, marker, mask, clipPath')).toHaveLength(0);
+        expect(g.querySelectorAll('*')).toHaveLength(10);
+        expect(layer.count).toBe(10);
+    });
+
+    it('draws within its bounds: characters, pixels and a time budget a sync', () => {
+        const svg = (n: string) => document.createElementNS('http://www.w3.org/2000/svg', n);
+        // Characters: one long stroke's d, reused, over MAX_DRAWN_CHARS (a clock that stands still: no time budget).
+        const long = 'M 1 1 L' + ' 1 1 L'.repeat((MAX_VALUE - 10) / 6);
+        const n = Math.ceil(MAX_DRAWN_CHARS / long.length) + 2;
+        const d1 = new BoardDoc();
+        d1.apply(Array.from({ length: n }, (_, i) => ({ op: 'add', id: `s${i}`, name: 'path', attrs: { d: long } }) as WhiteboardOp));
+        const l1 = new BoardLayer(svg('g') as SVGGElement, () => 0);
+        l1.sync(d1, 5000);
+        expect(l1.count).toBe(Math.floor(MAX_DRAWN_CHARS / long.length));
+        expect(l1.count).toBeLessThan(n);
+        expect(l1.truncated).toBe(true);
+        // Pixels: pictures of 4096 a side, two of them fill MAX_DRAWN_PIXELS.
+        const big = picture('png', 4096, 4096);
+        const d2 = new BoardDoc();
+        d2.apply([0, 1, 2].map((i) => ({ op: 'add', id: `p${i}`, name: 'image', attrs: { href: big, width: '10', height: '10' } }) as WhiteboardOp));
+        const l2 = new BoardLayer(svg('g') as SVGGElement, () => 0);
+        l2.sync(d2, 5000);
+        expect(l2.count).toBe(Math.floor(MAX_DRAWN_PIXELS / (4096 * 4096)));
+        expect(l2.truncated).toBe(true);
+        // Time: a clock that moves 40 ms a look builds a few new elements a sync, the rest on the next.
+        let now = 0;
+        const g3 = svg('g') as SVGGElement;
+        const l3 = new BoardLayer(g3, () => (now += 40));
+        const d3 = new BoardDoc();
+        d3.apply(Array.from({ length: 10 }, (_, i) => ({ op: 'add', id: `r${i}`, name: 'rect', attrs: { width: '1' } }) as WhiteboardOp));
+        l3.sync(d3, 5000);
+        expect(l3.unfinished).toBe(true);
+        expect(l3.count).toBeGreaterThan(0);
+        expect(l3.count).toBeLessThan(10);
+        for (let i = 0; i < 10 && l3.unfinished; i++) l3.sync(d3, 5000);
+        expect(l3.unfinished).toBe(false);
+        expect([...g3.children].map((c) => c.getAttribute('width'))).toHaveLength(10);
+        expect(l3.truncated).toBe(false);
+    });
+
+    // WBR-REVIEW.md L3: a picture's size is read from its header before it is ever decoded.
+    it('takes only raster pictures whose header says at most 4096 pixels a side (L3)', () => {
+        for (const kind of ['png', 'gif', 'jpeg', 'webp', 'webpl', 'webpx'] as const) {
+            expect(pictureSize(picture(kind, 640, 480)), kind).toEqual({ w: 640, h: 480 });
+            expect(allowedValue('image', 'href', picture(kind, 640, 480)), kind).toBe(true);
+            expect(allowedValue('image', 'xlink:href', picture(kind, 4096, 4096)), kind).toBe(true);
+            expect(allowedValue('image', 'href', picture(kind, 4097, 10)), kind).toBe(false);
+            expect(allowedValue('image', 'href', picture(kind, 10, 4097)), kind).toBe(false);
+        }
+        // The decompression bomb: a few bytes that would decode to gigabytes.
+        expect(allowedValue('image', 'href', picture('png', 30000, 30000))).toBe(false);
+        // No header, no picture; nor another type, nor a remote one.
+        expect(allowedValue('image', 'xlink:href', 'data:image/jpeg;base64,AAAA')).toBe(false);
+        expect(allowedValue('image', 'href', picture('png', 2, 2).replace('image/png', 'image/svg+xml'))).toBe(false);
+        expect(allowedValue('image', 'href', 'https://evil.example/x.png')).toBe(false);
+        expect(allowedValue('rect', 'href', picture('png', 2, 2))).toBe(false);
     });
 });
 

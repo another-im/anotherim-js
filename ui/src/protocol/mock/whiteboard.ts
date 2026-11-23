@@ -12,7 +12,7 @@ import { nowUs } from './fixtures.js';
  * (`mine`). Two scripts for the tests and the smoke:
  *   mock whiteboard_invite {jid, title?}  a contact asks us, a drawing of
  *                                         theirs already on the board
- *   mock whiteboard_draw {jid, sid}       the contact adds a stroke
+ *   mock whiteboard_draw {jid, sid, ops?} the contact adds a stroke (or `ops`, as they are)
  *   mock whiteboard_end {jid, sid}        the contact ends the board
  */
 
@@ -32,8 +32,9 @@ function boards(ctx: MockContext): Map<string, Kept> {
     return m;
 }
 
-const isRoom = (jid: string): boolean => jid.includes('@conference.');
-const chatOf = (args: Args): string => String(args.jid ?? '').replace(/\?join$/, '').split('/')[0]!;
+const isRoom = (jid: string): boolean => jid.includes('@conference.') && !jid.includes('/');
+// A room occupant's board started with us directly keeps its `room/nick` (WB-API.md, WBR-REVIEW.md M6).
+const chatOf = (args: Args): string => String(args.jid ?? '').replace(/\?join$/, '');
 
 function kept(args: Args, ctx: MockContext): Kept {
     const k = boards(ctx).get(String(args.sid ?? ''));
@@ -205,16 +206,22 @@ mockHandler('mock.whiteboard_invite', (args, ctx) => {
 
 mockHandler('mock.whiteboard_draw', (args, ctx) => {
     const k = kept(args, ctx);
-    const op: WhiteboardOp = {
-        op: 'add',
-        id: newId(),
-        name: 'path',
-        attrs: { d: 'M 80 60 L 160 40 L 240 70', fill: 'none', stroke: '#6a1b9a', 'stroke-width': '6', 'stroke-linecap': 'round' },
-        author: k.session.from || k.session.jid,
-    };
-    k.doc.apply([op]);
+    const from = k.session.from || k.session.jid;
+    // `ops`: the peer's own edit, whatever it holds (the smoke's hostile boards); else one stroke.
+    const ops: WhiteboardOp[] = Array.isArray(args.ops)
+        ? args.ops.map(opOf).filter((o): o is WhiteboardOp => !!o)
+        : [
+              {
+                  op: 'add',
+                  id: newId(),
+                  name: 'path',
+                  attrs: { d: 'M 80 60 L 160 40 L 240 70', fill: 'none', stroke: '#6a1b9a', 'stroke-width': '6', 'stroke-linecap': 'round' },
+                  author: from,
+              },
+          ];
+    k.doc.apply(ops);
     k.rev++;
-    tellEdit(ctx, k, [op], k.session.from || k.session.jid, false);
+    tellEdit(ctx, k, ops, from, false);
     return '';
 });
 

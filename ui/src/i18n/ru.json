@@ -3556,6 +3556,8 @@
   "Rectangle": "Прямоугольник",
   "Redo": "Повторить",
   "The board is full.": "Доска заполнена.",
+  "This board isn't end-to-end encrypted.": "Эта доска не зашифрована сквозным шифрованием.",
+  "Part of this board is not shown.": "Часть доски не показана.",
   "This board has ended.": "Доска закрыта.",
   "Undo": "Отменить",
   "View only": "Только просмотр",

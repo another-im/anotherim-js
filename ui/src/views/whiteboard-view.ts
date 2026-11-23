@@ -3,7 +3,9 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { WhiteboardOp, WhiteboardSession } from '../protocol/whiteboard.js';
 import type { Store } from '../state/store.js';
-import { MAX_ELEMENTS, MAX_POINTS, MAX_TEXT, whiteboards, type Board } from '../state/whiteboard.js';
+import { omemoChats } from '../state/omemo-chat.js';
+import { omemoRooms } from '../state/omemo-room.js';
+import { boardInClear, MAX_ELEMENTS, MAX_POINTS, MAX_TEXT, whiteboards, type Board } from '../state/whiteboard.js';
 import { icon, type IconName } from './icon.js';
 import { shortJid } from './format.js';
 import { registerDialog } from './sheets/registry.js';
@@ -262,6 +264,12 @@ export class AimWhiteboardView extends LitElement {
                 font-size: var(--font-size-small);
                 pointer-events: none;
             }
+
+            .empty.truncated {
+                top: auto;
+                bottom: 8px;
+                transform: translateX(-50%);
+            }
         `,
     ];
 
@@ -320,6 +328,9 @@ export class AimWhiteboardView extends LitElement {
     override connectedCallback(): void {
         super.connectedCallback();
         this.#off.push(this.#wb.subscribe(() => this.requestUpdate()));
+        // The "not end-to-end encrypted" line follows the chat's padlock.
+        this.#off.push(omemoChats(this.store).subscribe(() => this.requestUpdate()));
+        this.#off.push(omemoRooms(this.store).subscribe(() => this.requestUpdate()));
         this.addEventListener('keydown', this.#key);
     }
 
@@ -344,7 +355,14 @@ export class AimWhiteboardView extends LitElement {
         const b = this.board;
         if (this.#layer && b.version !== this.#seen) {
             this.#seen = b.version;
+            const was = this.#layer.truncated;
             this.#layer.sync(b.doc, MAX_ELEMENTS);
+            // Out of time with elements still to build: the rest a frame later.
+            if (this.#layer.unfinished) {
+                this.#seen = -1;
+                requestAnimationFrame(() => this.requestUpdate());
+            }
+            if (this.#layer.truncated !== was) this.requestUpdate();
         }
         if (!this.#fitted && b.loaded && this.#size.w > 0) {
             this.#fitted = true;
@@ -657,6 +675,12 @@ export class AimWhiteboardView extends LitElement {
         return chat?.name || shortJid(this.jid);
     }
 
+    /** One line when the chat is OMEMO-encrypted and the board is not (WBR-REVIEW.md M5). */
+    #clear() {
+        if (!boardInClear(this.store, this.acc, this.jid)) return nothing;
+        return html`<div class="status clear">${icon('lockOpen', 14)}<span>${t("This board isn't end-to-end encrypted.")}</span></div>`;
+    }
+
     #status() {
         const s = this.session;
         if (!s) return nothing;
@@ -747,7 +771,7 @@ export class AimWhiteboardView extends LitElement {
                         <button class="tool fit" title=${t('Fit to screen')} aria-label=${t('Fit to screen')} @click=${() => this.fit()}>${icon('fitView', 18)}</button>
                     </div>
                 </div>
-                ${this.#status()}
+                ${this.#status()} ${this.#clear()}
                 <div
                     class="stage ${on ? '' : 'readonly'} ${this.panning ? 'panning' : ''}"
                     data-tool=${this.tool}
@@ -763,7 +787,11 @@ export class AimWhiteboardView extends LitElement {
                         <g class="doc"></g>
                         <g class="draft"></g>
                     </svg>
-                    ${full ? html`<div class="empty">${t('The board is full.')}</div>` : nothing}
+                    ${full
+                        ? html`<div class="empty">${t('The board is full.')}</div>`
+                        : this.#layer?.truncated
+                          ? html`<div class="empty truncated">${t('Part of this board is not shown.')}</div>`
+                          : nothing}
                     ${this.textAt
                         ? html`<input
                               class="text"

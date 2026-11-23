@@ -3,62 +3,172 @@ import type { BoardDoc } from '../state/whiteboard-doc.js';
 
 /*
  * A board's drawing into the page's SVG, built element by element with
- * createElementNS from the model libtacky hands over (its allow-list
+ * createElementNS from the model libtacky hands over (its own sanitiser
  * already applied: WB-API.md "sanitising"). Checked here again, as the
- * last word before the DOM: an element name not in ELEMENTS is not drawn
- * (nor anything under it), an attribute not in ATTRIBUTES is dropped, a
- * value that reaches outside the board (a url() that is not #…, an href
- * that is neither #… nor a data: picture) is dropped. No markup string of
- * the peer's is ever parsed. Psi sends its elements without a namespace;
- * here every one is made in the SVG namespace.
+ * last word before the DOM, and on its own terms: an allow-list, not a
+ * deny-list (round-notes/whiteboard WBR-REVIEW.md C1, H1).
+ *
+ * - Elements: Psi's profile alone (WB-PROTOCOL.md 1.7): g, path, line,
+ *   rect, circle, ellipse, polyline, polygon, text, image. Nothing that
+ *   draws another part of the document again (use, symbol, pattern,
+ *   marker, mask, clipPath: a few `use`s nest into millions of copies and
+ *   freeze the page), nothing that holds a resource reference. Any other
+ *   name is not drawn, nor anything under it.
+ * - Attributes: each has its own value grammar (a number, a #rrggbb
+ *   colour, a keyword, path data, points, a transform of numbers) and a
+ *   value that does not match it is dropped. None of them can name a
+ *   URL: no `url(`, no `image-set(`, no CSS escape (`u\rl(`, `\75 rl(`),
+ *   no quote -- the CSS parser reads presentation attributes, so a value
+ *   is only ever letters, digits and the punctuation its grammar needs.
+ *   No mask, clip-path or marker-* at all.
+ * - href: on an image only, a data: PNG, JPEG, GIF or WebP whose header
+ *   says at most MAX_PICTURE_SIDE pixels a side (no decompression bomb).
+ * - Cost: at most `limit` elements, MAX_DRAWN_CHARS characters of values
+ *   and MAX_DRAWN_PIXELS pixels of pictures are drawn; what is over is not
+ *   and `truncated` says so. One sync builds new elements for at most
+ *   DRAW_BUDGET_MS; `unfinished` then asks for another sync (a frame later).
+ *
+ * No markup string of the peer's is ever parsed. Psi sends its elements
+ * without a namespace; here every one is made in the SVG namespace.
  */
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
 
-export const ELEMENTS: ReadonlySet<string> = new Set([
-    'g', 'defs', 'path', 'line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'text', 'tspan', 'image', 'title', 'desc',
-    'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'marker', 'symbol', 'use',
-]);
-
-export const ATTRIBUTES: ReadonlySet<string> = new Set([
-    'id', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'fx', 'fy', 'width', 'height', 'd', 'points', 'transform',
-    'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin',
-    'stroke-dasharray', 'stroke-dashoffset', 'stroke-miterlimit', 'opacity', 'visibility', 'display', 'color',
-    'font-size', 'font-family', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'letter-spacing', 'dx', 'dy', 'rotate',
-    'offset', 'stop-color', 'stop-opacity', 'gradientUnits', 'gradientTransform', 'spreadMethod',
-    'patternUnits', 'patternContentUnits', 'patternTransform', 'viewBox', 'preserveAspectRatio',
-    'clip-path', 'clip-rule', 'clipPathUnits', 'mask', 'maskUnits', 'maskContentUnits',
-    'marker-start', 'marker-mid', 'marker-end', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'markerUnits',
-    'href', 'xlink:href',
-]);
+/** Psi's elements (WB-PROTOCOL.md 1.7): what it sends and what it accepts. */
+export const ELEMENTS: ReadonlySet<string> = new Set(['g', 'path', 'line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'text', 'image']);
 
 /** The longest value drawn: a long stroke's `d`; a picture's data: URI may be longer (MAX_PICTURE). */
 export const MAX_VALUE = 256 * 1024;
 /** A data: picture of at most this many characters (Psi scales pictures to 1600 px). */
 export const MAX_PICTURE = 4 * 1024 * 1024;
+/** A picture of at most this many pixels a side, by its header. */
+export const MAX_PICTURE_SIDE = 4096;
 /** Groups nested deeper than this are not drawn. */
 export const MAX_DEPTH = 32;
+/** All values drawn together, in characters (libtacky's own bound on a document's data). */
+export const MAX_DRAWN_CHARS = 32 * 1024 * 1024;
+/** All pictures drawn together, in pixels (their decoded size). */
+export const MAX_DRAWN_PIXELS = 32 * 1024 * 1024;
+/** One sync builds new elements for at most this long; the rest wait for the next. */
+export const DRAW_BUDGET_MS = 100;
 
 const ID = /^[A-Za-z0-9._:-]{1,64}$/;
+const NUM = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
+const NUMBER = new RegExp(`^${NUM}$`);
+const LENGTH = new RegExp(`^${NUM}(?:px|pt|pc|mm|cm|in|em|ex|%)?$`);
+const NUMBERS = new RegExp(`^\\s*${NUM}(?:(?:\\s*,\\s*|\\s+)${NUM})*\\s*$`);
+const DASHES = new RegExp(`^(?:none|\\s*${NUM}%?(?:(?:\\s*,\\s*|\\s+)${NUM}%?)*\\s*)$`);
+const OPACITY = new RegExp(`^${NUM}%?$`);
+const COLOUR = /^(?:#[0-9A-Fa-f]{3}|#[0-9A-Fa-f]{6}|none|currentColor|[A-Za-z]{3,20})$/;
+const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\- \t\n\r]*$/;
+const POINTS = /^[0-9eE.,+\- \t\n\r]*$/;
+const TRANSFORM = new RegExp(
+    `^\\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\\s*\\(\\s*${NUM}(?:(?:\\s*,\\s*|\\s+)${NUM}){0,5}\\s*\\)(?:\\s*,\\s*|\\s*))+$`,
+);
+const FONT_FAMILY = /^[A-Za-z0-9 ,-]{1,100}$/;
 const PICTURE = /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+$/;
 
-/** Whether `value` may be set as `name` on `element`: nothing that fetches or runs. */
+const keywords = (...w: string[]): RegExp => new RegExp(`^(?:${w.join('|')})$`);
+
+/** Each attribute drawn, and the grammar its value must match. */
+const GRAMMAR: ReadonlyMap<string, RegExp> = new Map<string, RegExp>([
+    ['id', ID],
+    ...['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'stroke-width', 'stroke-dashoffset', 'font-size', 'letter-spacing'].map(
+        (a) => [a, LENGTH] as [string, RegExp],
+    ),
+    ['stroke-miterlimit', NUMBER],
+    ['dx', NUMBERS],
+    ['dy', NUMBERS],
+    ...['opacity', 'fill-opacity', 'stroke-opacity'].map((a) => [a, OPACITY] as [string, RegExp]),
+    ...['fill', 'stroke', 'color'].map((a) => [a, COLOUR] as [string, RegExp]),
+    ['fill-rule', keywords('nonzero', 'evenodd', 'inherit')],
+    ['stroke-linecap', keywords('butt', 'round', 'square', 'inherit')],
+    ['stroke-linejoin', keywords('miter', 'miter-clip', 'round', 'bevel', 'arcs', 'inherit')],
+    ['stroke-dasharray', DASHES],
+    ['visibility', keywords('visible', 'hidden', 'collapse', 'inherit')],
+    ['display', keywords('inline', 'none', 'inherit')],
+    ['font-family', FONT_FAMILY],
+    ['font-weight', /^(?:normal|bold|bolder|lighter|[1-9]00)$/],
+    ['font-style', keywords('normal', 'italic', 'oblique')],
+    ['text-anchor', keywords('start', 'middle', 'end')],
+    ['dominant-baseline', keywords('auto', 'middle', 'central', 'hanging', 'alphabetic', 'ideographic', 'mathematical', 'text-top', 'text-bottom')],
+    ['preserveAspectRatio', /^(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?: (?:meet|slice))?$/],
+    ['d', PATH_DATA],
+    ['points', POINTS],
+    ['transform', TRANSFORM],
+]);
+
+/** The attribute names drawn at all (href and xlink:href on an image only). */
+export const ATTRIBUTES: ReadonlySet<string> = new Set([...GRAMMAR.keys(), 'href', 'xlink:href']);
+
+/** Whether `value` may be set as `name` on `element`: only what its grammar allows, nothing that fetches or runs. */
 export function allowedValue(element: string, name: string, value: string): boolean {
-    if (!ATTRIBUTES.has(name)) return false;
-    if (name === 'href' || name === 'xlink:href') {
-        if (value.startsWith('#')) return element === 'use' && ID.test(value.slice(1));
-        return element === 'image' && value.length <= MAX_PICTURE && PICTURE.test(value);
-    }
+    if (!ELEMENTS.has(element)) return false;
+    if (name === 'href' || name === 'xlink:href') return element === 'image' && pictureOk(value);
     if (value.length > MAX_VALUE) return false;
-    if (name === 'id') return ID.test(value);
-    const v = value.toLowerCase();
-    if (v.includes('javascript:') || v.includes('expression(') || v.includes('@import') || v.includes('<')) return false;
-    // Only references inside the board: url(#id).
-    for (const m of v.matchAll(/url\s*\(([^)]*)\)/g)) {
-        if (!/^\s*['"]?#[a-z0-9._:-]{1,64}['"]?\s*$/i.test(m[1] ?? '')) return false;
+    const g = GRAMMAR.get(name);
+    return !!g && g.test(value);
+}
+
+/** Whether a picture's data: URI is drawn: a raster type, its size, its header's pixels. */
+function pictureOk(value: string): boolean {
+    if (value.length > MAX_PICTURE || !PICTURE.test(value)) return false;
+    const s = pictureSize(value);
+    return !!s && s.w > 0 && s.h > 0 && s.w <= MAX_PICTURE_SIDE && s.h <= MAX_PICTURE_SIDE;
+}
+
+/** The pixels a side a data: PNG, JPEG, GIF or WebP says it has, from its header alone; null when it says none. */
+export function pictureSize(uri: string): { w: number; h: number } | null {
+    const comma = uri.indexOf(',');
+    if (comma < 0) return null;
+    // The header and, for a JPEG, the segments before its frame: the first 96 KiB.
+    let b64 = uri.slice(comma + 1, comma + 1 + 160 * 1024).replace(/\s+/g, '');
+    b64 = b64.slice(0, Math.min(b64.length - (b64.length % 4), 128 * 1024)).replace(/=+$/, '');
+    while (b64.length % 4) b64 = b64.slice(0, -1);
+    let bin: string;
+    try {
+        bin = atob(b64);
+    } catch {
+        return null;
     }
-    return true;
+    const at = (i: number) => (i < bin.length ? bin.charCodeAt(i) : -1);
+    const be16 = (i: number) => (at(i) << 8) | at(i + 1);
+    const le16 = (i: number) => at(i) | (at(i + 1) << 8);
+    const le24 = (i: number) => at(i) | (at(i + 1) << 8) | (at(i + 2) << 16);
+    const be32 = (i: number) => at(i) * 0x1000000 + ((at(i + 1) << 16) | (at(i + 2) << 8) | at(i + 3));
+    if (bin.length < 12) return null;
+    if (bin.startsWith('\x89PNG\r\n\x1a\n') && bin.slice(12, 16) === 'IHDR' && bin.length >= 24) return { w: be32(16), h: be32(20) };
+    if (bin.startsWith('GIF87a') || bin.startsWith('GIF89a')) return { w: le16(6), h: le16(8) };
+    if (bin.startsWith('RIFF') && bin.slice(8, 12) === 'WEBP') {
+        const chunk = bin.slice(12, 16);
+        if (chunk === 'VP8 ' && bin.length >= 30) return { w: le16(26) & 0x3fff, h: le16(28) & 0x3fff };
+        if (chunk === 'VP8L' && bin.length >= 25) {
+            const b0 = at(21), b1 = at(22), b2 = at(23), b3 = at(24);
+            return { w: 1 + (((b1 & 0x3f) << 8) | b0), h: 1 + (((b3 & 0xf) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6)) };
+        }
+        if (chunk === 'VP8X' && bin.length >= 30) return { w: 1 + le24(24), h: 1 + le24(27) };
+        return null;
+    }
+    if (at(0) === 0xff && at(1) === 0xd8) {
+        let i = 2;
+        while (i + 9 < bin.length) {
+            if (at(i) !== 0xff) return null;
+            const m = at(i + 1);
+            if (m === 0xff) {
+                i++;
+                continue;
+            }
+            if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) {
+                i += 2;
+                continue;
+            }
+            if (m === 0xd9 || m === 0xda) return null;
+            if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: be16(i + 7), h: be16(i + 5) };
+            i += 2 + be16(i + 2);
+        }
+    }
+    return null;
 }
 
 /** What a drawn node was made from, to redraw only what changed. */
@@ -67,6 +177,15 @@ interface Drawn {
     name: string;
     attrs: Record<string, string>;
     text: string;
+    /** Its values' characters and its picture's pixels, as last drawn. */
+    chars: number;
+    pixels: number;
+}
+
+function charsOf(e: WhiteboardElement): number {
+    let n = e.text.length;
+    for (const v of Object.values(e.attrs)) n += v.length;
+    return n;
 }
 
 /**
@@ -77,11 +196,17 @@ interface Drawn {
 export class BoardLayer {
     readonly #layer: SVGGElement;
     readonly #drawn = new Map<string, Drawn>();
+    readonly #now: () => number;
     /** Element -> board id, for the eraser's hit test. */
     readonly ids = new WeakMap<Element, string>();
+    /** Whether the last sync left part of the drawing out (over a bound). */
+    truncated = false;
+    /** Whether the last sync ran out of time before every new element was built: sync again. */
+    unfinished = false;
 
-    constructor(layer: SVGGElement) {
+    constructor(layer: SVGGElement, now: () => number = () => performance.now()) {
         this.#layer = layer;
+        this.#now = now;
     }
 
     /** The board id of `el` or of the top-level element it is part of; '' for none of the board's. */
@@ -101,24 +226,49 @@ export class BoardLayer {
 
     sync(doc: BoardDoc, limit: number): void {
         const keep = new Set<string>();
+        const started = this.#now();
         let n = 0;
+        let chars = 0;
+        let pixels = 0;
+        let over = false;
+        let late = false;
         const place = (parent: Element, ids: readonly string[], depth: number) => {
             let cursor: ChildNode | null = parent.firstChild;
             for (const id of ids) {
-                if (n >= limit) break;
                 const e = doc.elements.get(id);
                 if (!e || !ELEMENTS.has(e.name)) continue;
-                n++;
+                if (n >= limit) {
+                    over = true;
+                    break;
+                }
+                const had = this.#drawn.get(id);
+                // A new element waits once this sync has built for its budget.
+                if ((!had || had.name !== e.name) && (late || this.#now() - started > DRAW_BUDGET_MS)) {
+                    late = true;
+                    continue;
+                }
+                const c = charsOf(e);
+                if (chars + c > MAX_DRAWN_CHARS) {
+                    over = true;
+                    continue;
+                }
                 const d = this.#draw(e);
+                if (pixels + d.pixels > MAX_DRAWN_PIXELS) {
+                    over = true;
+                    continue;
+                }
+                n++;
+                chars += c;
+                pixels += d.pixels;
                 keep.add(id);
                 if (d.el === cursor) cursor = cursor.nextSibling;
                 else parent.insertBefore(d.el, cursor);
-                if (e.name === 'text' || e.name === 'tspan' || e.name === 'title' || e.name === 'desc') {
+                if (e.name === 'text') {
                     if (d.text !== e.text || d.el.textContent !== e.text) {
                         d.el.textContent = e.text;
                         d.text = e.text;
                     }
-                } else if (depth < MAX_DEPTH) {
+                } else if (e.name === 'g' && depth < MAX_DEPTH) {
                     place(d.el, doc.children(id), depth + 1);
                 }
             }
@@ -137,6 +287,8 @@ export class BoardLayer {
             d.el.remove();
             this.#drawn.delete(id);
         }
+        this.truncated = over;
+        this.unfinished = late;
     }
 
     #draw(e: WhiteboardElement): Drawn {
@@ -145,7 +297,7 @@ export class BoardLayer {
             d?.el.remove();
             const el = document.createElementNS(SVG_NS, e.name) as SVGElement;
             this.ids.set(el, e.id);
-            d = { el, name: e.name, attrs: {}, text: '' };
+            d = { el, name: e.name, attrs: {}, text: '', chars: 0, pixels: 0 };
             this.#drawn.set(e.id, d);
         }
         if (d.attrs !== e.attrs || !sameAttrs(d.attrs, e.attrs)) {
@@ -156,6 +308,12 @@ export class BoardLayer {
                 else unsetAttr(d.el, k);
             }
             d.attrs = { ...e.attrs };
+            d.pixels = 0;
+            if (e.name === 'image') {
+                const href = ['href', 'xlink:href'].map((k) => e.attrs[k] ?? '').find((v) => allowedValue('image', 'href', v));
+                const s = href ? pictureSize(href) : null;
+                if (s) d.pixels = s.w * s.h;
+            }
         }
         return d;
     }

@@ -3354,6 +3354,8 @@
   "Rectangle": "Ristkülik",
   "Redo": "Tee uuesti",
   "The board is full.": "Tahvel on täis.",
+  "This board isn't end-to-end encrypted.": "See tahvel pole otspunktkrüpteeritud.",
+  "Part of this board is not shown.": "Osa tahvlist pole näidatud.",
   "This board has ended.": "See tahvel on suletud.",
   "Undo": "Võta tagasi",
   "View only": "Ainult vaatamiseks",

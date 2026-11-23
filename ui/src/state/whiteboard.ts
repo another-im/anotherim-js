@@ -3,6 +3,8 @@ import { WHITEBOARD } from '../protocol/api.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { editEventOf, sessionOf, WhiteboardApi, type WhiteboardOp, type WhiteboardSession } from '../protocol/whiteboard.js';
 import { Observable, errorText } from './observable.js';
+import { omemoChats } from './omemo-chat.js';
+import { omemoRooms } from './omemo-room.js';
 import { WHITEBOARD_ENABLED } from './preferences.js';
 import type { Store } from './store.js';
 import { BoardDoc, newId, wireOps, type UndoOp } from './whiteboard-doc.js';
@@ -42,7 +44,13 @@ export interface Board {
     version: number;
 }
 
-const bare = (jid: string): string => jid.replace(/\?join$/, '').split('/')[0]!;
+/**
+ * The chat a board belongs to, as libtacky names it: a contact's bare JID, a
+ * room's (its `?join` dropped), or a room occupant's `room/nick` for a board
+ * that occupant started with us directly (Psi's session-initiate to us; WBR-REVIEW.md
+ * M6): that one is the PM's, not the room's, so its resource stays.
+ */
+const bare = (jid: string): string => jid.replace(/\?join$/, '');
 const key = (acc: string, jid: string): string => `${acc}\n${bare(jid)}`;
 const live = (s: WhiteboardSession): boolean => s.state !== 'closed';
 
@@ -346,6 +354,22 @@ export class Whiteboards extends Observable {
     svg(acc: string, jid: string, sid: string): Promise<string> {
         return this.#api.svg(acc, jid, sid);
     }
+}
+
+/**
+ * Whether a board in this chat goes in the clear while the chat itself is
+ * OMEMO-encrypted: Psi's protected payload (#omemo) is not spoken, so every
+ * stroke passes the server readable (WBR-REVIEW.md M5). The chat's own
+ * state as its padlock reads it: a room's (omemoRooms), else a contact's
+ * (omemoChats).
+ */
+export function boardInClear(store: Store, acc: string, jid: string): boolean {
+    const chat = bare(jid);
+    if (!acc || !chat) return false;
+    const row = store.state.chats.find((c) => (!c.acc || c.acc === acc) && bare(c.jid) === chat);
+    if (row?.groupchat || jid.endsWith('?join')) return omemoRooms(store).get(acc, chat).enabled;
+    if (chat.includes('/')) return false;
+    return omemoChats(store).get(acc, chat).enabled;
 }
 
 export function whiteboards(store: Store): Whiteboards {

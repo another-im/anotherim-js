@@ -294,6 +294,11 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if self.path.startswith('/wb-probe/'):
+            # The whiteboard probe's targets (whiteboard_probe_screens): asked for = a leak.
+            WB_PROBE_HITS.add(self.path)
+            self.send_error(404)
+            return
         hit = UPLOADS.get(self.path.split('?')[0])
         if not hit:
             super().do_GET()
@@ -307,6 +312,26 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 Quiet.extensions_map['.js'] = 'text/javascript'
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Quiet)
 threading.Thread(target=server.serve_forever, daemon=True).start()
+
+# The whiteboard probe's paths asked of the page's own server, and a second,
+# foreign server (another origin, as a peer's https host would be): every
+# path it is asked for.
+WB_PROBE_HITS = set()
+WB_EVIL_HITS = set()
+
+
+class Evil(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        WB_EVIL_HITS.add(self.path)
+        self.send_error(404)
+
+    def log_message(self, *a):
+        pass
+
+
+evil_server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Evil)
+threading.Thread(target=evil_server.serve_forever, daemon=True).start()
+EVIL = f'http://127.0.0.1:{evil_server.server_address[1]}'
 # `quiet`: the mock's timed script off (boot.ts), so nothing arrives, rings or
 # opens a sheet by itself while a check runs; the screens that want such an
 # event ask the mock for it (`anotherim.backend.notify('mock', ...)`).
@@ -10303,7 +10328,7 @@ def whiteboard_screens(theme, width=1100):
             f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Whiteboard').click()",
             "",
             "",
-            ('the board opens and Pavel takes it: the tools awake, no status line', f"(() => {{ const r = {WB}; return r.querySelector('aim-sheet').getAttribute('heading') === 'Whiteboard' && !r.querySelector('.status') && !r.querySelector('.tool.t-pen').disabled; }})()"),
+            ("the board opens and Pavel takes it: the tools awake, no status line but the OMEMO chat's (M5)", f"(() => {{ const r = {WB}; return r.querySelector('aim-sheet').getAttribute('heading') === 'Whiteboard' && !r.querySelector('.status:not(.clear)') && r.querySelector('.status.clear')?.textContent.trim() === 'This board isn\\'t end-to-end encrypted.' && !r.querySelector('.tool.t-pen').disabled; }})()"),
             ('pen, line, rectangle, ellipse, text, eraser, move; eight colours, three widths', f"(() => {{ const r = {WB}; return [...r.querySelectorAll('.tools-group .tool')].map((b) => b.title).join() === 'Pen,Line,Rectangle,Ellipse,Text,Eraser,Move' && r.querySelectorAll('.swatch').length === 8 && r.querySelectorAll('.width').length === 3; }})()"),
             ('the white paper in view', f"(() => {{ const p = {WB}.querySelector('rect.paper').getBoundingClientRect(); const s = {WB}.querySelector('.stage').getBoundingClientRect(); return p.width > 100 && p.left >= s.left - 1 && p.right <= s.right + 1 && getComputedStyle({WB}.querySelector('rect.paper')).fill === 'rgb(255, 255, 255)'; }})()"),
             WB_DRAG('pen', 0.25, 0.35, 0.55, 0.45),
@@ -10355,6 +10380,140 @@ SCREENS += [
     ], '', None, 'night'),
 ]
 SCREENS += whiteboard_screens('night') + whiteboard_screens('day') + whiteboard_screens('night', 380) + whiteboard_screens('day', 380)
+
+
+# The whiteboard probe (WBR-REVIEW.md C1, H1; lane WBF-J). A peer's edit
+# carries every value the review showed fetching in this engine -- `u\rl(`,
+# `\75 rl(`, `image-set(`, `-webkit-image-set(`, plain `url(` -- on fill,
+# stroke, mask, clip-path, marker-end and filter, aimed at this page's own
+# server (which the CSP allows, so only the board's sanitiser stands in the
+# way) and at a foreign one; an image at both; and H1's nesting: groups of
+# ten <use>s, each naming the group before, six deep (10^6 copies were
+# the board to draw them). The board must ask neither server for anything,
+# hold no <use> (nor symbol, pattern, marker, mask, clipPath) and no such
+# attribute, and keep drawing at frame speed. Two controls prove the probe
+# can see a leak: the same values set by hand on an element outside the
+# board do fetch from the page's server (the vectors are live here), and
+# the one aimed at the foreign server does not (the CSP's img-src).
+WB_PROBE_VECTORS = [
+    ('escr', 'u\\rl({u})'),
+    ('esc75', '\\75 rl({u})'),
+    ('imgset', "image-set('{u}' 1x)"),
+    ('wkimgset', "-webkit-image-set('{u}' 1x)"),
+    ('url', 'url({u})'),
+]
+WB_PROBE_ATTRS = ['fill', 'stroke', 'mask', 'clip-path', 'marker-end', 'filter']
+# Six deep: 10^6 copies, 14 s a frame in WebKitGTK 2.54 were they drawn (the review's measure).
+WB_PROBE_DEPTH = 6
+
+
+def _wb_probe_ops():
+    ops = []
+    for attr in WB_PROBE_ATTRS:
+        for tag, form in WB_PROBE_VECTORS:
+            for where, origin in (('self', ''), ('evil', EVIL)):
+                ops.append({'op': 'add', 'id': f'v-{attr}-{tag}-{where}', 'name': 'path',
+                            'attrs': {'d': 'M 20 20 L 120 60 L 220 20', 'stroke-width': '4',
+                                      attr: form.format(u=f'{origin}/wb-probe/board-{attr}-{tag}-{where}.png')}})
+    for where, origin in (('self', ''), ('evil', EVIL)):
+        for href in ('href', 'xlink:href'):
+            ops.append({'op': 'add', 'id': f'img-{href.replace(":", "-")}-{where}', 'name': 'image',
+                        'attrs': {'x': '300', 'y': '20', 'width': '40', 'height': '40', href: f'{origin}/wb-probe/board-image-{where}.png'}})
+    ops.append({'op': 'add', 'id': 'l0', 'name': 'g', 'attrs': {'id': 'l0'}})
+    ops.append({'op': 'add', 'id': 'l0r', 'name': 'rect', 'parent': 'l0', 'attrs': {'width': '1', 'height': '1', 'fill': '#c62828'}})
+    for i in range(1, WB_PROBE_DEPTH + 1):
+        ops.append({'op': 'add', 'id': f'l{i}', 'name': 'g', 'attrs': {'id': f'l{i}'}})
+        for k in range(10):
+            ops.append({'op': 'add', 'id': f'u{i}-{k}', 'name': 'use', 'parent': f'l{i}',
+                        'attrs': {'href': f'#l{i - 1}', 'xlink:href': f'#l{i - 1}', 'x': str(k)}})
+    for name in ('symbol', 'pattern', 'marker', 'mask', 'clipPath'):
+        ops.append({'op': 'add', 'id': f'x-{name}', 'name': name, 'attrs': {'id': f'x-{name}'}})
+    return ops
+
+
+# The controls: the same values on paths in a shadow root of their own, as the board would build them.
+WB_PROBE_CONTROL = ("(() => { const NS = 'http://www.w3.org/2000/svg'; const host = document.createElement('div'); host.id = 'wb-probe-control'; "
+                    "host.style.cssText = 'position:fixed;left:0;top:0;width:240px;height:80px;opacity:0.01;pointer-events:none'; "
+                    "document.body.append(host); const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', '240'); svg.setAttribute('height', '80'); "
+                    "host.attachShadow({ mode: 'open' }).append(svg); "
+                    f"for (const [tag, v] of {json.dumps([[t, f.format(u='/wb-probe/control-' + t + '.png')] for t, f in WB_PROBE_VECTORS[:4]] + [['evil', f.format(u=EVIL + '/wb-probe/control-evil.png')] for t, f in WB_PROBE_VECTORS[2:3]])}) "
+                    "{ const p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M 10 10 L 200 60'); p.setAttribute('stroke', '#000'); p.setAttribute('stroke-width', '20'); p.setAttribute('mask', v); p.dataset.tag = tag; svg.append(p); } })()")
+
+
+def _wb_probe_reset():
+    WB_PROBE_HITS.clear()
+    WB_EVIL_HITS.clear()
+
+
+def _wb_probe_board_quiet(name):
+    def run():
+        board = sorted(p for p in WB_PROBE_HITS if p.startswith('/wb-probe/board-'))
+        check(f'{name}: the board asked this page\'s server for nothing', not board, ', '.join(board[:6]))
+        check(f'{name}: the board asked the foreign server for nothing', not WB_EVIL_HITS, ', '.join(sorted(WB_EVIL_HITS)[:6]))
+    return run
+
+
+def _wb_probe_controls(name):
+    def run():
+        want = {f'/wb-probe/control-{t}.png' for t, _ in WB_PROBE_VECTORS[:4]}
+        check(f'{name}: control: the same values outside the board fetch here (the vectors are live)', want <= WB_PROBE_HITS,
+              ('missing ' + ', '.join(sorted(want - WB_PROBE_HITS))) if want - WB_PROBE_HITS else '')
+        check(f'{name}: control: the CSP keeps them from a foreign server', '/wb-probe/control-evil.png' not in WB_EVIL_HITS)
+        check(f'{name}: still nothing of the board\'s asked for', not [p for p in WB_PROBE_HITS if p.startswith('/wb-probe/board-')] and not [p for p in WB_EVIL_HITS if '/board-' in p])
+    return run
+
+
+def _wb_wait():
+    pass
+
+
+def whiteboard_probe_screens():
+    name = 'whiteboard probe'
+    ops = json.dumps(_wb_probe_ops())
+    bad = "use, symbol, pattern, marker, mask, clipPath, [mask], [clip-path], [marker-end], [filter]"
+    return [
+        (name, 1100, 760, [
+            _wb_probe_reset,
+            WB_ON,
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.backend.notify('mock', 'whiteboard_invite', { jid: 'pavel@another.im' })",
+            "",
+            f"{WB_BAR}.querySelector('.join').click()",
+            "",
+            "",
+            ("Pavel's board open with his drawing", f"[...{WB_DOC}.children].length === 5"),
+            # The longest gap between twenty frames from the moment the edit is sent: the board's drawing in it.
+            "window.__wbGap = 0; window.__wbN = 0; (() => { let last = performance.now(); const tick = (t) => { window.__wbGap = Math.max(window.__wbGap, t - last); last = t; if (++window.__wbN < 20) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })(); "
+            f"window.__wbSid = anotherim.store.peekFeature('whiteboard').active('ann@another.im', 'pavel@another.im').sid; "
+            f"anotherim.backend.notify('mock', 'whiteboard_draw', {{ jid: 'pavel@another.im', sid: window.__wbSid, ops: {ops} }})",
+            "",
+            "",
+            ('the hostile edit arrived: the vectors\' paths, the pictures and the groups are on the board',
+             f"(() => {{ const b = anotherim.store.peekFeature('whiteboard').board('ann@another.im', 'pavel@another.im', window.__wbSid); return b.doc.size > 100 && {WB_DOC}.querySelectorAll('path').length >= {len(WB_PROBE_ATTRS) * len(WB_PROBE_VECTORS) * 2}; }})()"),
+            ('no <use>, symbol, pattern, marker, mask or clipPath, and no mask, clip-path, marker or filter attribute (H1, C1)',
+             f"{WB_DOC}.querySelectorAll('{bad}').length === 0"),
+            ('no fill or stroke but a colour; no href but a data: picture on an image (C1)',
+             f"[...{WB_DOC}.querySelectorAll('*')].every((e) => ['fill', 'stroke'].every((a) => !e.hasAttribute(a) || /^(#[0-9a-f]{{3,6}}|none|[a-z]+)$/i.test(e.getAttribute(a))) "
+             "&& [e.getAttribute('href'), e.getAttributeNS('http://www.w3.org/1999/xlink', 'href')].every((h) => h === null || (e.localName === 'image' && h.startsWith('data:image/'))))"),
+            ('the six-deep nesting is groups and one rectangle, and frames keep coming (H1)',
+             f"{WB_DOC}.querySelectorAll('g').length === {WB_PROBE_DEPTH + 1} && {WB_DOC}.querySelectorAll('rect').length === 2 && window.__wbN >= 20 && window.__wbGap < 1000"),
+            _wb_wait,
+            _wb_wait,
+            _wb_wait,
+            _wb_probe_board_quiet(name),
+            WB_PROBE_CONTROL,
+            "",
+            _wb_wait,
+            _wb_wait,
+            _wb_wait,
+            _wb_probe_controls(name),
+            "document.getElementById('wb-probe-control')?.remove()",
+        ], '', None, 'night'),
+    ]
+
+
+SCREENS += whiteboard_probe_screens()
 
 
 # XEP-0439's sending side (views/quick-reply-sheet.ts, state/quick-replies.ts):
