@@ -651,7 +651,9 @@ def join_room_screens():
                 advanced,
                 ('a private group (the lobby alone): no MLS tick', f"!!{jr}.querySelector('select.template') && !{jr}.querySelector('input.mls')"),
                 f"(() => {{ const t = {jr}.querySelector('select.template'); t.value = 'team'; t.dispatchEvent(new Event('change')); }})()",
+                "",
                 f"(() => {{ const b = {jr}.querySelector('input.mls'); b.checked = true; b.dispatchEvent(new Event('change')); }})()",
+                "",
                 ('the MLS tick on, its one line under it, inside the sheet', f"{jr}.querySelector('input.mls')?.checked && {jr}.querySelector('.mls-hint')?.textContent === 'Only apps with MLS can join. History since joining.' && {jr}.querySelector('.mls-hint').getBoundingClientRect().right <= innerWidth"),
                 ('inside the sheet', fits),
             ], '', None, theme))

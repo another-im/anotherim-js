@@ -364,6 +364,8 @@ export class AimRoomSheet extends LitElement {
             roomFollow(this.store).subscribe(() => this.requestUpdate()),
             mux(this.store).subscribe(() => this.requestUpdate()),
             deltaChat(this.store).subscribe(() => this.requestUpdate()),
+            // Whether this build carries MLS (the new room's channels' tick).
+            mlsChannels(this.store).subscribe(() => this.requestUpdate()),
             this.store.backend.on('bookmarks', 'RoomState', (args) => this.#joinAnswered(args)),
         );
         this.#start();
