@@ -241,6 +241,20 @@ describe("a room's own workspace (replacing its tag)", () => {
         await waitUntil(() => !!roomWs(store, MUX_ROOM));
     });
 
+    it('a re-join right after a leave waits for the old workspace to go, and keeps the new one', async () => {
+        const { store } = await world();
+        await mux(store).join(ACC, MUX_ROOM);
+        await waitUntil(() => !!roomWs(store, MUX_ROOM));
+        const ws = workspaces(store);
+        const channels = mux(store).order(ACC, MUX_ROOM) ?? [];
+        // The leave's removal still on the wire when the re-join reads the channels (lane MG's flake).
+        const left = ws.roomLeft(ACC, MUX_ROOM);
+        const synced = ws.roomSync(ACC, MUX_ROOM, channels, 'Another IM');
+        await Promise.all([left, synced]);
+        await waitUntil(() => !!roomWs(store, MUX_ROOM));
+        expect(ws.list.filter((x) => x.auto === roomKey(ACC, MUX_ROOM))).toHaveLength(1);
+    });
+
     it('is not made again once the user removed it', async () => {
         const { store } = await world();
         await mux(store).join(ACC, MUX_ROOM);

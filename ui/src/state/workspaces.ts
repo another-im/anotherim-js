@@ -357,6 +357,8 @@ export class Workspaces extends Observable {
         const t = tags(this.#store);
         if (!t.loaded) return;
         const key = roomKey(acc, room);
+        // A leave still taking the old workspace away: the list read before it would keep the one going.
+        await this.#leaving.get(key);
         const chats = chatsOf(room, channels);
         const had = this.list.find((w) => w.auto === key);
         try {
@@ -378,8 +380,19 @@ export class Workspaces extends Observable {
         const key = roomKey(acc, room);
         this.#asked.delete(key);
         const w = this.list.find((x) => x.auto === key);
-        if (w) await tags(this.#store).remove(w.id, false).catch(() => undefined);
+        if (!w) return;
+        const going = tags(this.#store)
+            .remove(w.id, false)
+            .catch(() => undefined)
+            .finally(() => {
+                if (this.#leaving.get(key) === going) this.#leaving.delete(key);
+            });
+        this.#leaving.set(key, going);
+        await going;
     }
+
+    /** Room workspaces on their way out (roomLeft), which a re-join's roomSync waits for. */
+    #leaving = new Map<string, Promise<void>>();
 
     // -- made by themselves -------------------------------------------------
 
