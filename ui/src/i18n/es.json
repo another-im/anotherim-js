@@ -568,6 +568,11 @@
   "Delete workspace": "Eliminar espacio",
   "Delete workspace…": "Eliminar espacio…",
   "Delete {name}?": "¿Eliminar «{name}»?",
+  "Delete {n} file locally?": {
+    "one": "¿Eliminar {n} archivo en este dispositivo?",
+    "many": "¿Eliminar {n} archivos en este dispositivo?",
+    "other": "¿Eliminar {n} archivos en este dispositivo?"
+  },
   "Delete {n} message locally?": {
     "one": "¿Eliminar {n} mensaje en este dispositivo?",
     "many": "¿Eliminar {n} mensajes en este dispositivo?",
@@ -1443,6 +1448,7 @@
   "OTR secret chat": "Chat secreto OTR",
   "Objects": "Objetos",
   "Occupant id": "ID de ocupante",
+  "Of the others, only the ticked files.": "De los demás, solo los archivos marcados.",
   "Off": "Desactivado",
   "Off for this start (safe mode).": "Desactivado en este inicio (modo seguro).",
   "Off, Enter adds a line and the Send button sends.": "Desactivado, Enter añade una línea y el botón Enviar envía.",
@@ -1854,6 +1860,7 @@
   "Select": "Seleccionar",
   "Select all in {section}": "Seleccionar todo en {section}",
   "Select chats": "Seleccionar chats",
+  "Select file": "Seleccionar archivo",
   "Select people": "Seleccionar personas",
   "Select text": "Seleccionar texto",
   "Select {name}": "Seleccionar a {name}",
@@ -2195,6 +2202,11 @@
   "The file could not be decrypted: it does not match the key in the message.": "No se pudo descifrar el archivo: no coincide con la clave del mensaje.",
   "The file could not be decrypted: {got} bytes arrived instead of {want}. Try again.": "No se pudo descifrar el archivo: llegaron {got} bytes en lugar de {want}. Vuelve a intentarlo.",
   "The file could not be read. Try sending it again": "No se pudo leer el archivo. Intenta enviarlo de nuevo",
+  "The file is deleted from this device only.": {
+    "one": "El archivo se borra solo de este dispositivo.",
+    "many": "Los archivos se borran solo de este dispositivo.",
+    "other": "Los archivos se borran solo de este dispositivo."
+  },
   "The file is larger than your server accepts": "El archivo es más grande de lo que acepta tu servidor",
   "The file is larger than your server accepts ({max})": "El archivo es más grande de lo que acepta tu servidor ({max})",
   "The gateway asks nothing to link.": "La pasarela no pide nada para vincular.",
@@ -2439,6 +2451,7 @@
   "Through the gateway, on this device only.": "Por la pasarela, solo en este dispositivo.",
   "Through your server": "A través de tu servidor",
   "Tick an account.": "Marca una cuenta.",
+  "Ticked files are deleted on this device only, either way.": "Los archivos marcados se eliminan solo en este dispositivo, en cualquier caso.",
   "Time zone": "Zona horaria",
   "To confirm, type “{phrase}”:": "Para confirmar, escribe «{phrase}»:",
   "To turn them off, use the browser's site settings.": "Para desactivarlas, usa los ajustes del sitio del navegador.",

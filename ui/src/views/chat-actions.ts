@@ -10,7 +10,7 @@ import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import { REACTION_EXTRAS, reactionExtras, rememberReaction, sameEmoji } from '../state/emoji-recents.js';
-import { selectable, selection } from '../state/selection.js';
+import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
 import { modules } from '../build-config.js';
 import type { Store } from '../state/store.js';
@@ -439,24 +439,44 @@ contribute('message', 170, ({ message: m }, store) => {
  * For everyone retracts ours, each with its own `message retract`, and
  * deletes the others on this device; on this device deletes them all. With
  * none of ours among them it is the plain local question, with the count.
+ * `files` names, by key, the rows picked file by file: those lose only the
+ * ticked files and only on this device, whichever is chosen.
  */
-export async function chooseDelete(store: Store, acc: string, chat: ChatEntry, rows: readonly Message[]): Promise<void> {
-    const own = rows.filter((m) => canDelete(m, chat));
+export async function chooseDelete(
+    store: Store,
+    acc: string,
+    chat: ChatEntry,
+    rows: readonly Message[],
+    files: Readonly<Record<MsgKey, readonly number[]>> = {},
+): Promise<void> {
+    // A message picked file by file (`files`, #144 item 3) loses those files
+    // on this device only, whichever is chosen: never retracted.
+    const partOf = (m: Message) => (files[keyOf(m)]?.length ? files[keyOf(m)] : undefined);
+    const own = rows.filter((m) => !partOf(m) && canDelete(m, chat));
     const rest = rows.filter((m) => !own.includes(m) && deletableLocally(m));
     const local = (list: readonly Message[], asked: boolean) =>
-        deleteLocally(store, acc, list.map((message) => ({ chat: chat.jid, message })), { asked });
+        deleteLocally(
+            store,
+            acc,
+            list.map((message) => {
+                const part = partOf(message);
+                return { chat: chat.jid, message, ...(part ? { files: part } : {}) };
+            }),
+            { asked },
+        );
     if (!own.length) return local(rest, false);
     const n = own.length + rest.length;
     const keep = preservesHistory(store.settings);
-    const text = rest.length
+    const words = rest.some((m) => !partOf(m))
         ? t('Yours will read “Message retracted” for everyone; the others are deleted on this device only.')
-        : n === 1
+        : own.length === 1
           ? keep
               ? t('For everyone, it will read “Message retracted”; the text stays in its history here.')
               : t('For everyone, it will read “Message retracted”, and the text is not kept.')
           : keep
             ? t('For everyone, they will read “Message retracted”; the text stays in their history here.')
             : t('For everyone, they will read “Message retracted”, and the text is not kept.');
+    const text = rest.some(partOf) ? `${words} ${t('Ticked files are deleted on this device only, either way.')}` : words;
     const choice = await store.ui.choose({
         title: n === 1 ? t('Delete message?') : tn('Delete {n} message?', 'Delete {n} messages?', n),
         text,
@@ -494,12 +514,12 @@ async function retractAll(store: Store, acc: string, chat: string, rows: readonl
 
 /**
  * What a message's Delete… or Delete locally stands for: the whole
- * selection when the message is one of two or more picked, else the
- * message alone.
+ * selection when the message is one of two or more picked, with the files
+ * ticked of those picked file by file (#144 item 3), else the message alone.
  */
-function deleteRows(store: Store, m: Message): Message[] {
+function deleteRows(store: Store, m: Message): { rows: Message[]; files: Record<MsgKey, number[]> } {
     const sel = selection(store);
-    return sel.count > 1 && sel.has(keyOf(m)) ? sel.rows : [m];
+    return sel.count > 1 && sel.has(keyOf(m)) ? { rows: sel.rows, files: pickedFiles(sel, sel.rows) } : { rows: [m], files: {} };
 }
 
 /**
@@ -726,13 +746,13 @@ contribute('message', 900, ({ acc, chat, message: m, file, text }, store) => {
  * row, ours that cannot be retracted among them (local-delete.ts).
  */
 contribute('message', 950, ({ acc, chat, message: m }, store) => {
-    const rows = deleteRows(store, m);
+    const { rows, files } = deleteRows(store, m);
     const run = () => {
         if (rows.length > 1) selection(store).clear();
-        void chooseDelete(store, acc, chat, rows);
+        void chooseDelete(store, acc, chat, rows, files);
     };
     return [
-        rows.some((r) => canDelete(r, chat))
+        rows.some((r) => !files[keyOf(r)] && canDelete(r, chat))
             ? { label: t('Delete…'), icon: 'trash', danger: true, separator: true, run }
             : rows.some(deletableLocally) && { label: t('Delete locally'), icon: 'trash', danger: true, separator: true, run },
     ];

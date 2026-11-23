@@ -332,7 +332,27 @@ mockHandler('message.forward', (args, ctx) => {
     const m = row(ctx, args.timestamp);
     const to = String(args.to ?? '');
     if (!m || !to) return null;
-    const timestamp = nowUs();
+    // `files` (libtacky 1.3.0-beta7): those files alone, one forward each
+    // in the row's order, the caption with the last, as tacky sends them.
+    if (Array.isArray(args.files)) {
+        const all = m.content?.attachments ?? [];
+        const places = [...new Set(args.files.map(Number))].sort((a, b) => a - b);
+        if (!places.length || places.some((i) => !Number.isInteger(i) || i < 0 || i >= all.length)) {
+            throw new Error('forward: no such file in the message');
+        }
+        places.forEach((i, n) => {
+            const last = n === places.length - 1;
+            const content = { ...m.content!, attachments: [all[i]!], caption: last ? (m.content?.caption ?? '') : '' };
+            forwardCopy(ctx, { ...m, content }, to, nowUs() + n);
+        });
+        return null;
+    }
+    forwardCopy(ctx, m, to, nowUs());
+    return null;
+});
+
+/** A ts-stamped forward of `m` stored in `to`, told as `<New>` with the chat's row. */
+function forwardCopy(ctx: MockContext, m: Message, to: string, timestamp: number): void {
     // A forward of a forward goes on under the original's header, as
     // tacky's does: its author, its date and where it is kept.
     const again = !!(m.forward_author || m.forward_from);
@@ -363,7 +383,34 @@ mockHandler('message.forward', (args, ctx) => {
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     }
     ctx.emit('message', 'New', { acc: ctx.acc, jid: to, timestamp, message: copy as unknown as JsonValue });
-    return null;
+}
+
+/**
+ * Some files of one message off this device (libtacky 1.3.0-beta7, `message
+ * delete_files`): the message stays with the rest (`<Edited>`); every file
+ * is the message deleted as `message delete` does.
+ */
+mockHandler('message.delete_files', (args, ctx) => {
+    const id = String(args.id ?? '');
+    const all = ctx.history[ctx.jid] ?? [];
+    const m = all.find((x) => rowId(x) === id);
+    if (!m) throw new Error(`no message ${id} in ${ctx.jid}`);
+    const atts = m.content?.attachments ?? [];
+    const places = new Set(Array.isArray(args.files) ? args.files.map(Number) : []);
+    if (!places.size || [...places].some((i) => !Number.isInteger(i) || i < 0 || i >= atts.length)) {
+        throw new Error('delete_files: no such file in the message');
+    }
+    if (places.size === atts.length) {
+        const gone = [id, ...(m.caption_id ? [m.caption_id] : [])];
+        ctx.history[ctx.jid] = all.filter((x) => x !== m);
+        ctx.emit('message', 'Deleted', { acc: ctx.acc, jid: ctx.jid, ids: gone });
+        tailMoved(ctx, ctx.jid);
+        return places.size;
+    }
+    m.content = { ...m.content!, attachments: atts.filter((_, i) => !places.has(i)) };
+    ctx.emit('message', 'Edited', { acc: ctx.acc, jid: ctx.jid, timestamp: m.timestamp, message: m as unknown as JsonValue });
+    tailMoved(ctx, ctx.jid);
+    return places.size;
 });
 
 /** Everyone who wrote here, by the name tacky would resolve: roster name, else nick. */

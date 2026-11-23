@@ -1737,6 +1737,50 @@ SCREENS = [
         }[what]),
         ('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0; }})()"),
     ], '', None, theme) for what in ('file', 'caption', 'message', 'key') for w, suffix in ((1100, ''), (360, ' phone')) for theme in ('day', 'night')],
+    # Per-file ticks in selection mode (#144 item 3): Pavel's three
+    # pictures picked, then the middle one unticked. Each picture has its
+    # own tick inside its cell, the unticked one dimmed, the row's own tick
+    # mixed; Forward… carries the two files; Delete locally asks about two
+    # files. "ticks" ends on the selection, "delete" on the question.
+    *[(f'select files {what}{suffix} {theme}', w, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "(() => { const pic = (c) => { const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 160, 120); return k.toDataURL('image/png'); }; "
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { id: 'sf-album', is_outgoing: false, from_jid: 'pavel@another.im', content: { type: 'media', caption: 'Pick some', attachments: ["
+        "{ type: 'image', url: 'https://example.org/upload/sf-1.png', name: 'pond.png', mime: 'image/png', size: 4, path: '', thumb: pic('#3a7bd5'), thumb_width: 160, thumb_height: 120 }, "
+        "{ type: 'image', url: 'https://example.org/upload/sf-2.png', name: 'reeds.png', mime: 'image/png', size: 4, path: '', thumb: pic('#d53a7b'), thumb_width: 160, thumb_height: 120 }, "
+        "{ type: 'image', url: 'https://example.org/upload/sf-3.png', name: 'lake.png', mime: 'image/png', size: 4, path: '', thumb: pic('#7bd53a'), thumb_width: 160, thumb_height: 120 }] } } }); })()",
+        "",
+        f"window.__sfRow = () => {ROWS}.find((r) => r.message?.id === 'sf-album'); window.__sf = () => window.__sfRow().shadowRoot",
+        "anotherim.store.feature('selection').toggle(anotherim.store.state.messages.find((m) => m.id === 'sf-album'))",
+        "",
+        "window.__sf().querySelectorAll('.fpick')[1].click()",
+        "",
+        ('each of the three pictures has its own tick, inside its cell', "(() => { const t = [...window.__sf().querySelectorAll('.album .fpick')]; const c = [...window.__sf().querySelectorAll('.album img.shot')]; return t.length === 3 && t.every((x, i) => { const a = x.getBoundingClientRect(), b = c[i].getBoundingClientRect(); return a.width === 22 && a.height === 22 && a.left >= b.left && a.right <= b.right + 0.5 && a.top >= b.top && a.bottom <= b.bottom + 0.5; }); })()"),
+        ('the middle one unticked and dimmed, the other two ticked', "(() => { const t = [...window.__sf().querySelectorAll('.fpick')].map((x) => x.getAttribute('aria-checked')); const off = getComputedStyle(window.__sf().querySelectorAll('.album > .file')[1].firstElementChild).opacity; return t.join() === 'true,false,true' && Number(off) < 0.6; })()"),
+        ('the row’s own tick says some of it', "window.__sf().querySelector('.pick').getAttribute('aria-checked') === 'mixed'"),
+        ('the album keeps its grid', "(() => { const g = window.__sf().querySelector('.album').getBoundingClientRect(); const im = [...window.__sf().querySelectorAll('.album img.shot')].map((e) => e.getBoundingClientRect()); return Math.abs(im[0].width - g.width) < 1.5 && im[1].top >= im[0].bottom - 1 && Math.abs(im[1].top - im[2].top) < 1; })()"),
+        ('the header counts one message', f"/1 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '')"),
+        *({
+            'ticks': [
+                f"{CHAT}.querySelector('button.tool[title=\"Forward…\"]').click()",
+                "",
+                ('Forward… carries the two files of the message', "(() => { const s = anotherim.store.ui.state.sheets.at(-1); const f = s?.props?.files ?? {}; return s?.kind === 'forward' && Object.values(f).length === 1 && Object.values(f)[0].join() === '0,2'; })()"),
+                # Forward… ended the selection; two files ticked anew.
+                "anotherim.store.ui.close()",
+                "anotherim.store.feature('selection').toggleFile(anotherim.store.state.messages.find((m) => m.id === 'sf-album'), 2)",
+                "anotherim.store.feature('selection').toggleFile(anotherim.store.state.messages.find((m) => m.id === 'sf-album'), 1)",
+                "",
+                ('ticks follow: reeds and lake', "[...window.__sf().querySelectorAll('.fpick')].map((x) => x.getAttribute('aria-checked')).join() === 'false,true,true'"),
+            ],
+            'delete': [
+                f"{CHAT}.querySelector('button.tool[title=\"Delete locally\"]').click()",
+                "",
+                ('Delete locally asks about the two files', "(() => { const d = anotherim.store.ui.state.dialog; return d?.type === 'confirm' && d.title === 'Delete 2 files locally?' && d.text === 'The files are deleted from this device only.'; })()"),
+                ('the question inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.dialog').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+            ],
+        }[what]),
+    ], '', None, theme) for what in ('ticks', 'delete') for w, suffix in ((1100, ''), (360, ' phone')) for theme in ('day', 'night')],
     # The last five picked from the picker after the quick six (the user,
     # 2026-11-16, r12 RX): still one row, the whole bar in the menu on a
     # desktop, scrolling sideways under a "+" that stays put on a phone.
@@ -6623,6 +6667,42 @@ def delete_choice_screen(theme, n, w):
 
 
 SCREENS += [delete_choice_screen(theme, n, w) for theme in ('night', 'day') for n in (1, 3) for w in (1100, 380)]
+
+
+def select_files_choice_screen(theme, w):
+    """#144 item 3 inside the picked messages' Delete… (lane DEL): a whole
+    message of ours and one file of our album picked; the choice says the
+    ticked files go from this device only, either way, and for everyone
+    retracts the whole one while the album keeps its other two files."""
+    phone = ' phone' if w < 600 else ''
+    own = "anotherim.store.state.messages.find((m) => m.id === 'sf-own')"
+    return (f'select files delete choice{phone} {theme}', w, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { id: 'sf-own', is_outgoing: true, from_jid: 'ann@another.im', content: { type: 'media', caption: 'Ours', attachments: ["
+        "{ type: 'image', url: 'https://example.org/upload/so-1.png', name: 'one.png', mime: 'image/png', size: 4, path: '' }, "
+        "{ type: 'image', url: 'https://example.org/upload/so-2.png', name: 'two.png', mime: 'image/png', size: 4, path: '' }, "
+        "{ type: 'image', url: 'https://example.org/upload/so-3.png', name: 'three.png', mime: 'image/png', size: 4, path: '' }] } } })",
+        "",
+        ('our album is in', f"!!{own}"),
+        f"window.__sfWhole = {OWN_PICKABLE}.filter((m) => m.id !== 'sf-own' && m.content?.type === 'text').at(-1); anotherim.store.feature('selection').toggle(window.__sfWhole)",
+        f"anotherim.store.feature('selection').toggleFile({own}, 1)",
+        "",
+        ('the bar: 2 selected, Delete… last',
+         f"(() => {{ const t = [...{CHAT}.querySelectorAll('header button.tool')].map((b) => b.title); return /^2 selected$/.test({CHAT}.querySelector('header .count')?.textContent.trim() ?? '') && t.at(-1) === 'Delete…'; }})()"),
+        f"{CHAT}.querySelector('header button.tool[title=\"Delete…\"]').click()",
+        "",
+        ('the choice names the ticked files, three buttons',
+         f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return d?.querySelector('h2')?.textContent.trim() === 'Delete 2 messages?' && d.textContent.includes('Ticked files are deleted on this device only, either way.') && {DELETE_BUTTONS}.map((b) => b.textContent.trim()).join('|') === 'Cancel|Delete on this device|Delete for everyone'; }})()"),
+        ('the dialog inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.dialog').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5; }})()"),
+        f"{DELETE_BUTTONS}.find((b) => b.textContent.trim() === 'Delete for everyone').click()",
+        "",
+        ('for everyone: the whole one retracted, the album keeps two files',
+         f"(() => {{ const w = anotherim.store.state.messages.find((m) => m.id === window.__sfWhole.id); const a = {own}; return !!w?.retracted && a?.content?.attachments?.map((x) => x.name).join() === 'one.png,three.png'; }})()"),
+    ], '', None, theme)
+
+
+SCREENS += [select_files_choice_screen(theme, w) for theme in ('night', 'day') for w in (1100, 380)]
 
 
 # A 1:1 chat's reader (RV1, the user 2026-11-21: "in the right click menu

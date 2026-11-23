@@ -179,10 +179,10 @@ export class Drafts {
      * reply, the words stay. A picture the page drew (`preview.src`, an
      * object URL its chat revokes when left) is copied into one of our own.
      */
-    forward(acc: string, jid: string, from: string, keys: readonly MsgKey[], preview: ForwardPreview): void {
+    forward(acc: string, jid: string, from: string, keys: readonly MsgKey[], preview: ForwardPreview, files: Readonly<Record<MsgKey, number[]>> = {}): void {
         this.#dropThumb(this.get(acc, jid).forward);
         const { src, ...shown } = preview;
-        const pending: PendingForward = { ...shown, chat: from, keys: [...keys] };
+        const pending: PendingForward = { ...shown, chat: from, keys: [...keys], ...(Object.keys(files).length ? { files: { ...files } } : {}) };
         this.#put(acc, jid, { forward: pending, reply: null });
         if (!pending.thumb && src) void this.#copyThumb(acc, jid, pending, src);
     }
@@ -399,7 +399,7 @@ export class Drafts {
         const forwarding = !!fwd && !opts.at;
         if (fwd && forwarding) {
             // The words went above (with their mentions): the forwards alone now.
-            forwardWithComment(this.#store, acc, fwd.chat, fwd.keys, jid, '');
+            forwardWithComment(this.#store, acc, fwd.chat, fwd.keys, jid, '', fwd.files);
             this.#dropThumb(fwd);
         }
         this.#put(acc, jid, { text: '', tray: [], reply: null, forward: forwarding ? null : fwd });

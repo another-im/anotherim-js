@@ -803,9 +803,13 @@ export class TackyApi {
         return this.wire.message.raw_xml<string>({ acc, chat: jid, ...keyArgs(key) });
     }
 
-    /** A notify: tacky forwards from its own row, and the copy arrives as a `<New>` in `to`. */
-    messageForward(acc: string, jid: string, key: MsgKey, to: string): void {
-        this.wire.tell.message.forward({ acc, chat: jid, ...keyArgs(key), to });
+    /**
+     * A notify: tacky forwards from its own row, and the copy arrives as a
+     * `<New>` in `to`. `files` (libtacky 1.3.0-beta7): only those files of
+     * the row, by their places in `content.attachments`.
+     */
+    messageForward(acc: string, jid: string, key: MsgKey, to: string, files?: readonly number[]): void {
+        this.wire.tell.message.forward({ acc, chat: jid, ...keyArgs(key), to, ...(files ? { files: [...files] } : {}) });
     }
 
     /** Try again an upload the backend carried and lost. */
@@ -936,6 +940,17 @@ export class TackyApi {
      */
     messageDelete(acc: string, jid: string, ids: string[]): Promise<string> {
         return this.wire.message.delete<string>({ acc, chat: jid, ids });
+    }
+
+    /**
+     * Delete some files of one message from this device (libtacky
+     * 1.3.0-beta7, `message delete_files`): those at `files`, places in
+     * `content.attachments`, leave it, the message staying with the rest
+     * (`<Edited>`); every file is the message deleted. Nothing on the
+     * server or for the other side. Answers the count of files that went.
+     */
+    messageDeleteFiles(acc: string, jid: string, id: string, files: readonly number[]): Promise<number> {
+        return this.wire.message.delete_files<number>({ acc, chat: jid, id, files: [...files] });
     }
 
     /**

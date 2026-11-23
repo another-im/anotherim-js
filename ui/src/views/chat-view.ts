@@ -46,7 +46,7 @@ import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { mlsComposerNote, mlsLockButton } from './mls-channel.js';
 import { mlsChannels } from '../state/mls-channels.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
-import { selectable, selection } from '../state/selection.js';
+import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import type { Store } from '../state/store.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
@@ -2646,6 +2646,7 @@ export class AimChatView extends LitElement {
                             @contextmenu=${this.#onFeedContextMenu}
                             @message-menu=${this.#onMessageMenu}
                             @toggle-select=${this.#onToggleSelect}
+                            @toggle-select-file=${this.#onToggleSelectFile}
                             @goto-reply=${(e: CustomEvent<{ key: MsgKey }>) => this.store?.history.gotoReply(e.detail.key)}
                             @card-action=${this.#onCardAction}
                             @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
@@ -3085,14 +3086,19 @@ export class AimChatView extends LitElement {
                 icon: 'forwardTo',
                 run: () => {
                     const rows = this.#forwardable(sel.rows);
+                    // A message picked file by file forwards those files
+                    // alone (#144 item 3), and is shown so in the preview.
+                    const files = pickedFiles(sel, rows);
+                    const shown = rows.map((m) => sel.narrowed(m));
                     sel.clear();
                     store.ui.open('forward', {
                         acc: this.acc,
                         chat: chat.jid,
                         messageKey: keyOf(rows[0]),
                         keys: rows.map((m) => keyOf(m)),
-                        encryptedFiles: rows.filter(carriesEncryptedFile).length,
-                        preview: forwardPreview(store, this.acc, chat.jid, rows),
+                        files,
+                        encryptedFiles: shown.filter(carriesEncryptedFile).length,
+                        preview: forwardPreview(store, this.acc, chat.jid, shown),
                     });
                 },
             });
@@ -3104,17 +3110,19 @@ export class AimChatView extends LitElement {
         // side by side were taken for each other (interop batch 1), and the
         // bar's Delete was for one message alone (the user, 2026-11-23:
         // three picked, one retracted).
+        // A message picked file by file (#144 item 3) loses those files on
+        // this device only, so it never offers Delete for everyone.
         const rows = sel.rows;
-        const ours = rows.some((m) => canDelete(m, chat));
+        const ours = rows.some((m) => !sel.filesOf(keyOf(m)) && canDelete(m, chat));
         if (ours || rows.some(deletableLocally)) {
             out.push({
                 id: ours ? 'delete' : 'delete-locally',
                 label: ours ? t('Delete…') : t('Delete locally'),
                 icon: 'trash',
                 run: () => {
-                    const picked = sel.rows;
+                    const files = pickedFiles(sel, rows);
                     sel.clear();
-                    void chooseDelete(store, this.acc, chat, picked);
+                    void chooseDelete(store, this.acc, chat, rows, files);
                 },
             });
         }
@@ -3448,6 +3456,7 @@ export class AimChatView extends LitElement {
                     ?highlighted=${!!highlight && highlight === mk}
                     ?selected=${sel?.has(mk) ?? false}
                     ?selecting=${selecting}
+                    .pickedFiles=${sel?.filesOf(mk) ?? null}
                     ?plain=${plain}
                     ?noStickers=${noStickers}
                     ?autoplayGifs=${autoplayGifs}
@@ -4178,6 +4187,12 @@ export class AimChatView extends LitElement {
     #onToggleSelect(e: CustomEvent<{ key: MsgKey }>) {
         const m = this.#find(e.detail.key);
         if (this.store && m) selection(this.store).toggle(m);
+    }
+
+    /** One file's own tick in selection mode (#144 item 3). */
+    #onToggleSelectFile(e: CustomEvent<{ key: MsgKey; file: number }>) {
+        const m = this.#find(e.detail.key);
+        if (this.store && m) selection(this.store).toggleFile(m, e.detail.file);
     }
 
     /** A card in a row asked for something (views/rows/*): state/content.ts carries it out. */

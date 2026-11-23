@@ -138,6 +138,8 @@ export interface PendingForward {
     chat: string;
     /** The messages' keys (`message-key.ts`), oldest first. */
     keys: MsgKey[];
+    /** Of a message picked file by file (#144 item 3), the files that go, by its key; others go whole. */
+    files?: Record<MsgKey, number[]>;
     /** Who wrote them, as the bar's title: one name, or several joined. */
     author: string;
     /** One line: the words, "Photo", a file's name; "N messages" for several. */
@@ -149,7 +151,7 @@ export interface PendingForward {
 }
 
 /** What the bar shows of a forward: `PendingForward` without where it comes from. */
-export type ForwardPreview = Omit<PendingForward, 'chat' | 'keys'> & {
+export type ForwardPreview = Omit<PendingForward, 'chat' | 'keys' | 'files'> & {
     /** A page's drawn copy of the picture (an object URL the chat may revoke), to copy for the bar. */
     src?: string;
 };
@@ -210,13 +212,26 @@ export function forwardPreview(store: Store, acc: string, chat: string, messages
 /**
  * Forward to one chat with a comment: the comment first as a message of
  * its own (when there are words), then one `message forward` per message,
- * oldest first. Requests and notifies leave in the order they are made, so
- * the comment is on the wire before the forwards.
+ * oldest first, a message picked file by file with those files alone
+ * (`files`, #144 item 3). Requests and notifies leave in the order they
+ * are made, so the comment is on the wire before the forwards.
  */
-export function forwardWithComment(store: Store, acc: string, from: string, keys: readonly MsgKey[], to: string, comment: string): void {
+export function forwardWithComment(
+    store: Store,
+    acc: string,
+    from: string,
+    keys: readonly MsgKey[],
+    to: string,
+    comment: string,
+    files: Readonly<Record<MsgKey, readonly number[]>> = {},
+): void {
     const words = comment.trim();
     if (words) {
         store.api.messageSend(acc, to, words).catch((err: unknown) => console.warn('forward comment:', err));
     }
-    for (const k of keys) store.forward(acc, from, k, to);
+    for (const k of keys) {
+        const some = files[k];
+        if (some) store.forward(acc, from, k, to, some);
+        else store.forward(acc, from, k, to);
+    }
 }

@@ -19,6 +19,14 @@ new words: the end-to-end tests find controls by their English labels.
 - The three buttons of a question such as "Delete message?" stand in
   one row, the box widening for them; on a phone they stack, the
   confirm on top.
+- Selection mode ticks files one by one: each picture or file of a
+  message of several has its own tick. Forward… with some files ticked
+  forwards only those. Delete… with some files ticked deletes only
+  those, from this device only, the message staying with the rest
+  ("Delete 2 files locally?"); picked beside whole messages, the whole
+  ones go as before and the dialog says the ticked files go from this
+  device only. Tapping the message itself still picks it whole (#144;
+  libtacky's `message forward` files and `message delete_files`).
 
 - Invite links to rooms with channels are `xmpp:` links only: Copy
   link, Share… and the QR code all give the room's `xmpp:` address with

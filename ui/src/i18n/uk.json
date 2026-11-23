@@ -572,6 +572,12 @@
   "Delete workspace": "Видалити простір",
   "Delete workspace…": "Видалити простір…",
   "Delete {name}?": "Видалити «{name}»?",
+  "Delete {n} file locally?": {
+    "one": "Видалити {n} файл на цьому пристрої?",
+    "few": "Видалити {n} файли на цьому пристрої?",
+    "many": "Видалити {n} файлів на цьому пристрої?",
+    "other": "Видалити {n} файлу на цьому пристрої?"
+  },
   "Delete {n} message locally?": {
     "one": "Видалити {n} повідомлення на цьому пристрої?",
     "few": "Видалити {n} повідомлення на цьому пристрої?",
@@ -1458,6 +1464,7 @@
   "OTR secret chat": "Секретний чат OTR",
   "Objects": "Предмети",
   "Occupant id": "Ідентифікатор учасника",
+  "Of the others, only the ticked files.": "В інших — лише позначені файли.",
   "Off": "Вимкнено",
   "Off for this start (safe mode).": "Вимкнено на цей запуск (безпечний режим).",
   "Off, Enter adds a line and the Send button sends.": "Якщо вимкнено, Enter додає рядок, а надсилає кнопка.",
@@ -1873,6 +1880,7 @@
   "Select": "Вибрати",
   "Select all in {section}": "Вибрати все в розділі «{section}»",
   "Select chats": "Вибрати чати",
+  "Select file": "Вибрати файл",
   "Select people": "Вибрати людей",
   "Select text": "Виділити текст",
   "Select {name}": "Вибрати {name}",
@@ -2222,6 +2230,12 @@
   "The file could not be decrypted: it does not match the key in the message.": "Не вдалося розшифрувати файл: він не відповідає ключу в повідомленні.",
   "The file could not be decrypted: {got} bytes arrived instead of {want}. Try again.": "Не вдалося розшифрувати файл: надійшло {got} байтів замість {want}. Спробуйте ще раз.",
   "The file could not be read. Try sending it again": "Не вдалося прочитати файл. Спробуйте надіслати ще раз",
+  "The file is deleted from this device only.": {
+    "one": "Файл видаляється лише з цього пристрою.",
+    "few": "Файли видаляються лише з цього пристрою.",
+    "many": "Файли видаляються лише з цього пристрою.",
+    "other": "Файли видаляються лише з цього пристрою."
+  },
   "The file is larger than your server accepts": "Файл більший, ніж приймає ваш сервер",
   "The file is larger than your server accepts ({max})": "Файл більший, ніж приймає ваш сервер ({max})",
   "The gateway asks nothing to link.": "Шлюз нічого не запитує для прив’язки.",
@@ -2469,6 +2483,7 @@
   "Through the gateway, on this device only.": "Через шлюз, лише на цьому пристрої.",
   "Through your server": "Через ваш сервер",
   "Tick an account.": "Позначте обліковий запис.",
+  "Ticked files are deleted on this device only, either way.": "Позначені файли в будь-якому разі видаляються лише на цьому пристрої.",
   "Time zone": "Часовий пояс",
   "To confirm, type “{phrase}”:": "Для підтвердження введіть «{phrase}»:",
   "To turn them off, use the browser's site settings.": "Вимкнути їх можна в налаштуваннях сайту в браузері.",

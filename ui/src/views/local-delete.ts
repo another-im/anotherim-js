@@ -58,39 +58,68 @@ export function deletableLocally(m: Message): boolean {
 
 /**
  * "Delete locally": the messages picked, asked first with their count,
- * then one `message delete` per chat with the ids of its rows.
+ * then one `message delete` per chat with the ids of its rows. A message
+ * picked file by file (`files`, #144 item 3) loses only those files on
+ * this device, one `message delete_files` each; picked so alone, the
+ * question counts the files.
  */
 export async function deleteLocally(
     store: Store,
     acc: string,
-    picks: ReadonlyArray<{ chat: string; message: Message }>,
+    picks: ReadonlyArray<{ chat: string; message: Message; files?: readonly number[] }>,
     opts: { asked?: boolean } = {},
 ): Promise<void> {
     const byChat = new Map<string, Set<string>>();
-    for (const { chat, message } of picks) {
+    const parts: Array<{ chat: string; id: string; files: readonly number[] }> = [];
+    for (const { chat, message, files } of picks) {
         if (!deletableLocally(message)) continue;
+        if (files?.length) {
+            parts.push({ chat, id: message.id!, files });
+            continue;
+        }
         let ids = byChat.get(chat);
         if (!ids) byChat.set(chat, (ids = new Set()));
         ids.add(message.id!);
     }
     let n = 0;
     for (const ids of byChat.values()) n += ids.size;
-    if (!n) return;
+    if (!n && !parts.length) return;
     // Asked already, by the choice that led here (chat-actions.ts chooseDelete).
-    const ok = opts.asked || await store.ui.confirm({
-        title: n === 1 ? t('Delete the message locally?') : tn('Delete {n} message locally?', 'Delete {n} messages locally?', n),
-        text: localDeleteText(store, n),
-        confirm: t('Delete'),
-        danger: true,
-    });
+    const ok = opts.asked || (await store.ui.confirm(deleteQuestion(store, n, parts)));
     if (!ok) return;
-    await Promise.all(
-        [...byChat].map(([chat, ids]) =>
-            store.api.messageDelete(acc, chat, [...ids]).catch((err: unknown) => {
-                store.ui.toast(t('Could not delete: {reason}', { reason: reason(err) }), 5000);
-            }),
-        ),
-    );
+    const failed = (err: unknown) => {
+        store.ui.toast(t('Could not delete: {reason}', { reason: reason(err) }), 5000);
+    };
+    await Promise.all([
+        ...[...byChat].map(([chat, ids]) => store.api.messageDelete(acc, chat, [...ids]).catch(failed)),
+        ...parts.map((p) => store.api.messageDeleteFiles(acc, p.chat, p.id, p.files).catch(failed)),
+    ]);
+}
+
+/** The question before deleting `n` whole messages and some files of others (`parts`). */
+function deleteQuestion(store: Store, n: number, parts: ReadonlyArray<{ files: readonly number[] }>) {
+    const danger = { confirm: t('Delete'), danger: true };
+    if (!parts.length) {
+        return {
+            title: n === 1 ? t('Delete the message locally?') : tn('Delete {n} message locally?', 'Delete {n} messages locally?', n),
+            text: localDeleteText(store, n),
+            ...danger,
+        };
+    }
+    if (!n) {
+        const files = parts.reduce((sum, p) => sum + p.files.length, 0);
+        return {
+            title: tn('Delete {n} file locally?', 'Delete {n} files locally?', files),
+            text: tn('The file is deleted from this device only.', 'The files are deleted from this device only.', files),
+            ...danger,
+        };
+    }
+    const all = n + parts.length;
+    return {
+        title: tn('Delete {n} message locally?', 'Delete {n} messages locally?', all),
+        text: `${localDeleteText(store, n)} ${t('Of the others, only the ticked files.')}`,
+        ...danger,
+    };
 }
 
 /**

@@ -564,6 +564,10 @@
   "Delete workspace": "Kustuta tööruum",
   "Delete workspace…": "Kustuta tööruum…",
   "Delete {name}?": "Kustutada „{name}“?",
+  "Delete {n} file locally?": {
+    "one": "Kas kustutada {n} fail sellest seadmest?",
+    "other": "Kas kustutada {n} faili sellest seadmest?"
+  },
   "Delete {n} message locally?": {
     "one": "Kas kustutada {n} sõnum sellest seadmest?",
     "other": "Kas kustutada {n} sõnumit sellest seadmest?"
@@ -1428,6 +1432,7 @@
   "OTR secret chat": "OTR-salavestlus",
   "Objects": "Esemed",
   "Occupant id": "Osaleja ID",
+  "Of the others, only the ticked files.": "Teistest ainult märgitud failid.",
   "Off": "Väljas",
   "Off for this start (safe mode).": "Selleks käivituseks väljas (turvarežiim).",
   "Off, Enter adds a line and the Send button sends.": "Väljas olles lisab Enter rea ja saadab nupp Saada.",
@@ -1835,6 +1840,7 @@
   "Select": "Vali",
   "Select all in {section}": "Vali kõik jaotises {section}",
   "Select chats": "Vali vestlused",
+  "Select file": "Vali fail",
   "Select people": "Vali inimesed",
   "Select text": "Vali tekst",
   "Select {name}": "Vali {name}",
@@ -2168,6 +2174,10 @@
   "The file could not be decrypted: it does not match the key in the message.": "Faili ei õnnestunud dekrüpteerida: see ei vasta sõnumis olevale võtmele.",
   "The file could not be decrypted: {got} bytes arrived instead of {want}. Try again.": "Faili ei õnnestunud dekrüptida: {want} baidi asemel saabus {got}. Proovi uuesti.",
   "The file could not be read. Try sending it again": "Faili ei õnnestunud lugeda. Proovi uuesti saata",
+  "The file is deleted from this device only.": {
+    "one": "Fail kustutatakse ainult sellest seadmest.",
+    "other": "Failid kustutatakse ainult sellest seadmest."
+  },
   "The file is larger than your server accepts": "Fail on suurem, kui sinu server vastu võtab",
   "The file is larger than your server accepts ({max})": "Fail on suurem, kui sinu server vastu võtab ({max})",
   "The gateway asks nothing to link.": "Lüüs ei küsi sidumiseks midagi.",
@@ -2409,6 +2419,7 @@
   "Through the gateway, on this device only.": "Lüüsi kaudu, ainult selles seadmes.",
   "Through your server": "Sinu serveri kaudu",
   "Tick an account.": "Märgi konto.",
+  "Ticked files are deleted on this device only, either way.": "Märgitud failid kustutatakse igal juhul ainult sellest seadmest.",
   "Time zone": "Ajavöönd",
   "To confirm, type “{phrase}”:": "Kinnitamiseks sisesta „{phrase}”:",
   "To turn them off, use the browser's site settings.": "Väljalülitamiseks kasuta brauseri saidiseadeid.",

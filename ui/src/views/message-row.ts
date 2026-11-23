@@ -290,6 +290,63 @@ export class AimMessageRow extends LitElement {
                 color: var(--text-on-accent);
             }
 
+            /* Some of its files picked, not all (#144 item 3). */
+            .pick.part {
+                background: color-mix(in srgb, var(--accent-fill) 55%, var(--background));
+            }
+
+            /* While selecting, a message of several files has a tick on
+               each (#144 item 3): its box holds the file and the tick, and
+               a file left out of a picked message is dimmed. */
+            /* The row's own colours for the ticks, which the bubble's
+               sender colours would otherwise tint. */
+            :host {
+                --pick-fill: var(--accent-fill);
+                --pick-ink: var(--text-on-accent);
+            }
+            .file.file--pick {
+                display: block;
+                position: relative;
+                min-width: 0;
+            }
+            .album[data-n='3'] > .file--pick:first-child {
+                grid-column: 1 / -1;
+            }
+            .file--pick > * {
+                transition: opacity 120ms;
+            }
+            :host([selected]) .file--off > :not(.fpick) {
+                opacity: 0.45;
+            }
+            .fpick {
+                position: absolute;
+                top: 6px;
+                right: 6px;
+                z-index: 1;
+                display: grid;
+                place-items: center;
+                width: 22px;
+                height: 22px;
+                padding: 0;
+                border-radius: 50%;
+                border: 2px solid #fff;
+                box-sizing: border-box;
+                background: rgb(0 0 0 / 30%);
+                color: var(--pick-ink);
+                cursor: pointer;
+            }
+            :host([selecting]) .bubble .fpick {
+                pointer-events: auto;
+            }
+            .fpick.on {
+                border-color: var(--pick-fill);
+                background: var(--pick-fill);
+            }
+            .fpick:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 2px;
+            }
+
             /* A room-mate's picture is a button, to their card. */
             .gutter .face {
                 display: block;
@@ -1323,13 +1380,13 @@ export class AimMessageRow extends LitElement {
             .file {
                 display: contents;
             }
-            .album[data-n='3'] > :first-child > * {
+            .album[data-n='3'] > :first-child > :not(.fpick) {
                 grid-column: 1 / -1;
                 aspect-ratio: 2 / 1 !important;
             }
             /* The cell is the square, whatever the picture's own shape (a
                bare <img> carries its shape inline, from shotBox). */
-            .album > .file > * {
+            .album > .file > :not(.fpick) {
                 min-width: 0;
                 aspect-ratio: 1 / 1 !important;
                 margin: 0 !important;
@@ -1617,6 +1674,14 @@ export class AimMessageRow extends LitElement {
 
     /** Selection mode is on: a tap picks rather than acts. */
     @property({ type: Boolean, reflect: true }) selecting = false;
+
+    /**
+     * The files ticked of a message picked file by file (#144 item 3), by
+     * their places in `content.attachments`; null when picked whole or
+     * not at all. Each file of a message of several has a tick of its own
+     * while selecting.
+     */
+    @property({ attribute: false }) pickedFiles: readonly number[] | null = null;
 
     /** The search hit's matched characters, when this row is the hit. */
     @property({ attribute: false }) marks: TextRange[] = [];
@@ -1988,7 +2053,7 @@ export class AimMessageRow extends LitElement {
             ${this.reactionsAt && reactions ? this.#reactionsList(this.reactionsAt) : nothing}
             ${this.seenAt && this.seenCount > 0 ? this.#seenCard(m, this.seenAt) : nothing}
             ${this.selecting
-                ? html`<span class="pick ${this.selected ? 'on' : ''}" role="checkbox" aria-checked=${this.selected ? 'true' : 'false'} aria-label=${t('Select')}>
+                ? html`<span class="pick ${this.selected ? 'on' : ''} ${this.selected && this.pickedFiles ? 'part' : ''}" role="checkbox" aria-checked=${this.selected ? (this.pickedFiles ? 'mixed' : 'true') : 'false'} aria-label=${t('Select')}>
                       ${this.selected ? icon('check', 14) : nothing}
                   </span>`
                 : nothing}
@@ -2020,7 +2085,27 @@ export class AimMessageRow extends LitElement {
      * menu, not the message's (#143, #144; `scopeAt`).
      */
     #file(a: Attachment, i: number) {
-        return html`<div class="file" data-att=${i}>${this.#attachment(a, i)}</div>`;
+        const m = this.message;
+        if (!this.selecting || !m || messageAttachments(m).length < 2) {
+            return html`<div class="file" data-att=${i}>${this.#attachment(a, i)}</div>`;
+        }
+        // While selecting, each file of several has its own tick (#144 item
+        // 3): a tap on it picks that file, a tap elsewhere the message.
+        const on = this.selected && (!this.pickedFiles || this.pickedFiles.includes(i));
+        const label = a.name ? t('Select {name}', { name: a.name }) : t('Select file');
+        return html`<div class="file file--pick ${on ? '' : 'file--off'}" data-att=${i}>
+            ${this.#attachment(a, i)}
+            <button
+                class="fpick ${on ? 'on' : ''}"
+                data-pick=${i}
+                role="checkbox"
+                aria-checked=${on ? 'true' : 'false'}
+                aria-label=${label}
+                title=${label}
+            >
+                ${on ? icon('check', 12) : nothing}
+            </button>
+        </div>`;
     }
 
     /**
@@ -2380,7 +2465,9 @@ export class AimMessageRow extends LitElement {
         if (!this.selecting || !this.message) return;
         e.preventDefault();
         e.stopPropagation();
-        this.#fire('toggle-select', { key: keyOf(this.message) });
+        const file = filePickAt(e);
+        if (file !== undefined) this.#fire('toggle-select-file', { key: keyOf(this.message), file });
+        else this.#fire('toggle-select', { key: keyOf(this.message) });
     };
 
     /**
@@ -2393,7 +2480,10 @@ export class AimMessageRow extends LitElement {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
         e.stopPropagation();
-        if (!e.repeat) this.#fire('toggle-select', { key: keyOf(this.message) });
+        if (e.repeat) return;
+        const file = filePickAt(e);
+        if (file !== undefined) this.#fire('toggle-select-file', { key: keyOf(this.message), file });
+        else this.#fire('toggle-select', { key: keyOf(this.message) });
     };
 
     #menu(x: number, y: number, long: boolean, link?: string, scope: MenuScope = {}) {
@@ -3994,6 +4084,17 @@ export function linkAt(e: Event): string | undefined {
  * on the words (`text`), or on neither (`{}`), which is the message's own
  * menu. Read off the event's path, as `linkAt` is.
  */
+/** The file whose own tick (`.fpick`, #144 item 3) the event landed on, by its place; undefined for none. */
+export function filePickAt(e: Event): number | undefined {
+    for (const n of e.composedPath()) {
+        if (!(n instanceof HTMLElement)) continue;
+        if (n.localName === 'aim-message-row') break;
+        const at = n.dataset.pick;
+        if (at !== undefined && /^\d+$/.test(at)) return Number(at);
+    }
+    return undefined;
+}
+
 export function scopeAt(e: Event): MenuScope {
     for (const n of e.composedPath()) {
         if (!(n instanceof HTMLElement)) continue;

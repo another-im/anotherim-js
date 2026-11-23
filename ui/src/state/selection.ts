@@ -1,4 +1,4 @@
-import { isNotice, type Message } from '../protocol/model.js';
+import { isNotice, messageAttachments, type Message } from '../protocol/model.js';
 import { copyText } from './drafts.js';
 import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import type { Store } from './store.js';
@@ -32,6 +32,12 @@ export class Selection {
     #base = new Map<MsgKey, Message>();
     /** What the run itself holds, so shrinking it gives exactly those back. */
     #run = new Map<MsgKey, Message>();
+    /**
+     * The rows picked file by file (#144 item 3): a message of several
+     * files whose ticks name only some of them, by their places in
+     * `content.attachments`. A row picked whole has no entry here.
+     */
+    #files = new Map<MsgKey, readonly number[]>();
     #listeners = new Set<() => void>();
     #store: Store;
 
@@ -79,8 +85,59 @@ export class Selection {
         const k = keyOf(m);
         if (this.#rows.has(k)) this.#rows.delete(k);
         else this.#rows.set(k, m);
+        this.#files.delete(k);
         this.#anchorAt(m);
         this.#changed();
+    }
+
+    /**
+     * The files of a picked message its ticks name, by their places in
+     * `content.attachments`, in order; null for a message picked whole
+     * (or not picked).
+     */
+    filesOf(key: MsgKey): readonly number[] | null {
+        return (this.#rows.has(key) && this.#files.get(key)) || null;
+    }
+
+    /**
+     * Tick or untick one file of a message of several (#144 item 3): an
+     * unpicked message is picked with that file alone; a whole one keeps
+     * every other file; the last file unticked unpicks the message, and
+     * every file ticked is the message whole again.
+     */
+    toggleFile(m: Message, file: number): void {
+        const n = messageAttachments(m).length;
+        if (file < 0 || file >= n) return;
+        const k = keyOf(m);
+        let on: Set<number>;
+        if (!this.#rows.has(k)) on = new Set([file]);
+        else {
+            on = new Set(this.#files.get(k) ?? Array.from({ length: n }, (_, i) => i));
+            if (on.has(file)) on.delete(file);
+            else on.add(file);
+        }
+        if (!on.size) {
+            this.#rows.delete(k);
+            this.#files.delete(k);
+        } else {
+            this.#rows.set(k, m);
+            if (on.size === n) this.#files.delete(k);
+            else this.#files.set(k, [...on].sort((a, b) => a - b));
+        }
+        this.#anchorAt(m);
+        this.#changed();
+    }
+
+    /**
+     * The message as far as it is picked: itself when whole, else a copy
+     * holding only its ticked files, for what is shown of a forward (its
+     * preview, whether a file came encrypted).
+     */
+    narrowed(m: Message): Message {
+        const files = this.filesOf(keyOf(m));
+        if (!files || !m.content) return m;
+        const all = messageAttachments(m);
+        return { ...m, content: { ...m.content, attachments: files.map((i) => all[i]!).filter(Boolean) } };
     }
 
     /** Pick `m`, if it is not, and make it the anchor of a run (a drag begins on it). */
@@ -117,7 +174,12 @@ export class Selection {
         const rows = new Map(this.#base);
         for (const [k, m] of run) rows.set(k, m);
         this.#run = run;
-        if (sameKeys(rows, this.#rows)) return;
+        // A run picks its rows whole; a row it gives back loses its ticks.
+        let ticks = false;
+        for (const k of [...this.#files.keys()]) {
+            if (run.has(k) || !rows.has(k)) ticks = this.#files.delete(k) || ticks;
+        }
+        if (!ticks && sameKeys(rows, this.#rows)) return;
         this.#rows = rows;
         this.#changed();
     }
@@ -127,6 +189,7 @@ export class Selection {
         this.#anchorTs = 0;
         this.#base.clear();
         this.#run.clear();
+        this.#files.clear();
         if (!this.#rows.size) return;
         this.#rows.clear();
         this.#changed();
@@ -200,4 +263,18 @@ function sameKeys(a: Map<MsgKey, unknown>, b: Map<MsgKey, unknown>): boolean {
 /** The store's one `Selection`. */
 export function selection(store: Store): Selection {
     return store.feature('selection', (s) => new Selection(s));
+}
+
+/**
+ * The files ticked of each of `rows` picked file by file (#144 item 3), by
+ * the row's key; rows picked whole are left out. What a forward of the
+ * selection carries beside its keys.
+ */
+export function pickedFiles(sel: Selection, rows: readonly Message[]): Record<MsgKey, number[]> {
+    const out: Record<MsgKey, number[]> = {};
+    for (const m of rows) {
+        const f = sel.filesOf(keyOf(m));
+        if (f) out[keyOf(m)] = [...f];
+    }
+    return out;
 }

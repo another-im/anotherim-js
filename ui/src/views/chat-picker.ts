@@ -372,6 +372,8 @@ export class AimChatPicker extends LitElement {
      * forwards a multi-selection). Empty for the one `messageKey`.
      */
     @property({ attribute: false }) keys: string[] = [];
+    /** Forward of a selection: of a message picked file by file (#144 item 3), the files that go, by its key. */
+    @property({ attribute: false }) files: Record<string, number[]> = {};
     /**
      * Forward: how many of the messages carry a file that came encrypted
      * (an `aesgcm://` share, state/forward.ts). Going into a chat that is
@@ -1187,14 +1189,14 @@ export class AimChatPicker extends LitElement {
             this.#pend(targets[0]!, all);
             return;
         }
-        for (const r of targets) forwardWithComment(this.store, this.acc, this.chat, all, r.jid, this.comment);
+        for (const r of targets) forwardWithComment(this.store, this.acc, this.chat, all, r.jid, this.comment, this.files);
         this.#close();
     }
 
     /** The one chat picked: the forward goes over its composer, and the chat opens (a left room is joined). */
     #pend(r: Row, all: string[]) {
         const preview = this.preview ?? { author: '', body: tn('{n} message', '{n} messages', all.length), kind: '' as const, thumb: '' };
-        drafts(this.store).forward(this.acc, r.jid, this.chat, all, preview);
+        drafts(this.store).forward(this.acc, r.jid, this.chat, all, preview, this.files);
         void (r.groupchat ? openRoom(this.store, this.acc, r.jid) : this.#openOn(this.acc, r.jid));
         this.#close();
     }
@@ -1286,6 +1288,7 @@ registerDialog(
         .chat=${String(props.chat ?? '')}
         .messageKey=${String(props.messageKey ?? '')}
         .keys=${Array.isArray(props.keys) ? (props.keys as unknown[]).map(String) : []}
+        .files=${(props.files as Record<string, number[]> | undefined) ?? {}}
         .encryptedFiles=${Number(props.encryptedFiles ?? 0)}
         .preview=${(props.preview as ForwardPreview | undefined) ?? null}
     ></aim-chat-picker>`,

@@ -898,8 +898,9 @@ export class Store {
      * a `<New>`. Reported as a send from here into `to`, so a chat forwarded
      * into while it is open follows its own message.
      */
-    forward(acc: string, jid: string, key: MsgKey, to: string): void {
-        this.api.messageForward(acc, jid, key, to);
+    forward(acc: string, jid: string, key: MsgKey, to: string, files?: readonly number[]): void {
+        if (files) this.api.messageForward(acc, jid, key, to, files);
+        else this.api.messageForward(acc, jid, key, to);
         this.#sentHere(acc, to);
     }
 

@@ -552,6 +552,10 @@
   "Delete workspace": "",
   "Delete workspace…": "",
   "Delete {name}?": "",
+  "Delete {n} file locally?": {
+    "one": "Delete {n} file locally?",
+    "other": "Delete {n} files locally?"
+  },
   "Delete {n} message locally?": {
     "one": "Delete {n} message locally?",
     "other": "Delete {n} messages locally?"
@@ -1421,6 +1425,7 @@
   "OTR secret chat": "",
   "Objects": "",
   "Occupant id": "",
+  "Of the others, only the ticked files.": "",
   "Off": "",
   "Off for this start (safe mode).": "",
   "Off, Enter adds a line and the Send button sends.": "",
@@ -1825,6 +1830,7 @@
   "Select": "",
   "Select all in {section}": "",
   "Select chats": "",
+  "Select file": "",
   "Select people": "",
   "Select text": "",
   "Select {name}": "",
@@ -2153,6 +2159,10 @@
   "The file could not be decrypted: it does not match the key in the message.": "",
   "The file could not be decrypted: {got} bytes arrived instead of {want}. Try again.": "",
   "The file could not be read. Try sending it again": "",
+  "The file is deleted from this device only.": {
+    "one": "The file is deleted from this device only.",
+    "other": "The files are deleted from this device only."
+  },
   "The file is larger than your server accepts": "",
   "The file is larger than your server accepts ({max})": "",
   "The gateway asks nothing to link.": "",
@@ -2397,6 +2407,7 @@
   "Through the Matrix gateway at {gateway}, end-to-end encrypted with Matrix's own encryption.": "",
   "Through the gateway, on this device only.": "",
   "Through your server": "",
+  "Ticked files are deleted on this device only, either way.": "",
   "Time zone": "",
   "To confirm, type “{phrase}”:": "",
   "To turn them off, use the browser's site settings.": "",
