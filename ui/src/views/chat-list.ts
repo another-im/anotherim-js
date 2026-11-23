@@ -843,6 +843,12 @@ export class AimChatList extends LitElement {
                 fill: none;
             }
 
+            /* On its way in (joining, its devices checked): each channel its own dimmed padlock, no spinner for the room. */
+            .mls-glyph[data-mls='joining'],
+            .mls-glyph[data-mls='verifying'] {
+                opacity: 0.5;
+            }
+
             /* A Telegram secret chat (state/mtproto.ts): its name struck once ended. */
             .name--ended {
                 text-decoration: line-through;

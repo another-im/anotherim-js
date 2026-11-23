@@ -3403,7 +3403,6 @@
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» — не адреса",
   "You can't see this channel.": "Вам не видно цей канал.",
-  "This channel is full.": "Канал заповнений.",
   "Encryption is not available here.": "Шифрування тут недоступне.",
   "The channel is busy. Try again.": "Канал зайнятий. Спробуйте ще раз.",
   "Couldn't join the encrypted channel.": "Не вдалося увійти до зашифрованого каналу.",

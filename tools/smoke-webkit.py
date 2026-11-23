@@ -2527,6 +2527,26 @@ SCREENS = [
         "",
         ('the composer gives way to the gate, its Review inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.review'); return !!b && g.dataset.mls === 'compromised' && g.textContent.includes('Sending paused') && b.getBoundingClientRect().right <= innerWidth && {CHAT}.querySelector('header .tool.mls-lock')?.dataset.mls === 'compromised'; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A member's key still fetched (verifying, which can last minutes): the
+    # composer stays with one quiet "Checking devices…" over it, no error.
+    *[(f'mls channel verifying{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mls_channel', { state: 'verifying' })",
+        "",
+        "anotherim.store.openChat('another.core@mux.another.im')",
+        "",
+        "",
+        ('the composer stays, a quiet line over it, no gate, nothing sideways', f"(() => {{ const n = {CHAT}.querySelector('.mls-checking'); return !{CHAT}.querySelector('.mls-gate') && !!{CHAT}.querySelector('aim-composer') && n?.textContent === 'Checking devices…' && n.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A room of several MLS channels, joined at the service's rate: each
+    # channel says its own way in on the room's page, no spinner for the room.
+    *[(f'mls room paced{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mls_channel', { state: 'ready', paced: true })",
+        "",
+        "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
+        "",
+        "",
+        ('ops checks its devices, keys joins, core is in; each on its own row, inside the sheet', f"(() => {{ const r = {sheet('aim-mux-room')}; const li = (n) => r.querySelector(`li[data-jid=\"another.${{n}}@mux.another.im\"]`); const w = (n) => li(n)?.querySelector('.mls-way')?.textContent ?? ''; return li('ops')?.dataset.mls === 'verifying' && w('ops') === 'Checking devices…' && li('keys')?.dataset.mls === 'joining' && w('keys') === 'Joining…' && li('core')?.dataset.mls === 'ready' && w('core') === '' && !r.querySelector('.spinner') && li('keys').getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A build without MLS, and a channel requiring a feature no app here
     # knows: both dimmed on the room's page, saying what they need, not opened.
     *[(f'mls needs room{suffix}', width, 720, [

@@ -70,16 +70,37 @@ function mlsGlyph(v: MlsView): IconName {
 /**
  * The channel's glyph in the list and on the room's page: a padlock for an
  * MLS channel, else the channel's tag. `chat` is the list's row, or
- * (the room's page) whether the room's list says the channel is MLS.
+ * (the room's page) whether the room's list says the channel is MLS; there
+ * `jid` names the channel, so each one shows its own state.
+ * A channel on its way in (joining, its devices checked) wears its padlock
+ * dimmed, its line as the title: one per channel, never one for the room
+ * (a room of many MLS channels joins them one after another).
  */
-export function channelGlyph(store: Store | null | undefined, acc: string, chat: ChatEntry | boolean, size = 14): TemplateResult {
+export function channelGlyph(store: Store | null | undefined, acc: string, chat: ChatEntry | boolean, size = 14, jid = ''): TemplateResult {
     const m = store ? mlsChannels(store) : null;
     if (!m || !(typeof chat === 'boolean' ? chat : m.isMls(acc, chat))) return icon('tag', size);
-    const v = typeof chat === 'boolean' ? 'ready' : m.view(acc, chat);
+    const v = typeof chat !== 'boolean' ? m.view(acc, chat) : jid ? m.channelView(acc, jid) : 'ready';
     const alert = v === 'compromised' || v === 'refused';
-    return html`<span class="mls-glyph ${alert ? 'mls-glyph--alert' : ''}" data-mls=${v} role="img" aria-label=${t('Encrypted channel')} title=${t('Encrypted channel')}
+    const title = mlsOnTheWay(v) ? mlsLine(v) : t('Encrypted channel');
+    return html`<span class="mls-glyph ${alert ? 'mls-glyph--alert' : ''}" data-mls=${v} role="img" aria-label=${title} title=${title}
         >${icon(alert ? 'shieldCross' : 'lock', size)}</span
     >`;
+}
+
+/** Whether a channel is on its way in: joining, or in with its devices still checked. */
+export function mlsOnTheWay(v: MlsView): boolean {
+    return v === 'joining' || v === 'verifying';
+}
+
+/**
+ * Above an MLS channel's composer while its devices are checked
+ * (`verifying`, which can last minutes while a key fetch is retried): a
+ * quiet line, never an error. The composer stays: what is sent meanwhile
+ * waits in libtacky and goes by itself once the channel is ready.
+ */
+export function mlsComposerNote(store: Store, acc: string, chat: ChatEntry): TemplateResult | typeof nothing {
+    if (mlsChannels(store).view(acc, chat) !== 'verifying') return nothing;
+    return html`<p class="mls-checking" role="status">${t('Checking devices…')}</p>`;
 }
 
 /** The header's padlock for an MLS channel, opening its sheet; nothing for any other chat. */
@@ -405,7 +426,7 @@ export class AimMlsChannel extends LitElement {
                   </div>`
                 : v === 'left' || v === 'failed' || v === 'none'
                   ? html`<div class="actions">
-                        <button type="button" class="btn rejoin" ?disabled=${this.busy} @click=${() => void this.#join()}>${icon('login', 18)}${v === 'none' ? t('Join') : t('Join again')}</button>
+                        <button type="button" class="btn rejoin" ?disabled=${this.busy} @click=${() => void this.#join()}>${icon('login', 18)}${v === 'none' ? t('Join') : v === 'failed' ? t('Try again') : t('Join again')}</button>
                     </div>`
                   : nothing}`;
     }
@@ -563,7 +584,8 @@ registerComposerGate(({ store, acc, chat }) => {
     if (lacks.length)
         return html`<div class="composer-gate needs-gate" role="status" style="padding:12px 16px;color:var(--text-dim);text-align:center">${needsAppText(lacks)}</div>`;
     const v = m.view(acc, chat);
-    if (v === 'off' || v === 'ready') return null;
+    // Verifying: the composer stays (sends wait in libtacky), a quiet line above it (mlsComposerNote).
+    if (v === 'off' || v === 'ready' || v === 'verifying') return null;
     const jid = roomOf(chat.jid);
     const line = v === 'compromised' ? t('Sending paused: an unverified device is here.') : mlsLine(v);
     // A locked channel (encryption off, or its group replaced): what happened, and the user's one way on.
@@ -604,7 +626,7 @@ registerComposerGate(({ store, acc, chat }) => {
         </div>`;
     const act =
         v === 'compromised' || v === 'untrusted'
-            ? html`<button type="button" class="btn btn--quiet review" @click=${() => store.ui.open('mls-channel', { acc, jid })}>${t('Review')}</button>`
+            ? html`<button type="button" class="btn btn--quiet review" @click=${() => store.ui.open('mls-channel', { acc, jid })}>${t('Review devices…')}</button>`
             : v === 'left' || v === 'failed' || v === 'none'
               ? html`<button
                     type="button"
@@ -614,7 +636,7 @@ registerComposerGate(({ store, acc, chat }) => {
                         if (why) store.ui.toast(why, 5000);
                     }}
                 >
-                    ${v === 'none' ? t('Join') : t('Join again')}
+                    ${v === 'none' ? t('Join') : v === 'failed' ? t('Try again') : t('Join again')}
                 </button>`
               : nothing;
     return html`<div

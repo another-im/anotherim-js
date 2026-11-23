@@ -23,7 +23,13 @@ new words: the end-to-end tests find controls by their English labels.
   encryption is reset, the channel waits for "Use without encryption"
   or "Join the new group". The sheet shows a safety code to compare
   with the others. People join only by accepting an invitation
-  ("Invite…" in the channel's encryption sheet).
+  ("Invite…" in the channel's encryption sheet). While the channel
+  checks a member's devices, which can take minutes, it says
+  "Checking devices…" over the message field and what you send goes
+  out by itself once that is done; in a room with many encrypted
+  channels each one shows its own "Joining…" or "Checking devices…"
+  on the room's page. A join the server kept refusing as too busy says
+  so, with Try again.
   A channel that needs something this app doesn't have is dimmed,
   says "Needs an app with MLS." (or "Needs a newer app.") and doesn't
   open. A voice channel can be encrypted the same way: its call says

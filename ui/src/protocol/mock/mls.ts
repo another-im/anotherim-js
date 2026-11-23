@@ -15,18 +15,24 @@ import { mockAddMlsChannel, mockMlsChannelRow, mockMuxChannel, MUX_ROOM } from '
  * undecided one; `unvouched` adds a device whose credential does not
  * check.
  *
- *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'none' | 'joining' | 'untrusted' | 'locked' (lock: 'off' | 'regroup') | 'compromised' | 'refused' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false })
+ *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'none' | 'joining' | 'verifying' | 'untrusted' | 'locked' (lock: 'off' | 'regroup') | 'compromised' | 'refused' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false, paced: false })
  *
  * puts `another.core` (an MLS channel of `another`, the account its
  * owner) in the list with its history: the "since you joined" notice,
  * two rows filled in from Pavel's device, and the members' messages;
  * `unknown` adds `another.future`, a channel requiring a feature nobody
- * knows (dimmed in the list and on the room's page, never joined).
+ * knows (dimmed in the list and on the room's page, never joined);
+ * `paced` adds `another.ops` (in, its devices still checked) and
+ * `another.keys` (still joining), as a room of many MLS channels is
+ * joined at the service's rate (group info 6 a minute, commits 2 s apart).
  */
 
 export const MLS_CHANNEL = 'another.core@mux.another.im';
 export const FUTURE_CHANNEL = 'another.future@mux.another.im';
 export const FUTURE_NS = 'https://ns.another.im/future/9';
+/** `paced`: two more MLS channels of `another`, on their way in one after the other. */
+export const OPS_CHANNEL = 'another.ops@mux.another.im';
+export const KEYS_CHANNEL = 'another.keys@mux.another.im';
 const OWN_FP = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
 const PAVEL_FP = '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f';
 const MIRA_FP = '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211';
@@ -281,6 +287,10 @@ mockHandler('mock.mls_channel', (args, ctx) => {
         c.status = { ...c.status, state: 'compromised', error: "The channel's service accepted a commit it should have refused" };
         const n = notice(ctx, MLS_CHANNEL, 'refused');
         n.content!.reason = 'the service accepted a commit it should have refused';
+    } else if (state === 'verifying') {
+        // In the group, a member's key still fetched (it can take minutes): sends wait, nothing is wrong.
+        joined(ctx, MLS_CHANNEL, c, true);
+        c.status = { ...c.status, state: 'verifying', unvouched: 1 };
     } else if (state === 'none') {
         c.status = { state: 'none' };
     } else if (state === 'failed') {
@@ -288,5 +298,20 @@ mockHandler('mock.mls_channel', (args, ctx) => {
     } else c.status = { state: 'joining' };
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: r as unknown as JsonValue });
     tell(ctx, MLS_CHANNEL, c);
+    if (args.paced === true)
+        for (const [jid, name, st, at] of [
+            [OPS_CHANNEL, 'ops', 'verifying', 26],
+            [KEYS_CHANNEL, 'keys', 'joining', 28],
+        ] as const) {
+            mockAddMlsChannel(ctx, jid, name, [MLS1_NS], at);
+            const x = channelOf(ctx, jid);
+            x.status = st === 'verifying' ? { state: st, epoch: 3, unvouched: 1 } : { state: st };
+            const xr = mockMlsChannelRow(ctx, jid);
+            if (xr) {
+                xr.autojoin = true;
+                ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: xr as unknown as JsonValue });
+            }
+            tell(ctx, jid, x);
+        }
     return null;
 });

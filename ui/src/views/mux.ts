@@ -27,7 +27,7 @@ import {
 import { mux } from '../state/mux.js';
 import { mlsChannels, needsAppText } from '../state/mls-channels.js';
 import { requiresMls } from '../protocol/mls-channel.js';
-import { channelGlyph, enableMls } from './mls-channel.js';
+import { channelGlyph, enableMls, mlsLine, mlsOnTheWay } from './mls-channel.js';
 import { roomHats } from '../state/room-hats.js';
 import { errorText } from '../state/observable.js';
 import { registerDialog } from './sheets/registry.js';
@@ -194,6 +194,11 @@ const styles = css`
         color: var(--text-dim);
     }
 
+    .channels .mls-glyph[data-mls='joining'],
+    .channels .mls-glyph[data-mls='verifying'] {
+        opacity: 0.5;
+    }
+
     .channels .cat {
         margin: 10px 0 2px;
         color: var(--text-dim);
@@ -303,7 +308,10 @@ export class AimMuxRoom extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         const m = mux(this.store);
-        this.#off = m.subscribe(() => this.requestUpdate());
+        const offMux = m.subscribe(() => this.requestUpdate());
+        // Each MLS channel's own state on its row (joining, its devices checked).
+        const offMls = mlsChannels(this.store).subscribe(() => this.requestUpdate());
+        this.#off = () => (offMux(), offMls());
         void m.refreshRoom(this.acc, this.jid);
     }
 
@@ -405,11 +413,18 @@ export class AimMuxRoom extends LitElement {
                             return html`<li class="voice" data-jid=${c.jid}>
                                 <aim-mux-voice-channel .store=${this.store} .acc=${this.acc} .room=${roomOf(this.jid)} .channel=${c}></aim-mux-voice-channel>
                             </li>`;
-                        return html`<li class="${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}" data-jid=${c.jid}>
+                        // An MLS channel on its way in says so on its own line: the room's channels join one after another.
+                        const mls = text && requiresMls(c) ? mlsChannels(this.store).channelView(this.acc, c.jid) : null;
+                        const way = mls && mlsOnTheWay(mls) ? mlsLine(mls) : '';
+                        return html`<li class="${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}" data-jid=${c.jid} data-mls=${mls ?? nothing}>
                             <button type="button" class="pick" ?disabled=${!text} @click=${() => this.#open(c)}>
-                                ${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16) : icon('forum', 16)}
+                                ${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}
                                 <span class="two"
-                                    ><span class="l1">${c.name || c.jid}</span>${text ? nothing : html`<span class="l2">${lacks.length ? needsAppText(lacks) : t('Later')}</span>`}</span
+                                    ><span class="l1">${c.name || c.jid}</span>${text
+                                        ? way
+                                            ? html`<span class="l2 mls-way">${way}</span>`
+                                            : nothing
+                                        : html`<span class="l2">${lacks.length ? needsAppText(lacks) : t('Later')}</span>`}</span
                                 >
                             </button>
                             ${manage && text

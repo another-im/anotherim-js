@@ -3213,7 +3213,6 @@
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "„{text}” pole aadress",
   "You can't see this channel.": "Sa ei näe seda kanalit.",
-  "This channel is full.": "Kanal on täis.",
   "Encryption is not available here.": "Krüpteerimine pole siin saadaval.",
   "The channel is busy. Try again.": "Kanal on hõivatud. Proovi uuesti.",
   "Couldn't join the encrypted channel.": "Krüpteeritud kanaliga liitumine ebaõnnestus.",

@@ -3306,7 +3306,6 @@
   "{who}: {text}": "{who}: {text}",
   "“{text}” is not an address": "«{text}» no es una dirección",
   "You can't see this channel.": "No puedes ver este canal.",
-  "This channel is full.": "Este canal está lleno.",
   "Encryption is not available here.": "El cifrado no está disponible aquí.",
   "The channel is busy. Try again.": "El canal está ocupado. Inténtalo de nuevo.",
   "Couldn't join the encrypted channel.": "No se pudo entrar en el canal cifrado.",

@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'lit';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { MUX_ROOM } from '../src/protocol/mock/mux.js';
-import { FUTURE_CHANNEL, FUTURE_NS, MLS_CHANNEL } from '../src/protocol/mock/mls.js';
+import { FUTURE_CHANNEL, FUTURE_NS, KEYS_CHANNEL, MLS_CHANNEL, OPS_CHANNEL } from '../src/protocol/mock/mls.js';
 import { MLS1_NS, featuresOfRefusal, refusalRequires, requiresMls, safetyCode } from '../src/protocol/mls-channel.js';
 import { JOIN_RETRIES, joinErrorText, mlsChannels } from '../src/state/mls-channels.js';
 import { mux } from '../src/state/mux.js';
 import { joinFailure } from '../src/state/chat-actions.js';
 import '../src/views/features.js';
-import { byPerson, filledFromLine, mlsLockButton, mlsNoticeText } from '../src/views/mls-channel.js';
+import { byPerson, filledFromLine, mlsComposerNote, mlsLockButton, mlsNoticeText } from '../src/views/mls-channel.js';
 import type { AimMlsChannel } from '../src/views/mls-channel.js';
 import type { AimMuxAccess, AimMuxChannelNew, AimMuxRoom } from '../src/views/mux.js';
 import { serviceText } from '../src/views/rows/service-row.js';
@@ -70,6 +70,16 @@ function gateText(store: Store, chat: ChatEntry): string {
     return host.textContent!.replace(/\s+/g, ' ').trim();
 }
 
+function noteText(store: Store, chat: ChatEntry): string {
+    const host = document.createElement('div');
+    render(mlsComposerNote(store, ACC, chat), host);
+    return host.textContent!.replace(/\s+/g, ' ').trim();
+}
+
+function status(backend: Backend, jid: string, st: Record<string, unknown>): void {
+    backend.notify('mock', 'emit', { module: 'mls', name: 'ChannelStatus', args: { acc: ACC, jid, ...st } });
+}
+
 type Ask = { type: string; title: string; text?: string; confirm: string; resolve: (ok: boolean) => void } | null;
 
 describe('MLS channel states', () => {
@@ -91,7 +101,7 @@ describe('MLS channel states', () => {
         const { store } = await mlsWorld({ state: 'compromised' });
         const m = mlsChannels(store);
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'compromised');
-        expect(gateText(store, channelRow(store)!)).toBe('Sending paused: an unverified device is here. Review');
+        expect(gateText(store, channelRow(store)!)).toBe('Sending paused: an unverified device is here. Review devices…');
     });
 
     it('needs an app with MLS in a build without it, and joins nothing', async () => {
@@ -111,21 +121,60 @@ describe('MLS channel states', () => {
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
     });
 
-    it('waits while the devices are checked (state verifying)', async () => {
-        const { backend, store } = await mlsWorld();
+    it('checks the devices as long as it takes: a quiet line over the composer, never an error, ready by itself', async () => {
+        const { backend, store, transport } = await mlsWorld();
         const m = mlsChannels(store);
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
-        backend.notify('mock', 'emit', { module: 'mls', name: 'ChannelStatus', args: { acc: ACC, jid: MLS_CHANNEL, state: 'verifying', unvouched: 1 } });
+        expect(noteText(store, channelRow(store)!)).toBe('');
+        // A member's key still fetched: unvouched counts it, and that is no compromise.
+        status(backend, MLS_CHANNEL, { state: 'verifying', unvouched: 1 });
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'verifying');
-        expect(gateText(store, channelRow(store)!)).toBe('Checking devices…');
+        // The composer stays (what is sent waits in libtacky and goes by itself); one quiet line over it.
+        expect(gateText(store, channelRow(store)!)).toBe('');
+        expect(noteText(store, channelRow(store)!)).toBe('Checking devices…');
+        expect(m.senderTrust(ACC, MLS_CHANNEL, { is_outgoing: true })).toBe('trusted');
         expect(m.wantsJoin(ACC, MLS_CHANNEL)).toBe(false);
+        const asked: string[] = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method] = frame as unknown as [string, string];
+            asked.push(`${module}.${method}`);
+            send(frame);
+        };
+        // Minutes go by (libtacky tries the fetch again at 30 s, 1, 2, 4 … 10 min): still checking, no error, nothing asked.
+        vi.useFakeTimers();
+        try {
+            vi.advanceTimersByTime(15 * 60_000);
+        } finally {
+            vi.useRealTimers();
+        }
+        expect(m.view(ACC, channelRow(store))).toBe('verifying');
+        expect(gateText(store, channelRow(store)!)).toBe('');
+        expect(noteText(store, channelRow(store)!)).toBe('Checking devices…');
+        expect(asked.filter((x) => x.startsWith('mls.channel_join') || x.startsWith('mls.channel_leave'))).toEqual([]);
+        // Then ready with no word from the user: the line goes.
+        status(backend, MLS_CHANNEL, { state: 'ready', unvouched: 0 });
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+        expect(noteText(store, channelRow(store)!)).toBe('');
+    });
+
+    it('takes compromised from the state alone: Review devices while unvouched lingers, ready again when the state says so', async () => {
+        const { backend, store } = await mlsWorld({ state: 'compromised' });
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'compromised');
+        expect(m.senderTrust(ACC, MLS_CHANNEL, { is_outgoing: true })).toBe('untrusted');
+        // The service's removal is paced: the state moves on before the count does.
+        status(backend, MLS_CHANNEL, { state: 'ready', unvouched: 1 });
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+        expect(gateText(store, channelRow(store)!)).toBe('');
+        expect(m.senderTrust(ACC, MLS_CHANNEL, { is_outgoing: true })).toBe('trusted');
     });
 
     it("pauses for a device our own trust declines, with Review and no Remove", async () => {
         const { store } = await mlsWorld({ state: 'untrusted' });
         const m = mlsChannels(store);
         await waitUntil(() => m.view(ACC, channelRow(store)) === 'untrusted');
-        expect(gateText(store, channelRow(store)!)).toBe("Sending paused: a device you don't trust is here. Review");
+        expect(gateText(store, channelRow(store)!)).toBe("Sending paused: a device you don't trust is here. Review devices…");
         const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
         const root = el.shadowRoot!;
         await waitUntil(() => {
@@ -227,8 +276,66 @@ describe('joining an MLS channel', () => {
 
     it('puts the refusals in short words', () => {
         expect(joinErrorText('forbidden: no view')).toBe("You can't see this channel.");
-        expect(joinErrorText('resource-constraint')).toBe('This channel is full.');
+        // The service's rate, refused after libtacky's paced retries (minutes): busy, not broken.
+        expect(joinErrorText('resource-constraint')).toBe('The channel is busy. Try again.');
+        expect(joinErrorText('The channel did not take the join (resource-constraint)')).toBe('The channel is busy. Try again.');
         expect(joinErrorText('something else entirely, at length')).toBe("Couldn't join the encrypted channel.");
+    });
+
+    it('says a failed join from the service\'s rate as busy, with Try again asking channel_join', async () => {
+        const { backend, store, transport } = await mlsWorld();
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+        // Six paced retries later (minutes), libtacky gives up in the service's words.
+        status(backend, MLS_CHANNEL, { state: 'failed', error: 'The channel did not take the join (resource-constraint)' });
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'failed');
+        expect(gateText(store, channelRow(store)!)).toBe("Couldn't join the encrypted channel. Try again");
+        const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.error')!.textContent).toBe('The channel is busy. Try again.');
+        const asked: string[] = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method] = frame as unknown as [string, string];
+            asked.push(`${module}.${method}`);
+            send(frame);
+        };
+        const again = root.querySelector<HTMLButtonElement>('.actions .rejoin')!;
+        expect(again.textContent!.trim()).toBe('Try again');
+        again.click();
+        await waitUntil(() => asked.includes('mls.channel_join'));
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+    });
+
+    it('shows each MLS channel of a room on its own way in, not one spinner for the room', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mls_channel', { state: 'ready', paced: true });
+        await waitUntil(() => requiresMls(channelRow(store)));
+        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        const el = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: MUX_ROOM });
+        const root = el.shadowRoot!;
+        const li = (jid: string) => root.querySelector<HTMLElement>(`li[data-jid="${jid}"]`);
+        const line = (jid: string) => li(jid)?.querySelector('.mls-way')?.textContent ?? '';
+        await waitUntil(() => {
+            el.requestUpdate();
+            return li(OPS_CHANNEL)?.dataset.mls === 'verifying' && li(KEYS_CHANNEL)?.dataset.mls === 'joining' && li(MLS_CHANNEL)?.dataset.mls === 'ready';
+        });
+        expect(line(OPS_CHANNEL)).toBe('Checking devices…');
+        expect(line(KEYS_CHANNEL)).toBe('Joining…');
+        expect(line(MLS_CHANNEL)).toBe('');
+        expect(li(KEYS_CHANNEL)!.querySelector('.mls-glyph')!.getAttribute('title')).toBe('Joining…');
+        expect(li(MLS_CHANNEL)!.querySelector('.mls-glyph')!.getAttribute('title')).toBe('Encrypted channel');
+        // Every channel still opens; nothing stands for the whole room.
+        expect(root.querySelector('.spinner')).toBeNull();
+        expect(li(KEYS_CHANNEL)!.querySelector<HTMLButtonElement>('button.pick')!.disabled).toBe(false);
+        // The first one through: its line goes, the next keeps its own.
+        status(backend, OPS_CHANNEL, { state: 'ready', unvouched: 0 });
+        await waitUntil(() => {
+            el.requestUpdate();
+            return li(OPS_CHANNEL)?.dataset.mls === 'ready';
+        });
+        expect(line(OPS_CHANNEL)).toBe('');
+        expect(line(KEYS_CHANNEL)).toBe('Joining…');
     });
 
     it('opens an MLS channel by its group, never by a XEP-0045 join', async () => {

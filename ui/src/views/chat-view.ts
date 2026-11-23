@@ -43,7 +43,7 @@ import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
-import { mlsLockButton } from './mls-channel.js';
+import { mlsComposerNote, mlsLockButton } from './mls-channel.js';
 import { mlsChannels } from '../state/mls-channels.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { selectable, selection } from '../state/selection.js';
@@ -273,6 +273,14 @@ export class AimChatView extends LitElement {
         shieldStyles,
         addressStyles,
         css`
+            /* An MLS channel whose devices are being checked (views/mls-channel.ts): one quiet line, the composer under it. */
+            .mls-checking {
+                margin: 0;
+                padding: 4px 16px 0;
+                font-size: 12px;
+                color: var(--text-dim);
+                text-align: center;
+            }
             /* Over the composer while the chat has scheduled messages: a
                clock and "2 scheduled", opening their list. */
             .scheduled-chip {
@@ -4187,7 +4195,7 @@ export class AimChatView extends LitElement {
         if (out?.followed) {
             return html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`;
         }
-        return html`${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out
+        return html`${mlsComposerNote(store, this.acc, chat)}${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}

@@ -141,8 +141,8 @@ its messages one MLS group's, joined by external commit.
   build carries MLS, each channel's state and devices, join (a lost
   epoch race, `conflict`, tried again three times without a word),
   leave, turn on, report an unvouched device, the owner's
-  `history_from_members`, a voice channel's frame keys (`voice_keys`, a
-  placeholder until MLS-API.md names the voice-key status). A voice
+  `history_from_members`, a voice channel's frame keys (`voice_keys`,
+  asked again at each groupcall `<State>`). A voice
   channel whose `requires` names mls/1 is end-to-end encrypted (e2ee
   `mls`, mux-mls-1 §12): the call says "Waiting for keys…" until its
   keys came, then "End-to-end encrypted"; any other stays "Not
@@ -150,11 +150,19 @@ its messages one MLS group's, joined by external commit.
 - `ui/src/views/mls-channel.ts`: the header's padlock, the `mls-channel`
   sheet (state, history rule, devices by person with OMEMO trust and
   Verify…), the composer's gate (joining, no MLS in this build, removed,
-  left, failed, an unvouched device), the details row, the notices'
-  words, the list's glyph.
+  left, failed with Try again, an unvouched device with Review devices…),
+  the details row, the notices' words, the list's and the room page's
+  glyph. `verifying` (a key fetch libtacky retries for minutes) is never
+  timed out nor an error: the composer stays with a quiet "Checking
+  devices…" over it (`mlsComposerNote`), sends wait in libtacky. A room's
+  MLS channels join at the service's rate one after another, so each one
+  shows its own state (`channelView`), never one spinner for the room;
+  `compromised` is the state alone (`unvouched` may lag a few seconds).
 - `ui/src/protocol/mock/mls.ts`: `anotherim.backend.notify('mock',
   'mls_channel', { state })` puts `another.core` in the list in that
-  state (ready, joining, compromised, removed, left, failed).
+  state (ready, joining, verifying, compromised, removed, left, failed);
+  `paced: true` adds `another.ops` (verifying) and `another.keys`
+  (joining).
 
 ## Not in this beta
 

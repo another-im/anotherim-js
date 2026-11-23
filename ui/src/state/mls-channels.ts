@@ -148,15 +148,17 @@ export class MlsChannels extends Observable {
         if (!chat || !this.isMls(acc, chat)) return 'off';
         if (this.available(acc) === false || (typeof chat !== 'string' && this.missing(acc, chat).length)) return 'unsupported';
         const jid = typeof chat === 'string' ? chat : chat.jid;
-        const st = this.status(acc, jid);
-        if (!st) return 'joining';
-        // The service's own fault (a commit it should have forbidden): only leaving or joining again helps.
-        if (serviceAtFault(st)) return 'refused';
-        if (st.state === 'compromised') return 'compromised';
-        if (st.state === 'ready') return (st.unvouched ?? 0) > 0 ? 'compromised' : 'ready';
-        if (st.state === 'untrusted' || st.state === 'locked' || st.state === 'none' || st.state === 'verifying' || st.state === 'removed' || st.state === 'left' || st.state === 'failed') return st.state as MlsView;
-        // `off` from a status read before the row said MLS: still on its way in.
-        return 'joining';
+        return stateView(this.status(acc, jid));
+    }
+
+    /**
+     * A channel the room's list says is MLS, by its JID alone (the room's
+     * page): its own state, so a room of many MLS channels, joined one after
+     * another as the service's rate allows, shows each one's way in.
+     */
+    channelView(acc: string, jid: string): MlsView {
+        if (this.available(acc) === false) return 'unsupported';
+        return stateView(this.status(acc, jid));
     }
 
     /** The group's devices; null until read. */
@@ -177,7 +179,7 @@ export class MlsChannels extends Observable {
         if (m.is_outgoing) {
             const st = this.status(acc, jid);
             if (!st) return '';
-            return (st.unvouched ?? 0) > 0 ? 'untrusted' : 'trusted';
+            return st.state === 'compromised' ? 'untrusted' : 'trusted';
         }
         const d = (this.members(acc, jid) ?? []).find((x) => x.fingerprint && x.fingerprint === m.sender_fp);
         if (!d) return m.untrusted_sender ? 'untrusted' : '';
@@ -302,15 +304,42 @@ export function needsAppText(features: readonly string[]): string {
     return t('Needs a newer app.');
 }
 
+/**
+ * What libtacky's state means for the page. `verifying` stays what it is
+ * however long it lasts (a key fetch retried for minutes): never an error.
+ * `compromised` is the state alone, a fact libtacky established; `unvouched`
+ * may still count a device for a few seconds after the state moved on (the
+ * service's removals are paced), so it says nothing by itself.
+ */
+function stateView(st: MlsChannelStatus | null): MlsView {
+    if (!st) return 'joining';
+    // The service's own fault (a commit it should have forbidden): only leaving or joining again helps.
+    if (serviceAtFault(st)) return 'refused';
+    if (
+        st.state === 'compromised' ||
+        st.state === 'ready' ||
+        st.state === 'untrusted' ||
+        st.state === 'locked' ||
+        st.state === 'none' ||
+        st.state === 'verifying' ||
+        st.state === 'removed' ||
+        st.state === 'left' ||
+        st.state === 'failed'
+    )
+        return st.state as MlsView;
+    // `off` from a status read before the row said MLS: still on its way in.
+    return 'joining';
+}
+
 /** A failed join in a few words. */
 export function joinErrorText(why: string): string {
+    // The service's rate (resource-constraint), refused after libtacky's paced retries: busy, not broken.
+    if (/\bresource-constraint\b/.test(why)) return t('The channel is busy. Try again.');
     const word = why.trim().split(/[\s:]/)[0] ?? '';
     switch (word) {
         case 'forbidden':
         case 'registration-required':
             return t("You can't see this channel.");
-        case 'resource-constraint':
-            return t('This channel is full.');
         case 'not_available':
         case 'feature-not-implemented':
         case 'missing_features':
