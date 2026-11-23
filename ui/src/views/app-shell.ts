@@ -23,6 +23,7 @@ import { withCardRow } from '../state/content.js';
 import { withOpenRow } from '../state/open-row.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
+import { registerXmppHandler } from '../state/xmpp-handler.js';
 import { reason } from '../state/reason.js';
 import { deltaChat } from '../state/deltachat.js';
 import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
@@ -352,6 +353,8 @@ export class AimAppShell extends LitElement {
             this.#followDeepLink(acc);
         });
         this.#deepLink = takeDeepLink();
+        // A browser tab opens xmpp: links itself, invite links among them (state/xmpp-handler.ts).
+        registerXmppHandler();
         // A new account in front, and one made by a sign-up that never met
         // the question about encrypting the store (a registration link's
         // sheet) asked about it now.

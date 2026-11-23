@@ -414,7 +414,7 @@ describe('MUX rooms against the mock', () => {
         await waitUntil(() => store.state.chats.some((c) => c.jid.replace(/\?join$/, '') === room && c.mux_room === room));
     });
 
-    it('makes an invite link and shows the landing page, the xmpp: address and when it expires', async () => {
+    it('makes an invite link and shows only its xmpp: URI, with its code and when it expires, never an https page', async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.some((c) => c.mux_room));
@@ -431,11 +431,18 @@ describe('MUX rooms against the mock', () => {
         uses.value = '5';
         uses.dispatchEvent(new Event('change'));
         root.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await waitUntil(() => !!root.querySelector('input.landing'));
-        const landing = root.querySelector<HTMLInputElement>('input.landing')!.value;
+        await waitUntil(() => !!root.querySelector('input.uri'));
         const uri = root.querySelector<HTMLInputElement>('input.uri')!.value;
         expect(uri).toMatch(/^xmpp:another@mux\.another\.im\?join;password=[\w-]{22}$/);
-        expect(landing).toBe(`https://mux.another.im/i/#${uri}`);
+        // The mock answers as mux 0.1 does, with a landing_url: nothing of it is shown.
+        expect(root.querySelector('input.landing')).toBeNull();
+        expect([...root.querySelectorAll('input')].map((i) => (i as HTMLInputElement).value)).toEqual([uri]);
+        expect(root.querySelector<HTMLElement & { value: string }>('aim-qr-code')!.value).toBe(uri);
+        expect(root.innerHTML).not.toMatch(/https?:\/\//);
+        let copied = '';
+        store.ui.copy = async (text: string) => void (copied = text);
+        root.querySelector<HTMLButtonElement>('button.copy')!.click();
+        expect(copied).toBe(uri);
         expect(root.querySelector('.expires')).not.toBeNull();
         expect((await mux(store).invites(ACC, MUX_ROOM)).some((i) => i.counter === 5)).toBe(true);
     });

@@ -5,8 +5,11 @@ import { certificatesByBrowser } from './certificates.js';
  * (the guests design, mux docs/guests.md G5): the room, its invite token,
  * and the room's own server, where the page signs in anonymously.
  *
- * The link comes in three shapes, all of them the room and a XEP-0488
- * token:
+ * The app makes only the first shape (invite links are `xmpp:` URIs, the
+ * user's ruling of 2026-11-23; a browser tab is their handler,
+ * state/xmpp-handler.ts, through `/i/#`), and still reads the others, so
+ * links made before keep working. It comes in three shapes, all of them
+ * the room and a XEP-0488 token:
  *
  * - `xmpp:ROOM?join;password=TOKEN`, in the page's fragment (the deep link
  *   the app already understands, `state/deep-link.ts`);

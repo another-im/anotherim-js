@@ -90,9 +90,14 @@ The guests design (mux docs/guests.md G5): a browser tab with no account
 that opens a join link with a token gets a join page instead of the
 welcome.
 
-- Links: `#xmpp:ROOM?join;password=TOKEN` (the deep link), the
-  component's landing page `/i/#xmpp:…` (or `/m/#xmpp:…`), and the short
-  form `/m/ROOM/TOKEN`. The web image's nginx, `tools/serve.py` and the dev
+- Links: the app makes and shares `xmpp:ROOM?join;password=TOKEN` alone
+  (copy, share, QR; the user's ruling of 2026-11-23: never an https link,
+  and an older service's `landing_url` is not shown). A browser tab
+  registers the app as the `xmpp:` handler (`navigator.registerProtocolHandler`,
+  `ui/src/state/xmpp-handler.ts`) at `/i/#%s`, so the browser hands an
+  `xmpp:` link to the page encoded in the fragment. Read, for links made
+  before: `#xmpp:…` (the deep link), the landing pages `/i/#xmpp:…` (or
+  `/m/#xmpp:…`), and the short form `/m/ROOM/TOKEN`. The web image's nginx, `tools/serve.py` and the dev
   server send `/m/…` and `/i/…` to the root with the link in the fragment
   (the app's base is relative); `/m/TOKEN` alone names no room and lands on
   the root. `ui/src/state/guest-link.ts`.

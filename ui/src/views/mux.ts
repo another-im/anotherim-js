@@ -841,7 +841,7 @@ const USES = [0, 1, 5, 25];
  * An invite link (XEP-0488 with the room's extension): how long, how many
  * uses, into the whole room or one channel, as a member or (an owner's)
  * as an admin, and a label to know it by; then the link to share -- the
- * https landing page and the xmpp: URI -- with its code.
+ * room's xmpp: URI with its token, never an https page -- with its code.
  */
 @customElement('aim-mux-invite')
 export class AimMuxInvite extends LitElement {
@@ -922,28 +922,21 @@ export class AimMuxInvite extends LitElement {
     }
 
     #share(inv: MuxInvite) {
-        const link = inv.landing_url || inv.uri || '';
+        // The xmpp: URI alone (the user's ruling of 2026-11-23): never an
+        // https page, whatever landing_url an older service still sends.
+        const link = inv.uri ?? '';
         const share = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
         return html`<aim-sheet data-sheet="mux-invite-share" heading=${t('Invite link')}>
             <div class="qr">${link ? html`<aim-qr-code .value=${link}></aim-qr-code>` : nothing}</div>
             <label class="field"
                 ><span>${t('Link')}</span>
-                <input type="text" class="link landing" readonly .value=${link}
+                <input type="text" class="link uri" readonly .value=${link}
             /></label>
-            ${inv.uri && inv.uri !== link
-                ? html`<label class="field"
-                      ><span>${t('Address for XMPP apps')}</span>
-                      <input type="text" class="link uri" readonly .value=${inv.uri}
-                  /></label>`
-                : nothing}
             ${inv.expire ? html`<p class="caption expires">${t('Expires {when}', { when: new Date(inv.expire / 1000).toLocaleString() })}</p>` : nothing}
-            <button slot="actions" type="button" class="btn btn--quiet copy-uri" ?hidden=${!inv.uri} @click=${() => this.store.ui.copy(inv.uri ?? '', t('Link copied'))}>
-                ${t('Copy XMPP address')}
-            </button>
-            ${share
-                ? html`<button slot="actions" type="button" class="btn btn--quiet share" @click=${() => void navigator.share({ url: link }).catch(() => undefined)}>${t('Share…')}</button>`
+            ${share && link
+                ? html`<button slot="actions" type="button" class="btn btn--quiet share" @click=${() => void navigator.share({ text: link }).catch(() => undefined)}>${t('Share…')}</button>`
                 : nothing}
-            <button slot="actions" type="button" class="btn copy" @click=${() => this.store.ui.copy(link, t('Link copied'))}>${t('Copy link')}</button>
+            <button slot="actions" type="button" class="btn copy" ?disabled=${!link} @click=${() => this.store.ui.copy(link, t('Link copied'))}>${t('Copy link')}</button>
         </aim-sheet>`;
     }
 

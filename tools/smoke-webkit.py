@@ -2873,7 +2873,7 @@ SCREENS = [
         "",
         f"{sheet('aim-mux-invite')}.querySelector('form').requestSubmit()",
         "",
-        ('the landing page with its code, the xmpp: address, when it expires', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.landing')?.value ?? ''; return l.startsWith('https://mux.another.im/i/#xmpp:another@mux.another.im?join;password=') && r.querySelector('input.uri').value === l.split('#')[1] && !!r.querySelector('aim-qr-code') && !!r.querySelector('.expires'); }})()"),
+        ('the xmpp: link alone with its code and when it expires, no https page (the mock answers as mux 0.1, with a landing_url)', f"(() => {{ const r = {sheet('aim-mux-invite')}; const l = r.querySelector('input.uri')?.value ?? ''; return l.startsWith('xmpp:another@mux.another.im?join;password=') && !r.querySelector('input.landing') && r.querySelectorAll('input').length === 1 && r.querySelector('aim-qr-code')?.value === l && !/https?:\\/\\//.test(r.innerHTML) && !!r.querySelector('.expires'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # Invite… where it is looked for (the user, 2026-10-25: "i cannot invite
     # anyone there is just no option"): the members page's bar, on its left.

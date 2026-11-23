@@ -138,6 +138,7 @@ export interface MuxInvite {
     id?: string;
     token?: string;
     uri?: string;
+    /** The https page mux 0.1 still sends; never shown or shared: invite links are `xmpp:` only (2026-11-23). */
     landing_url?: string;
     /** When it expires, µs since the epoch. */
     expire?: number;

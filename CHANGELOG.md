@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Invite links to rooms with channels are `xmpp:` links only: Copy
+  link, Share… and the QR code all give the room's `xmpp:` address with
+  its code, never a web page. The web app offers itself to the browser
+  as the handler for `xmpp:` links, so such a link opens it; web links
+  made before (`…/i/#…`, `…/m/…`) still open when pasted or followed.
+
 - "Show history" under a retracted message opens what it said again,
   ours and the other party's, with its earlier edits: the window said
   "No earlier versions of this message were kept." every time since
