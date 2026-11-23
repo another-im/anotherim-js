@@ -6,6 +6,7 @@ import { mockHandler, mockStartup, mockWorld, type MockContext } from './handler
 import { ROSTER } from './fixtures.js';
 import { parseXmppUri } from '../xmpp-uri.js';
 import { mockAskCaptcha, mockCaptchaRoom } from './captcha.js';
+import { MOCK_PASSWORD_ROOM, MOCK_ROOM_PASSWORD } from './rooms.js';
 
 /*
  * The roster and bookmark writers, as far as the chat list can see them: each
@@ -208,9 +209,21 @@ mockHandler('bookmarks.item', (args, ctx) => {
         room.autojoin = true;
         room.room_state = 'joining';
         room.room_reason = '';
+        room.room_error = '';
         const joined = room;
+        const bare = joined.jid.replace(/\?join$/, '');
         // A room that asks a CAPTCHA first (mock/captcha.ts) lets us in on the answer.
         if (mockCaptchaRoom(room.jid)) mockAskCaptcha(ctx, room);
+        else if (bare === MOCK_PASSWORD_ROOM && String(args.password ?? '') !== MOCK_ROOM_PASSWORD) {
+            // A password room refuses a join without its password, as XEP-0045 §7.2.6 has it.
+            ctx.later(() => {
+                joined.room_state = 'error';
+                joined.room_error = 'not-authorized';
+                joined.room_reason = 'A password is required to enter this room';
+                publish(ctx, joined);
+                ctx.emit('bookmarks', 'RoomState', { acc: ctx.acc, jid: bare, state: 'error', reason: joined.room_reason, error: 'not-authorized' });
+            }, 300);
+        }
         else ctx.later(() => {
             joined.room_state = 'joined';
             publish(ctx, joined);

@@ -134,6 +134,8 @@ export class AimCreateRoomSheet extends LitElement {
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
     @property({ type: String }) kind: RoomKind = 'private';
+    /** A name to start from: Join room's "Create room" row hands over what was typed. */
+    @property({ type: String }) prefill = '';
 
     @state() private account = '';
     @state() private name = '';
@@ -156,6 +158,10 @@ export class AimCreateRoomSheet extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.account = this.acc || this.store.state.activeAccount;
+        if (this.prefill && !this.name) {
+            this.name = this.prefill;
+            if (this.kind === 'channel') this.local = localFromName(this.name);
+        }
         this.#findService();
         // Whether the server has a Delta Chat gateway comes a moment later.
         this.#offDelta = deltaChat(this.store).subscribe(() => this.requestUpdate());
@@ -422,7 +428,8 @@ export class AimCreateRoomSheet extends LitElement {
 registerDialog('create-room', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const kind: RoomKind = props.kind === 'channel' ? 'channel' : 'private';
-    return html`<aim-create-room-sheet .store=${store} .acc=${acc} .kind=${kind}></aim-create-room-sheet>`;
+    const name = typeof props.name === 'string' ? props.name : '';
+    return html`<aim-create-room-sheet .store=${store} .acc=${acc} .kind=${kind} .prefill=${name}></aim-create-room-sheet>`;
 });
 
 declare global {

@@ -110,7 +110,7 @@ export function randomLocal(): string {
 /**
  * The account's MUC service: the domain walk's service with a
  * conference/text identity that speaks XEP-0045 (conference.<domain> among
- * several), else conference.<domain> as the join sheet guesses.
+ * several), else conference.<domain> as a last guess (Join room shows no guess: room-discovery.ts `ownRoomService`).
  */
 export async function mucService(backend: Backend, acc: string): Promise<string> {
     const guess = guessedService(acc);

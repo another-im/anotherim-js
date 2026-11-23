@@ -16,7 +16,21 @@ const LISTED: Record<string, Array<{ jid: string; name: string; occupants: numbe
         { jid: 'tcl@conference.another.im', name: 'Tcl 9 and friends', occupants: 0 },
         { jid: 'quiet@conference.another.im', name: '', occupants: 1 },
     ],
+    // Another server's rooms, for Join room's "Rooms on another server":
+    // example.org lists its room service in its disco#items (people.ts).
+    'conference.example.org': [
+        { jid: 'lobby@conference.example.org', name: 'Example lobby', occupants: 7 },
+        { jid: 'club@conference.example.org', name: 'The club', occupants: 3 },
+    ],
 };
+
+/** A room that wants a password (`club`, password `duck`): a join without it fails not-authorized. */
+export const MOCK_PASSWORD_ROOM = 'club@conference.example.org';
+export const MOCK_ROOM_PASSWORD = 'duck';
+
+/** Another server's room service, as its domain's disco#items name it. */
+export const MOCK_OTHER_DOMAIN = 'example.org';
+export const MOCK_OTHER_SERVICE = 'conference.example.org';
 
 mockHandler('muc.discover_rooms', (args) => {
     const service = String(args.jid ?? '');
@@ -927,4 +941,14 @@ mockHandler('mucsub.unsubscribe_user', (args, ctx) => {
     if (away && (away.affiliation === 'none' || !away.affiliation)) r.away = r.away!.filter((a) => a !== away);
     ctx.later(() => ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid: bareRoom(ctx.jid) }), 100);
     return '';
+});
+
+// XEP-0488's invite link (libtacky 1.2's `muc join_by_link`): the room joined once with the link's token, as a
+// bookmark's join would, answering the room's bare JID; the page then bookmarks it without the token.
+mockHandler('muc.join_by_link', (args, ctx) => {
+    const m = /^xmpp:([^?]+)\?join/i.exec(String(args.uri ?? ''));
+    if (!m) throw new Error('not an invite link');
+    const room = decodeURIComponent(m[1]!).toLowerCase();
+    findMockHandler('bookmarks.item')?.({ acc: ctx.acc, jid: room, autojoin: 1, ...(args.nick ? { nick: args.nick } : {}) }, { ...ctx, jid: room });
+    return room;
 });
