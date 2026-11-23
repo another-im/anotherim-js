@@ -111,28 +111,33 @@ export function powRefused(ev: { code?: unknown }): boolean {
 /** The nick an anonymous account is added with before a name is typed: libtacky requires one, and the join names the guest's own. */
 export const GUEST_PLACEHOLDER_NICK = 'guest';
 
-/** Where the name a guest typed is kept in this browser, for the next link. */
+/**
+ * Where the name a guest typed is kept while its session lasts; forgotten
+ * with the session (Leave, the link handed back, the tab gone, else the
+ * next start), never shown again (the user, 2026-11-23: the guest's name
+ * is forgotten on Leave, and the join page does not prefill it).
+ */
 export const GUEST_NAME_KEY = 'anotherim.guest.name';
 /** The URLs a guest's session put in the attachment caches, so they go with it (at Leave, else at the next start). */
 export const GUEST_CACHED_KEY = 'anotherim.guest.cached';
 /** Where the guest account of a session is kept, so a tab closed mid-call has it removed at the next start. */
 export const GUEST_ACCOUNT_KEY = 'anotherim.guest.account';
 
-/** The name typed last time; '' when none or the storage is shut. */
-export function rememberedName(storage: Pick<Storage, 'getItem'> | null = safeStorage()): string {
-    try {
-        return storage?.getItem(GUEST_NAME_KEY) ?? '';
-    } catch {
-        return '';
-    }
-}
-
-/** Keep the name for the next link (best effort). */
+/** Keep the name for the session (best effort). */
 export function rememberName(name: string, storage: Pick<Storage, 'setItem'> | null = safeStorage()): void {
     try {
         storage?.setItem(GUEST_NAME_KEY, name);
     } catch {
         /* a private window: not kept */
+    }
+}
+
+/** The session's name goes with it (best effort). */
+export function forgetName(storage: Pick<Storage, 'removeItem'> | null = safeStorage()): void {
+    try {
+        storage?.removeItem(GUEST_NAME_KEY);
+    } catch {
+        /* a private window: nothing kept */
     }
 }
 

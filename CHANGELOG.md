@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Web: a conference link opened with no account gets a join page: a
+  name, Join as guest, and a shell of its own with the voice channel
+  and the text channel beside it, Leave ending the session (the server
+  may ask for a short proof of work first). Nothing stays in the
+  browser after Leave: the session's files, its account, and the name
+  typed, which the page asks for anew each time (#150).
 - Rooms with channels are MUX (Multi-User eXchange), no longer MUC2:
   the module, its namespaces (`https://ns.another.im/mux/…`), the
   mock's `mux.another.im` and docs/mux.md follow libtacky's rename.

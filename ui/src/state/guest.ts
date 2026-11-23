@@ -18,8 +18,8 @@ import {
     markGuestAccount,
     noAnonymous,
     powRefused,
+    forgetName,
     rememberName,
-    rememberedName,
     roomServer,
     type GuestLink,
     type GuestProblem,
@@ -80,7 +80,8 @@ export class Guest extends Observable {
     reconnecting = false;
     powTries = 0;
     problem: GuestProblem = '';
-    name = rememberedName();
+    /** The name typed on the page: empty at each start, never the last session's (forgotten with it). */
+    name = '';
     /** The room's voice and text channels, once in. */
     voice = '';
     text = '';
@@ -157,6 +158,8 @@ export class Guest extends Observable {
             else if (this.#callSeen && !this.reconnecting) void this.leave();
         });
         // The files a closed tab's guest left in the caches go at the next start.
+        // A closed tab's name goes at the next start, as its files do.
+        forgetName();
         const leftFiles = readCached();
         if (leftFiles.length) {
             writeCached([]);
@@ -403,6 +406,9 @@ export class Guest extends Observable {
             await groupCallGrid(this.#store).leave(gridKey(acc, voice)).catch(() => undefined);
         }
         this.#drop();
+        // The name went with the session (the user, 2026-11-23): the page asks for it anew.
+        this.name = '';
+        forgetName();
         this.changed();
     }
 
@@ -414,6 +420,8 @@ export class Guest extends Observable {
     handBack(): string {
         const link = this.link;
         this.#drop();
+        this.name = '';
+        forgetName();
         this.phase = 'none';
         this.link = null;
         this.preview = null;
@@ -422,9 +430,11 @@ export class Guest extends Observable {
         return link ? guestUri(link) : '';
     }
 
-    /** The tab is going: the session with it (best effort; the next start removes what is left). */
+    /** The tab is going: the session with it, and its name (best effort; the next start removes what is left). */
     pageHide(): void {
-        if (this.acc) quietly(() => this.#store.api.accountRemove(this.acc));
+        if (!this.acc) return;
+        quietly(() => this.#store.api.accountRemove(this.acc));
+        forgetName();
     }
 }
 

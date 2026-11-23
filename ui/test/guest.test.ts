@@ -228,7 +228,10 @@ describe('the join page', () => {
         await pageOf(shell)!.updateComplete;
         expect(inPage(shell, '.left')?.textContent).toBe('You left the meeting.');
         expect(inPage(shell, '.join-guest')?.textContent?.trim()).toBe('Join again');
-        // Joining again is a new anonymous session.
+        // The name went with the session: asked anew, and joining again is a new anonymous session.
+        expect((inPage(shell, '#guest-name') as HTMLInputElement).value).toBe('');
+        expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
+        await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(guest(store).phase).toBe('in'));
         expect(adds(sent)).toHaveLength(2);
@@ -470,8 +473,21 @@ describe('what a guest leaves in the browser', () => {
         await until(() => expect(all.get(CACHE)?.has(url)).toBe(false));
         expect(localStorage.getItem(GUEST_CACHED_KEY)).toBeNull();
         await until(() => expect(localStorage.getItem(FRONT_KEY)).not.toBe('another.im'));
-        // The name is the user's own and stays.
-        expect(localStorage.getItem(GUEST_NAME_KEY)).toBe('Kati');
+        // The name went with the session (the user, 2026-11-23): the page asks for it anew.
+        expect(localStorage.getItem(GUEST_NAME_KEY)).toBeNull();
+        expect(guest(store).name).toBe('');
+        await pageOf(shell)!.updateComplete;
+        expect((inPage(shell, '#guest-name') as HTMLInputElement).value).toBe('');
+        await backend.stop();
+    });
+
+    it("a closed tab's name goes at the next start, and the join page never prefills it", async () => {
+        localStorage.setItem(GUEST_NAME_KEY, 'Kati');
+        const { backend, shell, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        expect(localStorage.getItem(GUEST_NAME_KEY)).toBeNull();
+        expect(guest(store).name).toBe('');
+        expect((inPage(shell, '#guest-name') as HTMLInputElement).value).toBe('');
         await backend.stop();
     });
 
