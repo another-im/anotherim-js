@@ -304,6 +304,8 @@ export class AimChatList extends LitElement {
             .me {
                 flex: 1;
                 min-width: 0;
+                /* The height the account row's 36px picture gave it: the list's header stays the chat header's. */
+                min-height: 40px;
                 display: flex;
                 align-items: center;
                 gap: 10px;

@@ -274,7 +274,7 @@ export const WORKSPACE_SAMPLES: Record<string, Tag> = {
     Unread: { id: 't0feed001', name: 'Unread', builtin: false, filter: { unread: true, symbol: '✦', color: 'blue' } as TagFilter },
     Groups: { id: 't0feed002', name: 'Groups', builtin: false, filter: { types: ['groups'], symbol: '#', color: 'green' } as TagFilter },
     Family: { id: 't0feed003', name: 'Family', builtin: false, filter: { types: ['people'], domains: ['another.im'], symbol: '♥', color: 'pink' } as TagFilter },
-    Everything: { id: 't0feed004', name: 'Everything', builtin: false, filter: { symbol: '★', color: 'purple' } as TagFilter },
+    'All chats': { id: 't0feed004', name: 'All chats', builtin: false, filter: { symbol: '∞', color: 'purple' } as TagFilter },
 };
 
 /** Add the named sample workspaces (all of them without `names`), each once. */

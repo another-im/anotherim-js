@@ -5,7 +5,9 @@ libtacky; its `docs/features.md` lists every specification with its status.
 
 ## Accounts
 
-- Several accounts, one shown at a time
+- Several accounts in a ☰ drawer (phone and desktop): the one picked is who you write as; the chat list keeps its workspace
+- Workspaces on a rail (a bar on a phone), Everything first; one per account is yours to make with the account rule
+- Profile cover (https://ns.another.im/cover/0): shown on the drawer and profiles, set in Edit profile
 - Sign in by password or OAuth
 - Organisation sign-in through an SSO broker
 - Sign up in-band, with CAPTCHA or proof-of-work
@@ -19,7 +21,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Reply, edit, react, forward, pin, multi-select
 - Retracted messages kept, with edit history
 - Threads
-- A chat with yourself, opened from My profile or the account menu, your status under your name; shown as Saved messages, or as your own contact (Appearance)
+- A chat with yourself, opened from My profile or the drawer, your status under your name; shown as Saved messages, or as your own contact (Appearance)
 - Search in a chat or across an account
 - Albums with captions
 - Silent and scheduled messages (long press on Send)
