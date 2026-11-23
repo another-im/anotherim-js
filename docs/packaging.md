@@ -60,15 +60,22 @@ as git, not as a tarball):
 - `nix/package.nix`: the UI and the shell, their dependencies from
   `ui/package-lock.json` and `src-tauri/Cargo.lock`.
 
-No hash or version is kept in the flake: a new libtacky pin, or a new
-version or checksum inside libtacky, is followed on the next build. What
-does need the flake changed: a download libtacky's `make lib` adds (the
-offline build names it), or a new layout of the libwebrtc prebuilt.
+No hash, version or URL is kept in the flake: a new libtacky pin, or a new
+version, checksum or URL inside libtacky, is followed on the next build.
+What does need the flake changed: a download libtacky's `make lib` adds
+(the offline build names it); a crate from git in one of libtacky's
+`Cargo.lock`s; a directory of `tacky-media/` that `webrtc/CMakeLists.txt`
+starts reading (the flake gives it `webrtc.mk`, `include`, `src` and
+`webrtc`); a library libwebrtc starts opening at run time (the media
+library's run path); or a new layout of the libwebrtc prebuilt.
 
 Two things a Nix user may meet. The libc++ commits are read from the
 prebuilt's `VERSIONS` while the flake is evaluated, so evaluating it
-downloads that prebuilt first (import from derivation: refused where
-`allow-import-from-derivation = false`, as on Hydra), and the three libc++
+downloads that prebuilt the first time (import from derivation: refused
+where `allow-import-from-derivation = false`, as on Hydra; the file is kept
+as its own small store path, which the installed media library refers to,
+so a garbage collection does not make the next evaluation fetch it again),
+and the three libc++
 trees come by `builtins.fetchGit` at their commits. And the submodules are
 fetched recursively: libtacky's own `tacky-media/third_party/libdatachannel`
 and its dependencies come too, though nothing here builds them; a local

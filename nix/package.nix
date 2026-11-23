@@ -8,7 +8,7 @@
   nodejs,
   pkg-config,
   removeReferencesTo,
-  makeBinaryWrapper,
+  makeShellWrapper,
   wrapGAppsHook3,
   glib,
   glib-networking,
@@ -26,6 +26,23 @@
 let
   d = lastModifiedDate;
   part = builtins.substring;
+  # The variables the opener gives back to a program it starts as the
+  # session had them (src-tauri/src/opener.rs, APPRUN_VARS, which the
+  # AppImage's first AppRun hook saves the same way).
+  apprunVars =
+    let
+      m = builtins.match ".*pub const APPRUN_VARS: &[[]&str[]] = &[[]([^;]*)[]];.*" (
+        builtins.readFile ../src-tauri/src/opener.rs
+      );
+    in
+    if m == null then
+      throw "anotherim: no APPRUN_VARS in src-tauri/src/opener.rs"
+    else
+      builtins.filter builtins.isString (
+        builtins.concatLists (
+          builtins.filter builtins.isList (builtins.split "\"([A-Z0-9_]+)\"" (builtins.head m))
+        )
+      );
 in
 rustPlatform.buildRustPackage {
   pname = "anotherim";
@@ -54,7 +71,7 @@ rustPlatform.buildRustPackage {
 
   nativeBuildInputs = [
     removeReferencesTo
-    makeBinaryWrapper
+    makeShellWrapper
     nodejs
     importNpmLock.npmConfigHook
     pkg-config
@@ -98,7 +115,7 @@ rustPlatform.buildRustPackage {
 
   postInstall = ''
     # The crate's library output, which the desktop binary does not load.
-    rm -r $out/lib
+    rm -rf $out/lib
     for size in 32x32 128x128 256x256; do
       install -Dm644 src-tauri/icons/$size.png $out/share/icons/hicolor/$size/apps/im.another.messenger.png
     done
@@ -118,9 +135,21 @@ rustPlatform.buildRustPackage {
     mkdir -p $out/libexec/anotherim
     mv $out/bin/anotherim $out/libexec/anotherim/anotherim
     ln -s ${libtacky.webrtc}/lib/libtackymedia_webrtc.so $out/libexec/anotherim/libtackymedia_webrtc.so
-    # tray-icon opens libayatana-appindicator3 by name; links and files open
-    # with xdg-open, the clock format is asked of gsettings.
-    makeBinaryWrapper $out/libexec/anotherim/anotherim $out/bin/anotherim \
+    # First the session's values of what the wrapper changes, for the
+    # programs the app starts (opener.rs puts them back: a browser or a
+    # viewer must not load this package's GIO and GStreamer modules). Then
+    # tray-icon's libayatana-appindicator3, opened by name; xdg-open for
+    # links and files and gsettings for the clock format. ANOTHERIM_LAUNCHER
+    # is what the autostart entry starts (autostart_entry.rs): this
+    # wrapper by name, not the binary in this store path.
+    makeShellWrapper $out/libexec/anotherim/anotherim $out/bin/anotherim \
+      --run ${lib.escapeShellArg ''
+        ANOTHERIM_APPRUN_UNSET=
+        for v in ${lib.concatStringsSep " " apprunVars}; do
+          if [ -n "''${!v+x}" ]; then export "ANOTHERIM_APPRUN_SAVED_$v=''${!v}"
+          else ANOTHERIM_APPRUN_UNSET="$ANOTHERIM_APPRUN_UNSET $v"; fi
+        done
+        export ANOTHERIM_APPRUN_UNSET''} \
       "''${gappsWrapperArgs[@]}" \
       --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ libayatana-appindicator ]} \
       --suffix PATH : ${
@@ -128,7 +157,8 @@ rustPlatform.buildRustPackage {
           xdg-utils
           glib.bin
         ]
-      }
+      } \
+      --set ANOTHERIM_LAUNCHER anotherim
   '';
   postFixup = ''
     remove-references-to -t ${libtacky} -t ${libtacky.cargoVendor} $out/libexec/anotherim/anotherim

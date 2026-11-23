@@ -8,6 +8,12 @@
 //! - in an AppImage, `$APPIMAGE`, the image itself. The running binary is
 //!   inside `/tmp/.mount_*`, a mount gone when the app exits, and starting
 //!   it would skip AppRun's hooks anyway;
+//! - else the program `$ANOTHERIM_LAUNCHER` names, when it is there: a
+//!   package whose launcher is a wrapper script and not a link to the
+//!   binary says so (Nix's, nix/package.nix: the binary in a store path
+//!   that a system update replaces, started without the wrapper's
+//!   environment). A bare name is written as it is and found on `PATH` at
+//!   login;
 //! - else the launcher on `PATH` with the binary's name that resolves to
 //!   the binary (a package's `/usr/bin/anotherim` linked to
 //!   `/usr/lib/<pkg>/anotherim`), so the entry reads as the desktop file does;
@@ -33,12 +39,30 @@ pub fn file_name(id: &str, profile: Option<&str>) -> String {
     }
 }
 
-/// What the entry starts: `$APPIMAGE` when set (absolute), else the first
-/// file on `path_var` named as `exe` that `resolve` (canonicalize) takes
-/// to the same file as `exe`, else `exe`.
-pub fn launcher(appimage: Option<&OsStr>, exe: &Path, path_var: Option<&OsStr>, resolve: impl Fn(&Path) -> Option<PathBuf>) -> PathBuf {
+/// What the entry starts: `$APPIMAGE` when set (absolute), else `named`
+/// (`$ANOTHERIM_LAUNCHER`) when `resolve` finds it, absolute or on
+/// `path_var`, else the first file on `path_var` named as `exe` that
+/// `resolve` (canonicalize) takes to the same file as `exe`, else `exe`.
+pub fn launcher(
+    appimage: Option<&OsStr>,
+    named: Option<&OsStr>,
+    exe: &Path,
+    path_var: Option<&OsStr>,
+    resolve: impl Fn(&Path) -> Option<PathBuf>,
+) -> PathBuf {
     if let Some(image) = appimage.map(Path::new).filter(|p| p.is_absolute()) {
         return image.to_path_buf();
+    }
+    if let Some(named) = named.map(Path::new).filter(|p| !p.as_os_str().is_empty()) {
+        let found = if named.is_absolute() {
+            resolve(named).is_some()
+        } else {
+            named.components().count() == 1
+                && path_var.is_some_and(|v| std::env::split_paths(v).filter(|d| d.is_absolute()).any(|d| resolve(&d.join(named)).is_some()))
+        };
+        if found {
+            return named.to_path_buf();
+        }
     }
     let (Some(name), Some(path_var)) = (exe.file_name(), path_var) else {
         return exe.to_path_buf();
@@ -192,11 +216,11 @@ mod tests {
     #[test]
     fn an_appimage_starts_the_image_not_its_mount() {
         let exe = Path::new("/tmp/.mount_anotheAbC123/usr/bin/anotherim");
-        let got = launcher(Some(OsStr::new("/home/ann/Apps/another.im.AppImage")), exe, Some(OsStr::new("/usr/bin")), resolver(&[]));
+        let got = launcher(Some(OsStr::new("/home/ann/Apps/another.im.AppImage")), None, exe, Some(OsStr::new("/usr/bin")), resolver(&[]));
         assert_eq!(got, Path::new("/home/ann/Apps/another.im.AppImage"));
         // A relative or empty APPIMAGE is no image.
-        assert_eq!(launcher(Some(OsStr::new("")), exe, None, resolver(&[])), exe);
-        assert_eq!(launcher(Some(OsStr::new("x.AppImage")), exe, None, resolver(&[])), exe);
+        assert_eq!(launcher(Some(OsStr::new("")), None, exe, None, resolver(&[])), exe);
+        assert_eq!(launcher(Some(OsStr::new("x.AppImage")), None, exe, None, resolver(&[])), exe);
     }
 
     #[test]
@@ -208,12 +232,38 @@ mod tests {
             ("/home/ann/bin/anotherim", "/home/ann/src/anotherim"),
         ]);
         let path = std::env::join_paths(["/home/ann/bin", "/usr/local/bin", "/usr/bin"]).unwrap();
-        assert_eq!(launcher(None, exe, Some(&path), &links), Path::new("/usr/bin/anotherim"), "someone else's anotherim earlier on PATH is skipped");
-        assert_eq!(launcher(None, exe, Some(OsStr::new("/home/ann/bin")), &links), exe, "none resolves to us: the binary itself");
-        assert_eq!(launcher(None, exe, None, &links), exe);
+        assert_eq!(launcher(None, None, exe, Some(&path), &links), Path::new("/usr/bin/anotherim"), "someone else's anotherim earlier on PATH is skipped");
+        assert_eq!(launcher(None, None, exe, Some(OsStr::new("/home/ann/bin")), &links), exe, "none resolves to us: the binary itself");
+        assert_eq!(launcher(None, None, exe, None, &links), exe);
         // A binary installed on PATH directly is itself.
         let direct = Path::new("/usr/bin/anotherim");
-        assert_eq!(launcher(None, direct, Some(&path), resolver(&[("/usr/bin/anotherim", "/usr/bin/anotherim")])), direct);
+        assert_eq!(launcher(None, None, direct, Some(&path), resolver(&[("/usr/bin/anotherim", "/usr/bin/anotherim")])), direct);
+    }
+
+    #[test]
+    fn a_wrapper_named_launcher_is_started_by_name() {
+        // Nix: the binary in libexec of a store path, the wrapper on PATH
+        // resolving to a different file of another store path.
+        let exe = Path::new("/nix/store/aaa-anotherim/libexec/anotherim/anotherim");
+        let path = std::env::join_paths(["/run/wrappers/bin", "/run/current-system/sw/bin"]).unwrap();
+        let links = resolver(&[
+            ("/nix/store/aaa-anotherim/libexec/anotherim/anotherim", "/nix/store/aaa-anotherim/libexec/anotherim/anotherim"),
+            ("/run/current-system/sw/bin/anotherim", "/nix/store/aaa-anotherim/bin/anotherim"),
+        ]);
+        let named = Some(OsStr::new("anotherim"));
+        assert_eq!(launcher(None, named, exe, Some(&path), &links), Path::new("anotherim"));
+        // An entry naming it is on while it is on PATH.
+        let text = entry(&launcher(None, named, exe, Some(&path), &links), None);
+        assert!(text.contains("Exec=anotherim --background\n"), "{text}");
+        assert_eq!(state(Some(&text), Some(&path), |p| p == Path::new("/run/current-system/sw/bin/anotherim")), State::On);
+        // Not on PATH, a path, or empty: the usual rules.
+        assert_eq!(launcher(None, Some(OsStr::new("anotherim")), exe, Some(OsStr::new("/usr/bin")), &links), exe);
+        assert_eq!(launcher(None, Some(OsStr::new("bin/anotherim")), exe, Some(&path), &links), exe);
+        assert_eq!(launcher(None, Some(OsStr::new("")), exe, Some(&path), &links), exe);
+        // An absolute one is taken when it is there; an AppImage still wins.
+        let abs = Some(OsStr::new("/run/current-system/sw/bin/anotherim"));
+        assert_eq!(launcher(None, abs, exe, None, &links), Path::new("/run/current-system/sw/bin/anotherim"));
+        assert_eq!(launcher(Some(OsStr::new("/a.AppImage")), named, exe, Some(&path), &links), Path::new("/a.AppImage"));
     }
 
     #[test]

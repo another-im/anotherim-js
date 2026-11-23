@@ -339,12 +339,14 @@ mod autostart {
     }
 
     /// What the entry starts (autostart_entry::launcher): the AppImage, else
-    /// the launcher on PATH that is this binary, else this binary.
+    /// the launcher a package's wrapper names, else the launcher on PATH
+    /// that is this binary, else this binary.
     fn launcher() -> Result<PathBuf, String> {
         let exe = std::env::current_exe().map_err(|e| format!("the executable's path is unknown: {e}"))?;
         let appimage = std::env::var_os("APPIMAGE");
+        let named = std::env::var_os("ANOTHERIM_LAUNCHER");
         let path = std::env::var_os("PATH");
-        Ok(autostart_entry::launcher(appimage.as_deref(), &exe, path.as_deref(), |p| std::fs::canonicalize(p).ok()))
+        Ok(autostart_entry::launcher(appimage.as_deref(), named.as_deref(), &exe, path.as_deref(), |p| std::fs::canonicalize(p).ok()))
     }
 
     pub fn set(id: &str, on: bool) -> Result<(), String> {
