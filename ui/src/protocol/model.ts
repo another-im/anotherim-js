@@ -70,8 +70,15 @@ export interface Message {
     fail_reason?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
-    /** `omemo`, `mtproto` (a Telegram secret chat's row), '' for none, or `unreadable:<ns>`. */
+    /** `omemo`, `mtproto` (a Telegram secret chat's row), `mls`, '' for none, or `unreadable:<ns>`. */
     encryption?: string;
+    /**
+     * libtacky 1.3: the row was handed over by another device
+     * (history-relay/0, history-transfer/0) -- in an MLS channel, a
+     * verified member's device that filled in what came before we joined.
+     * The bare JID/device it came from; absent on every other row.
+     */
+    transferred_from?: string;
     /**
      * A Telegram secret chat's message with a self-destruct timer: its
      * seconds (`ttl`), and once the timer runs -- it starts when the message
@@ -389,6 +396,7 @@ export interface MessageContent {
         | 'mtproto_ttl'
         | 'mtproto_screenshot'
         | 'ephemeral_timer'
+        | 'mls_channel'
         | 'subscription_request'
         | 'subscription_approved'
         | 'subscription_accepted'
@@ -546,7 +554,7 @@ export function isService(m: { content?: { type?: string } }): boolean {
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || isSubscriptionType(type);
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'mls_channel' || isSubscriptionType(type);
 }
 
 /**
@@ -1451,6 +1459,8 @@ export interface ChatEntry {
     muc2_room?: string;
     /** A MUC2 channel's kind: `text` (a room row), later `voice` or `feed`. */
     muc2_kind?: 'text' | 'voice' | 'feed' | (string & {});
+    /** A MUC2 channel that is MLS (https://ns.another.im/mls/1): no MUC face, its chat libtacky's mls module's (protocol/mls-channel.ts). */
+    muc2_mls?: boolean;
     autojoin: boolean;
     last_activity: number;
     unread: number;

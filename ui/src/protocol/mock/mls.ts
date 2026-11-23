@@ -1,0 +1,232 @@
+import type { JsonValue } from '../frames.js';
+import type { Message } from '../model.js';
+import type { MlsChannelDevice, MlsChannelStatus } from '../mls-channel.js';
+import { MLS_API, MLS_NOTICE } from '../mls-channel.js';
+import { nowUs } from './fixtures.js';
+import { mockHandler, type MockContext } from './handlers.js';
+import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from './muc2.js';
+
+/*
+ * MLS channels (https://ns.another.im/mls/1) as the app's adapter asks for
+ * them (protocol/mls-channel.ts MLS_API: until libtacky's MLS-API.md the
+ * verbs are this mock's own). A channel joins by external commit (the
+ * first `conflicts` joins lose the epoch race, as a busy channel's would),
+ * its group's devices are Ann's two, Pavel's verified phone and Mira's
+ * undecided one; `unvouched` adds a device whose credential does not
+ * check.
+ *
+ *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'joining' | 'compromised' | 'removed' | 'left' | 'failed', conflicts: 0, available: true })
+ *
+ * puts `another.secret` (an MLS channel of `another`, the account its
+ * owner) in the list with its history: the "since you joined" notice,
+ * two rows filled in from Pavel's device, and the members' messages.
+ */
+
+export const MLS_CHANNEL = 'another.secret@muc2.another.im';
+const OWN_FP = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
+const PAVEL_FP = '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f';
+const MIRA_FP = '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211';
+const STRANGER_FP = '05bad0bad0bad0bad0bad0bad0bad0bad0bad0bad0bad0bad0bad0bad0bad0ba';
+const US = 1_000_000;
+
+interface Channel {
+    status: MlsChannelStatus;
+    devices: MlsChannelDevice[];
+    /** Joins still to lose the epoch race. */
+    conflicts: number;
+}
+
+interface World {
+    available: boolean;
+    channels: Map<string, Channel>;
+}
+
+function world(ctx: MockContext): World {
+    let w = ctx.state.get('mls') as World | undefined;
+    if (!w) ctx.state.set('mls', (w = { available: true, channels: new Map() }));
+    return w;
+}
+
+function devices(acc: string): MlsChannelDevice[] {
+    return [
+        { jid: acc, device: 4242, fingerprint: OWN_FP, trust: 'own', verified: true, vouched: true, leaf: 0 },
+        { jid: acc, device: 771003, fingerprint: '05b7e41c9d20a6f3385c71e0d94a2b6f1e8c03d75a9f4b2c6e1d8a0f37b5c9e2', trust: 'trusted', vouched: true, leaf: 1 },
+        { jid: 'pavel@another.im', device: 1837462, fingerprint: PAVEL_FP, trust: 'trusted', verified: true, vouched: true, leaf: 2 },
+        { jid: 'mira@example.org', device: 993311, fingerprint: MIRA_FP, trust: 'undecided', vouched: true, leaf: 3 },
+    ];
+}
+
+function channelOf(ctx: MockContext, jid: string): Channel {
+    const w = world(ctx);
+    const k = jid.toLowerCase();
+    let c = w.channels.get(k);
+    if (!c) {
+        const mls = !!mockMuc2Channel(ctx, k)?.mls;
+        c = { status: { state: 'off' }, devices: [], conflicts: 0 };
+        if (mls) c.status = { state: 'joining' };
+        w.channels.set(k, c);
+    }
+    return c;
+}
+
+function counts(c: Channel): Partial<MlsChannelStatus> {
+    return {
+        devices: c.devices.length,
+        people: new Set(c.devices.map((d) => d.jid)).size,
+        unvouched: c.devices.filter((d) => !d.vouched).length,
+    };
+}
+
+function tell(ctx: MockContext, jid: string, c: Channel): void {
+    ctx.emit(MLS_API.module, MLS_API.event, { acc: ctx.acc, jid, ...(c.status as unknown as Record<string, JsonValue>) });
+}
+
+function row(over: Partial<Message> & Pick<Message, 'timestamp' | 'is_outgoing'>): Message {
+    return { edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, ...over };
+}
+
+function notice(ctx: MockContext, jid: string, kind: string, timestamp = nowUs(), by = ''): Message {
+    const m = row({ timestamp, is_outgoing: false, from_jid: '', content: { type: MLS_NOTICE, kind, by, body: kind } });
+    (ctx.history[jid] ??= []).push(m);
+    ctx.emit('message', 'New', { acc: ctx.acc, jid, message: m as unknown as JsonValue });
+    return m;
+}
+
+function said(jid: string, nick: string, fp: string, body: string, timestamp: number, filled = ''): Message {
+    return row({
+        timestamp,
+        is_outgoing: nick === 'ann',
+        ...(nick === 'ann' ? { server_status: '' } : {}),
+        nick,
+        from_jid: `${jid}/${nick}`,
+        content: { type: 'text', body },
+        encryption: 'mls',
+        sender_fp: fp,
+        ...(filled ? { transferred_from: filled } : {}),
+    });
+}
+
+/** In the group: its devices, the history since joining, the join's notice. */
+function joined(ctx: MockContext, jid: string, c: Channel, history = false): void {
+    c.devices = devices(ctx.acc);
+    const now = nowUs();
+    c.status = { state: 'ready', epoch: 18, joined_at: now - 3600 * US, history_from_members: true, ...counts(c) };
+    const r = mockMlsChannelRow(ctx, jid);
+    if (history) {
+        ctx.history[jid] = [
+            said(jid, 'pavel', PAVEL_FP, 'Keys for the release box are in the usual place.', now - 5 * 3600 * US, 'pavel@another.im'),
+            said(jid, 'mira', MIRA_FP, 'Got them, thanks.', now - 4 * 3600 * US, 'pavel@another.im'),
+        ];
+        notice(ctx, jid, 'joined', now - 3600 * US);
+        ctx.history[jid]!.push(
+            said(jid, 'pavel', PAVEL_FP, 'Welcome, Ann. This channel is end-to-end encrypted.', now - 50 * 60 * US),
+            said(jid, 'ann', OWN_FP, 'Thanks! I see the older messages too.', now - 45 * 60 * US),
+            said(jid, 'mira', MIRA_FP, 'They came from Pavel’s phone.', now - 40 * 60 * US),
+        );
+    } else notice(ctx, jid, 'joined');
+    if (r) {
+        r.last_activity = now;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: r as unknown as JsonValue });
+    }
+}
+
+mockHandler(`${MLS_API.module}.${MLS_API.available}`, (_args, ctx) => world(ctx).available);
+
+mockHandler(`${MLS_API.module}.${MLS_API.status}`, (args, ctx) => channelOf(ctx, String(args.jid ?? '')).status as unknown as JsonValue);
+
+mockHandler(`${MLS_API.module}.${MLS_API.members}`, (args, ctx) => {
+    const c = channelOf(ctx, String(args.jid ?? ''));
+    return (c.status.state === 'ready' ? c.devices : []) as unknown as JsonValue;
+});
+
+mockHandler(`${MLS_API.module}.${MLS_API.join}`, (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    if (!world(ctx).available) throw new Error('not_available');
+    if (!mockMuc2Channel(ctx, jid)?.mls) throw new Error('feature-not-implemented');
+    const c = channelOf(ctx, jid);
+    if (c.conflicts > 0) {
+        c.conflicts--;
+        throw new Error('conflict: the epoch moved');
+    }
+    joined(ctx, jid, c);
+    ctx.later(() => tell(ctx, jid, c), 10);
+    return '';
+});
+
+mockHandler(`${MLS_API.module}.${MLS_API.leave}`, (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    const c = channelOf(ctx, jid);
+    c.status = { ...c.status, state: 'left' };
+    c.devices = [];
+    notice(ctx, jid, 'left');
+    ctx.later(() => tell(ctx, jid, c), 10);
+    return '';
+});
+
+mockHandler(`${MLS_API.module}.${MLS_API.enable}`, (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    const ch = mockMuc2Channel(ctx, jid);
+    if (!ch) throw new Error('item-not-found');
+    if (ch.mls) throw new Error('conflict: already MLS');
+    ch.mls = true;
+    const c = channelOf(ctx, jid);
+    joined(ctx, jid, c);
+    notice(ctx, jid, 'enabled', nowUs(), ctx.acc);
+    ctx.later(() => {
+        ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
+        tell(ctx, jid, c);
+    }, 10);
+    return '';
+});
+
+mockHandler(`${MLS_API.module}.${MLS_API.remove}`, (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    const c = channelOf(ctx, jid);
+    c.devices = c.devices.filter((d) => d.leaf !== Number(args.leaf) && d.device !== Number(args.device));
+    c.status = { ...c.status, ...counts(c) };
+    ctx.later(() => tell(ctx, jid, c), 10);
+    return '';
+});
+
+mockHandler(`${MLS_API.module}.${MLS_API.set}`, (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    const c = channelOf(ctx, jid);
+    if ('history_from_members' in args) c.status = { ...c.status, history_from_members: args.history_from_members === true };
+    ctx.later(() => tell(ctx, jid, c), 10);
+    return '';
+});
+
+mockHandler(`${MLS_API.module}.${MLS_API.voice}`, (args, ctx) => {
+    const c = world(ctx).channels.get(String(args.jid ?? '').toLowerCase());
+    return { state: c?.status.state === 'ready' ? 'ready' : 'waiting', epoch: c?.status.epoch ?? 0 } as unknown as JsonValue;
+});
+
+/** The smoke's and the tests' MLS channel (see the head of this file). */
+mockHandler('mock.mls_channel', (args, ctx) => {
+    const w = world(ctx);
+    if (typeof args.available === 'boolean') w.available = args.available;
+    mockAddMlsChannel(ctx, MLS_CHANNEL, 'secret');
+    const c = channelOf(ctx, MLS_CHANNEL);
+    c.conflicts = Number(args.conflicts ?? 0) || 0;
+    const state = String(args.state ?? 'ready');
+    const r = mockMlsChannelRow(ctx, MLS_CHANNEL)!;
+    r.autojoin = true;
+    if (state === 'ready' || state === 'compromised') {
+        joined(ctx, MLS_CHANNEL, c, true);
+        if (state === 'compromised') {
+            c.devices.push({ jid: 'mallory@example.net', device: 0, fingerprint: STRANGER_FP, trust: 'undecided', vouched: false, leaf: 4 });
+            c.status = { ...c.status, ...counts(c) };
+            notice(ctx, MLS_CHANNEL, 'unvouched');
+        }
+    } else if (state === 'removed' || state === 'left') {
+        joined(ctx, MLS_CHANNEL, c, true);
+        c.status = { ...c.status, state };
+        c.devices = [];
+        notice(ctx, MLS_CHANNEL, state);
+    } else if (state === 'failed') {
+        c.status = { state: 'failed', error: 'resource-constraint' };
+    } else c.status = { state: 'joining' };
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: r as unknown as JsonValue });
+    tell(ctx, MLS_CHANNEL, c);
+    return null;
+});

@@ -1,3 +1,4 @@
+import { channelGlyph } from './mls-channel.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -817,6 +818,19 @@ export class AimChatList extends LitElement {
 
             li[aria-current='true'] .room-glyph {
                 color: var(--text-primary);
+            }
+
+            /* An MLS channel (views/mls-channel.ts): its padlock for the tag, red with a device nobody vouched for. */
+            .mls-glyph {
+                display: inline-flex;
+            }
+
+            .room-glyph .mls-glyph--alert {
+                color: var(--negative);
+            }
+
+            .room-glyph .mls-glyph--alert svg {
+                fill: none;
             }
 
             /* A Telegram secret chat (state/mtproto.ts): its name struck once ended. */
@@ -1795,7 +1809,7 @@ export class AimChatList extends LitElement {
                         <span class="title">
                             ${c.groupchat
                                 ? chan
-                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${icon('tag', 14)}</span>`
+                                    ? html`<span class="room-glyph channel-glyph" title=${t('Channel')}>${channelGlyph(this.store, acc, c)}</span>`
                                     : html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>`
                                 : nothing}
                             ${pm

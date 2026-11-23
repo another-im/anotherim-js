@@ -8,6 +8,17 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- End-to-end encrypted channels (MLS) in rooms with channels: a new
+  channel can be "End-to-end encrypted (MLS)", and an owner or admin can
+  turn it on for a channel under "Who can see and write" ("Turn on
+  encryption…", after one question: apps without MLS leave the channel
+  and can't join again). Such a channel wears a padlock in the list and
+  the header; its sheet shows who is in it, each device with its OMEMO
+  trust, and Verify…. History starts when you joined; older messages
+  can come from verified members' devices and carry a small mark.
+  Sending pauses while a device nobody vouched for is in the channel.
+  A voice channel says "Waiting for keys…" until its frame keys come.
+  Needs libtacky's MLS channel support (1.3.0-beta7).
 - The chat with yourself: Appearance has "Show self contact as Saved
   messages", on by default. On, it is "Saved messages" with a bookmark
   in the list, the header, the forward picker, the search and

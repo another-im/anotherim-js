@@ -1,0 +1,278 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { render } from 'lit';
+import type { ChatEntry, Message } from '../src/protocol/model.js';
+import { Store } from '../src/state/store.js';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { MUC2_ROOM } from '../src/protocol/mock/muc2.js';
+import { MLS_CHANNEL } from '../src/protocol/mock/mls.js';
+import { isMlsRefusal } from '../src/protocol/mls-channel.js';
+import { JOIN_RETRIES, joinErrorText, mlsChannels } from '../src/state/mls-channels.js';
+import { muc2 } from '../src/state/muc2.js';
+import { joinFailure } from '../src/state/chat-actions.js';
+import '../src/views/features.js';
+import { byPerson, mlsLockButton, mlsNoticeText } from '../src/views/mls-channel.js';
+import type { AimMlsChannel } from '../src/views/mls-channel.js';
+import type { AimMuc2Access, AimMuc2ChannelNew } from '../src/views/muc2.js';
+import { serviceText } from '../src/views/rows/service-row.js';
+import { composerGate } from '../src/views/composer-gates.js';
+import { waitUntil } from './timing.js';
+
+/*
+ * MLS channels in the app (https://ns.another.im/mls/1, muc2-mls-1.md;
+ * mls-addendum.md): the adapter's join by external commit with its
+ * silent retries, the states the page draws, the composer's gate, the
+ * notice rows, the devices sheet with the OMEMO trust, turning MLS on,
+ * a new MLS channel, and the legacy refusal -- against the mock (mock/mls.ts).
+ */
+
+const ACC = 'ann@another.im';
+
+afterEach(() => {
+    document.body.replaceChildren();
+    localStorage.clear();
+});
+
+async function world() {
+    const transport = new MockTransport({ autoScript: false });
+    const backend = new Backend(transport, { timeoutMs: 4000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    return { transport, backend, store };
+}
+
+async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> }>(tag: string, props: Record<string, unknown>): Promise<T> {
+    const el = document.createElement(tag) as T;
+    Object.assign(el, props);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el;
+}
+
+function channelRow(store: Store): ChatEntry | undefined {
+    return store.state.chats.find((c) => c.jid === MLS_CHANNEL);
+}
+
+async function mlsWorld(args: Record<string, unknown> = {}) {
+    const w = await world();
+    w.backend.notify('mock', 'mls_channel', { state: 'ready', ...args });
+    await waitUntil(() => !!channelRow(w.store)?.muc2_mls);
+    return w;
+}
+
+function gateText(store: Store, chat: ChatEntry): string {
+    const tpl = composerGate({ store, acc: ACC, chat, messages: [] });
+    if (!tpl) return '';
+    const host = document.createElement('div');
+    render(tpl, host);
+    return host.textContent!.replace(/\s+/g, ' ').trim();
+}
+
+type Ask = { type: string; title: string; text?: string; confirm: string; resolve: (ok: boolean) => void } | null;
+
+describe('MLS channel states', () => {
+    it('is ready with every device vouched: a padlock in the header, nothing in front of the composer', async () => {
+        const { store } = await mlsWorld();
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+        expect(gateText(store, channelRow(store)!)).toBe('');
+        const host = document.createElement('div');
+        render(mlsLockButton(store, ACC, channelRow(store)!), host);
+        const b = host.querySelector<HTMLButtonElement>('button.mls-lock')!;
+        expect(b.dataset.mls).toBe('ready');
+        expect(b.title).toBe('End-to-end encrypted (MLS)');
+        b.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mls-channel', props: { acc: ACC, jid: MLS_CHANNEL } });
+    });
+
+    it('stops sending while an unvouched device is in the group, and says so', async () => {
+        const { store } = await mlsWorld({ state: 'compromised' });
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'compromised');
+        expect(gateText(store, channelRow(store)!)).toBe('Sending paused: an unverified device is here. Review');
+    });
+
+    it('needs an app with MLS in a build without it, and joins nothing', async () => {
+        const { store } = await mlsWorld({ state: 'joining', available: false });
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'unsupported');
+        expect(gateText(store, channelRow(store)!)).toBe('This channel needs an app with MLS.');
+    });
+
+    it('says a removal and a leave, with Join again after a leave', async () => {
+        const removed = await mlsWorld({ state: 'removed' });
+        await waitUntil(() => mlsChannels(removed.store).view(ACC, channelRow(removed.store)) === 'removed');
+        expect(gateText(removed.store, channelRow(removed.store)!)).toBe('You were removed from this channel.');
+        const left = await mlsWorld({ state: 'left' });
+        await waitUntil(() => mlsChannels(left.store).view(ACC, channelRow(left.store)) === 'left');
+        expect(gateText(left.store, channelRow(left.store)!)).toBe('You left this channel. Join again');
+    });
+});
+
+describe('joining an MLS channel', () => {
+    it('tries a join that lost the epoch race again without a word', async () => {
+        const { store } = await mlsWorld({ state: 'joining', conflicts: JOIN_RETRIES });
+        const m = mlsChannels(store);
+        expect(await m.join(ACC, MLS_CHANNEL)).toBe('');
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+    });
+
+    it('says a join that kept losing in a few words', async () => {
+        const { store } = await mlsWorld({ state: 'joining', conflicts: JOIN_RETRIES + 1 });
+        const m = mlsChannels(store);
+        expect(await m.join(ACC, MLS_CHANNEL)).toBe('The channel is busy. Try again.');
+        expect(m.view(ACC, channelRow(store))).toBe('failed');
+    });
+
+    it('puts the refusals in short words', () => {
+        expect(joinErrorText('forbidden: no view')).toBe("You can't see this channel.");
+        expect(joinErrorText('resource-constraint')).toBe('This channel is full.');
+        expect(joinErrorText('something else entirely, at length')).toBe("Couldn't join the encrypted channel.");
+    });
+
+    it('opens an MLS channel by its group, never by a XEP-0045 join', async () => {
+        const { store, transport } = await mlsWorld({ state: 'joining' });
+        const asked: string[] = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method] = frame as unknown as [string, string];
+            asked.push(`${module}.${method}`);
+            send(frame);
+        };
+        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        await muc2(store).openChannel(ACC, MLS_CHANNEL);
+        await waitUntil(() => asked.includes('mls.channel_join'));
+        expect(asked).not.toContain('muc.join');
+    });
+
+    it('words the service refusing a XEP-0045 join of an MLS channel (§9)', () => {
+        expect(isMlsRefusal('not-acceptable', 'needs a client with MLS')).toBe(true);
+        const row = { jid: 'x.y@muc2.example', groupchat: true, autojoin: true, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], room_state: 'error', room_error: 'not-acceptable', room_reason: 'needs a client with MLS' } as ChatEntry;
+        expect(joinFailure(row)).toBe('This channel needs an app with MLS.');
+    });
+});
+
+describe('notice rows and filled-in history', () => {
+    const notice = (kind: string, extra: Partial<Message['content']> = {}): Message =>
+        ({ timestamp: 1, is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, content: { type: 'mls_channel', kind, ...extra } }) as Message;
+
+    it('says history since we joined, and who turned encryption on', () => {
+        expect(serviceText(notice('joined'), '', false)).toBe('History since you joined');
+        expect(serviceText(notice('enabled', { by: 'pavel@another.im' }), 'Pavel', false)).toBe('Pavel turned on encryption');
+        expect(mlsNoticeText(notice('enabled'), '', true)).toBe('You turned on encryption');
+    });
+
+    it('marks the rows a member filled in, and judges senders by the group', async () => {
+        const { store } = await mlsWorld();
+        const m = mlsChannels(store);
+        await waitUntil(() => !!m.members(ACC, MLS_CHANNEL));
+        expect(m.senderTrust(ACC, MLS_CHANNEL, { is_outgoing: false, sender_fp: '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f' })).toBe('verified');
+        expect(m.senderTrust(ACC, MLS_CHANNEL, { is_outgoing: false, sender_fp: '05ffeeddccbbaa99887766554433221100ffeeddccbbaa998877665544332211' })).toBe('undecided');
+    });
+});
+
+describe('the channel sheet', () => {
+    it("lists every member's devices, ours first, Verify for the ones not verified", () => {
+        const out = byPerson(
+            [
+                { jid: 'zed@x', device: 1, fingerprint: 'a', trust: 'trusted', vouched: true },
+                { jid: ACC, device: 2, fingerprint: 'b', trust: 'own', vouched: true },
+                { jid: 'bob@x', device: 3, fingerprint: 'c', trust: 'undecided', vouched: true },
+            ],
+            ACC,
+        );
+        expect(out.map(([j]) => j)).toEqual([ACC, 'bob@x', 'zed@x']);
+    });
+
+    it('shows the state, the history rule and an unvouched device to remove', async () => {
+        const { store } = await mlsWorld({ state: 'compromised' });
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'compromised');
+        const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
+        const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.requestUpdate();
+            return root.querySelectorAll('.person').length === 4;
+        });
+        expect(root.querySelector('.state-line')!.textContent).toBe('Unverified device in this channel');
+        expect(root.querySelector('.since')!.textContent).toBe('History since you joined');
+        expect(root.querySelector('.from-members')!.textContent).toBe('Older messages come from verified members.');
+        // Mira's device is undecided: Verify… on her; Pavel's is verified: none.
+        expect(root.querySelector('.person[data-jid="mira@example.org"] .verify')).not.toBeNull();
+        expect(root.querySelector('.person[data-jid="pavel@another.im"] .verify')).toBeNull();
+        const bad = root.querySelector('.person[data-jid="mallory@example.net"] .device--unvouched')!;
+        expect(bad.querySelector('.unvouched')!.textContent).toContain('Not vouched');
+        bad.querySelector<HTMLButtonElement>('.remove')!.click();
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+    });
+
+    it("lets the owner turn the members' history off", async () => {
+        const { store } = await mlsWorld();
+        const m = mlsChannels(store);
+        await waitUntil(() => m.status(ACC, MLS_CHANNEL)?.history_from_members === true);
+        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
+        const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.requestUpdate();
+            return !!root.querySelector('input.history-from-members');
+        });
+        const box = root.querySelector<HTMLInputElement>('input.history-from-members')!;
+        box.checked = false;
+        box.dispatchEvent(new Event('change'));
+        await waitUntil(() => m.status(ACC, MLS_CHANNEL)?.history_from_members === false);
+    });
+});
+
+describe('turning MLS on and a new MLS channel', () => {
+    it('asks once, then turns MLS on for a channel', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'muc2_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        const ch = 'another.dev@muc2.another.im';
+        const m = mlsChannels(store);
+        await waitUntil(() => m.available(ACC) === true);
+        const el = await mount<AimMuc2Access>('aim-muc2-access', { store, acc: ACC, jid: MUC2_ROOM, channel: ch, channelName: 'dev' });
+        const root = el.shadowRoot!;
+        await waitUntil(() => !!root.querySelector('.mls-enable'));
+        root.querySelector<HTMLButtonElement>('.mls-enable')!.click();
+        await waitUntil(() => !!store.ui.state.dialog);
+        const ask = store.ui.state.dialog as unknown as Ask;
+        expect(ask!.title).toBe('Turn on encryption');
+        expect(ask!.text).toBe('Apps without MLS will leave dev and can’t join it again.');
+        ask!.resolve(true);
+        await waitUntil(() => !!muc2(store).channel(ACC, MUC2_ROOM, ch)?.mls);
+        await waitUntil(() => {
+            el.requestUpdate();
+            return !!root.querySelector('.mls-on');
+        });
+    });
+
+    it('makes a new channel MLS when ticked', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'muc2_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        const m = mlsChannels(store);
+        await waitUntil(() => m.available(ACC) === true);
+        const el = await mount<AimMuc2ChannelNew>('aim-muc2-channel-new', { store, acc: ACC, jid: MUC2_ROOM, close: () => undefined });
+        const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.requestUpdate();
+            return !!root.querySelector('input.mls');
+        });
+        const name = root.querySelector<HTMLInputElement>('input.name')!;
+        name.value = 'vault';
+        name.dispatchEvent(new Event('input'));
+        const box = root.querySelector<HTMLInputElement>('input.mls')!;
+        box.checked = true;
+        box.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        expect(root.querySelector('.mls-hint')!.textContent).toBe('Only apps with MLS can join. History since joining.');
+        root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        await waitUntil(() => !!muc2(store).channel(ACC, MUC2_ROOM, 'another.vault@muc2.another.im')?.mls);
+    });
+});

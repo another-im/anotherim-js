@@ -487,3 +487,50 @@ export function mockVoiceChannel(ctx: MockContext, jid: string): { room: string;
     }
     return null;
 }
+
+/**
+ * An MLS channel's row (for mock/mls.ts): the channel of the world named
+ * by `jid`, its row made (or found), flagged MLS and joined; null for a
+ * channel the world does not have.
+ */
+export function mockMlsChannelRow(ctx: MockContext, jid: string): ChatEntry | null {
+    for (const [k, r] of world(ctx).rooms) {
+        const c = r.channels.find((x) => low(x.jid) === low(jid));
+        if (!c) continue;
+        c.mls = true;
+        const row = channelRow(ctx, k, r, c);
+        row.muc2_mls = true;
+        row.room_state = 'joined';
+        return row;
+    }
+    return null;
+}
+
+/** Add an MLS channel to `another` (mock/mls.ts's `mls_channel`): the account owns the room. */
+export function mockAddMlsChannel(ctx: MockContext, jid: string, name: string): void {
+    const r = world(ctx).rooms.get(MUC2_ROOM)!;
+    r.me = 'owner';
+    if (!r.channels.some((x) => low(x.jid) === low(jid))) {
+        const c = channel(jid, name, 25, 'Text');
+        c.mls = true;
+        r.channels.push(c);
+    }
+    ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
+}
+
+/** A channel of the world by its JID, for mock/mls.ts. */
+export function mockMuc2Channel(ctx: MockContext, jid: string): Muc2Channel | undefined {
+    for (const r of world(ctx).rooms.values()) {
+        const c = r.channels.find((x) => low(x.jid) === low(jid));
+        if (c) return c;
+    }
+    return undefined;
+}
+
+// A new channel asked for with `mls`: an MLS channel (https://ns.another.im/mls/1).
+const createChannel = findMockHandler('muc2.create_channel');
+mockHandler('muc2.create_channel', (args, ctx) => {
+    const out = createChannel?.(args, ctx) as unknown as { channels?: Muc2Channel[] } | undefined;
+    if (args.mls === true && out?.channels?.[0]) out.channels[0].mls = true;
+    return out as unknown as JsonValue;
+});

@@ -84,6 +84,30 @@ The media is the platform's: the desktop and Android shells' webrtc
 backend runs the LiveKit legs; the web page holds an SFU call's legs
 itself (state/calls.ts) but does not capture a screen for one yet.
 
+## MLS channels
+
+A text channel may be an MLS channel (`https://ns.another.im/mls/1`, the
+MUC2 design §9 and docs/mls-addendum.md of the muc2 tree): no MUC face,
+its messages one MLS group's, joined by external commit.
+
+- `ui/src/protocol/mls-channel.ts`: the one file naming libtacky's MLS
+  channel API (`MLS_API`: verbs, the status event, the chat row's
+  `muc2_mls`, the `mls_channel` notice rows), so a rename there is the
+  whole switch.
+- `ui/src/state/mls-channels.ts`: the `MlsChannels` feature: whether the
+  build carries MLS, each channel's state and devices, join (a lost
+  epoch race, `conflict`, tried again three times without a word),
+  leave, turn on, report an unvouched device, the owner's
+  `history_from_members`, a voice channel's frame keys.
+- `ui/src/views/mls-channel.ts`: the header's padlock, the `mls-channel`
+  sheet (state, history rule, devices by person with OMEMO trust and
+  Verify…), the composer's gate (joining, no MLS in this build, removed,
+  left, failed, an unvouched device), the details row, the notices'
+  words, the list's glyph.
+- `ui/src/protocol/mock/mls.ts`: `anotherim.backend.notify('mock',
+  'mls_channel', { state })` puts `another.secret` in the list in that
+  state (ready, joining, compromised, removed, left, failed).
+
 ## Not in this beta
 
 Feed channels are listed, greyed, as "Later". Channel order and
