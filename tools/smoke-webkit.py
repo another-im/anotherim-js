@@ -5798,6 +5798,16 @@ def sessions_keys():
         ('no device answers to the tablet, Gajim or the push registration: nothing more', f"[...{SESS}.querySelectorAll('.signed-in li.session')].every((r) => !r.querySelector('.omemo'))"),
         ('the key line fits its row', f"[...{SESS}.querySelectorAll('.omemo')].every((o) => o.getBoundingClientRect().right <= o.closest('li').getBoundingClientRect().right + 0.5)"),
     ]
+# The contact page's "Devices" look (the user, 2026-11-23: "Sessions section
+# could be more compact. 'Computer' with text while we have icon. The layout
+# can be just like Devices layout"): each session's first line one line
+# high, glyph, name and when seen, the device form its glyph's tooltip and
+# never a word on the line; the details a line under the name.
+SESS_COMPACT = [
+    ('each session a "Devices" line: glyph, name one line high and whole, when seen whole', f"[...{SESS}.querySelectorAll('li.session')].every((l) => {{ const n = l.querySelector('.res-name'); const t = l.querySelector('.res-time'); const lh = parseFloat(getComputedStyle(n).lineHeight) || 16; return n.getBoundingClientRect().height <= lh + 2 && n.scrollWidth <= n.clientWidth + 1 && (!t || t.scrollWidth <= t.clientWidth + 1) && Math.abs(l.querySelector('.res > :first-child').getBoundingClientRect().top - l.getBoundingClientRect().top) <= lh; }})"),
+    ('the form is the glyph\'s tooltip, never a word on the line', f"(() => {{ const l = [...{SESS}.querySelectorAll('li.session')]; const words = ['Computer', 'Phone', 'Tablet', 'Browser']; return l.some((x) => x.querySelector('.res-glyph[title]')) && l.every((x) => !words.some((w) => x.textContent.includes(w))); }})()"),
+    ('the details under the name, not under the glyph', f"[...{SESS}.querySelectorAll('li.session .details')].every((d) => Math.abs(d.getBoundingClientRect().left - d.closest('li').querySelector('.res-name').getBoundingClientRect().left) <= 1)"),
+]
 def sessions_screens(theme):
     keys = sessions_keys()
     listed = [
@@ -5807,6 +5817,7 @@ def sessions_screens(theme):
         ('nothing to end a session: the only buttons are the keys and their trust', f"[...{SESS}.querySelectorAll('button')].every((b) => b.matches('.key-peek, .trust')) && !{SESS}.querySelector('.unmanaged')"),
         *keys,
         ('every session line fits', f"[...{SESS}.querySelectorAll('li.session')].every((l) => l.getBoundingClientRect().right <= innerWidth + 0.5)"),
+        *SESS_COMPACT,
     ]
     unfold = f"{SESS}.querySelectorAll('.online li.session')[1].querySelector('.key-peek').click()"
     unfolded = [
@@ -5833,6 +5844,15 @@ def sessions_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += sessions_screens('night') + sessions_screens('day')
+# The contact page's "Devices", the look the Sessions card follows, beside it.
+def contact_devices_screens(theme):
+    show = f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})"
+    pavel = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })"
+    return [
+        (f'contact devices {theme}', 1100, 720, [pavel, "", "", ('Devices: one line per device', DEVICES_LINES), show, ""], '', None, theme),
+        (f'contact devices phone {theme}', 360, 720, [pavel, "", "", ('Devices: one line per device', DEVICES_LINES), show, ""], '', None, theme),
+    ]
+SCREENS += contact_devices_screens('night') + contact_devices_screens('day')
 
 # The XML console docked in the main window (state/xml-console-dock.ts; the
 # user, 2026-10-25: "it should attach a window like MUC member list. in

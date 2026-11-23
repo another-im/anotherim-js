@@ -12,9 +12,8 @@ import { deviceName, trustControl, trustControlStyles } from './trust-list.js';
 import { sharedStyles } from './shared-styles.js';
 import { card, noteRow, settingsStyles } from './settings-rows.js';
 import { icon } from './icon.js';
-import { presenceTones } from './chat-row-styles.js';
+import { deviceLine, deviceRowStyles } from './device-rows.js';
 import { seenAgo, sinceDate } from './format.js';
-import { formIcon } from '../state/peer-presence.js';
 import './fingerprint.js';
 
 /** How many of a key's groups a folded row shows. */
@@ -23,7 +22,7 @@ const PEEK_GROUPS = 2;
 /** A day, in ms: a last seen within it says how long ago, past it the date. */
 const DAY_MS = 86_400_000;
 
-/** A device form in words, for a session whose operating system is not known. */
+/** A device form in words: its glyph's tooltip. */
 function formWord(form: string): string {
     switch (form) {
         case 'phone':
@@ -49,10 +48,15 @@ function lastSeenText(ms: number, now: number): string {
 
 /**
  * My profile's sessions card (state/sessions.ts): every session of our
- * account, online now and signed in but not connected, each with its
- * software and device, its operating system (or device form), the address
- * it connects from where the server says, and when it signed in and was
- * last seen; this device first and marked "this device". Read only:
+ * account, online now and signed in but not connected, one compact line
+ * each as the contact page's "Devices" draws a device (device-rows.ts
+ * deviceLine; the user, 2026-11-23: "'Computer' with text while we have
+ * icon. The layout can be just like Devices layout"): the glyph of its
+ * form, which says the form in words only as its tooltip, its software
+ * and device, and when it was last seen; under it its operating system,
+ * the address it connects from where the server says, and push; when it
+ * signed in is in the line's tooltip with its resource. This device first,
+ * "this device" where the others say when they were seen. Read only:
  * ending a session waits for 0.8 (the user, 2026-10-27: "For now just show
  * active sessions in My profile"). On a server without XEP-0494, the
  * devices online now, from our presence, and a line saying so.
@@ -72,8 +76,8 @@ export class AimOwnSessions extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
-        presenceTones,
         trustControlStyles,
+        deviceRowStyles,
         css`
             :host {
                 display: block;
@@ -86,71 +90,64 @@ export class AimOwnSessions extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* A line a session, the contact page's "Devices" look
+               (device-rows.ts): the glyph, the name, when seen; under the
+               name, where it runs and from where, then its key. The line's
+               cells sit in the row's own grid, so the lines under it line
+               up with the name. */
             ul.sessions {
                 list-style: none;
                 margin: 0;
-                padding: 0;
+                padding: 2px 16px 8px;
                 display: grid;
-            }
-
-            ul.sessions > li + li {
-                border-top: var(--hairline-width) solid var(--hairline);
+                gap: 8px;
+                container: sessions / inline-size;
             }
 
             .session {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                min-height: 52px;
-                padding: 8px 8px 8px 16px;
-                min-width: 0;
-            }
-
-            .session > .glyph {
-                flex: none;
                 display: grid;
-                place-items: center;
-                width: 32px;
-                height: 32px;
-                border-radius: 50%;
-                background: var(--surface-2, var(--hairline));
-                color: var(--text-dim);
+                grid-template-columns: 16px minmax(3em, 1fr) auto;
+                align-items: center;
+                column-gap: 6px;
+                row-gap: 1px;
+                min-width: 0;
+                font-size: var(--font-size-small);
             }
 
-            .session.here > .glyph {
+            .session > .res {
+                display: contents;
+            }
+
+            .session .res-time {
+                max-width: none;
+            }
+
+            .session.here .res > :first-child,
+            .session .here-chip {
                 color: var(--accent);
             }
 
-            .session > .text {
-                flex: 1 1 auto;
-                min-width: 0;
-                display: grid;
-                gap: 1px;
+            .session .sub,
+            .session .omemo,
+            .session .key-full {
+                grid-column: 2 / -1;
             }
 
-            /* Said whole, on more lines where the width is short: a name cut off says nothing. */
-            .session .name,
             .session .sub {
+                color: var(--text-dim);
                 overflow-wrap: anywhere;
             }
 
-            .session .device {
-                color: var(--text-dim);
-            }
+            /* A phone: the name the whole line, when seen the next, whole. */
+            @container sessions (max-width: 340px) {
+                .session .res-name {
+                    grid-column: 2 / -1;
+                }
 
-            .session .sub {
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
-
-            .session .dot {
-                display: inline-block;
-                width: 8px;
-                height: 8px;
-                margin-right: 6px;
-                border-radius: 50%;
-                background: var(--text-dim);
-                vertical-align: middle;
+                .session .res-time {
+                    grid-row: 2;
+                    grid-column: 2 / -1;
+                }
             }
 
             /* The key and its trust: one quiet line under the details. */
@@ -160,7 +157,6 @@ export class AimOwnSessions extends LitElement {
                 align-items: center;
                 column-gap: 10px;
                 row-gap: 2px;
-                margin-top: 2px;
                 min-width: 0;
             }
 
@@ -215,14 +211,6 @@ export class AimOwnSessions extends LitElement {
             .key-full {
                 --fingerprint-size: var(--font-size-small);
             }
-
-            .here-chip {
-                flex: none;
-                font-size: var(--font-size-small);
-                color: var(--accent);
-                padding-right: 8px;
-            }
-
         `,
     ];
 
@@ -356,8 +344,6 @@ export class AimOwnSessions extends LitElement {
     }
 
     #line(x: Session, now: number, row?: OmemoDevice) {
-        const what = [x.platform || formWord(x.form), x.ip].filter(Boolean).join(' · ');
-        const status = this.#status(x, now);
         const when =
             x.connected && x.since
                 ? t('Connected since {date}', { date: sinceDate(x.since) })
@@ -365,27 +351,25 @@ export class AimOwnSessions extends LitElement {
                   ? t('Signed in {date}', { date: sinceDate(x.firstSeen) })
                   : '';
         const push = x.push && x.name !== t('Push notifications') ? t('Push notifications') : '';
-        const tail = [what, when, push].filter(Boolean).join(' · ');
-        return html`<li class="session ${x.here ? 'here' : ''} ${x.hibernated ? 'hibernated' : ''}" data-id=${x.id} title=${x.resource || nothing}>
-            <span class="glyph">${icon(formIcon(x.form), 18)}</span>
-            <span class="text">
-                <span class="name">${x.name}${x.device ? html` <span class="device">· ${x.device}</span>` : nothing}</span>
-                <span class="sub status"><span class="dot dot--${status.tone}"></span>${status.text}</span>
-                ${tail ? html`<span class="sub details">${tail}</span>` : nothing}
-                ${this.#omemoLine(x, row)}
-            </span>
-            ${x.here ? html`<span class="here-chip">${t('this device')}</span>` : nothing}
+        const details = [x.platform, x.ip, push].filter(Boolean).join(' · ');
+        const status = this.#status(x, now);
+        const time = x.here ? html`<span class="here-chip">${t('this device')}</span>` : status ? html`<span class="status">${status}</span>` : '';
+        return html`<li
+            class="session ${x.here ? 'here' : ''} ${x.hibernated ? 'hibernated' : ''}"
+            data-id=${x.id}
+            title=${[x.resource, when].filter(Boolean).join('\n') || nothing}
+        >
+            <span class="res">${deviceLine(x.form, x.name, x.device, time, formWord(x.form))}</span>
+            ${details ? html`<span class="sub details">${details}</span>` : nothing}
+            ${this.#omemoLine(x, row)}
         </li>`;
     }
 
-    /** The status line: online (with its presence where we have it), waiting to resume, or last seen. */
-    #status(x: Session, now: number): { tone: string; text: string } {
-        if (x.connected) {
-            if (x.show || x.idleSince) return deviceSeen(x.show || 'available', '', x.idleSince, now);
-            return { tone: 'good', text: t('Online') };
-        }
-        if (x.hibernated) return { tone: 'busy', text: t('Waiting to reconnect') };
-        return { tone: 'off', text: lastSeenText(x.lastSeen, now) || t('Not connected') };
+    /** When it was seen, the "Devices" way: nothing while in use, else since when idle, waiting to resume, or last seen. */
+    #status(x: Session, now: number): string {
+        if (x.connected) return x.show || x.idleSince ? deviceSeen(x.show || 'available', '', x.idleSince, now).seen : '';
+        if (x.hibernated) return t('Waiting to reconnect');
+        return lastSeenText(x.lastSeen, now) || t('Not connected');
     }
 }
 

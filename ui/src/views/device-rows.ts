@@ -68,10 +68,21 @@ export function deviceRow(store: Store | null | undefined, acc: string, jid: str
     const show = d.show || 'available';
     const gone = store ? gatewaySeen(store, acc, jid, show, d.status, d.idleSince ?? 0) : null;
     const seen = gone ? gatewayDeviceSeen(gone) : deviceSeen(show, d.status, d.idleSince);
-    const tag = deviceTag(d.client, d.resource);
-    return html`${icon(formIcon(d.form), 16)}
-        <span class="res-name">${deviceName(store, acc, jid, d, fallback)}${tag ? html` <span class="res-tag">${tag}</span>` : nothing}</span>
-        ${seen.seen ? html`<span class="res-time">${seen.seen}</span>` : nothing}`;
+    return deviceLine(d.form, deviceName(store, acc, jid, d, fallback), deviceTag(d.client, d.resource), seen.seen);
+}
+
+/**
+ * A device line's cells, for a `.res` box: the glyph of its `form`, the
+ * name with its `tag` tinted after it, and `time` at the end when there is
+ * one. My profile's sessions (own-sessions.ts) draw theirs with it too,
+ * the glyph then saying its form in words (`label`) as its tooltip, never
+ * as text beside it (the user, 2026-11-23).
+ */
+export function deviceLine(form: string, name: string, tag: string, time: unknown, label = '') {
+    const glyph = icon(formIcon(form), 16);
+    return html`${label ? html`<span class="res-glyph" role="img" title=${label} aria-label=${label}>${glyph}</span>` : glyph}
+        <span class="res-name" title=${tag ? `${name} ${tag}` : name}>${name}${tag ? html` <span class="res-tag">${tag}</span>` : nothing}</span>
+        ${time ? html`<span class="res-time">${time}</span>` : nothing}`;
 }
 
 /** The lines' look, one stylesheet for both places. */
@@ -84,6 +95,10 @@ export const deviceRowStyles = css`
         align-items: center;
         column-gap: 6px;
         font-size: var(--font-size-small);
+    }
+
+    .res-glyph {
+        display: grid;
     }
 
     .res--none {

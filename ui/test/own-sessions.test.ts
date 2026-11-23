@@ -96,18 +96,41 @@ describe('<aim-own-sessions>', () => {
         expect(online.map((r) => r.dataset.id)).toEqual(['client/ua-1234', 'client/ua-phone']);
         expect(online[0]!.classList.contains('here')).toBe(true);
         expect(online[0]!.querySelector('.here-chip')!.textContent!.trim()).toBe('this device');
-        expect(online[1]!.querySelector('.name')!.textContent).toContain('Pixel 8');
-        expect(online[1]!.querySelector('.status')!.textContent!.trim()).toBe('Online');
-        expect(online[1]!.querySelector('.details')!.textContent).toContain('Signed in');
+        expect(online[1]!.querySelector('.res-name')!.textContent).toContain('Pixel 8');
+        expect(online[1]!.querySelector('.res-name .res-tag')!.textContent).toBe('Pixel 8');
+        // In use now: nothing said, as "Devices" says nothing; when it signed in is the line's tooltip.
+        expect(online[1]!.querySelector('.res-time')).toBeNull();
+        expect(online[1]!.title).toContain('Signed in');
         const signed = qa('.signed-in li.session');
         expect(signed.map((r) => r.dataset.id)).toEqual(['client/ua-gajim', 'grant/g1']);
-        expect(signed[0]!.querySelector('.status')!.textContent!.trim()).toBe('Last seen 3 hours ago');
+        expect(signed[0]!.querySelector('.res-time')!.textContent!.trim()).toBe('Last seen 3 hours ago');
         expect(signed[0]!.querySelector('.details')!.textContent!.trim()).toBe('Windows');
-        expect(signed[1]!.querySelector('.status')!.textContent!.trim()).toBe('Not connected');
+        expect(signed[1]!.querySelector('.res-time')!.textContent!.trim()).toBe('Not connected');
         // Read only (the user, 2026-10-27): no button on any line, nothing revoked.
         expect(qa('button')).toEqual([]);
         expect(q('.unmanaged')).toBeNull();
         expect(transport.calls('clients', 'revoke')).toEqual([]);
+        el.remove();
+    });
+
+    it('draws each session as "Devices" draws a device: the form a glyph with its word as the tooltip, never as text', async () => {
+        const { transport, qa, el, redraw } = await mounted();
+        await answer(transport, false, redraw);
+        const rows = qa('.online li.session');
+        expect(rows).toHaveLength(2);
+        for (const [r, word, glyph] of [
+            [rows[0]!, 'Computer', 'desktop'],
+            [rows[1]!, 'Phone', 'smartphone'],
+        ] as const) {
+            // One `.res` line, the contact page's cells: glyph, name (and the time where there is one).
+            const line = r.querySelector('.res')!;
+            expect([...line.children].map((c) => c.classList[0])).toEqual(expect.arrayContaining(['res-glyph', 'res-name']));
+            const g = line.querySelector('.res-glyph')!;
+            expect([g.getAttribute('title'), g.getAttribute('aria-label'), g.querySelector('svg')!.dataset.icon]).toEqual([word, word, glyph]);
+            // The word nowhere as text (the user, 2026-11-23: "'Computer' with text while we have icon").
+            expect(r.textContent).not.toContain(word);
+        }
+        expect(rows[0]!.querySelector('.res-time .here-chip')!.textContent!.trim()).toBe('this device');
         el.remove();
     });
 
@@ -121,8 +144,10 @@ describe('<aim-own-sessions>', () => {
             ['another.im.BFX9S-6ohC', true],
             ['another.im.Rk2vX0aQ-p', false],
         ]);
-        expect(rows[1]!.querySelector('.status')!.textContent!.trim()).toBe('Away');
-        expect(rows[1]!.querySelector('.details')!.textContent!.trim()).toBe('Phone');
+        // Away but no idle time: nothing said, as "Devices"; its form is its glyph's alone.
+        expect(rows[1]!.querySelector('.res-time')).toBeNull();
+        expect(rows[1]!.querySelector('.details')).toBeNull();
+        expect(rows[1]!.querySelector('.res-glyph')!.getAttribute('aria-label')).toBe('Phone');
         expect(q('.unmanaged')!.textContent).toContain("Your server doesn't list sessions");
         // Supported, but the list fails this time: the same.
         transport.event('presence', 'Changed', { acc: ACC, jid: ACC, show: '', status: '' });
