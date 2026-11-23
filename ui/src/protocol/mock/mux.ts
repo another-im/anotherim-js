@@ -565,8 +565,9 @@ mockHandler('mux.destroy', (args, ctx) => {
 
 /**
  * The smoke test's room: the account owns `another`, its three text
- * channels in the list, one unread in dev; `unjoined` (channel JIDs) leaves
- * those out of the list, channels of the room never joined.
+ * channels joined, one unread in dev; `unjoined` (channel JIDs) leaves
+ * those out, channels of the room never joined; `listed` (channel JIDs)
+ * shows those in the chat list as rows of their own.
  */
 mockHandler('mock.mux_room', (args, ctx) => {
     const r = world(ctx).rooms.get(MUX_ROOM)!;
@@ -579,6 +580,8 @@ mockHandler('mock.mux_room', (args, ctx) => {
         if (c.name === 'dev') row.unread = 2;
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
     }
+    // `listed`: the channels shown in the chat list, as the room's bookmark would name them.
+    if (Array.isArray(args.listed)) void findMockHandler('bookmarks.set_listed')?.({ jid: MUX_ROOM, channels: args.listed.map(String) }, ctx);
     return null;
 });
 

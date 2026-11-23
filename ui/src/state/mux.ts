@@ -3,7 +3,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import {
     channelOrder,
-    groupRooms,
+    flatRooms,
     presetChange,
     slugOf,
     type MuxChannel,
@@ -27,6 +27,7 @@ import { workspaces } from './workspaces.js';
 import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
 import { mlsChannels, needsAppText } from './mls-channels.js';
 import { chatActions } from './chat-actions.js';
+import { bookmarks } from './bookmarks.js';
 import { WEB_APPS, guestWebLink, roomServer } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
@@ -78,14 +79,14 @@ interface Account {
     permsRetry: Map<string, number>;
 }
 
-const COLLAPSED_KEY = 'aim.mux.collapsed';
+/** The fold state of the nested list before 0.9.0-beta8, removed once from this device. */
+const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded'];
 
-function readCollapsed(): Set<string> {
+function dropOldFolds(): void {
     try {
-        const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as unknown;
-        return new Set(Array.isArray(v) ? v.map(String) : []);
+        for (const k of OLD_FOLD_KEYS) localStorage.removeItem(k);
     } catch {
-        return new Set();
+        // Nothing kept to drop.
     }
 }
 
@@ -118,11 +119,13 @@ const PERMS_RETRY_MS = 30_000;
 export class Mux extends Observable {
     #store: Store;
     #accounts = new Map<string, Account>();
-    #collapsed = readCollapsed();
 
     constructor(store: Store) {
         super();
         this.#store = store;
+        dropOldFolds();
+        // The channels each room shows in the list come with its bookmark.
+        bookmarks(store).subscribe(() => this.changed());
         const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
             store.backend.on('mux', name, (a: Record<string, JsonValue>) => {
                 fn(a, this.#account(String(a.acc ?? '')));
@@ -371,11 +374,6 @@ export class Mux extends Observable {
     }
 
     #orders = new WeakMap<MuxChannel[], string[]>();
-
-    /** How many channels the room has, when its list was read. */
-    channelCount(acc: string, room: string): number | null {
-        return this.#account(acc).channels.get(low(room))?.length ?? null;
-    }
 
     /**
      * Whether we are a member of the room: joined or left this session, else
@@ -694,42 +692,62 @@ export class Mux extends Observable {
     }
 
     /**
-     * The rows as the chat list draws them: each room's channels under its
-     * head (protocol/mux.ts groupRooms), folded ones left out. The list and
-     * the keys that step through it (state/keys.ts) both take this.
+     * The rows as the chat list draws them: each MUX room one row, the
+     * channels the user shows rows of their own (protocol/mux.ts flatRooms).
+     * The list and the keys that step through it (state/keys.ts) both take this.
      */
-    group(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string, ghosts = false): ListItem[] {
-        return groupRooms(rows, {
+    flat(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
+        return flatRooms(rows, {
             acc: accOf,
-            collapsed: (acc, room) => this.collapsed(acc, room),
-            name: (acc, room, members) => this.roomName(acc, room, members),
-            order: (acc, room) => this.order(acc, room),
+            listed: (acc, room) => this.listed(acc, room),
             muted: (c) => isMuted(c),
-            total: (acc, room) => this.channelCount(acc, room),
-            // The channels not in the list, of a room whose list was read (never asked here, RV-PR138 M5).
-            ...(ghosts ? { channels: (acc: string, room: string) => (this.member(acc, room) ? (this.#account(acc).channels.get(low(room)) ?? null) : null) } : {}),
+            voice: (acc, room) => (this.#account(acc).channels.get(low(room)) ?? []).filter((c) => c.kind === 'voice'),
         });
     }
 
-    collapsed(acc: string, room: string): boolean {
-        return this.#collapsed.has(`${acc} ${low(room)}`);
+    /** The room's channels the user shows in the chat list (its bookmark's), lower case; none until read. */
+    listed(acc: string, room: string): string[] {
+        const b = bookmarks(this.#store);
+        if (!b.peek(acc)) b.list(acc);
+        const r = low(room);
+        return (b.peek(acc)?.find((x) => low(x.jid) === r)?.listed ?? []).map((j) => low(j));
     }
 
-    setCollapsed(acc: string, room: string, yes: boolean): void {
-        const k = `${acc} ${low(room)}`;
-        if (yes) this.#collapsed.add(k);
-        else this.#collapsed.delete(k);
-        try {
-            localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...this.#collapsed]));
-        } catch {
-            // Not kept: open again at the next start.
+    /**
+     * Show a channel in the chat list or stop (the room page's "Show in chat
+     * list"): kept in the room's bookmark so every device lists the same. A
+     * text channel shown is joined, its row coming with its bookmark; a
+     * voice channel's row is the room's list's and needs no join.
+     */
+    async setListed(acc: string, room: string, channel: string, on: boolean): Promise<string> {
+        const r = low(room);
+        const ch = low(channel);
+        if (ch === r) return '';
+        const have = this.listed(acc, r);
+        const want = on ? [...have.filter((j) => j !== ch), ch] : have.filter((j) => j !== ch);
+        bookmarks(this.#store).patch(acc, r, { listed: want });
+        const why = await this.#run(acc, 'set_listed', { jid: r, channels: want }, 'bookmarks');
+        if (why) {
+            bookmarks(this.#store).patch(acc, r, { listed: have });
+            return why;
         }
-        this.changed();
+        const listed = this.channel(acc, r, ch);
+        const text = (listed?.kind ?? 'text') === 'text';
+        const s = this.#store.state;
+        const row = s.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === ch && chatAcc(c, s.activeAccount) === acc);
+        if (!on || !text || (row && row.room_state === 'joined')) return '';
+        const m = mlsChannels(this.#store);
+        // A channel this build cannot use stays out; an MLS one is joined by its group (openChannel's way).
+        if (m.missing(acc, row ?? listed).length) return '';
+        if ((row && m.isMls(acc, row)) || requiresMls(listed)) {
+            if (m.wantsJoin(acc, ch)) void m.join(acc, ch);
+        } else chatActions(this.#store).joinRoom(acc, ch);
+        return '';
     }
 
-    async #run(acc: string, method: string, args: Record<string, JsonValue>): Promise<string> {
+    async #run(acc: string, method: string, args: Record<string, JsonValue>, module = 'mux'): Promise<string> {
         try {
-            await this.#ask(method, { acc, ...args });
+            await this.#store.backend.request(module, method, { acc, ...args });
             return '';
         } catch (err) {
             const why = errorText(err);

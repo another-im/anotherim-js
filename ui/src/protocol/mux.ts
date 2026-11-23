@@ -333,94 +333,63 @@ export function channelOrder(channels: readonly MuxChannel[]): MuxChannel[] {
     );
 }
 
-/** The head row of a room in the chat list, above its channels. */
-export interface MuxHead {
-    mux_head: true;
-    acc: string;
-    /** The room's JID. */
-    room: string;
-    name: string;
-    /** Unread in the channels that are not muted. */
-    unread: number;
-    mentions: number;
-    /** Unread in the muted channels: drawn muted when nothing else is. */
-    mutedUnread: number;
-    /** The room's channels: the room's own count when known, else the rows grouped. */
-    channels: number;
-    /** The newest activity of its rows. */
-    last_activity: number;
-    collapsed: boolean;
-    /** The rows grouped under it, folded or not, in the room's order. */
-    members: ChatEntry[];
-}
-
 /**
- * A channel of a room we are in that is not in the chat list (never joined,
- * or a voice channel): drawn dimmed under its room, Discord's way; a press
- * joins and opens a text one.
+ * A voice channel the user shows in the chat list ("Show in chat list" on
+ * the room page): a row of its own, "Voice · Room", whose press joins its
+ * call. A text channel shown so is its own chat row.
  */
-export interface MuxGhost {
-    mux_ghost: true;
+export interface MuxVoiceRow {
+    mux_voice: true;
     acc: string;
     room: string;
     jid: string;
     name: string;
-    /** `text`, `voice`, `feed`, or a kind this version does not know. */
-    kind: string;
     /** The channel's `requires`: the features a client must have to join it. */
     requires?: string[];
 }
 
-export type ListItem = ChatEntry | MuxHead | MuxGhost;
+export type ListItem = ChatEntry | MuxVoiceRow;
 
-export function isHead(x: ListItem): x is MuxHead {
-    return (x as MuxHead).mux_head === true;
+export function isVoiceRow(x: ListItem): x is MuxVoiceRow {
+    return (x as MuxVoiceRow).mux_voice === true;
 }
 
-export function isGhost(x: ListItem): x is MuxGhost {
-    return (x as MuxGhost).mux_ghost === true;
-}
-
-/** A chat row of the list: neither a room's head nor a channel not joined. */
+/** A chat row of the list, not a voice channel's. */
 export function isRow(x: ListItem): x is ChatEntry {
-    return !isHead(x) && !isGhost(x);
+    return !isVoiceRow(x);
 }
 
-/** Whether `groupRooms` puts a row under its room: a MUX channel that is not pinned (a pin keeps its own place). */
-export function grouped(c: ChatEntry): boolean {
+/** Whether `flatRooms` may fold a row into its room's: a MUX channel that is not pinned (a pin keeps its own row). */
+export function foldable(c: ChatEntry): boolean {
     return !!c.mux_room && !c.pinned;
 }
 
 /**
- * The chat list with each MUX room's channels grouped under one head row,
- * where the room's first row (the most recent) stood: the head (`room`'s
- * name, the channels' unread summed, the muted apart), then the channels
- * in the room's order (`order`, by JID; else by name), unless collapsed.
- * A pinned channel stays in the pinned run as a row of its own. A room
- * with a single row left in the list is grouped all the same, so a room
- * always reads as one.
+ * The chat list with each MUX room as one row (the user's ruling of
+ * 2026-11-23: no nested rooms, only plain rows): the room's lobby, or its
+ * newest row while the lobby is not in the list, where the room's newest
+ * row stood. Every other channel of the room is left out unless the user
+ * shows it (`listed`, lower-case JIDs, kept in the room's bookmark): a text
+ * one keeps its own row, a voice one ({@link MuxVoiceRow}, from `voice`)
+ * follows the room's row. What the left-out channels hold rolls up onto the
+ * room's row: their unread and mentions (a muted channel's not), and their
+ * newest message when it is newer than the row's own. A pinned channel keeps
+ * a row of its own.
  */
-export function groupRooms(
+export function flatRooms(
     rows: readonly ChatEntry[],
     opts: {
         acc: (c: ChatEntry) => string;
-        collapsed: (acc: string, room: string) => boolean;
-        name: (acc: string, room: string, rows: ChatEntry[]) => string;
-        order: (acc: string, room: string) => readonly string[] | null;
+        listed: (acc: string, room: string) => readonly string[];
         muted?: (c: ChatEntry) => boolean;
-        total?: (acc: string, room: string) => number | null;
-        /**
-         * The room's channels when read, for the ones not in the list (a
-         * {@link MuxGhost} each, in the room's order among the rows); none
-         * when absent or null.
-         */
-        channels?: (acc: string, room: string) => readonly MuxChannel[] | null;
+        /** The voice channels among `listed`, as the room lists them; none while unread. */
+        voice?: (acc: string, room: string) => ReadonlyArray<{ jid: string; name?: string; requires?: string[] }>;
     },
 ): ListItem[] {
     const groups = new Map<string, ChatEntry[]>();
     const key = (c: ChatEntry) => `${opts.acc(c)}\u001f${roomOf(c.mux_room!).toLowerCase()}`;
     for (const c of rows) {
-        if (!grouped(c)) continue;
+        if (!foldable(c)) continue;
         const k = key(c);
         const g = groups.get(k);
         if (g) g.push(c);
@@ -431,57 +400,52 @@ export function groupRooms(
     const out: ListItem[] = [];
     const done = new Set<string>();
     for (const c of rows) {
-        if (!grouped(c)) {
+        if (!foldable(c)) {
+            out.push(c);
+            continue;
+        }
+        const acc = opts.acc(c);
+        const room = roomOf(c.mux_room!).toLowerCase();
+        const listed = new Set(opts.listed(acc, room).map((j) => roomOf(j).toLowerCase()));
+        const jid = roomOf(c.jid).toLowerCase();
+        if (jid !== room && listed.has(jid)) {
             out.push(c);
             continue;
         }
         const k = key(c);
         if (done.has(k)) continue;
         done.add(k);
-        const acc = opts.acc(c);
-        const room = roomOf(c.mux_room!);
-        const members = groups.get(k)!;
-        const order = opts.order(acc, room);
-        const at = (r: ChatEntry) => {
-            const i = order ? order.indexOf(roomOf(r.jid).toLowerCase()) : -1;
-            return i < 0 ? Number.MAX_SAFE_INTEGER : i;
-        };
-        const sorted = [...members].sort((a, b) => Number(isLobby(b)) - Number(isLobby(a)) || at(a) - at(b) || (a.name ?? a.jid).localeCompare(b.name ?? b.jid));
-        const loud = members.filter((r) => !muted(r));
-        const collapsed = opts.collapsed(acc, room);
-        out.push({
-            mux_head: true,
-            acc,
-            room,
-            name: opts.name(acc, room, members),
-            unread: loud.reduce((n, r) => n + (r.unread ?? 0), 0),
-            mentions: loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0),
-            mutedUnread: members.filter((r) => muted(r)).reduce((n, r) => n + (r.unread ?? 0), 0),
-            channels: opts.total?.(acc, room) ?? members.length,
-            last_activity: Math.max(0, ...members.map((r) => r.last_activity ?? 0)),
-            collapsed,
-            members: sorted,
-        });
-        if (collapsed) continue;
-        const all = opts.channels?.(acc, room);
-        const listed = new Set(members.map((r) => roomOf(r.jid).toLowerCase()));
-        const ghosts: MuxGhost[] = (all ?? [])
-            .filter((ch) => !listed.has(ch.jid.toLowerCase()))
-            .map((ch) => ({ mux_ghost: true, acc, room, jid: ch.jid.toLowerCase(), name: ch.name || ch.jid.split('@')[0]!, kind: ch.kind ?? 'text', ...(ch.requires?.length ? { requires: ch.requires } : {}) }));
-        if (!ghosts.length) {
-            out.push(...sorted);
-            continue;
+        // The rows the room's one row stands for: every one not shown on its own.
+        const members = groups.get(k)!.filter((r) => roomOf(r.jid).toLowerCase() === room || !listed.has(roomOf(r.jid).toLowerCase()));
+        // The lobby stands for the room; while it is not in the list, the room's newest row.
+        const head = members.find(isLobby) ?? members[0]!;
+        const folded = members.filter((r) => r !== head);
+        out.push(rollUp(head, folded, muted));
+        for (const v of opts.voice?.(acc, room) ?? []) {
+            const vj = roomOf(v.jid).toLowerCase();
+            if (!listed.has(vj)) continue;
+            out.push({ mux_voice: true, acc, room, jid: vj, name: v.name || vj.split('@')[0]!, ...(v.requires?.length ? { requires: v.requires } : {}) });
         }
-        // The lobby first, then every channel in the room's order, the ones not joined among them.
-        const place = (x: ChatEntry | MuxGhost) => {
-            const jid = isGhost(x) ? x.jid : roomOf(x.jid).toLowerCase();
-            if (jid === room.toLowerCase()) return -1;
-            const i = order ? order.indexOf(jid) : -1;
-            return i < 0 ? Number.MAX_SAFE_INTEGER : i;
-        };
-        out.push(...[...sorted, ...ghosts].map((x, i) => ({ x, i })).sort((a, b) => place(a.x) - place(b.x) || a.i - b.i).map(({ x }) => x));
     }
     return out;
+}
+
+/** The room's row with what its folded channels hold: their unread, mentions and newer last message. */
+function rollUp(head: ChatEntry, folded: readonly ChatEntry[], muted: (c: ChatEntry) => boolean): ChatEntry {
+    if (!folded.length) return head;
+    const loud = folded.filter((r) => !muted(r));
+    const unread = loud.reduce((n, r) => n + (r.unread ?? 0), 0);
+    const mentions = loud.reduce((n, r) => n + (r.unread_mentions ?? 0), 0);
+    const at = (r: ChatEntry) => r.last_message?.timestamp ?? r.last_activity ?? 0;
+    const newest = folded.reduce<ChatEntry | null>((a, r) => (!a || at(r) > at(a) ? r : a), null);
+    const newer = !!newest?.last_message && at(newest) > at(head);
+    if (!unread && !mentions && !newer) return head;
+    return {
+        ...head,
+        unread: (head.unread ?? 0) + unread,
+        unread_mentions: (head.unread_mentions ?? 0) + mentions,
+        ...(newer ? { last_message: newest!.last_message, last_activity: Math.max(head.last_activity ?? 0, newest!.last_activity ?? 0) } : {}),
+    };
 }
 
 /**

@@ -3974,6 +3974,8 @@ export class AimChatView extends LitElement {
         // Telegram secret chat's page is its peer's, an OTR secret chat's
         // its contact's.
         if (isMtproto(chat)) return details(store).toggle(this.acc, mtprotoPeer(chat), false);
+        // A MUX room's channel: its title is the room's way in (channels, voice, settings); the details stay under the menu.
+        if (chat.mux_room) return store.ui.open('mux-room', { acc: this.acc, jid: roomOf(chat.mux_room).toLowerCase() });
         details(store).toggle(this.acc, personOf(chat), chat.groupchat);
     };
 

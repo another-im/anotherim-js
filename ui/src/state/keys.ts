@@ -43,14 +43,14 @@ export class ChatKeys {
         this.#store = store;
     }
 
-    /** The rows as listed: a MUX room's channels under it, a folded room's left out (state/mux.ts `group`). */
+    /** The rows as listed: a MUX room one row, the channels the user shows their own (state/mux.ts `flat`). */
     #rows(): ChatEntry[] {
         const actions = chatActions(this.#store);
         const rows = actions.visible(this.#store.state.chats);
         if (actions.filter.trim() || !rows.some((c) => !!c.mux_room)) return rows;
         const acc = this.#store.state.activeAccount;
         return mux(this.#store)
-            .group(rows, (c) => chatAcc(c, acc))
+            .flat(rows, (c) => chatAcc(c, acc))
             .filter(isRow);
     }
 

@@ -6,12 +6,12 @@ import {
     HAT_EVERYONE,
     HAT_MODERATOR,
     channelName,
-    groupRooms,
-    isHead,
+    flatRooms,
+    isVoiceRow,
     presetChange,
     presetOf,
     tokenOfLink,
-    type MuxHead,
+    type ListItem,
 } from '../src/protocol/mux.js';
 import { mux, isKnock } from '../src/state/mux.js';
 import { Store } from '../src/state/store.js';
@@ -29,8 +29,8 @@ import { fakeBackend, flush } from './fake-transport.js';
 import { waitUntil } from './timing.js';
 
 /*
- * MUX rooms in the app (the MUX design §2-§5): a room's channels grouped
- * under it in the chat list, its page, a new room, invite links and the
+ * MUX rooms in the app (the MUX design §2-§5): a room one row of the chat
+ * list, the channels the user shows rows of their own, its page, a new room, invite links and the
  * card one opens, a knock, a channel's presets, and a channel without
  * `send` read only -- against the mock's MUX service (mock/mux.ts).
  */
@@ -46,15 +46,16 @@ afterEach(() => {
     localStorage.clear();
 });
 
-describe('a room and its channels in the list (groupRooms)', () => {
-    const opts = (collapsed = false, order: string[] | null = null) => ({
+describe('a room as one row of the list (flatRooms)', () => {
+    const opts = (listed: string[] = [], voice: Array<{ jid: string; name?: string }> = []) => ({
         acc: () => ACC,
-        collapsed: () => collapsed,
-        name: () => 'Project',
-        order: () => order,
+        listed: () => listed,
+        voice: () => voice,
+        muted: (c: ChatEntry) => !!c.muted,
     });
+    const ids = (out: ListItem[]) => out.map((x) => (isVoiceRow(x) ? `voice ${x.jid}` : x.jid));
 
-    it("puts one head where the room's first row was, then its channels, the lobby first, in the room's order", () => {
+    it("draws the room as its lobby where the room's newest row stood, its other channels left out, no head and no fold", () => {
         const rows = [
             row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2, unread_mentions: 1 }),
             row({ jid: 'alice@x', groupchat: false }),
@@ -62,31 +63,46 @@ describe('a room and its channels in the list (groupRooms)', () => {
             row({ jid: 'p.ann@m', mux_room: 'p@m' }),
             row({ jid: 'tcl@conference.x' }),
         ];
-        const out = groupRooms(rows, opts(false, ['p@m', 'p.ann@m', 'p.dev@m']));
-        expect(out.map((x) => (isHead(x) ? `head ${x.room}` : x.jid))).toEqual(['head p@m', 'p@m', 'p.ann@m', 'p.dev@m', 'alice@x', 'tcl@conference.x']);
-        const head = out[0] as MuxHead;
-        expect(head).toMatchObject({ name: 'Project', unread: 3, mentions: 1, channels: 3, collapsed: false });
+        expect(ids(flatRooms(rows, opts()))).toEqual(['p@m', 'alice@x', 'tcl@conference.x']);
     });
 
-    it("sums a muted channel's unread apart, so a folded room is loud only for loud channels (RV-PR138 M4)", () => {
+    it("rolls the channels left out up onto the room's row: unread, mentions and a newer last message, a muted channel's not", () => {
+        const newer = { id: 'm2', from: 'bob', body: 'in dev', timestamp: 50 } as unknown as ChatEntry['last_message'];
         const rows = [
-            row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 4, unread_mentions: 1, muted: 1, muted_until: 'never' }),
-            row({ jid: 'p@m', mux_room: 'p@m', unread: 0 }),
+            row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2, unread_mentions: 1, last_activity: 50, last_message: newer }),
+            row({ jid: 'p.off@m', mux_room: 'p@m', unread: 7, unread_mentions: 3, muted: 1, muted_until: 'never' }),
+            row({ jid: 'p@m', mux_room: 'p@m', unread: 1, last_activity: 10 }),
         ];
-        const head = groupRooms(rows, { ...opts(true), muted: (c) => !!c.muted })[0] as MuxHead;
-        expect(head).toMatchObject({ unread: 0, mentions: 0, mutedUnread: 4 });
+        const [head] = flatRooms(rows, opts()) as ChatEntry[];
+        expect(head).toMatchObject({ jid: 'p@m', unread: 3, unread_mentions: 1, last_activity: 50 });
+        expect(head!.last_message).toBe(newer);
+        // The rows themselves are left as they were.
+        expect(rows[2]!.unread).toBe(1);
     });
 
-    it('keeps a pinned channel in the pinned run, out of its room (RV-PR138 L1)', () => {
-        const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', pinned: 1 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', mux_room: 'p@m' })];
-        expect(groupRooms(rows, opts()).map((x) => (isHead(x) ? 'head' : x.jid))).toEqual(['p.dev@m', 'a@x', 'head', 'p@m']);
+    it("shows a designated text channel as its own row, out of the roll-up, and a designated voice channel after the room's row", () => {
+        const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', mux_room: 'p@m', unread: 1 })];
+        const out = flatRooms(rows, opts(['p.dev@m', 'p.voice@m'], [{ jid: 'p.voice@m', name: 'Voice' }, { jid: 'p.stage@m', name: 'Stage' }]));
+        expect(ids(out)).toEqual(['p.dev@m', 'a@x', 'p@m', 'voice p.voice@m']);
+        expect((out[2] as ChatEntry).unread).toBe(1);
+        expect(out[3]).toMatchObject({ mux_voice: true, room: 'p@m', name: 'Voice' });
     });
 
-    it('folded, keeps the head alone; with no MUX row, is the list as it was', () => {
-        const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m' }), row({ jid: 'p@m', mux_room: 'p@m' })];
-        expect(groupRooms(rows, opts(true)).map((x) => (isHead(x) ? 'head' : x.jid))).toEqual(['head']);
+    it("lets the room's newest row stand for it while its lobby is not in the list, never twice with a shown channel", () => {
+        const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 }), row({ jid: 'p.ann@m', mux_room: 'p@m', unread: 1 })];
+        const out = flatRooms(rows, opts());
+        expect(ids(out)).toEqual(['p.dev@m']);
+        expect((out[0] as ChatEntry).unread).toBe(3);
+        expect(ids(flatRooms([row({ jid: 'p.dev@m', mux_room: 'p@m' })], opts(['p.dev@m'])))).toEqual(['p.dev@m']);
+    });
+
+    it('keeps a pinned channel as a row of its own; with no MUX row, is the list as it was', () => {
+        const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', pinned: 1, unread: 5 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', mux_room: 'p@m' })];
+        const out = flatRooms(rows, opts());
+        expect(ids(out)).toEqual(['p.dev@m', 'a@x', 'p@m']);
+        expect((out[2] as ChatEntry).unread).toBe(0);
         const plain = [row({ jid: 'a@x' }), row({ jid: 'b@x' })];
-        expect(groupRooms(plain, opts())).toEqual(plain);
+        expect(flatRooms(plain, opts())).toEqual(plain);
     });
 
     it("names a channel by the room's list, else its row's name less the room's", () => {
@@ -278,14 +294,41 @@ describe('the mux state', () => {
         const { transport, store } = await setup();
         const m = mux(store);
         const rows = [row({ jid: 'p@m', mux_room: 'p@m' }), row({ jid: 'p.dev@m', mux_room: 'p@m' })];
-        m.group(rows, () => ACC);
-        m.group(rows, () => ACC);
+        m.flat(rows, () => ACC);
+        m.flat(rows, () => ACC);
         expect(transport.calls('mux', 'channels')).toHaveLength(0);
         void m.refreshChannels(ACC, 'p@m');
         transport.answer('mux', 'channels', [{ jid: 'p@m', kind: 'text', position: 0 }, { jid: 'p.dev@m', kind: 'text', position: 10 }]);
         await flush();
         expect(m.order(ACC, 'p@m')).toBe(m.order(ACC, 'p@m'));
-        expect((m.group(rows, () => ACC)[0] as MuxHead).channels).toBe(2);
+    });
+
+    it("keeps the channels shown in the room's bookmark: shown at once, joined when text, put back when the write fails", async () => {
+        const { transport, store } = await setup();
+        const m = mux(store);
+        expect(m.listed(ACC, 'p@m')).toEqual([]);
+        transport.answer('bookmarks', 'get', [{ jid: 'p@m', name: 'Project', autojoin: true, nick: 'ann', listed: ['p.voice@m'] }]);
+        await flush();
+        expect(m.listed(ACC, 'P@m')).toEqual(['p.voice@m']);
+        void m.refreshChannels(ACC, 'p@m');
+        transport.answer('mux', 'channels', [{ jid: 'p@m', kind: 'text' }, { jid: 'p.dev@m', kind: 'text' }, { jid: 'p.voice@m', kind: 'voice', name: 'Voice' }]);
+        await flush();
+        const shown = m.setListed(ACC, 'p@m', 'p.dev@m', true);
+        expect(m.listed(ACC, 'p@m')).toEqual(['p.voice@m', 'p.dev@m']);
+        expect(transport.calls('bookmarks', 'set_listed').at(-1)![0]).toEqual({ acc: ACC, jid: 'p@m', channels: ['p.voice@m', 'p.dev@m'] });
+        transport.answer('bookmarks', 'set_listed', '');
+        expect(await shown).toBe('');
+        // A text channel shown is joined, through its bookmark as any room.
+        expect(transport.sent.some((f) => f[0] === 'bookmarks' && (f[1] === 'item' || f[1] === 'force_join') && (f[2] as { jid?: string }).jid === 'p.dev@m')).toBe(true);
+        // The voice channel follows the room's row; the lobby is never listed.
+        const out = m.flat([row({ jid: 'p@m', mux_room: 'p@m' })], () => ACC);
+        expect(out.map((x) => (isVoiceRow(x) ? `voice ${x.jid}` : x.jid))).toEqual(['p@m', 'voice p.voice@m']);
+        expect(await m.setListed(ACC, 'p@m', 'p@m', true)).toBe('');
+        const hidden = m.setListed(ACC, 'p@m', 'p.voice@m', false);
+        expect(m.listed(ACC, 'p@m')).toEqual(['p.dev@m']);
+        transport.fail('bookmarks', 'set_listed', 'no bookmark');
+        expect(await hidden).toBe('no bookmark');
+        expect(m.listed(ACC, 'p@m')).toEqual(['p.voice@m', 'p.dev@m']);
     });
 
     it('asks for the services again after a failure only a minute later', async () => {
@@ -318,7 +361,7 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> 
 }
 
 describe('MUX rooms against the mock', () => {
-    it("groups the room's channels under its row; the chevron folds them; the row opens the room's page", async () => {
+    it("draws the room as one plain row, its lobby under the room's name with the other channels' unread on it", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
@@ -326,22 +369,81 @@ describe('MUX rooms against the mock', () => {
         const root = el.shadowRoot!;
         await waitUntil(() => {
             el.chats = store.state.chats;
-            const names = [...root.querySelectorAll('li.mux-channel .name')].map((n) => n.textContent);
-            return names.join(',') === 'general,dev,releases';
+            return !!root.querySelector(`li[data-jid="${MUX_ROOM}"] .badge`);
         });
-        const head = root.querySelector<HTMLElement>(`li.mux-head[data-room="${MUX_ROOM}"]`)!;
-        expect(head.querySelector('.name')!.textContent).toBe('Another IM');
-        expect(head.querySelector('.preview')!.textContent).toBe('3 channels');
-        // The channels follow their head, set in.
+        const lobby = root.querySelector<HTMLElement>(`li[data-jid="${MUX_ROOM}"]`)!;
+        expect(lobby.querySelector('.name')!.textContent).toBe('Another IM');
+        // dev's two unread roll up onto the room's row; no other channel, head, fold or "not joined" row.
+        expect(lobby.querySelector('.badge')!.textContent).toBe('2');
+        expect(root.querySelectorAll('li[data-jid$="@mux.another.im"]')).toHaveLength(1);
+        expect(root.querySelector('li.mux-head, li.mux-ghost, .fold')).toBeNull();
+        // A press opens the lobby's chat, as any row's.
+        let opened: unknown = null;
+        el.addEventListener('open-chat', (e) => (opened = (e as CustomEvent).detail));
+        lobby.querySelector<HTMLButtonElement>('button.row')!.click();
+        expect(opened).toMatchObject({ acc: ACC, jid: MUX_ROOM });
+    });
+
+    it("shows a channel the room page's menu designates as a row of its own, Channel · Room, and stops on the second press", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        const page = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: MUX_ROOM });
+        const proot = page.shadowRoot!;
+        await waitUntil(() => !!proot.querySelector('.channels li[data-jid="another.dev@mux.another.im"] .channel-more'));
+        // The lobby is the room's row already: no menu of its own.
+        expect(proot.querySelector(`.channels li[data-jid="${MUX_ROOM}"] .channel-more`)).toBeNull();
+        const press = () => proot.querySelector<HTMLButtonElement>('.channels li[data-jid="another.dev@mux.another.im"] .channel-more')!.click();
+        press();
+        let item = store.ui.state.menu!.items.find((i) => i.label === 'Show in chat list')!;
+        expect(item).toMatchObject({ checked: false, toggle: true });
+        item.run();
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!root.querySelector('li[data-jid="another.dev@mux.another.im"]');
+        });
+        expect(root.querySelector('li[data-jid="another.dev@mux.another.im"] .name')!.textContent).toBe('dev · Another IM');
+        // Its unread are its own row's now, no longer the room's.
+        expect(root.querySelector(`li[data-jid="${MUX_ROOM}"] .badge`)).toBeNull();
+        press();
+        item = store.ui.state.menu!.items.find((i) => i.label === 'Show in chat list')!;
+        expect(item.checked).toBe(true);
+        item.run();
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !root.querySelector('li[data-jid="another.dev@mux.another.im"]');
+        });
+    });
+
+    it('shows a designated voice channel as a row, Voice · Room, that joins its call', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', { listed: ['another.voice@mux.another.im'] });
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        void mux(store).refreshChannels(ACC, MUX_ROOM);
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.chats = store.state.chats;
+            return !!root.querySelector('li.mux-voice');
+        });
+        const v = root.querySelector<HTMLElement>('li.mux-voice')!;
+        expect(v.querySelector('.name')!.textContent).toBe('Voice · Another IM');
+        // Right after the room's row.
         const lis = [...root.querySelectorAll('ul.chats > li')];
-        const at = lis.indexOf(head);
-        expect(lis.slice(at + 1, at + 4).every((li) => li.classList.contains('mux-channel'))).toBe(true);
-        head.querySelector<HTMLButtonElement>('.fold')!.click();
-        await el.updateComplete;
-        expect(root.querySelectorAll('li.mux-channel')).toHaveLength(0);
-        // Folded: the channels' unread on the head.
-        expect(root.querySelector(`li.mux-head .badge`)!.textContent).toBe('2');
-        head.querySelector<HTMLButtonElement>('button.mux-room')!.click();
+        expect(lis[lis.indexOf(v) - 1]!.getAttribute('data-jid')).toBe(MUX_ROOM);
+    });
+
+    it("opens the room page from a channel's title", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.jid === MUX_ROOM || c.jid === `${MUX_ROOM}?join`));
+        const chat = store.state.chats.find((c) => c.mux_room && c.jid.startsWith(MUX_ROOM))!;
+        await import('../src/views/chat-view.js');
+        const view = await mount<HTMLElement & { updateComplete: Promise<boolean> }>('aim-chat-view', { store, acc: ACC, chat });
+        await waitUntil(() => !!view.shadowRoot!.querySelector('button.who-button'));
+        view.shadowRoot!.querySelector<HTMLButtonElement>('button.who-button')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mux-room', props: { acc: ACC, jid: MUX_ROOM } });
     });
 
@@ -511,7 +613,7 @@ describe("a channel's details page", () => {
 });
 
 describe('the keys that step through the list (RV-PR138 M6)', () => {
-    it('open the rows as grouped, and never a channel of a folded room', async () => {
+    it("open the rows as drawn: the room's lobby, a designated channel, never a channel left out", async () => {
         const { backend, store } = await world();
         const { chatKeys } = await import('../src/state/keys.js');
         const { chatActions } = await import('../src/state/chat-actions.js');
@@ -520,23 +622,20 @@ describe('the keys that step through the list (RV-PR138 M6)', () => {
         const m = mux(store);
         const listed = () =>
             m
-                .group(chatActions(store).visible(store.state.chats), () => ACC)
-                .filter((x): x is ChatEntry => !isHead(x))
-                .map((c) => c.jid);
+                .flat(chatActions(store).visible(store.state.chats), () => ACC)
+                .filter((x): x is ChatEntry => !isVoiceRow(x))
+                .map((c) => c.jid.replace(/\?join$/, ''));
         const keys = chatKeys(store);
-        // Alt+N on the row drawn N-th: the room's releases channel, under general and dev.
-        const at = listed().indexOf('another.releases@mux.another.im');
-        const plain = chatActions(store).visible(store.state.chats).map((c) => c.jid);
-        expect(plain[at]).not.toBe('another.releases@mux.another.im');
-        expect(keys.openNth(at)).toBe(true);
-        await waitUntil(() => store.state.openChat === 'another.releases@mux.another.im');
-        m.setCollapsed(ACC, MUX_ROOM, true);
-        expect(listed().some((j) => j.endsWith('@mux.another.im'))).toBe(false);
+        expect(listed().filter((j) => j.endsWith('@mux.another.im'))).toEqual([MUX_ROOM]);
         for (let i = 0; i < 9; i++) {
             if (!keys.openNth(i)) break;
             await waitUntil(() => !!store.state.openChat);
-            expect(store.state.openChat.replace(/\?join$/, '')).not.toMatch(/@mux\.another\.im$/);
+            expect(store.state.openChat.replace(/\?join$/, '')).not.toMatch(/^another\.(dev|releases)@/);
         }
+        await m.setListed(ACC, MUX_ROOM, 'another.releases@mux.another.im', true);
+        await waitUntil(() => listed().includes('another.releases@mux.another.im'));
+        expect(keys.openNth(listed().indexOf('another.releases@mux.another.im'))).toBe(true);
+        await waitUntil(() => store.state.openChat.replace(/\?join$/, '') === 'another.releases@mux.another.im');
     });
 });
 

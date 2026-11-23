@@ -25,6 +25,8 @@ export interface RoomBookmark {
      */
     notification: string;
     pinned: boolean;
+    /** A MUX room's: the channels the user shows in the chat list as rows of their own (state/mux.ts setListed). */
+    listed: string[];
 }
 
 const truthy = (v: JsonValue | undefined) => v === true || v === 1 || v === '1' || v === 'true';
@@ -41,6 +43,7 @@ export function bookmarkOf(v: JsonValue): RoomBookmark {
         reason: String(m.room_reason ?? m.reason ?? ''),
         notification: String(m.notification ?? '') || 'unspecified',
         pinned: truthy(m.pinned),
+        listed: Array.isArray(m.listed) ? m.listed.map((j) => roomOf(String(j))).filter(Boolean) : [],
     };
 }
 
@@ -170,6 +173,15 @@ export class Bookmarks {
         void this.#store.api.wire.bookmarks.remove({ acc, jid: roomOf(jid) }).catch(() => {
             // Nothing to show: the row stays and says so by staying.
         });
+    }
+
+    /** Change a read bookmark here at once, ahead of the module's <Changed> (state/mux.ts setListed). */
+    patch(acc: string, jid: string, fields: Partial<Pick<RoomBookmark, 'listed'>>): void {
+        const rows = this.#byAcc.get(acc);
+        const bare = roomOf(jid);
+        const at = rows?.findIndex((b) => b.jid.toLowerCase() === bare.toLowerCase()) ?? -1;
+        if (!rows || at < 0) return;
+        this.#set(acc, rows.with(at, { ...rows[at]!, ...fields }));
     }
 
     #set(acc: string, rows: RoomBookmark[]): void {

@@ -245,13 +245,14 @@ mockHandler('bookmarks.item', (args, ctx) => {
  * and answered by `bookmarks get`, each change a <Changed> as the server's
  * notification would be.
  */
-const bookmarkExtras = new WeakMap<ChatEntry, { notification: string; pinned: boolean }>();
+type BookmarkExtras = { notification: string; pinned: boolean; listed: string[] };
+const bookmarkExtras = new WeakMap<ChatEntry, BookmarkExtras>();
 
-export function mockBookmarkExtras(chat: ChatEntry): { notification: string; pinned: boolean } {
-    return bookmarkExtras.get(chat) ?? { notification: 'unspecified', pinned: false };
+export function mockBookmarkExtras(chat: ChatEntry): BookmarkExtras {
+    return bookmarkExtras.get(chat) ?? { notification: 'unspecified', pinned: false, listed: [] };
 }
 
-function setExtras(ctx: MockContext, jid: string, v: Partial<{ notification: string; pinned: boolean }>): void {
+function setExtras(ctx: MockContext, jid: string, v: Partial<BookmarkExtras>): void {
     const room = findRoom(ctx, jid);
     if (!room) throw new Error(`bookmarks: no bookmark for ${jid}`);
     bookmarkExtras.set(room, { ...mockBookmarkExtras(room), ...v });
@@ -268,6 +269,14 @@ mockHandler('bookmarks.pin', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
     if (room && mockBookmarkExtras(room).pinned === pinned) return '';
     setExtras(ctx, String(args.jid ?? ''), { pinned });
+    return '';
+});
+
+/* A MUX room's channels shown in the chat list (bookmarks.tcl set_listed): the room's own JID and repeats left out. */
+mockHandler('bookmarks.set_listed', (args, ctx) => {
+    const room = String(args.jid ?? '').replace(/\?join$/, '').toLowerCase();
+    const listed = [...new Set((Array.isArray(args.channels) ? args.channels : []).map((j) => String(j).toLowerCase()))].filter((j) => j !== room);
+    setExtras(ctx, room, { listed });
     return '';
 });
 
