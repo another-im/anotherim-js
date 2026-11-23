@@ -72,6 +72,27 @@ describe('RoomInvites', () => {
         expect(invites.rows(ACC)).toEqual([]);
     });
 
+    it("accepts on the stored row when there is one (muc accept_invite: an MLS channel's invitation is no room's)", async () => {
+        const { transport, store, invites } = await setup();
+        store.selectAccount(ACC);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const CH = 'pond.sec@mux.another.im';
+        transport.event('muc', 'Invite', direct({ jid: CH, password: 'TOKEN' }));
+        transport.event('message', 'New', {
+            acc: ACC,
+            chat: 'pavel@another.im',
+            message: { id: 'd1', timestamp: 1, from_jid: 'pavel@another.im', content: { type: 'invite', room: CH, state: 'pending' } },
+        });
+        transport.sent = [];
+        invites.accept(ACC, CH);
+        expect(transport.sent.map((f) => [f[0], f[1], f[2]])).toEqual([['muc', 'accept_invite', { acc: ACC, chat: 'pavel@another.im', id: 'd1' }]]);
+        transport.answer('muc', 'accept_invite', '');
+        await flush();
+        expect(transport.calls('bookmarks', 'item')).toEqual([]);
+        expect(open).toHaveBeenCalledWith(`${CH}?join`, ACC);
+        expect(invites.rows(ACC)).toEqual([]);
+    });
+
     it('declines on the stored row, which knows direct from relayed, and through the room only without one', async () => {
         const { transport, invites } = await setup();
         // A direct invitation, stored in the inviter's chat; a relayed one, in room?join.

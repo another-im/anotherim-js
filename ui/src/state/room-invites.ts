@@ -98,6 +98,16 @@ export class RoomInvites {
     accept(acc: string, room: string): void {
         const invite = this.rows(acc).find((r) => r.room === room);
         if (!invite) return;
+        // The stored row answered as the row's own Accept does (`muc
+        // accept_invite`): libtacky's accept knows a MUX room's token and an
+        // MLS channel, which has no XEP-0045 face, from a room. A bookmark
+        // with the password joined an MLS channel's invitation as a room,
+        // refused "No such room" (0.9.0-beta7: MLS channels never joined).
+        const stored = this.#stored.get(storeKey(acc, room));
+        if (stored) {
+            void this.acceptRow(acc, stored.chat, stored.id, room);
+            return;
+        }
         chatActions(this.#store).joinRoom(acc, room, '', invite.password);
         this.#remove(acc, room);
         if (acc === this.#store.state.activeAccount) {
@@ -137,6 +147,11 @@ export class RoomInvites {
         try {
             await this.#store.backend.request('muc', 'accept_invite', { acc, chat, ...keyArgs(key) });
         } catch (err) {
+            try {
+                this.#store.api.logWrite('warning', `room invite: ${room} not accepted: ${errorText(err)}`);
+            } catch {
+                /* no log in this host */
+            }
             this.#store.ui.toast(t('Could not join {room}: {why}', { room, why: errorText(err) }), 4000);
             return;
         }

@@ -45,7 +45,11 @@ export class MlsChannels extends Observable {
             const k = low(String(a.jid ?? ''));
             if (!k) return;
             const { acc: _acc, jid: _jid, ...rest } = a;
-            s.status.set(k, { ...(s.status.get(k) ?? { state: 'off' }), ...(rest as unknown as MlsChannelStatus) });
+            const was = s.status.get(k);
+            const now = rest as unknown as MlsChannelStatus;
+            if ((now.state === 'failed' || now.state === 'compromised') && (was?.state !== now.state || was?.error !== now.error))
+                this.#log(`mls ${k}: ${now.state}${now.error ? `: ${now.error}` : ''}`);
+            s.status.set(k, { ...(was ?? { state: 'off' }), ...now });
             // The devices (and a voice channel's keys) changed with the epoch: read again when next asked.
             s.members.delete(k);
             s.voice.delete(k);
@@ -65,6 +69,15 @@ export class MlsChannels extends Observable {
             s.members.clear();
             this.changed();
         });
+    }
+
+    /** A failure into the app's log (libtacky's file, at warning: the default level shows it). */
+    #log(text: string): void {
+        try {
+            this.#store.api.logWrite('warning', text);
+        } catch {
+            /* no log in this host */
+        }
     }
 
     #account(acc: string): Account {
@@ -212,8 +225,10 @@ export class MlsChannels extends Observable {
                     if (!isConflict(why)) break;
                 }
             }
-            if (why) s.status.set(k, { ...(s.status.get(k) ?? {}), state: 'failed', error: why });
-            else s.status.delete(k);
+            if (why) {
+                this.#log(`mls channel_join ${k}: ${why}`);
+                s.status.set(k, { ...(s.status.get(k) ?? {}), state: 'failed', error: why });
+            } else s.status.delete(k);
             s.members.delete(k);
             this.changed();
             return why ? joinErrorText(why) : '';
@@ -303,7 +318,9 @@ export class MlsChannels extends Observable {
             await this.#ask(method, { acc, ...args });
             return '';
         } catch (err) {
-            const why = shortError(errorText(err));
+            const raw = errorText(err);
+            this.#log(`mls ${method} ${String(args.jid ?? '')}: ${raw}`);
+            const why = shortError(raw);
             this.#store.ui.toast(why, 5000);
             return why;
         } finally {
