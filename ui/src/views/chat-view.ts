@@ -121,6 +121,7 @@ import './chat-search-bar.js';
 import './composer.js';
 import './schedule-sheet.js';
 import './scheduled-view.js';
+import './whiteboard-bar.js';
 import { composerGate } from './composer-gates.js';
 import './room-gate.js';
 import './message-row.js';
@@ -2615,6 +2616,7 @@ export class AimChatView extends LitElement {
                         ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
                         : nothing}
                     ${this.#plainNotice()}
+                    ${this.store ? html`<aim-whiteboard-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat}></aim-whiteboard-bar>` : nothing}
                     ${this.store && hasPins(this.store, this.acc, this.chat.jid)
                         ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .chat=${this.chat} .messages=${this.messages}></aim-pinned-bar>`
                         : nothing}

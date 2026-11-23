@@ -28,6 +28,7 @@ import { shellShortcutSync } from './state/shell-shortcuts.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { installCallSounds } from './state/call-sounds.js';
 import { roomInvites } from './state/room-invites.js';
+import { whiteboards } from './state/whiteboard.js';
 import { blockedStrangers } from './state/blocked-strangers.js';
 import { captchas } from './state/captcha.js';
 import { roomFollow } from './state/room-follow.js';
@@ -203,6 +204,8 @@ export async function main(): Promise<void> {
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);
+    // Shared whiteboards (state/whiteboard.ts): an invitation is heard whatever is on screen.
+    whiteboards(store);
     // Back from the provider's sign-in page in this same window (an
     // installed app, a blocked popup): the sign-in finishes on this load.
     if (!beside) void oauthSignIn(store).resume();

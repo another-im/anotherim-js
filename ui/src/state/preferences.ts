@@ -383,6 +383,12 @@ export function legacyFileMetadata(settings: { get(key: string, dflt?: string): 
  * user's own Follow and Unfollow do (state/room-follow.ts).
  */
 export const FOLLOW_ROOMS = 'mucsub_auto';
+/**
+ * Expert settings' Experimental "Whiteboard" (the user, 2026-11-23): `1`
+ * shows shared whiteboards (state/whiteboard.ts) in the chat menu and the
+ * chat; `0`, the default, hides the whole feature.
+ */
+export const WHITEBOARD_ENABLED = 'whiteboard_enabled';
 
 /** tacky's own defaults, in force until a stored value replaces them. */
 export const DEFAULTS: Readonly<Record<string, string>> = {
@@ -426,6 +432,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [MTPROTO_ENABLED]: '1',
     [LEGACY_FILE_METADATA]: '0',
     [FOLLOW_ROOMS]: '1',
+    [WHITEBOARD_ENABLED]: '0',
 };
 
 const KEYS = Object.keys(DEFAULTS);

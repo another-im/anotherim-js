@@ -121,6 +121,16 @@ export const SEND_FILE_ANIMATION: boolean = true satisfies SendFileTakesAnimatio
 type ChatsKeepStyle = 'set_style' extends keyof ChatsWire ? true : false;
 export const CHAT_STYLE: boolean = true satisfies ChatsKeepStyle;
 
+/**
+ * Whether the pinned libtacky has the shared whiteboard (libtacky 1.3.0-rc1,
+ * module `whiteboard`: XEP-0284 over Jingle as Psi speaks it; WB-API.md):
+ * Expert settings' Whiteboard switch is offered only then. Read off the
+ * generated schema types: the line below fails to compile when the pin
+ * and the flag disagree.
+ */
+type HasWhiteboard = 'whiteboard' extends keyof TackyWire ? true : false;
+export const WHITEBOARD: boolean = false satisfies HasWhiteboard;
+
 /** What `chats set_style` takes besides the account; no `jid` is the account's default. */
 export interface ChatStyleArgs {
     jid?: string;
@@ -145,6 +155,11 @@ export class TackyApi {
      * smoke screen on the mock sets it.
      */
     chatStyle = CHAT_STYLE;
+    /**
+     * Whether the backend has the whiteboard (`WHITEBOARD`); a test or a
+     * smoke screen on the mock sets it.
+     */
+    whiteboard = WHITEBOARD;
     /**
      * The generated wire (protocol/generated/api.ts, from schema/tacky.schema.json):
      * every call below goes through it, so a module, method or argument the

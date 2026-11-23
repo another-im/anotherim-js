@@ -128,7 +128,7 @@ export class Backend {
             'pubsub caps pte_seal bob message mam roster bookmarks presence avatar muc vcard ' +
             'nick mood activity status tune geoloc chats chatlist author extdisco calls groupcall omemo file ibb jinglefile notify chatsync omemolink historytransfer historyrelay blocking clients push ' +
             'search adhoc disco captcha serverinfo mucsub mux muxvoice ephemeral polls webxdc ' +
-            'stickers stories spaces otr mtproto matrix matrixrtc signal ox chatmail payment microblog schedule mix mls linkmeta meetings gateway'
+            'stickers stories spaces otr mtproto matrix matrixrtc signal ox chatmail payment microblog schedule mix mls linkmeta meetings gateway whiteboard'
         ).split(' '),
     );
     static readonly CALL_TIER: ReadonlySet<string> = new Set(['caps', 'presence', 'extdisco', 'calls', 'push', 'disco', 'mam']);

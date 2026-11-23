@@ -146,6 +146,18 @@ const NAMES = {
     moon: 'moon',
     sun: 'sun',
     wrench: 'wrench',
+    // The whiteboard (views/whiteboard-view.ts): its menu entry and tools.
+    whiteboard: 'presentation',
+    wbPen: 'pen-line',
+    wbLine: 'minus',
+    wbRect: 'square',
+    wbEllipse: 'circle',
+    wbText: 'type',
+    wbEraser: 'eraser',
+    wbPan: 'hand',
+    undo: 'undo-2',
+    redo: 'redo-2',
+    fitView: 'scan',
 };
 
 const here = dirname(fileURLToPath(import.meta.url));
