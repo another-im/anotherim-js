@@ -578,6 +578,12 @@
     "many": "Видалити {n} повідомлень на цьому пристрої?",
     "other": "Видалити {n} повідомлення на цьому пристрої?"
   },
+  "Delete {n} message?": {
+    "one": "Видалити {n} повідомлення?",
+    "few": "Видалити {n} повідомлення?",
+    "many": "Видалити {n} повідомлень?",
+    "other": "Видалити {n} повідомлення?"
+  },
   "Delete {room} and all its channels for everyone?": "Видалити {room} і всі її канали для всіх?",
   "Deletes its local cache on this device. The account itself stays on the server.": "Видаляє його локальний кеш на цьому пристрої. Сам обліковий запис залишається на сервері.",
   "Delete…": "Видалити…",
@@ -771,6 +777,8 @@
   "For calls that will not connect. Very noisy.": "Для дзвінків, які не з’єднуються. Дуже багатослівно.",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "В усіх залишиться «Повідомлення відкликано», а текст не збережеться.",
   "For everyone, it will read “Message retracted”; the text stays in its history here.": "В усіх залишиться «Повідомлення відкликано»; текст збережеться в історії тут.",
+  "For everyone, they will read “Message retracted”, and the text is not kept.": "В усіх залишиться «Повідомлення відкликано», а текст не збережеться.",
+  "For everyone, they will read “Message retracted”; the text stays in their history here.": "В усіх залишиться «Повідомлення відкликано»; текст збережеться в історії тут.",
   "For how long": "На скільки",
   "For messages that are not encrypted.": "Для незашифрованих повідомлень.",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Для іншого ПЗ XMPP. Без шифрування: будь-хто з цим файлом прочитає все, включно з паролями.",
@@ -2785,6 +2793,7 @@
   "Your server shares your status only once they ask. Ask to see theirs first.": "Сервер поділиться вашим статусом, лише коли вони попросять. Спочатку попросіть їхній статус.",
   "Your server takes no file uploads": "Ваш сервер не приймає вивантаження файлів",
   "Your status": "Ваш статус",
+  "Yours will read “Message retracted” for everyone; the others are deleted on this device only.": "Замість ваших в усіх залишиться «Повідомлення відкликано»; решта видаляться лише на цьому пристрої.",
   "Zoom in": "Збільшити",
   "Zoom out": "Зменшити",
   "a key that changed": "ключ, який змінився",
@@ -3214,6 +3223,12 @@
     "few": "{n} повідомлення від учасників, яких кімната не називає, тому немає ключів для розшифрування.",
     "many": "{n} повідомлень від учасників, яких кімната не називає, тому немає ключів для розшифрування.",
     "other": "{n} повідомлення від учасників, яких кімната не називає, тому немає ключів для розшифрування."
+  },
+  "{n} message not deleted: {reason}": {
+    "one": "{n} повідомлення не видалено: {reason}",
+    "few": "{n} повідомлення не видалено: {reason}",
+    "many": "{n} повідомлень не видалено: {reason}",
+    "other": "{n} повідомлення не видалено: {reason}"
   },
   "{n} message was added to your chats.": {
     "one": "{n} повідомлення додано до ваших чатів.",

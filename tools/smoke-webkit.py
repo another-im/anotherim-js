@@ -6583,6 +6583,48 @@ SCREENS += [own_menu_screen(theme, c, what, w, h)
             for w, h in ((1100, 720), (1100, 800), (360, 720))]
 
 
+# Delete… on picked messages (the user, 2026-11-23: three of ours picked in
+# Pavel's OMEMO chat, "Delete for everyone" retracted one; and the choice's
+# three buttons took two rows): one, then three, of ours picked, the bar's
+# Delete… last, its question naming the count, its three buttons in one row
+# inside the card on a desk and stacked full width, the confirm on top, on a
+# phone. Night and Day.
+OWN_PICKABLE = "anotherim.store.state.messages.filter((m) => m.is_outgoing && !m.retracted && !!m.id)"
+DELETE_BUTTONS = f"[...{OVERLAYS}.querySelectorAll('.dialog .buttons button')]"
+
+
+def delete_choice_screen(theme, n, w):
+    phone = w < 600
+    title = 'Delete message?' if n == 1 else f'Delete {n} messages?'
+    row_check = (
+        ('the three buttons stack full width, the confirm on top, inside the card',
+         f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog').getBoundingClientRect(); const r = {DELETE_BUTTONS}.map((b) => b.getBoundingClientRect()); return r.length === 3 && r[2].bottom <= r[1].top && r[1].bottom <= r[0].top && r.every((x) => Math.abs(x.width - r[0].width) < 1 && x.left >= d.left && x.right <= d.right); }})()")
+        if phone else
+        ('the three buttons in one row inside the card, no label wrapped',
+         f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog').getBoundingClientRect(); const r = {DELETE_BUTTONS}.map((b) => b.getBoundingClientRect()); return r.length === 3 && r.every((x) => Math.abs(x.top - r[0].top) < 1 && x.height < 48 && x.left >= d.left && x.right <= d.right); }})()")
+    )
+    steps = [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "",
+        (f'{n} of ours to pick', f"{OWN_PICKABLE}.length >= {n}"),
+        f"{OWN_PICKABLE}.slice(-{n}).forEach((m) => anotherim.store.feature('selection').toggle(m))",
+        "",
+        (f'the selection bar: {n} selected, Delete… last',
+         f"(() => {{ const t = [...{CHAT}.querySelectorAll('header button.tool')].map((b) => b.title); return new RegExp('^{n} selected$').test({CHAT}.querySelector('header .count')?.textContent.trim() ?? '') && t.at(-1) === 'Delete…' && !t.includes('Delete locally'); }})()"),
+        f"{CHAT}.querySelector('header button.tool[title=\"Delete…\"]').click()",
+        "",
+        (f'the question: "{title}", Cancel, Delete on this device, Delete for everyone',
+         f"{OVERLAYS}.querySelector('.dialog h2')?.textContent.trim() === '{title}' && {DELETE_BUTTONS}.map((b) => b.textContent.trim()).join('|') === 'Cancel|Delete on this device|Delete for everyone'"),
+        row_check,
+    ]
+    suffix = ' phone' if phone else ''
+    return (f'delete choice {n}{suffix} {theme}', w, 720, steps, '', None, theme)
+
+
+SCREENS += [delete_choice_screen(theme, n, w) for theme in ('night', 'day') for n in (1, 3) for w in (1100, 380)]
+
+
 # A 1:1 chat's reader (RV1, the user 2026-11-21: "in the right click menu
 # of my friend [the avatar] is missing"): libtacky names the peer by their
 # name as the reader's nick, which made the face `peer/name`, an initial.
@@ -8124,7 +8166,8 @@ def local_delete_screens(theme, w=1100):
             LD_OK,
             "",
             ('Delete took the row away', f"!{LD_DLG} && {ROWS}.length === window.__ldRows - 1"),
-            f"(() => {{ const rows = {ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type === 'text'); const sel = anotherim.store.feature('selection'); sel.toggle(rows.at(-1).message); sel.toggle(rows.at(-2).message); }})()",
+            # Two of theirs: none of ours among them, so the bar's Delete locally (ours picked would make it Delete…).
+            f"(() => {{ const rows = {ROWS}.filter((r) => r.message && !r.message.retracted && !r.message.is_outgoing && r.message.content?.type === 'text'); const sel = anotherim.store.feature('selection'); sel.toggle(rows.at(-1).message); sel.toggle(rows.at(-2).message); }})()",
             "",
             ('the selection header has Delete locally', f"!!{CHAT}.querySelector('header button.tool[title=\"Delete locally\"]')"),
             f"{CHAT}.querySelector('header button.tool[title=\"Delete locally\"]').click()",

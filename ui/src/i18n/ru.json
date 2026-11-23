@@ -578,6 +578,12 @@
     "many": "Удалить {n} сообщений на этом устройстве?",
     "other": "Удалить {n} сообщения на этом устройстве?"
   },
+  "Delete {n} message?": {
+    "one": "Удалить {n} сообщение?",
+    "few": "Удалить {n} сообщения?",
+    "many": "Удалить {n} сообщений?",
+    "other": "Удалить {n} сообщения?"
+  },
   "Delete {room} and all its channels for everyone?": "Удалить {room} и все её каналы для всех?",
   "Deletes its local cache on this device. The account itself stays on the server.": "Удаляет локальный кэш на этом устройстве. Сам аккаунт остаётся на сервере.",
   "Delete…": "Удалить…",
@@ -771,6 +777,8 @@
   "For calls that will not connect. Very noisy.": "Для звонков, которые не соединяются. Очень многословно.",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "У всех останется «Сообщение отозвано», а текст не сохранится.",
   "For everyone, it will read “Message retracted”; the text stays in its history here.": "У всех останется «Сообщение отозвано»; текст сохранится в истории здесь.",
+  "For everyone, they will read “Message retracted”, and the text is not kept.": "У всех останется «Сообщение отозвано», а текст не сохранится.",
+  "For everyone, they will read “Message retracted”; the text stays in their history here.": "У всех останется «Сообщение отозвано»; текст сохранится в истории здесь.",
   "For how long": "На сколько",
   "For messages that are not encrypted.": "Для незашифрованных сообщений.",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Для другого ПО XMPP. Без шифрования: любой с этим файлом прочтёт всё, включая пароли.",
@@ -2785,6 +2793,7 @@
   "Your server shares your status only once they ask. Ask to see theirs first.": "Сервер поделится вашим статусом, только когда они попросят. Сначала попросите их статус.",
   "Your server takes no file uploads": "Ваш сервер не принимает загрузку файлов",
   "Your status": "Ваш статус",
+  "Yours will read “Message retracted” for everyone; the others are deleted on this device only.": "Вместо ваших у всех останется «Сообщение отозвано»; остальные удалятся только на этом устройстве.",
   "Zoom in": "Увеличить",
   "Zoom out": "Уменьшить",
   "a key that changed": "ключ, который изменился",
@@ -3214,6 +3223,12 @@
     "few": "{n} сообщения от участников, которых комната не называет, поэтому нет ключей для расшифровки.",
     "many": "{n} сообщений от участников, которых комната не называет, поэтому нет ключей для расшифровки.",
     "other": "{n} сообщения от участников, которых комната не называет, поэтому нет ключей для расшифровки."
+  },
+  "{n} message not deleted: {reason}": {
+    "one": "{n} сообщение не удалено: {reason}",
+    "few": "{n} сообщения не удалены: {reason}",
+    "many": "{n} сообщений не удалено: {reason}",
+    "other": "{n} сообщения не удалены: {reason}"
   },
   "{n} message was added to your chats.": {
     "one": "{n} сообщение добавлено в ваши чаты.",

@@ -743,7 +743,7 @@ describe('the selection bar', () => {
         const { store, view, composer, done } = await page();
         selection(store).toggle(own);
         await view.updateComplete;
-        expect(buttons(view)).toEqual(expect.arrayContaining(['Edit', 'Delete']));
+        expect(buttons(view)).toEqual(expect.arrayContaining(['Edit', 'Delete…']));
         view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Edit"]')!.click();
         const c = await composer();
         expect(selection(store).count).toBe(0);
@@ -753,10 +753,11 @@ describe('the selection bar', () => {
         const retract = vi.spyOn(store.api, 'messageRetract');
         selection(store).toggle(own);
         await view.updateComplete;
-        view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Delete"]')!.click();
+        view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Delete…"]')!.click();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete for everyone? It will read “Message retracted”; the text stays in its history here.');
+        expect(dialog.type === 'confirm' && dialog.title).toBe('Delete message?');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('For everyone, it will read “Message retracted”; the text stays in its history here.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         expect(retract).toHaveBeenCalledWith(ACC, PAVEL, keyOf(own));
@@ -768,7 +769,7 @@ describe('the selection bar', () => {
         selection(store).toggle(theirs);
         await view.updateComplete;
         expect(buttons(view)).not.toEqual(expect.arrayContaining(['Edit']));
-        expect(buttons(view)).not.toEqual(expect.arrayContaining(['Delete']));
+        expect(buttons(view)).not.toEqual(expect.arrayContaining(['Delete…']));
         selection(store).clear();
         const gone = HISTORY[PAVEL]!.find((m) => m.retracted)!;
         selection(store).toggle({ ...gone, is_outgoing: true });
@@ -780,7 +781,7 @@ describe('the selection bar', () => {
         selection(room.store).toggle(mine);
         await room.view.updateComplete;
         expect(buttons(room.view)).toEqual(expect.arrayContaining(['Edit']));
-        expect(buttons(room.view)).not.toEqual(expect.arrayContaining(['Delete']));
+        expect(buttons(room.view)).not.toEqual(expect.arrayContaining(['Delete…']));
         await room.done();
     });
 });

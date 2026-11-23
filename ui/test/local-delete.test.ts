@@ -221,7 +221,7 @@ describe('Delete locally', () => {
         expect(ids()).toEqual([]);
     });
 
-    it('is one Delete… with Delete (for everyone) on our own message, last past a divider; apart on the selection bar', async () => {
+    it('is one Delete… with Delete (for everyone) on our own message, last past a divider; one Delete… on the selection bar too', async () => {
         const { store, view, chat, frames } = await page();
         const ours = store.state.messages.find((m) => m.is_outgoing && !m.retracted)!;
         const items = menuItems('message', { acc: ACC, chat: chat(), message: ours }, store);
@@ -232,9 +232,8 @@ describe('Delete locally', () => {
         selection(store).toggle(ours);
         await view.updateComplete;
         const bar = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header button.tool')].map((b) => b.title);
-        expect(bar).toContain('Delete');
-        expect(bar.at(-1)).toBe('Delete locally');
-        expect(bar.indexOf('Delete locally') - bar.indexOf('Delete')).toBeGreaterThan(1);
+        expect(bar.filter((n) => n.startsWith('Delete'))).toEqual(['Delete…']);
+        expect(bar.at(-1)).toBe('Delete…');
         selection(store).clear();
         // Its choice is the only question: on this device, deleted at once.
         items.at(-1)!.run();
@@ -250,7 +249,7 @@ describe('Delete locally', () => {
 
     it('from the selection header: the plural with the count, one call with the picked ids, the selection left', async () => {
         const { store, view, frames } = await page();
-        const [a, , c] = store.state.messages;
+        const [a, c] = store.state.messages.filter((m) => !m.is_outgoing && !!m.id);
         selection(store).toggle(a!);
         selection(store).toggle(c!);
         await view.updateComplete;
@@ -291,5 +290,158 @@ describe('Delete locally', () => {
         await deleteLocally(store, ACC, [{ chat: PAVEL, message: row({ id: undefined }) }]);
         expect(store.ui.state.dialog).toBeFalsy();
         expect(frames('message', 'delete')).toHaveLength(1);
+    });
+});
+
+/*
+ * Delete… on several picked messages (the user, 2026-11-23: three of ours
+ * picked in a 1:1 OMEMO chat, "Delete for everyone" retracted one of them):
+ * the selection bar's Delete… and a picked bubble's own Delete… stand for
+ * every picked message, the question names the count, for everyone
+ * retracts each of ours and deletes the others here, on this device
+ * deletes them all.
+ */
+describe('Delete… on picked messages', () => {
+    /** The choice up now, answered with `pick`; what it asked. */
+    async function choose(store: Store, pick: 'confirm' | 'alternate' | null) {
+        await settle();
+        const d = store.ui.state.dialog;
+        if (d?.type !== 'confirm' || !d.alternate) throw new Error('no choice up');
+        const seen = { title: d.title, text: d.text, confirm: d.confirm, alternate: d.alternate };
+        if (pick === 'alternate') d.onAlternate!();
+        else d.resolve(pick === 'confirm');
+        await settle();
+        return seen;
+    }
+    const barButton = (view: AimChatView, title: string) => view.shadowRoot!.querySelector<HTMLButtonElement>(`header button.tool[title="${title}"]`);
+    const ownRows = (store: Store) => store.state.messages.filter((m) => m.is_outgoing && !m.retracted).slice(0, 3);
+    const theirRow = (store: Store) => store.state.messages.find((m) => !m.is_outgoing && !m.retracted && !!m.id)!;
+
+    it('from the bar, three of ours: "Delete 3 messages?", and Delete for everyone retracts all three', async () => {
+        const { store, view, frames } = await page();
+        const ours = ownRows(store);
+        expect(ours).toHaveLength(3);
+        for (const m of ours) selection(store).toggle(m);
+        await view.updateComplete;
+        expect(barButton(view, 'Delete locally')).toBeNull();
+        barButton(view, 'Delete…')!.click();
+        expect(selection(store).count).toBe(0);
+        expect(await choose(store, 'confirm')).toEqual({
+            title: 'Delete 3 messages?',
+            text: 'For everyone, they will read “Message retracted”; the text stays in their history here.',
+            confirm: 'Delete for everyone',
+            alternate: 'Delete on this device',
+        });
+        await vi.waitFor(() => expect(frames('message', 'retract')).toHaveLength(3));
+        expect(frames('message', 'retract').map((f) => f.id)).toEqual(ours.map((m) => m.id));
+        expect(frames('message', 'delete')).toEqual([]);
+        await vi.waitFor(() => expect(store.state.messages.filter((m) => ours.some((o) => o.id === m.id)).every((m) => m.retracted)).toBe(true));
+    });
+
+    it('from the bar, three of ours: Delete on this device deletes all three in one call, nothing retracted', async () => {
+        const { store, view, frames } = await page();
+        const ours = ownRows(store);
+        for (const m of ours) selection(store).toggle(m);
+        await view.updateComplete;
+        barButton(view, 'Delete…')!.click();
+        await choose(store, 'alternate');
+        expect(store.ui.state.dialog).toBeNull();
+        expect(frames('message', 'delete')).toEqual([{ acc: ACC, chat: PAVEL, ids: ours.map((m) => m.id) }]);
+        expect(frames('message', 'retract')).toEqual([]);
+        await vi.waitFor(() => expect(store.state.messages.some((m) => ours.some((o) => o.id === m.id))).toBe(false));
+    });
+
+    it('ours and theirs picked: for everyone retracts ours alone and deletes theirs here; on this device deletes all', async () => {
+        const { store, view, frames } = await page();
+        const ours = ownRows(store).slice(0, 2);
+        const theirs = theirRow(store);
+        for (const m of [...ours, theirs]) selection(store).toggle(m);
+        await view.updateComplete;
+        barButton(view, 'Delete…')!.click();
+        const asked = await choose(store, 'confirm');
+        expect(asked.title).toBe('Delete 3 messages?');
+        expect(asked.text).toBe('Yours will read “Message retracted” for everyone; the others are deleted on this device only.');
+        await vi.waitFor(() => expect(frames('message', 'delete')).toHaveLength(1));
+        expect(frames('message', 'retract').map((f) => f.id)).toEqual(ours.map((m) => m.id));
+        expect(frames('message', 'delete')).toEqual([{ acc: ACC, chat: PAVEL, ids: [theirs.id] }]);
+    });
+
+    it('ours and theirs picked, on this device: one call with all three', async () => {
+        const { store, view, frames } = await page();
+        const ours = ownRows(store).slice(0, 2);
+        const theirs = theirRow(store);
+        for (const m of [...ours, theirs]) selection(store).toggle(m);
+        await view.updateComplete;
+        barButton(view, 'Delete…')!.click();
+        await choose(store, 'alternate');
+        expect(frames('message', 'retract')).toEqual([]);
+        expect(frames('message', 'delete')).toHaveLength(1);
+        expect([...(frames('message', 'delete')[0]!.ids as string[])].sort()).toEqual([...ours, theirs].map((m) => m.id!).sort());
+    });
+
+    it('a picked bubble’s own Delete… stands for the whole selection; an unpicked one’s for itself', async () => {
+        const { store, view, chat, frames } = await page();
+        const ours = ownRows(store);
+        const theirs = theirRow(store);
+        for (const m of ours) selection(store).toggle(m);
+        await view.updateComplete;
+        // Theirs is not picked: its menu is its own, Delete locally for it alone.
+        expect(labels(menuItems('message', { acc: ACC, chat: chat(), message: theirs }, store))).toContain('Delete locally');
+        const item = menuItems('message', { acc: ACC, chat: chat(), message: ours[1]! }, store).find((i) => i.label === 'Delete…')!;
+        item.run();
+        expect(selection(store).count).toBe(0);
+        expect((await choose(store, 'confirm')).title).toBe('Delete 3 messages?');
+        await vi.waitFor(() => expect(frames('message', 'retract')).toHaveLength(3));
+        // A theirs picked with ours: its own menu offers Delete… for them all.
+        selection(store).toggle(ours[0]!);
+        selection(store).toggle(theirs);
+        const mixed = menuItems('message', { acc: ACC, chat: chat(), message: theirs }, store);
+        expect(labels(mixed)).toContain('Delete…');
+        expect(labels(mixed)).not.toContain('Delete locally');
+        // One picked alone is no selection to stand for: the bubble's single question.
+        selection(store).clear();
+        selection(store).toggle(ours[0]!);
+        menuItems('message', { acc: ACC, chat: chat(), message: ours[0]! }, store).find((i) => i.label === 'Delete…')!.run();
+        expect((await choose(store, null)).title).toBe('Delete message?');
+        expect(selection(store).count).toBe(1);
+    });
+
+    it('draws its three buttons in one row of a wider card (the user, 2026-11-23: the third wrapped)', async () => {
+        const { store, view } = await page();
+        const overlays = document.createElement('aim-overlays') as HTMLElement & { store: Store; updateComplete: Promise<boolean> };
+        overlays.store = store;
+        document.body.appendChild(overlays);
+        for (const m of ownRows(store)) selection(store).toggle(m);
+        await view.updateComplete;
+        barButton(view, 'Delete…')!.click();
+        await settle();
+        await overlays.updateComplete;
+        const form = overlays.shadowRoot!.querySelector('form.dialog')!;
+        expect(form.classList.contains('dialog--three')).toBe(true);
+        expect([...form.querySelectorAll('.buttons button')].map((b) => b.textContent!.trim())).toEqual(['Cancel', 'Delete on this device', 'Delete for everyone']);
+        await choose(store, null);
+        // A plain question keeps the narrow card.
+        void store.ui.confirm({ title: 'Delete 2 messages locally?', confirm: 'Delete' });
+        await overlays.updateComplete;
+        expect(overlays.shadowRoot!.querySelector('form.dialog')!.classList.contains('dialog--three')).toBe(false);
+        store.ui.state.dialog?.type === 'confirm' && store.ui.state.dialog.resolve(false);
+        overlays.remove();
+    });
+
+    it('says how many did not go when tacky refuses some, once', async () => {
+        const { store, view } = await page();
+        const ours = ownRows(store);
+        let n = 0;
+        vi.spyOn(store.api, 'messageRetract').mockImplementation(async () => {
+            if (n++ === 1) throw new Error('No such message to retract');
+        });
+        const toast = vi.spyOn(store.ui, 'toast');
+        for (const m of ours) selection(store).toggle(m);
+        await view.updateComplete;
+        barButton(view, 'Delete…')!.click();
+        await choose(store, 'confirm');
+        await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+        expect(toast).toHaveBeenCalledWith('1 message not deleted: No such message to retract');
+        expect(n).toBe(3);
     });
 });

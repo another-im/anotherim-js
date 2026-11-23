@@ -568,6 +568,10 @@
     "one": "Kas kustutada {n} sõnum sellest seadmest?",
     "other": "Kas kustutada {n} sõnumit sellest seadmest?"
   },
+  "Delete {n} message?": {
+    "one": "Kustutada {n} sõnum?",
+    "other": "Kustutada {n} sõnumit?"
+  },
   "Delete {room} and all its channels for everyone?": "Kustutada {room} ja kõik selle kanalid kõigi jaoks?",
   "Deletes its local cache on this device. The account itself stays on the server.": "Kustutab selle kohaliku vahemälu selles seadmes. Konto ise jääb serverisse alles.",
   "Delete…": "Kustuta…",
@@ -761,6 +765,8 @@
   "For calls that will not connect. Very noisy.": "Kõnede jaoks, mis ei ühendu. Väga mahukas.",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "Kõigil on näha „Sõnum võeti tagasi”, tekst ei säili.",
   "For everyone, it will read “Message retracted”; the text stays in its history here.": "Kõigil on näha „Sõnum võeti tagasi”; tekst jääb siin ajalukku.",
+  "For everyone, they will read “Message retracted”, and the text is not kept.": "Kõigil on näha „Sõnum võeti tagasi”, tekst ei säili.",
+  "For everyone, they will read “Message retracted”; the text stays in their history here.": "Kõigil on näha „Sõnum võeti tagasi”; tekst jääb siin ajalukku.",
   "For how long": "Kui kauaks",
   "For messages that are not encrypted.": "Krüpteerimata sõnumitele.",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Muu XMPP-tarkvara jaoks. Krüpteerimata: igaüks, kellel fail on, näeb kõike, paroolid kaasa arvatud.",
@@ -2725,6 +2731,7 @@
   "Your server shares your status only once they ask. Ask to see theirs first.": "Server jagab sinu olekut alles siis, kui nad küsivad. Küsi enne nende oma.",
   "Your server takes no file uploads": "Sinu server ei võta faile vastu",
   "Your status": "Sinu olek",
+  "Yours will read “Message retracted” for everyone; the others are deleted on this device only.": "Sinu omade asemel on kõigil näha „Sõnum võeti tagasi”; teised kustutatakse ainult sellest seadmest.",
   "Zoom in": "Suurenda",
   "Zoom out": "Vähenda",
   "a key that changed": "muutunud võti",
@@ -3088,6 +3095,10 @@
   "{n} message is from a member the room doesn't name, so there is no key to decrypt it with.": {
     "one": "{n} sõnum on liikmelt, keda tuba ei nimeta, nii et pole võtit, millega seda dekrüpteerida.",
     "other": "{n} sõnumit on liikmetelt, keda tuba ei nimeta, nii et pole võtmeid, millega neid dekrüpteerida."
+  },
+  "{n} message not deleted: {reason}": {
+    "one": "{n} sõnum jäi kustutamata: {reason}",
+    "other": "{n} sõnumit jäi kustutamata: {reason}"
   },
   "{n} message was added to your chats.": {
     "one": "{n} sõnum lisati sinu vestlustesse.",

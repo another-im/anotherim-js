@@ -8,6 +8,18 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Picked messages: "Delete…" deletes all of them. The selection bar's
+  "Delete" (one own message) and "Delete locally" are one "Delete…",
+  last on the bar ("Delete locally" stays where none of the picked are
+  ours); its question names the count, "Delete 3 messages?". "Delete for
+  everyone" retracts each of ours and deletes the others on this device
+  only; "Delete on this device" deletes them all here. A picked
+  message's own "Delete…" stands for the whole selection. Before, only
+  the one message clicked was retracted.
+- The three buttons of a question such as "Delete message?" stand in
+  one row, the box widening for them; on a phone they stack, the
+  confirm on top.
+
 - Invite links to rooms with channels are `xmpp:` links only: Copy
   link, Share… and the QR code all give the room's `xmpp:` address with
   its code, never a web page. The web app offers itself to the browser

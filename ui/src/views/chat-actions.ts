@@ -22,7 +22,7 @@ import { isMtproto } from '../state/mtproto.js';
 import { shortcut } from './shortcuts.js';
 import { listSearchOf } from './list-search.js';
 import { NARROW, deepActiveElement, isField } from './sheet.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import './chat-picker.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import './gif-actions.js';
@@ -218,18 +218,6 @@ export function viewXml(store: Store, acc: string, chat: string, m: Message): vo
     // The OMEMO version(s) the row is in go with it: the sheet reads the
     // stanza from the store, which keeps the readable form, not the wire's.
     store.ui.open('message-xml', { acc, chat, messageKey: keyOf(m), version: m.encryption === 'omemo' ? omemoVersionLabel(m.omemo_profiles) : '' });
-}
-
-export async function confirmDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
-    const ok = await store.ui.confirm({
-        title: t('Delete message'),
-        text: preservesHistory(store.settings)
-            ? t('Delete for everyone? It will read “Message retracted”; the text stays in its history here.')
-            : t('Delete for everyone? It will read “Message retracted”, and the text is not kept.'),
-        confirm: t('Delete'),
-        danger: true,
-    });
-    if (ok) await retract(store, acc, chat, m);
 }
 
 /** Words picked out with the pointer, inside whichever bubble they are. */
@@ -444,26 +432,74 @@ contribute('message', 170, ({ message: m }, store) => {
  * confirmations (#148: "one 'Delete…' opens a choice"). A row that cannot be
  * retracted (in a room, where deleting is moderation) keeps the plain
  * "Delete locally" of local-delete.ts.
+ *
+ * `rows` are the messages it stands for: one from a bubble's menu, all the
+ * picked ones from the selection bar or from a picked bubble's menu (the
+ * user, 2026-11-23: three picked, "Delete for everyone" retracted one).
+ * For everyone retracts ours, each with its own `message retract`, and
+ * deletes the others on this device; on this device deletes them all. With
+ * none of ours among them it is the plain local question, with the count.
  */
-export async function chooseDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
+export async function chooseDelete(store: Store, acc: string, chat: ChatEntry, rows: readonly Message[]): Promise<void> {
+    const own = rows.filter((m) => canDelete(m, chat));
+    const rest = rows.filter((m) => !own.includes(m) && deletableLocally(m));
+    const local = (list: readonly Message[], asked: boolean) =>
+        deleteLocally(store, acc, list.map((message) => ({ chat: chat.jid, message })), { asked });
+    if (!own.length) return local(rest, false);
+    const n = own.length + rest.length;
+    const keep = preservesHistory(store.settings);
+    const text = rest.length
+        ? t('Yours will read “Message retracted” for everyone; the others are deleted on this device only.')
+        : n === 1
+          ? keep
+              ? t('For everyone, it will read “Message retracted”; the text stays in its history here.')
+              : t('For everyone, it will read “Message retracted”, and the text is not kept.')
+          : keep
+            ? t('For everyone, they will read “Message retracted”; the text stays in their history here.')
+            : t('For everyone, they will read “Message retracted”, and the text is not kept.');
     const choice = await store.ui.choose({
-        title: t('Delete message?'),
-        text: preservesHistory(store.settings)
-            ? t('For everyone, it will read “Message retracted”; the text stays in its history here.')
-            : t('For everyone, it will read “Message retracted”, and the text is not kept.'),
+        title: n === 1 ? t('Delete message?') : tn('Delete {n} message?', 'Delete {n} messages?', n),
+        text,
         confirm: t('Delete for everyone'),
         alternate: t('Delete on this device'),
         danger: true,
     });
-    if (choice === 'confirm') await retract(store, acc, chat, m);
-    else if (choice === 'alternate') await deleteLocally(store, acc, [{ chat, message: m }], { asked: true });
+    if (choice === 'confirm') {
+        await retractAll(store, acc, chat.jid, own);
+        if (rest.length) await local(rest, true);
+    } else if (choice === 'alternate') {
+        await local([...own, ...rest], true);
+    }
 }
 
-/** The retraction itself; a delete that did not go says so, never nothing (anotherim-js#99). */
-async function retract(store: Store, acc: string, chat: string, m: Message): Promise<void> {
-    await store.api.messageRetract(acc, chat, keyOf(m)).catch((err: unknown) => {
-        store.ui.toast(t('Message not deleted: {reason}', { reason: reason(err) }));
-    });
+/** Our messages retracted one after another; a delete that did not go says so, never nothing (anotherim-js#99). */
+async function retractAll(store: Store, acc: string, chat: string, rows: readonly Message[]): Promise<void> {
+    let failed = 0;
+    let why = '';
+    for (const m of rows) {
+        try {
+            await store.api.messageRetract(acc, chat, keyOf(m));
+        } catch (err) {
+            failed++;
+            why ||= reason(err);
+        }
+    }
+    if (!failed) return;
+    store.ui.toast(
+        rows.length === 1
+            ? t('Message not deleted: {reason}', { reason: why })
+            : tn('{n} message not deleted: {reason}', '{n} messages not deleted: {reason}', failed, { reason: why }),
+    );
+}
+
+/**
+ * What a message's Delete… or Delete locally stands for: the whole
+ * selection when the message is one of two or more picked, else the
+ * message alone.
+ */
+function deleteRows(store: Store, m: Message): Message[] {
+    const sel = selection(store);
+    return sel.count > 1 && sel.has(keyOf(m)) ? sel.rows : [m];
 }
 
 /**
@@ -689,17 +725,18 @@ contribute('message', 900, ({ acc, chat, message: m, file, text }, store) => {
  * for everyone or on this device (#148), and "Delete locally" on any other
  * row, ours that cannot be retracted among them (local-delete.ts).
  */
-contribute('message', 950, ({ acc, chat, message: m }, store) => [
-    canDelete(m, chat)
-        ? { label: t('Delete…'), icon: 'trash', danger: true, separator: true, run: () => void chooseDelete(store, acc, chat.jid, m) }
-        : deletableLocally(m) && {
-              label: t('Delete locally'),
-              icon: 'trash',
-              danger: true,
-              separator: true,
-              run: () => void deleteLocally(store, acc, [{ chat: chat.jid, message: m }]),
-          },
-]);
+contribute('message', 950, ({ acc, chat, message: m }, store) => {
+    const rows = deleteRows(store, m);
+    const run = () => {
+        if (rows.length > 1) selection(store).clear();
+        void chooseDelete(store, acc, chat, rows);
+    };
+    return [
+        rows.some((r) => canDelete(r, chat))
+            ? { label: t('Delete…'), icon: 'trash', danger: true, separator: true, run }
+            : rows.some(deletableLocally) && { label: t('Delete locally'), icon: 'trash', danger: true, separator: true, run },
+    ];
+});
 
 contribute('chat-header', 50, (_ctx, store) => [
     { label: t('Search this chat'), icon: 'search', run: () => chatSearch(store).open() },

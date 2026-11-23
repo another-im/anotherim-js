@@ -533,14 +533,11 @@
   "Delete and start over": "",
   "Delete chat": "",
   "Delete for everyone": "",
-  "Delete for everyone? It will read “Message retracted”, and the text is not kept.": "",
-  "Delete for everyone? It will read “Message retracted”; the text stays in its history here.": "",
   "Delete from cache": "",
   "Delete from roster": "",
   "Delete group": "",
   "Delete group…": "",
   "Delete locally": "",
-  "Delete message": "",
   "Delete message?": "",
   "Delete on this device": "",
   "Delete room": "",
@@ -558,6 +555,10 @@
   "Delete {n} message locally?": {
     "one": "Delete {n} message locally?",
     "other": "Delete {n} messages locally?"
+  },
+  "Delete {n} message?": {
+    "one": "Delete {n} message?",
+    "other": "Delete {n} messages?"
   },
   "Delete {room} and all its channels for everyone?": "",
   "Deletes its local cache on this device. The account itself stays on the server.": "",
@@ -757,6 +758,8 @@
   "For calls that will not connect. Very noisy.": "",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "",
   "For everyone, it will read “Message retracted”; the text stays in its history here.": "",
+  "For everyone, they will read “Message retracted”, and the text is not kept.": "",
+  "For everyone, they will read “Message retracted”; the text stays in their history here.": "",
   "For how long": "",
   "For messages that are not encrypted.": "",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "",
@@ -2727,6 +2730,7 @@
   "Your server shares your status only once they ask. Ask to see theirs first.": "",
   "Your server takes no file uploads": "",
   "Your status": "",
+  "Yours will read “Message retracted” for everyone; the others are deleted on this device only.": "",
   "Zoom in": "",
   "Zoom out": "",
   "a key that changed": "",
@@ -3088,6 +3092,10 @@
   "{n} message is from a member the room doesn't name, so there is no key to decrypt it with.": {
     "one": "{n} message is from a member the room doesn't name, so there is no key to decrypt it with.",
     "other": "{n} messages are from members the room doesn't name, so there are no keys to decrypt them with."
+  },
+  "{n} message not deleted: {reason}": {
+    "one": "{n} message not deleted: {reason}",
+    "other": "{n} messages not deleted: {reason}"
   },
   "{n} message was added to your chats.": {
     "one": "{n} message was added to your chats.",

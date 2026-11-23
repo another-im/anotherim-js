@@ -573,6 +573,11 @@
     "many": "¿Eliminar {n} mensajes en este dispositivo?",
     "other": "¿Eliminar {n} mensajes en este dispositivo?"
   },
+  "Delete {n} message?": {
+    "one": "¿Eliminar {n} mensaje?",
+    "many": "¿Eliminar {n} mensajes?",
+    "other": "¿Eliminar {n} mensajes?"
+  },
   "Delete {room} and all its channels for everyone?": "¿Eliminar {room} y todos sus canales para todos?",
   "Deletes its local cache on this device. The account itself stays on the server.": "Elimina su caché local en este dispositivo. La cuenta en sí se queda en el servidor.",
   "Delete…": "Eliminar…",
@@ -766,6 +771,8 @@
   "For calls that will not connect. Very noisy.": "Para llamadas que no conectan. Muy ruidoso.",
   "For everyone, it will read “Message retracted”, and the text is not kept.": "Para todos se leerá «Mensaje retirado» y el texto no se guarda.",
   "For everyone, it will read “Message retracted”; the text stays in its history here.": "Para todos se leerá «Mensaje retirado»; el texto queda en su historial aquí.",
+  "For everyone, they will read “Message retracted”, and the text is not kept.": "Para todos se leerá «Mensaje retirado» y el texto no se guarda.",
+  "For everyone, they will read “Message retracted”; the text stays in their history here.": "Para todos se leerá «Mensaje retirado»; el texto queda en su historial aquí.",
   "For how long": "Durante cuánto tiempo",
   "For messages that are not encrypted.": "Para mensajes sin cifrar.",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Para otro software XMPP. Sin cifrar: quien tenga el archivo lo lee todo, contraseñas incluidas.",
@@ -2755,6 +2762,7 @@
   "Your server shares your status only once they ask. Ask to see theirs first.": "Tu servidor comparte tu estado solo cuando lo pidan. Pide ver el suyo primero.",
   "Your server takes no file uploads": "Tu servidor no acepta subidas de archivos",
   "Your status": "Tu estado",
+  "Yours will read “Message retracted” for everyone; the others are deleted on this device only.": "Los tuyos se leerán «Mensaje retirado» para todos; los demás se eliminan solo en este dispositivo.",
   "Zoom in": "Acercar",
   "Zoom out": "Alejar",
   "a key that changed": "una clave que cambió",
@@ -3149,6 +3157,11 @@
     "one": "{n} mensaje es de un miembro que la sala no nombra, así que no hay clave para descifrarlo.",
     "many": "{n} mensajes son de miembros que la sala no nombra, así que no hay claves para descifrarlos.",
     "other": "{n} mensajes son de miembros que la sala no nombra, así que no hay claves para descifrarlos."
+  },
+  "{n} message not deleted: {reason}": {
+    "one": "{n} mensaje no eliminado: {reason}",
+    "many": "{n} mensajes no eliminados: {reason}",
+    "other": "{n} mensajes no eliminados: {reason}"
   },
   "{n} message was added to your chats.": {
     "one": "Se añadió {n} mensaje a tus chats.",

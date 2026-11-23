@@ -435,6 +435,9 @@ export class AimOverlays extends LitElement {
                 inset: 0;
                 z-index: var(--z-dialog);
                 display: grid;
+                /* The window's width, not the card's: a card sized by its
+                   content (.dialog--three) is held inside it by max-width. */
+                grid-template-columns: minmax(0, 1fr);
                 place-items: center;
                 padding: 24px;
                 background: var(--scrim);
@@ -581,6 +584,46 @@ export class AimOverlays extends LitElement {
                 gap: 8px;
             }
 
+            /*
+             * Three buttons (Cancel, an alternate, the confirm: "Delete on
+             * this device" and "Delete for everyone") stand in one row, the
+             * card as wide as that row needs (the user's screenshot,
+             * 2026-11-23: the third wrapped under the two), never narrower
+             * than a dialog's 380 pixels. Where the window has no room for
+             * the row, a phone's, the card is the usual one and the three
+             * stack full width, the confirm on top (data-stack, set by
+             * #fitButtons when the row overflows).
+             */
+            .dialog--three {
+                width: min-content;
+                min-width: min(380px, 100%);
+                max-width: 100%;
+                grid-template-columns: auto;
+            }
+
+            .dialog--three .buttons {
+                flex-wrap: nowrap;
+            }
+
+            .dialog--three .buttons .btn {
+                white-space: nowrap;
+            }
+
+            .dialog--three[data-stack] {
+                width: 100%;
+                max-width: 380px;
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .dialog--three[data-stack] .buttons {
+                flex-direction: column-reverse;
+                align-items: stretch;
+            }
+
+            .dialog--three[data-stack] .buttons .btn {
+                white-space: normal;
+            }
+
             /* Cancel reads as a button, not as a word beside the real one. */
             .dialog .cancel,
             .dialog .alternate {
@@ -653,6 +696,7 @@ export class AimOverlays extends LitElement {
         window.addEventListener('keydown', this.#byKey, true);
         this.#width = innerWidth;
         window.addEventListener('resize', this.#onResize);
+        window.addEventListener('resize', this.#fitButtons);
     }
 
     override disconnectedCallback() {
@@ -662,6 +706,7 @@ export class AimOverlays extends LitElement {
         window.removeEventListener('keydown', this.#onMediaEscape, true);
         document.removeEventListener('keydown', this.#onEscape);
         window.removeEventListener('pointerdown', this.#byPointer, true);
+        window.removeEventListener('resize', this.#fitButtons);
         window.removeEventListener('keydown', this.#byKey, true);
         window.removeEventListener('resize', this.#onResize);
         this.#menuLayer?.release(false);
@@ -784,12 +829,27 @@ export class AimOverlays extends LitElement {
     /** The state as last drawn. */
     #drawn: UiState | null = null;
 
+    /**
+     * A three-button dialog's row in one line while the window has room for
+     * it, stacked when it has not (`.dialog--three[data-stack]`): measured
+     * in the row's own layout each time, so a longer language's labels or a
+     * narrower window decide, not a width guessed here.
+     */
+    #fitButtons = () => {
+        const dlg = this.renderRoot?.querySelector<HTMLElement>('.dialog--three');
+        if (!dlg) return;
+        dlg.removeAttribute('data-stack');
+        const row = dlg.querySelector<HTMLElement>('.buttons');
+        if (row && (row.scrollWidth > row.clientWidth + 1 || dlg.scrollWidth > dlg.clientWidth + 1)) dlg.setAttribute('data-stack', '');
+    };
+
     override updated() {
         this.#drawn = this.ui;
         // Held before the menu takes the focus, so the layer knows what had it.
         this.#dialogLayer = this.#layer(this.#dialogLayer, this.renderRoot.querySelector<HTMLElement>('.dialog-scrim'));
         this.#menuLayer = this.#layer(this.#menuLayer, this.renderRoot.querySelector<HTMLElement>('.menu-scrim'));
         this.#placeMenu();
+        this.#fitButtons();
         // Focus the dialog's field, else its default button, once it is
         // drawn: Cancel when the confirm is destructive (or asks for it with
         // safeFocus), so a stray Enter or Space removes nothing, the confirm
@@ -1129,7 +1189,7 @@ export class AimOverlays extends LitElement {
                 if (e.key === 'Tab') trapTab(e, e.currentTarget as HTMLElement);
             }}
         >
-            <form class="dialog" role="alertdialog" aria-label=${d.title} @click=${(e: Event) => e.stopPropagation()} @submit=${submit}>
+            <form class="dialog ${d.type === 'confirm' && d.alternate ? 'dialog--three' : ''}" role="alertdialog" aria-label=${d.title} @click=${(e: Event) => e.stopPropagation()} @submit=${submit}>
                 <div class="head">
                     <h2>${d.title}</h2>
                     <button type="button" class="x tool" title=${t('Close')} @click=${cancel}>
