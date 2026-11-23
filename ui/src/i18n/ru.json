@@ -2520,6 +2520,7 @@
   "Until I turn it back on": "Пока я не включу снова",
   "Untrusted certificate": "Недоверенный сертификат",
   "Unused": "Не используется",
+  "Updating your messages…": "Обновляем ваши сообщения…",
   "Upload failed": "Не удалось загрузить",
   "Upload failed: {reason}. Send directly to {name}'s device?": "Загрузка не удалась: {reason}. Отправить напрямую на устройство {name}?",
   "Upload failed: {reason}. {name} has no device online.": "Загрузка не удалась: {reason}. У {name} нет устройства в сети.",

@@ -2462,6 +2462,7 @@
   "Until I turn it back on": "Kuni lülitan selle uuesti sisse",
   "Untrusted certificate": "Usaldamatu sertifikaat",
   "Unused": "Kasutamata",
+  "Updating your messages…": "Uuendame sinu sõnumeid…",
   "Upload failed": "Üleslaadimine ebaõnnestus",
   "Upload failed: {reason}. Send directly to {name}'s device?": "Üleslaadimine ebaõnnestus: {reason}. Kas saata otse kontakti {name} seadmesse?",
   "Upload failed: {reason}. {name} has no device online.": "Üleslaadimine ebaõnnestus: {reason}. Kontaktil {name} pole ühtegi seadet võrgus.",

@@ -248,6 +248,17 @@ export class MockTransport implements Transport {
      */
     decryptFailure = '';
 
+    /**
+     * Each account's store does its one-time work at start, as an existing
+     * store's first open after an update does (libtacky 1.3.0-beta7's index
+     * builds): `storage <Upgrading>` with `done` 0 of 4 before the first
+     * piece and after each but the last, `<Upgraded>` after the last, and
+     * only then the account connects. `hold` stays at the second piece and
+     * never finishes, for a screen that must not change under a check;
+     * '' does none of it. `?upgrade` / `?upgrade=hold` set it.
+     */
+    storeUpgrade: '' | 'run' | 'hold' = '';
+
     /** The transfer folder's paths, for a test that wants it empty. */
     get xferPaths(): string[] {
         return [...this.#xfer.keys()];
@@ -268,8 +279,11 @@ export class MockTransport implements Transport {
             keyOnly?: boolean;
             /** Installation settings already stored. */
             settings?: Record<string, string>;
+            /** The one-time store upgrade at start (`storeUpgrade` below). */
+            storeUpgrade?: '' | 'run' | 'hold';
         } = {},
     ) {
+        this.storeUpgrade = options.storeUpgrade ?? '';
         this.#deviceKey = options.deviceKey ?? '';
         this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
         this.hostUploads = options.hostUploads ?? false;
@@ -303,18 +317,30 @@ export class MockTransport implements Transport {
         // The real backend emits for already-known accounts as taco is built,
         // before anyone has asked it anything -- not for a locked store,
         // whose accounts.db it cannot read yet.
+        // With `storeUpgrade`, the store's one-time work comes first, the
+        // account's start after it (its client is being built meanwhile).
+        const upgradeMs = this.storeUpgrade ? 4 * 300 : 0;
         for (const acc of this.#storageStatus === 'locked' ? [] : this.#accounts) {
+            this.#later(() => this.#emit('account', 'Added', { acc }));
+            if (this.storeUpgrade) {
+                const total = 4;
+                const pieces = this.storeUpgrade === 'hold' ? 2 : total;
+                for (let done = 0; done < pieces; done++) {
+                    this.#later(() => this.#emit('storage', 'Upgrading', { acc, step: 'indexes', done, total }), done * 300);
+                }
+                if (this.storeUpgrade === 'hold') continue;
+                this.#later(() => this.#emit('storage', 'Upgraded', { acc, step: 'indexes' }), upgradeMs);
+            }
             this.#later(() => {
-                this.#emit('account', 'Added', { acc });
                 if (!this.#enabled.has(acc)) return;
                 this.#emit('account', 'Enabled', { acc });
                 this.#emit('conn', 'State', { acc, state: 'connecting' });
-            });
+            }, upgradeMs);
             this.#later(() => {
                 if (!this.#enabled.has(acc)) return;
                 this.#emit('conn', 'State', { acc, state: 'connected' });
                 for (const fn of mockStartups()) fn(this.#context('', { acc }));
-            }, 400);
+            }, upgradeMs + 400);
         }
         if (this.#autoScript) {
             this.#later(() => this.#incoming(), 6000);

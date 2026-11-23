@@ -2520,6 +2520,7 @@
   "Until I turn it back on": "Доки я не ввімкну знову",
   "Untrusted certificate": "Недовірений сертифікат",
   "Unused": "Не використовується",
+  "Updating your messages…": "Оновлюємо ваші повідомлення…",
   "Upload failed": "Не вдалося вивантажити",
   "Upload failed: {reason}. Send directly to {name}'s device?": "Завантаження не вдалося: {reason}. Надіслати напряму на пристрій {name}?",
   "Upload failed: {reason}. {name} has no device online.": "Завантаження не вдалося: {reason}. У {name} немає пристрою в мережі.",
