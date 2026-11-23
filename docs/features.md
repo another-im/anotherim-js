@@ -25,6 +25,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Silent and scheduled messages (long press on Send)
 - Polls, places, contact cards
 - Stickers and sticker packs
+- Media sheet (Emoji, Stickers, GIFs); saved GIFs on this device, any .gif, .webm or .mp4 sent as a GIF
+- GIFs stand still until tapped; "Play GIFs automatically" in Appearance
 - Message styling (bold, italic, code, quotes)
 
 ## Group chats
