@@ -1,4 +1,5 @@
 import { formatLocale, t, tn } from '../i18n/index.js';
+import { unescapeNode } from '../protocol/jid.js';
 
 /** Small formatting helpers the views share. */
 
@@ -172,11 +173,11 @@ export function longDate(ts: number): string {
     return fullDate().format(asDate(ts));
 }
 
-/** The part of a JID a human reads: the node, or the domain for a service. */
+/** The part of a JID a human reads: the node (XEP-0106 escapes undone, `bob\40example.org` is `bob@example.org`), or the domain for a service. */
 export function shortJid(jid: string): string {
     const bare = jid.split('/')[0] ?? jid;
-    const node = bare.split('@')[0];
-    return node || bare;
+    const at = bare.lastIndexOf('@');
+    return at > 0 ? unescapeNode(bare.slice(0, at)) : bare;
 }
 
 /** The first letter an avatar falls back to. */

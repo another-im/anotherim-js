@@ -3181,6 +3181,8 @@ SCREENS = [
             DELTA,
             f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
             ('the Encryption tile says no key yet (OpenPGP), not the gateway', f"(() => {{ const t = {CI}.querySelector('.tile.encryption'); return !!t && t.classList.contains('openpgp') && t.classList.contains('none') && t.textContent.includes('No key yet (OpenPGP)') && !{CI}.textContent.includes('Not encrypted'); }})()"),
+            # XEP-0106: the escaped JID (bob\40example.org@...) is shown unescaped.
+            ('the heading and the address read unescaped', f"(() => {{ const h = {CI}.querySelector('.name'); const a = {CI}.querySelector('.copyable.jid'); return !!h && h.textContent.trim() === 'bob@example.org' && !!a && a.textContent === 'bob@example.org@delta.another.im' && !{CI}.textContent.includes('\\\\40'); }})()"),
         ]),
         (f'encryption info delta chat{phone}', w, 720, [
             DELTA,
@@ -3387,6 +3389,18 @@ SCREENS = [
         f"{LOCK}.click()",
         ('the window says it went to the others', f"(() => {{ const c = {sheet('aim-encryption-info')}.querySelector('.unreachable'); return c?.dataset.sent === 'true' && c.querySelector('h3').textContent === 'The last message did not reach everyone' && c.querySelectorAll('.who li').length === 2; }})()"),
     ]),
+    # A members-only room's changes in who belongs (libtacky 1.3.0's
+    # muc_membership, the user 2026-11-16): short centred lines, the same
+    # change of several people close together on one, Night and Day, the
+    # desktop and the phone.
+    *[(f'room membership{suffix}', width, 720, [
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        "anotherim.backend.notify('mock', 'roomMembership', { jid: 'tacky@conference.another.im' })",
+        ('three lines, the four joins on one', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').map((r) => r.shadowRoot.querySelector('.what').textContent).join('|') === 'lena, omar, and 2 others joined|mira is now Mirabel|troll was banned'"),
+        ('each line is centred and on one line', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').every((r) => {{ const p = r.shadowRoot.querySelector('.pill').getBoundingClientRect(); const h = r.getBoundingClientRect(); return Math.abs((p.left - h.left) - (h.right - p.right)) <= 2 && p.height < 40; }})"),
+        ('the feed does not scroll sideways', f"document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     ('room send stopped', 1100, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{ROWS}.length > 0"),

@@ -400,6 +400,7 @@ export interface MessageContent {
         | 'subscription_request'
         | 'subscription_approved'
         | 'subscription_accepted'
+        | 'muc_membership'
         | 'invite'
         | 'call_invite';
     /**
@@ -430,8 +431,15 @@ export interface MessageContent {
     tel?: string[];
     /** `poll`: the poll as it stands, votes folded in. */
     poll?: Poll;
-    /** `service`: what happened (`pin`, `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, ...). */
+    /**
+     * `service`: what happened (`pin`, `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, ...);
+     * `muc_membership` (libtacky 1.3.0): `joined`, `left`, `removed`, `banned` or `renamed`.
+     */
     kind?: string;
+    /** `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID. */
+    nick?: string;
+    /** `muc_membership` of kind `renamed`: the new nick. */
+    new_nick?: string;
     /** `service`: who did it. */
     actor?: string;
     /** `service`: the kind's own attributes (`period`, `emoji`, `text`). */
@@ -463,7 +471,7 @@ export interface MessageContent {
      * started it from the device's 0.3 bundle), which older rows may carry.
      */
     direction?: CallLogDirection;
-    /** `omemo_session`: the bare JID the device belongs to; `contact`: the shared contact's ('' for phones only). */
+    /** `omemo_session`: the bare JID the device belongs to; `contact`: the shared contact's ('' for phones only); `muc_membership`: the person's real bare JID, '' when the room hides it. */
     jid?: string;
     /** `omemo_session` only: the device id. */
     device?: number;
@@ -547,14 +555,15 @@ export function isNotice(m: { content?: { type?: string } }): boolean {
  * The notices a network wrote about the chat (libtacky 1.1.5's `service`, a
  * gateway's pin, timer, screenshot ...; and a Telegram secret chat's own
  * `mtproto_ttl` and `mtproto_screenshot`; a disappearing-messages timer
- * set, `ephemeral_timer`): one centred line each, in the reader's language (`views/rows/service-row.ts`).
+ * set, `ephemeral_timer`; a members-only room's change in who belongs,
+ * `muc_membership`): one centred line each, in the reader's language (`views/rows/service-row.ts`).
  */
 export function isService(m: { content?: { type?: string } }): boolean {
     return isServiceType(m.content?.type);
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || isSubscriptionType(type);
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || isSubscriptionType(type);
 }
 
 /**

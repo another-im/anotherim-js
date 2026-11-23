@@ -57,7 +57,7 @@ import { peerPresence, showText, type PeerPresenceState } from '../state/peer-pr
 import { roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
-import { serviceActor } from './rows/service-row.js';
+import { membershipName, serviceActor } from './rows/service-row.js';
 import { personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, onSavedMessages, selfMark, selfName, selfTitle } from '../state/self-chat.js';
@@ -148,6 +148,7 @@ import { secretChats } from '../state/otr.js';
 import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -178,6 +179,8 @@ import { provideViewport, takeViewport, type Viewport } from '../state/chat-view
 // `acc jid`, are kept here only, under PLAIN_CLOSED_KEY (local-keys.ts).
 /** Our own row's shield names the undecided devices it went to while there are this many or fewer; past that it counts them. */
 const NAMED_WEAK = 3;
+/** How close together the same membership change of several people is one line, microseconds. */
+const MEMBERSHIP_GROUP_US = 10 * 60 * 1_000_000;
 
 function plainClosed(): string[] {
     try {
@@ -2982,7 +2985,7 @@ export class AimChatView extends LitElement {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
         const rows = p?.resources ?? [];
         return html`<span class="presence-pop" role="tooltip">
-            <span class="pop-jid">${chat.jid}</span>
+            <span class="pop-jid">${shownJid(chat.jid)}</span>
             ${rows.length
                 ? rows.map((r) => html`<span class="res">${deviceRow(this.store, this.acc, chat.jid, r, chat.name)}</span>`)
                 : html`<span class="res res--none">${showText('offline')}</span>`}
@@ -3278,6 +3281,38 @@ export class AimChatView extends LitElement {
                         .chat=${chat.jid}
                         ?room=${chat.groupchat}
                     ></aim-unreadable-row>`,
+                );
+                continue;
+            }
+            // A members-only room's change in who belongs (libtacky 1.3.0):
+            // a centred line, the same change of several people close
+            // together on one ("Anna, Bob and 3 others joined").
+            if (m.content?.type === 'muc_membership') {
+                const kind = m.content.kind ?? '';
+                const names = [this.#membershipName(m)];
+                // Only the kinds worded together are grouped: an unknown one stands alone with its own body.
+                while (kind === 'joined' || kind === 'left' || kind === 'removed' || kind === 'banned') {
+                    const n = list[i + 1];
+                    if (
+                        !n ||
+                        n.content?.type !== 'muc_membership' ||
+                        n.content.kind !== kind ||
+                        n.timestamp - m.timestamp > MEMBERSHIP_GROUP_US ||
+                        asDate(n.timestamp).toDateString() !== day
+                    )
+                        break;
+                    names.push(this.#membershipName(n));
+                    i++;
+                }
+                put(
+                    `m:${keyOf(m)}`,
+                    html`<aim-service-row
+                        data-key=${keyOf(m)}
+                        data-ts=${m.timestamp}
+                        .message=${m}
+                        .actor=${names[0] ?? ''}
+                        .names=${names}
+                    ></aim-service-row>`,
                 );
                 continue;
             }
@@ -4246,7 +4281,7 @@ export class AimChatView extends LitElement {
 
     /** Under our own row with buttons, who pressed which (state/quick-replies.ts). */
     #pressed(store: Store, chat: ChatEntry, m: Message): string {
-        return pressedLine(quickReplies(store).presses(this.acc, chat.jid, keyOf(m)), m, !!chat.groupchat, chat.name || chat.jid, {
+        return pressedLine(quickReplies(store).presses(this.acc, chat.jid, keyOf(m)), m, !!chat.groupchat, chat.name || shownJid(chat.jid), {
             one: (name, label) => t('{name} pressed {label}', { name, label }),
             many: (list) => t('Pressed: {list}', { list }),
         });
@@ -4855,7 +4890,16 @@ export class AimChatView extends LitElement {
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
         const item = this.store?.state.roster.find((r) => r.jid === jid);
-        return item?.name || jid;
+        return item?.name || shownJid(jid);
+    }
+
+    /** A membership row's person: the nick the room named, else the contact's name, else the JID's local part. */
+    #membershipName(m: Message): string {
+        const c = m.content;
+        if (c?.nick) return c.nick;
+        const jid = c?.jid ?? '';
+        const named = jid ? this.#memberName(jid) : '';
+        return named && named !== jid ? named : membershipName(m);
     }
 
     /**

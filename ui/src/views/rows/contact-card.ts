@@ -7,6 +7,7 @@ import { sharedStyles } from '../shared-styles.js';
 import { icon } from '../icon.js';
 import { cardEvent, cardStyles } from './card-styles.js';
 import '../avatar.js';
+import { shownJid } from '../../protocol/jid.js';
 
 /**
  * A shared contact (https://ns.another.im/contact/0, libtacky's content `contact`): the
@@ -53,14 +54,14 @@ export class AimContactCard extends LitElement {
         if (!m || c?.type !== 'contact') return nothing;
         const jid = (c.jid ?? '').trim();
         const tel = (c.tel ?? []).map((x) => String(x).trim()).filter(Boolean);
-        const name = (c.name ?? '').trim() || jid || tel[0] || t('Contact');
+        const name = (c.name ?? '').trim() || shownJid(jid) || tel[0] || t('Contact');
         const own = !!jid && jid === this.acc;
         const add = jid || tel[0] || '';
         return html`<div class="card">
                 ${jid ? html`<aim-avatar .acc=${this.acc} .jid=${jid} .name=${name}></aim-avatar>` : html`<span class="glyph">${icon('contactCard', 22)}</span>`}
                 <div class="what">
                     <span class="title">${name}</span>
-                    ${jid && jid !== name ? html`<span class="line jid">${jid}</span>` : nothing}
+                    ${jid && shownJid(jid) !== name ? html`<span class="line jid">${shownJid(jid)}</span>` : nothing}
                     ${tel.map(
                         (n) =>
                             html`<button class="tel" type="button" title=${t('Copy')} @click=${() => cardEvent(this, keyOf(m), { action: 'copy', text: n })}>${n}</button>`,

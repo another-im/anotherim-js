@@ -952,3 +952,40 @@ mockHandler('muc.join_by_link', (args, ctx) => {
     findMockHandler('bookmarks.item')?.({ acc: ctx.acc, jid: room, autojoin: 1, ...(args.nick ? { nick: args.nick } : {}) }, { ...ctx, jid: room });
     return room;
 });
+
+/**
+ * Not a backend method: a members-only room's changes in who belongs as
+ * libtacky 1.3.0 files them (`muc_membership` notice rows), for the tests
+ * and the WebKit smoke: four people given membership a moment apart, Mira
+ * renamed and someone banned.
+ *
+ *     anotherim.backend.notify('mock', 'roomMembership', { jid: 'tacky@conference.another.im' })
+ */
+mockHandler('mock.roomMembership', (_args, ctx) => {
+    const room = ctx.jid.replace(/\?join$/, '');
+    const start = nowUs();
+    const changes: Array<Partial<NonNullable<Message['content']>>> = [
+        { kind: 'joined', nick: 'lena', jid: 'lena@example.org' },
+        { kind: 'joined', nick: 'omar', jid: 'omar@example.org' },
+        { kind: 'joined', nick: '', jid: 'pia@example.org' },
+        { kind: 'joined', nick: 'quinn', jid: 'quinn@example.org' },
+        { kind: 'renamed', nick: 'mira', jid: 'mira@example.org', new_nick: 'Mirabel' },
+        { kind: 'banned', nick: 'troll', jid: 'troll@example.net' },
+    ];
+    changes.forEach((c, i) => {
+        const message: Message = {
+            timestamp: start + i * 1000,
+            is_outgoing: false,
+            edited: false,
+            edited_ts: 0,
+            retracted: false,
+            reply_to_ts: 0,
+            reactions: {},
+            from_jid: '',
+            content: { type: 'muc_membership', body: `${c.nick || c.jid} ${c.kind}`, ...c },
+        };
+        (ctx.history[room] ??= []).push(message);
+        ctx.emit('message', 'New', { acc: ctx.acc, jid: room, message: message as unknown as JsonValue });
+    });
+    return null;
+});

@@ -19,6 +19,7 @@ import './sheet.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
+import { shownJid } from '../protocol/jid.js';
 
 /*
  * Muting and blocking, from the menus (NOTIFY.md §2, §4): "Mute…" opens a
@@ -58,7 +59,7 @@ export function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem 
         label: t('Mute…'),
         icon: 'notificationsOff',
         run: () =>
-            store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || chat.jid, ...(chat.groupchat ? { room: mode ?? 'every' } : {}) }),
+            store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || shownJid(chat.jid), ...(chat.groupchat ? { room: mode ?? 'every' } : {}) }),
     };
 }
 
@@ -222,8 +223,8 @@ export async function confirmDecline(store: Store, acc: string, jid: string, nam
 // A contact's only: not a room, nor one of its occupants in a private
 // message, nor ourselves (#140).
 const blocks = (acc: string, chat: ChatEntry) => !chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && !isSelfChat(chat, acc);
-contribute('chat-row', 500, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)], 'remove');
-contribute('chat-header', 350, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
+contribute('chat-row', 500, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || shownJid(chat.jid))], 'remove');
+contribute('chat-header', 350, ({ acc, chat }, store) => [blocks(acc, chat) && blockEntry(acc, chat.jid, store, chat.name || shownJid(chat.jid))]);
 // Contact info mutes from its Mute / Unmute tile (contact-info.ts), with this same entry.
 
 /** The composer of a blocked contact: nothing goes out until they are unblocked. */
@@ -314,7 +315,7 @@ export class AimMuteSheet extends LitElement {
                 : what === 'none' && this.room
                   ? t('No notifications from this room, mentions included.')
                   : t('No notifications from this chat.');
-        return html`<aim-sheet data-sheet="mute-chat" heading=${t('Mute {name}', { name: this.name || this.jid })}>
+        return html`<aim-sheet data-sheet="mute-chat" heading=${t('Mute {name}', { name: this.name || shownJid(this.jid) })}>
             <div class="settings">
                 ${this.room ? this.#roomCard(what!) : nothing}
                 <section class="card" aria-label=${t('For how long')}>
@@ -461,7 +462,7 @@ export class AimBlockedSheet extends LitElement {
                         : html`<ul class="rows">
                               ${list.map(
                                   (jid) => html`<li class="row">
-                                      <span class="jid">${jid}</span>
+                                      <span class="jid">${shownJid(jid)}</span>
                                       <button class="btn btn--quiet unblock" @click=${() => b!.unblock(this.acc, jid)}>${t('Unblock')}</button>
                                   </li>`,
                               )}

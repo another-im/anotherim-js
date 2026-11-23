@@ -61,6 +61,7 @@ import './profile-editor.js';
 import './own-sessions.js';
 import { mtproto } from '../state/mtproto.js';
 import { statusText } from '../state/one-status.js';
+import { shownJid } from '../protocol/jid.js';
 
 /** One resource of theirs, as the "Devices" list draws it (views/device-rows.ts). */
 export type OnlineDevice = DeviceRow;
@@ -1466,7 +1467,7 @@ export class AimContactInfo extends LitElement {
     /** The address, copied on a tap or by the copy tool beside it, with its QR code (`xmpp:` URI) behind the tool at the right. */
     #addressFact(address: string, cls = 'address') {
         const copy = () => void this.store.ui.copy(address, t('Address copied'));
-        const value = html`<button type="button" class="copyable jid" title=${t('Copy address')} @click=${copy}>${address}</button>`;
+        const value = html`<button type="button" class="copyable jid" title=${t('Copy address')} @click=${copy}>${shownJid(address)}</button>`;
         const tool = html`<button type="button" class="tool copy-address" title=${t('Copy address')} @click=${copy}>
                 ${icon('contentCopy', 20)}<span class="sr-only">${t('Copy address')}</span>
             </button>
@@ -1697,7 +1698,7 @@ export class AimContactInfo extends LitElement {
         const seeTheirs = subscription === 'to' || subscription === 'both';
         const shareMine = subscription === 'from' || subscription === 'both';
         const asking = ask === 'subscribe' && !seeTheirs;
-        const who = rosterName || this.jid;
+        const who = rosterName || shownJid(this.jid);
         const shareSub =
             theyAsk && !shareMine
                 ? t('They ask to see your status.')
@@ -1804,7 +1805,7 @@ export class AimContactInfo extends LitElement {
         const rows = [];
         if (offersCommands(this.store, this.acc, this.jid)) {
             rows.push(
-                this.#glyphRow('terminal', t('Commands'), 'commands', () => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: entry?.name || this.jid }), false),
+                this.#glyphRow('terminal', t('Commands'), 'commands', () => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: entry?.name || shownJid(this.jid) }), false),
             );
         }
         if (kind === 'contact') {
@@ -1934,7 +1935,7 @@ contribute('contact-info', 95, ({ acc, jid, kind, chat }, store) =>
                   label: c.name,
                   icon: 'terminal' as const,
                   separator: i === 0,
-                  run: () => store.ui.open('adhoc', { acc, jid, name: chat?.name || jid, node: c.node, target: c.jid, commandName: c.name }),
+                  run: () => store.ui.open('adhoc', { acc, jid, name: chat?.name || shownJid(jid), node: c.node, target: c.jid, commandName: c.name }),
               }))
         : [],
 );

@@ -14,6 +14,7 @@ import { reason } from '../state/reason.js';
 import './sheet.js';
 import './account-select.js';
 import './avatar.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * "New private group…" and "New public channel…", the pencil's menu
@@ -186,7 +187,7 @@ export class AimCreateRoomSheet extends LitElement {
 
     #nameOf(jid: string): string {
         if (this.account !== this.store.state.activeAccount) return jid;
-        return this.store.state.roster.find((r) => r.jid === jid)?.name || jid;
+        return this.store.state.roster.find((r) => r.jid === jid)?.name || shownJid(jid);
     }
 
     get #working(): boolean {

@@ -2700,3 +2700,17 @@ describe('<aim-chat-view> the disappearing-messages timer under the name', () =>
         await done();
     });
 });
+
+describe('a members-only room\'s membership notices', () => {
+    it('draws them as centred lines, the same change of several people close together on one', async () => {
+        const { view, backend, done } = await page(ROOM);
+        backend.notify('mock', 'roomMembership', { jid: ROOM });
+        const lines = () =>
+            [...view.shadowRoot!.querySelectorAll('aim-service-row')]
+                .filter((r) => r.message?.content?.type === 'muc_membership')
+                .map((r) => r.shadowRoot!.querySelector('.what')?.textContent ?? '');
+        await vi.waitFor(() => expect(lines()).toHaveLength(3), WAIT);
+        expect(lines()).toEqual(['lena, omar, and 2 others joined', 'mira is now Mirabel', 'troll was banned']);
+        await done();
+    });
+});

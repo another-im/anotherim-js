@@ -4,7 +4,7 @@ import type { Store } from '../../state/store.js';
 import type { MenuItem } from '../../state/ui.js';
 import type { Occupant } from '../../protocol/model.js';
 import { roomOf } from '../../protocol/model.js';
-import { sameJid } from '../../protocol/jid.js';
+import { sameJid, shownJid } from '../../protocol/jid.js';
 import { errorText } from '../../state/observable.js';
 import {
     LIST_WHAT,
@@ -319,7 +319,7 @@ export class AimRoomMembers extends LitElement {
                       class="tool person-menu"
                       title=${t('Actions for this person')}
                       aria-label=${t('Actions for this person')}
-                      @click=${(e: MouseEvent) => this.store.ui.menu({ ...below(e.currentTarget as Element), title: name, ...(name !== item.jid && item.jid ? { subtitle: item.jid } : {}), items })}
+                      @click=${(e: MouseEvent) => this.store.ui.menu({ ...below(e.currentTarget as Element), title: name, ...(name !== item.jid && item.jid ? { subtitle: shownJid(item.jid) } : {}), items })}
                   >
                       ${icon('moreHoriz', 18)}
                   </button>`

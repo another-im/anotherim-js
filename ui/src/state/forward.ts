@@ -7,6 +7,7 @@ import { authorOf, authors, knownName } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
 import { neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * A forward of a file that came encrypted into a chat that is not (the
@@ -76,7 +77,7 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
                   "{chat} is not end-to-end encrypted: the server can read the file's key.",
                   "{chat} is not end-to-end encrypted: the server can read the files' keys.",
                   files,
-                  { chat: one.name || one.jid },
+                  { chat: one.name || shownJid(one.jid) },
               )
             : tn(
                   "Some chats you picked are not end-to-end encrypted: the server can read the file's key.",
@@ -88,7 +89,7 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
               '{chat} is not end-to-end encrypted: the file is re-uploaded unencrypted, readable by the server.',
               '{chat} is not end-to-end encrypted: the files are re-uploaded unencrypted, readable by the server.',
               files,
-              { chat: one.name || one.jid },
+              { chat: one.name || shownJid(one.jid) },
           )
         : tn(
               'Some chats you picked are not end-to-end encrypted: the file is uploaded again unencrypted there.',
