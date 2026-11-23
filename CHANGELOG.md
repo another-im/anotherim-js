@@ -22,6 +22,9 @@ new words: the end-to-end tests find controls by their English labels.
   and "Join room…" open the dialog. "Rooms on another server…" and
   "More" are Advanced now.
 
+- A menu opened with a right click or a long press no longer draws the
+  blue keyboard mark on its first item; the mark appears once a key is
+  pressed, and at once for a menu opened from the keyboard.
 - Web: a conference link opened with no account gets a join page: a
   name, Join as guest, and a shell of its own with the voice channel
   and the text channel beside it, Leave ending the session (the server

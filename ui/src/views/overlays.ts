@@ -133,6 +133,16 @@ export class AimOverlays extends LitElement {
                 outline: none;
             }
 
+            /* Opened by the pointer: the focus is there, its mark is not, until a key (#byPointer). */
+            .menu[data-quiet] :focus-visible {
+                outline: none;
+            }
+
+            .menu[data-quiet] button.item:focus-visible:not(:hover),
+            .menu[data-quiet] button.views:focus-visible:not(:hover) {
+                background: transparent;
+            }
+
             .menu button.item:disabled,
             .menu button.item.inactive {
                 color: var(--text-dim);
@@ -604,6 +614,27 @@ export class AimOverlays extends LitElement {
 
     #unsubscribe: (() => void) | undefined;
 
+    /*
+     * Whether the last thing the user did was with a pointer (a click, a
+     * right click, a touch) or a key. A menu opened by the pointer takes
+     * the focus on its first item, so the keys work at once, but draws no
+     * keyboard mark on it until a key is pressed (the user, 2026-11-23: "this
+     * blue selector appears just after right click. it should appear only
+     * after keyboard click"): WebKit counts a focus given from script as a
+     * keyboard one. A menu opened from the keyboard (the context-menu key,
+     * Shift+F10) shows the mark at once.
+     */
+    #pointer = false;
+    #byPointer = () => {
+        this.#pointer = true;
+    };
+    #byKey = (e: KeyboardEvent) => {
+        // A modifier alone (Shift, Ctrl) is no walk through anything.
+        if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+        this.#pointer = false;
+        this.renderRoot?.querySelector('.menu[data-quiet]')?.removeAttribute('data-quiet');
+    };
+
     override connectedCallback() {
         super.connectedCallback();
         this.ui = this.store.ui.state;
@@ -618,6 +649,8 @@ export class AimOverlays extends LitElement {
         });
         window.addEventListener('keydown', this.#onMediaEscape, true);
         document.addEventListener('keydown', this.#onEscape);
+        window.addEventListener('pointerdown', this.#byPointer, true);
+        window.addEventListener('keydown', this.#byKey, true);
         this.#width = innerWidth;
         window.addEventListener('resize', this.#onResize);
     }
@@ -628,6 +661,8 @@ export class AimOverlays extends LitElement {
         this.#cancelItemPress();
         window.removeEventListener('keydown', this.#onMediaEscape, true);
         document.removeEventListener('keydown', this.#onEscape);
+        window.removeEventListener('pointerdown', this.#byPointer, true);
+        window.removeEventListener('keydown', this.#byKey, true);
         window.removeEventListener('resize', this.#onResize);
         this.#menuLayer?.release(false);
         this.#dialogLayer?.release(false);
@@ -784,6 +819,7 @@ export class AimOverlays extends LitElement {
         el.style.top = `${p.top}px`;
         if (document.activeElement !== el && !el.contains(document.activeElement)) {
             // Not the address under the title: Enter on a menu just opened is an item's.
+            el.toggleAttribute('data-quiet', this.#pointer);
             el.querySelector<HTMLElement>('button:not(:disabled):not(.addr)')?.focus({ preventScroll: true });
         }
     }

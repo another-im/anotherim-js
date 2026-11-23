@@ -101,6 +101,27 @@ describe('the popup menu', () => {
         expect(root.querySelector('.menu-title span')!.textContent).toBe('mira@example.net');
     });
 
+    // The user, 2026-11-23: "this blue selector appears just after right
+    // click. it should appear only after keyboard click".
+    it('draws no focus mark on a menu opened by the pointer until a key is pressed; one opened from the keyboard has it', async () => {
+        const { store, open, overlays } = await mounted();
+        window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        let root = await open([{ label: 'A', run: () => undefined }, { label: 'B', run: () => undefined }]);
+        const menu = () => root.querySelector<HTMLElement>('.menu')!;
+        expect(menu().hasAttribute('data-quiet')).toBe(true);
+        // A modifier alone changes nothing; an arrow brings the mark back.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }));
+        expect(menu().hasAttribute('data-quiet')).toBe(true);
+        root.querySelector('.menu-scrim')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true }));
+        expect(menu().hasAttribute('data-quiet')).toBe(false);
+        store.ui.closeMenu();
+        await overlays.updateComplete;
+        // Opened from the keyboard (the context-menu key): the mark at once.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true }));
+        root = await open([{ label: 'A', run: () => undefined }]);
+        expect(menu().hasAttribute('data-quiet')).toBe(false);
+    });
+
     it('opens nothing for an empty list', async () => {
         const { store, open } = await mounted();
         const root = await open([false, null]);
