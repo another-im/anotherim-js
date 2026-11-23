@@ -6216,7 +6216,7 @@ def dm_reaction_screens(theme):
             ('a folded 1:1 pill: the most given, its two faces and "+1"', f"(() => {{ const p = {DM_PILL}(3); return p.classList.contains('reaction--folded') && p.querySelectorAll('.faces aim-avatar').length === 2 && p.querySelector('.count').textContent === '+1'; }})()"),
             ("a room's pill: its lone 1, no faces", f"{DM_PILL}(4).querySelector('.count')?.textContent === '1' && !{DM_PILL}(4).querySelector('.faces')"),
             ("one height for all, the room's too; the faces inside the pill, overlapping", f"(() => {{ const h = {DM_REACTED}.map((_, i) => {DM_PILL}(i).getBoundingClientRect().height); const ok = h.every((x) => Math.abs(x - h[4]) <= 0.5 && x <= 20); const p = {DM_PILL}(1).getBoundingClientRect(); const [a, b] = [...{DM_PILL}(1).querySelectorAll('.faces aim-avatar')].map((x) => x.getBoundingClientRect()); return ok && a.top >= p.top - 0.5 && a.bottom <= p.bottom + 0.5 && b.right <= p.right + 0.5 && a.height >= 14 && a.height <= 17 && b.left < a.right; }})()"),
-            ('the label still names who gave it', f"{DM_PILL}(0).getAttribute('aria-label') === '\\u{{1f44d}} pavel@another.im' && {DM_PILL}(1).querySelector('.faces').getAttribute('aria-hidden') === 'true'"),
+            ('the label still names who gave it, as the rows name them', f"{DM_PILL}(0).getAttribute('aria-label') === '\\u{{1f44d}} Pavel' && {DM_PILL}(1).querySelector('.faces').getAttribute('aria-hidden') === 'true'"),
             ('no bubble overflows, no line wraps', f"{DM_REACTED}.every((r) => {{ const b = r.shadowRoot.querySelector('.bubble'); const f = r.shadowRoot.querySelector('.reaction-foot'); const p = r.shadowRoot.querySelector('.reaction-foot .reaction').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && f.scrollWidth <= f.clientWidth + 1 && p.height <= 20; }})"),
         ], '', None, theme))
     out.append((f'reactions 1:1 list phone {theme}', 360, 720, [
@@ -6231,6 +6231,56 @@ def dm_reaction_screens(theme):
 
 
 SCREENS += dm_reaction_screens('night') + dm_reaction_screens('day')
+
+# A pill's hover card (the user, 2026-11-23: "this '🔥 desu; ❤ Еврейский
+# бизнес' is looking ugly, especially with ';'. Use avatars and line breaks
+# as in readers hover, but slightly differ with emojis"): the eye's card,
+# one person a line, face, name and the emoji at the line's end. Three
+# rows by hand: the report's folded room pill, a room pill of one kind
+# given by seven (five shown, "+2 more"), a 1:1's folded pill.
+REACTOR_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-reactors'; "
+    "const ME = anotherim.store.state.activeAccount, HIM = 'pavel@another.im', ROOM = 'tacky@conference.another.im'; "
+    "const add = (n, over, set = () => {}) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9500 + n, is_outgoing: false, from_jid: `${ROOM}/Wendy`, nick: 'Wendy', server_status: '', remote_status: '', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, content: { type: 'text', body: 'Who is in for Friday?' }, ...over }; "
+    "r.avatarAcc = ME; r.showNick = true; r.author = 'Wendy'; set(r); box.append(r); }; "
+    "add(1, { reactions: { '\\u{1f525}': { reactors: ['desu'], mine: false }, '\\u{2764}\\u{fe0f}': { reactors: ['\\u0415\\u0432\\u0440\\u0435\\u0439\\u0441\\u043a\\u0438\\u0439 \\u0431\\u0438\\u0437\\u043d\\u0435\\u0441'], mine: false } } }); "
+    "add(2, { content: { type: 'text', body: 'Me!' }, reactions: { '\\u{1f44d}': { reactors: ['Lena', 'Noor', 'Kalev', 'mira', 'reed', 'asx', 'tlasol'], mine: false } } }); "
+    "add(3, { from_jid: HIM, nick: '', content: { type: 'text', body: 'Bring the photos' }, reactions: { '\\u{2764}\\u{fe0f}': { reactors: [HIM, ME], mine: true }, '\\u{1f602}': { reactors: [HIM], mine: false } } }, (r) => { r.showNick = false; r.author = 'Pavel'; r.reactorNames = { [ME]: 'Ann', [HIM]: 'Pavel' }; }); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+)
+REACTOR_ROW = f"((i) => [...{CHAT}.querySelectorAll('#smoke-reactors aim-message-row')][i])"
+REACTOR_CARD = f"((i) => {REACTOR_ROW}(i).shadowRoot.querySelector('[data-testid=\"reactors-card\"]'))"
+REACTOR_LINES = f"((i) => [...{REACTOR_CARD}(i).querySelectorAll('li')].map((li) => li.querySelector('.seen-name').textContent + '|' + li.querySelector('.seen-emoji').textContent).join())"
+
+
+def reactors_card_screens(theme):
+    out = []
+    cases = (
+        ('folded', 0, "'desu|\\u{1f525},\\u0415\\u0432\\u0440\\u0435\\u0439\\u0441\\u043a\\u0438\\u0439 \\u0431\\u0438\\u0437\\u043d\\u0435\\u0441|\\u{2764}\\u{fe0f}'", 2),
+        ('single', 1, "'Lena|\\u{1f44d},Noor|\\u{1f44d},Kalev|\\u{1f44d},mira|\\u{1f44d},reed|\\u{1f44d}'", 5),
+        ('1:1', 2, "'Pavel|\\u{2764}\\u{fe0f}\\u{1f602},Ann|\\u{2764}\\u{fe0f}'", 2),
+    )
+    for case, i, want, faces in cases:
+        for kind, w in (('', 1100), (' phone', 360)):
+            if kind and case != 'folded':
+                continue
+            out.append((f'reactors card {case}{kind} {theme}', w, 720, [
+                OPEN_ROOM,
+                "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+                REACTOR_ROWS,
+                f"{REACTOR_ROW}({i}).scrollIntoView({{ block: 'end' }})",
+                ('the pill has no native title, its label no "; "', f"(() => {{ const p = {REACTOR_ROW}({i}).shadowRoot.querySelector('.reaction-foot .reaction'); return !p.hasAttribute('title') && !p.getAttribute('aria-label').includes(';'); }})()"),
+                f"{REACTOR_ROW}({i}).shadowRoot.querySelector('.reaction-foot .reaction').dispatchEvent(new PointerEvent('pointerenter', {{ pointerType: 'mouse' }}))",
+                ('a mouse over the pill: one person a line, face, name and emoji, inside the window',
+                 f"(() => {{ const c = {REACTOR_CARD}({i}); if (!c || !c.matches(':popover-open')) return false; const r = c.getBoundingClientRect(); return {REACTOR_LINES}({i}) === {want} && c.querySelectorAll('li aim-avatar').length === {faces} && c.querySelector('.seen-head').textContent === 'Reactions' && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+                ('the emoji at the line\'s end, after the name', f"[...{REACTOR_CARD}({i}).querySelectorAll('li')].every((li) => {{ const n = li.querySelector('.seen-name').getBoundingClientRect(); const e = li.querySelector('.seen-emoji').getBoundingClientRect(); const l = li.getBoundingClientRect(); return e.left >= n.right - 0.5 && Math.abs(e.right - (l.right - 12)) <= 1.5; }})"),
+                *([('seven given: five shown, "+2 more"', f"{REACTOR_CARD}({i}).querySelector('.seen-more')?.textContent === '+2 more'")] if case == 'single' else []),
+            ], '', None, theme))
+    return out
+
+
+SCREENS += reactors_card_screens('night') + reactors_card_screens('day')
 
 # A destroyed room (interop issue 1, comment 1015: destroyed from the room
 # menu, the row stayed as if nothing happened and the next sign-in made the

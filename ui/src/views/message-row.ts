@@ -829,6 +829,13 @@ export class AimMessageRow extends LitElement {
                 padding: 3px 12px;
                 --size: 22px;
             }
+            .seen-pop .seen-emoji {
+                margin-inline-start: auto;
+                padding-inline-start: 8px;
+                font-size: 15px;
+                line-height: 1;
+                white-space: nowrap;
+            }
             .seen-pop .seen-name {
                 min-width: 0;
                 overflow: hidden;
@@ -1755,6 +1762,8 @@ export class AimMessageRow extends LitElement {
 
     /** The eye's hover card is up, and where: the eye's box when it opened. */
     @state() private seenAt: DOMRect | null = null;
+    /** The reaction pill's hover card is up, and where: the pill's box when it opened. */
+    @state() private reactorsAt: DOMRect | null = null;
     /** Unblock pressed on a send the block refused: Retry now can go (`#failedLine`). */
     @state() private unblocked = false;
 
@@ -1848,6 +1857,7 @@ export class AimMessageRow extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.seenAt = null;
+        this.reactorsAt = null;
         this.#closeReactions();
         clearTimeout(this.#tick);
         this.#tick = undefined;
@@ -2052,6 +2062,7 @@ export class AimMessageRow extends LitElement {
             ${own ? gutter : nothing}
             ${this.reactionsAt && reactions ? this.#reactionsList(this.reactionsAt) : nothing}
             ${this.seenAt && this.seenCount > 0 ? this.#seenCard(m, this.seenAt) : nothing}
+            ${this.reactorsAt && reactions && !this.reactionsAt ? this.#reactorsCard(this.reactorsAt) : nothing}
             ${this.selecting
                 ? html`<span class="pick ${this.selected ? 'on' : ''} ${this.selected && this.pickedFiles ? 'part' : ''}" role="checkbox" aria-checked=${this.selected ? (this.pickedFiles ? 'mixed' : 'true') : 'false'} aria-label=${t('Select')}>
                       ${this.selected ? icon('check', 14) : nothing}
@@ -3355,15 +3366,23 @@ export class AimMessageRow extends LitElement {
         if (!entries.length) return null;
         const [[emoji, top], ...rest] = entries as [[string, Reaction], ...Array<[string, Reaction]>];
         const mine = entries.some(([, r]) => r.mine);
-        const who = entries.map(([e, r]) => `${e} ${r.reactors.join(', ')}`).join('; ');
+        // Named person by person, as the hover card lists them: no "; " between kinds (the user, 2026-11-23).
+        const people = this.#reactors(entries);
+        const who = rest.length
+            ? people.map((p) => `${p.name} ${p.emojis.join(' ')}`).join(', ')
+            : `${emoji} ${people.map((p) => p.name).join(', ')}`;
         const pill = rest.length
             ? html`<button
                   class="reaction reaction--folded ${mine ? 'reaction--mine' : ''}"
-                  title=${who}
                   aria-label=${who}
                   aria-haspopup="true"
                   aria-expanded=${this.reactionsAt ? 'true' : 'false'}
-                  @click=${this.#reactionsToggle}
+                  @pointerenter=${this.#reactorsHover}
+                  @pointerleave=${this.#reactorsLeave}
+                  @click=${(e: Event) => {
+                      this.reactorsAt = null;
+                      this.#reactionsToggle(e);
+                  }}
                   @keydown=${(e: KeyboardEvent) => {
                       if (e.key === 'Escape' && this.reactionsAt) {
                           e.stopPropagation();
@@ -3373,10 +3392,14 @@ export class AimMessageRow extends LitElement {
               ><span class="emoji">${emoji}</span>${this.showNick ? nothing : this.#givers(top)}<span class="count">+${rest.length}</span></button>`
             : html`<button
                   class="reaction ${top.mine ? 'reaction--mine' : ''}"
-                  title=${top.reactors.join(', ')}
                   aria-label=${who}
                   aria-pressed=${top.mine ? 'true' : 'false'}
-                  @click=${(e: Event) => this.#react(e, emoji)}
+                  @pointerenter=${this.#reactorsHover}
+                  @pointerleave=${this.#reactorsLeave}
+                  @click=${(e: Event) => {
+                      this.reactorsAt = null;
+                      this.#react(e, emoji);
+                  }}
               ><span class="emoji">${emoji}</span>${this.#givers(top)}</button>`;
         return html`<div class="reactions" role="group" aria-label=${t('Reactions')}>${pill}</div>`;
     }
@@ -3910,21 +3933,78 @@ export class AimMessageRow extends LitElement {
     #seenCard(m: Message, at: DOMRect) {
         const all = this.seenBy?.(m) ?? [];
         if (!all.length) return nothing;
+        return this.#facesCard(at, 'seen-card', tn('Read by {n} person', 'Read by {n} people', all.length, { n: all.length }), all);
+    }
+
+    /**
+     * A hover card of people, the eye's and the reaction pill's: a head,
+     * up to `SEEN_FACES` of them as face, name and (a reaction's) emoji at
+     * the line's end, then "+N more"; over `at` (under it near the
+     * window's top), in the top layer.
+     */
+    #facesCard(at: DOMRect, id: string, head: string, all: ReadonlyArray<SeenFace & { emojis?: readonly string[] }>) {
         const shown = all.slice(0, SEEN_FACES);
         const more = all.length - shown.length;
         const above = at.top > window.innerHeight / 2;
         const width = 220;
         const left = Math.max(8, Math.min(at.left, window.innerWidth - width - 8));
         const place = above ? `bottom:${Math.round(window.innerHeight - at.top + 6)}px` : `top:${Math.round(at.bottom + 6)}px`;
-        return html`<div class="seen-pop" data-testid="seen-card" popover="manual" role="tooltip" style="${place};left:${Math.round(left)}px;max-width:${width}px">
-            <div class="seen-head">${tn('Read by {n} person', 'Read by {n} people', all.length, { n: all.length })}</div>
+        return html`<div class="seen-pop" data-testid=${id} popover="manual" role="tooltip" style="${place};left:${Math.round(left)}px;max-width:${width}px">
+            <div class="seen-head">${head}</div>
             <ul>
                 ${shown.map(
-                    (f) => html`<li><aim-avatar nobadge .acc=${f.acc} .jid=${f.jid} .name=${f.name}></aim-avatar><span class="seen-name">${f.name}</span></li>`,
+                    (f) =>
+                        html`<li>
+                            <aim-avatar nobadge .acc=${f.acc} .jid=${f.jid} .name=${f.name}></aim-avatar><span class="seen-name">${f.name}</span
+                            >${f.emojis ? html`<span class="seen-emoji">${f.emojis.join('')}</span>` : nothing}
+                        </li>`,
                 )}
             </ul>
             ${more > 0 ? html`<div class="seen-more">${tn('+{n} more', '+{n} more', more, { n: more })}</div>` : nothing}
         </div>`;
+    }
+
+    /**
+     * Who reacted, person by person in the order the kinds are shown (most
+     * given first), each with every emoji they gave: a room names them by
+     * nick (a full occupant JID from some sources), its face the
+     * occupant's; a 1:1 by bare JID, named as the rows are.
+     */
+    #reactors(entries: ReadonlyArray<readonly [string, Reaction]>): Array<SeenFace & { emojis: string[] }> {
+        const room = this.showNick ? (this.message?.from_jid ?? '').split('/')[0] || '' : '';
+        const out = new Map<string, SeenFace & { emojis: string[] }>();
+        for (const [emoji, r] of entries) {
+            for (const who of r.reactors) {
+                let p = out.get(who);
+                if (!p) {
+                    const full = this.showNick && /^[^/@\s]+@[^/\s]+\//.test(who);
+                    const name = this.showNick ? (full ? who.slice(who.indexOf('/') + 1) : who) : this.reactorNames[who] || who;
+                    const jid = this.showNick && !full ? (room ? `${room}/${who}` : '') : who;
+                    p = { acc: this.avatarAcc, jid, name, emojis: [] };
+                    out.set(who, p);
+                }
+                if (!p.emojis.includes(emoji)) p.emojis.push(emoji);
+            }
+        }
+        return [...out.values()];
+    }
+
+    /** A mouse over a reaction pill: who gave what (`#reactorsCard`); a tap keeps what it did. */
+    #reactorsHover = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse' || this.selecting || this.reactionsAt) return;
+        this.reactorsAt = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    };
+
+    #reactorsLeave = (e: PointerEvent) => {
+        if (e.pointerType !== 'mouse') return;
+        this.reactorsAt = null;
+    };
+
+    /** The reaction pill's hover card, as the eye's: one person a line, their face, name and emoji. */
+    #reactorsCard(at: DOMRect) {
+        const people = this.#reactors(reactionKinds(this.message?.reactions));
+        if (!people.length) return nothing;
+        return this.#facesCard(at, 'reactors-card', t('Reactions'), people);
     }
 }
 

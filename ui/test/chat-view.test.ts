@@ -486,7 +486,9 @@ describe('<aim-message-row> for the chat page', () => {
         expect(pills()).toEqual([['\u{1f44d}', null]]);
         const mine = root.querySelector('.reaction--mine')!;
         expect(mine.getAttribute('aria-pressed')).toBe('true');
-        expect(mine.getAttribute('title')).toBe('a@b, c@d');
+        // No native title: a mouse gets the hover card (reactors-card.test.ts); the label names them.
+        expect(mine.hasAttribute('title')).toBe(false);
+        expect(mine.getAttribute('aria-label')).toBe('\u{1f44d} a@b, c@d');
         el.message = row({ timestamp: 5, reactions: {} });
         await el.updateComplete;
         expect(root.querySelector('.reaction-foot')).toBeNull();
@@ -509,7 +511,7 @@ describe('<aim-message-row> for the chat page', () => {
         expect(pill().querySelector('.count')).toBeNull();
         expect(faces()).toEqual([['pat@x', 'Pat']]);
         expect(pill().querySelector('.faces')!.getAttribute('aria-hidden')).toBe('true');
-        expect(pill().getAttribute('aria-label')).toBe('\u{1f44d} pat@x');
+        expect(pill().getAttribute('aria-label')).toBe('\u{1f44d} Pat');
         // Both on the same emoji: both faces, ours named as we are, still no number.
         el.message = row({ timestamp: 5, reactions: { '\u{1f44d}': { reactors: ['pat@x', 'me@x'], mine: true } } });
         await el.updateComplete;
@@ -525,7 +527,7 @@ describe('<aim-message-row> for the chat page', () => {
         await el.updateComplete;
         expect(pill().querySelector('.count')?.textContent).toBe('1');
         expect(pill().querySelector('.faces')).toBeNull();
-        expect(pill().getAttribute('aria-label')).toBe('\u{1f44d} room@conf/Pat');
+        expect(pill().getAttribute('aria-label')).toBe('\u{1f44d} Pat'); // an occupant by nick
     });
 
     it('draws the faces in a 1:1 folded pill and its list, the kinds still "+N"', async () => {
@@ -568,7 +570,8 @@ describe('<aim-message-row> for the chat page', () => {
         expect([pill.querySelector('.emoji')!.textContent, pill.querySelector('.count')!.textContent]).toEqual(['\u{1f44d}', '+2']);
         // One of them is ours: the folded pill is filled.
         expect(pill.classList.contains('reaction--mine')).toBe(true);
-        expect(pill.getAttribute('aria-label')).toBe('\u{1f44d} a@b, c@d; \u{2764} e@f; \u{1f62e} g@h');
+        // Person by person, no "; " (the user, 2026-11-23).
+        expect(pill.getAttribute('aria-label')).toBe('a@b \u{1f44d}, c@d \u{1f44d}, e@f \u{2764}, g@h \u{1f62e}');
         const got: unknown[] = [];
         el.addEventListener('react', (e) => got.push((e as CustomEvent).detail));
         pill.click();
