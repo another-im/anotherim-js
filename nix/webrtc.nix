@@ -23,26 +23,59 @@
 
 let
   webrtcMk = builtins.readFile (src + "/webrtc.mk");
+  # NAME ?= value, the last assignment of it in webrtc.mk at the start of a
+  # line (a value ends at a space, a tab, a comment or the line's end). For
+  # a variable webrtc.mk assigns per host, that is its non-Mac branch.
   pin =
     name:
     let
-      m = builtins.match "(.*\n)?${name} *[:?]?= *([^ \n]+)\n.*" webrtcMk;
+      m = builtins.match "(.*\n)?${name}[ \t]*[:?]?=[ \t]*([^ \t\n#]+)[^\n]*\n.*" webrtcMk;
     in
     if m == null then
-      throw "libtacky: tacky-media/webrtc.mk defines no ${name}"
+      throw "anotherim: libtacky's tacky-media/webrtc.mk defines no ${name}"
     else
       builtins.elemAt m 1;
+  # A value with its $(NAME)s expanded, `linux` naming this host's value of
+  # those webrtc.mk assigns per host, rather than relying on which branch
+  # `pin` lands on.
+  linux = {
+    WEBRTC_CLANG_HOST = "Linux_x64";
+  };
+  expand =
+    value:
+    lib.concatMapStrings (
+      x:
+      if builtins.isList x then
+        let
+          n = builtins.head x;
+        in
+        expand (linux.${n} or (pin n))
+      else
+        x
+    ) (builtins.split "[$][(]([A-Z0-9_]+)[)]" value);
+  var = name: expand (pin name);
   # The Linux host's clang checksum, which follows the Mac one in the file.
-  clangSha = builtins.elemAt (builtins.match ".*WEBRTC_CLANG_HOST *[?]?= *Linux_x64\nWEBRTC_CLANG_SHA256 *[?]?= *([0-9a-f]+)\n.*" webrtcMk) 0;
+  clangSha =
+    let
+      m = builtins.match ".*WEBRTC_CLANG_HOST *[?]?= *Linux_x64[^\n]*\nWEBRTC_CLANG_SHA256 *[?]?= *([0-9a-f]+)[^\n]*\n.*" webrtcMk;
+    in
+    if m == null then
+      throw "anotherim: no Linux_x64 WEBRTC_CLANG_SHA256 after its WEBRTC_CLANG_HOST in libtacky's tacky-media/webrtc.mk"
+    else
+      builtins.head m;
 
   release = pin "WEBRTC_RELEASE";
+  urls = {
+    prebuilt = "${var "WEBRTC_BASE_URL"}/${asset}";
+    clang = var "WEBRTC_CLANG_URL";
+  };
   asset = pin "WEBRTC_LINUX_ASSET";
 
   prebuilt = stdenv.mkDerivation {
     pname = "libwebrtc-prebuilt";
     version = release;
     src = fetchurl {
-      url = "https://github.com/shiguredo-webrtc-build/webrtc-build/releases/download/${release}/${asset}";
+      url = "${var "WEBRTC_BASE_URL"}/${asset}";
       sha256 = pin "WEBRTC_LINUX_SHA256";
     };
     dontConfigure = true;
@@ -56,7 +89,7 @@ let
     pname = "chromium-clang";
     version = lib.removeSuffix ".tar.xz" clangPkg;
     src = fetchurl {
-      url = "https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/${clangPkg}";
+      url = var "WEBRTC_CLANG_URL";
       sha256 = clangSha;
     };
     sourceRoot = ".";
@@ -79,9 +112,30 @@ let
     '';
   };
 
-  # The libc++ trees, at the commits the prebuilt names (VERSIONS).
-  versions = builtins.readFile "${prebuilt}/VERSIONS";
-  ver = key: builtins.elemAt (builtins.match "(.*\n)?${key}=([^\n]+)\n.*" versions) 1;
+  # The libc++ trees, at the commits the prebuilt names (VERSIONS). Read
+  # from a derivation of that one file (import from derivation), which the
+  # media library's output refers to: the unpacked prebuilt, a gigabyte, is
+  # then neither needed to evaluate nor kept alive for it.
+  versionsFile = stdenv.mkDerivation {
+    pname = "libwebrtc-prebuilt-versions";
+    version = release;
+    inherit (prebuilt) src;
+    dontUnpack = true;
+    dontConfigure = true;
+    dontBuild = true;
+    dontFixup = true;
+    installPhase = "tar -xOf $src webrtc/VERSIONS > $out";
+  };
+  versions = builtins.readFile versionsFile;
+  ver =
+    key:
+    let
+      m = builtins.match "(.*\n)?${key}=([^\n]+)\n.*" versions;
+    in
+    if m == null then
+      throw "anotherim: the libwebrtc prebuilt's VERSIONS names no ${key}"
+    else
+      builtins.elemAt m 1;
   git =
     key:
     builtins.fetchGit {
@@ -151,10 +205,15 @@ stdenv.mkDerivation {
   installPhase = ''
     runHook preInstall
     install -Dm755 libtackymedia_webrtc.so $out/lib/libtackymedia_webrtc.so
+    # Keeps the VERSIONS evaluation reads alive while this is.
+    mkdir -p $out/nix-support
+    echo ${versionsFile} > $out/nix-support/webrtc-versions
     runHook postInstall
   '';
 
   dontStrip = true;
+
+  passthru = { inherit urls; };
 
   meta = {
     description = "libtacky's media library over libwebrtc";

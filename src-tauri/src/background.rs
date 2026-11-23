@@ -322,7 +322,16 @@ mod autostart {
 
     /// An entry whose program is gone, to point at this copy.
     pub fn stale(id: &str) -> bool {
-        write_at_start(id, false, Some(true))
+        write_at_start(id, false, Some(true)) || superseded(id)
+    }
+
+    /// An entry that starts this binary while a launcher is there to start
+    /// instead (autostart_entry::superseded): rewritten at start, as a stale
+    /// one is.
+    fn superseded(id: &str) -> bool {
+        let text = file(id).and_then(|f| std::fs::read_to_string(f).ok());
+        let (Ok(exe), Ok(launcher)) = (std::env::current_exe(), launcher()) else { return false };
+        autostart_entry::superseded(text.as_deref(), &exe, &launcher)
     }
 
     /// Whether this start writes the entry (autostart_entry::write_at_start).
@@ -339,12 +348,21 @@ mod autostart {
     }
 
     /// What the entry starts (autostart_entry::launcher): the AppImage, else
-    /// the launcher on PATH that is this binary, else this binary.
+    /// the launcher a package's wrapper names, else the launcher on PATH
+    /// that is this binary, else this binary.
     fn launcher() -> Result<PathBuf, String> {
         let exe = std::env::current_exe().map_err(|e| format!("the executable's path is unknown: {e}"))?;
         let appimage = std::env::var_os("APPIMAGE");
+        let named = std::env::var_os("ANOTHERIM_LAUNCHER");
         let path = std::env::var_os("PATH");
-        Ok(autostart_entry::launcher(appimage.as_deref(), &exe, path.as_deref(), |p| std::fs::canonicalize(p).ok()))
+        // An executable file: a directory of the name, or a file no one may
+        // run, is no program.
+        Ok(autostart_entry::launcher(appimage.as_deref(), named.as_deref(), &exe, path.as_deref(), |p| {
+            use std::os::unix::fs::PermissionsExt;
+            let real = std::fs::canonicalize(p).ok()?;
+            let meta = real.metadata().ok()?;
+            (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(real)
+        }))
     }
 
     pub fn set(id: &str, on: bool) -> Result<(), String> {
