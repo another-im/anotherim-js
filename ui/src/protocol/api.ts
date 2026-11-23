@@ -1256,9 +1256,14 @@ export class TackyApi {
         return this.wire.message.send_direct<string>({ acc, chat: jid, ...keyArgs(key) });
     }
 
-    /** Where this chat is read up to here (`message own_read`): the watermark's timestamp (0 for none) and what is unread past it. */
+    /**
+     * Where this chat is read up to here (`message own_read`): the
+     * watermark's timestamp (0 for none), and the oldest row a correction
+     * made unread again. Asked with `count: 0` (since libtacky 1.3.0-rc4):
+     * the page reads no count, so the chat's unread rows are not tallied.
+     */
     messageOwnRead(acc: string, chat: string): Promise<MessageOwnReadReply> {
-        return this.wire.message.own_read<MessageOwnReadReply>({ acc, chat });
+        return this.wire.message.own_read<MessageOwnReadReply>({ acc, chat, count: 0 });
     }
 
     // -- direct file transfers (JINGLE-FT.md §3.9) ---------------------
