@@ -298,11 +298,21 @@ export class AimGroupCallView extends LitElement {
             <div class="controls">${this.#buttons(c)}</div>`;
     }
 
-    /** A voice channel whose frame keys travel over its MLS group (§12): encrypted once this device holds the epoch's key. */
+    /**
+     * A voice channel whose frame keys travel over its MLS group (§12):
+     * "End-to-end encrypted" once every participant's key is here (`ready`),
+     * "Waiting for keys…" before (`waiting`, `partial`: whose are missing
+     * in its title); nothing of theirs plays meanwhile, never in the clear.
+     */
     #mlsKeys(c: GridCall) {
         const keys = mlsChannels(this.store).voiceKeys(c.acc, c.jid);
         const ready = keys?.state === 'ready';
-        return html`<span class="e2ee ${ready ? 'e2ee--on' : ''}" data-testid="groupcall-e2ee" data-keys=${keys?.state ?? ''}
+        const missing = (keys?.missing ?? []).map((id) => c.participants.find((p) => p.occupantId === id)?.nick || id);
+        return html`<span
+            class="e2ee ${ready ? 'e2ee--on' : ''}"
+            data-testid="groupcall-e2ee"
+            data-keys=${keys?.state ?? ''}
+            title=${missing.length ? t('Waiting for: {names}', { names: missing.join(', ') }) : nothing}
             >${icon('lock', 14)}${ready ? t('End-to-end encrypted') : t('Waiting for keys…')}</span
         >`;
     }

@@ -3083,5 +3083,11 @@
   "Only apps with MLS can join. History since joining.": "Liituda saavad ainult MLS-iga rakendused. Ajalugu liitumisest alates.",
   "Needs an app with {feature}.": "Vajab rakendust, milles on {feature}.",
   "Needs a newer app.": "Vajab uuemat rakendust.",
-  "Checking devices…": "Seadmete kontrollimine…"
+  "Checking devices…": "Seadmete kontrollimine…",
+  "This device can't join encrypted voice": "See seade ei saa krüpteeritud häälkanaliga liituda",
+  "Waiting for: {names}": "Ootame: {names}",
+  "The channel's server broke the rules. Sending stopped.": "Kanali server rikkus reegleid. Saatmine peatati.",
+  "Sending stopped: {reason}": "Saatmine peatati: {reason}",
+  "Invite to the channel": "Kutsu kanalisse",
+  "Invitation sent": "Kutse saadetud"
 }

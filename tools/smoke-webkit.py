@@ -2321,6 +2321,7 @@ SCREENS = [
         "anotherim.store.ui.open('mls-channel', { acc: 'ann@another.im', jid: 'another.core@muc2.another.im' })",
         "",
         "",
+        ('Invite… is the way to bring someone in, inside the sheet', f"(() => {{ const b = {sheet('aim-mls-channel')}.querySelector('.invite'); return !!b && b.textContent.trim() === 'Invite…' && b.getBoundingClientRect().right <= innerWidth; }})()"),
         ('the state, the counts, the history rule', f"(() => {{ const r = {sheet('aim-mls-channel')}; return r.querySelector('.state-line')?.textContent === 'Unverified device in this channel' && r.querySelector('.counts')?.textContent === '4 people · 5 devices' && r.querySelector('.since')?.textContent === 'History since you joined'; }})()"),
         ('the devices by person, ours first; Verify… on Mira alone', f"(() => {{ const r = {sheet('aim-mls-channel')}; const p = [...r.querySelectorAll('.person')].map((x) => x.dataset.jid); return p[0] === 'ann@another.im' && p.length === 4 && r.querySelectorAll('.verify').length === 1 && !!r.querySelector('.person[data-jid=\"mira@example.org\"] .verify'); }})()"),
         ('the unvouched device red, with Remove, all inside the sheet', f"(() => {{ const r = {sheet('aim-mls-channel')}; const d = r.querySelector('.device--unvouched'); const b = d?.querySelector('.remove'); return !!b && d.querySelector('.unvouched').textContent.includes('Not vouched') && [...r.querySelectorAll('.device')].every((x) => x.getBoundingClientRect().right <= innerWidth + 0.5) && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
@@ -2356,6 +2357,20 @@ SCREENS = [
         "",
         (f'the call says {word!r} under its title, inside the window', f"(() => {{ const e = {sheet('aim-group-call-view')}.querySelector('[data-testid=groupcall-e2ee]'); return !!e && e.textContent.trim() === {word!r} && e.getBoundingClientRect().right <= innerWidth; }})()"),
     ], '', None, theme) for waiting, word, tag in ((False, 'End-to-end encrypted', ''), (True, 'Waiting for keys…', ' waiting')) for theme, suffix0, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380)) for suffix in (tag + suffix0,)],
+    # The service at fault (a commit it should have forbidden): Leave and
+    # Join again only, in the gate and the sheet, no device to remove.
+    *[(f'mls channel refused{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mls_channel', { state: 'refused' })",
+        "",
+        "anotherim.store.openChat('another.core@muc2.another.im')",
+        "",
+        "",
+        ('the gate: what happened, Leave and Join again inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = [...(g?.querySelectorAll('button') ?? [])]; return g?.dataset.mls === 'refused' && b.map((x) => x.textContent.trim()).join() === 'Leave,Join again' && b.every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
+        "anotherim.store.ui.open('mls-channel', { acc: 'ann@another.im', jid: 'another.core@muc2.another.im' })",
+        "",
+        "",
+        ('the sheet: Leave and Join again, no Remove', f"(() => {{ const r = {sheet('aim-mls-channel')}; return [...r.querySelectorAll('.actions .btn')].map((x) => x.textContent.trim()).join() === 'Leave,Join again' && !r.querySelector('.remove') && !r.querySelector('.invite'); }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'mls channel new{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'muc2_room', {})",
         "",

@@ -35,6 +35,8 @@ export function mlsLine(v: MlsView): string {
             return t('End-to-end encrypted (MLS)');
         case 'compromised':
             return t('Unverified device in this channel');
+        case 'refused':
+            return t("The channel's server broke the rules. Sending stopped.");
         case 'joining':
             return t('Joining…');
         case 'verifying':
@@ -55,7 +57,7 @@ export function mlsLine(v: MlsView): string {
 }
 
 function mlsGlyph(v: MlsView): IconName {
-    if (v === 'compromised') return 'shieldCross';
+    if (v === 'compromised' || v === 'refused') return 'shieldCross';
     if (v === 'ready' || v === 'joining' || v === 'verifying') return 'lock';
     return 'lockOpen';
 }
@@ -69,8 +71,9 @@ export function channelGlyph(store: Store | null | undefined, acc: string, chat:
     const m = store ? mlsChannels(store) : null;
     if (!m || !(typeof chat === 'boolean' ? chat : m.isMls(acc, chat))) return icon('tag', size);
     const v = typeof chat === 'boolean' ? 'ready' : m.view(acc, chat);
-    return html`<span class="mls-glyph ${v === 'compromised' ? 'mls-glyph--alert' : ''}" data-mls=${v} role="img" aria-label=${t('Encrypted channel')} title=${t('Encrypted channel')}
-        >${icon(v === 'compromised' ? 'shieldCross' : 'lock', size)}</span
+    const alert = v === 'compromised' || v === 'refused';
+    return html`<span class="mls-glyph ${alert ? 'mls-glyph--alert' : ''}" data-mls=${v} role="img" aria-label=${t('Encrypted channel')} title=${t('Encrypted channel')}
+        >${icon(alert ? 'shieldCross' : 'lock', size)}</span
     >`;
 }
 
@@ -80,7 +83,7 @@ export function mlsLockButton(store: Store, acc: string, chat: ChatEntry): Templ
     const v = m.view(acc, chat);
     if (v === 'off') return nothing;
     return html`<button
-        class="tool lock mls-lock ${v === 'compromised' ? 'mls-lock--alert' : v === 'ready' || v === 'joining' || v === 'verifying' ? '' : 'lock--off'}"
+        class="tool lock mls-lock ${v === 'compromised' || v === 'refused' ? 'mls-lock--alert' : v === 'ready' || v === 'joining' || v === 'verifying' ? '' : 'lock--off'}"
         data-mls=${v}
         title=${mlsLine(v)}
         aria-haspopup="dialog"
@@ -121,6 +124,11 @@ export function mlsNoticeText(m: Message, who: string, own: boolean): string {
             return t('You left this channel.');
         case 'unvouched':
             return t('An unverified device was found and reported');
+        case 'refused': {
+            // The service's fault, in its words where it gave some.
+            const why = (m.content?.reason ?? '').trim();
+            return why ? t('Sending stopped: {reason}', { reason: why }) : t("The channel's server broke the rules. Sending stopped.");
+        }
         default:
             return m.content?.body ?? '';
     }
@@ -135,6 +143,7 @@ export function mlsNoticeIcon(m: Message): IconName {
         case 'left':
             return 'lockOpen';
         case 'unvouched':
+        case 'refused':
             return 'shieldCross';
         default:
             return 'lock';
@@ -181,6 +190,7 @@ export class AimMlsChannel extends LitElement {
                 color: var(--lock-verified, var(--accent));
             }
             .state[data-mls='compromised'] .glyph,
+            .state[data-mls='refused'] .glyph,
             .unvouched {
                 color: var(--negative);
             }
@@ -246,6 +256,15 @@ export class AimMlsChannel extends LitElement {
                 flex-wrap: wrap;
                 gap: 8px;
             }
+            .actions .btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
+            /* The state's line wraps rather than cut: it is the sheet's point. */
+            .state .l1 {
+                white-space: normal;
+            }
         `,
     ];
 
@@ -307,7 +326,9 @@ export class AimMlsChannel extends LitElement {
     #on(v: MlsView) {
         const m = mlsChannels(this.store);
         const st = m.status(this.acc, this.jid);
-        const devices = v === 'ready' || v === 'compromised' ? m.members(this.acc, this.jid) : null;
+        const devices = v === 'ready' || v === 'compromised' || v === 'refused' ? m.members(this.acc, this.jid) : null;
+        // Bringing someone in is an invitation they accept themselves (nobody is added without knowing it).
+        const invite = (v === 'ready' || v === 'compromised') && muc2(this.store).can(this.acc, this.jid, 'invite') !== false;
         const people = st?.people ?? 0;
         const count = st?.devices ?? 0;
         return html`<section class="card state" data-mls=${v}>
@@ -336,15 +357,25 @@ export class AimMlsChannel extends LitElement {
                           : nothing}
                   </section>`
                 : nothing}
-            ${devices ? this.#devices(devices) : v === 'ready' || v === 'compromised' ? html`<p class="caption">${t('Loading…')}</p>` : nothing}
-            ${v === 'left' || v === 'failed' || v === 'none'
+            ${devices ? this.#devices(devices, v !== 'refused') : v === 'ready' || v === 'compromised' ? html`<p class="caption">${t('Loading…')}</p>` : nothing}
+            ${invite
                 ? html`<div class="actions">
-                      <button type="button" class="btn rejoin" ?disabled=${this.busy} @click=${() => void this.#join()}>${icon('login', 18)}${v === 'none' ? t('Join') : t('Join again')}</button>
+                      <button type="button" class="btn btn--quiet invite" ?disabled=${this.busy} @click=${() => void this.#invite()}>${icon('personAdd', 18)}${t('Invite…')}</button>
                   </div>`
-                : nothing}`;
+                : nothing}
+            ${v === 'refused'
+                ? html`<div class="actions">
+                      <button type="button" class="btn btn--quiet leave" ?disabled=${this.busy} @click=${() => void this.#leave()}>${icon('logout', 18)}${t('Leave')}</button>
+                      <button type="button" class="btn rejoin" ?disabled=${this.busy} @click=${() => void this.#join()}>${icon('login', 18)}${t('Join again')}</button>
+                  </div>`
+                : v === 'left' || v === 'failed' || v === 'none'
+                  ? html`<div class="actions">
+                        <button type="button" class="btn rejoin" ?disabled=${this.busy} @click=${() => void this.#join()}>${icon('login', 18)}${v === 'none' ? t('Join') : t('Join again')}</button>
+                    </div>`
+                  : nothing}`;
     }
 
-    #devices(list: MlsChannelDevice[]) {
+    #devices(list: MlsChannelDevice[], removable = true) {
         return html`<section class="card members">
             <h3>${t('Devices')}</h3>
             <ul class="people">
@@ -360,7 +391,7 @@ export class AimMlsChannel extends LitElement {
                                 : nothing}
                         </div>
                         <ul class="devices">
-                            ${ds.map((d) => this.#device(jid, d))}
+                            ${ds.map((d) => this.#device(jid, d, removable))}
                         </ul>
                     </li>`;
                 })}
@@ -368,7 +399,7 @@ export class AimMlsChannel extends LitElement {
         </section>`;
     }
 
-    #device(jid: string, d: MlsChannelDevice) {
+    #device(jid: string, d: MlsChannelDevice, removable = true) {
         const own = d.trust === 'own';
         const label = own ? t('This device') : t('Device {id}', { id: d.device });
         let end: TemplateResult;
@@ -385,7 +416,7 @@ export class AimMlsChannel extends LitElement {
         return html`<li class="device ${d.vouched ? '' : 'device--unvouched'}" data-device=${d.device}>
             <span class="name">${label}<span class="fp" dir="ltr">${groups(d.fingerprint)}</span></span>
             ${end}
-            ${!d.vouched && !own
+            ${!d.vouched && !own && removable
                 ? html`<button type="button" class="head-button remove" title=${t('Remove device')} aria-label=${t('Remove device')} @click=${() => void this.#remove(d)}>
                       ${icon('personRemove', 16)}
                   </button>`
@@ -396,6 +427,21 @@ export class AimMlsChannel extends LitElement {
     async #enable(name: string) {
         this.busy = true;
         await enableMls(this.store, this.acc, this.jid, name);
+        this.busy = false;
+    }
+
+    async #invite() {
+        const to = await this.store.ui.prompt({ title: t('Invite to the channel'), label: t('Address'), placeholder: 'name@example.org', confirm: t('Invite') });
+        if (!to?.trim()) return;
+        this.busy = true;
+        const why = await mlsChannels(this.store).invite(this.acc, this.jid, to);
+        this.busy = false;
+        if (!why) this.store.ui.toast(t('Invitation sent'), 3000);
+    }
+
+    async #leave() {
+        this.busy = true;
+        await mlsChannels(this.store).leave(this.acc, this.jid);
         this.busy = false;
     }
 
@@ -454,6 +500,27 @@ registerComposerGate(({ store, acc, chat }) => {
     if (v === 'off' || v === 'ready') return null;
     const jid = roomOf(chat.jid);
     const line = v === 'compromised' ? t('Sending paused: an unverified device is here.') : mlsLine(v);
+    // The service's own fault: removing a device fixes nothing, only leaving or joining again.
+    if (v === 'refused')
+        return html`<div
+            class="composer-gate mls-gate"
+            data-mls=${v}
+            role="status"
+            style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:12px 16px;color:var(--text-dim);text-align:center"
+        >
+            <span>${line}</span>
+            <button type="button" class="btn btn--quiet leave" @click=${() => void m.leave(acc, jid)}>${t('Leave')}</button>
+            <button
+                type="button"
+                class="btn btn--quiet rejoin"
+                @click=${async () => {
+                    const why = await m.join(acc, jid);
+                    if (why) store.ui.toast(why, 5000);
+                }}
+            >
+                ${t('Join again')}
+            </button>
+        </div>`;
     const act =
         v === 'compromised'
             ? html`<button type="button" class="btn btn--quiet review" @click=${() => store.ui.open('mls-channel', { acc, jid })}>${t('Review')}</button>`

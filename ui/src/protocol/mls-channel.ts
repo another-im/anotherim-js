@@ -35,10 +35,13 @@ export const MLS_API = {
     /** An owner's channel setting: `history_from_members`. */
     set: 'channel_set',
     /**
-     * A voice channel's frame keys over its own MLS group (muc2-mls-1 §12,
-     * in beta7 by the user's ruling): PLACEHOLDER until MLS-API.md names
-     * the real voice-key status; the mock answers it.
+     * The only way to bring someone in (the user's ruling: nobody is added
+     * without knowing it): a single-use room token scoped to the channel,
+     * sent as a XEP-0249 invitation naming it; the invitee accepts the
+     * ordinary invite row (`muc accept_invite`) and their own device joins.
      */
+    invite: 'channel_invite',
+    /** A voice channel's frame keys over its own MLS group (muc2-mls-1 §12): polled on each groupcall <State>, no event of its own. */
     voice: 'voice_keys',
     /** The event: a channel's status changed (fields as {@link MlsChannelStatus}, plus acc and jid). */
     event: 'ChannelStatus',
@@ -123,14 +126,26 @@ export function requiresMls(c: { requires?: readonly string[] | null } | undefin
 }
 
 /**
- * A voice channel's frame keys (`voice#e2ee` mls, §12): `ready` once this
- * device holds a key of every sender in the call, `waiting` before (their
- * frames are not played, never in the clear). PLACEHOLDER shape until
- * MLS-API.md's voice-key status.
+ * A voice channel's frame keys (`voice#e2ee` mls, §12): `none` (no frame
+ * encryption: a plain channel, or no call), `waiting` (our key not out
+ * yet), `partial` (some participants' keys not here: their audio is
+ * silent, never in the clear; `missing` their occupant ids), `ready`.
  */
 export interface MlsVoiceKeys {
-    state: 'ready' | 'waiting' | 'none' | (string & {});
-    epoch?: number;
+    jid?: string;
+    state: 'none' | 'waiting' | 'partial' | 'ready' | (string & {});
+    index?: number;
+    missing?: string[];
+    error?: string;
+}
+
+/**
+ * A compromised channel whose cause is the service itself (a commit it
+ * should have forbidden): removing a device fixes nothing, only leaving or
+ * joining again does. libtacky's `error` starts "The channel's service".
+ */
+export function serviceAtFault(st: { state?: string; error?: string } | null | undefined): boolean {
+    return st?.state === 'compromised' && /^The channel's service/.test(st.error ?? '');
 }
 
 /** Whether the chat row is an MLS channel's: libtacky's `muc2_mls`, or its `requires`. */
@@ -159,7 +174,7 @@ export const MLS_NOTICE = 'mls_channel';
  * `removed` (the service removed us), `left`, `unvouched` (a device that
  * does not check was found and reported).
  */
-export type MlsNoticeKind = 'joined' | 'enabled' | 'disabled' | 'removed' | 'left' | 'unvouched';
+export type MlsNoticeKind = 'joined' | 'enabled' | 'disabled' | 'removed' | 'left' | 'unvouched' | 'refused';
 
 /**
  * The features a refusal names, or null for any other refusal: libtacky's

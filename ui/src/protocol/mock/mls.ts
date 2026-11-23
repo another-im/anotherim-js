@@ -15,7 +15,7 @@ import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from
  * undecided one; `unvouched` adds a device whose credential does not
  * check.
  *
- *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'none' | 'joining' | 'compromised' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false })
+ *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'none' | 'joining' | 'compromised' | 'refused' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false })
  *
  * puts `another.core` (an MLS channel of `another`, the account its
  * owner) in the list with its history: the "since you joined" notice,
@@ -202,7 +202,25 @@ mockHandler(`${MLS_API.module}.${MLS_API.set}`, (args, ctx) => {
 
 // A voice channel's frame keys (§12; placeholder verb until MLS-API.md names it): ready
 // unless `mock mls_voice {waiting: true}` (mock/muc2-voice.ts) holds them back.
-mockHandler(`${MLS_API.module}.${MLS_API.voice}`, (_args, ctx) => ({ state: ctx.state.get('mls-voice-waiting') ? 'waiting' : 'ready', epoch: 3 }) as unknown as JsonValue);
+mockHandler(`${MLS_API.module}.${MLS_API.voice}`, (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    if (!requiresMls(mockMuc2Channel(ctx, jid))) return { jid, state: 'none', index: -1, missing: [], error: '' } as unknown as JsonValue;
+    const waiting = !!ctx.state.get('mls-voice-waiting');
+    // Waiting: our key is out, Pavel's has not come (partial), as a call just joined has it.
+    return { jid, state: waiting ? 'partial' : 'ready', index: 0, missing: waiting ? ['occ-pavel'] : [], error: '' } as unknown as JsonValue;
+});
+
+// An invitation into an MLS channel (the only way in): a single-use token scoped to it, sent as XEP-0249 naming it.
+mockHandler(`${MLS_API.module}.${MLS_API.invite}`, (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    if (!requiresMls(mockMuc2Channel(ctx, jid))) throw new Error('not_mls');
+    const to = String(args.to ?? '');
+    if (!/^[^@\s]+@[^@\s]+$/.test(to)) throw new Error('jid-malformed');
+    const sent = (ctx.state.get('mls-invites') as Array<{ jid: string; to: string }> | undefined) ?? [];
+    sent.push({ jid, to });
+    ctx.state.set('mls-invites', sent);
+    return { id: `inv-mls-${sent.length}`, uses: 0, counter: 1, scope: jid, grant: 'member' } as unknown as JsonValue;
+});
 
 /** The smoke's and the tests' MLS channel (see the head of this file). */
 mockHandler('mock.mls_channel', (args, ctx) => {
@@ -228,6 +246,12 @@ mockHandler('mock.mls_channel', (args, ctx) => {
         c.status = { ...c.status, state };
         c.devices = [];
         notice(ctx, MLS_CHANNEL, state);
+    } else if (state === 'refused') {
+        // The service's fault: a commit it should have forbidden.
+        joined(ctx, MLS_CHANNEL, c, true);
+        c.status = { ...c.status, state: 'compromised', error: "The channel's service accepted a commit it should have refused" };
+        const n = notice(ctx, MLS_CHANNEL, 'refused');
+        n.content!.reason = 'the service accepted a commit it should have refused';
     } else if (state === 'none') {
         c.status = { state: 'none' };
     } else if (state === 'failed') {

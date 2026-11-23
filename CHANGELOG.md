@@ -16,7 +16,10 @@ new words: the end-to-end tests find controls by their English labels.
   the header; its sheet shows who is in it, each device with its OMEMO
   trust, and Verify…. History starts when you joined; older messages
   can come from verified members' devices and carry a small mark.
-  Sending pauses while a device nobody vouched for is in the channel.
+  Sending pauses while a device nobody vouched for is in the channel;
+  if the channel's server itself broke the rules, only Leave and Join
+  again are offered. People join only by accepting an invitation
+  ("Invite…" in the channel's encryption sheet).
   A channel that needs something this app doesn't have is dimmed,
   says "Needs an app with MLS." (or "Needs a newer app.") and doesn't
   open. A voice channel can be encrypted the same way: its call says

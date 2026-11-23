@@ -121,6 +121,23 @@ describe('MLS channel states', () => {
         expect(m.wantsJoin(ACC, MLS_CHANNEL)).toBe(false);
     });
 
+    it("offers only Leave and Join again when the service itself is at fault, and removes no device", async () => {
+        const { store } = await mlsWorld({ state: 'refused' });
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'refused');
+        expect(gateText(store, channelRow(store)!)).toBe("The channel's server broke the rules. Sending stopped. Leave Join again");
+        const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
+        const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.requestUpdate();
+            return root.querySelectorAll('.person').length > 0;
+        });
+        expect(root.querySelector('.remove')).toBeNull();
+        expect([...root.querySelectorAll('.actions .btn')].map((b) => b.textContent!.trim())).toEqual(['Leave', 'Join again']);
+        root.querySelector<HTMLButtonElement>('.actions .leave')!.click();
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'left');
+    });
+
     it('says a removal and a leave, with Join again after a leave', async () => {
         const removed = await mlsWorld({ state: 'removed' });
         await waitUntil(() => mlsChannels(removed.store).view(ACC, channelRow(removed.store)) === 'removed');
@@ -222,6 +239,7 @@ describe('notice rows and filled-in history', () => {
         expect(filledFromLine(undefined, '1837462')).toBe('Filled in from a member');
         expect(serviceText(notice('enabled', { by: 'pavel@another.im' }), 'Pavel', false)).toBe('Pavel turned on encryption');
         expect(mlsNoticeText(notice('enabled'), '', true)).toBe('You turned on encryption');
+        expect(serviceText(notice('refused', { reason: 'a commit it should have refused' }), '', false)).toBe('Sending stopped: a commit it should have refused');
     });
 
     it('marks the rows a member filled in, and judges senders by the group', async () => {
@@ -283,6 +301,35 @@ describe('the channel sheet', () => {
         box.checked = false;
         box.dispatchEvent(new Event('change'));
         await waitUntil(() => m.status(ACC, MLS_CHANNEL)?.history_from_members === false);
+    });
+});
+
+describe('inviting into an MLS channel', () => {
+    it('brings someone in by an invitation only: Invite… sends mls channel_invite to the address typed', async () => {
+        const { store, transport } = await mlsWorld();
+        const m = mlsChannels(store);
+        await waitUntil(() => m.view(ACC, channelRow(store)) === 'ready');
+        await muc2(store).refreshChannels(ACC, MUC2_ROOM);
+        const asked: Array<[string, string, Record<string, unknown>]> = [];
+        const send = transport.send.bind(transport);
+        transport.send = (frame) => {
+            const [module, method, args] = frame as unknown as [string, string, Record<string, unknown>];
+            asked.push([module, method, args]);
+            send(frame);
+        };
+        const el = await mount<AimMlsChannel>('aim-mls-channel', { store, acc: ACC, jid: MLS_CHANNEL });
+        const root = el.shadowRoot!;
+        await waitUntil(() => {
+            el.requestUpdate();
+            return !!root.querySelector('.invite');
+        });
+        // No way to add a person or a device by their key packages: the invitation is the way in.
+        expect(root.querySelector('.add-device, .add-people')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.invite')!.click();
+        await waitUntil(() => !!store.ui.state.dialog);
+        (store.ui.state.dialog as unknown as { resolve: (v: string | null) => void }).resolve('kalev@another.im');
+        await waitUntil(() => asked.some(([mod, meth]) => mod === 'mls' && meth === 'channel_invite'));
+        expect(asked.find(([mod, meth]) => mod === 'mls' && meth === 'channel_invite')![2]).toMatchObject({ acc: ACC, jid: MLS_CHANNEL, to: 'kalev@another.im' });
     });
 });
 

@@ -3267,5 +3267,11 @@
   "Only apps with MLS can join. History since joining.": "Войти могут только приложения с MLS. История — с момента входа.",
   "Needs an app with {feature}.": "Нужно приложение с {feature}.",
   "Needs a newer app.": "Нужна более новая версия приложения.",
-  "Checking devices…": "Проверка устройств…"
+  "Checking devices…": "Проверка устройств…",
+  "This device can't join encrypted voice": "Это устройство не может войти в зашифрованный голосовой канал",
+  "Waiting for: {names}": "Ожидаем: {names}",
+  "The channel's server broke the rules. Sending stopped.": "Сервер канала нарушил правила. Отправка остановлена.",
+  "Sending stopped: {reason}": "Отправка остановлена: {reason}",
+  "Invite to the channel": "Пригласить в канал",
+  "Invitation sent": "Приглашение отправлено"
 }
