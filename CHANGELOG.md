@@ -18,7 +18,11 @@ new words: the end-to-end tests find controls by their English labels.
   can come from verified members' devices and carry a small mark.
   Sending pauses while a device nobody vouched for is in the channel;
   if the channel's server itself broke the rules, only Leave and Join
-  again are offered. People join only by accepting an invitation
+  again are offered; a device you don't trust pauses sending until you
+  trust it; when the owner turns encryption off or the channel's
+  encryption is reset, the channel waits for "Use without encryption"
+  or "Join the new group". The sheet shows a safety code to compare
+  with the others. People join only by accepting an invitation
   ("Invite…" in the channel's encryption sheet).
   A channel that needs something this app doesn't have is dimmed,
   says "Needs an app with MLS." (or "Needs a newer app.") and doesn't

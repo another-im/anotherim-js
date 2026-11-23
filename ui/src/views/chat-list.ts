@@ -1529,7 +1529,7 @@ export class AimChatList extends LitElement {
         // Whether the server has a MUC2 service, read once connected: the pencil's menu offers its rooms then.
         if (this.store && this.acc && this.store.state.connState[this.acc] === 'connected') muc2(this.store).services(this.acc);
         this.#roomNames.clear();
-        const grouping = !!this.store && !this.filter.trim() && rows.some((c) => !!c.muc2_room);
+        const grouping = !!this.store && !this.filter.trim() && rows.some((c) => !!c.mux_room);
         if (!grouping) return rows;
         const items = muc2(this.store!).group(rows, (c) => chatAcc(c, this.acc), this.#ghostsShown());
         // Each grouped channel's room name, once per list, for its row (#row).
@@ -1670,8 +1670,8 @@ export class AimChatList extends LitElement {
         const roomName = closable ? this.#roomNames.get(key) : undefined;
         const chan = roomName !== undefined && !!this.store;
         // A channel that requires what this app lacks: dimmed, its line saying what it needs.
-        const lacks = c.muc2_room && this.store ? mlsChannels(this.store).missing(acc, c) : [];
-        const shownName = chan ? channelName(c, roomName, muc2(this.store!).channel(acc, c.muc2_room!, c.jid)) : name;
+        const lacks = c.mux_room && this.store ? mlsChannels(this.store).missing(acc, c) : [];
+        const shownName = chan ? channelName(c, roomName, muc2(this.store!).channel(acc, c.mux_room!, c.jid)) : name;
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
         // keeps it out of last_message; an older backend did not).

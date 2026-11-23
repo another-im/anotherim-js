@@ -286,7 +286,7 @@ describe('a deep link that would act for the user', () => {
 
     it("asks first, then opens a MUC2 room's invite card for a token link of a room on the server's MUC2 service, joining nothing", async () => {
         const { backend, store, sent, asked } = await boot('#xmpp:pond@muc2.another.im?join;password=Zk3vQm9xT1bR4yW8nA2cEg');
-        const previews = () => asked.filter((f) => f[0] === 'muc2' && f[1] === 'preview');
+        const previews = () => asked.filter((f) => f[0] === 'mux' && f[1] === 'preview');
         const dialog = await question(store);
         // Nothing went to the room before the answer (RV-PR138 M1).
         expect(previews()).toEqual([]);
@@ -302,7 +302,7 @@ describe('a deep link that would act for the user', () => {
         const { backend, store, asked } = await boot('#xmpp:club@conf.example?join;password=pw1');
         const dialog = await question(store);
         expect(dialog.title).toBe('Join club@conf.example?');
-        expect(asked.filter((f) => f[0] === 'muc2' && f[1] === 'preview')).toEqual([]);
+        expect(asked.filter((f) => f[0] === 'mux' && f[1] === 'preview')).toEqual([]);
         if (dialog.type === 'confirm') dialog.resolve(false);
         await backend.stop();
     });

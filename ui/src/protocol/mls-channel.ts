@@ -34,6 +34,8 @@ export const MLS_API = {
     remove: 'channel_remove',
     /** An owner's channel setting: `history_from_members`. */
     set: 'channel_set',
+    /** The user's confirmation of a `locked` channel: plaintext from then on (`lock` off), or the new group (regroup). */
+    unlock: 'channel_unlock',
     /**
      * The only way to bring someone in (the user's ruling: nobody is added
      * without knowing it): a single-use room token scoped to the channel,
@@ -61,8 +63,12 @@ export type MlsChannelState =
     | 'verifying'
     /** In the group, every leaf vouched: sending works. */
     | 'ready'
+    /** Every device checks, but our own trust declines one (an unverified new device under blind trust): sends wait, nobody is reported. */
+    | 'untrusted'
     /** An unvouched device in the group (or a foreign external sender): nothing is sent, the service was asked to remove it. */
     | 'compromised'
+    /** Encryption turned off by the owner, or the group replaced (`lock`): nothing sent until channel_unlock. */
+    | 'locked'
     /** The service removed this device (lost access, a moderator). */
     | 'removed'
     /** This device left (SelfRemove). */
@@ -79,6 +85,12 @@ export interface MlsChannelStatus {
     max_devices?: number;
     /** The channel's history rule (`since-join` for an MLS channel). */
     history?: string;
+    /** Devices our own trust policy declines (state `untrusted`). */
+    untrusted?: number;
+    /** RFC 9420 epoch authenticator (hex): with `epoch`, compared out of band it shows a fork by the service. */
+    authenticator?: string;
+    /** Why a channel is `locked`: `off` (the owner turned encryption off) or `regroup` (its group replaced). */
+    lock?: 'off' | 'regroup' | '' | (string & {});
     /** The group's epoch, 0 before joining. */
     epoch?: number;
     /** Devices in the group, this one included. */
@@ -148,9 +160,9 @@ export function serviceAtFault(st: { state?: string; error?: string } | null | u
     return st?.state === 'compromised' && /^The channel's service/.test(st.error ?? '');
 }
 
-/** Whether the chat row is an MLS channel's: libtacky's `muc2_mls`, or its `requires`. */
-export function chatIsMls(c: Pick<ChatEntry, 'requires' | 'muc2_mls'> | undefined | null): boolean {
-    return !!c?.muc2_mls || requiresMls(c);
+/** Whether the chat row is an MLS channel's: libtacky's `mux_mls`, or its `requires`. */
+export function chatIsMls(c: Pick<ChatEntry, 'requires' | 'mux_mls'> | undefined | null): boolean {
+    return !!c?.mux_mls || requiresMls(c);
 }
 
 /** The features this app knows by name: the word "Needs an app with {X}" names. */
@@ -174,7 +186,7 @@ export const MLS_NOTICE = 'mls_channel';
  * `removed` (the service removed us), `left`, `unvouched` (a device that
  * does not check was found and reported).
  */
-export type MlsNoticeKind = 'joined' | 'enabled' | 'disabled' | 'removed' | 'left' | 'unvouched' | 'refused';
+export type MlsNoticeKind = 'joined' | 'enabled' | 'disabled' | 'removed' | 'left' | 'unvouched' | 'refused' | 'locked';
 
 /**
  * The features a refusal names, or null for any other refusal: libtacky's
@@ -198,4 +210,13 @@ export function refusalRequires(c: Pick<ChatEntry, 'room_error' | 'room_reason'>
 /** A join error whose first word says the epoch moved: tried again without a word. */
 export function isConflict(why: string): boolean {
     return /^conflict\b/.test(why.trim());
+}
+
+/**
+ * The epoch authenticator as the sheet shows it: its first 16 hex digits in
+ * four groups of four ("a1b2 c3d4 e5f6 0718"), '' for none.
+ */
+export function safetyCode(authenticator: string | undefined): string {
+    const hex = (authenticator ?? '').replace(/[^0-9a-f]/gi, '').toLowerCase().slice(0, 16);
+    return (hex.match(/.{1,4}/g) ?? []).join(' ');
 }

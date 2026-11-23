@@ -177,8 +177,8 @@ describe('a new room with an address of its own', () => {
 describe('a new channel with an address of its own', () => {
     it('shows <room>.<slug>@service, sends the slug, and says a taken one under the field', async () => {
         const { backend, store } = await world();
-        backend.notify('mock', 'muc2_room', {});
-        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         let closed = 0;
         const el = await mount<AimMuc2ChannelNew>('aim-muc2-channel-new', { store, acc: ACC, jid: MUC2_ROOM, close: () => closed++ });
         const root = el.shadowRoot!;
@@ -267,8 +267,8 @@ describe('every channel of a room in the list, one press away', () => {
 
     it('draws a channel not joined dimmed under its room; a press joins and opens it, no sheet between', async () => {
         const { backend, store } = await world();
-        backend.notify('mock', 'muc2_room', { unjoined: [dev] });
-        await waitUntil(() => store.state.chats.filter((c) => c.muc2_room).length === 2);
+        backend.notify('mock', 'mux_room', { unjoined: [dev] });
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 2);
         await muc2(store).refreshChannels(ACC, MUC2_ROOM);
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
         const root = el.shadowRoot!;
@@ -276,14 +276,14 @@ describe('every channel of a room in the list, one press away', () => {
             el.chats = store.state.chats;
             return !!root.querySelector(`li.muc2-ghost[data-jid="${dev}"]`);
         });
-        // In the room's order: general, dev (not joined), releases, then the voice channels (live rows: test/muc2voice.test.ts).
+        // In the room's order: general, dev (not joined), releases, then the voice channels (live rows: test/muxvoice.test.ts).
         const names = [...root.querySelectorAll('li.muc2-channel .name')].map((n) => n.textContent);
         expect(names).toEqual(['general', 'dev', 'releases', 'Voice', 'Stage']);
         expect(root.querySelector(`li.muc2-ghost[data-jid="${dev}"] .preview`)!.textContent).toBe('Not joined');
         expect(root.querySelector('li.muc2-ghost.later')).toBeNull();
         root.querySelector<HTMLButtonElement>(`li.muc2-ghost[data-jid="${dev}"] button.row`)!.click();
         // Opened as the list spells its row, once the join made one.
-        await waitUntil(() => store.state.openChat === store.state.chats.find((c) => c.muc2_room && c.jid.replace(/\?join$/, '') === dev)?.jid);
+        await waitUntil(() => store.state.openChat === store.state.chats.find((c) => c.mux_room && c.jid.replace(/\?join$/, '') === dev)?.jid);
         expect(store.ui.state.sheets).toHaveLength(0);
         await waitUntil(() => {
             el.chats = store.state.chats;
@@ -293,8 +293,8 @@ describe('every channel of a room in the list, one press away', () => {
 
     it("closes the room's page at once when a channel is picked, before its chat is opened", async () => {
         const { backend, store } = await world();
-        backend.notify('mock', 'muc2_room', {});
-        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         let openAtClose: string | null = null;
         const el = await mount<AimMuc2Room>('aim-muc2-room', { store, acc: ACC, jid: MUC2_ROOM, close: () => (openAtClose = store.state.openChat) });
         const root = el.shadowRoot!;
@@ -306,10 +306,10 @@ describe('every channel of a room in the list, one press away', () => {
 
     it('leaves channels not joined out of a tag that narrows by something else', async () => {
         const { backend, store } = await world();
-        backend.notify('mock', 'muc2_room', { unjoined: [dev] });
-        await waitUntil(() => store.state.chats.filter((c) => c.muc2_room).length === 2);
+        backend.notify('mock', 'mux_room', { unjoined: [dev] });
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 2);
         await muc2(store).refreshChannels(ACC, MUC2_ROOM);
-        const rows = store.state.chats.filter((c) => c.muc2_room);
+        const rows = store.state.chats.filter((c) => c.mux_room);
         expect(muc2(store).group(rows, () => ACC, true).some(isGhost)).toBe(true);
         expect(muc2(store).group(rows, () => ACC).some(isGhost)).toBe(false);
     });

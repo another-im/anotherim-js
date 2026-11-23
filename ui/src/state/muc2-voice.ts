@@ -1,6 +1,6 @@
 import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { GroupcallVoice, Muc2VoiceInfo } from '../protocol/generated/api.js';
+import type { GroupcallVoice, MuxVoiceInfo } from '../protocol/generated/api.js';
 import { roomOf } from '../protocol/model.js';
 import { Observable, errorText } from './observable.js';
 import { oneCallAtATime } from './one-call.js';
@@ -11,21 +11,21 @@ import { onStoreOpen } from './store.js';
  * MUC2 voice channels (the MUC2 design §7, the service's muc2-voice-0):
  * a channel of kind `voice` is a standing call on the room's LiveKit, its
  * occupancy a pubsub node anyone who sees the channel can follow without
- * joining. libtacky's `muc2voice` module follows it (`watch`), reads the
+ * joining. libtacky's `muxvoice` module follows it (`watch`), reads the
  * channel's #info form (`channel`), and carries the verbs a voice channel
  * has beyond groupcall's: deafen, the raised hand and a moderator's
  * actions. Joining, leaving, the microphone, the camera and the screen are
  * groupcall's on the channel's JID; the call is then the group-call grid's
- * (state/group-call-grid.ts, kind `muc2voice`).
+ * (state/group-call-grid.ts, kind `muxvoice`).
  *
  * This keeps, per account and channel, the #info form and who is in the
  * call: the `watch` answer first, then every groupcall `<State>` of kind
- * muc2voice (idle while we are out, joining or live while we are in, our
+ * muxvoice (idle while we are out, joining or live while we are in, our
  * own row then from its `voice`). The room page watches its voice channels
  * while it is open (refcounted) and unwatches them when it closes.
  */
 
-export const VOICE_NS = 'https://ns.another.im/muc2/voice/0';
+export const VOICE_NS = 'https://ns.another.im/mux/voice/0';
 
 /** How long a failed #info read waits before a render asks it again. */
 export const INFO_RETRY_MS = 60_000;
@@ -48,7 +48,7 @@ export interface VoiceOccupant {
     speaker: boolean;
 }
 
-/** A moderator's action (`muc2voice moderate`), as the participant's menu offers them. */
+/** A moderator's action (`muxvoice moderate`), as the participant's menu offers them. */
 export type VoiceAction =
     | { action: 'server_mute'; value: boolean; media?: 'camera' | 'screen' }
     | { action: 'server_deaf'; value: boolean }
@@ -93,7 +93,7 @@ export function occupantOf(v: JsonValue | undefined, nick = ''): VoiceOccupant |
 }
 
 /**
- * Who is in a voice channel by a groupcall <State> of kind muc2voice: its
+ * Who is in a voice channel by a groupcall <State> of kind muxvoice: its
  * participants' `voice` rows, and ours from the State's own `voice` while
  * we are in the call (its participants leave us out). Our nick is the one
  * the channel's last list gave our occupant id, else "You".
@@ -155,7 +155,7 @@ export function voiceWarningText(code: string): string {
 
 export class Muc2Voice extends Observable {
     #store: Store;
-    #infos = new Map<string, Muc2VoiceInfo>();
+    #infos = new Map<string, MuxVoiceInfo>();
     #asking = new Set<string>();
     #occupants = new Map<string, VoiceOccupant[]>();
     /** How many views watch a channel: watched on the first, unwatched after the last. */
@@ -172,7 +172,7 @@ export class Muc2Voice extends Observable {
                 fn(str(a.acc) || store.state.activeAccount, a);
             });
         on('groupcall', 'State', (acc, a) => {
-            if (str(a.kind) !== 'muc2voice') return;
+            if (str(a.kind) !== 'muxvoice') return;
             const k = key(acc, str(a.jid));
             const phase = str(a.phase);
             const mine = occupantOf(a.voice);
@@ -184,7 +184,7 @@ export class Muc2Voice extends Observable {
             this.changed();
         });
         on('groupcall', 'Warning', (_acc, a) => {
-            if (str(a.kind) !== 'muc2voice') return;
+            if (str(a.kind) !== 'muxvoice') return;
             const words = voiceWarningText(str(a.code)) || str(a.reason);
             if (words) store.ui.toast(words, 5000);
         });
@@ -195,7 +195,7 @@ export class Muc2Voice extends Observable {
             for (const k of [...this.#failed.keys()]) if (k.startsWith(`${acc}\n`)) any = this.#failed.delete(k) || any;
             if (any) this.changed();
         });
-        on('muc2voice', 'Moved', (acc, a) => {
+        on('muxvoice', 'Moved', (acc, a) => {
             const to = str(a.to);
             const name = to ? this.#info(acc, to)?.name || to.split('@')[0]! : '';
             store.ui.toast(to ? t('A moderator moved you to {channel}', { channel: name }) : t('A moderator moved you out of the voice channel'), 5000);
@@ -203,11 +203,11 @@ export class Muc2Voice extends Observable {
     }
 
     /** The channel's #info form, asked once; null until it came (or when it failed). */
-    info(acc: string, jid: string): Muc2VoiceInfo | null {
+    info(acc: string, jid: string): MuxVoiceInfo | null {
         return this.#info(acc, jid);
     }
 
-    #info(acc: string, jid: string): Muc2VoiceInfo | null {
+    #info(acc: string, jid: string): MuxVoiceInfo | null {
         const k = key(acc, jid);
         const i = this.#infos.get(k);
         if (i) return i;
@@ -225,11 +225,11 @@ export class Muc2Voice extends Observable {
      * (a "come to voice" invite's Join) asks before it joins. The form, or
      * null when the channel answered none.
      */
-    async resolve(acc: string, jid: string): Promise<Muc2VoiceInfo | null> {
+    async resolve(acc: string, jid: string): Promise<MuxVoiceInfo | null> {
         const k = key(acc, jid);
         this.#asking.add(k);
         try {
-            const v = await this.#store.backend.request<Muc2VoiceInfo>('muc2voice', 'channel', { acc, jid: roomOf(jid).toLowerCase() });
+            const v = await this.#store.backend.request<MuxVoiceInfo>('muxvoice', 'channel', { acc, jid: roomOf(jid).toLowerCase() });
             if (!v || typeof v !== 'object') throw new Error('no form');
             this.#infos.set(k, v);
             this.#failed.delete(k);
@@ -251,7 +251,7 @@ export class Muc2Voice extends Observable {
     #roomOf = new Map<string, string>();
 
     /** The #info form when already read, never asking (the chat list's rows). */
-    peekInfo(acc: string, jid: string): Muc2VoiceInfo | null {
+    peekInfo(acc: string, jid: string): MuxVoiceInfo | null {
         return this.#infos.get(key(acc, jid)) ?? null;
     }
 
@@ -277,7 +277,7 @@ export class Muc2Voice extends Observable {
         this.#watching.set(k, n + 1);
         if (n) return;
         this.#store.backend
-            .request<GroupcallVoice[]>('muc2voice', 'watch', { acc, jid: roomOf(jid).toLowerCase() })
+            .request<GroupcallVoice[]>('muxvoice', 'watch', { acc, jid: roomOf(jid).toLowerCase() })
             .then((rows) => {
                 if (!this.#watching.has(k)) return;
                 const list = (Array.isArray(rows) ? rows : []).map((r) => occupantOf(r as unknown as JsonValue)).filter((o): o is VoiceOccupant => !!o);
@@ -305,7 +305,7 @@ export class Muc2Voice extends Observable {
         if (!n) return;
         this.#watching.delete(k);
         if (!this.#inCall.has(k)) this.#occupants.delete(k);
-        this.#store.backend.request('muc2voice', 'unwatch', { acc, jid: roomOf(jid).toLowerCase() }).catch(() => undefined);
+        this.#store.backend.request('muxvoice', 'unwatch', { acc, jid: roomOf(jid).toLowerCase() }).catch(() => undefined);
     }
 
     /** Join the channel's call (groupcall join on its JID), the camera off; the grid opens as it comes up. */
@@ -331,12 +331,12 @@ export class Muc2Voice extends Observable {
         }
     }
 
-    /** Hear nobody, or hear them again (`muc2voice set_deafen`): false when refused. */
+    /** Hear nobody, or hear them again (`muxvoice set_deafen`): false when refused. */
     async setDeafen(acc: string, jid: string, on: boolean): Promise<boolean> {
         return this.#run('set_deafen', { acc, jid: roomOf(jid).toLowerCase(), enabled: on });
     }
 
-    /** Raise or lower our hand on a stage channel (`muc2voice set_hand`). */
+    /** Raise or lower our hand on a stage channel (`muxvoice set_hand`). */
     async setHand(acc: string, jid: string, raised: boolean): Promise<boolean> {
         return this.#run('set_hand', { acc, jid: roomOf(jid).toLowerCase(), raised });
     }
@@ -352,7 +352,7 @@ export class Muc2Voice extends Observable {
 
     async #run(method: string, args: Record<string, JsonValue>): Promise<boolean> {
         try {
-            await this.#store.backend.request('muc2voice', method, args);
+            await this.#store.backend.request('muxvoice', method, args);
             return true;
         } catch (err) {
             this.#store.ui.toast(errorText(err), 5000);

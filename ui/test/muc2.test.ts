@@ -55,10 +55,10 @@ describe('a room and its channels in the list (groupRooms)', () => {
 
     it("puts one head where the room's first row was, then its channels, the lobby first, in the room's order", () => {
         const rows = [
-            row({ jid: 'p.dev@m', muc2_room: 'p@m', unread: 2, unread_mentions: 1 }),
+            row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2, unread_mentions: 1 }),
             row({ jid: 'alice@x', groupchat: false }),
-            row({ jid: 'p@m', muc2_room: 'p@m', unread: 1 }),
-            row({ jid: 'p.ann@m', muc2_room: 'p@m' }),
+            row({ jid: 'p@m', mux_room: 'p@m', unread: 1 }),
+            row({ jid: 'p.ann@m', mux_room: 'p@m' }),
             row({ jid: 'tcl@conference.x' }),
         ];
         const out = groupRooms(rows, opts(false, ['p@m', 'p.ann@m', 'p.dev@m']));
@@ -69,20 +69,20 @@ describe('a room and its channels in the list (groupRooms)', () => {
 
     it("sums a muted channel's unread apart, so a folded room is loud only for loud channels (RV-PR138 M4)", () => {
         const rows = [
-            row({ jid: 'p.dev@m', muc2_room: 'p@m', unread: 4, unread_mentions: 1, muted: 1, muted_until: 'never' }),
-            row({ jid: 'p@m', muc2_room: 'p@m', unread: 0 }),
+            row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 4, unread_mentions: 1, muted: 1, muted_until: 'never' }),
+            row({ jid: 'p@m', mux_room: 'p@m', unread: 0 }),
         ];
         const head = groupRooms(rows, { ...opts(true), muted: (c) => !!c.muted })[0] as Muc2Head;
         expect(head).toMatchObject({ unread: 0, mentions: 0, mutedUnread: 4 });
     });
 
     it('keeps a pinned channel in the pinned run, out of its room (RV-PR138 L1)', () => {
-        const rows = [row({ jid: 'p.dev@m', muc2_room: 'p@m', pinned: 1 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', muc2_room: 'p@m' })];
+        const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', pinned: 1 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', mux_room: 'p@m' })];
         expect(groupRooms(rows, opts()).map((x) => (isHead(x) ? 'head' : x.jid))).toEqual(['p.dev@m', 'a@x', 'head', 'p@m']);
     });
 
     it('folded, keeps the head alone; with no MUC2 row, is the list as it was', () => {
-        const rows = [row({ jid: 'p.dev@m', muc2_room: 'p@m' }), row({ jid: 'p@m', muc2_room: 'p@m' })];
+        const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m' }), row({ jid: 'p@m', mux_room: 'p@m' })];
         expect(groupRooms(rows, opts(true)).map((x) => (isHead(x) ? 'head' : x.jid))).toEqual(['head']);
         const plain = [row({ jid: 'a@x' }), row({ jid: 'b@x' })];
         expect(groupRooms(plain, opts())).toEqual(plain);
@@ -170,18 +170,18 @@ describe('the muc2 state', () => {
         const { transport, store } = await setup();
         const m = muc2(store);
         const knock = m.join(ACC, 'tcl9@m');
-        transport.event('muc2', 'JoinRefused', { acc: ACC, room: 'tcl9@m', condition: 'registration-required', app: 'approval-required', text: 'Filed' });
-        transport.fail('muc2', 'join', 'Filed');
+        transport.event('mux', 'JoinRefused', { acc: ACC, room: 'tcl9@m', condition: 'registration-required', app: 'approval-required', text: 'Filed' });
+        transport.fail('mux', 'join', 'Filed');
         expect(await knock).toEqual({ ok: false, knocked: true });
         expect(m.knocked(ACC, 'tcl9@m')).toBe(true);
         // Words that once read as a knock, with a condition that is not one.
         const reg = m.join(ACC, 'reg@m');
-        transport.event('muc2', 'JoinRefused', { acc: ACC, room: 'reg@m', condition: 'registration-required', app: '', text: 'The request to join was sent' });
-        transport.fail('muc2', 'join', 'The request to join was sent');
+        transport.event('mux', 'JoinRefused', { acc: ACC, room: 'reg@m', condition: 'registration-required', app: '', text: 'The request to join was sent' });
+        transport.fail('mux', 'join', 'The request to join was sent');
         expect(await reg).toEqual({ ok: false, knocked: false, error: 'The request to join was sent' });
         const refused = m.join(ACC, 'pond@m', { token: 'bad' });
-        expect(transport.calls('muc2', 'join').at(-1)![0]).toEqual({ acc: ACC, room: 'pond@m', token: 'bad' });
-        transport.fail('muc2', 'join', 'not-authorized');
+        expect(transport.calls('mux', 'join').at(-1)![0]).toEqual({ acc: ACC, room: 'pond@m', token: 'bad' });
+        transport.fail('mux', 'join', 'not-authorized');
         expect(await refused).toEqual({ ok: false, knocked: false, error: 'not-authorized' });
     });
 
@@ -189,21 +189,21 @@ describe('the muc2 state', () => {
         const { transport, store } = await setup();
         const m = muc2(store);
         store.state.activeAccount = ACC;
-        store.state.chats = [row({ jid: 'p@m', muc2_room: 'p@m', autojoin: true })];
+        store.state.chats = [row({ jid: 'p@m', mux_room: 'p@m', autojoin: true })];
         expect(m.room(ACC, 'p@m')).toBeNull();
         // A room whose service says we are no member: the bookmark does not make us one.
-        transport.answer('muc2', 'room', { jid: 'p@m', is_room: true, member: false, affiliation: '' });
+        transport.answer('mux', 'room', { jid: 'p@m', is_room: true, member: false, affiliation: '' });
         await flush();
         expect(m.room(ACC, 'p@m')!.member).toBe(false);
         // A member, admin: holding administrator through a hat is no ownership.
         void m.refreshRoom(ACC, 'p@m');
-        transport.answer('muc2', 'room', { jid: 'p@m', is_room: true, member: true, affiliation: 'admin' });
+        transport.answer('mux', 'room', { jid: 'p@m', is_room: true, member: true, affiliation: 'admin' });
         await flush();
-        transport.event('muc2', 'PermissionsChanged', { acc: ACC, room: 'p@m', channel: 'p@m', allow: ['administrator', 'send'], version: 'p-1', until: 0 });
+        transport.event('mux', 'PermissionsChanged', { acc: ACC, room: 'p@m', channel: 'p@m', allow: ['administrator', 'send'], version: 'p-1', until: 0 });
         expect(m.room(ACC, 'p@m')).toMatchObject({ member: true, owner: false });
         // A service that says nothing: the bookmark and administrator, as before.
         void m.refreshRoom(ACC, 'p@m');
-        transport.answer('muc2', 'room', { jid: 'p@m', is_room: true });
+        transport.answer('mux', 'room', { jid: 'p@m', is_room: true });
         await flush();
         expect(m.room(ACC, 'p@m')).toMatchObject({ member: true, owner: true });
     });
@@ -211,7 +211,7 @@ describe('the muc2 state', () => {
     it("joins the lobby's chat once the room took us, and a token's channel too", async () => {
         const { transport, store } = await setup();
         const done = muc2(store).join(ACC, 'Pond@M', { token: 'T' });
-        transport.answer('muc2', 'join', {
+        transport.answer('mux', 'join', {
             nick: 'ann',
             permissions: { version: 'p-1', allow: ['view', 'send'] },
             subscriptions: [
@@ -228,11 +228,11 @@ describe('the muc2 state', () => {
     it('follows <PermissionsChanged>: a channel without send closes its composer', async () => {
         const { transport, store } = await setup();
         muc2(store);
-        const chat = row({ jid: 'p.news@m', muc2_room: 'p@m', room_state: 'joined' });
-        transport.event('muc2', 'PermissionsChanged', { acc: ACC, room: 'p@m', channel: 'p.news@m', version: 'p-2', allow: ['view', 'read-history'], until: 0 });
+        const chat = row({ jid: 'p.news@m', mux_room: 'p@m', room_state: 'joined' });
+        transport.event('mux', 'PermissionsChanged', { acc: ACC, room: 'p@m', channel: 'p.news@m', version: 'p-2', allow: ['view', 'read-history'], until: 0 });
         expect(muc2(store).can(ACC, 'p.news@m', 'send')).toBe(false);
         expect(composerGate({ store, acc: ACC, chat, messages: [] })).not.toBeNull();
-        transport.event('muc2', 'PermissionsChanged', { acc: ACC, room: 'p@m', channel: 'p.news@m', version: 'p-3', allow: ['view', 'send'], until: 0 });
+        transport.event('mux', 'PermissionsChanged', { acc: ACC, room: 'p@m', channel: 'p.news@m', version: 'p-3', allow: ['view', 'send'], until: 0 });
         expect(composerGate({ store, acc: ACC, chat, messages: [] })).toBeNull();
         // Any other room: never this gate.
         expect(composerGate({ store, acc: ACC, chat: row({ jid: 'tcl@conference.x', room_state: 'joined' }), messages: [] })).toBeNull();
@@ -243,14 +243,14 @@ describe('the muc2 state', () => {
         store.state.activeAccount = ACC;
         const labels = () => menuItems('compose', {}, store).map((i) => i.label);
         expect(labels()).not.toContain('Join a room with channels…');
-        transport.answer('muc2', 'services', [{ jid: 'muc2.x', may_create: true }]);
+        transport.answer('mux', 'services', [{ jid: 'mux.x', may_create: true }]);
         await flush();
         expect(labels()).toEqual(expect.arrayContaining(['New room with channels…', 'Join a room with channels…']));
         // A service that lets this account join but not create.
         const other = await setup();
         other.store.state.activeAccount = ACC;
         menuItems('compose', {}, other.store);
-        other.transport.answer('muc2', 'services', [{ jid: 'muc2.x', may_create: false }]);
+        other.transport.answer('mux', 'services', [{ jid: 'mux.x', may_create: false }]);
         await flush();
         const words = menuItems('compose', {}, other.store).map((i) => i.label);
         expect(words).toContain('Join a room with channels…');
@@ -261,31 +261,31 @@ describe('the muc2 state', () => {
         const { transport, store } = await setup();
         const m = muc2(store);
         expect(m.permissions(ACC, 'p@m')).toBeNull();
-        transport.fail('muc2', 'permissions', 'The service did not answer');
+        transport.fail('mux', 'permissions', 'The service did not answer');
         await flush();
         // Not asked again on every redraw...
         expect(m.permissions(ACC, 'p@m')).toBeNull();
-        expect(transport.calls('muc2', 'permissions')).toHaveLength(1);
+        expect(transport.calls('mux', 'permissions')).toHaveLength(1);
         // ...but at the next connect.
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(m.permissions(ACC, 'p@m')).toBeNull();
-        expect(transport.calls('muc2', 'permissions')).toHaveLength(2);
+        expect(transport.calls('mux', 'permissions')).toHaveLength(2);
         // Membership is the rows' and the joins', not the permissions'.
-        transport.event('muc2', 'Joined', { acc: ACC, room: 'p@m', nick: 'ann', occupant_id: 'o' });
+        transport.event('mux', 'Joined', { acc: ACC, room: 'p@m', nick: 'ann', occupant_id: 'o' });
         expect(m.member(ACC, 'p@m')).toBe(true);
-        transport.event('muc2', 'Left', { acc: ACC, room: 'p@m' });
+        transport.event('mux', 'Left', { acc: ACC, room: 'p@m' });
         expect(m.member(ACC, 'p@m')).toBe(false);
     });
 
     it("draws a list's rooms without asking each room for its channels, and works the order out once (RV-PR138 M5)", async () => {
         const { transport, store } = await setup();
         const m = muc2(store);
-        const rows = [row({ jid: 'p@m', muc2_room: 'p@m' }), row({ jid: 'p.dev@m', muc2_room: 'p@m' })];
+        const rows = [row({ jid: 'p@m', mux_room: 'p@m' }), row({ jid: 'p.dev@m', mux_room: 'p@m' })];
         m.group(rows, () => ACC);
         m.group(rows, () => ACC);
-        expect(transport.calls('muc2', 'channels')).toHaveLength(0);
+        expect(transport.calls('mux', 'channels')).toHaveLength(0);
         void m.refreshChannels(ACC, 'p@m');
-        transport.answer('muc2', 'channels', [{ jid: 'p@m', kind: 'text', position: 0 }, { jid: 'p.dev@m', kind: 'text', position: 10 }]);
+        transport.answer('mux', 'channels', [{ jid: 'p@m', kind: 'text', position: 0 }, { jid: 'p.dev@m', kind: 'text', position: 10 }]);
         await flush();
         expect(m.order(ACC, 'p@m')).toBe(m.order(ACC, 'p@m'));
         expect((m.group(rows, () => ACC)[0] as Muc2Head).channels).toBe(2);
@@ -295,10 +295,10 @@ describe('the muc2 state', () => {
         const { transport, store } = await setup();
         const m = muc2(store);
         expect(m.services(ACC)).toBeNull();
-        transport.fail('muc2', 'services', 'remote-server-timeout');
+        transport.fail('mux', 'services', 'remote-server-timeout');
         await flush();
         expect(m.services(ACC)).toBeNull();
-        expect(transport.calls('muc2', 'services')).toHaveLength(1);
+        expect(transport.calls('mux', 'services')).toHaveLength(1);
     });
 });
 
@@ -323,8 +323,8 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> 
 describe('MUC2 rooms against the mock', () => {
     it("groups the room's channels under its row; the chevron folds them; the row opens the room's page", async () => {
         const { backend, store } = await world();
-        backend.notify('mock', 'muc2_room', {});
-        await waitUntil(() => store.state.chats.filter((c) => c.muc2_room).length === 3);
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
         const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
         const root = el.shadowRoot!;
         await waitUntil(() => {
@@ -350,8 +350,8 @@ describe('MUC2 rooms against the mock', () => {
 
     it("draws the room's page with its channels, the voice ones as rows to join, our standing and the owner's verbs", async () => {
         const { backend, store } = await world();
-        backend.notify('mock', 'muc2_room', {});
-        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         const el = await mount<AimMuc2Room>('aim-muc2-room', { store, acc: ACC, jid: MUC2_ROOM });
         const root = el.shadowRoot!;
         await waitUntil(() => !!root.querySelector('.channels li.voice') && !!root.querySelector('.perms'));
@@ -359,7 +359,7 @@ describe('MUC2 rooms against the mock', () => {
         expect(root.querySelector('.members')!.textContent).toBe('42 members');
         expect(root.querySelector('.join-model')!.textContent).toBe('Anyone can join');
         expect([...root.querySelectorAll('.channels li.text .l1')].map((n) => n.textContent)).toEqual(['general', 'dev', 'releases']);
-        // Voice channels are no "Later" any more: each one a row of its own (test/muc2voice.test.ts has the rest).
+        // Voice channels are no "Later" any more: each one a row of its own (test/muxvoice.test.ts has the rest).
         expect(root.querySelector('.channels li.later')).toBeNull();
         expect([...root.querySelectorAll('.channels li.voice')].map((n) => n.getAttribute('data-jid'))).toEqual(['another.voice@muc2.another.im', 'another.stage@muc2.another.im']);
         for (const cls of ['new-channel', 'invite-link', 'settings', 'hats']) expect(root.querySelector(`.actions .${cls}`), cls).not.toBeNull();
@@ -372,8 +372,8 @@ describe('MUC2 rooms against the mock', () => {
 
     it("reads an announcements channel's preset and makes it private", async () => {
         const { backend, store } = await world();
-        backend.notify('mock', 'muc2_room', {});
-        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         const ch = 'another.releases@muc2.another.im';
         let closed = false;
         const el = await mount<AimMuc2Access>('aim-muc2-access', { store, acc: ACC, jid: MUC2_ROOM, channel: ch, channelName: 'releases', close: () => (closed = true) });
@@ -413,13 +413,13 @@ describe('MUC2 rooms against the mock', () => {
         await waitUntil(() => muc2(store).room(ACC, room)?.owner === true);
         expect(muc2(store).channels(ACC, room)!.map((c) => c.name)).toEqual(['general', 'announcements', 'random', 'Voice']);
         // Its lobby is joined as any room.
-        await waitUntil(() => store.state.chats.some((c) => c.jid.replace(/\?join$/, '') === room && c.muc2_room === room));
+        await waitUntil(() => store.state.chats.some((c) => c.jid.replace(/\?join$/, '') === room && c.mux_room === room));
     });
 
     it('makes an invite link and shows the landing page, the xmpp: address and when it expires', async () => {
         const { backend, store } = await world();
-        backend.notify('mock', 'muc2_room', {});
-        await waitUntil(() => store.state.chats.some((c) => c.muc2_room));
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room));
         const el = await mount<AimMuc2Invite>('aim-muc2-invite', { store, acc: ACC, jid: MUC2_ROOM });
         const root = el.shadowRoot!;
         await waitUntil(() => {
@@ -452,7 +452,7 @@ describe('MUC2 rooms against the mock', () => {
         expect(root.querySelector('.inviter')!.textContent).toBe('Invited by pavel');
         root.querySelector<HTMLButtonElement>('.preview-card .join')!.click();
         await waitUntil(() => closed);
-        await waitUntil(() => store.state.chats.some((c) => c.muc2_room === 'pond@muc2.another.im' && c.room_state === 'joined'));
+        await waitUntil(() => store.state.chats.some((c) => c.mux_room === 'pond@muc2.another.im' && c.room_state === 'joined'));
         expect(store.state.openChat.replace(/\?join$/, '')).toBe('pond@muc2.another.im');
     });
 
@@ -479,7 +479,7 @@ describe('MUC2 rooms against the mock', () => {
         root.querySelector<HTMLButtonElement>('.join')!.click();
         await waitUntil(() => !!root.querySelector('.knock-sent'));
         expect(root.querySelector('.knock-sent')!.textContent).toContain('Request sent');
-        expect(store.state.chats.some((c) => c.muc2_room === 'tcl9@muc2.another.im')).toBe(false);
+        expect(store.state.chats.some((c) => c.mux_room === 'tcl9@muc2.another.im')).toBe(false);
     });
 });
 
@@ -490,7 +490,7 @@ describe("a channel's details page", () => {
         const { html, render, nothing } = await import('lit');
         const box = document.createElement('div');
         document.body.append(box);
-        render(html`${muc2RoomCard(store, ACC, row({ jid: 'another.dev@muc2.another.im', muc2_room: MUC2_ROOM, name: 'Another IM · dev' }))}`, box);
+        render(html`${muc2RoomCard(store, ACC, row({ jid: 'another.dev@muc2.another.im', mux_room: MUC2_ROOM, name: 'Another IM · dev' }))}`, box);
         expect(box.querySelector('.muc2-card .l1')!.textContent).toBe('Another IM');
         expect(box.querySelector('.muc2-card .l2')!.textContent).toBe('A channel of this room');
         box.querySelector<HTMLButtonElement>('.muc2-open')!.click();
@@ -504,8 +504,8 @@ describe('the keys that step through the list (RV-PR138 M6)', () => {
         const { backend, store } = await world();
         const { chatKeys } = await import('../src/state/keys.js');
         const { chatActions } = await import('../src/state/chat-actions.js');
-        backend.notify('mock', 'muc2_room', {});
-        await waitUntil(() => store.state.chats.filter((c) => c.muc2_room).length === 3);
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
         const m = muc2(store);
         const listed = () =>
             m

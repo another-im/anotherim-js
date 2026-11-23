@@ -15,7 +15,7 @@ import { mockAddMlsChannel, mockMlsChannelRow, mockMuc2Channel, MUC2_ROOM } from
  * undecided one; `unvouched` adds a device whose credential does not
  * check.
  *
- *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'none' | 'joining' | 'compromised' | 'refused' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false })
+ *     anotherim.backend.notify('mock', 'mls_channel', { state: 'ready' | 'none' | 'joining' | 'untrusted' | 'locked' (lock: 'off' | 'regroup') | 'compromised' | 'refused' | 'removed' | 'left' | 'failed', conflicts: 0, available: true, unknown: false })
  *
  * puts `another.core` (an MLS channel of `another`, the account its
  * owner) in the list with its history: the "since you joined" notice,
@@ -114,7 +114,7 @@ function said(jid: string, nick: string, fp: string, body: string, timestamp: nu
 function joined(ctx: MockContext, jid: string, c: Channel, history = false): void {
     c.devices = devices(ctx.acc);
     const now = nowUs();
-    c.status = { state: 'ready', epoch: 18, joined_at: now - 3600 * US, history_from_members: true, ...counts(c) };
+    c.status = { state: 'ready', epoch: 18, joined_at: now - 3600 * US, history_from_members: true, authenticator: '7f3a9c2e41b80d65ee19a4c7302f58bd', lock: '', untrusted: 0, ...counts(c) };
     const r = mockMlsChannelRow(ctx, jid);
     if (history) {
         ctx.history[jid] = [
@@ -140,7 +140,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.status}`, (args, ctx) => channelOf(ctx,
 
 mockHandler(`${MLS_API.module}.${MLS_API.members}`, (args, ctx) => {
     const c = channelOf(ctx, String(args.jid ?? ''));
-    return (c.status.state === 'ready' || c.status.state === 'compromised' ? c.devices : []) as unknown as JsonValue;
+    return (['ready', 'compromised', 'untrusted', 'locked'].includes(c.status.state) ? c.devices : []) as unknown as JsonValue;
 });
 
 mockHandler(`${MLS_API.module}.${MLS_API.join}`, (args, ctx) => {
@@ -177,7 +177,7 @@ mockHandler(`${MLS_API.module}.${MLS_API.enable}`, (args, ctx) => {
     joined(ctx, jid, c);
     notice(ctx, jid, 'enabled', nowUs(), ctx.acc);
     ctx.later(() => {
-        ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
+        ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
         tell(ctx, jid, c);
     }, 10);
     return '';
@@ -188,6 +188,23 @@ mockHandler(`${MLS_API.module}.${MLS_API.remove}`, (args, ctx) => {
     const c = channelOf(ctx, jid);
     c.devices = c.devices.filter((d) => d.leaf !== Number(args.leaf));
     c.status = { ...c.status, ...counts(c), ...(c.status.state === 'compromised' && !c.devices.some((d) => !d.vouched) ? { state: 'ready' } : {}) };
+    ctx.later(() => tell(ctx, jid, c), 10);
+    return '';
+});
+
+mockHandler(`${MLS_API.module}.${MLS_API.unlock}`, (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    const c = channelOf(ctx, jid);
+    if (c.status.state !== 'locked') throw new Error('not_locked');
+    // Off: a plaintext channel from now on; regroup: the new group joined.
+    if (c.status.lock === 'off') {
+        c.status = { state: 'off' };
+        const ch = mockMuc2Channel(ctx, jid);
+        if (ch) ch.requires = (ch.requires ?? []).filter((x) => x !== MLS1_NS);
+        const r = mockMlsChannelRow(ctx, jid, false);
+        if (r) ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: r as unknown as JsonValue });
+        ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
+    } else c.status = { ...c.status, state: 'ready', lock: '', epoch: 1 };
     ctx.later(() => tell(ctx, jid, c), 10);
     return '';
 });
@@ -246,6 +263,18 @@ mockHandler('mock.mls_channel', (args, ctx) => {
         c.status = { ...c.status, state };
         c.devices = [];
         notice(ctx, MLS_CHANNEL, state);
+    } else if (state === 'untrusted') {
+        // Mira's new device, declined by our own trust (blind trust off): vouched, nobody reported.
+        joined(ctx, MLS_CHANNEL, c, true);
+        c.devices = c.devices.map((d) => (d.jid === 'mira@example.org' ? { ...d, trust: 'untrusted' } : d));
+        c.status = { ...c.status, state: 'untrusted', untrusted: 1 };
+    } else if (state === 'locked') {
+        // The owner turned encryption off (lock off), or the group was replaced (regroup).
+        joined(ctx, MLS_CHANNEL, c, true);
+        const lock = String(args.lock ?? 'off');
+        c.status = { ...c.status, state: 'locked', lock };
+        const n = notice(ctx, MLS_CHANNEL, 'locked');
+        n.content!.reason = lock;
     } else if (state === 'refused') {
         // The service's fault: a commit it should have forbidden.
         joined(ctx, MLS_CHANNEL, c, true);

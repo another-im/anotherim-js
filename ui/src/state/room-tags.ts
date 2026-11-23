@@ -11,7 +11,7 @@ import { onStoreOpen, type Store } from './store.js';
  * removed, which is never made again. Not synced, as the tags' other host
  * keys (state/tags.ts).
  */
-export const ROOM_TAGS = 'muc2_room_tags';
+export const ROOM_TAGS = 'mux_room_tags';
 
 const DISMISSED = '-';
 

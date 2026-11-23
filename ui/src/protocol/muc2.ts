@@ -13,8 +13,8 @@ import { parseXmppUri } from './xmpp-uri.js';
  * report with less still types.
  */
 
-export const MUC2_NS = 'https://ns.another.im/muc2/0';
-export const MUC2_HAT = 'https://ns.another.im/muc2/hat/';
+export const MUC2_NS = 'https://ns.another.im/mux/0';
+export const MUC2_HAT = 'https://ns.another.im/mux/hat/';
 export const HAT_EVERYONE = `${MUC2_HAT}everyone`;
 export const HAT_MEMBER = `${MUC2_HAT}member`;
 export const HAT_MODERATOR = `${MUC2_HAT}moderator`;
@@ -215,13 +215,13 @@ export function addressRefusal(words: string): 'taken' | 'malformed' | '' {
 }
 
 /** Whether a chat row is a MUC2 channel (the lobby included). */
-export function isMuc2(c: Pick<ChatEntry, 'muc2_room'>): boolean {
-    return !!c.muc2_room;
+export function isMuc2(c: Pick<ChatEntry, 'mux_room'>): boolean {
+    return !!c.mux_room;
 }
 
 /** Whether a row is a room's lobby: the channel whose JID is the room's. */
-export function isLobby(c: Pick<ChatEntry, 'jid' | 'muc2_room'>): boolean {
-    return !!c.muc2_room && roomOf(c.jid).toLowerCase() === roomOf(c.muc2_room).toLowerCase();
+export function isLobby(c: Pick<ChatEntry, 'jid' | 'mux_room'>): boolean {
+    return !!c.mux_room && roomOf(c.jid).toLowerCase() === roomOf(c.mux_room).toLowerCase();
 }
 
 /*
@@ -365,7 +365,7 @@ export function isRow(x: ListItem): x is ChatEntry {
 
 /** Whether `groupRooms` puts a row under its room: a MUC2 channel that is not pinned (a pin keeps its own place). */
 export function grouped(c: ChatEntry): boolean {
-    return !!c.muc2_room && !c.pinned;
+    return !!c.mux_room && !c.pinned;
 }
 
 /**
@@ -395,7 +395,7 @@ export function groupRooms(
     },
 ): ListItem[] {
     const groups = new Map<string, ChatEntry[]>();
-    const key = (c: ChatEntry) => `${opts.acc(c)}\u001f${roomOf(c.muc2_room!).toLowerCase()}`;
+    const key = (c: ChatEntry) => `${opts.acc(c)}\u001f${roomOf(c.mux_room!).toLowerCase()}`;
     for (const c of rows) {
         if (!grouped(c)) continue;
         const k = key(c);
@@ -416,7 +416,7 @@ export function groupRooms(
         if (done.has(k)) continue;
         done.add(k);
         const acc = opts.acc(c);
-        const room = roomOf(c.muc2_room!);
+        const room = roomOf(c.mux_room!);
         const members = groups.get(k)!;
         const order = opts.order(acc, room);
         const at = (r: ChatEntry) => {

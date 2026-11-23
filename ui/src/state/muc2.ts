@@ -121,7 +121,7 @@ export class Muc2 extends Observable {
         super();
         this.#store = store;
         const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
-            store.backend.on('muc2', name, (a: Record<string, JsonValue>) => {
+            store.backend.on('mux', name, (a: Record<string, JsonValue>) => {
                 fn(a, this.#account(String(a.acc ?? '')));
                 this.changed();
             });
@@ -180,7 +180,7 @@ export class Muc2 extends Observable {
     }
 
     #ask<T>(method: string, args: Record<string, JsonValue>): Promise<T> {
-        return this.#store.backend.request<T>('muc2', method, args);
+        return this.#store.backend.request<T>('mux', method, args);
     }
 
     /** The account's MUC2 services; null until read (asked once, again after a failure). */
@@ -518,7 +518,7 @@ export class Muc2 extends Observable {
         const k = low(channel);
         const find = () => this.#store.state.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === k && chatAcc(c, this.#store.state.activeAccount) === acc);
         let row = find();
-        const room = row?.muc2_room ?? [...this.#account(acc).channels.entries()].find(([, list]) => list.some((c) => low(c.jid) === k))?.[0];
+        const room = row?.mux_room ?? [...this.#account(acc).channels.entries()].find(([, list]) => list.some((c) => low(c.jid) === k))?.[0];
         const listed = room ? this.channel(acc, room, k) : undefined;
         const m = mlsChannels(this.#store);
         // A channel that requires what this build lacks is neither joined nor opened (its row says so).
@@ -600,7 +600,7 @@ export class Muc2 extends Observable {
     rowsOf(acc: string, room: string): ChatEntry[] {
         const k = low(room);
         const s = this.#store.state;
-        return s.chats.filter((c) => !!c.muc2_room && low(roomOf(c.muc2_room)) === k && chatAcc(c, s.activeAccount) === acc);
+        return s.chats.filter((c) => !!c.mux_room && low(roomOf(c.mux_room)) === k && chatAcc(c, s.activeAccount) === acc);
     }
 
     /** A room's name: its facts', else its lobby row's, else its address. */
@@ -664,5 +664,5 @@ function low(jid: string): string {
 }
 
 export function muc2(store: Store): Muc2 {
-    return store.feature('muc2', (s) => new Muc2(s));
+    return store.feature('mux', (s) => new Muc2(s));
 }

@@ -47,7 +47,7 @@ export class ChatKeys {
     #rows(): ChatEntry[] {
         const actions = chatActions(this.#store);
         const rows = actions.visible(this.#store.state.chats);
-        if (actions.filter.trim() || !rows.some((c) => !!c.muc2_room)) return rows;
+        if (actions.filter.trim() || !rows.some((c) => !!c.mux_room)) return rows;
         const acc = this.#store.state.activeAccount;
         return muc2(this.#store)
             .group(rows, (c) => chatAcc(c, acc))

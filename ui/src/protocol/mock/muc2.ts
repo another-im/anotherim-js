@@ -9,13 +9,13 @@ import { mockAddRoom } from './rooms.js';
 
 /*
  * A MUC2 service as the component answers (the MUC2 design §2-§5,
- * muc2-0/muc2-perm-0): `muc2.another.im` beside the server, where the mock
+ * muc2-0/muc2-perm-0): `mux.another.im` beside the server, where the mock
  * account may create rooms, with three public rooms -- `another` (open,
  * five channels, one of them announcements and two voice (Voice, and Stage, a stage)), `tcl9` (knock)
  * and `pond` (invite only; the link below gets in). The account joins
  * what it is let into, as a member, and owns what it makes; nothing is
  * joined until asked, or until `anotherim.backend.notify('mock',
- * 'muc2_room', {})` (the smoke test's) makes the account an owner of
+ * 'mux_room', {})` (the smoke test's) makes the account an owner of
  * `another` with its channels in the list.
  */
 
@@ -48,7 +48,7 @@ function channel(jid: string, name: string, position: number, category: string, 
 }
 
 function world(ctx: MockContext): World {
-    let w = ctx.state.get('muc2') as World | undefined;
+    let w = ctx.state.get('mux') as World | undefined;
     if (w) return w;
     const rooms = new Map<string, MockMuc2Room>();
     rooms.set(MUC2_ROOM, {
@@ -91,7 +91,7 @@ function world(ctx: MockContext): World {
         tokens: new Map([[MUC2_TOKEN, { room: 'pond@muc2.another.im', uses: 0, counter: 5, expire: Date.UTC(2026, 11, 31) * 1000, label: 'friends', id: 'inv-1', grant: 'member' }]]),
         seq: 1,
     };
-    ctx.state.set('muc2', w);
+    ctx.state.set('mux', w);
     return w;
 }
 
@@ -139,7 +139,7 @@ function info(r: MockMuc2Room): Muc2Room {
         is_room: true,
         channels: r.channels.length,
         token_invite: true,
-        features: ['https://ns.another.im/muc2/0', 'urn:xmpp:spaces:0', 'urn:xmpp:hats:0'],
+        features: ['https://ns.another.im/mux/0', 'urn:xmpp:spaces:0', 'urn:xmpp:hats:0'],
         // Ours, as the room's <permissions/> for us tell libtacky.
         member: r.me !== '',
         affiliation: r.me,
@@ -149,14 +149,14 @@ function info(r: MockMuc2Room): Muc2Room {
 
 /** A join refused as libtacky tells it: `<JoinRefused>` with the conditions, then the error words. */
 function refuse(ctx: MockContext, room: string, condition: string, app: string, text: string): never {
-    ctx.emit('muc2', 'JoinRefused', { acc: ctx.acc, room, condition, app, text });
+    ctx.emit('mux', 'JoinRefused', { acc: ctx.acc, room, condition, app, text });
     throw new Error(text);
 }
 
 /** `<PermissionsChanged>` as libtacky reports ours in a room or channel. */
 function permsEvent(ctx: MockContext, room: string, r: MockMuc2Room, channel: string): void {
     const p = perms(r, channel);
-    ctx.emit('muc2', 'PermissionsChanged', { acc: ctx.acc, room, channel, allow: p.allow, version: p.version, until: 0 });
+    ctx.emit('mux', 'PermissionsChanged', { acc: ctx.acc, room, channel, allow: p.allow, version: p.version, until: 0 });
 }
 
 /** A channel's chat row, made for its bookmark to find (mock/contacts.ts `bookmarks.item`) and carrying its room. */
@@ -175,8 +175,8 @@ function channelRow(ctx: MockContext, room: string, r: MockMuc2Room, c: Muc2Chan
         approved: true,
         groups: [],
         pinned: 0,
-        muc2_room: room,
-        muc2_kind: c.kind ?? 'text',
+        mux_room: room,
+        mux_kind: c.kind ?? 'text',
         ...(c.requires?.length ? { requires: [...c.requires] } : {}),
     };
     ctx.chats.push(row);
@@ -202,25 +202,25 @@ mockHandler('bookmarks.item', (args, ctx) => {
     return bookmarkItem?.(args, ctx);
 });
 
-mockHandler('muc2.services', () => [{ jid: MUC2_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25 } }] as unknown as JsonValue);
+mockHandler('mux.services', () => [{ jid: MUC2_SERVICE, name: 'Rooms', may_create: true, policy: { slug_max_length: 32, invite_max_lifetime: 604800, invite_max_uses: 25 } }] as unknown as JsonValue);
 
-mockHandler('muc2.rooms', (args, ctx) => {
+mockHandler('mux.rooms', (args, ctx) => {
     if (String(args.service ?? '') !== MUC2_SERVICE) throw new Error('item-not-found');
     return [...world(ctx).rooms.values()]
         .filter((r) => r.info.public)
         .map((r) => ({ jid: r.info.jid, name: r.info.name })) as unknown as JsonValue;
 });
 
-mockHandler('muc2.room', (args, ctx) => info(roomAt(ctx, String(args.jid ?? ''))) as unknown as JsonValue);
+mockHandler('mux.room', (args, ctx) => info(roomAt(ctx, String(args.jid ?? ''))) as unknown as JsonValue);
 
-mockHandler('muc2.channels', (args, ctx) => {
+mockHandler('mux.channels', (args, ctx) => {
     const r = roomAt(ctx, String(args.room ?? ''));
     if (!r.info.public && !r.me) throw new Error('not-allowed');
     // The channels we may see: a channel without view is left out.
     return r.channels.filter((c) => !r.me || (c.kind ?? 'text') !== 'text' || permsIn(r, c.jid).includes('view')) as unknown as JsonValue;
 });
 
-mockHandler('muc2.permissions', (args, ctx) => {
+mockHandler('mux.permissions', (args, ctx) => {
     const [, r] = roomOfChannel(ctx, String(args.jid ?? ''));
     if (!r.me) throw new Error('forbidden');
     return perms(r, String(args.jid)) as unknown as JsonValue;
@@ -228,7 +228,7 @@ mockHandler('muc2.permissions', (args, ctx) => {
 
 const SLUG = /^[a-z0-9_-]{1,32}$/;
 
-mockHandler('muc2.create', (args, ctx) => {
+mockHandler('mux.create', (args, ctx) => {
     if (String(args.service ?? '') !== MUC2_SERVICE) throw new Error('item-not-found');
     const name = String(args.name ?? '').trim();
     if (!name || name.length > 100) throw new Error('bad-request');
@@ -270,7 +270,7 @@ mockHandler('muc2.create', (args, ctx) => {
     return { room, channels } as unknown as JsonValue;
 });
 
-mockHandler('muc2.join', (args, ctx) => {
+mockHandler('mux.join', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const w = world(ctx);
     const r = roomAt(ctx, room);
@@ -293,24 +293,24 @@ mockHandler('muc2.join', (args, ctx) => {
     const subscriptions = [{ channel: room, level: 'all' }, ...(scope ? [{ channel: scope, level: 'all' }] : [])];
     const p = perms(r, room);
     ctx.later(() => {
-        ctx.emit('muc2', 'Joined', { acc: ctx.acc, room, nick: 'ann', occupant_id: 'occ-ann' });
+        ctx.emit('mux', 'Joined', { acc: ctx.acc, room, nick: 'ann', occupant_id: 'occ-ann' });
         permsEvent(ctx, room, r, room);
     }, 10);
     return { room, nick: 'ann', occupant_id: 'occ-ann', permissions: p, subscriptions } as unknown as JsonValue;
 });
 
-mockHandler('muc2.leave', (args, ctx) => {
+mockHandler('mux.leave', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const r = roomAt(ctx, room);
     if (!r.me) throw new Error('forbidden');
     if (r.me === 'owner') throw new Error('not-allowed: the room’s only owner cannot leave');
     r.me = '';
     r.info.members = Math.max(0, (r.info.members ?? 1) - 1);
-    ctx.later(() => ctx.emit('muc2', 'Left', { acc: ctx.acc, room }), 10);
+    ctx.later(() => ctx.emit('mux', 'Left', { acc: ctx.acc, room }), 10);
     return '';
 });
 
-mockHandler('muc2.update_room', (args, ctx) => {
+mockHandler('mux.update_room', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const r = roomAt(ctx, room);
     if (r.me !== 'owner' && r.me !== 'admin') throw new Error('forbidden');
@@ -320,7 +320,7 @@ mockHandler('muc2.update_room', (args, ctx) => {
         if (!n || n.length > 100) throw new Error('bad-request');
         r.info.name = n;
         any = true;
-        for (const c of ctx.chats.filter((x) => x.muc2_room && low(x.muc2_room) === room)) {
+        for (const c of ctx.chats.filter((x) => x.mux_room && low(x.mux_room) === room)) {
             const ch = r.channels.find((x) => low(x.jid) === low(c.jid));
             c.name = `${n} · ${ch?.name ?? ''}`;
             ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: c as unknown as JsonValue });
@@ -330,11 +330,11 @@ mockHandler('muc2.update_room', (args, ctx) => {
     if ('public' in args) (r.info.public = args.public === true), (any = true);
     if ('join_model' in args) (r.info.join_model = String(args.join_model) as Muc2Room['join_model']), (any = true);
     if (!any) throw new Error('bad-request');
-    ctx.later(() => ctx.emit('muc2', 'RoomChanged', { acc: ctx.acc, room, gone: false }), 10);
+    ctx.later(() => ctx.emit('mux', 'RoomChanged', { acc: ctx.acc, room, gone: false }), 10);
     return '';
 });
 
-mockHandler('muc2.create_channel', (args, ctx) => {
+mockHandler('mux.create_channel', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const r = roomAt(ctx, room);
     if (!manager(r)) throw new Error('forbidden');
@@ -346,21 +346,21 @@ mockHandler('muc2.create_channel', (args, ctx) => {
     const last = Math.max(0, ...r.channels.map((c) => c.position ?? 0));
     const c = channel(jid, name, last + 10, String(args.category ?? 'Text'), (String(args.kind ?? 'text') as Muc2Channel['kind']) || 'text');
     r.channels.push(c);
-    ctx.later(() => ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room, changed: [jid], removed: [] }), 10);
+    ctx.later(() => ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room, changed: [jid], removed: [] }), 10);
     return { room, channels: [c] } as unknown as JsonValue;
 });
 
-mockHandler('muc2.delete_channel', (args, ctx) => {
+mockHandler('mux.delete_channel', (args, ctx) => {
     const jid = low(String(args.jid ?? ''));
     const [room, r] = roomOfChannel(ctx, jid);
     if (!manager(r)) throw new Error('forbidden');
     if (jid === room) throw new Error('not-allowed: the lobby is the room');
     r.channels = r.channels.filter((c) => low(c.jid) !== jid);
-    ctx.later(() => ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room, changed: [], removed: [jid] }), 10);
+    ctx.later(() => ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room, changed: [], removed: [jid] }), 10);
     return '';
 });
 
-mockHandler('muc2.overwrites', (args, ctx) => {
+mockHandler('mux.overwrites', (args, ctx) => {
     const jid = low(String(args.channel ?? ''));
     const [, r] = roomOfChannel(ctx, jid);
     if (!manager(r)) throw new Error('forbidden');
@@ -368,7 +368,7 @@ mockHandler('muc2.overwrites', (args, ctx) => {
     return { version: `p-${o.version}`, overwrites: o.list } as unknown as JsonValue;
 });
 
-mockHandler('muc2.set_overwrites', (args, ctx) => {
+mockHandler('mux.set_overwrites', (args, ctx) => {
     const jid = low(String(args.channel ?? ''));
     const [room, r] = roomOfChannel(ctx, jid);
     if (!manager(r)) throw new Error('forbidden');
@@ -386,7 +386,7 @@ mockHandler('muc2.set_overwrites', (args, ctx) => {
     return { version: `p-${o.version + 1}`, overwrites: list } as unknown as JsonValue;
 });
 
-mockHandler('muc2.invite', (args, ctx) => {
+mockHandler('mux.invite', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const r = roomAt(ctx, room);
     if (!r.me) throw new Error('forbidden');
@@ -412,7 +412,7 @@ mockHandler('muc2.invite', (args, ctx) => {
     return { id, token, uri, landing_url: `https://${MUC2_SERVICE}/i/#${uri}`, expire, delay: secs, counter: Number(args.uses ?? 0) || 0, uses: 0 } satisfies Muc2Invite as unknown as JsonValue;
 });
 
-mockHandler('muc2.invites', (args, ctx) => {
+mockHandler('mux.invites', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     roomAt(ctx, room);
     return [...world(ctx).tokens.values()]
@@ -420,13 +420,13 @@ mockHandler('muc2.invites', (args, ctx) => {
         .map((t) => ({ id: t.id, label: t.label, uses: t.uses, counter: t.counter, expire: t.expire, grant: t.grant, ...(t.scope ? { scope: t.scope } : {}) })) as unknown as JsonValue;
 });
 
-mockHandler('muc2.revoke_invite', (args, ctx) => {
+mockHandler('mux.revoke_invite', (args, ctx) => {
     const w = world(ctx);
     for (const [k, t] of w.tokens) if (t.id === String(args.id ?? '')) w.tokens.delete(k);
     return '';
 });
 
-mockHandler('muc2.preview', (args, ctx) => {
+mockHandler('mux.preview', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const tk = world(ctx).tokens.get(String(args.token ?? ''));
     if (!tk || tk.room !== room) throw new Error('not-authorized');
@@ -443,12 +443,12 @@ mockHandler('muc2.preview', (args, ctx) => {
     } as unknown as JsonValue;
 });
 
-mockHandler('muc2.destroy', (args, ctx) => {
+mockHandler('mux.destroy', (args, ctx) => {
     const room = low(String(args.room ?? ''));
     const r = roomAt(ctx, room);
     if (r.me !== 'owner') throw new Error('forbidden');
     world(ctx).rooms.delete(room);
-    for (const c of ctx.chats.filter((x) => x.muc2_room && low(x.muc2_room) === room)) {
+    for (const c of ctx.chats.filter((x) => x.mux_room && low(x.mux_room) === room)) {
         ctx.chats.splice(ctx.chats.indexOf(c), 1);
         ctx.emit('chatlist', 'Remove', { acc: ctx.acc, jid: c.jid });
     }
@@ -460,7 +460,7 @@ mockHandler('muc2.destroy', (args, ctx) => {
  * channels in the list, one unread in dev; `unjoined` (channel JIDs) leaves
  * those out of the list, channels of the room never joined.
  */
-mockHandler('mock.muc2_room', (args, ctx) => {
+mockHandler('mock.mux_room', (args, ctx) => {
     const r = world(ctx).rooms.get(MUC2_ROOM)!;
     r.me = 'owner';
     const out = new Set(Array.isArray(args.unjoined) ? args.unjoined.map((j) => low(String(j))) : []);
@@ -495,13 +495,14 @@ export function mockVoiceChannel(ctx: MockContext, jid: string): { room: string;
  * by `jid`, its row made (or found), flagged MLS and joined; null for a
  * channel the world does not have.
  */
-export function mockMlsChannelRow(ctx: MockContext, jid: string): ChatEntry | null {
+export function mockMlsChannelRow(ctx: MockContext, jid: string, mls = true): ChatEntry | null {
     for (const [k, r] of world(ctx).rooms) {
         const c = r.channels.find((x) => low(x.jid) === low(jid));
         if (!c) continue;
-        c.requires = [...new Set([...(c.requires ?? []), MLS1_NS])];
+        c.requires = mls ? [...new Set([...(c.requires ?? []), MLS1_NS])] : (c.requires ?? []).filter((x) => x !== MLS1_NS);
         const row = channelRow(ctx, k, r, c);
         row.requires = [...c.requires];
+        row.mux_mls = mls;
         row.room_state = 'joined';
         return row;
     }
@@ -517,7 +518,7 @@ export function mockAddMlsChannel(ctx: MockContext, jid: string, name: string, r
         c.requires = requires;
         r.channels.push(c);
     }
-    ctx.emit('muc2', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
+    ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUC2_ROOM, changed: [jid], removed: [] });
 }
 
 /** A channel of the world by its JID, for mock/mls.ts. */
@@ -530,8 +531,8 @@ export function mockMuc2Channel(ctx: MockContext, jid: string): Muc2Channel | un
 }
 
 // A new channel asked for with `requires` (an MLS channel: https://ns.another.im/mls/1 among them).
-const createChannel = findMockHandler('muc2.create_channel');
-mockHandler('muc2.create_channel', (args, ctx) => {
+const createChannel = findMockHandler('mux.create_channel');
+mockHandler('mux.create_channel', (args, ctx) => {
     const out = createChannel?.(args, ctx) as unknown as { channels?: Muc2Channel[] } | undefined;
     if (Array.isArray(args.requires) && args.requires.length && out?.channels?.[0]) out.channels[0].requires = args.requires.map(String);
     return out as unknown as JsonValue;

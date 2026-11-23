@@ -1462,13 +1462,13 @@ export interface ChatEntry {
     room_name?: string;
     /**
      * A MUC2 channel's room (libtacky's `muc2` module, from the channel's
-     * disco#info `https://ns.another.im/muc2/0#channel` form): the room's
+     * disco#info `https://ns.another.im/mux/0#channel` form): the room's
      * JID, the lobby's own on the lobby. The list groups a room's channels
      * under it by this, never by the channel's address. Absent on other rows.
      */
-    muc2_room?: string;
+    mux_room?: string;
     /** A MUC2 channel's kind: `text` (a room row), later `voice` or `feed`. */
-    muc2_kind?: 'text' | 'voice' | 'feed' | (string & {});
+    mux_kind?: 'text' | 'voice' | 'feed' | (string & {});
     /**
      * A MUC2 channel's `requires`: the feature vars a client must have to
      * join it (https://ns.another.im/mls/1 for an MLS channel: no MUC face,
@@ -1476,7 +1476,7 @@ export interface ChatEntry {
      */
     requires?: string[];
     /** libtacky 1.3.0-beta7: the channel is MLS (`requires` names https://ns.another.im/mls/1); its chat is `CHANNEL?join`, filled by the mls module. */
-    muc2_mls?: boolean;
+    mux_mls?: boolean;
     autojoin: boolean;
     last_activity: number;
     unread: number;

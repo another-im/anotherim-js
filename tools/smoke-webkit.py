@@ -2383,20 +2383,20 @@ SCREENS = [
     # it), the room's page, a channel's presets, a new room, an invite link
     # made and the card a link opens. Night and Day, a phone's width too.
     *[(f'muc2 chat list{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         ('the room\'s row above its three channels, each set in under it, by its own name', f"(() => {{ const L = {LIST}; const h = L.querySelector('li.muc2-head[data-room=\"another@muc2.another.im\"]'); if (!h) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; const at = lis.indexOf(h); const ch = lis.slice(at + 1, at + 4); return h.querySelector('.name').textContent === 'Another IM' && h.querySelector('.preview').textContent === '3 channels' && ch.every((li) => li.classList.contains('muc2-channel')) && ch.map((li) => li.querySelector('.name').textContent).join() === 'general,dev,releases' && ch.every((li) => li.querySelector('.face').getBoundingClientRect().left > h.querySelector('.face').getBoundingClientRect().left + 10); }})()"),
         ('the fold chevron inside the row, nothing sideways', f"(() => {{ const L = {LIST}; const f = L.querySelector('li.muc2-head .fold').getBoundingClientRect(); const h = L.querySelector('li.muc2-head').getBoundingClientRect(); const sc = L.querySelector('.scroll'); return f.right <= h.right + 0.5 && f.width > 0 && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'muc2 chat list folded{suffix}', 1100, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         f"{LIST}.querySelector('li.muc2-head .fold').click()",
         "",
         ('folded: the row alone, the channels\' unread on it', f"(() => {{ const L = {LIST}; return L.querySelectorAll('li.muc2-channel').length === 0 && L.querySelector('li.muc2-head .badge')?.textContent === '2'; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     *[(f'muc2 room{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",
@@ -2414,7 +2414,7 @@ SCREENS = [
     # Pavel's menu with the moderator's actions. Night and Day, a phone's
     # width too.
     *[(f'muc2 voice room{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",
@@ -2423,7 +2423,7 @@ SCREENS = [
         ('an owner\'s menu button on each row, inside the sheet, nothing sideways', f"(() => {{ const v = {sheet('aim-muc2-room')}.querySelector('li.voice[data-jid=\"another.voice@muc2.another.im\"] aim-muc2-voice-channel').shadowRoot; const b = [...v.querySelectorAll('[data-action=occupant-menu]')]; return b.length === 3 && b.every((x) => x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().right <= innerWidth) && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'muc2 voice call{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",
@@ -2448,7 +2448,7 @@ SCREENS = [
         ('Pavel\'s menu: Mute, Stop camera, Deafen, Move to…, Disconnect, inside the window', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return l.map((b) => b.textContent.trim()).join('|') === 'Mute|Stop camera|Deafen|Move to…|Disconnect' && l.every((b) => b.getBoundingClientRect().right <= innerWidth + 0.5 && b.getBoundingClientRect().left >= -0.5); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'muc2 access{suffix}', 1100, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-access', { acc: 'ann@another.im', jid: 'another@muc2.another.im', channel: 'another.releases@muc2.another.im', name: 'releases' })",
         "",
@@ -2471,7 +2471,7 @@ SCREENS = [
         ('the header\'s padlock is the channel\'s, ready', f"{CHAT}.querySelector('header .tool.mls-lock')?.dataset.mls === 'ready'"),
         ('"History since you joined" between the filled-in rows and the rest', f"[...{CHAT}.querySelectorAll('aim-service-row')].some((r) => r.shadowRoot.querySelector('.what')?.textContent === 'History since you joined')"),
         ('the two rows a member filled in carry the mark', f"{ROWS}.filter((r) => !!r.shadowRoot.querySelector('.meta .filled-from')).length === 2"),
-        ('every member\'s row its shield', f"{ROWS}.filter((r) => !!r.shadowRoot.querySelector('.meta .omemo')).length >= 5"),
+        ('every row read here its shield, the filled-in ones their mark alone', f"{ROWS}.filter((r) => !!r.shadowRoot.querySelector('.meta .omemo')).length >= 3 && {ROWS}.filter((r) => !!r.shadowRoot.querySelector('.meta .filled-from')).every((r) => !r.shadowRoot.querySelector('.meta .omemo'))"),
         ('the composer is there, nothing sideways', f"!{CHAT}.querySelector('.mls-gate') && document.documentElement.scrollWidth <= innerWidth + 1"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     *[(f'mls chat list{suffix}', 1100, 720, [
@@ -2512,7 +2512,7 @@ SCREENS = [
     # An MLS voice channel (muc2-mls-1 §12): "Waiting for keys…" under the
     # call's title until the frame keys came, then "End-to-end encrypted".
     *[(f'mls voice call{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         f"anotherim.backend.notify('mock', 'mls_voice', {{ jid: 'another.voice@muc2.another.im', waiting: {'true' if waiting else 'false'} }})",
         "",
         "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
@@ -2536,8 +2536,30 @@ SCREENS = [
         "",
         ('the sheet: Leave and Join again, no Remove', f"(() => {{ const r = {sheet('aim-mls-channel')}; return [...r.querySelectorAll('.actions .btn')].map((x) => x.textContent.trim()).join() === 'Leave,Join again' && !r.querySelector('.remove') && !r.querySelector('.invite'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A device our own trust declines (A7): paused, Review, nothing to remove.
+    *[(f'mls channel untrusted{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mls_channel', { state: 'untrusted' })",
+        "",
+        "anotherim.store.openChat('another.core@muc2.another.im')",
+        "",
+        "",
+        ('the gate: paused for a device not trusted, Review inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.review'); return g?.dataset.mls === 'untrusted' && g.textContent.includes('a device you don') && !!b && b.getBoundingClientRect().right <= innerWidth; }})()"),
+        "anotherim.store.ui.open('mls-channel', { acc: 'ann@another.im', jid: 'another.core@muc2.another.im' })",
+        "",
+        "",
+        ('the sheet: Mira\'s device with its trust to change, no Remove, the safety code', f"(() => {{ const r = {sheet('aim-mls-channel')}; return !r.querySelector('.remove') && !!r.querySelector('.person[data-jid=\"mira@example.org\"] .device .trust') && r.querySelector('.safety .code')?.textContent === '7f3a 9c2e 41b8 0d65'; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # Encryption turned off by the owner, or the group replaced (A7): locked until the user says.
+    *[(f'mls channel locked {lock}{suffix}', width, 720, [
+        f"anotherim.backend.notify('mock', 'mls_channel', {{ state: 'locked', lock: '{lock}' }})",
+        "",
+        "anotherim.store.openChat('another.core@muc2.another.im')",
+        "",
+        "",
+        ('the gate: what happened and the one way on, inside the window', f"(() => {{ const g = {CHAT}.querySelector('.mls-gate'); const b = g?.querySelector('.unlock'); return g?.dataset.lock === {lock!r} && !!b && b.textContent.trim() === {button!r} && b.getBoundingClientRect().right <= innerWidth; }})()"),
+    ], '', None, theme) for lock, button in (('off', 'Use without encryption'), ('regroup', 'Join the new group')) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'mls channel new{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-channel-new', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",
@@ -2546,7 +2568,7 @@ SCREENS = [
         ('the MLS tick on, its one line under it, inside the sheet', f"(() => {{ const r = {sheet('aim-muc2-channel-new')}; const h = r.querySelector('.mls-hint'); return r.querySelector('input.mls').checked && h?.textContent === 'Only apps with MLS can join. History since joining.' && h.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     *[(f'mls enable{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-access', { acc: 'ann@another.im', jid: 'another@muc2.another.im', channel: 'another.dev@muc2.another.im', name: 'dev' })",
         "",
@@ -2581,7 +2603,7 @@ SCREENS = [
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # A new channel's address: "<room>." before it, "@<service>" after.
     *[(f'muc2 channel address{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-channel-new', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",
@@ -2639,7 +2661,7 @@ SCREENS = [
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # The room's page: a channel picked closes it and opens the channel.
     *[(f'muc2 room channel click{suffix}', 1100, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-room', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",
@@ -2648,7 +2670,7 @@ SCREENS = [
         ('the page gone, dev open', "anotherim.store.ui.state.sheets.length === 0 && anotherim.store.state.openChat === 'another.dev@muc2.another.im'"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     *[(f'muc2 invite link{suffix}', width, 720, [
-        "anotherim.backend.notify('mock', 'muc2_room', {})",
+        "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
         "anotherim.store.ui.open('muc2-invite', { acc: 'ann@another.im', jid: 'another@muc2.another.im' })",
         "",

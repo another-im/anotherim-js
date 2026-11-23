@@ -3319,5 +3319,16 @@
   "The channel's server broke the rules. Sending stopped.": "El servidor del canal rompió las reglas. Envío detenido.",
   "Sending stopped: {reason}": "Envío detenido: {reason}",
   "Invite to the channel": "Invitar al canal",
-  "Invitation sent": "Invitación enviada"
+  "Invitation sent": "Invitación enviada",
+  "Sending paused: a device you don't trust is here.": "Envío en pausa: hay un dispositivo en el que no confías.",
+  "Encryption changed. Sending stopped.": "El cifrado cambió. Envío detenido.",
+  "The owner turned encryption off": "El propietario desactivó el cifrado",
+  "This channel's encryption was reset": "Se restableció el cifrado del canal",
+  "Safety code": "Código de seguridad",
+  "Compare with others in the channel. Epoch {n}.": "Compáralo con otros del canal. Época {n}.",
+  "The owner turned encryption off. Messages here would no longer be end-to-end encrypted.": "El propietario desactivó el cifrado. Los mensajes aquí ya no estarían cifrados de extremo a extremo.",
+  "Use without encryption": "Usar sin cifrado",
+  "This channel's encryption was reset.": "Se restableció el cifrado del canal.",
+  "Join the new group": "Entrar en el nuevo grupo",
+  "Messages here would no longer be end-to-end encrypted.": "Los mensajes aquí ya no estarían cifrados de extremo a extremo."
 }

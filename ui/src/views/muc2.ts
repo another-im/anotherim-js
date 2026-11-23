@@ -757,7 +757,7 @@ export class AimMuc2Access extends LitElement {
     }
 
     override render() {
-        const hats = (roomHats(this.store).defined(this.acc, this.jid) ?? []).filter((h) => !h.uri.startsWith('https://ns.another.im/muc2/hat/'));
+        const hats = (roomHats(this.store).defined(this.acc, this.jid) ?? []).filter((h) => !h.uri.startsWith('https://ns.another.im/mux/hat/'));
         return html`<aim-sheet data-sheet="muc2-access" heading=${this.channelName || t('Channel')}>
             <p class="caption">${t('Who can see and write')}</p>
             ${this.have === null && !this.error
@@ -1270,8 +1270,8 @@ export class AimMuc2Join extends LitElement {
  * the room's page (muc-details.ts). Nothing for any other room.
  */
 export function muc2RoomCard(store: Store, acc: string, chat: ChatEntry | undefined): TemplateResult | typeof nothing {
-    if (!chat?.muc2_room) return nothing;
-    const room = roomOf(chat.muc2_room).toLowerCase();
+    if (!chat?.mux_room) return nothing;
+    const room = roomOf(chat.mux_room).toLowerCase();
     const m = muc2(store);
     // Its facts asked for, so the name is the room's once known.
     m.room(acc, room);
@@ -1293,7 +1293,7 @@ export function muc2RoomCard(store: Store, acc: string, chat: ChatEntry | undefi
  * chat already reads; this says why, and holds while the role is unknown.
  */
 registerComposerGate(({ store, acc, chat }) => {
-    if (!chat.muc2_room || chat.room_state !== 'joined') return null;
+    if (!chat.mux_room || chat.room_state !== 'joined') return null;
     const can = muc2(store).can(acc, roomOf(chat.jid), 'send');
     if (can !== false) return null;
     return html`<div class="composer-gate muc2-read-only" role="status" style="padding:12px 16px;color:var(--text-dim);text-align:center">

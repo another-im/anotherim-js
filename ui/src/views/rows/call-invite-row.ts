@@ -211,7 +211,7 @@ export class AimCallInviteRow extends LitElement {
      * channel). Drawing it asks nothing of the channel (an address the
      * inviter chose: a query would tell them the message was shown); the
      * card shows the channel's address under its name when the name is
-     * known already. Join asks the channel's #info then (muc2voice channel)
+     * known already. Join asks the channel's #info then (muxvoice channel)
      * and joins only a voice channel with a media server, as any call
      * invite is joined.
      */

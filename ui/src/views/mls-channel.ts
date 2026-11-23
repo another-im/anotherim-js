@@ -6,7 +6,7 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 import { roomOf } from '../protocol/model.js';
 import type { MlsChannelDevice, MlsNoticeKind } from '../protocol/mls-channel.js';
 import { joinErrorText, mlsChannels, needsAppText, type MlsView } from '../state/mls-channels.js';
-import { MLS1_NS } from '../protocol/mls-channel.js';
+import { MLS1_NS, safetyCode } from '../protocol/mls-channel.js';
 import { muc2 } from '../state/muc2.js';
 import { omemoDevices } from '../state/omemo.js';
 import { registerDialog } from './sheets/registry.js';
@@ -37,6 +37,10 @@ export function mlsLine(v: MlsView): string {
             return t('Unverified device in this channel');
         case 'refused':
             return t("The channel's server broke the rules. Sending stopped.");
+        case 'untrusted':
+            return t("Sending paused: a device you don't trust is here.");
+        case 'locked':
+            return t('Encryption changed. Sending stopped.');
         case 'joining':
             return t('Joining…');
         case 'verifying':
@@ -58,6 +62,7 @@ export function mlsLine(v: MlsView): string {
 
 function mlsGlyph(v: MlsView): IconName {
     if (v === 'compromised' || v === 'refused') return 'shieldCross';
+    if (v === 'untrusted') return 'shieldQuestion';
     if (v === 'ready' || v === 'joining' || v === 'verifying') return 'lock';
     return 'lockOpen';
 }
@@ -83,7 +88,7 @@ export function mlsLockButton(store: Store, acc: string, chat: ChatEntry): Templ
     const v = m.view(acc, chat);
     if (v === 'off') return nothing;
     return html`<button
-        class="tool lock mls-lock ${v === 'compromised' || v === 'refused' ? 'mls-lock--alert' : v === 'ready' || v === 'joining' || v === 'verifying' ? '' : 'lock--off'}"
+        class="tool lock mls-lock ${v === 'compromised' || v === 'refused' ? 'mls-lock--alert' : v === 'untrusted' || v === 'locked' ? 'lock--off' : v === 'ready' || v === 'joining' || v === 'verifying' ? '' : 'lock--off'}"
         data-mls=${v}
         title=${mlsLine(v)}
         aria-haspopup="dialog"
@@ -124,6 +129,10 @@ export function mlsNoticeText(m: Message, who: string, own: boolean): string {
             return t('You left this channel.');
         case 'unvouched':
             return t('An unverified device was found and reported');
+        case 'locked': {
+            const why = (m.content?.reason ?? '').trim();
+            return why === 'off' ? t('The owner turned encryption off') : t("This channel's encryption was reset");
+        }
         case 'refused': {
             // The service's fault, in its words where it gave some.
             const why = (m.content?.reason ?? '').trim();
@@ -145,6 +154,8 @@ export function mlsNoticeIcon(m: Message): IconName {
         case 'unvouched':
         case 'refused':
             return 'shieldCross';
+        case 'locked':
+            return 'lockOpen';
         default:
             return 'lock';
     }
@@ -193,6 +204,10 @@ export class AimMlsChannel extends LitElement {
             .state[data-mls='refused'] .glyph,
             .unvouched {
                 color: var(--negative);
+            }
+            .state[data-mls='untrusted'] .glyph,
+            .state[data-mls='locked'] .glyph {
+                color: var(--warning);
             }
             .state[data-mls='joining'] .glyph,
             .state[data-mls='left'] .glyph,
@@ -250,6 +265,12 @@ export class AimMlsChannel extends LitElement {
             }
             .history p {
                 margin: 4px 0;
+            }
+            .safety .code {
+                margin: 4px 0;
+                font-family: var(--font-mono, monospace);
+                font-size: 1.1em;
+                letter-spacing: 0.05em;
             }
             .actions {
                 display: flex;
@@ -326,9 +347,10 @@ export class AimMlsChannel extends LitElement {
     #on(v: MlsView) {
         const m = mlsChannels(this.store);
         const st = m.status(this.acc, this.jid);
-        const devices = v === 'ready' || v === 'compromised' || v === 'refused' ? m.members(this.acc, this.jid) : null;
+        const devices = v === 'ready' || v === 'compromised' || v === 'refused' || v === 'untrusted' ? m.members(this.acc, this.jid) : null;
+        const code = v === 'ready' || v === 'untrusted' || v === 'compromised' ? safetyCode(st?.authenticator) : '';
         // Bringing someone in is an invitation they accept themselves (nobody is added without knowing it).
-        const invite = (v === 'ready' || v === 'compromised') && muc2(this.store).can(this.acc, this.jid, 'invite') !== false;
+        const invite = (v === 'ready' || v === 'compromised' || v === 'untrusted') && muc2(this.store).can(this.acc, this.jid, 'invite') !== false;
         const people = st?.people ?? 0;
         const count = st?.devices ?? 0;
         return html`<section class="card state" data-mls=${v}>
@@ -338,8 +360,21 @@ export class AimMlsChannel extends LitElement {
                     ${count ? html`<span class="l2 counts">${tn('{n} person', '{n} people', people)} · ${tn('{n} device', '{n} devices', count)}</span>` : nothing}
                 </span>
             </section>
+            ${v === 'locked'
+                ? html`<p class="caption locked-line">${lockedWords(st?.lock).line}</p>
+                      <div class="actions">
+                          <button type="button" class="btn unlock" ?disabled=${this.busy} @click=${() => void this.#unlock(st?.lock)}>${lockedWords(st?.lock).button}</button>
+                      </div>`
+                : nothing}
+            ${code
+                ? html`<section class="card safety">
+                      <h3>${t('Safety code')}</h3>
+                      <p class="code" dir="ltr">${code}</p>
+                      <p class="caption">${t('Compare with others in the channel. Epoch {n}.', { n: st?.epoch ?? 0 })}</p>
+                  </section>`
+                : nothing}
             ${v === 'failed' && st?.error ? html`<p class="error" role="alert">${joinErrorText(st.error)}</p>` : nothing}
-            ${v === 'ready' || v === 'compromised' || v === 'joining' || v === 'verifying'
+            ${v === 'ready' || v === 'compromised' || v === 'joining' || v === 'verifying' || v === 'untrusted'
                 ? html`<section class="card history">
                       <h3>${t('History')}</h3>
                       <p class="caption since">${t('History since you joined')}</p>
@@ -439,6 +474,12 @@ export class AimMlsChannel extends LitElement {
         if (!why) this.store.ui.toast(t('Invitation sent'), 3000);
     }
 
+    async #unlock(lock: string | undefined) {
+        this.busy = true;
+        await unlockMls(this.store, this.acc, this.jid, lock);
+        this.busy = false;
+    }
+
     async #leave() {
         this.busy = true;
         await mlsChannels(this.store).leave(this.acc, this.jid);
@@ -463,6 +504,31 @@ export class AimMlsChannel extends LitElement {
         await mlsChannels(this.store).removeDevice(this.acc, this.jid, d);
         this.busy = false;
     }
+}
+
+/** A locked channel's line (`lock` off or regroup) and its one button. */
+export function lockedWords(lock: string | undefined): { line: string; button: string } {
+    return lock === 'off'
+        ? { line: t('The owner turned encryption off. Messages here would no longer be end-to-end encrypted.'), button: t('Use without encryption') }
+        : { line: t("This channel's encryption was reset."), button: t('Join the new group') };
+}
+
+/**
+ * The user's word on a locked channel (`mls channel_unlock`): for encryption
+ * turned off, after a question (what follows goes in the clear); for a new
+ * group, at once. '' when done or not asked to, else the words.
+ */
+export async function unlockMls(store: Store, acc: string, jid: string, lock: string | undefined): Promise<string> {
+    if (lock === 'off') {
+        const ok = await store.ui.confirm({
+            title: t('Use without encryption'),
+            text: t('Messages here would no longer be end-to-end encrypted.'),
+            confirm: t('Use without encryption'),
+            danger: true,
+        });
+        if (!ok) return '';
+    }
+    return mlsChannels(store).unlock(acc, jid);
 }
 
 /**
@@ -500,6 +566,21 @@ registerComposerGate(({ store, acc, chat }) => {
     if (v === 'off' || v === 'ready') return null;
     const jid = roomOf(chat.jid);
     const line = v === 'compromised' ? t('Sending paused: an unverified device is here.') : mlsLine(v);
+    // A locked channel (encryption off, or its group replaced): what happened, and the user's one way on.
+    if (v === 'locked') {
+        const lock = m.status(acc, jid)?.lock;
+        const w = lockedWords(lock);
+        return html`<div
+            class="composer-gate mls-gate"
+            data-mls=${v}
+            data-lock=${lock ?? ''}
+            role="status"
+            style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:12px 16px;color:var(--text-dim);text-align:center"
+        >
+            <span>${w.line}</span>
+            <button type="button" class="btn btn--quiet unlock" @click=${() => void unlockMls(store, acc, jid, lock)}>${w.button}</button>
+        </div>`;
+    }
     // The service's own fault: removing a device fixes nothing, only leaving or joining again.
     if (v === 'refused')
         return html`<div
@@ -522,7 +603,7 @@ registerComposerGate(({ store, acc, chat }) => {
             </button>
         </div>`;
     const act =
-        v === 'compromised'
+        v === 'compromised' || v === 'untrusted'
             ? html`<button type="button" class="btn btn--quiet review" @click=${() => store.ui.open('mls-channel', { acc, jid })}>${t('Review')}</button>`
             : v === 'left' || v === 'failed' || v === 'none'
               ? html`<button

@@ -21,7 +21,7 @@ import type { Store } from './store.js';
 export const JOIN_RETRIES = 3;
 
 /** What the page draws for a channel: the libtacky state, and `unsupported` where this build has no MLS. */
-export type MlsView = 'off' | 'unsupported' | 'none' | 'joining' | 'verifying' | 'ready' | 'compromised' | 'refused' | 'removed' | 'left' | 'failed';
+export type MlsView = 'off' | 'unsupported' | 'none' | 'joining' | 'verifying' | 'ready' | 'untrusted' | 'compromised' | 'refused' | 'locked' | 'removed' | 'left' | 'failed';
 
 interface Account {
     available?: boolean;
@@ -53,7 +53,7 @@ export class MlsChannels extends Observable {
         });
         // A voice channel's keys have no event of their own: asked again at every call <State>.
         store.backend.on('groupcall', 'State', (a: Record<string, JsonValue>) => {
-            if (String(a.kind ?? '') !== 'muc2voice' || String(a.e2ee ?? '') !== 'mls') return;
+            if (String(a.kind ?? '') !== 'muxvoice' || String(a.e2ee ?? '') !== 'mls') return;
             const s = this.#accounts.get(String(a.acc ?? ''));
             if (s?.voice.delete(low(String(a.jid ?? '')))) this.changed();
         });
@@ -106,8 +106,8 @@ export class MlsChannels extends Observable {
         if (!chat) return false;
         if (typeof chat !== 'string') {
             if (chatIsMls(chat)) return true;
-            if (!chat.muc2_room) return false;
-            return requiresMls(muc2(this.#store).channel(acc, chat.muc2_room, chat.jid));
+            if (!chat.mux_room) return false;
+            return requiresMls(muc2(this.#store).channel(acc, chat.mux_room, chat.jid));
         }
         const row = this.#row(acc, chat);
         if (row) return this.isMls(acc, row);
@@ -122,7 +122,7 @@ export class MlsChannels extends Observable {
     missing(acc: string, c: ChatEntry | { jid: string; requires?: string[] } | undefined): string[] {
         if (!c) return [];
         let req = requiresOf(c);
-        const room = (c as ChatEntry).muc2_room;
+        const room = (c as ChatEntry).mux_room;
         if (!req.length && room) req = requiresOf(muc2(this.#store).channel(acc, room, c.jid));
         if (!req.length) return [];
         return missingOf(req, req.includes(MLS1_NS) ? this.available(acc) : true);
@@ -154,7 +154,7 @@ export class MlsChannels extends Observable {
         if (serviceAtFault(st)) return 'refused';
         if (st.state === 'compromised') return 'compromised';
         if (st.state === 'ready') return (st.unvouched ?? 0) > 0 ? 'compromised' : 'ready';
-        if (st.state === 'none' || st.state === 'verifying' || st.state === 'removed' || st.state === 'left' || st.state === 'failed') return st.state as MlsView;
+        if (st.state === 'untrusted' || st.state === 'locked' || st.state === 'none' || st.state === 'verifying' || st.state === 'removed' || st.state === 'left' || st.state === 'failed') return st.state as MlsView;
         // `off` from a status read before the row said MLS: still on its way in.
         return 'joining';
     }
@@ -228,7 +228,7 @@ export class MlsChannels extends Observable {
     /** Turn MLS on for a channel (an owner's or an admin's): '' when done, else the words. */
     async enable(acc: string, jid: string): Promise<string> {
         const why = await this.#run(acc, MLS_API.enable, { jid: low(jid), on: 1 });
-        const room = this.#row(acc, jid)?.muc2_room;
+        const room = this.#row(acc, jid)?.mux_room;
         if (!why && room) await muc2(this.#store).refreshChannels(acc, room);
         return why;
     }
@@ -249,6 +249,11 @@ export class MlsChannels extends Observable {
      */
     async invite(acc: string, jid: string, to: string): Promise<string> {
         return this.#run(acc, MLS_API.invite, { jid: low(jid), to: to.trim() });
+    }
+
+    /** The user's word on a `locked` channel: plaintext from then on, or the new group. */
+    async unlock(acc: string, jid: string): Promise<string> {
+        return this.#run(acc, MLS_API.unlock, { jid: low(jid) });
     }
 
     /** Ask the service to take an unvouched device out. */

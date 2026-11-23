@@ -3416,5 +3416,16 @@
   "The channel's server broke the rules. Sending stopped.": "Сервер каналу порушив правила. Надсилання зупинено.",
   "Sending stopped: {reason}": "Надсилання зупинено: {reason}",
   "Invite to the channel": "Запросити до каналу",
-  "Invitation sent": "Запрошення надіслано"
+  "Invitation sent": "Запрошення надіслано",
+  "Sending paused: a device you don't trust is here.": "Надсилання призупинено: тут пристрій, якому ви не довіряєте.",
+  "Encryption changed. Sending stopped.": "Шифрування змінилося. Надсилання зупинено.",
+  "The owner turned encryption off": "Власник вимкнув шифрування",
+  "This channel's encryption was reset": "Шифрування каналу скинуто",
+  "Safety code": "Код безпеки",
+  "Compare with others in the channel. Epoch {n}.": "Порівняйте з іншими в каналі. Епоха {n}.",
+  "The owner turned encryption off. Messages here would no longer be end-to-end encrypted.": "Власник вимкнув шифрування. Повідомлення тут більше не будуть наскрізно зашифровані.",
+  "Use without encryption": "Продовжити без шифрування",
+  "This channel's encryption was reset.": "Шифрування каналу скинуто.",
+  "Join the new group": "Увійти до нової групи",
+  "Messages here would no longer be end-to-end encrypted.": "Повідомлення тут більше не будуть наскрізно зашифровані."
 }
