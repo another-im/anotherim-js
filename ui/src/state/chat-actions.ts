@@ -448,8 +448,10 @@ export class ChatActions {
      */
     workspaceRows(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const ws = workspaces(this.#store);
-        const w = this.pinWorkspace();
+        const w = this.viewWorkspace();
         if (!w) return this.untagged(rows, acc);
+        // Everything: every account's rows, each with its account's own pins.
+        if (w.all) return this.active(rows, acc);
         // Each row's `pinned` is its place among the workspace's own pins
         // (state/workspaces.ts pinPlaces), so the order, the pin glyph, the
         // menus and the Ctrl+drag read the workspace's.
@@ -468,6 +470,16 @@ export class ChatActions {
      * own list (`chatlist pin`) is the list's.
      */
     pinWorkspace(): Workspace | null {
+        const w = this.viewWorkspace();
+        return w && !w.all ? w : null;
+    }
+
+    /**
+     * The workspace whose chats the list shows: the one in front while
+     * Show workspaces is on. Everything among them, whose pins are the
+     * accounts' own lists (pinWorkspace null).
+     */
+    viewWorkspace(): Workspace | null {
         return chatlistView(this.#store).workspacesShown ? workspaces(this.#store).current : null;
     }
 

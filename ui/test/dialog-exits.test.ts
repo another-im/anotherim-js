@@ -451,7 +451,7 @@ describe('Esc and the back gesture', () => {
 });
 
 describe('the menus', () => {
-    it('draw a glyph or a picture beside every item of the account menus, each account with its status dot', async () => {
+    it('draw a glyph beside every entry of the drawer, and each account with its picture and status dot', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACCOUNT, 'work@example.org'] }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
@@ -465,43 +465,25 @@ describe('the menus', () => {
         el.acc = ACCOUNT;
         document.body.replaceChildren(el, overlays);
         await el.updateComplete;
-        // The aux account menu, a right-click on the row: the accounts, then the app's items.
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
-        const items = store.ui.state.menu!.items;
-        // Both accounts, Telegram's way: a picture in the glyph's place, the
-        // one in front ticked.
-        expect(items.filter((i) => i.avatar).map((i) => [i.avatar!.jid, i.checked])).toEqual([
-            [ACCOUNT, true],
-            ['work@example.org', false],
-        ]);
-        for (const i of items) expect(i.icon ?? i.avatar, i.label).toBeTruthy();
-
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.title .menu')!.click();
         await overlays.updateComplete;
-        const rows = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
-        expect(rows).toHaveLength(items.length);
-        for (const row of rows) expect(row.querySelector('.icon-slot svg[data-icon], .icon-slot aim-avatar'), row.textContent!).not.toBeNull();
-        // Each account: its picture with a dot and its status under its name.
-        const accountRows = rows.filter((r) => r.querySelector('.icon-slot aim-avatar'));
-        expect(accountRows).toHaveLength(2);
-        for (const r of accountRows) {
-            expect(r.querySelector('.icon-slot .dot')).not.toBeNull();
-            expect(r.querySelector('.label .line2')!.textContent!.trim().length).toBeGreaterThan(0);
+        const drawer = overlays.shadowRoot!.querySelector('aim-drawer')!;
+        await drawer.updateComplete;
+        const root = drawer.shadowRoot!;
+        const entries = [...root.querySelectorAll('.items button.row')];
+        expect(entries.length).toBeGreaterThan(3);
+        for (const row of entries) expect(row.querySelector('svg[data-icon]'), row.textContent!).not.toBeNull();
+        // ▾: both accounts, each its picture with a dot and its status under its name; then Add an account….
+        root.querySelector<HTMLButtonElement>('.who')!.click();
+        await drawer.updateComplete;
+        const accounts = [...root.querySelectorAll('.accounts button.acc')];
+        expect(accounts).toHaveLength(2);
+        for (const r of accounts) {
+            expect(r.querySelector('.pic aim-avatar')).not.toBeNull();
+            expect(r.querySelector('.pic .dot')).not.toBeNull();
+            expect(r.querySelector('.line')!.textContent!.trim().length).toBeGreaterThan(0);
         }
-        // The account menu proper, a click: every item a glyph, no pictures
-        // (the accounts are under Change account since 2026-11-01).
-        store.ui.closeMenu();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        await overlays.updateComplete;
-        const main = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
-        expect(main.length).toBeGreaterThan(1);
-        for (const row of main) expect(row.querySelector('.icon-slot svg[data-icon]'), row.textContent!).not.toBeNull();
-        expect(main.filter((r) => r.querySelector('aim-avatar'))).toHaveLength(0);
-        // Change account: both accounts with their picture and dot, then Add an account….
-        store.ui.state.menu!.items.find((i) => i.label === 'Change account')!.run();
-        await overlays.updateComplete;
-        const change = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
-        expect(change.filter((r) => r.querySelector('.icon-slot aim-avatar .dot, .icon-slot .dot'))).toHaveLength(2);
-        expect(change.at(-1)!.querySelector('.icon-slot svg[data-icon]')).not.toBeNull();
+        expect(root.querySelector('.accounts .add-account svg[data-icon]')).not.toBeNull();
         await backend.stop();
     });
 

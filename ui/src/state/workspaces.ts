@@ -1,14 +1,13 @@
 import type { Tag, TagFilter } from '../protocol/generated/api.js';
 import { keyOf } from '../protocol/message-key.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
-import { accountsState } from './accounts.js';
 import { chatlistView, SHOW_WORKSPACES } from './chatlist-view.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
-import type { OwnPresence } from './own-presence.js';
 import { onStoreOpen, type Store } from './store.js';
 import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
 import { tags } from './tags.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Workspaces (WSP-DESIGN.md; the user, 2026-11-23: "workspaces replace
@@ -20,12 +19,18 @@ import { tags } from './tags.js';
  * rule is libtacky's Matches, mirrored by tagMatches (state/tag-filter.ts).
  *
  * Made by themselves, through `tags ensure` (one each, never again once
- * the user removed it, on any device):
- * - one per account (`auto` `account <acc>`), named after it, that account only;
- * - one per MUX room joined (`room <acc> <room>`), its channels as the
- *   chats added (the lobby first), following the room's channel list;
- *   leaving the room takes it away (it may come back on a later join).
- * There is no "All": a workspace of every account is the user's to make.
+ * the user removed it, on any device): one per MUX room joined
+ * (`room <acc> <room>`), its channels as the chats added (the lobby
+ * first), following the room's channel list; leaving the room takes it
+ * away (it may come back on a later join).
+ *
+ * No workspace per account since the drawer (the user, 2026-11-23: "the
+ * automatic per-account tiles go"; the accounts are the drawer's, which
+ * picks the identity, views/drawer.ts): one the user never changed goes
+ * once, everywhere (`#dropAccountTiles`); one per account is the user's
+ * to make, with the editor's account rule. In their place Everything
+ * leads the rail, every chat of every account: no record, the tags'
+ * built-in `all` (EVERYTHING), drawn with two accounts or a workspace.
  *
  * Moved here from lane SL's per-room tag (state/room-tags.ts, gone): that
  * installation setting's room tags become room workspaces once, and the
@@ -76,7 +81,12 @@ export interface Workspace {
     /** A MUX room's workspace: its account and the room. */
     room: { acc: string; jid: string } | null;
     filter: TagFilter;
+    /** Everything: no record of its own, never edited, moved or deleted. */
+    all?: boolean;
 }
+
+/** Everything's id: the tags' built-in All, which `workspaces select` takes and a deleted workspace falls back to. */
+export const EVERYTHING = 'all';
 
 export function asWorkspace(tag: Tag): Workspace {
     const f = tag.filter;
@@ -104,7 +114,6 @@ export class Workspaces extends Observable {
     #asked = new Set<string>();
     #migrated = false;
     #accounts: readonly string[] = [];
-    #front = '';
     #seen: { wire: readonly Tag[]; list: Workspace[] } | null = null;
 
     constructor(store: Store) {
@@ -115,14 +124,11 @@ export class Workspaces extends Observable {
             void this.#defaults();
         });
         store.subscribe(() => {
-            const { accounts, activeAccount } = store.state;
+            const { accounts } = store.state;
+            // Everything comes with a second account.
             if (accounts !== this.#accounts) {
                 this.#accounts = accounts;
-                void this.#defaults();
-            }
-            if (activeAccount !== this.#front) {
-                this.#front = activeAccount;
-                this.#follow(activeAccount);
+                this.changed();
             }
         });
         store.settings.subscribe((key) => {
@@ -130,7 +136,7 @@ export class Workspaces extends Observable {
         });
     }
 
-    /** Every workspace, in the rail's order. */
+    /** Every workspace of the user's (or a room's), in the rail's order; Everything is not one (`tiles`). */
     get list(): Workspace[] {
         const wire = tags(this.#store).custom;
         if (this.#seen?.wire !== wire) this.#seen = { wire, list: wire.map(asWorkspace) };
@@ -141,22 +147,38 @@ export class Workspaces extends Observable {
         return tags(this.#store).loaded;
     }
 
-    /** The workspace in front: this device's choice, else the account in front's own, else the first. */
+    #everything: Workspace | null = null;
+
+    /**
+     * Everything, the rail's first tile: every chat of every account, while
+     * there is more than one account or any workspace; null otherwise (one
+     * account and nothing else: its list is everything already).
+     */
+    get everything(): Workspace | null {
+        if (!this.list.length && this.#store.state.accounts.length < 2) return null;
+        const name = t('Everything');
+        if (this.#everything?.name !== name) {
+            this.#everything = { id: EVERYTHING, name, symbol: '★', color: 'purple', notify: '', auto: '', account: '', room: null, filter: {}, all: true };
+        }
+        return this.#everything;
+    }
+
+    /** The rail's tiles: Everything, then the workspaces. */
+    get tiles(): Workspace[] {
+        const all = this.everything;
+        return all ? [all, ...this.list] : this.list;
+    }
+
+    /** The workspace in front: this device's choice, else the first tile (Everything). */
     get current(): Workspace | null {
-        const list = this.list;
+        const tiles = this.tiles;
         const id = tags(this.#store).active;
-        return list.find((w) => w.id === id) ?? this.accountWorkspace(this.#store.state.activeAccount) ?? list[0] ?? null;
+        return tiles.find((w) => w.id === id) ?? tiles[0] ?? null;
     }
 
-    /** The rail (the bar on a phone) is drawn from two workspaces up, while Show workspaces is on. */
+    /** The rail (the bar on a phone) is drawn from two tiles up, while Show workspaces is on. */
     get railShown(): boolean {
-        return this.list.length > 1 && chatlistView(this.#store).workspacesShown;
-    }
-
-    /** An account's own workspace, if it has one. */
-    accountWorkspace(acc: string): Workspace | null {
-        const a = normJid(acc);
-        return a ? (this.list.find((w) => w.account === a) ?? null) : null;
+        return this.tiles.length > 1 && chatlistView(this.#store).workspacesShown;
     }
 
     /** Whether `row` (of account `acc`) is under `w`. */
@@ -170,12 +192,11 @@ export class Workspaces extends Observable {
      * the front too (the header, New chat, the open chat are an account's).
      */
     select(id: string): void {
-        const w = this.list.find((x) => x.id === id);
+        const w = this.tiles.find((x) => x.id === id);
         if (!w) return;
         tags(this.#store).select(id);
         const only = this.accountsOf(w);
         if (only.length === 1 && only[0] !== this.#store.state.activeAccount) {
-            this.#front = only[0]!;
             this.#store.selectAccount(only[0]!);
         }
         this.changed();
@@ -183,20 +204,21 @@ export class Workspaces extends Observable {
 
     /** The workspace `by` places from the one in front (round the ends), or the `n`th (from 0). */
     step(by: number): void {
-        const list = this.list;
+        const list = this.tiles;
         if (list.length < 2) return;
         const at = list.findIndex((w) => w.id === this.current?.id);
         this.select(list[(at + by + list.length) % list.length]!.id);
     }
 
     nth(n: number): boolean {
-        const w = this.list[n];
-        if (!w || this.list.length < 2) return false;
+        const tiles = this.tiles;
+        const w = tiles[n];
+        if (!w || tiles.length < 2) return false;
         this.select(w.id);
         return true;
     }
 
-    /** Move workspace `id` to place `to` in the rail. */
+    /** Move workspace `id` to place `to` among the workspaces (Everything stays first, not counted). */
     async move(id: string, to: number): Promise<void> {
         const ids = this.list.map((w) => w.id).filter((x) => x !== id);
         if (ids.length === this.list.length) return;
@@ -214,17 +236,6 @@ export class Workspaces extends Observable {
         const named = w.room ? [w.room.acc] : (w.filter.accounts ?? []).map(normJid);
         const skip = (w.filter.skip_accounts ?? []).map(normJid);
         return all.filter((a) => (!named.length || named.includes(normJid(a))) && !skip.includes(normJid(a)));
-    }
-
-    /**
-     * The accounts the rail's footer draws for `w`: those it takes that are
-     * enabled -- a disconnected one among them, greyed there -- never a
-     * disabled one.
-     */
-    footerAccounts(w: Workspace | null): string[] {
-        const acc = accountsState(this.#store);
-        const of = w ? this.accountsOf(w) : this.#store.state.accounts;
-        return of.filter((a) => !acc.known(a) || acc.enabled(a));
     }
 
     /**
@@ -383,53 +394,29 @@ export class Workspaces extends Observable {
 
     // -- made by themselves -------------------------------------------------
 
-    /** The account in front changed elsewhere (the account menu): its own workspace comes to the front, unless the one in front takes it. */
-    #follow(acc: string): void {
-        const cur = this.current;
-        if (!acc || !cur || this.accountsOf(cur).includes(acc)) return;
-        const own = this.accountWorkspace(acc);
-        if (own) {
-            tags(this.#store).select(own.id);
-            this.changed();
-        }
-    }
-
     /**
-     * Once the list is read: the room tags of lane SL moved here, then each
-     * account's own workspace ensured; the account workspaces made now lead
-     * the rail.
+     * Once the list is read: the room tags of lane SL moved here, and the
+     * accounts' own workspaces of before the drawer that the user never
+     * changed taken away (`#dropAccountTiles`).
      */
     async #defaults(): Promise<void> {
         const t = tags(this.#store);
-        if (!t.loaded) return;
-        if (!this.#migrated) {
-            this.#migrated = true;
-            await this.#migrateRoomTags().catch(() => undefined);
-        }
-        const accounts = this.#store.state.accounts.map(normJid).filter(Boolean);
-        const missing = accounts.filter((a) => !this.#asked.has(`account ${a}`) && !this.list.some((w) => w.account === a));
-        if (!missing.length) return;
-        const made: string[] = [];
-        for (const a of missing) {
-            const key = `account ${a}`;
-            this.#asked.add(key);
-            // The account's own name when the page knows it already (asking for it here would load it early), else its local part.
-            const name = this.#store.peekFeature<OwnPresence>('own-presence')?.name(a) || a.split('@')[0]!;
-            const id = await t.ensure(key, name, { accounts: [a] }).catch(() => {
-                this.#asked.delete(key);
-                return '';
-            });
-            if (id) made.push(id);
-        }
-        if (!made.length) return;
-        // The accounts' workspaces first, the rest as they were.
-        const ids = t.custom.map((x) => x.id);
-        const accountIds = ids.filter((id) => this.list.find((w) => w.id === id)?.account);
-        await t.order([...accountIds, ...ids.filter((id) => !accountIds.includes(id))]).catch(() => undefined);
-        if (!this.list.some((w) => w.id === t.active)) {
-            const own = this.accountWorkspace(this.#store.state.activeAccount);
-            if (own) t.select(own.id);
-        }
+        if (!t.loaded || this.#migrated) return;
+        this.#migrated = true;
+        await this.#migrateRoomTags().catch(() => undefined);
+        await this.#dropAccountTiles().catch(() => undefined);
+    }
+
+    /**
+     * An account's own workspace (`auto account <acc>`, made by 0.9.0-beta7)
+     * that still is what it was made as -- that account, nothing else: no
+     * pins, notifications, symbol, colour or other rule of the user's --
+     * goes, recorded as gone so no device makes it again. One the user
+     * changed stays, a workspace like any other.
+     */
+    async #dropAccountTiles(): Promise<void> {
+        const made = this.list.filter((w) => w.account && untouchedAccountTile(w));
+        for (const w of made) await tags(this.#store).remove(w.id);
     }
 
     async #migrateRoomTags(): Promise<void> {
@@ -453,6 +440,13 @@ export class Workspaces extends Observable {
         }
         settings.set(ROOM_TAGS, '');
     }
+}
+
+/** An account's own workspace as `tags ensure` made it: its auto key and that one account, nothing more. */
+export function untouchedAccountTile(w: Workspace): boolean {
+    const keys = Object.entries(w.filter).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).map(([k]) => k);
+    const accs = (w.filter.accounts ?? []).map(normJid);
+    return keys.every((k) => k === 'auto' || k === 'accounts') && accs.length === 1 && accs[0] === w.account;
 }
 
 /**

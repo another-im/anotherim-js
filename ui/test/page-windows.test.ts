@@ -6,11 +6,11 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
-import { accountMenuItems, accountSwitcherItems, appMenuItems } from '../src/views/account-menu.js';
+import { drawerItems } from '../src/views/drawer.js';
+import type { AimDrawer } from '../src/views/drawer.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import '../src/views/overlays.js';
-import type { AimOverlays } from '../src/views/overlays.js';
 
 /*
  * The desktop app's windows (state/windows.ts, src-tauri/src/page_window.rs):
@@ -130,24 +130,37 @@ describe('the account menu’s windows', () => {
         return { backend, store };
     }
 
-    it('has Open new window after Settings in the app items, none on the account menu, and Open in this window / Open in new window on each account', async () => {
+    /** The drawer with its account list out (▾). */
+    async function drawerOf(store: Store): Promise<ShadowRoot> {
+        const el = document.createElement('aim-drawer') as AimDrawer;
+        el.store = store;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.who')!.click();
+        await el.updateComplete;
+        return el.shadowRoot!;
+    }
+
+    it("has Open new window after Settings in the drawer, and Open in this window / Open in new window on each account's right-click", async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
-        const at = { x: 0, y: 0 };
-        const app = appMenuItems(store, ACCOUNT, () => {});
-        const labels = app.map((i) => i.label);
+        const items = drawerItems(store, ACCOUNT);
+        const labels = items.map((i) => i.label);
         expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Settings') + 1);
-        // The account menu a click opens has Set status through Service discovery alone (2026-11-05).
-        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
-        expect(app.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
-        expect(appMenuItems(store, '', () => {}).find((i) => i.label === 'Open new window')!.disabled).toBe(true);
-        app.find((i) => i.label === 'Open new window')!.run();
+        expect(items.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
+        expect(drawerItems(store, '').find((i) => i.label === 'Open new window')!.disabled).toBe(true);
+        items.find((i) => i.label === 'Open new window')!.run();
         expect(mock.opened).toEqual([ACCOUNT]);
-        const row = accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!;
-        expect(row.context!.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
-        row.context![1]!.run();
+        const root = await drawerOf(store);
+        const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 10, clientY: 10 });
+        root.querySelector('.acc')!.dispatchEvent(e);
+        expect(e.defaultPrevented).toBe(true);
+        const menu = store.ui.state.menu!;
+        expect(menu.items.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
+        menu.items[1]!.run();
         expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]);
+        document.body.replaceChildren();
         await backend.stop();
     });
 
@@ -170,30 +183,13 @@ describe('the account menu’s windows', () => {
 
     it('has neither where no window can be opened (Android, a browser): an account has no menu of its own', async () => {
         const { backend, store } = await opened();
-        const at = { x: 0, y: 0 };
-        expect(appMenuItems(store, ACCOUNT, () => {}).map((i) => i.label)).not.toContain('Open new window');
-        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
-        expect(accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!.context).toBeUndefined();
-        await backend.stop();
-    });
-
-    it('opens an account’s own menu on a right-click on its row', async () => {
-        usePageWindows(mockPageWindows());
-        const { backend, store } = await opened();
-        const overlays = document.createElement('aim-overlays') as AimOverlays;
-        overlays.store = store;
-        document.body.replaceChildren(overlays);
-        store.ui.menu({ x: 10, y: 10, items: accountSwitcherItems(store, ACCOUNT, () => {}, { x: 10, y: 10 }) });
-        await overlays.updateComplete;
-        const item = overlays.shadowRoot!.querySelector<HTMLButtonElement>('.menu .item')!;
+        expect(drawerItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
+        const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
-        item.dispatchEvent(e);
-        expect(e.defaultPrevented).toBe(true);
-        await overlays.updateComplete;
-        await wait(0);
-        const menu = store.ui.state.menu!;
-        expect(menu.title).toBe(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 })[0]!.label);
-        expect(menu.items.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
+        root.querySelector('.acc')!.dispatchEvent(e);
+        expect(e.defaultPrevented).toBe(false);
+        expect(store.ui.state.menu).toBeNull();
+        document.body.replaceChildren();
         await backend.stop();
     });
 

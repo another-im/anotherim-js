@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { trustedSenders } from '../src/state/trusted-senders.js';
 import { autoDownloadItem } from '../src/views/trust-sender.js';
-import { appMenuItems } from '../src/views/account-menu.js';
+import { drawerItems } from '../src/views/drawer.js';
 import { sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -72,7 +72,7 @@ describe('Auto-download their files', () => {
         const { store, overlays, acc } = await opened();
         const trust = trustedSenders(store);
         await trust.setTrusted(acc, { jid: STRANGER }, true);
-        appMenuItems(store, acc, () => {}).find((i) => i.label === 'Settings')!.run();
+        drawerItems(store, acc).find((i) => i.label === 'Settings')!.run();
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
         await el.updateComplete;

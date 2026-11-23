@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { appMenuItems } from '../src/views/account-menu.js';
+import { drawerItems } from '../src/views/drawer.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
@@ -319,7 +319,7 @@ describe('The tray in Preferences', () => {
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
         await wait(30);
-        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
+        drawerItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         // The menu opens the category list; the page this looks at is one tap on.
         await (async () => {
             await overlays.updateComplete;

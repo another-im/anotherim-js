@@ -33,6 +33,12 @@ export const extraIcons = {
         ['line', { x1: '12', x2: '15', y1: '14', y2: '11' }],
         ['circle', { cx: '12', cy: '14', r: '8' }],
     ],
+    /* Lucide's `menu`: the list header's button that opens the drawer (views/drawer.ts). */
+    menu: [
+        ['path', { d: 'M4 5h16' }],
+        ['path', { d: 'M4 12h16' }],
+        ['path', { d: 'M4 19h16' }],
+    ],
     /* Lucide's `list`: every pinned message of a chat, from its strip. */
     list: [
         ['path', { d: 'M3 5h.01' }],

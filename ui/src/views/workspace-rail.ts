@@ -5,13 +5,10 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { workspaces, wsHue, type Workspace, type WsNotify } from '../state/workspaces.js';
-import { accountsState } from '../state/accounts.js';
-import { accountLine } from './account-menu.js';
 import { LONG_PRESS_MS } from './composer.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { shortcut } from './shortcuts.js';
-import { accountContextItems, accountName, accountPopoverItems } from './workspace-accounts.js';
 import './avatar.js';
 
 /**
@@ -20,15 +17,14 @@ import './avatar.js';
  * its short name under it -- an account's and a room's their picture, one
  * of the user's its glyph in its colour -- the one in front filled, with a
  * pill at the edge; on the tile's corner the chats that wait unread (dim
- * when all are muted, "@" for a mention of us); "+" for a new one; at the
- * foot one picture per account the workspace in front takes (the user,
- * 2026-11-23), each with its dot: a click its own menu (status, Saved
- * messages, Profile), a right-click its actions (Edit profile, Disconnect,
- * Disable…). On a phone (`layout="bar"`) the tiles are a bottom bar under
- * the list and the accounts a stack in the list's header (chat-list.ts).
+ * when all are muted, "@" for a mention of us); "+" for a new one.
+ * Everything leads them (state/workspaces.ts `tiles`). The accounts are
+ * the drawer's since 2026-11-23 (views/drawer.ts), not the rail's foot.
+ * On a phone (`layout="bar"`) the tiles are a bottom bar under the list.
  *
  * A tile's menu (a right-click, a long press, the menu key or Shift+F10):
- * Edit workspace…, Notifications ›, Mark all read, Delete workspace….
+ * Edit workspace…, Notifications ›, Mark all read, Delete workspace…;
+ * Everything's Mark all read alone, and it is not dragged.
  * Dragged with the mouse a tile moves in the rail. The arrows, Home and
  * End walk the tiles, Enter or Space puts one in front; Ctrl+1…9 and
  * Ctrl+Alt+↑/↓ anywhere.
@@ -247,75 +243,6 @@ export class AimWorkspaceRail extends LitElement {
             .ws.dragging {
                 opacity: 0.45;
             }
-
-            /* The accounts the workspace in front takes, each with its dot. */
-            .foot {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                gap: 8px;
-                margin-top: auto;
-                padding-top: 10px;
-            }
-
-            .me {
-                position: relative;
-                border: 0;
-                padding: 0;
-                background: none;
-                cursor: pointer;
-                border-radius: 50%;
-            }
-
-            .me:focus-visible {
-                outline: 2px solid var(--accent);
-                outline-offset: 2px;
-            }
-
-            .me aim-avatar {
-                --size: 34px;
-            }
-
-            .me.off aim-avatar {
-                filter: grayscale(1);
-                opacity: 0.6;
-            }
-
-            .me .dot {
-                position: absolute;
-                right: -2px;
-                bottom: -2px;
-                width: 11px;
-                height: 11px;
-                border-radius: 50%;
-                box-shadow: 0 0 0 2px var(--ws-rail, var(--background));
-                background: var(--text-dim);
-            }
-
-            .me .dot.dot--good {
-                background: var(--positive);
-            }
-
-            .me .dot.dot--free {
-                background: var(--presence-chat);
-            }
-
-            .me .dot.dot--recent {
-                background: var(--presence-recent, var(--positive));
-            }
-
-            .me .dot.dot--busy {
-                background: var(--warning);
-            }
-
-            .me .dot.dot--bad {
-                background: var(--negative);
-            }
-
-            .me .dot.dot--xa {
-                background: var(--ws-rail, var(--background));
-                box-shadow: 0 0 0 2px var(--ws-rail, var(--background)), inset 0 0 0 2px var(--presence-xa);
-            }
         `,
     ];
 
@@ -324,14 +251,14 @@ export class AimWorkspaceRail extends LitElement {
 
     #off: Array<() => void> = [];
     /** A tile pressed with the mouse: where, and whether it is being dragged. */
-    #press: { id: string; x: number; y: number; dragging: boolean; timer: number } | null = null;
+    #press: { id: string; x: number; y: number; dragging: boolean; timer: number; fixed: boolean } | null = null;
     #dropAt = -1;
     #swallowClick = false;
 
     override connectedCallback() {
         super.connectedCallback();
         const again = () => this.requestUpdate();
-        this.#off = [workspaces(this.store).subscribe(again), this.store.subscribe(again), accountsState(this.store).subscribe(again)];
+        this.#off = [workspaces(this.store).subscribe(again), this.store.subscribe(again)];
     }
 
     override disconnectedCallback() {
@@ -342,7 +269,7 @@ export class AimWorkspaceRail extends LitElement {
 
     override render() {
         const ws = workspaces(this.store);
-        const list = ws.list;
+        const list = ws.tiles;
         const front = ws.current?.id ?? '';
         const bar = this.layout === 'bar';
         return html`<div
@@ -358,8 +285,7 @@ export class AimWorkspaceRail extends LitElement {
                 <button class="ws add" title=${t('New workspace')} aria-label=${t('New workspace')} @click=${() => this.store.ui.open('workspace-editor', {})}>
                     <span class="tile">${icon('add', 20)}</span>${bar ? html`<span class="label">${t('New')}</span>` : nothing}
                 </button>
-            </div>
-            ${bar ? nothing : this.#foot(ws.footerAccounts(ws.current))}`;
+            </div>`;
     }
 
     #tile(w: Workspace, front: boolean, i: number) {
@@ -369,7 +295,7 @@ export class AimWorkspaceRail extends LitElement {
         const acc = this.store.state.accounts.find((a) => a.toLowerCase() === w.account) ?? w.account;
         const p = this.#press;
         const dragging = !!p?.dragging && p.id === w.id;
-        const drop = p?.dragging && this.#dropAt >= 0 && !dragging ? (this.#dropAt === i ? 'drop-before' : this.#dropAt === i + 1 && i === workspaces(this.store).list.length - 1 ? 'drop-after' : '') : '';
+        const drop = p?.dragging && this.#dropAt >= 0 && !dragging ? (this.#dropAt === i ? 'drop-before' : this.#dropAt === i + 1 && i === workspaces(this.store).tiles.length - 1 ? 'drop-after' : '') : '';
         return html`<button
             class="ws ${dragging ? 'dragging' : ''} ${drop}"
             role="tab"
@@ -396,35 +322,6 @@ export class AimWorkspaceRail extends LitElement {
             </span>
             <span class="label">${w.name}</span>
         </button>`;
-    }
-
-    #foot(accs: readonly string[]) {
-        if (!accs.length) return nothing;
-        return html`<div class="foot" role="group" aria-label=${t('Accounts')}>
-            ${accs.map((acc) => {
-                const line = accountLine(this.store, acc);
-                const name = accountName(this.store, acc);
-                const off = accountsState(this.store).disconnected(acc);
-                return html`<button
-                    class="me ${off ? 'off' : ''}"
-                    data-acc=${acc}
-                    title=${`${name}\n${acc}\n${line.text}`}
-                    aria-label=${`${name}, ${line.text}`}
-                    aria-haspopup="menu"
-                    @click=${(e: MouseEvent) => this.#accountMenu(e, acc)}
-                    @contextmenu=${(e: MouseEvent) => this.#accountActions(e, acc)}
-                    @pointerdown=${(e: PointerEvent) => this.#accountPress(e, acc)}
-                    @pointerup=${this.#cancelHold}
-                    @pointercancel=${this.#cancelHold}
-                    @keydown=${(e: KeyboardEvent) => {
-                        if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) this.#accountActions(e, acc);
-                    }}
-                >
-                    <aim-avatar .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
-                    <span class="dot dot--${line.tone || 'idle'}"></span>
-                </button>`;
-            })}
-        </div>`;
     }
 
     #pick(w: Workspace) {
@@ -456,6 +353,11 @@ export class AimWorkspaceRail extends LitElement {
                     ['none', t('Off')],
                 ] as Array<[WsNotify, string]>
             ).map(([v, label]) => ({ label, checked: (ws.list.find((x) => x.id === w.id)?.notify ?? '') === v, run: () => void ws.setNotify(w, v) }));
+        const read: MenuItem = { label: t('Mark all read'), icon: 'doneAll', disabled: !ws.unread(w).count && !ws.unread(w).muted, run: () => ws.markAllRead(w) };
+        if (w.all) {
+            this.store.ui.menu({ ...at, title: w.name, items: [read] });
+            return;
+        }
         const items: MenuItem[] = [
             { label: t('Edit workspace…'), icon: 'edit', run: () => this.store.ui.open('workspace-editor', { id: w.id }) },
             {
@@ -464,43 +366,11 @@ export class AimWorkspaceRail extends LitElement {
                 more: true,
                 run: () => this.store.ui.menu({ ...at, title: w.name, items: notifyItems() }),
             },
-            { label: t('Mark all read'), icon: 'doneAll', disabled: !ws.unread(w).count && !ws.unread(w).muted, run: () => ws.markAllRead(w) },
+            read,
             { label: t('Delete workspace…'), icon: 'trash', danger: true, separator: true, run: () => void confirmDelete(this.store, w) },
         ];
         this.store.ui.menu({ ...at, title: w.name, items });
     }
-
-    #accountMenu(e: MouseEvent, acc: string) {
-        if (this.#swallowClick) {
-            this.#swallowClick = false;
-            return;
-        }
-        this.store.ui.menu({ ...this.#at(e), title: accountName(this.store, acc), subtitle: acc, items: accountPopoverItems(this.store, acc) });
-    }
-
-    #accountActions(e: Event, acc: string) {
-        e.preventDefault();
-        this.store.ui.menu({ ...this.#at(e), title: accountName(this.store, acc), items: accountContextItems(this.store, acc) });
-    }
-
-    #hold = 0;
-
-    /** A long press on an account's picture (a finger): its actions. */
-    #accountPress(e: PointerEvent, acc: string) {
-        if (e.pointerType !== 'touch') return;
-        const el = e.currentTarget as Element;
-        this.#cancelHold();
-        this.#hold = window.setTimeout(() => {
-            this.#swallowClick = true;
-            const r = el.getBoundingClientRect();
-            this.store.ui.menu({ x: r.right + 4, y: r.top, title: accountName(this.store, acc), items: accountContextItems(this.store, acc) });
-        }, LONG_PRESS_MS);
-    }
-
-    #cancelHold = () => {
-        if (this.#hold) window.clearTimeout(this.#hold);
-        this.#hold = 0;
-    };
 
     // -- moving a tile: the mouse drags it, a finger's long press opens its menu --
 
@@ -516,7 +386,8 @@ export class AimWorkspaceRail extends LitElement {
                       this.#menu(new MouseEvent('contextmenu', { clientX: r.left + r.width / 2, clientY: r.top }), w);
                   }, LONG_PRESS_MS)
                 : 0;
-        this.#press = { id: w.id, x: e.clientX, y: e.clientY, dragging: false, timer };
+        // Everything stays first: a long press opens its menu, the mouse does not drag it.
+        this.#press = { id: w.id, x: e.clientX, y: e.clientY, dragging: false, timer, fixed: !!w.all };
     }
 
     #pointerMove = (e: PointerEvent) => {
@@ -527,7 +398,7 @@ export class AimWorkspaceRail extends LitElement {
             if (Math.abs(along) < 6 && Math.abs(this.layout === 'bar' ? e.clientY - p.y : e.clientX - p.x) < 6) return;
             window.clearTimeout(p.timer);
             // A finger scrolls the bar; only the mouse (and a pen) drags.
-            if (e.pointerType === 'touch') {
+            if (e.pointerType === 'touch' || p.fixed) {
                 this.#press = null;
                 return;
             }
@@ -556,8 +427,11 @@ export class AimWorkspaceRail extends LitElement {
         window.clearTimeout(p.timer);
         if (!p.dragging) return;
         this.#swallowClick = true;
+        // Places among the workspaces, Everything (first, fixed) not counted.
+        const lead = workspaces(this.store).everything ? 1 : 0;
         const from = workspaces(this.store).list.findIndex((w) => w.id === p.id);
-        const to = this.#dropAt > from ? this.#dropAt - 1 : this.#dropAt;
+        const drop = Math.max(0, this.#dropAt - lead);
+        const to = drop > from ? drop - 1 : drop;
         this.#dropAt = -1;
         this.requestUpdate();
         if (from >= 0 && to >= 0 && to !== from) void workspaces(this.store).move(p.id, to);
@@ -585,7 +459,7 @@ export class AimWorkspaceRail extends LitElement {
         else if (e.key === 'Home') to = 0;
         else if (e.key === 'End') to = tiles.length - 1;
         else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
-            const w = workspaces(this.store).list[at];
+            const w = workspaces(this.store).tiles[at];
             if (w) this.#menu(e, w);
             return;
         }

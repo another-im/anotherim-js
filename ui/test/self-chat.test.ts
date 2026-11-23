@@ -21,7 +21,7 @@ import { isSelfChat, openSelfChat, savedMessages, selfEntry, selfMark, selfName,
 import { SAVED_MESSAGES } from '../src/state/preferences.js';
 import { chatTitle } from '../src/state/stranger-name.js';
 import { chatActions } from '../src/state/chat-actions.js';
-import { accountMenuItems } from '../src/views/account-menu.js';
+import { drawerItems } from '../src/views/drawer.js';
 import { ownPresence } from '../src/state/own-presence.js';
 import { blocking } from '../src/state/blocking.js';
 import { matchesFilter } from '../src/state/chat-actions.js';
@@ -185,12 +185,12 @@ describe('the list and the header', () => {
     });
 });
 
-describe('the account menu\'s way to the chat with ourselves (the user, 2026-10-29; named by the switch since 2026-11-23)', () => {
-    it('comes right after My profile as "Chat with myself" while the switch is off, and opens the chat with ourselves, the synthetic row standing in', async () => {
+describe('the drawer\'s way to the chat with ourselves (the user, 2026-10-29; named by the switch since 2026-11-23)', () => {
+    it('comes right after Set status as "Chat with myself" while the switch is off, and opens the chat with ourselves, the synthetic row standing in', async () => {
         const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
         store.settings.set(SAVED_MESSAGES, '0');
-        const items = accountMenuItems(store, ACC);
-        expect(items.map((i) => i.label).slice(0, 5)).toEqual(['Set status…', 'My profile', 'Chat with myself', 'Calls', 'Contacts']);
+        const items = drawerItems(store, ACC);
+        expect(items.map((i) => i.label).slice(0, 4)).toEqual(['Set status…', 'Chat with myself', 'Contacts', 'Calls']);
         expect(items.map((i) => i.label)).not.toContain('Saved messages');
         const entry = items.find((i) => i.label === 'Chat with myself')!;
         expect(entry).toMatchObject({ icon: 'chatBubble', disabled: false });
@@ -204,8 +204,8 @@ describe('the account menu\'s way to the chat with ourselves (the user, 2026-10-
 
     it('is "Saved messages" with the bookmark by default, the switch on, opening the same chat', async () => {
         const { store } = await seeded([chat({ jid: PAVEL, name: 'Pavel' })]);
-        const items = accountMenuItems(store, ACC);
-        expect(items.map((i) => i.label).slice(0, 5)).toEqual(['Set status…', 'My profile', 'Saved messages', 'Calls', 'Contacts']);
+        const items = drawerItems(store, ACC);
+        expect(items.map((i) => i.label).slice(0, 4)).toEqual(['Set status…', 'Saved messages', 'Contacts', 'Calls']);
         const saved = items.find((i) => i.label === 'Saved messages')!;
         expect(saved).toMatchObject({ icon: 'bookmark', disabled: false });
         saved.run();
@@ -217,7 +217,7 @@ describe('the account menu\'s way to the chat with ourselves (the user, 2026-10-
         const open = vi.spyOn(store, 'openChat');
         await openSelfChat(store, '');
         expect(open).not.toHaveBeenCalled();
-        expect(accountMenuItems(store, '').find((i) => i.label === 'Saved messages')!.disabled).toBe(true);
+        expect(drawerItems(store, '').find((i) => i.label === 'Saved messages')!.disabled).toBe(true);
     });
 });
 

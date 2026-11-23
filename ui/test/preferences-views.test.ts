@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { appMenuItems } from '../src/views/account-menu.js';
+import { drawerItems } from '../src/views/drawer.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -98,7 +98,7 @@ describe('the preferences sheet', () => {
             await quiet(store);
             // Written back before Settings opens (attachments.ts at start).
             expect(await store.api.settingGet('attachment_autofetch_stickers'), stored).toBe(stored ? 'contacts' : '');
-            appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
+            drawerItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
             const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
             const root = el.shadowRoot!;
             await go(el, 'chats');
@@ -127,7 +127,7 @@ describe('the preferences sheet', () => {
         // An encrypted store: on a plaintext one Attachments encryption is held off.
         const { backend, store, overlays } = await opened({ storageStatus: 'unlocked' });
         await quiet(store);
-        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
+        drawerItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'storage');
@@ -274,7 +274,7 @@ describe('the preferences sheet', () => {
     it('offers where dialogs open, Auto by default, in the details row\'s place, and no room members row', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
-        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
+        drawerItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'appearance');
@@ -299,7 +299,7 @@ describe('the preferences sheet', () => {
     it('offers Send with a double Enter as one switch, off by default, as the last row of its group', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
-        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
+        drawerItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');
@@ -322,7 +322,7 @@ describe('the preferences sheet', () => {
     it('offers Send while offline in Chats, off by default and with no subtitle (the user, 2026-11-22)', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
-        appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
+        drawerItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');

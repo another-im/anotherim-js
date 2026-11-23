@@ -8,6 +8,21 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A ☰ drawer, on a phone and on a desk, in place of the account
+  pictures: its head is the account you write as (picture, name,
+  address, status); ▾ lists your accounts and "Add an account…".
+  Picking one changes who you are, not the chat list. Under it: Set
+  status…, Saved messages, Contacts, Calls, Settings.
+- No workspace per account any more: "Everything" leads the rail. An
+  account's workspace you never changed goes once; make one per account
+  in the workspace editor if you want it.
+- The list header is ☰, the list's name and the glass (the pencil on a
+  desk). The gear, the account row and its menus went: "Change account"
+  is the drawer's ▾; "Disconnect"/"Reconnect", "Stickers", "Service
+  discovery" and "XML console" are on the account's page (Settings,
+  Accounts); "Show workspaces", "Show groups", "Show search bar" and
+  "Sort by name" are a right-click (long press) on the list's name.
+
 ## 0.9.0-beta7 — 2026-11-23
 
 Built on libtacky 1.3.0-rc1.

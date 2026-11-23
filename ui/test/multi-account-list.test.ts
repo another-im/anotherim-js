@@ -4,6 +4,8 @@ import { chatKey, sameChat, type ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import '../src/views/chat-list.js';
+import '../src/views/drawer.js';
+import { chatlistView } from '../src/state/chatlist-view.js';
 import { unreadTotal } from '../src/state/unread.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
@@ -197,7 +199,7 @@ describe('the list of every account', () => {
         expect(store.state.openChat).toBe('');
     });
 
-    it("draws the account in front's chats alone, Telegram's way, and the others' unread on our picture and in the menu", async () => {
+    async function twoAccounts() {
         const { transport, store } = await seeded({
             [ANN]: [chat({ jid: 'mira@x', last_activity: 30 })],
             [WORK]: [chat({ jid: 'boss@x', last_activity: 20, unread: 3 }), chat({ jid: 'mira@x', last_activity: 5 })],
@@ -218,24 +220,51 @@ describe('the list of every account', () => {
         await flush();
         await el.updateComplete;
         const shown = () => [...el.shadowRoot!.querySelectorAll('li .name')].map((n) => n.textContent?.trim());
+        return { store, el, shown };
+    }
+
+    it('draws every account\'s chats under Everything, and keeps them when the drawer picks another identity', async () => {
+        const { store, el, shown } = await twoAccounts();
+        expect(shown()).toEqual(['mira', 'boss', 'mira']);
+        // Every account shown: nothing waits elsewhere, the ☰ has no count.
+        expect(el.shadowRoot!.querySelector('.menu .others')).toBeNull();
+        const drawer = document.createElement('aim-drawer');
+        drawer.store = store;
+        document.body.appendChild(drawer);
+        await drawer.updateComplete;
+        drawer.shadowRoot!.querySelector<HTMLButtonElement>('.who')!.click();
+        await drawer.updateComplete;
+        const accounts = [...drawer.shadowRoot!.querySelectorAll<HTMLButtonElement>('.acc')];
+        expect(accounts.map((b) => [b.dataset.acc, b.getAttribute('aria-current'), b.querySelector('.badge')?.textContent ?? ''])).toEqual([
+            [ANN, 'true', ''],
+            [WORK, 'false', '3'],
+        ]);
+        accounts[1]!.click();
+        expect(store.state.activeAccount).toBe(WORK);
+        el.acc = store.state.activeAccount;
+        el.chats = store.state.chats;
+        await el.updateComplete;
+        expect(shown()).toEqual(['mira', 'boss', 'mira']);
+        drawer.remove();
+    });
+
+    it("draws the account in front's chats alone with Show workspaces off, the others' unread on the ☰", async () => {
+        const { store, el, shown } = await twoAccounts();
+        chatlistView(store).setWorkspacesShown(false);
+        await flush();
+        el.requestUpdate();
+        await el.updateComplete;
         expect(shown()).toEqual(['mira']);
         // No row names its account: they are all the one in front's.
         expect(el.shadowRoot!.querySelector('.acct')).toBeNull();
         expect(unreadTotal(store).of(WORK)).toBe(3);
-        expect(el.shadowRoot!.querySelector('.me .others')?.textContent?.trim()).toBe('3');
-        // The accounts are the aux menu's: a right-click on the row (2026-10-27).
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
-        const accounts = store.ui.state.menu!.items.filter((i) => i.avatar);
-        expect(accounts.map((i) => [i.avatar!.jid, i.checked, i.badge])).toEqual([
-            [ANN, true, 0],
-            [WORK, false, 3],
-        ]);
-        accounts[1]!.run();
+        expect(el.shadowRoot!.querySelector('.menu .others')?.textContent?.trim()).toBe('3');
+        store.selectAccount(WORK);
         el.acc = store.state.activeAccount;
         el.chats = store.state.chats;
         await el.updateComplete;
         expect(shown()).toEqual(['boss', 'mira']);
-        expect(el.shadowRoot!.querySelector('.me .others')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.menu .others')).toBeNull();
     });
 });
 

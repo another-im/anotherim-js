@@ -7,10 +7,10 @@ import { repeat } from 'lit/directives/repeat.js';
 import { cardPreview, chatAcc, chatKey, meLine, messageCall, mediaWord, messagePreview, previewKind, stickerWord, type ChatEntry, type Message, type PreviewKind, roomOf } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { byPin, chatActions, inRoom, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
+import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
-import { accountsState, stateText, stateTone } from '../state/accounts.js';
+import { accountsState, stateText } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
 import { t, tc, tn } from '../i18n/index.js';
 import { isSelfChat, selfMark, selfName, selfTitle } from '../state/self-chat.js';
@@ -22,11 +22,11 @@ import { isMuted, isMutedByUser } from '../state/mute.js';
 import { muteEntry, notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON, type IconName } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
-import { accountMenuItems, accountSwitcherItems } from './account-menu.js';
+import { viewMenuItems } from './account-menu.js';
+import './drawer.js';
 import { ownPresence } from '../state/own-presence.js';
 import { STATUS_DOTS, preferences } from '../state/preferences.js';
 import './presence-sheet.js';
-import { showText } from '../state/peer-presence.js';
 import { chatRowStyles, presenceWords } from './chat-row-styles.js';
 import { RowWindow } from './row-window.js';
 import { sharedStyles } from './shared-styles.js';
@@ -65,9 +65,8 @@ import { onMac, PinDrag, type PinDrop, type PinRow } from './pin-drag.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { channelName, isGhost, isHead, type ListItem, type MuxGhost, type MuxHead } from '../protocol/mux.js';
 import { chatlistView, underTab } from '../state/chatlist-view.js';
-import { workspaces, wsHue } from '../state/workspaces.js';
+import { workspaces } from '../state/workspaces.js';
 import './group-bar.js';
-import { accountName, accountsStackItems } from './workspace-accounts.js';
 import { mux } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
@@ -328,91 +327,25 @@ export class AimChatList extends LitElement {
                 background: var(--menu-hover);
             }
 
-            /* As chat-view.ts .presence-pop, without the tearing: only the
-               opacity fades, on a layer of its own; visibility flips at
-               once; nothing in it takes the pointer. */
-            .me .presence-pop {
-                display: grid;
-                gap: 6px;
-                visibility: hidden;
-                opacity: 0;
-                pointer-events: none;
-                will-change: opacity;
-                transform: translateZ(0);
-                contain: paint;
-                position: absolute;
-                top: calc(100% + 2px);
-                left: 44px;
-                z-index: 20;
-                width: max-content;
-                min-width: 180px;
-                max-width: min(360px, calc(100vw - 64px));
-                padding: 8px 10px;
-                border-radius: var(--radius-card);
-                border: var(--hairline-width) solid var(--hairline);
-                background: var(--surface);
-                color: var(--text-primary);
-                box-shadow: var(--shadow-sheet);
-                text-align: left;
-                font-weight: 400;
-                font-size: var(--font-size-small);
-                line-height: 1.4;
-            }
-
-            @media (max-width: 720px) {
-                .me .presence-pop {
-                    left: 0;
-                }
-            }
-
-            .me:hover .presence-pop,
-            .me:focus-visible .presence-pop {
-                visibility: visible;
-                opacity: 1;
-                transition: opacity 120ms ease 500ms;
-            }
-
-            .me .pop-jid {
-                display: block;
-                font-weight: 600;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
             .me:focus-visible {
                 outline: 2px solid var(--accent);
                 outline-offset: -2px;
             }
 
-            .me .face {
+            /* The ☰, and on its corner what waits in the accounts the list
+               does not show, as Telegram marks its drawer's button. */
+            .title .menu {
                 position: relative;
-                flex: 0 0 auto;
-                display: flex;
-                line-height: 0;
             }
 
-            .me .state {
+            .menu .others {
                 position: absolute;
-                right: -1px;
-                bottom: -1px;
-                width: 11px;
-                height: 11px;
-                border-radius: 50%;
-                border: var(--ring-width) solid var(--ring);
-                background: var(--text-dim);
-                --dot-hole: var(--surface);
-            }
-
-            /* What waits in the other accounts, on our picture's top corner,
-               as Telegram marks its account switcher. */
-            .me .others {
-                position: absolute;
-                top: -4px;
-                right: -6px;
+                top: -2px;
+                right: -4px;
                 min-width: 16px;
                 height: 16px;
                 padding: 0 4px;
+                box-sizing: border-box;
                 border-radius: 999px;
                 border: var(--ring-width) solid var(--ring);
                 background: var(--accent-fill);
@@ -421,6 +354,13 @@ export class AimChatList extends LitElement {
                 font-weight: 700;
                 line-height: 14px;
                 text-align: center;
+            }
+
+            /* One pencil: the floating one at phone width (.fab), the header's on a desk. */
+            @media (max-width: 720px) {
+                .title .compose {
+                    display: none;
+                }
             }
 
             .heading {
@@ -620,46 +560,6 @@ export class AimChatList extends LitElement {
             /* A room workspace's channels (#roomSections), not set in. */
             ul.chats.ws-room li.mux-channel button.row {
                 padding-inline-start: var(--list-gutter);
-            }
-
-            /* The phone's stack of the workspace's accounts (#accountsStack); the rail's foot has them on a desk. */
-            .title .ws-accounts {
-                display: none;
-                align-items: center;
-                padding: 0 4px;
-                width: auto;
-            }
-
-            .title .ws-accounts aim-avatar + aim-avatar {
-                margin-inline-start: -8px;
-            }
-
-            .title .ws-accounts aim-avatar {
-                border-radius: 50%;
-                box-shadow: 0 0 0 2px var(--surface-list, var(--background));
-            }
-
-            .title .ws-accounts .more {
-                margin-inline-start: 4px;
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
-
-            @media (max-width: 720px) {
-                .title .ws-accounts {
-                    display: inline-flex;
-                }
-            }
-
-            .ws-face {
-                display: grid;
-                place-items: center;
-                width: 36px;
-                height: 36px;
-                border-radius: 11px;
-                background: var(--hue);
-                color: #fff;
-                font: 19px/1 var(--font-symbols);
             }
 
             ul.chats li.mux-channel button.row .face,
@@ -1259,20 +1159,16 @@ export class AimChatList extends LitElement {
 
 
     /**
-     * The header, ChatListHeader.qml's (the user, 2026-09-28: "instead of
-     * 'Chats' should be your nickname or JID. instead of JID, should be
-     * your presence status or just 'Online'. Account may be changed or
-     * logged out clicking to avatar/name. Near pencil place the burger from
-     * sidebar. Remove sidebar completely."): our avatar with the
-     * connection's dot, our nickname or JID over our presence -- the status
-     * text while connected, else the show in words, else the connection in
-     * words -- as one button that opens the account menu (the account's
-     * own items) on a click, and on a right-click or a long press the aux
-     * one (the accounts to switch to, Add an account and the app's own
-     * items); then the gear, which opens Settings (2026-11-01; the "…"
-     * menu before it, 2026-10-27), the search glass and the pencil, whose menu
-     * starts a chat or finds one (the user, 2026-10-10: "there should be two
-     * icons, search and write"), the size of the chat header's tools.
+     * The header (the user, 2026-11-23, Telegram's: "Header: ☰, title
+     * (workspace name), Search. One compose"): the ☰ that opens the drawer
+     * (drawer.ts: the accounts, the identity, Settings), with what waits in
+     * the accounts the list does not show on its corner; the workspace in
+     * front's name -- "Chats" without one -- over the account in front's
+     * connection while it is not up, else what the workspace takes; the
+     * search glass; and on a desk the pencil, whose menu starts a chat or
+     * finds one (the floating pencil is a phone's). A room's workspace's
+     * name opens the room's page. A right-click, a long press or the menu
+     * key on the name: the list's view switches (`viewMenuItems`).
      */
     #title() {
         const acc = this.acc;
@@ -1281,29 +1177,31 @@ export class AimChatList extends LitElement {
         const [state, enabled, known] = a ? [a.connState(acc), a.enabled(acc), a.known(acc)] : ['', true, false];
         const route = a ? a.routeKind(acc) : 'direct';
         const online = state === 'connected';
-        const me = store ? ownPresence(store).of(acc) : null;
-        const name = (store && ownPresence(store).name(acc)) || shortJid(acc);
-        // A disabled account was taken down by Disconnect (account-menu.ts accountLine).
-        const line = !acc ? '' : known && (!enabled || !!a?.disconnected(acc)) ? t('Disconnected') : !online ? stateText(state, enabled, known, route) : me?.status || showText(me?.show ?? 'available');
-        // The dot: the show's colour while online (as a peer's), the connection's otherwise.
-        const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
-        // What waits in the accounts not in front, as Telegram marks its account switcher.
-        const others = store ? this.#othersUnread(store) : 0;
-        // The workspace in front names the list, but an account's own, which is the account's header as before.
-        const cur = store && workspaces(store).railShown ? workspaces(store).current : null;
-        const ws = cur && !cur.account ? cur : null;
+        // The account in front's connection while it is not up (Telegram's "Connecting…" under its title).
+        const conn = !acc || online ? '' : known && (!enabled || !!a?.disconnected(acc)) ? t('Disconnected') : stateText(state, enabled, known, route);
+        const ws = store && workspaces(store).railShown ? workspaces(store).current : null;
         const wsLine = !ws
             ? ''
             : ws.room
               ? tn('{n} channel', '{n} channels', mux(store!).order(ws.room.acc, ws.room.jid)?.length ?? 0)
               : tn('{n} account', '{n} accounts', workspaces(store!).accountsOf(ws).length);
+        const line = conn || wsLine;
+        const others = store ? this.#othersUnread(store) : 0;
         return html`<div class="title" data-window-drag>
             <aim-window-controls side="start"></aim-window-controls>
+            <button class="tool menu" title=${t('Menu')} aria-haspopup="dialog" @click=${this.#openDrawer}>
+                ${icon('menu', 20)}<span class="sr-only">${t('Menu')}</span>
+                ${others
+                    ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}
+                          >${others > 99 ? '99+' : others}</span
+                      >`
+                    : nothing}
+            </button>
             <button
                 class="me"
                 data-window-drag-through
                 aria-haspopup="menu"
-                @click=${this.#meMenu}
+                @click=${this.#titleClick}
                 @contextmenu=${this.#meAux}
                 @keydown=${this.#meKey}
                 @pointerdown=${this.#mePressStart}
@@ -1311,33 +1209,15 @@ export class AimChatList extends LitElement {
                 @pointerup=${() => this.#cancelPress()}
                 @pointercancel=${() => this.#cancelPress()}
             >
-                <span class="face">
-                    ${ws?.symbol
-                        ? html`<span class="ws-face" style="--hue:${wsHue(ws)}">${ws.symbol}\uFE0E</span>`
-                        : ws?.room
-                          ? html`<aim-avatar style="--size:36px" room .acc=${ws.room.acc} .jid=${ws.room.jid} .name=${ws.name}></aim-avatar>`
-                          : html`<aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>`}
-                    ${ws && (ws.symbol || ws.room) ? nothing : html`<span class="state dot--${tone}"></span>`}
-                    ${others
-                        ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}
-                              >${others > 99 ? '99+' : others}</span
-                          >`
+                <span class="heading">
+                    <strong>${ws ? ws.name : t('Chats')}</strong>
+                    ${line || a?.catchingUp(acc)
+                        ? html`<span class="line">
+                              <span class="presence">${line}</span>
+                              ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Catching up on the archive')} title=${t('Catching up on the archive')}></span>` : nothing}
+                          </span>`
                         : nothing}
                 </span>
-                <span class="heading">
-                    <strong>${ws ? ws.name : acc ? name : t('Chats')}</strong>
-                    <span class="line">
-                        <span class="presence presence--${wsLine ? '' : tone}">${wsLine || line}</span>
-                        ${a?.catchingUp(acc) ? html`<span class="spinner" role="img" aria-label=${t('Catching up on the archive')} title=${t('Catching up on the archive')}></span>` : nothing}
-                    </span>
-                </span>
-                <span class="sr-only">${t('Accounts')}</span>
-                ${acc
-                    ? html`<span class="presence-pop" role="tooltip"><span class="pop-jid">${acc}</span><span class="pop-line">${line}</span></span>`
-                    : nothing}
-            </button>
-            <button class="tool settings" title=${t('Settings')} @click=${this.#settings}>
-                ${icon('settings', 18)}<span class="sr-only">${t('Settings')}</span>
             </button>
             ${this.#findButton()}
             ${acc
@@ -1345,7 +1225,6 @@ export class AimChatList extends LitElement {
                       ${icon('compose', 18)}<span class="sr-only">${t('New chat, group or channel')}</span>
                   </button>`
                 : nothing}
-            ${cur ? this.#accountsStack(store!, workspaces(store!).footerAccounts(cur)) : nothing}
             <aim-window-controls side="end"></aim-window-controls>
         </div>`;
     }
@@ -1370,56 +1249,26 @@ export class AimChatList extends LitElement {
         </button>`;
     }
 
-    /**
-     * The account menu from the account row (account-menu.ts): Set status
-     * through Service discovery, then Change account › with more than one account.
-     */
-    /**
-     * On a phone, where the rail is a bar with no foot: the accounts the
-     * workspace in front takes as a stack of small pictures in the header
-     * (the user, 2026-11-23); a tap lists them, each opening its own menu,
-     * a long press on one its actions (workspace-accounts.ts).
-     */
-    #accountsStack(store: Store, accs: readonly string[]) {
-        if (!accs.length) return nothing;
-        const shown = accs.slice(0, 3);
-        return html`<button
-            class="tool ws-accounts"
-            title=${t('Accounts')}
-            aria-haspopup="menu"
-            @click=${(e: MouseEvent) => {
-                const r = (e.currentTarget as Element).getBoundingClientRect();
-                const at = { x: r.left, y: r.bottom, above: r.top };
-                store.ui.menu({ ...at, items: accountsStackItems(store, accs, at) });
-            }}
-        >
-            ${shown.map((a) => html`<aim-avatar style="--size:22px" .acc=${a} .jid=${a} .name=${accountName(store, a)}></aim-avatar>`)}
-            ${accs.length > shown.length ? html`<span class="more">+${accs.length - shown.length}</span>` : nothing}
-            <span class="sr-only">${t('Accounts')}</span>
-        </button>`;
-    }
+    /** The drawer, over the window from its start edge (drawer.ts). */
+    #openDrawer = () => this.store?.ui.open('drawer');
 
-    #meMenu = (e: MouseEvent) => {
+    /** A room's workspace's name opens the room's page; any other name its view switches, as a right-click does. */
+    #titleClick = (e: MouseEvent) => {
         const store = this.store;
         if (!store) return;
-        // A room's workspace: its header is the room's, and opens the room's page.
-        const room = workspaces(store).railShown ? workspaces(store).current?.room : null;
-        if (room && !this.#swallowClick) {
-            store.ui.open('mux-room', { acc: room.acc, jid: room.jid });
-            return;
-        }
         if (this.#swallowClick) {
             this.#swallowClick = false;
             return;
         }
-        const at = this.#under(e.currentTarget as Element);
-        store.ui.menu({ ...at, items: accountMenuItems(store, this.acc, this.#addAccount, at) });
+        const room = workspaces(store).railShown ? workspaces(store).current?.room : null;
+        if (room) store.ui.open('mux-room', { acc: room.acc, jid: room.jid });
+        else this.#openAux(e.currentTarget as Element);
     };
 
     /**
-     * The aux account menu, on a right-click, the context-menu key (Shift+F10)
-     * or a long press on the account row: the accounts to switch to, then the
-     * app's own items. Under the row, wherever the press was.
+     * The list's view switches (`viewMenuItems`), on a right-click, the
+     * context-menu key (Shift+F10) or a long press on the title. Under the
+     * title, wherever the press was.
      */
     #meAux = (e: MouseEvent) => {
         e.preventDefault();
@@ -1430,9 +1279,8 @@ export class AimChatList extends LitElement {
     };
 
     /**
-     * The menu key and Shift+F10 on the account row open the aux menu
-     * themselves, as the tag bar's do: not every engine turns them into a
-     * contextmenu, and Disconnect and Log out are only there.
+     * The menu key and Shift+F10 on the title open the view switches
+     * themselves: not every engine turns them into a contextmenu.
      */
     #meKey = (e: KeyboardEvent) => {
         if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
@@ -1444,10 +1292,10 @@ export class AimChatList extends LitElement {
         const store = this.store;
         if (!store) return;
         const at = this.#under(row);
-        store.ui.menu({ ...at, items: accountSwitcherItems(store, this.acc, this.#addAccount, at) });
+        store.ui.menu({ ...at, items: viewMenuItems(store) });
     }
 
-    /** A touch held on the account row opens the aux menu, as a right-click does (the chat rows' long press). */
+    /** A touch held on the title opens the view switches, as a right-click does (the chat rows' long press). */
     #mePressStart = (e: PointerEvent) => {
         this.#cancelPress();
         this.#swallowClick = false;
@@ -1464,16 +1312,7 @@ export class AimChatList extends LitElement {
         this.#press = { timer, x, y };
     };
 
-    /**
-     * The list header's gear, left of the search glass: Settings, no menu
-     * (the user, 2026-11-01: 'the "..." change to gearbox icon which should
-     * open settings because except settings there is nothing').
-     */
-    #settings = () => this.store?.ui.open('preferences');
-
-    #addAccount = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
-
-    /** Where a menu from the account row opens: under it, at its left edge. */
+    /** Where a menu from the title opens: under it, at its left edge. */
     #under(row: Element): { x: number; y: number } {
         const r = row.getBoundingClientRect();
         return { x: r.left, y: r.bottom + 4 };
@@ -1499,10 +1338,16 @@ export class AimChatList extends LitElement {
         store.ui.menu(fab ? { x: r.right, y: r.top - 8, up: true, items } : { x: r.right, y: r.bottom + 4, items });
     };
 
-    /** The unread messages of every account but the one in front. */
+    /**
+     * The unread messages of the accounts the list does not show: every
+     * account but the one in front, or with a workspace in front those it
+     * does not take.
+     */
     #othersUnread(store: Store): number {
         const unread = unreadTotal(store);
-        return store.state.accounts.reduce((n, x) => (x === this.acc ? n : n + unread.of(x)), 0);
+        const view = chatActions(store).viewWorkspace();
+        const shown = view ? workspaces(store).accountsOf(view) : [this.acc];
+        return store.state.accounts.reduce((n, x) => (shown.includes(x) ? n : n + unread.of(x)), 0);
     }
 
     #newChat = () => {
@@ -1652,13 +1497,13 @@ export class AimChatList extends LitElement {
     #itemKey = (x: ListItem) => (isHead(x) ? `mux\u001f${x.acc}\u001f${x.room}` : isGhost(x) ? `mux-ghost\u001f${x.acc}\u001f${x.jid}` : this.#key(x));
 
     /**
-     * Whether a room's channels not in the list are drawn under it: in an
-     * account's own workspace and in a room's; not in one the user made,
-     * which shows the chats its rules pick.
+     * Whether a room's channels not in the list are drawn under it: in
+     * Everything, an account's own workspace and a room's; not in one the
+     * user made, which shows the chats its rules pick.
      */
     #ghostsShown(): boolean {
         const w = workspaces(this.store!).current;
-        return !w || !!w.room || !!w.account;
+        return !w || !!w.all || !!w.room || !!w.account;
     }
 
     /**
@@ -2228,7 +2073,7 @@ export class AimChatList extends LitElement {
         const acc = this.acc || store.state.activeAccount;
         if (this.#groupsShown) return chatActions(store).workspaceRows(this.chats, acc).filter((c) => underTab(id, c));
         const ws = workspaces(store);
-        const w = ws.list.find((x) => x.id === id);
+        const w = ws.tiles.find((x) => x.id === id);
         if (!w) return chatActions(store).untagged(this.chats, acc);
         return chatActions(store)
             .active(this.chats, acc)
@@ -2288,7 +2133,7 @@ export class AimChatList extends LitElement {
         const store = this.store;
         if (!store || !this.acc) return [];
         if (this.#groupsShown) return chatlistView(store).tabs(chatActions(store).workspaceRows(this.chats, this.acc)).map((x) => x.id);
-        return workspaces(store).railShown ? workspaces(store).list.map((w) => w.id) : [];
+        return workspaces(store).railShown ? workspaces(store).tiles.map((w) => w.id) : [];
     }
 
     #tabFront(): string {
