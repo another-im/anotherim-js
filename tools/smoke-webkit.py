@@ -499,6 +499,120 @@ aim-composer::part(composer-field) { border-radius: 14px; }
 """
 
 
+def type_into(root, sel, value):
+    """Type `value` into the input `sel` of the shadow root `root`, as a person would (an input event)."""
+    return f"(() => {{ const i = {root}.querySelector('{sel}'); i.value = {json.dumps(value)}; i.dispatchEvent(new Event('input')); }})()"
+
+
+def join_room_screens():
+    jr = sheet('aim-join-room-sheet')
+    open_it = "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })"
+    rows = f"[...{jr}.querySelectorAll('.found .pick .l1')].map((l) => l.textContent.trim())"
+    hint = f"{jr}.querySelector('.kind-hint').textContent.trim()"
+    fits = (f"(() => {{ const s = {jr}.querySelector('aim-sheet').getBoundingClientRect(); const f = {jr}.querySelector('.found').getBoundingClientRect(); "
+            f"return f.width > 0 && f.left >= s.left + 15 && f.right <= s.right - 15 && f.right <= innerWidth; }})()")
+    out = []
+    for theme in ('night', 'day'):
+        for kind, w in (('', 1100), (' phone', 380)):
+            sfx = f'{kind}' + ('' if theme == 'night' else ' day')
+            out.append((f'join room{sfx}', w, 720, [
+                open_it,
+                ("the own server's rooms are listed at once, no service field", f"{jr}.querySelectorAll('.listed').length === 4 && !{jr}.querySelector('#join-room-service')"),
+                ('one field, labelled Room name or address', f"{jr}.querySelector('label[for=join-room-jid]').textContent.trim() === 'Room name or address'"),
+                ('the list sits inside the sheet with its 16 px gutters', fits),
+                ('nickname and password are under More', f"!{jr}.querySelector('#join-room-nick') && {jr}.querySelector('.more').getAttribute('aria-expanded') === 'false'"),
+            ], '', None, theme))
+            out.append((f'join room name{sfx}', w, 720, [
+                open_it,
+                ('listed', f"{jr}.querySelectorAll('.listed').length === 4"),
+                type_into(jr, '#join-room-jid', 'fresh'),
+                ('a bare name is shown as its address on the own service', f"{hint} === 'Joins fresh@conference.another.im'"),
+                ('and offered as a new room', f"{rows}.join('|') === 'Create room “fresh”'"),
+                ('the hint is one line', f"(() => {{ const h = {jr}.querySelector('.kind-hint'); return h.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(h).lineHeight || '18'); }})()"),
+            ], '', None, theme))
+            out.append((f'join room other server{sfx}', w, 720, [
+                open_it,
+                ('listed', f"{jr}.querySelectorAll('.listed').length === 4"),
+                f"{jr}.querySelector('.other-server').click()",
+                ('the server box comes, focused', f"{jr}.activeElement?.id === 'join-room-server'"),
+                type_into(jr, '#join-room-server', 'example.org'),
+                f"{jr}.querySelector('form.other').requestSubmit()",
+                ("its room service is found from the domain and its rooms listed", f"{rows}.join('|') === 'Example lobby|The club'"),
+                ('the two servers are chips, this one pressed', f"[...{jr}.querySelectorAll('.chip-service')].map((c) => c.textContent.trim() + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|') === 'another.im|example.org*'"),
+                ('remembered for this account', "JSON.parse(localStorage.getItem('anotherim.roomServices') ?? '{}')['ann@another.im']?.[0] === 'conference.example.org'"),
+                ('the chips stay inside the sheet', f"(() => {{ const s = {jr}.querySelector('aim-sheet').getBoundingClientRect(); return [...{jr}.querySelectorAll('.chip-service')].every((c) => {{ const r = c.getBoundingClientRect(); return r.width > 0 && r.right <= s.right; }}); }})()"),
+            ], '', None, theme))
+            out.append((f'join room password{sfx}', w, 720, [
+                open_it,
+                ('listed', f"{jr}.querySelectorAll('.listed').length === 4"),
+                type_into(jr, '#join-room-jid', 'club@example.org'),
+                ("an address at a server's domain resolves to its room service", f"{hint} === 'Joins club@conference.example.org'"),
+                f"{jr}.querySelector('#join-room').requestSubmit()",
+                ('a room that wants a password opens the field again, focused, with why', f"{jr}.activeElement?.id === 'join-room-password' && {jr}.querySelector('.password-error')?.textContent === 'This room needs a password, or the one saved is wrong.'"),
+                ('the sheet is still up for it', f"!!{OVERLAYS}.querySelector('aim-join-room-sheet') && {jr}.querySelector('.join').disabled === false"),
+            ], '', None, theme))
+            out.append((f'join room password ok{sfx}', w, 720, [
+                open_it,
+                ('listed', f"{jr}.querySelectorAll('.listed').length === 4"),
+                type_into(jr, '#join-room-jid', 'club@example.org'),
+                ('resolved', f"{hint} === 'Joins club@conference.example.org'"),
+                f"{jr}.querySelector('#join-room').requestSubmit()",
+                ('asked for the password', f"{jr}.activeElement?.id === 'join-room-password'"),
+                type_into(jr, '#join-room-password', 'duck'),
+                f"{jr}.querySelector('#join-room').requestSubmit()",
+                ('the right one gets in: the sheet goes, the room joined', f"!{OVERLAYS}.querySelector('aim-join-room-sheet') && anotherim.store.state.chats.some((c) => c.jid === 'club@conference.example.org?join' && c.room_state === 'joined')"),
+            ], '', None, theme))
+    return out
+
+
+def history_transfer_screens():
+    """
+    The history transfer sheet (libtacky historytransfer, the mock's
+    history-transfer.ts): the picker, the code on the asking device, the
+    sheet closed while it works coming back with the end, and the code on
+    the device that is asked.
+    """
+    ht = f"{SHELL}.querySelector('aim-history-transfer').shadowRoot"
+    on = f"!!{ht}.querySelector('aim-sheet')"
+    stage = f"{ht}.querySelector('aim-sheet')?.dataset.stage"
+    open_it = "anotherim.store.feature('history-transfer', () => null).open('ann@another.im')"
+    fits = (f"(() => {{ const r = {ht}.querySelector('.emoji').getBoundingClientRect(); "
+            f"return r.width > 0 && r.left >= 0 && r.right <= innerWidth; }})()")
+    out = []
+    for theme in ('night', 'day'):
+        for kind, w in (('', 1100), (' phone', 380)):
+            sfx = f'{kind}' + ('' if theme == 'night' else ' day')
+            out.append((f'history transfer pick{sfx}', w, 720, [
+                open_it,
+                ('the picker lists the other device by its name', f"{ht}.querySelector('.devices .device')?.textContent.trim() === 'Laptop'"),
+                ('one short line above it', f"{ht}.querySelectorAll('p').length === 1"),
+            ], '', None, theme))
+            out.append((f'history transfer compare{sfx}', w, 720, [
+                open_it,
+                f"{ht}.querySelector('.devices .device').click()",
+                ('the code comes: seven emoji with their names', f"{stage} === 'compare' && {ht}.querySelectorAll('.emoji li').length === 7 && {ht}.querySelector('.emoji .name').textContent === 'Fish'"),
+                ('the emoji fit the screen', fits),
+                ('every emoji name whole on one line (Mushroom, Strawberry)', f"[...{ht}.querySelectorAll('.emoji .name')].every((n) => {{ const r = document.createRange(); r.selectNodeContents(n); return r.getClientRects().length === 1; }})"),
+                ('the keys are folded away', f"{ht}.querySelector('details.keys') && !{ht}.querySelector('details.keys').open"),
+            ], '', None, theme))
+            out.append((f'history transfer working{sfx}', w, 720, [
+                open_it,
+                f"{ht}.querySelector('.devices .device').click()",
+                ('the code is up', f"{stage} === 'compare'"),
+                f"{ht}.querySelector('.match').click()",
+                ('working', f"{stage} === 'working'"),
+                f"{ht}.querySelector('aim-sheet').dispatchEvent(new CustomEvent('close'))",
+                ('closed, it is out of sight', f"!({on})"),
+                ('and comes back with the end', f"{stage} === 'done' && {ht}.querySelector('.summary').textContent.trim() === '240 messages were added to your chats.'"),
+            ], '', None, theme))
+            out.append((f'history transfer asked{sfx}', w, 720, [
+                "anotherim.backend.notify('mock', 'historyRequested', {})",
+                ('the asked device shows who asks and the same code', f"{stage} === 'compare' && {ht}.querySelector('aim-sheet').dataset.role === 'sender' && {ht}.querySelector('.lead').textContent.includes('Laptop') && {ht}.querySelectorAll('.emoji li').length === 7"),
+                ('the heading asks', f"{ht}.querySelector('aim-sheet').getAttribute('heading') === 'Send encrypted history?'"),
+            ], '', None, theme))
+    return out
+
+
 def sheet(tag):
     """
     The shadow root of the sheet element `tag` on top of the overlays, or of
@@ -514,6 +628,7 @@ DISCO = sheet('aim-disco-browser')
 GREG = sheet('aim-gateway-register')
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
+WPS = sheet('aim-wallpaper-sheet')
 
 # A picture's network badge (avatar.ts .net).
 NET = "(a) => a.shadowRoot.querySelector('.net')"
@@ -535,6 +650,13 @@ CR = sheet('aim-create-room-sheet')
 # The card of the sheet of `kind` (overlays.ts draws each in a
 # `.sheet-slot[data-kind]`): its <aim-sheet> is the slot's element itself
 # or, mostly, inside that element's shadow root.
+# The mock's Delta Chat gateway (mock/deltachat.ts) and the account page's card of it.
+DELTA = "anotherim.backend.notify('mock', 'deltachat', {})"
+# The mock's Delta Chat contact (ui/src/protocol/mock/deltachat.ts DELTA_BOB), as a JS string literal.
+DELTA_BOB_JS = r"'bob\\40example.org@delta.another.im'"
+DELTACARD = f"{OVERLAYS}.querySelector('aim-account-page')?.shadowRoot.querySelector('aim-deltachat-card')?.shadowRoot"
+
+
 def DIALOG_CARD(kind):
     return (f"(() => {{ const e = {OVERLAYS}.querySelector('.sheet-slot[data-kind=\"{kind}\"]').firstElementChild; "
             "const s = e.localName === 'aim-sheet' ? e : e.shadowRoot.querySelector('aim-sheet'); "
@@ -1289,6 +1411,49 @@ SCREENS = [
         ('and back, the first tile again', f"getComputedStyle({CHAT}.querySelector('.wallpaper')).backgroundImage === window.__tile"),
         "localStorage.setItem('anotherim.wallpaper', 'plain')",
     ]),
+    # A chat's own wallpaper and accent (r13 lane WP, libtacky 1.3.0 chat
+    # styles; the mock keeps them, the pin's CHAT_STYLE is turned on here):
+    # the sheet, a picture from another device behind one chat, and a chat's
+    # own accent on its column only. Night and Day, desktop and phone.
+    *[(f'wallpaper sheet{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.chatStyle = true",
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('aim-sheet[data-sheet=\"chat-wallpaper\"]')"),
+        ('Pattern, Plain and Picture, Pattern picked', f"[...{WPS}.querySelectorAll('[data-group=\"chat-wallpaper\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'pattern*,plain,image'"),
+        ('Auto, the theme\'s own and the seven presets, the theme\'s own picked', f"(() => {{ const s = [...{WPS}.querySelectorAll('.accents [role=radio]')]; return s.length === 9 && s[1].dataset.accent === 'theme' && s[1].getAttribute('aria-checked') === 'true'; }})()"),
+        ('a preview of three bubbles on the pattern', f"{WPS}.querySelectorAll('.preview .bubble').length === 3 && {WPS}.querySelector('.preview .paper').dataset.kind === 'pattern'"),
+        ('Dim, Use for all chats, Reset (nothing to reset) and Apply', f"!!{WPS}.querySelector('input.dim') && !!{WPS}.querySelector('button.for-all') && {WPS}.querySelector('button.reset').disabled && !!{WPS}.querySelector('button.apply')"),
+        f"{WPS}.querySelector('.accents [data-accent=\"theme\"]').focus()",
+        f"{WPS}.querySelector('.accents [data-accent=\"theme\"]').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowRight', bubbles: true, composed: true }}))",
+        ('an arrow moves to the next swatch and picks it', f"{WPS}.querySelector('.accents [data-accent=\"blue\"]').getAttribute('aria-checked') === 'true'"),
+        ('the preview takes the colour', f"{WPS}.querySelector('.preview').style.getPropertyValue('--chat-accent') !== ''"),
+        ('nothing sideways, the sheet inside the window', f"document.documentElement.scrollWidth <= window.innerWidth && {WPS}.querySelector('aim-sheet').getBoundingClientRect().right <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'chat wallpaper image{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.chatStyle = true",
+        ('the device\'s pattern first', f"{CHAT}.querySelector('.wallpaper')?.dataset.source === 'device'"),
+        "anotherim.backend.notify('mock', 'chatStyleRemote', { jid: 'pavel@another.im', picture: 1, dim: 0.2 })",
+        ('another device\'s picture is behind this chat', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p.dataset.source === 'chat' && p.dataset.kind === 'image' && /^url\\(\"?blob:/.test(getComputedStyle(p).backgroundImage) && getComputedStyle(p).backgroundSize === 'cover'; }})()"),
+        ('dimmed as it says, under the rows', f"(() => {{ const d = {CHAT}.querySelector('.wallpaper-dim'); return !!d && getComputedStyle(d).opacity === '0.2' && getComputedStyle(d).zIndex === '-1'; }})()"),
+        ('the messages still drawn over it', f"{ROWS}.length > 0"),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'chat wallpaper accent{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.chatStyle = true",
+        f"window.__acc = getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--accent').trim()",
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
+        f"{WPS}.querySelector('.accents [data-accent=\"pink\"]').click()",
+        f"{WPS}.querySelector('[data-group=\"chat-wallpaper\"] [data-value=\"plain\"]').click()",
+        f"{WPS}.querySelector('button.apply').click()",
+        ('Apply closes the sheet', f"!{OVERLAYS}.querySelector('aim-wallpaper-sheet')"),
+        ('the chat column takes its own accent, on the plain wallpaper', f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view'); return v.hasAttribute('own-accent') && getComputedStyle(v).getPropertyValue('--accent').trim() !== window.__acc && {CHAT}.querySelector('.wallpaper').dataset.kind === 'plain'; }})()"),
+        ('our own bubble in it', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).backgroundColor.replace(/\\s/g, '') === ((h) => `rgb(${{parseInt(h.slice(1, 3), 16)}},${{parseInt(h.slice(3, 5), 16)}},${{parseInt(h.slice(5, 7), 16)}})`)(getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--chat-bubble-out').trim()); }})()"),
+        ('the window keeps the app\'s accent', "document.documentElement.style.getPropertyValue('--chat-accent') === ''"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     ('chat markup', 1100, 720, [
         OPEN_PAVEL,
         ('the styled message draws its spans', f"!!{MARKUP_ROW}"),
@@ -2870,13 +3035,14 @@ SCREENS = [
         ('the code is drawn', f"{sheet('aim-invite-sheet')}.querySelector('aim-qr-code').shadowRoot.querySelector('path').getAttribute('d').length > 100"),
         ('square, and filling its white box', f"(() => {{ const r = {sheet('aim-invite-sheet')}.querySelector('aim-qr-code').getBoundingClientRect(); return Math.abs(r.width - r.height) < 1 && r.width >= 200; }})()"),
     ]),
-    ('join room', 1100, 720, [
-        "anotherim.store.ui.open('join-room', { acc: 'ann@another.im' })",
-        # The service the server announces (#119), not a guess while it is found out.
-        ('the service is the one the server announces', f"{sheet('aim-join-room-sheet')}.querySelector('#join-room-service').value === 'conference.another.im'"),
-        f"{sheet('aim-join-room-sheet')}.querySelector('.discover').click()",
-        ('the service lists its rooms', f"{sheet('aim-join-room-sheet')}.querySelectorAll('.listed').length === 4"),
-    ]),
+    # Join room (lane JSR, 2026-11-17: "we need to manually enter
+    # @server.name and know it"): one field, the own server's rooms under it
+    # at once (its room service found by disco), a name joined there, a
+    # name no room has offered as a new one, another server's rooms by its
+    # domain alone, a password asked again in place. Desktop and phone,
+    # Night and Day.
+    *join_room_screens(),
+    *history_transfer_screens(),
     # New private group and New public channel (the user, 2026-11-09): in
     # the pencil's menu under New chat, the phone's floating pencil opening
     # the same menu upwards from itself, and the sheet of each kind.
@@ -3092,7 +3258,47 @@ SCREENS = [
         ('add-contact', ["anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })"], '440px', None, False),
         ('send-location', [OPEN_PAVEL, "anotherim.store.ui.open('send-location', { acc: 'ann@another.im', jid: 'pavel@another.im', fix: { lat: 59.43696, lon: 24.75353, accuracy: 18 } })"], '420px', None, False),
         ('account', ["anotherim.store.ui.open('account', { acc: 'ann@another.im' })"], '640px', None, False),
+        # Delta Chat's sheets (round dg), the mock's gateway world added first.
+        ('deltachat-invite', [DELTA, "anotherim.store.ui.open('deltachat-invite', { acc: 'ann@another.im' })"], '380px', None, True),
+        ('deltachat-join', [DELTA, "anotherim.store.ui.open('deltachat-join', { acc: 'ann@another.im' })"], '420px', None, True),
+        ('deltachat-key', [DELTA, "void anotherim.store.api.wire.ox.ensure({ acc: 'ann@another.im' })", "anotherim.store.ui.open('deltachat-key', { acc: 'ann@another.im', mode: 'restore' })"], '380px', None, True),
     ) for scene in dialog_scenes(kind, opens, width, height, phone=phone)],
+] + [
+    # The account page's Delta Chat card, where the server has the gateway:
+    # drawn, every row inside the window, the classic email choice whole.
+    (f'account delta chat{phone}', w, 720, [
+        DELTA,
+        "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
+        ('the Delta Chat card is drawn inside the window', f"(() => {{ const c = {DELTACARD}?.querySelector('.card.deltachat'); if (!c) return false; return [...c.querySelectorAll('.row')].every((r) => {{ const b = r.getBoundingClientRect(); return b.width > 0 && b.left >= 0 && b.right <= innerWidth + 0.5; }}); }})()"),
+        ('the classic email choice is whole', f"[...{DELTACARD}.querySelectorAll('[data-group=dc-classic] button')].every((b) => b.scrollWidth <= b.clientWidth + 1)"),
+    ]) for phone, w in (('', 1100), (' phone', 360))
+] + [
+    # A Delta Chat contact's card and Encryption information (review13
+    # APP-2, r13 FIXAPP-3): its OpenPGP state, never the gateway's "Not
+    # encrypted"; verified once SecureJoin verified Bob.
+    screen
+    for phone, w in (('', 1100), (' phone', 360))
+    for screen in (
+        (f'contact info delta chat{phone}', w, 720, [
+            DELTA,
+            f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
+            ('the Encryption tile says no key yet (OpenPGP), not the gateway', f"(() => {{ const t = {CI}.querySelector('.tile.encryption'); return !!t && t.classList.contains('openpgp') && t.classList.contains('none') && t.textContent.includes('No key yet (OpenPGP)') && !{CI}.textContent.includes('Not encrypted'); }})()"),
+            # XEP-0106: the escaped JID (bob\40example.org@...) is shown unescaped.
+            ('the heading and the address read unescaped', f"(() => {{ const h = {CI}.querySelector('.name'); const a = {CI}.querySelector('.copyable.jid'); return !!h && h.textContent.trim() === 'bob@example.org' && !!a && a.textContent === 'bob@example.org@delta.another.im' && !{CI}.textContent.includes('\\\\40'); }})()"),
+        ]),
+        (f'encryption info delta chat{phone}', w, 720, [
+            DELTA,
+            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
+            ('the OpenPGP state, no OMEMO key list', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot; const c = r.querySelector('.card.status.openpgp'); return !!c && c.dataset.pgpTrust === 'none' && c.querySelector('.title').textContent === 'No key yet (OpenPGP)' && !r.querySelector('aim-trust-list') && !/not end-to-end encrypted/i.test(r.textContent); }})()"),
+        ]),
+        (f'encryption info delta chat verified{phone}', w, 720, [
+            DELTA,
+            "void anotherim.store.api.wire.ox.ensure({ acc: 'ann@another.im' }).then(() => anotherim.store.api.wire.chatmail.join({ acc: 'ann@another.im', code: 'OPENPGP4FPR:D3A8C2F1B07E6E44A1F0C9B2E5D7A3C1F8E2B4D6#a=bob%40example.org&n=Bob&i=x&s=y' }))",
+            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: {DELTA_BOB_JS} }})",
+            ('verified by SecureJoin, with the verified shield', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.card.status.openpgp'); return !!c && c.dataset.pgpTrust === 'verified' && c.querySelector('svg.shield')?.getAttribute('data-trust') === 'verified' && c.querySelector('.title').textContent === 'Verified (OpenPGP)'; }})()"),
+            ('and the key\'s fingerprint under it, named by the mail address', f"!!{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.openpgp-key aim-fingerprint') && {OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('.openpgp-key h3').textContent === \"bob@example.org's key\""),
+        ]),
+    )
 ] + [
     # At a phone's 360 px nothing is cut at the right edge (the user,
     # 2026-10-27: the Rename button, the fingerprint's columns and the trust
@@ -3285,6 +3491,18 @@ SCREENS = [
         f"{LOCK}.click()",
         ('the window says it went to the others', f"(() => {{ const c = {sheet('aim-encryption-info')}.querySelector('.unreachable'); return c?.dataset.sent === 'true' && c.querySelector('h3').textContent === 'The last message did not reach everyone' && c.querySelectorAll('.who li').length === 2; }})()"),
     ]),
+    # A members-only room's changes in who belongs (libtacky 1.3.0's
+    # muc_membership, the user 2026-11-16): short centred lines, the same
+    # change of several people close together on one, Night and Day, the
+    # desktop and the phone.
+    *[(f'room membership{suffix}', width, 720, [
+        OPEN_ROOM,
+        ('messages drawn', f"{ROWS}.length > 0"),
+        "anotherim.backend.notify('mock', 'roomMembership', { jid: 'tacky@conference.another.im' })",
+        ('three lines, the four joins on one', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').map((r) => r.shadowRoot.querySelector('.what').textContent).join('|') === 'lena, omar, and 2 others joined|mira is now Mirabel|troll was banned'"),
+        ('each line is centred and on one line', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').every((r) => {{ const p = r.shadowRoot.querySelector('.pill').getBoundingClientRect(); const h = r.getBoundingClientRect(); return Math.abs((p.left - h.left) - (h.right - p.right)) <= 2 && p.height < 40; }})"),
+        ('the feed does not scroll sideways', f"document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     ('room send stopped', 1100, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{ROWS}.length > 0"),
@@ -6359,7 +6577,7 @@ def matrix_screens(theme):
             f"anotherim.store.openChat('{MX_BOB}')",
             f"{MX}.verify('ann@another.im', '@bob:matrix.org')",
             "", "", "",
-            ('the seven emoji fit the phone, four and three', f"(() => {{ const l = [...{MX_SAS}.querySelectorAll('.emoji li')]; return l.length === 7 && l.every((x) => x.getBoundingClientRect().right <= innerWidth) && new Set(l.map((x) => Math.round(x.getBoundingClientRect().top))).size === 2; }})()"),
+            ('the seven emoji fit the phone, wrapped between emoji, each name whole on one line', f"(() => {{ const l = [...{MX_SAS}.querySelectorAll('.emoji li')]; return l.length === 7 && l.every((x) => x.getBoundingClientRect().left >= 0 && x.getBoundingClientRect().right <= innerWidth) && new Set(l.map((x) => Math.round(x.getBoundingClientRect().top))).size >= 2 && l.every((x) => {{ const r = document.createRange(); r.selectNodeContents(x.querySelector('.name')); return r.getClientRects().length === 1; }}); }})()"),
         ], '', None, theme),
         (f'matrix request {theme}', 1100, 720, [
             MX_ON,
@@ -9225,14 +9443,13 @@ def content_screens(theme, width=1100):
         (f'content poll {theme}{phone}', width, 720, CONTENT_OPEN + [
             SHOW('aim-poll-card'),
             "",
-            ('the poll asks: its question, three options to tick each with its emoji, Vote off until one is', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelector('.question').textContent === 'Lunch?' && c.querySelectorAll('button.option').length === 3 && c.querySelectorAll('button.option .emoji').length === 3 && c.querySelector('button.option .emoji').textContent === '\\u{{1F355}}' && c.querySelector('button.vote').disabled; }})()"),
+            ('the poll asks: its question, three options as bars each with its emoji, share and count, nothing ticked', f"(() => {{ const c = {INNER('aim-poll-card')}; const o = [...c.querySelectorAll('button.option')]; return c.querySelector('.question').textContent === 'Lunch?' && o.length === 3 && o.every((b) => !!b.querySelector('.emoji') && !!b.querySelector('.share') && b.getAttribute('aria-checked') === 'false') && o[0].querySelector('.emoji').textContent === '\\u{{1F355}}' && !c.querySelector('button.vote, button.retract'); }})()"),
             ('the poll is inside its bubble', INSIDE_BUBBLE('aim-poll-card')),
-            ('the open poll says when it ends, dim, between the question and its kind', f"(() => {{ const c = {INNER('aim-poll-card')}; const e = c.querySelector('.question + .ends'); return !!e && /^Ends .+/.test(e.textContent) && e.nextElementSibling.classList.contains('kind') && getComputedStyle(e).color !== getComputedStyle(c.querySelector('.question')).color; }})()"),
+            ('the open poll says when it ends, dim, between the question and its kind', f"(() => {{ const c = {INNER('aim-poll-card')}; const e = c.querySelector('.head + .ends'); return !!e && /^Ends .+/.test(e.textContent) && e.nextElementSibling.classList.contains('kind') && getComputedStyle(e).color !== getComputedStyle(c.querySelector('.question')).color; }})()"),
             f"{INNER('aim-poll-card')}.querySelectorAll('button.option')[1].click()",
-            f"{INNER('aim-poll-card')}.querySelector('button.vote').click()",
             "",
-            ('voted: the results with bars, ours ticked, Retract vote', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelectorAll('.result .bar span').length === 3 && c.querySelector('.result.chosen .label').textContent.includes('Ramen') && !!c.querySelector('button.retract') && c.querySelector('.count').textContent === '4 votes' && /^Ends .+/.test(c.querySelector('.ends')?.textContent ?? ''); }})()"),
-            ('the closed poll: final results, its description, each option with its emoji, no quiz marks', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelectorAll('aim-poll-card')[0]; return c && c.shadowRoot.querySelector('.kind')?.textContent === 'Final results' && !!c.shadowRoot.querySelector('.description') && c.shadowRoot.querySelectorAll('.result .emoji').length === 3 && !c.shadowRoot.querySelector('.correct, .solution') && !c.shadowRoot.querySelector('.ends'); }})"),
+            ('a tap votes: Ramen ticked, its bar and the count moved', f"(() => {{ const c = {INNER('aim-poll-card')}; const on = c.querySelector('button.option.on'); return !!on && on.querySelector('.label').textContent === 'Ramen' && on.querySelector('.share').textContent === '75%' && c.querySelector('.count').textContent.trim() === '4 votes' && /^Ends .+/.test(c.querySelector('.ends')?.textContent ?? ''); }})()"),
+            ('the closed poll: final results, its description, each option with its emoji, no quiz marks', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelectorAll('aim-poll-card')[0]; return c && c.shadowRoot.querySelector('.kind')?.textContent === 'Closed · final results' && !!c.shadowRoot.querySelector('.description') && c.shadowRoot.querySelectorAll('.result .emoji').length === 3 && !c.shadowRoot.querySelector('.correct, .solution') && !c.shadowRoot.querySelector('.ends'); }})"),
         ], '', None, theme),
         (f'content album and lines {theme}{phone}', width, 720, CONTENT_OPEN + [
             f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
@@ -9249,7 +9466,7 @@ def content_screens(theme, width=1100):
         (f'attach menu {theme}{phone}', width, 720, CONTENT_OPEN + [
             f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
             "",
-            ('a right click on the paperclip opens File and Contact, no Poll, no Dice', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return ['File', 'Contact'].every((w) => t.some((x) => x.startsWith(w))) && !t.some((x) => x.startsWith('Poll') || x.startsWith('Dice')); }})()"),
+            ('a right click on the paperclip opens File and Contact; no Poll in a gateway\'s chat, no Dice', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return ['File', 'Contact'].every((w) => t.some((x) => x.startsWith(w))) && !t.some((x) => x.startsWith('Poll') || x.startsWith('Dice')); }})()"),
             ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
         ], '', None, theme),
         (f'bot profile {theme}{phone}', width, 720, CONTENT_OPEN + [
@@ -9281,6 +9498,156 @@ def content_screens(theme, width=1100):
 
 
 SCREENS += content_screens('night') + content_screens('day') + content_screens('night', 380) + content_screens('day', 380)
+
+
+# Polls (urn:fluux:poll:0, Fluux Messenger as the reference; r13 lane PL):
+# "poll sheet" opens the sheet from the paperclip's menu in Pavel's chat,
+# says what is missing in words, and ends filled in for its picture; "chat
+# poll" puts the mock room's four polls in (`mock polls`) and looks at
+# them: bars with shares and counts, hidden results until we vote, a closed
+# tally with ours ticked, a tap that votes, someone's vote redrawing the
+# bars in place (`polls <Updated>`), the count listing who chose what, and
+# a poll of ours sent from the sheet with Close poll. Night and Day, at a
+# desktop's width and a phone's.
+PS = sheet('aim-poll-sheet')
+def PS_TYPE(sel, value, i=0):
+    return f"(() => {{ const e = {PS}.querySelectorAll('{sel}')[{i}]; e.value = '{value}'; e.dispatchEvent(new Event('input')); }})()"
+def POLL_Q(q):
+    return f"{ROWS}.map((r) => r.shadowRoot.querySelector('aim-poll-card')).find((c) => c && c.shadowRoot.querySelector('.question')?.textContent === '{q}')"
+def POLL_IN(q):
+    return f"{POLL_Q(q)}.shadowRoot"
+PS_FITS = (f"(() => {{ const r = {PS}; const s = r.querySelector('aim-sheet').getBoundingClientRect(); "
+           "return [...r.querySelectorAll('input, .switch, button.add')].every((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.left >= s.left - 0.5 && b.right <= s.right + 0.5 && b.right <= innerWidth + 0.5; }) && document.documentElement.scrollWidth <= innerWidth; })()")
+POLL_IN_BUBBLE = lambda q: (f"(() => {{ const c = {POLL_Q(q)}; const b = c.closest('.bubble').getBoundingClientRect(); return [...c.shadowRoot.querySelectorAll('.option')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5; }}); }})()")
+
+
+def poll_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    return [
+        (f'poll sheet {theme}{phone}', width, 760, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "",
+            f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+            "",
+            ("the paperclip's menu has Poll in a contact's chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Poll')"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Poll').click()",
+            "",
+            ('Poll opens New poll: a question, two options, Add option, the two switches off, an end to pick, Send', f"(() => {{ const r = {PS}; return r.querySelector('aim-sheet').getAttribute('heading') === 'New poll' && !!r.querySelector('input.question') && r.querySelectorAll('input.option').length === 2 && !!r.querySelector('button.add') && r.querySelector('.switch.multiple').getAttribute('aria-checked') === 'false' && r.querySelector('.switch.hide').getAttribute('aria-checked') === 'false' && r.querySelector('input.deadline').type === 'datetime-local' && !!r.querySelector('button.send'); }})()"),
+            ('the switches are named as Fluux names them', f"(() => {{ const t = {PS}.querySelector('.switches').textContent; return t.includes('Multiple answers') && t.includes('Hide results until voted'); }})()"),
+            ('every field inside the sheet, nothing sideways', PS_FITS),
+            f"{PS}.querySelector('form').requestSubmit()",
+            "",
+            ('Send with nothing typed says what is missing, in words', f"{PS}.querySelector('.error')?.textContent === 'Write a question.'"),
+            PS_TYPE('input.question', 'Where do we eat on Friday?'),
+            PS_TYPE('input.option', 'Pizza', 0),
+            PS_TYPE('input.option', 'Ramen', 1),
+            f"{PS}.querySelector('button.add').click()",
+            "",
+            PS_TYPE('input.option', 'Salad', 2),
+            f"{PS}.querySelector('.switch.multiple').click()",
+            "",
+            ('typing took the error away; a third option with its emoji and a remove button each', f"(() => {{ const r = {PS}; return !r.querySelector('.error') && r.querySelectorAll('input.option').length === 3 && r.querySelectorAll('.options .emoji')[2].textContent === '3\\uFE0F\\u20E3' && r.querySelectorAll('.options button.remove').length === 3 && r.querySelector('.switch.multiple').getAttribute('aria-checked') === 'true'; }})()"),
+            ('still all inside the sheet', PS_FITS),
+        ], '', None, theme),
+        (f'chat poll {theme}{phone}', width, 760, [
+            OPEN_ROOM,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "anotherim.backend.notify('mock', 'polls', {})",
+            "",
+            f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+            "",
+            ('the four polls are in', f"['Release on Friday?', 'Which talks do we record?', 'New room name?', 'Meetup city'].every((q) => !!{POLL_Q('{q}').replace(chr(39) + '{q}' + chr(39), 'q')})"),
+            ("reed's poll: bars with shares and counts, nothing ticked, 3 votes", f"(() => {{ const c = {POLL_IN('Release on Friday?')}; return [...c.querySelectorAll('button.option .share')].map((e) => e.textContent).join() === '67%,0%,33%' && [...c.querySelectorAll('button.option .n')].map((e) => e.textContent).join() === '2,0,1' && !c.querySelector('button.option.on') && c.querySelector('.count').textContent.trim() === '3 votes'; }})()"),
+            ("mira's poll takes several answers and says when it ends", f"(() => {{ const c = {POLL_IN('Which talks do we record?')}; return c.querySelector('.kind').textContent === 'Public poll · several answers' && /^Ends .+/.test(c.querySelector('.ends')?.textContent ?? '') && c.querySelector('button.option').getAttribute('role') === 'checkbox' && !!c.querySelector('.description'); }})()"),
+            ("pavel's poll hides its results until we vote", f"(() => {{ const c = {POLL_IN('New room name?')}; return c.querySelector('.count').textContent === 'Vote to see results' && !c.querySelector('.share, .fill'); }})()"),
+            ('the closed poll: its final tally, ours ticked, nothing to tap', f"(() => {{ const c = {POLL_IN('Meetup city')}; return c.querySelector('.kind').textContent === 'Closed · final results' && !c.querySelector('button.option') && c.querySelector('.result.chosen .label').textContent === 'Tallinn' && [...c.querySelectorAll('.result .share')].map((e) => e.textContent).join() === '25%,75%'; }})()"),
+            ('every poll inside its bubble', f"['Release on Friday?', 'New room name?', 'Meetup city'].every((q) => {{ const c = {POLL_Q('{q}').replace(chr(39) + '{q}' + chr(39), 'q')}; const b = c.closest('.bubble').getBoundingClientRect(); return [...c.shadowRoot.querySelectorAll('.option')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5; }}); }})"),
+            f"{POLL_IN('New room name?')}.querySelectorAll('button.option')[0].click()",
+            "",
+            ('our vote on the hidden poll shows its results, ours ticked', f"(() => {{ const c = {POLL_IN('New room name?')}; return c.querySelector('button.option.on .label')?.textContent === 'tacky' && c.querySelectorAll('.share').length === 2 && c.querySelector('.count').textContent.trim() === '4 votes'; }})()"),
+            f"anotherim.backend.notify('mock', 'poll_vote', {{ jid: 'tacky@conference.another.im', id: {POLL_Q('Release on Friday?')}.message.content.poll.id, voter: 'lena', choices: [1] }})",
+            "",
+            ("lena's vote redraws reed's bars in place", f"(() => {{ const c = {POLL_IN('Release on Friday?')}; return [...c.querySelectorAll('button.option .n')].map((e) => e.textContent).join() === '2,1,1' && c.querySelector('.count').textContent.trim() === '4 votes'; }})()"),
+            f"{POLL_IN('Release on Friday?')}.querySelector('button.count').click()",
+            "",
+            ('the count lists who chose each option, by nick', f"(() => {{ const v = [...{POLL_IN('Release on Friday?')}.querySelectorAll('.voters')].map((e) => e.textContent); return v.join('|') === 'reed, mira|lena|pavel'; }})()"),
+            "anotherim.store.ui.open('poll', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+            "",
+            PS_TYPE('input.question', 'Pizza tonight?'),
+            PS_TYPE('input.option', 'Yes', 0),
+            PS_TYPE('input.option', 'No', 1),
+            f"{PS}.querySelector('form').requestSubmit()",
+            "",
+            ('our poll went from the sheet into the room, with Close poll and no votes yet', f"(() => {{ const c = {POLL_Q('Pizza tonight?')}; return !!c && anotherim.store.ui.state.sheets.length === 0 && !!c.shadowRoot.querySelector('button.close') && c.shadowRoot.querySelector('.count').textContent === 'No votes yet'; }})()"),
+            f"{POLL_Q('Release on Friday?')}.scrollIntoView({{ block: 'start' }}); {CHAT}.querySelector('.scroll').scrollTop -= 64",
+            ('nothing sideways', "document.documentElement.scrollWidth <= innerWidth"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += poll_screens('night') + poll_screens('day') + poll_screens('night', 380) + poll_screens('day', 380)
+
+
+# XEP-0439's sending side (views/quick-reply-sheet.ts, state/quick-replies.ts):
+# "Quick replies" last in the paperclip's menu (a right click), its sheet with
+# the composer's words, two reply chips and two buttons added; and the chat
+# with such a message of ours sent, its buttons and chips disabled under our
+# bubble and the peer's press as one line under them.
+QRS = sheet('aim-quick-reply-sheet')
+QR_ON = [
+    OPEN_PAVEL,
+    "void 0",
+    "anotherim.store.feature('drafts', () => null).setText('ann@another.im', 'pavel@another.im', 'Lunch at noon?')",
+    "void 0",
+]
+def QR_ADD(part, label):
+    return (f"(() => {{ const i = {QRS}.querySelector('.{part} input.new'); i.value = {json.dumps(label)}; i.dispatchEvent(new Event('input')); "
+            f"setTimeout(() => {QRS}.querySelector('.{part} button.add').click(), 0); }})()")
+QR_OWN = f"{ROWS}.find((r) => r.message?.is_outgoing && r.message.actions?.length)"
+
+
+def quick_reply_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    day = '' if theme == 'night' else ' day'
+    return [
+        (f'quick reply sheet{phone}{day}', width, 720, QR_ON + [
+            f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}))",
+            "",
+            ('the paperclip\'s menu ends with Quick replies', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].at(-1)?.textContent.trim() === 'Quick replies'"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].at(-1).click()",
+            "",
+            ('the sheet has the composer\'s words, Send off', f"{QRS}.querySelector('textarea').value === 'Lunch at noon?' && {QRS}.querySelector('button.send').disabled"),
+            QR_ADD('responses', 'Yes'),
+            "",
+            QR_ADD('responses', 'Not today'),
+            "",
+            QR_ADD('actions', 'Book a table'),
+            "",
+            QR_ADD('actions', 'Share the menu'),
+            "",
+            ('two chips and two buttons listed, Send on', f"{QRS}.querySelectorAll('.responses .item').length === 2 && {QRS}.querySelectorAll('.actions .item').length === 2 && !{QRS}.querySelector('button.send').disabled"),
+            ('every item and field inside the sheet', f"(() => {{ const b = {QRS}.querySelector('form').getBoundingClientRect(); return [...{QRS}.querySelectorAll('.item, input, textarea')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5; }}); }})()"),
+            ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+        ], '', None, theme),
+        (f'chat quick replies{phone}{day}', width, 720, QR_ON + [
+            "void anotherim.store.feature('quick-replies', () => null).send('ann@another.im', 'pavel@another.im', 'Lunch at noon?', ['Yes', 'Not today'], ['Book a table', 'Share the menu'])",
+            "",
+            "",
+            ('our row draws its buttons and chips, disabled', f"(() => {{ const b = [...{QR_OWN}.shadowRoot.querySelectorAll('.quick-actions.own button')]; return b.map((x) => x.textContent.trim()).join('|') === 'Book a table|Share the menu|Yes|Not today' && b.every((x) => x.disabled); }})()"),
+            ('the composer is empty again', f"{CMP}.querySelector('textarea').value === ''"),
+            "anotherim.backend.notify('mock', 'actionSelected', { chat: 'pavel@another.im', id: 'a1' })",
+            "",
+            ('the press is one line under them', f"/ pressed Book a table$/.test({QR_OWN}.shadowRoot.querySelector('.quick-pressed')?.textContent ?? '')"),
+            ('the buttons and the line inside the bubble', f"(() => {{ const r = {QR_OWN}.shadowRoot; const b = r.querySelector('.bubble').getBoundingClientRect(); return [...r.querySelectorAll('.quick-actions.own button, .quick-pressed')].every((e) => {{ const x = e.getBoundingClientRect(); return x.width > 0 && x.left >= b.left - 0.5 && x.right <= b.right + 0.5; }}); }})()"),
+            ('no chips over the composer for our own message', f"!{CHAT}.querySelector('.quick-responses')"),
+            f"{QR_OWN}.scrollIntoView({{ block: 'center' }})",
+            ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += quick_reply_screens('night') + quick_reply_screens('day') + quick_reply_screens('night', 380) + quick_reply_screens('day', 380)
 
 
 # App 0.7.9 (x9): disappearing messages (XEP-0466), Block…'s spam box (XEP-0377)

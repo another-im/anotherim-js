@@ -2,7 +2,7 @@ import { BOT_COMMANDS, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
 import { findMockHandler, mockHandler, mockStartup, mockWorld, type MockContext } from './handlers.js';
-import { mockRoomExists } from './rooms.js';
+import { MOCK_OTHER_DOMAIN, MOCK_OTHER_SERVICE, mockRoomExists } from './rooms.js';
 
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
@@ -109,8 +109,13 @@ mockHandler('disco.info', (args, ctx) => {
             features: [COMMANDS, 'jabber:iq:register', 'urn:xmpp:mam:2', 'vcard-temp'],
         };
     }
+    // Another server (Join room's "Rooms on another server"): a plain server, its room service among its items.
+    if (jid === MOCK_OTHER_DOMAIN) return { identities: [{ category: 'server', type: 'im', name: 'Prosody' }], features: ['http://jabber.org/protocol/disco#items'] };
+    if (jid === MOCK_OTHER_SERVICE) {
+        return { identities: [{ category: 'conference', type: 'text', name: 'Rooms' }], features: ['http://jabber.org/protocol/muc', 'http://jabber.org/protocol/disco#items'] };
+    }
     // A room on the MUC service (the join sheet's hint asks, `probeRoom`).
-    if (jid.endsWith('@conference.another.im') && mockRoomExists(ctx, jid)) {
+    if ((jid.endsWith('@conference.another.im') || jid.endsWith(`@${MOCK_OTHER_SERVICE}`)) && mockRoomExists(ctx, jid)) {
         return {
             identities: [{ category: 'conference', type: 'text', name: jid.split('@')[0]! }],
             features: ['http://jabber.org/protocol/muc'],
@@ -269,6 +274,12 @@ mockHandler('disco.items', (args, ctx): JsonValue => {
             { jid: DOMAIN, name: 'API Commands', node: 'api-commands' },
             { jid: DOMAIN, name: 'Announcements', node: 'announce' },
             { jid: DOMAIN, name: 'Configuration', node: 'config' },
+        ];
+    }
+    if (jid === MOCK_OTHER_DOMAIN && !args.node) {
+        return [
+            { jid: `upload.${MOCK_OTHER_DOMAIN}`, name: 'Uploads', node: '' },
+            { jid: MOCK_OTHER_SERVICE, name: 'Rooms', node: '' },
         ];
     }
     if (jid === TELEGRAM && args.node === 'contacts') {

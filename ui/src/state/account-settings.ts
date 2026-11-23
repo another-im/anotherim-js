@@ -451,7 +451,7 @@ export function base64Bytes(b64: string): number {
  * (`imageOrientation: 'from-image'`, the default), so a phone photo does not
  * publish sideways -- the job `setAutoTransform(true)` does in Qt.
  */
-export async function encodeAvatar(file: Blob): Promise<{ data: string; width: number; height: number }> {
+export async function encodeAvatar(file: Blob, maxBytes = AVATAR_MAX_BYTES): Promise<{ data: string; width: number; height: number }> {
     const source = await decodeOrRefuse(file);
     try {
         const w = source.width;
@@ -460,7 +460,7 @@ export async function encodeAvatar(file: Blob): Promise<{ data: string; width: n
         for (const edge of PNG_EDGES) {
             // Crop first, so scaling never stretches the face.
             const data = draw(source, [(w - side) / 2, (h - side) / 2, side, side], edge, edge, 'image/png');
-            if (base64Bytes(data) <= AVATAR_MAX_BYTES) return { data, width: edge, height: edge };
+            if (base64Bytes(data) <= maxBytes) return { data, width: edge, height: edge };
         }
         throw new Error(t('The picture is too large to publish'));
     } finally {

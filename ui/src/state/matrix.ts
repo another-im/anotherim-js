@@ -1,6 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { MatrixChatEntry, MatrixChatTrust, MatrixDevice, MatrixMember, MatrixOwnKeys, MatrixSas, MatrixSasStage, MatrixTrust } from '../protocol/generated/api.js';
 import { roomOf, type ChatEntry, type Message, type SasEmoji } from '../protocol/model.js';
+import { unescapeNode } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
 import { reason } from './reason.js';
@@ -176,24 +177,6 @@ export function chatTrustOf(members: readonly MatrixMember[], ownMxid: string, e
     const verified = devices.filter((d) => d.trust === 'verified').length;
     if (verified === devices.length) return 'verified';
     return verified === 0 ? 'unverified' : 'mixed';
-}
-
-const ESCAPES: Record<string, string> = {
-    '20': ' ',
-    '22': '"',
-    '26': '&',
-    '27': "'",
-    '2f': '/',
-    '3a': ':',
-    '3c': '<',
-    '3e': '>',
-    '40': '@',
-    '5c': '\\',
-};
-
-/** XEP-0106's escapes undone, as mod_matrix_gw escapes a Matrix localpart into a JID's. */
-function unescapeNode(s: string): string {
-    return s.replace(/\\([0-9a-fA-F]{2})/g, (all, hex: string) => ESCAPES[hex.toLowerCase()] ?? all);
 }
 
 /**

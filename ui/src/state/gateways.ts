@@ -85,6 +85,8 @@ export function networkName(kind: string): string {
             return t('Telephone');
         case 'xmpp':
             return 'XMPP';
+        case 'deltachat':
+            return 'Delta Chat';
         default:
             return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : t('Another network');
     }

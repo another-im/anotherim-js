@@ -1,6 +1,9 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { reason } from './reason.js';
+import { ROOM_SERVICES_KEY } from './local-keys.js';
+
+const MUC = 'http://jabber.org/protocol/muc';
 
 /** A room a service lists (XEP-0030 disco#items on a MUC service). */
 export interface ListedRoom {
@@ -35,6 +38,96 @@ export function probeRoom(backend: Backend, acc: string, jid: string): Promise<b
         },
         () => false,
     );
+}
+
+type Dict = Record<string, JsonValue>;
+const isDict = (v: unknown): v is Dict => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Whether a disco#info (or a `search services` row) is a MUC service's: a conference/text identity and the MUC feature. */
+export function isMucService(info: JsonValue | undefined): boolean {
+    if (!isDict(info)) return false;
+    const ids = Array.isArray(info.identities) ? info.identities : [];
+    const features = Array.isArray(info.features) ? info.features.map(String) : [];
+    return ids.some((i) => isDict(i) && i.category === 'conference' && i.type === 'text') && features.includes(MUC);
+}
+
+/**
+ * The MUC service among a domain's services: `conference.<domain>` when it
+ * is one of several, else the first; '' for none.
+ */
+export function pickMucService(services: readonly JsonValue[], domain: string): string {
+    const found = services.filter(isMucService).map((s) => String((s as Dict).jid ?? '').toLowerCase()).filter(Boolean);
+    return found.find((j) => j === `conference.${domain.toLowerCase()}`) ?? found[0] ?? '';
+}
+
+/**
+ * The room service of a domain, found by disco rather than guessed: the
+ * domain itself when it is one (someone typed the service), else the item
+ * of its disco#items that says it is (XEP-0045 §6.1-6.2). '' when none says
+ * so or the domain does not answer.
+ */
+export async function domainRoomService(backend: Backend, acc: string, domain: string): Promise<string> {
+    const host = domain.trim().toLowerCase();
+    if (!acc || !host || host.includes('@')) return '';
+    const own = await backend.request<JsonValue>('disco', 'info', { acc, jid: host }).catch(() => null);
+    if (isMucService(own ?? undefined)) return host;
+    const items = await backend.request<JsonValue>('disco', 'items', { acc, jid: host }).catch(() => null);
+    if (!Array.isArray(items)) return '';
+    // The services, not the domain's own nodes; a server lists a handful.
+    const jids = [...new Set(items.filter((i) => isDict(i) && !i.node && i.jid).map((i) => String((i as Dict).jid).toLowerCase()))]
+        .filter((j) => j !== host && !j.includes('@'))
+        .slice(0, 24);
+    const infos = await Promise.all(
+        jids.map((jid) =>
+            backend.request<JsonValue>('disco', 'info', { acc, jid }).then(
+                (v): Dict | null => (isDict(v) ? { ...v, jid } : null),
+                () => null,
+            ),
+        ),
+    );
+    return pickMucService(infos.filter((v): v is Dict => !!v), host);
+}
+
+/**
+ * The account's own room service: what the domain walk (`search services`)
+ * found, else what the domain's disco#items say. '' when neither names one.
+ */
+export async function ownRoomService(backend: Backend, acc: string): Promise<string> {
+    const domain = acc.slice(acc.indexOf('@') + 1).toLowerCase();
+    const services = await backend.request<JsonValue>('search', 'services', { acc }).catch(() => null);
+    const listed = Array.isArray(services) ? pickMucService(services, domain) : '';
+    return listed || domainRoomService(backend, acc, domain);
+}
+
+/** At most this many other servers' room services are remembered per account. */
+const REMEMBERED = 6;
+
+function readRemembered(): Record<string, string[]> {
+    try {
+        const v = JSON.parse(localStorage.getItem(ROOM_SERVICES_KEY) ?? '{}') as unknown;
+        return isDict(v) ? (v as unknown as Record<string, string[]>) : {};
+    } catch {
+        return {};
+    }
+}
+
+/** The room services of other servers the account found rooms on, the latest first (this browser only). */
+export function rememberedServices(acc: string): string[] {
+    const list = readRemembered()[acc];
+    return Array.isArray(list) ? list.filter((s) => typeof s === 'string' && !!s) : [];
+}
+
+/** Keep a service the account used at the head of its remembered ones. */
+export function rememberService(acc: string, service: string): void {
+    const s = service.trim().toLowerCase();
+    if (!acc || !s) return;
+    try {
+        const all = readRemembered();
+        all[acc] = [s, ...rememberedServices(acc).filter((x) => x !== s)].slice(0, REMEMBERED);
+        localStorage.setItem(ROOM_SERVICES_KEY, JSON.stringify(all));
+    } catch {
+        // No storage: nothing remembered, the sheet works all the same.
+    }
 }
 
 /**

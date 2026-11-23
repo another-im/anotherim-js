@@ -346,6 +346,19 @@ export function setPixelSampler(fn: typeof sampler | null): void {
     sampler = fn ?? samplePixels;
 }
 
+/**
+ * The accent a picture gives (Auto), read through the same sampler as the
+ * device's wallpaper; null for a picture too grey, or unreadable. A chat's
+ * own picture takes its Auto colour here (state/chat-style.ts).
+ */
+export async function pictureAccent(url: string): Promise<string | null> {
+    try {
+        return await accentFromPixels(await sampler(url));
+    } catch {
+        return null;
+    }
+}
+
 /** A short fingerprint of a picture (FNV-1a over the data URL), to key the kept Auto colour. */
 export function fingerprint(s: string): string {
     let h = 0x811c9dc5;

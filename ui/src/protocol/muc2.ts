@@ -1,5 +1,6 @@
 import type { ChatEntry } from './model.js';
 import { roomOf } from './model.js';
+import { parseXmppUri } from './xmpp-uri.js';
 
 /*
  * MUC2 rooms as libtacky's `muc2` module reports them (the MUC2 design §2-§5,
@@ -475,12 +476,10 @@ export function channelName(c: Pick<ChatEntry, 'jid' | 'name'>, roomName: string
 
 /** The invite token a join link carries (`xmpp:room?join;password=TOKEN`, XEP-0488's shape). */
 export function tokenOfLink(text: string): { room: string; token: string } | null {
-    const s = text.trim();
-    const m = /^(?:https?:\/\/[^#]*#)?xmpp:([^?#\s]+)\?join;(?:[^;]*;)*?password=([^;&\s]+)/i.exec(s);
-    if (!m) return null;
-    try {
-        return { room: decodeURIComponent(m[1]!).split('/')[0]!, token: decodeURIComponent(m[2]!) };
-    } catch {
-        return null;
-    }
+    // A web page's link carries the URI as its fragment (`https://host/i/#xmpp:...`).
+    const s = text.trim().replace(/^https?:\/\/[^#\s]*#/i, '');
+    // RFC 5122: the query split on `;` first, each value decoded after (an escaped `;` stays in the token).
+    const u = parseXmppUri(s);
+    if (!u || u.action.toLowerCase() !== 'join' || !u.params.password) return null;
+    return { room: u.jid.split('/')[0]!, token: u.params.password };
 }

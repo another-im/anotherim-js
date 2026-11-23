@@ -73,13 +73,6 @@ export interface Message {
     /** `omemo`, `mtproto` (a Telegram secret chat's row), `mls`, '' for none, or `unreadable:<ns>`. */
     encryption?: string;
     /**
-     * libtacky 1.3: the row was handed over by another device
-     * (history-relay/0, history-transfer/0) -- in an MLS channel, a
-     * verified member's device that filled in what came before we joined.
-     * The bare JID/device it came from; absent on every other row.
-     */
-    transferred_from?: string;
-    /**
      * A Telegram secret chat's message with a self-destruct timer: its
      * seconds (`ttl`), and once the timer runs -- it starts when the message
      * is read -- when it goes (`expires_at`, microseconds). The row is
@@ -128,6 +121,14 @@ export interface Message {
      * decision changes it; absent otherwise.
      */
     untrusted_sender?: boolean;
+    /**
+     * On a row another device of the account handed over (history
+     * transfer, the history relay): that device's OMEMO device id. This
+     * device did not decrypt it (`sender_fp` is empty), so the row wears
+     * the handed-over mark, never this device's trust (message-row.ts
+     * `#handedMark`). Absent on every other row.
+     */
+    transferred_from?: number;
     /**
      * The OMEMO versions of an `omemo` row, best first: `v2` (OMEMO 2) and/or
      * `legacy` (OMEMO 0.3) -- the one that decrypted a message received, the
@@ -400,6 +401,7 @@ export interface MessageContent {
         | 'subscription_request'
         | 'subscription_approved'
         | 'subscription_accepted'
+        | 'muc_membership'
         | 'invite'
         | 'call_invite';
     /**
@@ -430,8 +432,15 @@ export interface MessageContent {
     tel?: string[];
     /** `poll`: the poll as it stands, votes folded in. */
     poll?: Poll;
-    /** `service`: what happened (`pin`, `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, ...). */
+    /**
+     * `service`: what happened (`pin`, `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, ...);
+     * `muc_membership` (libtacky 1.3.0): `joined`, `left`, `removed`, `banned` or `renamed`.
+     */
     kind?: string;
+    /** `muc_membership`: the person's nick in the room (the old one for `renamed`), '' when the room named only a JID. */
+    nick?: string;
+    /** `muc_membership` of kind `renamed`: the new nick. */
+    new_nick?: string;
     /** `service`: who did it. */
     actor?: string;
     /** `service`: the kind's own attributes (`period`, `emoji`, `text`). */
@@ -463,7 +472,7 @@ export interface MessageContent {
      * started it from the device's 0.3 bundle), which older rows may carry.
      */
     direction?: CallLogDirection;
-    /** `omemo_session`: the bare JID the device belongs to; `contact`: the shared contact's ('' for phones only). */
+    /** `omemo_session`: the bare JID the device belongs to; `contact`: the shared contact's ('' for phones only); `muc_membership`: the person's real bare JID, '' when the room hides it. */
     jid?: string;
     /** `omemo_session` only: the device id. */
     device?: number;
@@ -547,14 +556,15 @@ export function isNotice(m: { content?: { type?: string } }): boolean {
  * The notices a network wrote about the chat (libtacky 1.1.5's `service`, a
  * gateway's pin, timer, screenshot ...; and a Telegram secret chat's own
  * `mtproto_ttl` and `mtproto_screenshot`; a disappearing-messages timer
- * set, `ephemeral_timer`): one centred line each, in the reader's language (`views/rows/service-row.ts`).
+ * set, `ephemeral_timer`; a members-only room's change in who belongs,
+ * `muc_membership`): one centred line each, in the reader's language (`views/rows/service-row.ts`).
  */
 export function isService(m: { content?: { type?: string } }): boolean {
     return isServiceType(m.content?.type);
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'mls_channel' || isSubscriptionType(type);
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || type === 'mls_channel' || isSubscriptionType(type);
 }
 
 /**
@@ -1595,6 +1605,12 @@ export interface ChatEntry {
      */
     matrix?: MatrixChatEntry;
     /**
+     * The chat's own wallpaper and accent, synced to the account's devices
+     * (libtacky 1.3.0, `chats set_style`, https://ns.another.im/chatstyle/0): absent
+     * while the chat has no style of its own (state/chat-style.ts).
+     */
+    style?: ChatStyle;
+    /**
      * The account the row is of. The list shows every account's chats at
      * once, so a chat is (account, JID), never the JID alone; the store
      * stamps it on every row it takes in (`chatlist get`, `<Item>`), which
@@ -1603,6 +1619,35 @@ export interface ChatEntry {
      * as the account in front.
      */
     acc?: string;
+}
+
+/**
+ * A chat's synced style (`Chat.style`, `chats styles`, `chats <ChatStyles>`;
+ * libtacky 1.3.0, https://ns.another.im/chatstyle/0): what is behind the conversation
+ * and the chat column's accent. `wallpaper` pattern | plain | image | none;
+ * `accent` `#rrggbb`, `auto` (from the picture) or absent (the app's own);
+ * `dim` and `blur` 0..1. `image` is the picture's reference, with `path`
+ * once this device has fetched it. Numbers may come as strings.
+ */
+export interface ChatStyle {
+    wallpaper?: string;
+    accent?: string;
+    dim?: number | string;
+    blur?: number | string;
+    image?: ChatStyleImage;
+}
+
+export interface ChatStyleImage {
+    url?: string;
+    type?: string;
+    size?: number | string;
+    width?: number | string;
+    height?: number | string;
+    hash?: string;
+    /** Where this device keeps the fetched, decrypted picture; absent until fetched, '' when kept encrypted. */
+    path?: string;
+    /** Once fetched: true when the file store keeps it encrypted at rest (`path` ''; `file read` by url gives the bytes). */
+    encrypted?: boolean;
 }
 
 /**

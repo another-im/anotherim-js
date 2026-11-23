@@ -3,7 +3,7 @@ import { mlsNoticeIcon, mlsNoticeText } from '../mls-channel.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { isSubscriptionType, subscriptionLine, type Message } from '../../protocol/model.js';
-import { t } from '../../i18n/index.js';
+import { formatLocale, t, tn } from '../../i18n/index.js';
 import { ephemeralLabel } from '../../state/ephemeral.js';
 import { ttlLabel } from '../../state/mtproto.js';
 import { sharedStyles } from '../shared-styles.js';
@@ -17,7 +17,10 @@ import { icon, type IconName } from '../icon.js';
  * timer set (XEP-0466, `ephemeral_timer`): one centred, muted line,
  * as the OMEMO notice is, in the reader's language from `kind`, `actor` and
  * `attrs` -- the sender's English `body` only for a kind we do not know. A
- * pin's line is a button to the pinned message (its `reply_to_id`).
+ * pin's line is a button to the pinned message (its `reply_to_id`). A
+ * members-only room's change in who belongs (libtacky 1.3.0,
+ * `muc_membership`) is one too, several of one kind together on one line
+ * (`names`).
  */
 @customElement('aim-service-row')
 export class AimServiceRow extends LitElement {
@@ -70,11 +73,17 @@ export class AimServiceRow extends LitElement {
     @property({ type: Boolean }) own = false;
     /** The network the chat goes through (Telegram), for "joined Telegram"; '' for none known. */
     @property() network = '';
+    /** `muc_membership`: everyone the line names, the row's own first; empty for the row's alone. */
+    @property({ attribute: false }) names: readonly string[] = [];
 
     override render() {
         const m = this.message;
         if (!m) return nothing;
-        const line = serviceText(m, this.actor, this.own, this.network);
+        const line =
+            m.content?.type === 'muc_membership'
+                ? membershipText(m.content.kind ?? '', this.names.length ? this.names : [this.actor || membershipName(m)], m.content.new_nick ?? '') ||
+                  (m.content.body ?? '')
+                : serviceText(m, this.actor, this.own, this.network);
         const glyph = serviceIcon(m);
         if (m.content?.type === 'service' && m.content.kind === 'pin' && replyKey(m)) {
             return html`<button class="pill" type="button" title=${t('Go to the message')} @click=${this.#goto}>
@@ -97,6 +106,22 @@ function serviceIcon(m: Message): IconName {
     if (c?.type === 'mtproto_ttl' || c?.type === 'ephemeral_timer') return 'timer';
     if (c?.type === 'mtproto_screenshot') return 'image';
     if (isSubscriptionType(c?.type)) return 'personAdd';
+    if (c?.type === 'muc_membership') {
+        switch (c.kind) {
+            case 'joined':
+                return 'personAdd';
+            case 'left':
+                return 'logout';
+            case 'removed':
+                return 'personRemove';
+            case 'banned':
+                return 'block';
+            case 'renamed':
+                return 'edit';
+            default:
+                return 'info';
+        }
+    }
     switch (c?.kind) {
         case 'pin':
             return 'pushPin';
@@ -207,6 +232,60 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
             return attr(m, 'text') || c.body || '';
         default:
             return c.body ?? '';
+    }
+}
+
+/** A membership row's person as the room named them: the nick, else the JID's local part. */
+export function membershipName(m: Message): string {
+    const c = m.content;
+    return c?.nick || (c?.jid ?? '').split('@')[0] || c?.jid || '';
+}
+
+function nameList(names: readonly string[]): string {
+    try {
+        return new Intl.ListFormat(formatLocale(), { style: 'long', type: 'conjunction' }).format(names);
+    } catch {
+        return names.join(', ');
+    }
+}
+
+/**
+ * A members-only room's change in who belongs (libtacky 1.3.0,
+ * `muc_membership`), for one person or several of one kind together: two or
+ * three by name, more as the first two and how many others. '' for a kind
+ * it does not know, whose row's body says it instead.
+ */
+export function membershipText(kind: string, names: readonly string[], newNick = ''): string {
+    const name = names[0] ?? '';
+    if (kind === 'renamed') return t('{name} is now {nick}', { name, nick: newNick });
+    if (names.length <= 1) {
+        switch (kind) {
+            case 'joined':
+                return t('{name} joined', { name });
+            case 'left':
+                return t('{name} left', { name });
+            case 'removed':
+                return t('{name} was removed', { name });
+            case 'banned':
+                return t('{name} was banned', { name });
+            default:
+                // A kind a later libtacky adds: the row's own English body (the caller's), never a bare name.
+                return '';
+        }
+    }
+    const shown = names.length > 3 ? [...names.slice(0, 2), tn('{n} other', '{n} others', names.length - 2)] : [...names];
+    const list = nameList(shown);
+    switch (kind) {
+        case 'joined':
+            return t('{names} joined', { names: list });
+        case 'left':
+            return t('{names} left', { names: list });
+        case 'removed':
+            return t('{names} were removed', { names: list });
+        case 'banned':
+            return t('{names} were banned', { names: list });
+        default:
+            return '';
     }
 }
 

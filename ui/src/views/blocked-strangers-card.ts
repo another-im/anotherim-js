@@ -7,6 +7,7 @@ import { blockedStrangers, type BlockedSender } from '../state/blocked-strangers
 import { sharedStyles } from './shared-styles.js';
 import './avatar.js';
 import './add-contact-sheet.js';
+import { shownJid } from '../protocol/jid.js';
 
 /** The rows of the card, in the chat list's section strip and row rhythm. */
 const rowStyles = css`
@@ -137,7 +138,7 @@ export class AimBlockedStrangersCard extends LitElement {
 
     /** The sender as a chat of ours names them, else their bare address. */
     #name(jid: string): string {
-        return this.store.state.chats.find((c) => sameChat(c, this.acc, jid))?.name || jid;
+        return this.store.state.chats.find((c) => sameChat(c, this.acc, jid))?.name || shownJid(jid);
     }
 
     #row(r: BlockedSender) {

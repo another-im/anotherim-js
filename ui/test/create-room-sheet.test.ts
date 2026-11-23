@@ -48,6 +48,24 @@ describe('<aim-create-room-sheet>', () => {
         await el.updateComplete;
     };
 
+    it("a channel from Join room's Create row starts from the name typed there", async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-create-room-sheet') as AimCreateRoomSheet;
+        el.store = store;
+        el.acc = ACC;
+        el.kind = 'channel';
+        el.prefill = 'Duck club';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        await step(transport, 'search', 'services', SERVICES);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector<HTMLInputElement>('#create-room-name')!.value).toBe('Duck club');
+        expect(root.querySelector<HTMLInputElement>('#create-room-local')!.value).toBe('duck-club');
+        expect(root.querySelector<HTMLButtonElement>('button.create')!.disabled).toBe(false);
+    });
+
     it('a channel: the address follows the name until typed, Create waits for both, the note says no OMEMO', async () => {
         const { el, root, transport } = await mounted('channel');
         await step(transport, 'search', 'services', SERVICES);
@@ -176,9 +194,12 @@ describe('Join room and the C35 watcher', () => {
             input.dispatchEvent(new Event('input'));
             await el.updateComplete;
         };
+        // The own room service, as the domain walk names it.
+        transport.answer('search', 'services', [{ jid: SERVICE, identities: [{ category: 'conference', type: 'text' }], features: ['http://jabber.org/protocol/muc'] }]);
+        await flush();
         await type('#join-room-jid', `fresh@${SERVICE}`);
-        await type('#join-room-nick', 'ann');
         root.querySelector<HTMLFormElement>('#join-room')!.requestSubmit();
+        expect(transport.calls('bookmarks', 'item').map(([a]) => a.jid)).toEqual([`fresh@${SERVICE}`]);
         transport.event('muc', 'RoomCreated', { acc: ACC, jid: `fresh@${SERVICE}` });
         await flush();
         expect(transport.calls('muc', 'create_instant').map(([a]) => a)).toEqual([{ acc: ACC, jid: `fresh@${SERVICE}` }]);

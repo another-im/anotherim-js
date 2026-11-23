@@ -9,9 +9,12 @@ import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
+import { deltaChat } from '../state/deltachat.js';
+import { reason } from '../state/reason.js';
 import './sheet.js';
 import './account-select.js';
 import './avatar.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * "New private group…" and "New public channel…", the pencil's menu
@@ -115,6 +118,13 @@ export class AimCreateRoomSheet extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            .delta-choice {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 4px 0 0;
+            }
+
             .note .icon {
                 flex: none;
                 margin-top: 1px;
@@ -125,6 +135,8 @@ export class AimCreateRoomSheet extends LitElement {
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
     @property({ type: String }) kind: RoomKind = 'private';
+    /** A name to start from: Join room's "Create room" row hands over what was typed. */
+    @property({ type: String }) prefill = '';
 
     @state() private account = '';
     @state() private name = '';
@@ -133,6 +145,10 @@ export class AimCreateRoomSheet extends LitElement {
     @state() private members: string[] = [];
     @state() private service = '';
     @state() private created: CreateState | null = null;
+    /** A Delta Chat group (`chatmail create_group`), where the account's server has the gateway. */
+    @state() private delta = false;
+    @state() private deltaError = '';
+    @state() private deltaBusy = false;
 
     /** The address typed by hand: the name no longer writes it. */
     #localTouched = false;
@@ -143,8 +159,16 @@ export class AimCreateRoomSheet extends LitElement {
     override connectedCallback() {
         super.connectedCallback();
         this.account = this.acc || this.store.state.activeAccount;
+        if (this.prefill && !this.name) {
+            this.name = this.prefill;
+            if (this.kind === 'channel') this.local = localFromName(this.name);
+        }
         this.#findService();
+        // Whether the server has a Delta Chat gateway comes a moment later.
+        this.#offDelta = deltaChat(this.store).subscribe(() => this.requestUpdate());
     }
+
+    #offDelta: (() => void) | undefined;
 
     #findService() {
         const gen = ++this.#gen;
@@ -163,15 +187,28 @@ export class AimCreateRoomSheet extends LitElement {
 
     #nameOf(jid: string): string {
         if (this.account !== this.store.state.activeAccount) return jid;
-        return this.store.state.roster.find((r) => r.jid === jid)?.name || jid;
+        return this.store.state.roster.find((r) => r.jid === jid)?.name || shownJid(jid);
     }
 
     get #working(): boolean {
-        return this.created?.phase === 'working';
+        return this.created?.phase === 'working' || this.deltaBusy;
+    }
+
+    /** A Delta Chat group can be made here: a private group on an account whose server has the gateway. */
+    get #deltaOffered(): boolean {
+        return this.kind === 'private' && !!this.account && deltaChat(this.store).available(this.account);
+    }
+
+    /** Who may be in a Delta Chat group: the gateway's contacts and the people of the account's own domain. */
+    #deltaMember(jid: string): boolean {
+        const domain = (jid.split('@')[1] ?? '').toLowerCase();
+        const own = (this.account.split('@')[1] ?? '').toLowerCase();
+        return domain === own || deltaChat(this.store).isGatewayJid(this.account, jid);
     }
 
     #ready(): boolean {
         if (this.#working || !this.account) return false;
+        if (this.delta && this.#deltaOffered) return this.name.trim() !== '' && this.members.every((j) => this.#deltaMember(j));
         if (this.kind === 'private') return true;
         return this.name.trim() !== '' && validLocal(this.local);
     }
@@ -206,8 +243,24 @@ export class AimCreateRoomSheet extends LitElement {
                     />
                 </label>
                 ${channel ? this.#channelFields(badLocal) : this.#memberFields()}
+                ${this.#deltaOffered
+                    ? html`<label class="delta-choice">
+                          <input
+                              type="checkbox"
+                              class="delta-group"
+                              .checked=${this.delta}
+                              ?disabled=${this.#working}
+                              @change=${(e: Event) => (this.delta = (e.target as HTMLInputElement).checked)}
+                          />
+                          ${t('Delta Chat group')}
+                      </label>`
+                    : nothing}
             </form>
             ${err ? html`<p class="error" role="alert">${err}</p>` : nothing}
+            ${this.deltaError ? html`<p class="error" role="alert">${this.deltaError}</p>` : nothing}
+            ${this.delta && this.#deltaOffered && this.members.some((j) => !this.#deltaMember(j))
+                ? html`<p class="error delta-members">${t('Only Delta Chat contacts and people on your server can be members.')}</p>`
+                : nothing}
             <p class="note">
                 ${channel
                     ? html`${icon('globe', 16)}<span>${t('Anyone can find and join a channel. It cannot be end-to-end encrypted.')}</span>`
@@ -307,9 +360,30 @@ export class AimCreateRoomSheet extends LitElement {
         });
     };
 
+    /** A Delta Chat group: made by the library at the gateway, then opened. */
+    async #createDelta() {
+        const acc = this.account;
+        this.deltaBusy = true;
+        this.deltaError = '';
+        try {
+            const room = await deltaChat(this.store).createGroup(acc, this.name, this.members);
+            this.deltaBusy = false;
+            if (!this.isConnected) return;
+            this.#close();
+            if (room) void openRoom(this.store, acc, room);
+        } catch (err) {
+            this.deltaBusy = false;
+            this.deltaError = reason(err);
+        }
+    }
+
     #submit = (e: Event) => {
         e.preventDefault();
         if (!this.#ready()) return;
+        if (this.delta && this.#deltaOffered) {
+            void this.#createDelta();
+            return;
+        }
         const creator = (this.#creator = new RoomCreator(this.store.backend));
         creator.subscribe((s) => (this.created = s));
         const acc = this.account;
@@ -337,6 +411,7 @@ export class AimCreateRoomSheet extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offDelta?.();
         // Closed while the room was being made (Esc, Back, the sheet's x): it stops.
         this.#creator?.cancel();
     }
@@ -354,7 +429,8 @@ export class AimCreateRoomSheet extends LitElement {
 registerDialog('create-room', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const kind: RoomKind = props.kind === 'channel' ? 'channel' : 'private';
-    return html`<aim-create-room-sheet .store=${store} .acc=${acc} .kind=${kind}></aim-create-room-sheet>`;
+    const name = typeof props.name === 'string' ? props.name : '';
+    return html`<aim-create-room-sheet .store=${store} .acc=${acc} .kind=${kind} .prefill=${name}></aim-create-room-sheet>`;
 });
 
 declare global {

@@ -14,6 +14,7 @@ import type { Store } from './store.js';
 export type CardAction =
     | { action: 'vote'; choices: number[] }
     | { action: 'close-poll' }
+    | { action: 'poll-results' }
     | { action: 'open-chat'; jid: string; name?: string }
     | { action: 'add-contact'; text: string }
     | { action: 'copy'; text: string };
@@ -44,6 +45,18 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
                 await store.api.wire.polls.close({ acc, jid: chat, id });
             } catch (err) {
                 store.ui.toast(t('Could not close the poll: {why}', { why: errorText(err) }), 4000);
+            }
+            return;
+        }
+        case 'poll-results': {
+            // The creator's tally (`polls results`, a room's poll of someone
+            // else's): the answer lands on the row as <Updated>/<Edited>.
+            const id = m.content?.poll?.id ?? '';
+            if (!id) return;
+            try {
+                await store.api.wire.polls.results({ acc, jid: chat, id });
+            } catch (err) {
+                store.ui.toast(t('Could not get the results: {why}', { why: errorText(err) }), 4000);
             }
             return;
         }

@@ -34,6 +34,19 @@ describe('the #xmpp: deep link', () => {
         expect(classify('xmpp:romeo@montague.net/phone?message')).toMatchObject({ kind: 'chat', jid: 'romeo@montague.net' });
     });
 
+    // RFC 5122: the query is split on ';' first and each value decoded after, so an escaped ; = & % stays in its value.
+    it("keeps an escaped ; = & or % in a link's password and room, whether the fragment is the URI or the URI encoded whole", () => {
+        const uri = 'xmpp:a%3Bb%3Dc%25d@conf.example?join;password=p%3Bq%3Dr%26s%25t';
+        const want = { kind: 'join', jid: 'a;b=c%d@conf.example', password: 'p;q=r&s%t' };
+        expect(uriFromHash(`#${uri}`)).toBe(uri);
+        expect(classify(uriFromHash(`#${uri}`)!)).toMatchObject(want);
+        expect(uriFromHash(`#${encodeURIComponent(uri)}`)).toBe(uri);
+        expect(classify(uriFromHash(`#${encodeURIComponent(uri)}`)!)).toMatchObject(want);
+        expect(classify(uriFromHash('#xmpp:club@conf.example?join;password=s%3Bcret')!)).toMatchObject({ kind: 'join', jid: 'club@conf.example', password: 's;cret' });
+        // A literal & or = in a value is the value's (only ; separates).
+        expect(classify('xmpp:club@conf.example?join;password=a&b=c')).toMatchObject({ password: 'a&b=c' });
+    });
+
     it('takes the link out of the location so a reload does not replay it', () => {
         const replaced: string[] = [];
         const loc = { hash: '#xmpp:play@rooms.example.com?join', pathname: '/app/', search: '?backend=worker' } as Location;

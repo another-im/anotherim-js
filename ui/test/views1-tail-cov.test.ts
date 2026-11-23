@@ -109,6 +109,8 @@ describe('the Join room sheet', () => {
             await el.updateComplete;
         };
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        transport.answer('search', 'services', [{ jid: 'conference.another.im', identities: [{ category: 'conference', type: 'text' }], features: ['http://jabber.org/protocol/muc'] }]);
+        await vi.advanceTimersByTimeAsync(0);
         await type('pond@conference.another.im');
         await vi.advanceTimersByTimeAsync(350);
         transport.answer('disco', 'info', { identities: [{ category: 'conference', type: 'text' }], features: [] });
@@ -120,7 +122,7 @@ describe('the Join room sheet', () => {
         await type('pond@');
         await vi.advanceTimersByTimeAsync(350);
         await el.updateComplete;
-        expect(root.querySelector('.kind-hint')).toBeNull();
+        expect(root.querySelector('.kind-hint')!.textContent).toBe('');
         expect(transport.calls('disco', 'info')).toHaveLength(asked);
     });
 });

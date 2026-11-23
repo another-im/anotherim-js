@@ -15,6 +15,7 @@ import { validJid } from '../../state/signin-methods.js';
 import '../sheet.js';
 // "Manage members", the room menu's sibling of "Hats…": registered with it, as muc-details imports this.
 import './room-members.js';
+import { shownJid } from '../../protocol/jid.js';
 
 /**
  * A room's hats, for its owners and admins (Fluux's RoomHatsModal, the
@@ -149,7 +150,7 @@ export class AimRoomHats extends LitElement {
                                     ? html`<ul class="wearers">
                                           ${wearers.map(
                                               (w) => html`<li data-jid=${w.jid}>
-                                                  <span>${w.jid}</span>
+                                                  <span>${shownJid(w.jid)}</span>
                                                   <button
                                                       type="button"
                                                       class="head-button unassign"

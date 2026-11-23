@@ -74,6 +74,7 @@ import { ICE_RELAY_ONLY, relayAvailability, relayOnly } from '../state/relay-onl
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
 import { accountCards } from './account-page.js';
+import { deltaChat } from '../state/deltachat.js';
 import './sticker-packs-sheet.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
@@ -106,6 +107,7 @@ import { androidShell } from '../state/android-shell.js';
 import './sheets/log-view.js';
 import { errorText } from '../state/observable.js';
 import { canLockNow, deviceLock } from '../state/device-lock.js';
+import { shownJid } from '../protocol/jid.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
 interface Section {
@@ -661,6 +663,7 @@ export class AimPreferences extends LitElement {
             accountsState(this.store).subscribe(bump),
             // Data and storage's trusted senders, read late and changed on other devices.
             trustedSenders(this.store).subscribe(bump),
+            deltaChat(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             // "Keep history on the server": each online account's archive answers late.
             serverHistory(this.store).subscribe(bump),
@@ -1051,7 +1054,10 @@ export class AimPreferences extends LitElement {
             <div class="settings ${this.wide ? 'paned' : ''}">
                 ${acc
                     ? card({ title: name, cls: 'account-links' }, [
-                          ...accountCards().map((c) =>
+                          ...accountCards()
+                              // Delta Chat only where the account's server has the gateway.
+                              .filter((c) => c.card !== 'deltachat' || deltaChat(this.store).available(acc))
+                              .map((c) =>
                               actionRow({
                                   title: c.title,
                                   subtitle: c.subtitle,
@@ -1611,9 +1617,9 @@ export class AimPreferences extends LitElement {
             trust.list(acc).map((e) => {
                 const who = e.jid ? { jid: e.jid } : { room: e.room, occupantId: e.occupant_id };
                 const name = e.jid
-                    ? this.store.state.chats.find((c) => c.jid === e.jid)?.name || this.store.state.roster.find((r) => r.jid === e.jid)?.name || e.jid
+                    ? this.store.state.chats.find((c) => c.jid === e.jid)?.name || this.store.state.roster.find((r) => r.jid === e.jid)?.name || shownJid(e.jid)
                     : e.nick || e.occupant_id;
-                const where = e.jid ? (e.jid === name ? '' : e.jid) : t('In {room}', { room: shortJid(e.room) });
+                const where = e.jid ? (shownJid(e.jid) === name ? '' : shownJid(e.jid)) : t('In {room}', { room: shortJid(e.room) });
                 const subtitle = accounts.length > 1 ? [where, shortJid(acc)].filter(Boolean).join(' · ') : where;
                 return actionRow({
                     title: name,

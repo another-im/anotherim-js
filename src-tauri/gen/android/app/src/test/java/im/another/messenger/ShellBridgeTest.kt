@@ -53,6 +53,7 @@ class ShellBridgeTest {
   }
 
   @After fun tearDown() {
+    PresenceCheck.askerFor = { PresenceCheck.SystemAsker(it) }
     DeviceUnlock.forget(app)
     PresenceUnlock.forget(app)
     FakeAndroidKeyStore.uninstall()
@@ -190,6 +191,53 @@ class ShellBridgeTest {
   }
 
   private fun sent(method: String) = NativeFake.requests.filter { it.startsWith("storage $method ") }.map { JSONObject(it.substringAfter("storage $method ")) }
+
+  // -- "Is it you?" (confirmPresence; review13 APP-17, APP-18) --------------------
+
+  /** `__anotherPresence(id, error)` answers as [id, error] pairs. */
+  private fun presenceAnswers(n: Int): List<Pair<String, String>> {
+    Shell.waitFor("$n presence answers") { answers("__anotherPresence").size >= n }
+    return answers("__anotherPresence").map { val a = org.json.JSONArray("[$it]"); a.getString(0) to a.getString(1) }
+  }
+
+  @Test fun eachPresenceAnswerNamesTheQuestionItAnswers() {
+    // No secure lock screen: nothing to ask, the answer is under the id asked.
+    bridge.confirmPresence("p1", "Send encrypted history?", "To your device Laptop")
+    assertEquals(listOf("p1" to PresenceCheck.NO_LOCK), presenceAnswers(1))
+
+    shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+    val up = java.util.concurrent.CountDownLatch(1)
+    val release = java.util.concurrent.CountDownLatch(1)
+    val asked = mutableListOf<String>()
+    PresenceCheck.askerFor = {
+      PresenceCheck.Asker { title, _ ->
+        synchronized(asked) { asked.add(title) }
+        up.countDown()
+        release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        ""
+      }
+    }
+    bridge.confirmPresence("p2", "first", "")
+    assertTrue(up.await(10, java.util.concurrent.TimeUnit.SECONDS))
+    // A second question while the prompt is up (a page reloaded under it) is
+    // told so under its own id at once, and asks nothing.
+    bridge.confirmPresence("p3", "second", "")
+    assertEquals("p3" to "busy", presenceAnswers(2)[1])
+    release.countDown()
+    assertEquals("p2" to "", presenceAnswers(3)[2])
+    assertEquals(listOf("first"), synchronized(asked) { asked.toList() })
+  }
+
+  @Test fun aPromptThatThrowsIsAnErrorAnswerNotADeadProcessAndTheNextOneAsks() {
+    shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+    PresenceCheck.askerFor = { PresenceCheck.Asker { _, _ -> throw IllegalStateException("activity gone") } }
+    bridge.confirmPresence("p1", "T", "")
+    assertEquals("p1" to "error:activity gone", presenceAnswers(1)[0])
+    // The slot is free again: the next question is asked, not told `busy`.
+    PresenceCheck.askerFor = { PresenceCheck.Asker { _, _ -> PresenceUnlock.CANCELLED } }
+    bridge.confirmPresence("p2", "T", "")
+    assertEquals("p2" to PresenceUnlock.CANCELLED, presenceAnswers(2)[1])
+  }
 
   @Test fun theDeviceKeyTurnedOnOpensTheStoreAndTurnedOffForgetsBoth() {
     backend()

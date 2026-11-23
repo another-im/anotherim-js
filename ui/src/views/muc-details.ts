@@ -36,6 +36,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
+import { wallpaperEntry } from './wallpaper-sheet.js';
 import { bareJid } from './jid.js';
 import { autoDownloadItem } from './trust-sender.js';
 import { openPm } from '../state/muc-pm.js';
@@ -1533,6 +1534,7 @@ export class AimMucDetails extends LitElement {
                             value: this.room.myNick,
                         }).then((v) => v && muc.changeNick(v)),
                 },
+                wallpaperEntry(this.store, this.acc, this.#row()),
                 me?.role === 'visitor' && { label: t('Request voice'), icon: 'mic', run: () => muc.requestVoice() },
                 me?.affiliation === 'owner' && { label: t('Room settings…'), icon: 'settings', run: () => this.#openSettings() },
                 ...(me?.affiliation === 'owner' || me?.affiliation === 'admin' ? this.#managerItems(muc) : []),

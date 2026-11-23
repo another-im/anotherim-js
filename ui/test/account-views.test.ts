@@ -640,6 +640,7 @@ describe('My profile and the account page', () => {
             'Password on the server',
             'Blocked contacts',
             'Link a device',
+            'Encrypted history',
             'Danger zone',
         ]);
         // Blocked contacts is this account's list, opened for it, its card

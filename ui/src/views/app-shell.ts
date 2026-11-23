@@ -23,6 +23,7 @@ import { withOpenRow } from '../state/open-row.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
+import { deltaChat } from '../state/deltachat.js';
 import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
@@ -32,8 +33,10 @@ import './captcha-notice.js';
 import './certificate-prompt.js';
 import './new-device-prompt.js';
 import './matrix-sas.js';
+import './history-transfer.js';
 import './connection-notice.js';
 import { connectivity } from '../state/connectivity.js';
+import { errorText } from '../state/observable.js';
 import './pane-divider.js';
 import { AttachedColumns, attachedColumnsStyles } from './attached-columns.js';
 import { chatSide } from './chat-side.js';
@@ -58,6 +61,7 @@ import { backMayChange, onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { muc2 } from '../state/muc2.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -527,6 +531,7 @@ export class AimAppShell extends LitElement {
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
             <aim-matrix-sas .store=${this.store}></aim-matrix-sas>
+            <aim-history-transfer .store=${this.store}></aim-history-transfer>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
         `;
     }
@@ -546,7 +551,7 @@ export class AimAppShell extends LitElement {
         const chat = s.chats.find((c) => sameChat(c, on, jid));
         if (!chat) return;
         const address = rowAddress(chat);
-        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || jid, ...(address ? { address } : {}) });
+        openMenu(this.store, 'chat-row', { acc: on, chat }, { x, y }, { title: chat.name || shownJid(jid), ...(address ? { address } : {}) });
     }
 
     /**
@@ -733,8 +738,15 @@ export class AimAppShell extends LitElement {
     #actOnLink(link: DeepLink, acc: string): void {
         void this.#askDeepLink(link).then((yes) => {
             if (!yes) return;
-            if (link.kind === 'join') {
-                chatActions(this.store).joinRoom(acc, link.jid, '', link.password ?? '');
+            if (link.kind === 'join' && link.password) {
+                // A link's token (XEP-0488) joins by the link, never kept as the bookmark's password,
+                // as the Join room sheet does with a pasted one.
+                chatActions(this.store)
+                    .joinByLink(acc, link.jid, link.uri)
+                    .catch((err: unknown) => this.store.ui.toast(t('Could not join {room}: {why}', { room: link.jid, why: errorText(err) }), 5000));
+                void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
+            } else if (link.kind === 'join') {
+                chatActions(this.store).joinRoom(acc, link.jid);
                 // The room's own row (room?join), never the bare address: that
                 // would open a 1:1 chat with the room (libtacky #28).
                 void this.store.openChat(roomRow(this.store, acc, link.jid)?.jid ?? `${link.jid}?join`, acc);
@@ -753,6 +765,15 @@ export class AimAppShell extends LitElement {
                 // nothing answers it.
                 const { jid, to } = link;
                 const password = bookmarks(this.store).find(acc, jid)?.password ?? '';
+                // A Delta Chat group adds its member by the library's own mail (state/deltachat.ts).
+                const dc = deltaChat(this.store);
+                if (dc.isGroup(acc, jid)) {
+                    void dc.addMember(acc, jid, to).then(
+                        () => this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to })),
+                        (err: unknown) => this.store.ui.toast(reason(err), 5000),
+                    );
+                    return;
+                }
                 void this.store.backend
                     .request<{ members_only?: boolean }>('muc', 'room_info', { acc, jid })
                     .catch(() => null)

@@ -96,7 +96,7 @@ function notice(ctx: MockContext, jid: string, kind: string, timestamp = nowUs()
     return m;
 }
 
-function said(jid: string, nick: string, fp: string, body: string, timestamp: number, filled = ''): Message {
+function said(jid: string, nick: string, fp: string, body: string, timestamp: number, filled = 0): Message {
     return row({
         timestamp,
         is_outgoing: nick === 'ann',
@@ -118,8 +118,8 @@ function joined(ctx: MockContext, jid: string, c: Channel, history = false): voi
     const r = mockMlsChannelRow(ctx, jid);
     if (history) {
         ctx.history[jid] = [
-            said(jid, 'pavel', PAVEL_FP, 'Keys for the release box are in the usual place.', now - 5 * 3600 * US, '1837462'),
-            said(jid, 'mira', MIRA_FP, 'Got them, thanks.', now - 4 * 3600 * US, '1837462'),
+            said(jid, 'pavel', PAVEL_FP, 'Keys for the release box are in the usual place.', now - 5 * 3600 * US, 1837462),
+            said(jid, 'mira', MIRA_FP, 'Got them, thanks.', now - 4 * 3600 * US, 1837462),
         ];
         notice(ctx, jid, 'joined', now - 3600 * US);
         ctx.history[jid]!.push(

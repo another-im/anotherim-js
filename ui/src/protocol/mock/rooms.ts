@@ -16,7 +16,21 @@ const LISTED: Record<string, Array<{ jid: string; name: string; occupants: numbe
         { jid: 'tcl@conference.another.im', name: 'Tcl 9 and friends', occupants: 0 },
         { jid: 'quiet@conference.another.im', name: '', occupants: 1 },
     ],
+    // Another server's rooms, for Join room's "Rooms on another server":
+    // example.org lists its room service in its disco#items (people.ts).
+    'conference.example.org': [
+        { jid: 'lobby@conference.example.org', name: 'Example lobby', occupants: 7 },
+        { jid: 'club@conference.example.org', name: 'The club', occupants: 3 },
+    ],
 };
+
+/** A room that wants a password (`club`, password `duck`): a join without it fails not-authorized. */
+export const MOCK_PASSWORD_ROOM = 'club@conference.example.org';
+export const MOCK_ROOM_PASSWORD = 'duck';
+
+/** Another server's room service, as its domain's disco#items name it. */
+export const MOCK_OTHER_DOMAIN = 'example.org';
+export const MOCK_OTHER_SERVICE = 'conference.example.org';
 
 mockHandler('muc.discover_rooms', (args) => {
     const service = String(args.jid ?? '');
@@ -927,4 +941,51 @@ mockHandler('mucsub.unsubscribe_user', (args, ctx) => {
     if (away && (away.affiliation === 'none' || !away.affiliation)) r.away = r.away!.filter((a) => a !== away);
     ctx.later(() => ctx.emit('muc', 'PeopleChanged', { acc: ctx.acc, jid: bareRoom(ctx.jid) }), 100);
     return '';
+});
+
+// XEP-0488's invite link (libtacky 1.2's `muc join_by_link`): the room joined once with the link's token, as a
+// bookmark's join would, answering the room's bare JID; the page then bookmarks it without the token.
+mockHandler('muc.join_by_link', (args, ctx) => {
+    const m = /^xmpp:([^?]+)\?join/i.exec(String(args.uri ?? ''));
+    if (!m) throw new Error('not an invite link');
+    const room = decodeURIComponent(m[1]!).toLowerCase();
+    findMockHandler('bookmarks.item')?.({ acc: ctx.acc, jid: room, autojoin: 1, ...(args.nick ? { nick: args.nick } : {}) }, { ...ctx, jid: room });
+    return room;
+});
+
+/**
+ * Not a backend method: a members-only room's changes in who belongs as
+ * libtacky 1.3.0 files them (`muc_membership` notice rows), for the tests
+ * and the WebKit smoke: four people given membership a moment apart, Mira
+ * renamed and someone banned.
+ *
+ *     anotherim.backend.notify('mock', 'roomMembership', { jid: 'tacky@conference.another.im' })
+ */
+mockHandler('mock.roomMembership', (_args, ctx) => {
+    const room = ctx.jid.replace(/\?join$/, '');
+    const start = nowUs();
+    const changes: Array<Partial<NonNullable<Message['content']>>> = [
+        { kind: 'joined', nick: 'lena', jid: 'lena@example.org' },
+        { kind: 'joined', nick: 'omar', jid: 'omar@example.org' },
+        { kind: 'joined', nick: '', jid: 'pia@example.org' },
+        { kind: 'joined', nick: 'quinn', jid: 'quinn@example.org' },
+        { kind: 'renamed', nick: 'mira', jid: 'mira@example.org', new_nick: 'Mirabel' },
+        { kind: 'banned', nick: 'troll', jid: 'troll@example.net' },
+    ];
+    changes.forEach((c, i) => {
+        const message: Message = {
+            timestamp: start + i * 1000,
+            is_outgoing: false,
+            edited: false,
+            edited_ts: 0,
+            retracted: false,
+            reply_to_ts: 0,
+            reactions: {},
+            from_jid: '',
+            content: { type: 'muc_membership', body: `${c.nick || c.jid} ${c.kind}`, ...c },
+        };
+        (ctx.history[room] ??= []).push(message);
+        ctx.emit('message', 'New', { acc: ctx.acc, jid: room, message: message as unknown as JsonValue });
+    });
+    return null;
 });

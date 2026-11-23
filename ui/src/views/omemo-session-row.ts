@@ -7,6 +7,7 @@ import { t } from '../i18n/index.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { openEncryptionInfo } from './encryption-info.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * libtacky's notice that an OMEMO 0.3 session began with a device (content
@@ -76,7 +77,7 @@ export class AimOmemoSessionRow extends LitElement {
         if (!s) return nothing;
         return html`<button class="pill" type="button" title=${t('Encryption information')} @click=${this.#explain}>
             ${icon('lock', 14)}
-            <span class="what">${omemoSessionText(s, s.jid !== '' && s.jid === this.acc, this.name || s.jid)}</span>
+            <span class="what">${omemoSessionText(s, s.jid !== '' && s.jid === this.acc, this.name || shownJid(s.jid))}</span>
         </button>`;
     }
 

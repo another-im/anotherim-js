@@ -26,6 +26,7 @@ import './avatar.js';
 import './account-select.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
+import { shownJid } from '../protocol/jid.js';
 
 /** The rows a search leaves: a caseless substring of the address or the name ("tg.another.im" leaves the Telegram contacts). */
 function matches(q: string, jid: string, name: string): boolean {
@@ -976,7 +977,7 @@ export class AimContactsSheet extends LitElement {
     #contactMenu(e: MouseEvent, r: RosterItem, chat: ChatEntry | undefined) {
         e.preventDefault();
         const at = { x: e.clientX, y: e.clientY };
-        this.store.ui.menu({ ...at, title: r.name || r.jid, subtitle: r.name ? r.jid : undefined, items: this.contactItems(r, chat, at) });
+        this.store.ui.menu({ ...at, title: r.name || shownJid(r.jid), subtitle: r.name ? shownJid(r.jid) : undefined, items: this.contactItems(r, chat, at) });
     }
 
     #roomMenu(e: MouseEvent, b: RoomBookmark) {
@@ -1002,7 +1003,7 @@ export class AimContactsSheet extends LitElement {
             };
         });
         items.push({ label: t('New group…'), icon: 'add', separator: items.length > 0, run: () => void this.#newGroup(r) });
-        this.store.ui.menu({ ...at, title: t('Groups'), subtitle: r.name || r.jid, items });
+        this.store.ui.menu({ ...at, title: t('Groups'), subtitle: r.name || shownJid(r.jid), items });
     }
 
     /** The selection's actions: the contacts' and the rooms', each acting on its own kind. */

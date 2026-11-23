@@ -10,10 +10,10 @@ import { decide, isGeo } from '../src/state/links.js';
 import { birthday, clock, sinceDate } from '../src/views/format.js';
 import '../src/views/message-row.js';
 import { mediaLayout, type AimMessageRow } from '../src/views/message-row.js';
-import { serviceText } from '../src/views/rows/service-row.js';
+import { membershipText, serviceText } from '../src/views/rows/service-row.js';
 import '../src/views/rows/service-row.js';
 import { liveLine } from '../src/views/rows/location-card.js';
-import { deadlineTime, pollKind } from '../src/views/rows/poll-card.js';
+import { deadlineTime, nextChoices, pollKind } from '../src/views/rows/poll-card.js';
 import { shareable } from '../src/views/sheets/share-contact.js';
 
 /*
@@ -221,13 +221,17 @@ describe('a poll', () => {
             },
         });
 
-    it('votes with a tap on an option when one answer is asked', async () => {
+    it('draws the options as bars with their shares and counts, and a tap votes for one answer', async () => {
         const el = await draw(one());
         const c = card(el, 'aim-poll-card');
         expect(c.querySelector('.kind')!.textContent).toBe('Public poll');
         // Each option with the emoji a vote reacts with (urn:fluux:poll:0).
         expect([...c.querySelectorAll('button.option .emoji')].map((e) => e.textContent)).toEqual(['1️⃣', '2️⃣']);
         expect(c.querySelector('button.option .label')!.textContent).toBe('Pizza');
+        expect([...c.querySelectorAll('button.option .share')].map((e) => e.textContent)).toEqual(['25%', '75%']);
+        expect([...c.querySelectorAll('button.option .n')].map((e) => e.textContent)).toEqual(['1', '3']);
+        expect([...c.querySelectorAll<HTMLElement>('button.option .fill')].map((e) => e.style.width)).toEqual(['25%', '75%']);
+        expect(c.querySelector('.count')!.textContent!.trim()).toBe('4 votes');
         const got = actions(el);
         c.querySelectorAll<HTMLButtonElement>('button.option')[1]!.click();
         expect(got).toEqual([{ key: '@1000', action: 'vote', choices: [1] }]);
@@ -235,58 +239,105 @@ describe('a poll', () => {
         expect(c.querySelector('button.close')).toBeNull();
     });
 
-    it('ticks, then votes, when several are allowed', async () => {
-        const el = await draw(one({ allow_multiple: true, options: ['A', 'B', 'C'].map((label, i) => ({ emoji: `${i + 1}️⃣`, label, count: 0, voters: [] })), total: 0 }));
+    it('on a one-answer poll a tap switches our vote, and a tap on ours takes it back', async () => {
+        const el = await draw(one({ my_choices: [1] }));
         const c = card(el, 'aim-poll-card');
-        const vote = () => c.querySelector<HTMLButtonElement>('button.vote')!;
-        expect(vote().disabled).toBe(true);
+        const opts = c.querySelectorAll<HTMLButtonElement>('button.option');
+        expect([...opts].map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true']);
+        expect(opts[1]!.querySelector('.mark svg')).not.toBeNull();
         const got = actions(el);
-        c.querySelectorAll<HTMLButtonElement>('button.option')[2]!.click();
-        c.querySelectorAll<HTMLButtonElement>('button.option')[0]!.click();
-        await (el.shadowRoot!.querySelector('aim-poll-card') as unknown as { updateComplete: Promise<unknown> }).updateComplete;
-        expect(vote().disabled).toBe(false);
-        vote().click();
-        expect(got).toEqual([{ key: '@1000', action: 'vote', choices: [0, 2] }]);
-    });
-
-    it('shows the results once voted, ours ticked, with Retract vote; its author may close it', async () => {
-        const el = await draw(one({ my_choices: [1] }, true));
-        const c = card(el, 'aim-poll-card');
-        const shares = [...c.querySelectorAll('.result .share')].map((s) => s.textContent);
-        expect(shares).toEqual(['25%', '75%']);
-        expect(c.querySelector('.result.chosen .label')!.textContent).toContain('Ramen');
-        expect(c.querySelector('.count')!.textContent).toBe('4 votes');
-        const got = actions(el);
-        c.querySelector<HTMLButtonElement>('button.retract')!.click();
-        c.querySelector<HTMLButtonElement>('button.close')!.click();
+        opts[0]!.click();
+        opts[1]!.click();
         expect(got).toEqual([
+            { key: '@1000', action: 'vote', choices: [0] },
             { key: '@1000', action: 'vote', choices: [] },
-            { key: '@1000', action: 'close-poll' },
         ]);
     });
 
-    it('a closed poll: final results with its description and emojis, no retracting', async () => {
+    it('on a several-answer poll a tap adds or drops that option', async () => {
+        const el = await draw(one({ allow_multiple: true, my_choices: [2], options: ['A', 'B', 'C'].map((label, i) => ({ emoji: `${i + 1}️⃣`, label, count: i === 2 ? 1 : 0, voters: [] })), total: 1 }));
+        const c = card(el, 'aim-poll-card');
+        expect(c.querySelector('.kind')!.textContent).toBe('Public poll · several answers');
+        expect(c.querySelector('button.option')!.getAttribute('role')).toBe('checkbox');
+        const got = actions(el);
+        c.querySelectorAll<HTMLButtonElement>('button.option')[0]!.click();
+        c.querySelectorAll<HTMLButtonElement>('button.option')[2]!.click();
+        expect(got).toEqual([
+            { key: '@1000', action: 'vote', choices: [0, 2] },
+            { key: '@1000', action: 'vote', choices: [] },
+        ]);
+        expect(c.querySelector('button.vote, button.retract')).toBeNull();
+    });
+
+    it('nextChoices: switch on one answer, toggle on several', () => {
+        expect(nextChoices({ allow_multiple: false }, [], 1)).toEqual([1]);
+        expect(nextChoices({ allow_multiple: false }, [0], 1)).toEqual([1]);
+        expect(nextChoices({ allow_multiple: false }, [1], 1)).toEqual([]);
+        expect(nextChoices({ allow_multiple: true }, [3], 1)).toEqual([1, 3]);
+        expect(nextChoices({ allow_multiple: true }, [1, 3], 3)).toEqual([1]);
+    });
+
+    it('its author may close it from the card', async () => {
+        const el = await draw(one({ my_choices: [1] }, true));
+        const got = actions(el);
+        card(el, 'aim-poll-card').querySelector<HTMLButtonElement>('button.close')!.click();
+        expect(got).toEqual([{ key: '@1000', action: 'close-poll' }]);
+    });
+
+    it('a closed poll: its final tally with its description and emojis, ours ticked, nothing to tap', async () => {
         const q = rows.filter((r) => r.content?.type === 'poll')[1]!;
         const el = await draw(q);
         const c = card(el, 'aim-poll-card');
-        expect(c.querySelector('.kind')!.textContent).toBe('Final results');
+        expect(c.querySelector('.kind')!.textContent).toBe('Closed · final results');
         expect(c.querySelector('.description')!.textContent).toBe('The summer trip, three days');
         expect([...c.querySelectorAll('.result .emoji')]).toHaveLength(3);
+        expect([...c.querySelectorAll('.result .share')].map((e) => e.textContent)).toEqual(['17%', '75%', '8%']);
+        expect(c.querySelector('.result.chosen .label')!.textContent).toBe('Tallinn');
+        expect(c.querySelector('button.option, button.close')).toBeNull();
         expect(c.querySelector('.correct, .solution')).toBeNull();
-        expect(c.querySelector('button.retract')).toBeNull();
     });
 
-    it('hides the counts before our vote when its creator asked, and shows them after', async () => {
+    it('hides shares and counts before our vote when its creator asked, and shows them once we voted', async () => {
         const hidden = card(await draw(one({ hide_results: true })), 'aim-poll-card');
-        expect(hidden.querySelector('.count')).toBeNull();
-        expect(hidden.querySelector('.result')).toBeNull();
+        expect(hidden.querySelector('.count')!.textContent).toBe('Vote to see results');
+        expect(hidden.querySelector('.share, .n, .fill')).toBeNull();
+        expect(hidden.querySelectorAll('button.option')).toHaveLength(2);
         const shown = card(await draw(one({ hide_results: true, my_choices: [0] })), 'aim-poll-card');
-        expect(shown.querySelector('.count')!.textContent).toBe('4 votes');
+        expect(shown.querySelector('.count')!.textContent!.trim()).toBe('4 votes');
+        expect(shown.querySelectorAll('.share')).toHaveLength(2);
+        expect(shown.querySelector('button.option.on .label')!.textContent).toBe('Pizza');
+        // Closed, the tally is no secret any more.
+        const closed = card(await draw(one({ hide_results: true, closed: true })), 'aim-poll-card');
+        expect(closed.querySelectorAll('.share')).toHaveLength(2);
     });
 
-    it('past its deadline: final results, no ballot, no Close poll', async () => {
+    it('says "No votes yet" before anyone voted', async () => {
+        const c = card(await draw(one({ total: 0, options: [{ emoji: '1️⃣', label: 'A', count: 0, voters: [] }, { emoji: '2️⃣', label: 'B', count: 0, voters: [] }] })), 'aim-poll-card');
+        expect(c.querySelector('.count')!.textContent).toBe('No votes yet');
+        expect([...c.querySelectorAll('.share')].map((e) => e.textContent)).toEqual(['0%', '0%']);
+    });
+
+    it('the count lists who chose each option, a contact by its name, a room\'s voter by nick', async () => {
+        const el = await draw(one({ options: [{ emoji: '1️⃣', label: 'Pizza', count: 1, voters: ['mira@example.org'] }, { emoji: '2️⃣', label: 'Ramen', count: 2, voters: ['reed', 'ann@another.im'] }], total: 3 }));
+        const pc = el.shadowRoot!.querySelector('aim-poll-card') as unknown as HTMLElement & { names: Record<string, string>; updateComplete: Promise<unknown> };
+        pc.names = { 'mira@example.org': 'Mira', 'ann@another.im': 'Ann' };
+        await pc.updateComplete;
+        const c = pc.shadowRoot!;
+        expect(c.querySelector('.voters')).toBeNull();
+        expect(c.querySelectorAll<HTMLButtonElement>('button.option')[1]!.title).toBe('reed, Ann');
+        c.querySelector<HTMLButtonElement>('button.count')!.click();
+        await pc.updateComplete;
+        expect([...c.querySelectorAll('.voters')].map((v) => v.textContent)).toEqual(['Mira', 'reed, Ann']);
+        expect(c.querySelector('button.count')!.getAttribute('aria-expanded')).toBe('true');
+        // Hidden results name nobody.
+        const hid = card(await draw(one({ hide_results: true, options: [{ emoji: '1️⃣', label: 'Pizza', count: 1, voters: ['reed'] }, { emoji: '2️⃣', label: 'Ramen', count: 0, voters: [] }] })), 'aim-poll-card');
+        expect(hid.querySelector('button.count')).toBeNull();
+        expect(hid.querySelector<HTMLButtonElement>('button.option')!.title).toBe('');
+    });
+
+    it('past its deadline: final results, nothing to tap, no Close poll', async () => {
         const c = card(await draw(one({ deadline: Date.now() * 1000 - 1_000_000 }, true)), 'aim-poll-card');
-        expect(c.querySelector('.kind')!.textContent).toBe('Final results');
+        expect(c.querySelector('.kind')!.textContent).toBe('Ended · final results');
         expect(c.querySelector('button.option')).toBeNull();
         expect(c.querySelector('button.close')).toBeNull();
         const open = card(await draw(one({ deadline: Date.now() * 1000 + 3600_000_000 })), 'aim-poll-card');
@@ -298,7 +349,7 @@ describe('a poll', () => {
         const c = card(await draw(close(false)), 'aim-poll-card');
         expect(c.querySelector('.kind')!.textContent).toBe('Final results');
         expect(c.querySelectorAll('.result')).toHaveLength(2);
-        expect(c.querySelector('button.option, button.close, button.retract')).toBeNull();
+        expect(c.querySelector('button.option, button.close')).toBeNull();
         expect(c.querySelector('.unverified span')!.textContent).toBe('Not checked against its poll');
         expect(card(await draw(close(true)), 'aim-poll-card').querySelector('.unverified')).toBeNull();
     });
@@ -341,7 +392,7 @@ describe('a poll', () => {
             expect(c.querySelector('.kind')!.textContent).toBe('Public poll');
             await vi.advanceTimersByTimeAsync(31_000);
             await poll.updateComplete;
-            expect(c.querySelector('.kind')!.textContent).toBe('Final results');
+            expect(c.querySelector('.kind')!.textContent).toBe('Ended · final results');
             expect(c.querySelector('.ends')).toBeNull();
             expect(c.querySelector('button.option')).toBeNull();
             // A second card's timer is let go when the card leaves the page.
@@ -358,7 +409,9 @@ describe('a poll', () => {
         const base = { id: 'P', question: 'q', options: [], total: 0, my_choices: [], votes: {}, results: false, hide_results: false };
         expect(pollKind({ ...base, allow_multiple: true, closed: false })).toBe('Public poll · several answers');
         expect(pollKind({ ...base, allow_multiple: false, closed: false })).toBe('Public poll');
-        expect(pollKind({ ...base, allow_multiple: false, closed: true })).toBe('Final results');
+        expect(pollKind({ ...base, allow_multiple: false, closed: true })).toBe('Closed · final results');
+        expect(pollKind({ ...base, allow_multiple: false, closed: false, closes: 'P' })).toBe('Final results');
+        expect(pollKind({ ...base, allow_multiple: false, closed: false, deadline: 1 })).toBe('Ended · final results');
     });
 
 });
@@ -373,6 +426,30 @@ describe('a service line', () => {
         expect(serviceText(msg({ content: { type: 'service', kind: 'brand-new', body: 'The gateway says so' } }), '', false)).toBe('The gateway says so');
         expect(serviceText(msg({ content: { type: 'mtproto_ttl', by: 'me', seconds: '3600' } }), '', false)).toBe('You set the self-destruct timer to 1 hour');
         expect(serviceText(msg({ content: { type: 'mtproto_screenshot', by: 'peer' } }), 'Mari', false)).toBe('Mari took a screenshot');
+    });
+
+    it('words a room\'s membership change for one person or several', () => {
+        expect(membershipText('joined', ['Anna'])).toBe('Anna joined');
+        expect(membershipText('left', ['Anna'])).toBe('Anna left');
+        expect(membershipText('removed', ['Anna'])).toBe('Anna was removed');
+        expect(membershipText('banned', ['Anna'])).toBe('Anna was banned');
+        expect(membershipText('renamed', ['Anna'], 'Annie')).toBe('Anna is now Annie');
+        expect(membershipText('joined', ['Anna', 'Bob'])).toBe('Anna and Bob joined');
+        expect(membershipText('removed', ['Anna', 'Bob', 'Cy'])).toBe('Anna, Bob, and Cy were removed');
+        expect(membershipText('banned', ['Anna', 'Bob', 'Cy', 'Di', 'Ed'])).toBe('Anna, Bob, and 3 others were banned');
+        expect(membershipText('left', ['Anna', 'Bob', 'Cy', 'Di'])).toBe('Anna, Bob, and 2 others left');
+    });
+
+    // review13 APP-9: a kind a later libtacky adds reads as the row's English body, not a bare name.
+    it("draws an unknown membership kind by the row's body", async () => {
+        expect(membershipText('invited', ['Anna'])).toBe('');
+        expect(membershipText('invited', ['Anna', 'Bob'])).toBe('');
+        const el = document.createElement('aim-service-row');
+        el.message = msg({ from_jid: '', content: { type: 'muc_membership', kind: 'something', body: 'Anna did something' } });
+        el.actor = 'Anna';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.what')!.textContent).toBe('Anna did something');
     });
 
     it('a pin goes to the pinned message', async () => {

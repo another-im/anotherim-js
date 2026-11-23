@@ -22,6 +22,8 @@ import { droppedFiles, onShellDrop, raiseForDrop, readDropped, shellDrops, type 
 import { dropHolds } from '../state/drop-holds.js';
 import { historyErrorText, TRIM_AT, type HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
+import { deltaChat, isMailContactJid, pgpRowTrust } from '../state/deltachat.js';
+import './deltachat-bar.js';
 import { gatewayCardText, gatewayChats, encryptionGateway, gatewayFor, gatewayName, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
 import { matrixChats, matrixRowTrust, mxidOf } from '../state/matrix.js';
 import { reason } from '../state/reason.js';
@@ -48,13 +50,16 @@ import { selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import type { Store } from '../state/store.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
-import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
+import { onWallpaperChange } from '../state/wallpaper.js';
+import { chatStyles, deviceStyle, type ResolvedStyle } from '../state/chat-style.js';
+import { accentTokens } from '../state/accent.js';
+import { currentTheme } from '../state/theme.js';
 import { TILE, patternTile, tileNow, tileScale } from '../state/wallpaper-tile.js';
 import { peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { roomGate, roomOf } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
-import { serviceActor } from './rows/service-row.js';
+import { membershipName, serviceActor } from './rows/service-row.js';
 import { personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
 import { isSelfChat, onSavedMessages, selfMark, selfName, selfTitle } from '../state/self-chat.js';
@@ -104,6 +109,7 @@ import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
 import { offeredResponses, selectAction, shownValue } from '../state/quick-responses.js';
+import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
@@ -144,6 +150,7 @@ import { secretChats } from '../state/otr.js';
 import { secretStatusLine } from './secret-words.js';
 import './secret-bar.js';
 import { provideViewport, takeViewport, type Viewport } from '../state/chat-viewport.js';
+import { shownJid } from '../protocol/jid.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -174,6 +181,8 @@ import { provideViewport, takeViewport, type Viewport } from '../state/chat-view
 // `acc jid`, are kept here only, under PLAIN_CLOSED_KEY (local-keys.ts).
 /** Our own row's shield names the undecided devices it went to while there are this many or fewer; past that it counts them. */
 const NAMED_WEAK = 3;
+/** How close together the same membership change of several people is one line, microseconds. */
+const MEMBERSHIP_GROUP_US = 10 * 60 * 1_000_000;
 
 function plainClosed(): string[] {
     try {
@@ -479,6 +488,18 @@ export class AimChatView extends LitElement {
                 background-position: center;
                 background-size: cover;
                 background-repeat: no-repeat;
+            }
+            /* No wallpaper: the chat side's ground. */
+            .wallpaper[data-kind='none'] {
+                background: var(--background);
+            }
+            /* A chat's own dim (state/chat-style.ts) over its wallpaper. */
+            .wallpaper-dim {
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                pointer-events: none;
+                background: #000000;
             }
 
             /* A drop anywhere on the page is an attachment, so the whole of it says so. */
@@ -1721,6 +1742,11 @@ export class AimChatView extends LitElement {
                 if (acc === this.acc && jid === this.chat?.jid) this.#toLatest();
             }),
             store.ui.subscribe(() => this.#onUi()),
+            // A chat's own wallpaper or accent came, changed or went (state/chat-style.ts).
+            chatStyles(store).subscribe(() => {
+                this.rev++;
+                this.#paintStyle();
+            }),
             drafts(store).subscribe(() => this.#onDrafts()),
             // The composer's link preview came, or went (state/link-previews.ts).
             linkPreviews(store).subscribe(bump),
@@ -1734,6 +1760,7 @@ export class AimChatView extends LitElement {
             mlsChannels(store).subscribe(bump),
             // A stranger's "via Telegram", once their domain is known for a gateway.
             gatewayChats(store).subscribe(bump),
+            deltaChat(store).subscribe(bump),
             lastActivity(store).subscribe(bump),
             botCommands(store).subscribe(bump),
             authors(store).subscribe(bump),
@@ -1750,6 +1777,8 @@ export class AimChatView extends LitElement {
             readers(store).subscribe(bump),
             // A room's eyes switched off or on in its details (state/read-eyes.ts).
             readEyes(store).subscribe(bump),
+            // Who pressed our own buttons (XEP-0439, state/quick-replies.ts).
+            quickReplies(store).subscribe(bump),
             // The "N scheduled" chip over the composer.
             schedule(store).subscribe(bump),
             // The header's disappearing-messages mark (ephemeral-actions.ts).
@@ -2113,11 +2142,13 @@ export class AimChatView extends LitElement {
 
     override firstUpdated() {
         // The host's styles are in force from here, the ink's twin with them.
+        this.#paintStyle();
         this.#refreshTile();
     }
 
     override updated() {
         this.#updates++;
+        this.#paintStyle();
         this.#drawLatest();
         const el = this.scroller;
         const switched = this.chat?.jid !== this.#drawnJid;
@@ -2402,16 +2433,58 @@ export class AimChatView extends LitElement {
         this.#onScroll();
     }
 
+    /**
+     * What this chat draws (state/chat-style.ts): its own style, else the
+     * account's default, else this device's pick.
+     */
+    #style(): ResolvedStyle {
+        const store = this.store;
+        if (store && this.chat) return chatStyles(store).styleFor(this.acc, this.chat);
+        return deviceStyle();
+    }
+
     /** What is behind the conversation; a picture, or the pattern's tile, is its background image. */
     #wallpaper() {
-        const kind = wallpaperKind();
-        const image = kind === 'image' ? wallpaperImage() : kind === 'pattern' ? this.tile : null;
+        const st = this.#style();
+        const kind = st.wallpaper;
+        const image = kind === 'image' ? st.image : kind === 'pattern' ? this.tile : null;
         return html`<div
             class="wallpaper"
             data-kind=${kind}
-            style=${image ? `background-image: url("${image}")` : nothing}
-        ></div>`;
+            data-source=${st.source}
+            style=${image ? `background-image: url("${image}")${st.blur && kind === 'image' ? `; filter: blur(${Math.round(st.blur * 24)}px); inset: -${Math.round(st.blur * 48)}px` : ''}` : nothing}
+        ></div>${st.dim ? html`<div class="wallpaper-dim" style="opacity: ${st.dim}"></div>` : nothing}`;
     }
+
+    /** The accent tokens this view wrote on itself for the chat's own accent, to take back. */
+    #styleTokens: string[] = [];
+    #styleKey = '';
+
+    /**
+     * A chat's own accent, on this column only: the chat side's twins
+     * (`--chat-*`, views/chat-side.ts) as `accentTokens` gives them for the
+     * theme in force, written on this element, so the conversation, its
+     * header and composer take it and the rest of the window keeps the
+     * app's. None written for the app's own. The pattern's tile follows.
+     */
+    #paintStyle = () => {
+        const hex = this.chat ? this.#style().accent : null;
+        const theme = currentTheme();
+        const key = hex ? `${hex} ${theme}` : '';
+        if (key === this.#styleKey) return;
+        this.#styleKey = key;
+        for (const k of this.#styleTokens) this.style.removeProperty(k);
+        this.#styleTokens = [];
+        if (hex) {
+            for (const [k, v] of Object.entries(accentTokens(theme, hex))) {
+                if (!k.startsWith('--chat-')) continue;
+                this.style.setProperty(k, v);
+                this.#styleTokens.push(k);
+            }
+        }
+        this.toggleAttribute('own-accent', !!hex);
+        this.#refreshTile();
+    };
 
     /** The pattern's tile in force, an object URL (state/wallpaper-tile.ts); null until it is drawn. */
     @state() private tile: string | null = null;
@@ -2427,7 +2500,7 @@ export class AimChatView extends LitElement {
      * view resolves them, the chat side's twins included.
      */
     #refreshTile = () => {
-        if (!this.isConnected || wallpaperKind() !== 'pattern') return;
+        if (!this.isConnected || this.#style().wallpaper !== 'pattern') return;
         const cs = getComputedStyle(this);
         const ink = cs.getPropertyValue('--wallpaper-ink').trim();
         const fill = cs.getPropertyValue('--wallpaper-fill').trim();
@@ -2447,7 +2520,12 @@ export class AimChatView extends LitElement {
     };
 
     #watchPalette() {
-        this.#palette = new MutationObserver(this.#refreshTile);
+        this.#palette = new MutationObserver(() => {
+            // A theme's change moves the chat's own accent's tokens too.
+            this.#styleKey = '';
+            this.#paintStyle();
+            this.#refreshTile();
+        });
         this.#palette.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
         this.#watchScale();
         // Back on the page: the palette may have changed while it was off.
@@ -2503,6 +2581,9 @@ export class AimChatView extends LitElement {
                         : nothing}
                     ${this.store && isMtproto(this.chat)
                         ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
+                        : nothing}
+                    ${this.store && deltaChat(this.store).isGatewayJid(this.acc, this.chat.jid.split('/')[0]!.replace(/\?join$/, ''))
+                        ? html`<aim-securejoin-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid.split('/')[0]!.replace(/\?join$/, '')}></aim-securejoin-bar>`
                         : nothing}
                     ${this.store && secret
                         ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
@@ -2913,7 +2994,7 @@ export class AimChatView extends LitElement {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
         const rows = p?.resources ?? [];
         return html`<span class="presence-pop" role="tooltip">
-            <span class="pop-jid">${chat.jid}</span>
+            <span class="pop-jid">${shownJid(chat.jid)}</span>
             ${rows.length
                 ? rows.map((r) => html`<span class="res">${deviceRow(this.store, this.acc, chat.jid, r, chat.name)}</span>`)
                 : html`<span class="res res--none">${showText('offline')}</span>`}
@@ -3212,6 +3293,38 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
+            // A members-only room's change in who belongs (libtacky 1.3.0):
+            // a centred line, the same change of several people close
+            // together on one ("Anna, Bob and 3 others joined").
+            if (m.content?.type === 'muc_membership') {
+                const kind = m.content.kind ?? '';
+                const names = [this.#membershipName(m)];
+                // Only the kinds worded together are grouped: an unknown one stands alone with its own body.
+                while (kind === 'joined' || kind === 'left' || kind === 'removed' || kind === 'banned') {
+                    const n = list[i + 1];
+                    if (
+                        !n ||
+                        n.content?.type !== 'muc_membership' ||
+                        n.content.kind !== kind ||
+                        n.timestamp - m.timestamp > MEMBERSHIP_GROUP_US ||
+                        asDate(n.timestamp).toDateString() !== day
+                    )
+                        break;
+                    names.push(this.#membershipName(n));
+                    i++;
+                }
+                put(
+                    `m:${keyOf(m)}`,
+                    html`<aim-service-row
+                        data-key=${keyOf(m)}
+                        data-ts=${m.timestamp}
+                        .message=${m}
+                        .actor=${names[0] ?? ''}
+                        .names=${names}
+                    ></aim-service-row>`,
+                );
+                continue;
+            }
             // A network's word about the chat (a gateway's pin, timer,
             // screenshot ...; a Telegram secret chat's own): a centred line.
             if (isService(m)) {
@@ -3311,6 +3424,7 @@ export class AimChatView extends LitElement {
                     .seenBy=${this.#seenBy}
                     .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
                     .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
+                    .pressed=${store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : ''}
                 ></aim-message-row>`,
             );
         }
@@ -4174,6 +4288,14 @@ export class AimChatView extends LitElement {
         );
     }
 
+    /** Under our own row with buttons, who pressed which (state/quick-replies.ts). */
+    #pressed(store: Store, chat: ChatEntry, m: Message): string {
+        return pressedLine(quickReplies(store).presses(this.acc, chat.jid, keyOf(m)), m, !!chat.groupchat, chat.name || shownJid(chat.jid), {
+            one: (name, label) => t('{name} pressed {label}', { name, label }),
+            many: (list) => t('Pressed: {list}', { list }),
+        });
+    }
+
     /**
      * XEP-0439 responses (a bot's reply keyboard, state/quick-responses.ts):
      * chips over the composer for the chat's newest received message, each
@@ -4456,6 +4578,8 @@ export class AimChatView extends LitElement {
         if (plainCardClosed(this.acc, chat.jid)) return '';
         const mx = this.#matrix();
         if (mx) return mx.encrypted ? '' : t('This Matrix chat is not end-to-end encrypted');
+        // A Delta Chat contact's mail is OpenPGP's: the padlock says how it goes, not the gateway's card.
+        if (this.#deltaLock()) return '';
         const via = encryptionGateway(store, this.acc, chat.jid);
         if (via) return gatewayCardText(via);
         const s = omemoChats(store).get(this.acc, chat.jid);
@@ -4505,9 +4629,18 @@ export class AimChatView extends LitElement {
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
         if (store && m.encryption === 'matrix') return this.#matrixSenderTrust(chat, m);
+        // Delta Chat (OpenPGP): verified only on positive evidence -- the row
+        // served with `untrusted_sender` false, or in a 1:1 chat the contact
+        // verified by SecureJoin (`chatmail contact`, <Verified>). A row
+        // without the flag is never taken for verified (review of
+        // 2026-11-17, #1: the library did not flag openpgp rows at all).
+        if (store && m.encryption === 'openpgp') {
+            return pgpRowTrust(m, isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid));
+        }
         // An MLS channel's row: its sender's device among the group's, by its OMEMO fingerprint.
-        if (store && m.encryption === 'mls') return mlsChannels(store).senderTrust(this.acc, roomOf(chat.jid), m);
-        if (!store || m.encryption !== 'omemo') return '';
+        if (store && m.encryption === 'mls') return m.transferred_from ? '' : mlsChannels(store).senderTrust(this.acc, roomOf(chat.jid), m);
+        // A row another device handed over was read there, not here: no trust of ours.
+        if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
         if (m.is_outgoing) {
             const send = this.#ownSend(chat, m);
             if (!send) return '';
@@ -4529,7 +4662,7 @@ export class AimChatView extends LitElement {
      */
     #ownSend(chat: ChatEntry, m: Message): { trust: string; weak: { device: OmemoDevice; mine: boolean }[] } | null {
         const store = this.store;
-        if (!store || !m.is_outgoing || m.encryption !== 'omemo') return null;
+        if (!store || !m.is_outgoing || m.encryption !== 'omemo' || m.transferred_from) return null;
         const keys = this.#keys(chat);
         if (!keys) return null;
         const own = omemoDevices(store, this.acc, this.acc);
@@ -4589,7 +4722,7 @@ export class AimChatView extends LitElement {
             const d = matrixChats(store).deviceByKey(this.acc, chat.jid, m.sender_fp ?? '');
             return d ? d.name || d.device_id : '';
         }
-        if (!store || m.encryption !== 'omemo') return '';
+        if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
         const theirs = !m.is_outgoing && m.sender_fp ? this.#keysOf(chat, m.sender_fp) : this.#keys(chat);
         return senderDevice(m, theirs, m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
     }
@@ -4774,7 +4907,16 @@ export class AimChatView extends LitElement {
     /** A room member by the roster's name, else the bare JID. */
     #memberName(jid: string): string {
         const item = this.store?.state.roster.find((r) => r.jid === jid);
-        return item?.name || jid;
+        return item?.name || shownJid(jid);
+    }
+
+    /** A membership row's person: the nick the room named, else the contact's name, else the JID's local part. */
+    #membershipName(m: Message): string {
+        const c = m.content;
+        if (c?.nick) return c.nick;
+        const jid = c?.jid ?? '';
+        const named = jid ? this.#memberName(jid) : '';
+        return named && named !== jid ? named : membershipName(m);
     }
 
     /**
@@ -4797,6 +4939,8 @@ export class AimChatView extends LitElement {
         const on = this.#lockOn();
         if (on === null) return nothing;
         const mx = this.#matrix();
+        const pgp = mx ? null : this.#deltaLock();
+        if (pgp) return this.#pgpLockButton(pgp);
         const mark = on && !mx ? this.#chatShield() : null;
         const via = this.#gateway();
         // A Matrix chat is never switched here (it is #gateway()'s, so not #lockSwitchable()): a tap opens
@@ -4863,6 +5007,47 @@ export class AimChatView extends LitElement {
                 ? html`<span class="matrix-shield" data-matrix-trust=${mx.trust}>${shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18)}</span>`
                 : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
         </button>`;
+    }
+
+    /**
+     * A Delta Chat chat's padlock (libtacky's chatmail, OpenPGP on this
+     * device, the gateway only passing the mail on): a 1:1 with the
+     * contact's key known, or a group (never sent in the clear), wears the
+     * rows' shield, verified when SecureJoin verified the contact; a
+     * contact whose key is not known yet the open lock. Nothing to switch:
+     * a tap or a hold says the line.
+     */
+    #pgpLockButton(pgp: { on: boolean; verified: boolean }) {
+        const title = !pgp.on ? t('Not end-to-end encrypted') : pgp.verified ? t('Verified (OpenPGP)') : t('Encrypted, not verified (OpenPGP)');
+        const say = (e: MouseEvent) => {
+            e.preventDefault();
+            const r = (e.currentTarget as Element).getBoundingClientRect();
+            this.store?.ui.menu({ x: r.left, y: r.bottom + 4, title, titleOnly: true, items: [] });
+        };
+        return html`<button
+            class="tool lock ${pgp.on ? '' : 'lock--off'}"
+            title=${title}
+            aria-pressed=${pgp.on ? 'true' : 'false'}
+            aria-haspopup="menu"
+            data-pgp-trust=${pgp.on ? (pgp.verified ? 'verified' : 'unverified') : 'none'}
+            @click=${say}
+            @contextmenu=${say}
+        >
+            ${pgp.on ? shield(pgp.verified ? 'verified' : 'unchecked', 'solid', 18) : icon('lockOpen', 18)}<span class="sr-only">${title}</span>
+        </button>`;
+    }
+
+    /**
+     * A Delta Chat chat's encryption, null for any other: a group is always
+     * encrypted (mail-0.md: never sent in the clear); a contact once its key
+     * is known (`chatmail contact`), verified by SecureJoin or not.
+     */
+    #deltaLock(): { on: boolean; verified: boolean } | null {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || isPm(chat)) return null;
+        const pgp = deltaChat(store).pgpState(this.acc, chat.jid, chat.groupchat);
+        return pgp ? { on: pgp !== 'none', verified: pgp === 'verified' } : null;
     }
 
     /** The Matrix chat's line: a 1:1's "Via Matrix, end-to-end encrypted", a room's "This room is encrypted on Matrix". */
@@ -4992,6 +5177,9 @@ export class AimChatView extends LitElement {
         // A Matrix chat is Matrix's encryption, never OMEMO's.
         const mx = this.#matrix();
         if (mx) return mx.encrypted;
+        // A Delta Chat chat is OpenPGP's, as its rows are.
+        const pgp = this.#deltaLock();
+        if (pgp) return pgp.on;
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;
@@ -5010,7 +5198,7 @@ export class AimChatView extends LitElement {
     #lockSwitchable(): boolean {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway()) return false;
+        if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#deltaLock()) return false;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             return r.known && (r.enabled || r.eligible);
