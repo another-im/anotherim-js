@@ -691,11 +691,6 @@ export class AimAccountFields extends LitElement {
     }
 
     /**
-     * "Import encrypted history": what was encrypted before this device
-     * signed in, copied from another device of the account that read it
-     * (`state/history-transfer.ts`; the sheet is the shell's).
-     */
-    /**
      * "Share missed messages between my devices": a device of the account
      * the user verified gets the messages it could not read from another,
      * by itself (`state/history-relay.ts`). Left out until the setting is read.
@@ -713,6 +708,11 @@ export class AimAccountFields extends LitElement {
         });
     }
 
+    /**
+     * "Import encrypted history": what was encrypted before this device
+     * signed in, copied from another device of the account that read it
+     * (`state/history-transfer.ts`; the sheet is the shell's).
+     */
     #historyCard() {
         return card({ title: t('Encrypted history'), cls: 'history-transfer', bare: true }, [
             actionRow({

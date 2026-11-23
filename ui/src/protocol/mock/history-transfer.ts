@@ -79,3 +79,6 @@ mockHandler('mock.historyRequested', (_args, ctx) => {
     ctx.emit('historytransfer', 'Requested', code(ctx, `mock-ht-asked-${++serial}`));
     return null;
 });
+
+// The history relay's `ask` (libtacky's historyrelay): nothing is missing in the mock's world.
+mockHandler('historyrelay.ask', () => 0);
