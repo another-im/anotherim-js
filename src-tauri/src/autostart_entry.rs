@@ -28,7 +28,10 @@
 //! in the file's name, `<id>.profile-NAME.desktop`, so each profile's
 //! toggle is its own. An entry whose program is gone (the AppImage moved or
 //! deleted, the package removed) is "stale": the page says so and turning
-//! the setting off and on writes it afresh.
+//! the setting off and on writes it afresh. An entry the setting says is
+//! on but that is not there at all (moved between builds, removed by hand
+//! or by another build's toggle) is "missing", and a start writes it again
+//! as it does a stale one (#159).
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -227,6 +230,15 @@ pub fn write_at_start(by_default: bool, recorded: Option<bool>, entry: State) ->
     }
 }
 
+/// Whether a start writes back an entry the setting says is on but that is
+/// not there (#159): `recorded` (background.json's) on, no file. Without
+/// it the setting read on in background.json, the switch off, and the app
+/// never started at login again. Turned off (`Some(false)`) or never set
+/// (`None`, `write_at_start`'s default) it is not this rule's to write.
+pub fn missing(recorded: Option<bool>, entry: State) -> bool {
+    recorded == Some(true) && entry == State::Off
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,6 +368,24 @@ mod tests {
         // The copy it started moved: pointed here, whatever the default.
         assert!(write_at_start(true, Some(true), State::Stale));
         assert!(write_at_start(false, None, State::Stale));
+    }
+
+    #[test]
+    fn a_recorded_autostart_without_its_entry_is_written_again() {
+        // #159: background.json says on, ~/.config/autostart has no entry.
+        assert!(missing(Some(true), State::Off));
+        // Turned off, never set (the default's own rule), or there already.
+        assert!(!missing(Some(false), State::Off));
+        assert!(!missing(None, State::Off));
+        assert!(!missing(Some(true), State::On));
+        assert!(!missing(Some(true), State::Stale), "stale: write_at_start's");
+        // The Flatpak's entry (the Background portal's, `flatpak run`, the
+        // same file name) reads on from a host build: never rewritten.
+        let portal = "[Desktop Entry]\nType=Application\nExec=flatpak run --command=anotherim im.another.messenger --background\nX-Flatpak=im.another.messenger\n";
+        let have = |p: &Path| p == Path::new("/usr/bin/flatpak");
+        let entry = state(Some(portal), Some(OsStr::new("/usr/bin")), have);
+        assert_eq!(entry, State::On);
+        assert!(!missing(Some(true), entry) && !write_at_start(true, Some(true), entry));
     }
 
     #[test]

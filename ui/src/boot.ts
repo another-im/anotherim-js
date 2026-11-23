@@ -36,7 +36,7 @@ import { watchInviteRefusals } from './state/muc-room.js';
 import { watchCreatedRooms } from './state/create-room.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
-import { Delivery, mockGmsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
+import { Delivery, mockDesktopDeliveryEnv, mockGmsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
 import { startMark, startSink, startSynced, traceRequests, tracingStart, watchStart } from './startup-trace.js';
 import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
@@ -234,11 +234,16 @@ export async function main(): Promise<void> {
     installEmptySpace(document, { shell: inTauri, desktop: inTauri && !androidShell(), dev: import.meta.env.DEV });
     // A pinch never zooms the page (views/no-zoom.ts).
     installNoZoom(window);
-    // The mock as the Android gms build (`?gms`): the delivery step's Google choice.
+    // The mock as the Android gms build (`?gms`): the delivery step's Google
+    // choice; with a desktop's background settings (`?autostart`): Settings'
+    // "Start with the system".
+    const mockPage = !(transport instanceof TauriTransport || transport instanceof WorkerTransport);
     const deliveryEnv =
-        !(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('gms')
+        mockPage && params.has('gms')
             ? mockGmsDeliveryEnv(params.get('gms') === 'chosen')
-            : await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
+            : mockPage && params.has('autostart')
+              ? mockDesktopDeliveryEnv()
+              : await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
     const activate = (acc: string, jid: string) => notifications?.activate(acc, jid);
     // The Android app shows notices through its shell (and its pushes come
     // the same way); the desktop shell through its own; a browser itself.

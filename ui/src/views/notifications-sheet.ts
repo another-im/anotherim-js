@@ -13,7 +13,8 @@ import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 import { trayOf } from '../state/tray.js';
 import { deliveryOf, desktopUnifiedPush } from '../state/delivery.js';
-import { deliveryLine, stayConnectedRow, vendorPushRow } from './delivery-sheet.js';
+import { autostartRows, deliveryLine, stayConnectedRow, vendorPushRow } from './delivery-sheet.js';
+import { desktopOs } from '../state/desktop-key.js';
 
 /**
  * Notifications, per device: whether this browser (or the desktop, or the
@@ -167,6 +168,8 @@ export const notificationStyles = css`
  * - on the desktop, "Stay connected when closed", the one delivery control
  *   there, with the UnifiedPush hint as its line only while it is off and
  *   no distributor answers;
+ * - on Linux and Windows, "Start with the system" where the shell can set
+ *   it, the delivery sheet's switch (#159);
  * - on Android, Delivery with its Fix… only while something needs fixing
  *   (battery optimisation, no distributor, notifications not allowed).
  *
@@ -222,6 +225,7 @@ export class AimNotificationSettings extends LitElement {
             this.#serverMutesRow(),
             android ? nothing : this.#trayIconRow(),
             android ? nothing : this.#stayRow(),
+            ...(android ? [] : this.#autostartRows()),
             this.#deliveryRow(),
         ]);
     }
@@ -416,6 +420,20 @@ export class AimNotificationSettings extends LitElement {
         // Only where a distributor could wake the app: Linux (#111).
         const hint = !tray.staysConnected && this.push.permission === 'unsupported' && desktopUnifiedPush();
         return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++), hint, tray.keptIn);
+    }
+
+    /**
+     * "Start with the system" (background.rs), the delivery sheet's switch,
+     * on Linux and Windows where the tray keeps the app connected; there
+     * the sheet is seen at the first run and then only while delivery has
+     * a problem (#159). Nothing where the shell cannot set it.
+     */
+    #autostartRows() {
+        const os = desktopOs();
+        const delivery = deliveryOf(this.store);
+        const bg = delivery.assessment.desktop;
+        if ((os !== 'linux' && os !== 'windows') || !bg?.autostartAvailable) return [];
+        return autostartRows(bg, (on) => void delivery.setDesktop({ autostart: on }));
     }
 
     /**

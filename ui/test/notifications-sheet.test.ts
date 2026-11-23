@@ -10,6 +10,7 @@ import { pushOf } from '../src/views/notifications-sheet.js';
 import { seededStore } from './seeded-store.js';
 import { offerNoticeSound } from '../src/state/notifications.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
+import { deliveryOf, type DesktopBackground } from '../src/state/delivery.js';
 
 /*
  * Settings, Notifications (views/notifications-sheet.ts; the user,
@@ -384,5 +385,72 @@ describe('the Notifications sheet: Sound and Combine notifications', () => {
         const browser = await sheet();
         expect(browser.root.querySelector('.notify-sound')).toBeNull();
         expect(browser.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
+    });
+});
+
+/*
+ * #159: "Start with the system" was only in the delivery sheet, seen at the
+ * first run and then only while delivery has a problem; Settings,
+ * Notifications has it too on Linux and Windows, wherever the shell can set
+ * it, and the switch sets it through the same shell call.
+ */
+describe('Start with the system in Settings (#159)', () => {
+    const WEBVIEWS = {
+        linux: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+        windows: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+        macos: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+    };
+
+    async function withAutostart(ua: string, over: Partial<DesktopBackground> = {}) {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+        g.__TAURI_INTERNALS__ = {};
+        let settings: DesktopBackground = { hideOnClose: true, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true, ...over };
+        const sets: Array<Partial<DesktopBackground>> = [];
+        const desktop = {
+            status: async () => settings,
+            set: async (part: Partial<DesktopBackground>) => (sets.push(part), (settings = { ...settings, ...part })),
+        };
+        const view = await sheet({ supported: () => false }, {}, (store) => {
+            deliveryOf(store, { platform: 'desktop', pushSupported: () => false, desktop, seen: { get: () => true, set: () => undefined } });
+        });
+        return { ...view, sets };
+    }
+
+    it('shows the switch on Linux and Windows, as the shell reads it, and sets it from a click', async () => {
+        for (const os of ['linux', 'windows'] as const) {
+            const { root, el, sets } = await withAutostart(WEBVIEWS[os]);
+            await vi.waitFor(() => expect(root.querySelector('.card.notices .autostart')).not.toBeNull());
+            const row = root.querySelector<HTMLElement>('.autostart')!;
+            expect(row.closest('.row')!.textContent).toContain('Start with the system');
+            expect(row.getAttribute('aria-checked')).toBe('false');
+            row.click();
+            await vi.waitFor(() => expect(sets).toEqual([{ autostart: true }]));
+            await el.updateComplete;
+            await vi.waitFor(() => expect(root.querySelector('.autostart')!.getAttribute('aria-checked')).toBe('true'));
+            document.body.replaceChildren();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it('says when the entry starts a program that is gone', async () => {
+        const { root } = await withAutostart(WEBVIEWS.linux, { autostart: true, autostartStale: true });
+        await vi.waitFor(() => expect(root.querySelector('.autostart-stale')).not.toBeNull());
+    });
+
+    it('has no row on macOS, where the shell cannot set it, or in a browser', async () => {
+        const mac = await withAutostart(WEBVIEWS.macos);
+        await deliveryOf(mac.store).refresh();
+        await mac.el.updateComplete;
+        expect(mac.root.querySelector('.autostart, .no-autostart')).toBeNull();
+        document.body.replaceChildren();
+        vi.restoreAllMocks();
+        const linux = await withAutostart(WEBVIEWS.linux, { autostartAvailable: false });
+        await deliveryOf(linux.store).refresh();
+        await linux.el.updateComplete;
+        expect(linux.root.querySelector('.autostart, .no-autostart')).toBeNull();
+        document.body.replaceChildren();
+        delete g.__TAURI_INTERNALS__;
+        const browser = await sheet();
+        expect(browser.root.querySelector('.autostart, .no-autostart')).toBeNull();
     });
 });

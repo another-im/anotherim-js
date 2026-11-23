@@ -26,6 +26,12 @@ new words: the end-to-end tests find controls by their English labels.
   scrollbar with a gap, and is a little larger (44 px); its count of
   new messages sits centred on the button's top instead of over the
   scrollbar (#157).
+- Linux and Windows: "Start with the system" is in Settings,
+  Notifications too, under "Stay connected when closed"; before, only
+  the first-run delivery step had it. On Linux, a start with the
+  setting on but no login entry (after moving between the Flatpak and
+  another build, say) writes the entry again, and the switch shows
+  whether one is there (#159).
 - A menu opened with a right click or a long press no longer draws the
   blue keyboard mark on its first item; the mark appears once a key is
   pressed, and at once for a menu opened from the keyboard.

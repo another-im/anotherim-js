@@ -697,6 +697,26 @@ export function mockGmsDeliveryEnv(chosen: boolean, seen = seenFlag()): Delivery
     };
 }
 
+/**
+ * The mock as a desktop app (`?autostart`): its background settings, no
+ * push, the first-run step taken, for "Start with the system" in Settings
+ * outside the desktop app (#159); the WebKit smoke's screens use it. The
+ * switch changes only this stand-in's answer.
+ */
+export function mockDesktopDeliveryEnv(): DeliveryEnv {
+    let desktop: DesktopBackground = { hideOnClose: true, hideOnCloseAvailable: true, hideOnCloseWhere: 'tray', autostart: false, autostartAvailable: true };
+    return {
+        platform: 'desktop',
+        pushSupported: () => false,
+        desktop: {
+            status: async () => desktop,
+            set: async (part) => (desktop = { ...desktop, ...part }),
+        },
+        seen: { get: () => true, set: () => undefined },
+        secure: true,
+    };
+}
+
 /** The environment for where the page runs, as `boot.ts` picks it. */
 export async function platformDeliveryEnv(push: () => PushLike): Promise<DeliveryEnv> {
     const android = androidShell();

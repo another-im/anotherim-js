@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, type Assessment, type Delivery } from '../state/delivery.js';
+import { DISTRIBUTORS_URL, deliveryOf, desktopUnifiedPush, type Assessment, type Delivery, type DesktopBackground } from '../state/delivery.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
@@ -56,6 +56,31 @@ export function stayConnectedRow(
         cls: 'stay-connected',
         onChange,
     });
+}
+
+/**
+ * "Start with the system" and, when the entry there starts a program that
+ * is gone, the line that says so; where the shell cannot set it, the line
+ * that says that. Shared by the delivery sheet and Settings, Notifications
+ * (#159: after the first run the sheet is seldom seen).
+ */
+export function autostartRows(bg: DesktopBackground | null | undefined, onChange: (on: boolean) => void) {
+    return [
+        bg?.autostartAvailable
+            ? toggleRow({
+                  title: t('Start with the system'),
+                  subtitle: t('Hidden, when you log in.'),
+                  checked: bg.autostart,
+                  cls: 'autostart',
+                  onChange,
+              })
+            : noteRow(t('Not available on this platform yet; add another.im to autostart by hand.'), { cls: 'no-autostart' }),
+        // background.rs: the entry starts a program that is gone (an
+        // AppImage moved or deleted); writing it again points it here.
+        bg?.autostartAvailable && bg.autostart && bg.autostartStale
+            ? noteRow(t('The copy set to start at login was moved. Turn this off and on again.'), { cls: 'autostart-stale' })
+            : nothing,
+    ];
 }
 
 /**
@@ -432,20 +457,7 @@ export class AimDeliverySheet extends LitElement {
                 false,
                 where,
             ),
-            bg?.autostartAvailable
-                ? toggleRow({
-                      title: t('Start with the system'),
-                      subtitle: t('Hidden, when you log in.'),
-                      checked: bg.autostart,
-                      cls: 'autostart',
-                      onChange: (on) => void d.setDesktop({ autostart: on }),
-                  })
-                : noteRow(t('Not available on this platform yet; add another.im to autostart by hand.'), { cls: 'no-autostart' }),
-            // background.rs: the entry starts a program that is gone (an
-            // AppImage moved or deleted); writing it again points it here.
-            bg?.autostartAvailable && bg.autostart && bg.autostartStale
-                ? noteRow(t('The copy set to start at login was moved. Turn this off and on again.'), { cls: 'autostart-stale' })
-                : nothing,
+            ...autostartRows(bg, (on) => void d.setDesktop({ autostart: on })),
         ]);
         return html`${push}${background}`;
     }

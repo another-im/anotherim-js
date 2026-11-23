@@ -213,7 +213,12 @@ pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autosta
 /// Windows the installer's "Start with Windows" left unticked taken as the
 /// setting turned off; and an entry whose program is gone (an AppImage or a
 /// portable copy moved) pointed at this copy, the person having wanted the
-/// app started. The default itself waits for a tray icon (`with_tray`).
+/// app started -- as is, on Linux, one the setting says is on but that is
+/// not there (#159, `autostart::missing`). The default itself waits for a
+/// tray icon (`with_tray`). Not in the Flatpak: there the Background
+/// portal writes the entry on the host, asked again at every start while
+/// the setting is on (background_portal.rs `start`), and the sandbox
+/// never writes a host file itself.
 pub fn at_start(app: &AppHandle) {
     let bg = app.state::<Background>();
     if autostart::installer_said_off() {
@@ -222,10 +227,12 @@ pub fn at_start(app: &AppHandle) {
         }
         bg.save();
     }
-    if portal_autostart() || !autostart::available() || !autostart::stale(&bg.id) {
+    if portal_autostart() || !autostart::available() {
         return;
     }
-    write_on(&bg);
+    if autostart::stale(&bg.id) || autostart::missing(&bg.id, bg.recorded()) {
+        write_on(&bg);
+    }
 }
 
 /// The tray icon is on the panel (tray.rs `settle`): the autostart turned on
@@ -347,6 +354,15 @@ mod autostart {
         autostart_entry::state(text.as_deref(), path.as_deref(), |p| p.is_file())
     }
 
+    /// The setting on with no entry there (autostart_entry::missing), to
+    /// write again. A host build here: in the Flatpak `available` is false
+    /// and the portal writes it. An entry another build wrote under this
+    /// name (the Flatpak's portal entry, `flatpak run`) reads on and is
+    /// left alone.
+    pub fn missing(id: &str, recorded: Option<bool>) -> bool {
+        autostart_entry::missing(recorded, state(id))
+    }
+
     /// What the entry starts (autostart_entry::launcher): the AppImage, else
     /// the launcher a package's wrapper names, else the launcher on PATH
     /// that is this binary, else this binary.
@@ -430,6 +446,11 @@ mod autostart {
         false
     }
 
+    /// SMAppService's state is the setting; nothing to write back.
+    pub fn missing(_: &str, _: Option<bool>) -> bool {
+        false
+    }
+
     /// Whether the login item is on: SMAppService's word, so a change made
     /// in System Settings is read back too.
     pub fn state(_: &str) -> State {
@@ -505,6 +526,12 @@ mod autostart {
         write_at_start(id, false, Some(true))
     }
 
+    /// Linux's rule only (#159): here no other build shares the value, and
+    /// one gone while the setting says on was removed on purpose.
+    pub fn missing(_: &str, _: Option<bool>) -> bool {
+        false
+    }
+
     /// Whether this start writes the `Run` value (autostart_run::write_at_start).
     pub fn write_at_start(id: &str, by_default: bool, recorded: Option<bool>) -> bool {
         let Ok(exe) = std::env::current_exe() else { return false };
@@ -563,6 +590,9 @@ mod autostart {
         false
     }
     pub fn stale(_: &str) -> bool {
+        false
+    }
+    pub fn missing(_: &str, _: Option<bool>) -> bool {
         false
     }
     pub fn state(_: &str) -> State {

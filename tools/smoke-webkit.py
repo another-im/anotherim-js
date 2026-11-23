@@ -4802,6 +4802,22 @@ SCREENS += [
     for theme, suffix in (('night', ''), ('day', ' day'))
 ]
 
+# #159: "Start with the system" in Settings, Notifications on Linux, under
+# "Stay connected when closed", over the mock's desktop background stand-in
+# (`?autostart`): drawn inside the card, and a click sets it.
+AUTOSTART = f"{NOTICES}.querySelector('.notices .autostart')"
+SCREENS += [
+    (f'settings notifications autostart{suffix}', w, 960 if w > 500 else 800, [
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('Start with the system follows Stay connected when closed', f"(() => {{ const rows = [...{NOTICES}.querySelectorAll('.card.notices .rows > .row')].map((r) => r.querySelector('.title')?.textContent.trim()).filter(Boolean); const i = rows.indexOf('Stay connected when closed'); return i >= 0 && rows[i + 1] === 'Start with the system'; }})()"),
+        f"{AUTOSTART}.scrollIntoView({{ block: 'center' }})",
+        ('off, its line under it, inside the card', f"(() => {{ const a = {AUTOSTART}; const r = a.closest('.row').getBoundingClientRect(); const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); return a.getAttribute('aria-checked') === 'false' && a.closest('.row').textContent.includes('Hidden, when you log in.') && r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.right <= innerWidth + 0.5; }})()"),
+        f"{AUTOSTART}.click()",
+        ('a click turns it on', f"{AUTOSTART}.getAttribute('aria-checked') === 'true'"),
+    ], '&tray&autostart', None, theme)
+    for theme, suffix, w in (('night', '', 1440), ('day', ' day', 1440), ('night', ' phone', 360), ('day', ' phone day', 360))
+]
+
 # No third party picked for the reader (the egress audit of 2026-11-12, L4,
 # L5): the gms build's delivery step offers Google, staying connected and a
 # push app, over the mock's stand-in (`?gms`, `?gms=chosen`); a browser's push
