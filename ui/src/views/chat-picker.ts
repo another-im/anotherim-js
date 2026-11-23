@@ -167,8 +167,7 @@ export class AimChatPicker extends LitElement {
                 display: contents;
             }
 
-            .picker-gateway,
-            .picker-hint {
+            .picker-gateway {
                 margin: -4px 4px 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -719,25 +718,6 @@ export class AimChatPicker extends LitElement {
         return { rows, more: found.total - rows.length };
     }
 
-    /**
-     * New chat with the field empty: what the search covers -- the account's
-     * contacts, rooms and chats first, an address typed -- and, after it, how
-     * many gateway chats are searched too, per network (the user,
-     * 2026-10-31: "'Type a name to search your 36 Telegram chats' -- wtf,
-     * why only telegram chats? we are jabber client").
-     */
-    #searchHint() {
-        void this.gwRev;
-        const counts = gatewayContacts(this.store).counts(this.account);
-        return html`<p class="picker-hint search-hint">
-            ${t('Type a name to search your contacts, rooms and chats, or type an address.')}
-            ${counts.map(
-                ({ network, n }) =>
-                    html`<span class="gateway-count">${tn('{n} {network} chat is searched too.', '{n} {network} chats are searched too.', n, { network })}</span>`,
-            )}
-        </p>`;
-    }
-
     /** The gateway strip: one heading per network, its rows, and how many more matched. */
     #gatewaySection(found: { rows: Row[]; more: number }) {
         if (!found.rows.length) return nothing;
@@ -858,7 +838,6 @@ export class AimChatPicker extends LitElement {
             ${newChat && this.gateway
                 ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
                 : nothing}
-            ${newChat && !this.query.trim() ? this.#searchHint() : nothing}
             <ul class="picker-list">
                 ${inviting && !this.query.trim() ? this.#byAddressRow() : nothing} ${typed ? this.#inviteAddressRow(typed) : nothing}
                 ${address ? this.#addressRow() : nothing} ${this.#sections(rows)} ${this.#gatewaySection(gw)}
