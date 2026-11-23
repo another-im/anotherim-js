@@ -30,6 +30,11 @@ new words: the end-to-end tests find controls by their English labels.
   be seen: among several of your own photos it now shows which one was
   quoted. With reduced motion asked of the system the band comes and
   goes without the fade (#152).
+- Rooms: the "✓✓ N views" row with the readers' faces heads your read
+  message's menu again when the room's eyes are off ("Show who read"),
+  and after a reconnect: the menu now asks for the readers itself and
+  the row comes in, on a right-click, a long press, a picture's or the
+  words' menu alike, and in a thread.
 - NixOS: the repository is a flake (`nix run
   git+https://dev.another.im/another-im/anotherim-js`), building
   libtacky from its submodule and the app offline. Contributed (#142).

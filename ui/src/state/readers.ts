@@ -36,7 +36,9 @@ export const ROOM_MARKERS_PUBLIC = 'room_markers_public';
 export class Readers extends Observable {
     #store: Store;
     #lists = new Map<string, ReaderRow[]>();
-    #reading = new Set<string>();
+    #reading = new Map<string, Promise<void>>();
+    /** Bumped at every connect: an ask from before it answers nothing. */
+    #gen = 0;
 
     constructor(store: Store) {
         super();
@@ -74,7 +76,11 @@ export class Readers extends Observable {
         });
         // What came while we were away is read again.
         store.onConnected((acc) => {
+            this.#gen++;
             for (const k of [...this.#lists.keys()]) if (k.startsWith(`${acc}\n`)) this.#lists.delete(k);
+            // An ask in flight from before: its answer may be the old one,
+            // or a refusal that would leave none until the next connect.
+            this.#reading.clear();
             this.changed();
         });
     }
@@ -86,28 +92,48 @@ export class Readers extends Observable {
 
     /** The chat's readers, newest read first; [] until read (a 1:1 chat's: its peer, libtacky 1.2.22 on). */
     list(acc: string, jid: string): readonly ReaderRow[] {
-        const k = key(acc, jid);
-        const got = this.#lists.get(k);
+        const got = this.#lists.get(key(acc, jid));
         if (got) return got;
-        if (acc && jid && !this.#reading.has(k)) {
-            this.#reading.add(k);
-            this.#store.api.messageReaders(acc, jid).then(
-                (rows) => {
-                    this.#reading.delete(k);
-                    if (this.#lists.has(k)) return;
-                    this.#lists.set(k, (Array.isArray(rows) ? rows : []).map((r: ReaderRow) => ({ ...r, timestamp: Number(r.timestamp) || 0, read_at: Number(r.read_at) || 0 })));
-                    this.changed();
-                },
-                () => {
-                    // Refused (a 1:1 chat before libtacky 1.2.22, a room
-                    // gone): none, kept until the next connect rather than
-                    // asked again on every redraw.
-                    this.#reading.delete(k);
-                    if (!this.#lists.has(k)) this.#lists.set(k, []);
-                },
-            );
-        }
+        if (acc && jid) void this.load(acc, jid);
         return [];
+    }
+
+    /** Whether the chat's readers are read (`list` answers them, not a [] meaning "not yet"). */
+    known(acc: string, jid: string): boolean {
+        return this.#lists.has(key(acc, jid));
+    }
+
+    /**
+     * Read the chat's readers if they are not yet: settled once `list` has
+     * them, or none on a refusal. One ask at a time per chat; an answer to
+     * an ask from before a connect is dropped, the lists of that account
+     * being read again after it.
+     */
+    load(acc: string, jid: string): Promise<void> {
+        const k = key(acc, jid);
+        if (this.#lists.has(k)) return Promise.resolve();
+        const pending = this.#reading.get(k);
+        if (pending) return pending;
+        const gen = this.#gen;
+        const p = this.#store.api.messageReaders(acc, jid).then(
+            (rows) => {
+                if (gen !== this.#gen || this.#reading.get(k) !== p) return;
+                this.#reading.delete(k);
+                if (this.#lists.has(k)) return;
+                this.#lists.set(k, (Array.isArray(rows) ? rows : []).map((r: ReaderRow) => ({ ...r, timestamp: Number(r.timestamp) || 0, read_at: Number(r.read_at) || 0 })));
+                this.changed();
+            },
+            () => {
+                // Refused (a 1:1 chat before libtacky 1.2.22, a room
+                // gone): none, kept until the next connect rather than
+                // asked again on every redraw.
+                if (gen !== this.#gen || this.#reading.get(k) !== p) return;
+                this.#reading.delete(k);
+                if (!this.#lists.has(k)) this.#lists.set(k, []);
+            },
+        );
+        this.#reading.set(k, p);
+        return p;
     }
 
     /** Who read the message at `ts`: every reader whose read point is at or past it. */

@@ -6233,6 +6233,60 @@ def reader_screen(theme, kind, w):
 SCREENS += reader_screens('night') + reader_screens('day')
 
 
+# The read row stays first in every menu of our read room message (lane
+# RB, the user's beta6 report: "the Telegram-like read row is missing from
+# the message's right-click menu"; #148's "(own) read count" group): on our
+# picture's own menu (#143, #144), by a long press on a phone, and with the
+# room's eyes switched off ("Show who read"), where nothing drawn had read
+# the room's readers and the menu opened without the row; it now asks and
+# the row comes in.
+OWN_PICTURE = (
+    "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 160, 120); "
+    "const m = { timestamp: Date.now() * 1000 + 5, is_outgoing: true, from_jid: 'ann@another.im', server_status: '', remote_status: 'read', edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], "
+    "content: { type: 'media', caption: 'The pond at dawn', attachments: [{ type: 'image', url: 'https://example.org/upload/rb-1.png', name: 'pond.png', mime: 'image/png', size: 4, path: '', thumb: k.toDataURL('image/png'), thumb_width: 160, thumb_height: 120 }] } }; "
+    "window.__smokePic = m.timestamp; v.messages = [...v.messages, m]; "
+    "return v.updateComplete.then(() => { const feed = v.shadowRoot.querySelector('.scroll'); feed.scrollTop = feed.scrollHeight; }); })()"
+)
+PIC_ROW = f"{CHAT}.querySelector(`aim-message-row[data-ts=\"${{window.__smokePic}}\"]`)"
+VIEWS_FIRST = f"(() => {{ const v = {VIEWS}; return !!v && v.querySelector('.label').textContent === '3 views' && v.querySelectorAll('.faces aim-avatar').length === 3 && !v.previousElementSibling?.classList.contains('item') && v.nextElementSibling?.classList.contains('item'); }})()"
+
+
+def read_row_screen(theme, kind, w):
+    steps = []
+    if 'eyes off' in kind:
+        steps.append("anotherim.store.settings.set('read_eyes_off', JSON.stringify(['ann@another.im tacky@conference.another.im']))")
+    steps += [
+        OPEN_ROOM,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        READERS,
+        TICK_ROWS,
+    ]
+    if 'file' in kind:
+        steps += [
+            OWN_PICTURE,
+            ('our picture is drawn in its file box', f"!!{PIC_ROW}?.shadowRoot.querySelector('.file[data-att=\"0\"] img')"),
+            f"(() => {{ const i = {PIC_ROW}.shadowRoot.querySelector('.file[data-att=\"0\"] img'); const b = i.getBoundingClientRect(); i.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 }})); }})()",
+            ("the picture's own menu, headed by the read row: \"3 views\" and three faces, then its items", f"{VIEWS_FIRST} && [...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Copy URL')"),
+        ]
+    elif 'long press' in kind:
+        steps += [
+            f"(() => {{ const e = {VIEWS_ROW}.shadowRoot.querySelector('.body'); const b = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', pointerId: 9, clientX: b.left + 6, clientY: b.top + 6 }})); }})()",
+            ('a long press on the words: the menu headed by the read row', VIEWS_FIRST),
+            f"{VIEWS_ROW}.shadowRoot.querySelector('.body').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true, pointerType: 'touch', pointerId: 9 }}))",
+        ]
+    else:
+        steps += [
+            ('the eyes are off in this room', f"{EYES}.filter(Boolean).length === 0"),
+            f"(() => {{ const b = {VIEWS_ROW}.shadowRoot.querySelector('.bubble').getBoundingClientRect(); {VIEWS_ROW}.shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 10, clientY: b.top + 10 }})); }})()",
+            ('no eye, yet the menu is headed by the read row', VIEWS_FIRST),
+        ]
+    steps.append(('the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"))
+    return (f'room read row{kind} {theme}', w, 720, steps, '', None, theme)
+
+
+SCREENS += [read_row_screen(theme, kind, w) for theme in ('night', 'day') for kind, w in ((' file', 1100), (' file phone', 360), (' long press phone', 360), (' eyes off', 1100))]
+
+
 # A 1:1 chat's reader (RV1, the user 2026-11-21: "in the right click menu
 # of my friend [the avatar] is missing"): libtacky names the peer by their
 # name as the reader's nick, which made the face `peer/name`, an initial.

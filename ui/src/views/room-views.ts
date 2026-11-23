@@ -96,6 +96,25 @@ export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid'
 }
 
 /**
+ * The views line for a message menu that opened without it because the
+ * chat's readers were not read yet: nothing drawn asks for them while the
+ * chat's eyes are off ("Show who read"), nor between a connect and the
+ * next draw, so the menu asks and, once they are in, heads the same menu
+ * with the line if it is still the one open (the user, 2026-11-18: the
+ * top row of our message's menu, which is not an eye).
+ */
+export function viewsLater(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): void {
+    const r = readers(store);
+    const opened = store.ui.state.menu;
+    if (!opened || opened.head || !m.is_outgoing || !r.counting || r.known(acc, chat.jid)) return;
+    void r.load(acc, chat.jid).then(() => {
+        if (store.ui.state.menu !== opened) return;
+        const head = viewsHead(store, acc, chat, m);
+        if (head) store.ui.menu({ ...opened, head });
+    });
+}
+
+/**
  * The readers' list: a menu titled "Read by N", one line a reader with
  * when they read it, a tap their card. With `back`, it stands in the
  * message menu's place, a Back row atop going back to it (the user,

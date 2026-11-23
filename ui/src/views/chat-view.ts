@@ -35,7 +35,7 @@ import { pins } from '../state/pins.js';
 import { sharedPins } from '../state/shared-pins.js';
 import { hasPins } from './pin-entries.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
-import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, type SeenFace } from './room-views.js';
+import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import type { MessageReader } from '../protocol/generated/api.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
@@ -4116,6 +4116,7 @@ export class AimChatView extends LitElement {
                 ? undefined
                 : reactionBar(store, this.acc, chat.jid, m),
         });
+        if (!failed) viewsLater(store, this.acc, chat, m);
     }
 
     /** A finger dragged the bubble far enough: the same as Reply on its menu. */

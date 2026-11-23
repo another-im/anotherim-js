@@ -1,5 +1,5 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
-import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, type SeenFace } from './room-views.js';
+import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import { readers } from '../state/readers.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
@@ -495,6 +495,7 @@ export class AimThreadPane extends LitElement {
             // Our room message: how many read it, a tap who (room-views.ts).
             head: viewsHead(store, pane.acc, this.#chatOf(pane), m),
         });
+        viewsLater(store, pane.acc, this.#chatOf(pane), m);
     }
 }
 
