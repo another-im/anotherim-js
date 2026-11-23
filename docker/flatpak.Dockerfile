@@ -25,9 +25,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 # python3 and make for tools/flatpak-sources.py (which reads the backend's
 # pins through its make), ccache for --ccache, xz/zstd and
 # patch for the sources flatpak-builder unpacks, elfutils for the eu-strip
-# and eu-elfcompress it runs on the binaries after the build.
+# and eu-elfcompress it runs on the binaries after the build, gpg and
+# gpg-agent for the signed commits of `make flatpak-repo` (docs/flatpak.md).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         flatpak flatpak-builder ca-certificates git make python3 ccache \
-        xz-utils zstd patch curl bzip2 unzip appstream elfutils \
+        xz-utils zstd patch curl bzip2 unzip appstream elfutils gpg gpg-agent \
     && rm -rf /var/lib/apt/lists/*

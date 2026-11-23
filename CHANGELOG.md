@@ -80,6 +80,13 @@ new words: the end-to-end tests find controls by their English labels.
   GIFs play while pointed at. Settings → Appearance → "Play GIFs
   automatically" turns autoplay back on; reduced motion keeps it off.
   A GIF stops off screen and while the window is hidden.
+- Linux: our own Flatpak repository, https://flatpak.another.im/, so
+  `flatpak update` brings new versions. Betas are published on its beta
+  branch (`flatpak install --from
+  https://flatpak.another.im/another-im-beta.flatpakref`); a stable
+  branch starts with 0.9.0. The release page's Flatpak now updates from
+  the repository too; an older one installed beside it is removed with
+  `flatpak uninstall im.another.messenger//master`.
 
 ## 0.9.0-beta6 — 2026-11-23
 
