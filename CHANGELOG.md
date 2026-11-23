@@ -30,6 +30,13 @@ new words: the end-to-end tests find controls by their English labels.
   be seen: among several of your own photos it now shows which one was
   quoted. With reduced motion asked of the system the band comes and
   goes without the fade (#152).
+- Rooms: a message someone else wrote that shows a read count under it
+  ("1") now has the same "✓✓ 1 view" row with the readers' faces atop
+  its menu, opening who read it, as yours do.
+- Desktop: menus are a little tighter (rows, the reaction bar and the
+  lines between groups), so your own message's whole menu fits a
+  720-pixel-tall window without scrolling; nothing in it is removed or
+  moved, and a phone's menus are unchanged.
 - Rooms: the "✓✓ N views" row with the readers' faces heads your read
   message's menu again when the room's eyes are off ("Show who read"),
   and after a reconnect: the menu now asks for the readers itself and

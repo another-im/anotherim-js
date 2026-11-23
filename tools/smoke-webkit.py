@@ -1651,7 +1651,7 @@ SCREENS = [
         MENU_ON_LAST,
         ('the quick six, the five extras in order, then "+"', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.quick button')]; return b.length === 12 && b.slice(6, 11).map((x) => x.textContent.trim()).join() === ['\\u{{1F525}}', '\\u{{1F389}}', '\\u{{1F914}}', '\\u{{1F440}}', '\\u{{1F680}}'].join() && b.at(-1).classList.contains('more'); }})()"),
         ('one row', f"new Set([...{OVERLAYS}.querySelectorAll('.quick button')].map((b) => Math.round(b.getBoundingClientRect().top))).size === 1"),
-        ('the "+" whole inside the menu, no emoji past it', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); const r = {OVERLAYS}.querySelector('.quick button.more').getBoundingClientRect(); const e = {OVERLAYS}.querySelector('.quick-emoji').getBoundingClientRect(); return r.width === 36 && r.left >= m.left && r.right <= m.right + 0.5 && e.right <= r.left; }})()"),
+        ('the "+" whole inside the menu, no emoji past it', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); const r = {OVERLAYS}.querySelector('.quick button.more').getBoundingClientRect(); const e = {OVERLAYS}.querySelector('.quick-emoji').getBoundingClientRect(); return r.width === (innerWidth > 720 ? 32 : 36) && r.left >= m.left && r.right <= m.right + 0.5 && e.right <= r.left; }})()"),
         ('the whole bar shown on a desktop, a sideways scroll on a phone', f"(() => {{ const q = {OVERLAYS}.querySelector('.quick-emoji'); return innerWidth > 500 ? q.scrollWidth <= q.clientWidth + 1 : q.scrollWidth > q.clientWidth; }})()"),
         ('and the menu stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ], '', None, theme)
@@ -6261,7 +6261,16 @@ def read_row_screen(theme, kind, w):
         READERS,
         TICK_ROWS,
     ]
-    if 'file' in kind:
+    if 'theirs' in kind:
+        # The user's case (2026-11-23, a private room): someone else's
+        # message showing "1" under it, right-clicked; its menu now starts
+        # with that count and the reader's face.
+        steps += [
+            ("someone else's message carries an eye with a count", f"[...{CHAT}.querySelectorAll('aim-message-row')].some((r) => r.message && !r.message.is_outgoing && r.shadowRoot.querySelector('.read-eye .read-count'))"),
+            f"(() => {{ const r = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message && !r.message.is_outgoing && r.message.content?.type === 'text' && r.shadowRoot.querySelector('.read-eye .read-count')).at(-1); window.__theirsCount = Number(r.shadowRoot.querySelector('.read-eye .read-count').textContent); r.scrollIntoView({{ block: 'center' }}); const e = r.shadowRoot.querySelector('.body'); const b = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: b.left + 6, clientY: b.top + 6 }})); }})()",
+            ("its menu starts with the count under the bubble and the readers' faces, then Reply", f"(() => {{ const v = {VIEWS}; const n = window.__theirsCount; return !!v && v.querySelector('.label').textContent === (n === 1 ? '1 view' : n + ' views') && v.querySelectorAll('.faces aim-avatar').length === Math.min(n, 3) && v.nextElementSibling?.textContent.trim() === 'Reply'; }})()"),
+        ]
+    elif 'file' in kind:
         steps += [
             OWN_PICTURE,
             ('our picture is drawn in its file box', f"!!{PIC_ROW}?.shadowRoot.querySelector('.file[data-att=\"0\"] img')"),
@@ -6284,7 +6293,65 @@ def read_row_screen(theme, kind, w):
     return (f'room read row{kind} {theme}', w, 720, steps, '', None, theme)
 
 
-SCREENS += [read_row_screen(theme, kind, w) for theme in ('night', 'day') for kind, w in ((' file', 1100), (' file phone', 360), (' long press phone', 360), (' eyes off', 1100))]
+SCREENS += [read_row_screen(theme, kind, w) for theme in ('night', 'day') for kind, w in ((' file', 1100), (' file phone', 360), (' long press phone', 360), (' eyes off', 1100), (' theirs', 1100), (' theirs phone', 360))]
+
+
+# Our own message's menu fits a 720-pixel-tall window whole, no scroll
+# (the user, 2026-11-23, after #148's order made it longer): the reaction
+# bar, the read row and every group, nothing taken out or moved, on a room
+# message of ours read by three and a 1:1 one read by the peer, words or a
+# picture (edited, so Edit history is there too), and a send that failed
+# (its own short menu); at 720 and 800 pixels tall, and on a phone.
+def own_row(chat_kind, what):
+    status = "server_status: 'failed', remote_status: '', fail_reason: 'network'" if what == 'failed' else "server_status: '', remote_status: 'read'"
+    content = ("{ type: 'media', caption: 'The pond at dawn', attachments: [{ type: 'image', url: 'https://example.org/upload/fit-1.png', name: 'pond.png', mime: 'image/png', size: 4, path: '', thumb: k.toDataURL('image/png'), thumb_width: 160, thumb_height: 120 }] }"
+               if what == 'picture' else "{ type: 'text', body: 'See you at eight' }")
+    return (
+        "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 160, 120); "
+        "const m = { timestamp: Date.now() * 1000 + 7, is_outgoing: true, from_jid: 'ann@another.im', " + status + ", edited: true, edited_ts: Date.now() * 1000 + 8, has_history: true, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], content: " + content + " }; "
+        "window.__fitRow = m.timestamp; v.messages = [...v.messages, m]; "
+        "return v.updateComplete.then(() => { const feed = v.shadowRoot.querySelector('.scroll'); feed.scrollTop = feed.scrollHeight; }); })()"
+    )
+
+
+FIT_ROW = f"{CHAT}.querySelector(`aim-message-row[data-ts=\"${{window.__fitRow}}\"]`)"
+MENU_TIGHT = ('a desktop menu is the tight one: 32-pixel reaction buttons, items 6 px top and bottom', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const i = m.querySelector('button.item'); const q = m.querySelector('.quick button'); return getComputedStyle(i).paddingTop === '6px' && (!q || q.getBoundingClientRect().width === 32); }})()")
+MENU_WHOLE = ('the whole menu shows, no scroll, inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu'); const r = m.getBoundingClientRect(); return m.scrollHeight <= m.clientHeight + 1 && r.top >= 0 && r.bottom <= innerHeight; }})()")
+
+
+def own_menu_screen(theme, chat_kind, what, w, h):
+    room = chat_kind == 'room'
+    steps = [
+        OPEN_ROOM if room else OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.settings.set('use_threads', '1')",
+    ]
+    if room:
+        steps.append(READERS)
+    steps += [
+        own_row(chat_kind, what),
+        ('our row is drawn', f"!!{FIT_ROW}"),
+        # Opened where a right-click on the row would put it: the window's
+        # corner keeps it in, so the menu is as tall as it can be placed.
+        f"(() => {{ const b = {FIT_ROW}.shadowRoot.querySelector('.bubble'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
+    ]
+    if what == 'failed':
+        steps.append(('the failed send\'s own menu: Retry first, no reactions', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t[0] === 'Retry' && !{OVERLAYS}.querySelector('.menu .quick'); }})()"))
+    else:
+        label = '3 views' if room else '1 view'
+        steps.append((f'the reaction bar, then "{label}", then Reply', f"(() => {{ const v = {VIEWS}; return !!{OVERLAYS}.querySelector('.menu .quick') && !!v && v.querySelector('.label').textContent === '{label}' && v.nextElementSibling?.textContent.trim() === 'Reply'; }})()"))
+        steps.append(('every group there: Edit history and View XML' + (', Copy URL' if what == 'picture' else '') + ('' if room else ', Delete… last'), f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return {'true' if room else "t.at(-1) === 'Delete…'"} && t.includes('Edit history') && t.includes('View XML') && t.includes('Select') && {'t.includes(\'Copy URL\')' if what == 'picture' else 'true'}; }})()"))
+    steps.append(MENU_WHOLE)
+    if w > 720:
+        steps.append(MENU_TIGHT)
+    suffix = ' phone' if w < 600 else f' {h}'
+    return (f'own menu fits {chat_kind} {what}{suffix} {theme}', w, h, steps, '', None, theme)
+
+
+SCREENS += [own_menu_screen(theme, c, what, w, h)
+            for theme in ('night', 'day')
+            for c, what in (('room', 'text'), ('room', 'picture'), ('chat', 'text'), ('chat', 'picture'), ('chat', 'failed'))
+            for w, h in ((1100, 720), (1100, 800), (360, 720))]
 
 
 # A 1:1 chat's reader (RV1, the user 2026-11-21: "in the right click menu

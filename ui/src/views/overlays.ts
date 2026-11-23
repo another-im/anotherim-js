@@ -387,6 +387,37 @@ export class AimOverlays extends LitElement {
                 margin-inline-start: -7px;
             }
 
+            /* A desktop's menus are tighter (the user, 2026-11-23): our own
+               message's menu, the reaction bar, the read row and every
+               group of #148's order, fits a 720-pixel-tall window whole.
+               A phone's (no more than 720 pixels wide) keeps its larger
+               rows for a finger. */
+            @media (min-width: 721px) {
+                .menu {
+                    padding: 4px 0;
+                }
+                .menu button.item,
+                .menu button.views {
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                }
+                .menu .sep {
+                    margin: 3px 0;
+                }
+                .menu button.views {
+                    margin-bottom: 3px;
+                }
+                .quick {
+                    padding: 0 8px 4px;
+                    margin-bottom: 3px;
+                }
+                .quick button {
+                    width: 32px;
+                    height: 32px;
+                    font-size: 19px;
+                }
+            }
+
             /* -- dialog ----------------------------------------------- */
 
             .dialog-scrim {

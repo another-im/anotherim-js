@@ -77,11 +77,13 @@ function faceJid(room: string, nick: string): string {
 }
 
 /**
- * The views line over our room message's menu, or none with no reader (the
- * menu stays as it was rather than saying "no views"). Its tap lists them.
+ * The views line over a message's menu: whoever's message it is, the
+ * readers its eye counts (the user, 2026-11-23: a room's message of
+ * someone else that shows "1" under it heads its menu with "1 view" too;
+ * in a 1:1 chat only ours have readers), or none with no reader (the menu
+ * stays as it was rather than saying "no views"). Its tap lists them.
  */
 export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): MenuHead | undefined {
-    if (!m.is_outgoing) return undefined;
     const list = readersOfRow(store, acc, chat, m);
     const n = list.length;
     if (!n) return undefined;
@@ -106,7 +108,7 @@ export function viewsHead(store: Store, acc: string, chat: Pick<ChatEntry, 'jid'
 export function viewsLater(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'name'>, m: Message): void {
     const r = readers(store);
     const opened = store.ui.state.menu;
-    if (!opened || opened.head || !m.is_outgoing || !r.counting || r.known(acc, chat.jid)) return;
+    if (!opened || opened.head || (!m.is_outgoing && !chat.groupchat) || !r.counting || r.known(acc, chat.jid)) return;
     void r.load(acc, chat.jid).then(() => {
         if (store.ui.state.menu !== opened) return;
         const head = viewsHead(store, acc, chat, m);

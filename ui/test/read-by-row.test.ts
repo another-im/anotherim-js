@@ -145,6 +145,30 @@ describe("our room message's menu starts with who read it", () => {
     });
 });
 
+describe("someone else's room message: the row as its eye counts", () => {
+    it('heads the menu with the count under the bubble; a message no one read has none', async () => {
+        const p = await open(ROOM);
+        const theirs = () => p.rows().filter((r) => r.message && !r.message.is_outgoing && r.message.content?.type === 'text' && !r.message.retracted);
+        await waitUntil(() => theirs().length > 2);
+        // Read up to a message in the middle: the ones before it carry an eye, those after none.
+        const mid = theirs()[Math.floor(theirs().length / 2)]!.message!.timestamp;
+        p.backend.notify('mock', 'readers', { jid: ROOM, nicks: ['reed', 'mira', 'Kalev'], timestamp: mid });
+        const count = (r: AimMessageRow) => r.shadowRoot!.querySelector('.read-eye .read-count')?.textContent ?? '';
+        await waitUntil(() => theirs().some((r) => count(r) !== ''));
+        const seen = theirs().find((r) => count(r) !== '')!;
+        const n = Number(count(seen));
+        const menu = p.rightClick(seen.shadowRoot!.querySelector('.body')!)!;
+        expect(menu.head?.label).toBe(n === 1 ? '1 view' : `${n} views`);
+        expect(menu.head!.faces).toHaveLength(Math.min(n, 3));
+        menu.head!.run({ x: 1, y: 2 }, () => {});
+        expect(p.store.ui.state.menu!.title).toBe(n === 1 ? 'Read by 1 person' : `Read by ${n} people`);
+        const unseen = theirs().find((r) => r.message!.timestamp > mid && count(r) === '')!;
+        expect(unseen).toBeTruthy();
+        expect(p.rightClick(unseen.shadowRoot!.querySelector('.body')!)!.head).toBeUndefined();
+        await p.done();
+    });
+});
+
 describe("a room's readers across a connect", () => {
     it('an ask from before a connect, refused after it, does not leave the room with no readers: it is asked again', async () => {
         const { transport, backend } = await fakeBackend();

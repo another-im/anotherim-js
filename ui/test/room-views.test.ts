@@ -144,7 +144,11 @@ describe('the views line over our room message’s menu', () => {
         const direct = viewsHead(store, ACC, { jid: 'pavel@another.im', groupchat: false, name: 'Pavel' }, read())!;
         expect(direct.label).toBe('1 view');
         expect(direct.faces).toEqual([{ acc: ACC, jid: 'pavel@another.im', name: 'Pavel' }]);
-        expect(viewsHead(store, ACC, ROOM_CHAT, read({ is_outgoing: false }))).toBeUndefined();
+        // Theirs in a 1:1 chat: no reader to count. Someone else's in a room
+        // (2026-11-23): its readers, as its eye counts them, its author left out.
+        expect(viewsHead(store, ACC, { jid: 'pavel@another.im', groupchat: false }, read({ is_outgoing: false, from_jid: 'pavel@another.im' }))).toBeUndefined();
+        expect(viewsHead(store, ACC, ROOM_CHAT, read({ is_outgoing: false, from_jid: `${ROOM}/mira`, nick: 'mira' }))!.label).toBe('1 view');
+        expect(viewsHead(store, ACC, ROOM_CHAT, read({ is_outgoing: false, from_jid: `${ROOM}/reed`, nick: 'reed' }))).toBeUndefined();
         expect(viewsHead(store, ACC, ROOM_CHAT, read({ server_status: 'sending' }))).toBeUndefined();
         store.settings.set(SEND_CHAT_MARKERS, '0');
         expect(viewsHead(store, ACC, ROOM_CHAT, read())).toBeUndefined();
