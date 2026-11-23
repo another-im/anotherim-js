@@ -1,5 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
+import { isGuestAccount } from './guest-link.js';
 import { keystore as idbKeystore, mutes as idbMutes, names as idbNames, tagFor, type PushRecord } from '../push/keystore.js';
 import { PushMirror, type MirrorStore } from './push-mirror.js';
 import { fromBase64, toBase64 } from '../push/envelope.js';
@@ -387,6 +388,8 @@ export class Push {
 
     /** Register one account; joins a registration already in flight for it. */
     register(acc: string): Promise<void> {
+        // A guest's anonymous session is never registered for push: nothing reaches a guest whose tab is shut.
+        if (isGuestAccount(acc)) return Promise.resolve();
         const running = this.#inflight.get(acc);
         if (running) return running;
         const locked = this.#store.state?.storageStatus === 'call';

@@ -2200,6 +2200,7 @@
   "This link does not open a room.": "",
   "This link has expired or is not valid": "",
   "This link has expired.": "",
+  "This link has no room in it. Ask for the whole link.": "",
   "This message has no id yet, so it cannot open a thread.": "",
   "This message is long ({size}).": "",
   "This opens {number} in your phone or calling app.": "",

@@ -6,8 +6,11 @@ import { muc2 } from './muc2.js';
 import { roomRow } from './bookmarks.js';
 import { muc2Voice } from './muc2-voice.js';
 import { gridKey, groupCallGrid } from './group-call-grid.js';
+import { forgetCached, watchCached } from './attachments.js';
+import { forgetLocal } from './local-keys.js';
 import {
     GUEST_ACCOUNT_KEY,
+    GUEST_CACHED_KEY,
     GUEST_NAME_MAX,
     GUEST_PLACEHOLDER_NICK,
     guestUri,
@@ -73,6 +76,8 @@ export class Guest extends Observable {
      * far by its last `conn <PowProgress>`.
      */
     checking = false;
+    /** The session dropped while in, and libtacky is bringing it back. */
+    reconnecting = false;
     powTries = 0;
     problem: GuestProblem = '';
     name = rememberedName();
@@ -93,12 +98,23 @@ export class Guest extends Observable {
             if (!mine(a)) return;
             if (a.state === 'connected') {
                 this.connected = true;
+                const back = this.reconnecting;
+                this.reconnecting = false;
                 this.#checked();
+                // Back after a drop: the voice channel joined again if the call went with it.
+                if (back && this.phase === 'in' && this.voice && !groupCallGrid(store).call(gridKey(this.acc, this.voice))) {
+                    this.#callSeen = false;
+                    groupCallGrid(store).drawnElsewhere(gridKey(this.acc, this.voice));
+                    void muc2Voice(store).join(this.acc, this.voice, this.link?.room ?? '');
+                }
                 this.#settle(true);
                 this.changed();
-            } else if (a.state === 'disconnected' && this.phase === 'in') {
-                // The session went under us (the server, the network): the call went with it.
-                void this.leave();
+            } else if (this.phase === 'in' && this.connected) {
+                // A drop: libtacky resumes the guest's session and joins it
+                // back by the token (lane GL); the shell says so and waits.
+                // Only the session's end for good (<Disconnected>) ends the guest.
+                this.reconnecting = true;
+                this.changed();
             }
         });
         b.on('conn', 'AuthError', (a: Record<string, JsonValue>) => {
@@ -116,8 +132,9 @@ export class Guest extends Observable {
             this.changed();
         });
         b.on('conn', 'Disconnected', (a: Record<string, JsonValue>) => {
-            if (!mine(a) || this.connected) return;
-            this.#fail('unreachable');
+            if (!mine(a)) return;
+            if (!this.connected) this.#fail('unreachable');
+            else if (this.phase === 'in') void this.leave();
         });
         // The JID the server assigned, at each bind (libtacky's anonymous account, since 1.3.0-beta7).
         b.on('account', 'Ready', (a: Record<string, JsonValue>) => {
@@ -136,8 +153,15 @@ export class Guest extends Observable {
             if (this.phase !== 'in' || !this.voice) return;
             const up = !!groupCallGrid(store).call(gridKey(this.acc, this.voice));
             if (up) this.#callSeen = true;
-            else if (this.#callSeen) void this.leave();
+            // A drop takes the call with it: the session coming back joins it again (below).
+            else if (this.#callSeen && !this.reconnecting) void this.leave();
         });
+        // The files a closed tab's guest left in the caches go at the next start.
+        const leftFiles = readCached();
+        if (leftFiles.length) {
+            writeCached([]);
+            void forgetCached(leftFiles);
+        }
         // A guest account a closed tab left behind is removed at the next start.
         const stale = readStale();
         if (stale) {
@@ -147,6 +171,7 @@ export class Guest extends Observable {
                 off();
                 if (s.accounts.some((x) => x.toLowerCase() === stale) && stale !== this.acc) store.api.accountRemove(stale);
                 if (stale !== this.acc) {
+                    forgetLocal(stale);
                     markGuestAccount(stale, false);
                     writeStale('');
                 }
@@ -175,8 +200,10 @@ export class Guest extends Observable {
         this.phase = 'page';
         this.problem = '';
         this.preview = null;
+        // Nothing is asked of the link's server before Join as guest (the
+        // review of PR 150: a link names any server, and the proof of work
+        // costs the visitor's machine): the page shows what the link says.
         this.changed();
-        void this.#readCard();
     }
 
     setName(name: string): void {
@@ -184,14 +211,14 @@ export class Guest extends Observable {
         this.changed();
     }
 
-    /** Sign in anonymously (once per session) and read the link's card. */
+    /** Read the link's card on the session Join as guest made (`muc2 preview`): the room's name for the shell, a spent token said before the join. */
     async #readCard(): Promise<void> {
         const link = this.link;
         if (!link) return;
         this.reading = true;
         this.changed();
         try {
-            if (!(await this.#session())) return;
+            if (!this.acc || !this.connected) return;
             try {
                 this.preview = await muc2(this.#store).preview(this.acc, link.room, link.token);
             } catch (err) {
@@ -222,6 +249,13 @@ export class Guest extends Observable {
             this.powTries = 0;
             markGuestAccount(acc, true);
             writeStale(acc);
+            // The room's files this session keeps in the browser's caches, noted as they come.
+            const files = new Set(readCached());
+            watchCached((url) => {
+                if (files.has(url)) return;
+                files.add(url);
+                writeCached([...files]);
+            });
             // libtacky's anonymous account (since 1.3.0-beta7): no password,
             // nothing kept past the session; the nick, required, is every
             // join's (a placeholder until a name is typed: the join names it).
@@ -262,6 +296,13 @@ export class Guest extends Observable {
         this.#callSeen = false;
         this.#store.api.accountRemove(acc);
         writeStale('');
+        // What the session left in the browser goes with it: its files in
+        // the caches, and the account named as the one in front.
+        watchCached(null);
+        const files = readCached();
+        writeCached([]);
+        void forgetCached(files);
+        forgetLocal(acc);
         // Out of the guests' set once the list no longer names it, so the
         // shell never takes it for the user's own account meanwhile.
         const off = this.#store.subscribe((s) => {
@@ -285,7 +326,12 @@ export class Guest extends Observable {
             this.changed();
             return false;
         }
-        if (!this.preview) void this.#readCard();
+        if (!this.preview) await this.#readCard();
+        if ((this.problem as GuestProblem) === 'bad-token') {
+            this.phase = 'page';
+            this.changed();
+            return false;
+        }
         // The name for every join from now on (the text channels' too).
         this.#store.api.wire.account.set({ acc: this.acc, nick: name });
         this.#refusal = null;
@@ -328,11 +374,19 @@ export class Guest extends Observable {
         // it, and the first open, still under way then, may land after the second.
         // While in, the channel stays open: the chat's own Back (a phone's
         // header) closes it, and the shell has no list to go back to.
+        // Nothing else opens in its place either (a member's private chat,
+        // a link): the guest shell has the channel and nothing else.
+        let reopening = false;
+        // Bounded: an open that does not land where asked is not asked forever.
+        const tries = new Map<string, number>();
         const off = this.#store.subscribe((s) => {
             if (this.phase !== 'in' || this.acc !== acc || this.text !== text) return off();
-            const jid = row();
-            if (!jid || s.openChat === jid) return;
-            if (s.openChat === `${text}?join` || s.openChat === '') void this.#store.openChat(jid, acc);
+            const jid = row() ?? `${text}?join`;
+            if (s.openChat === jid) return tries.clear();
+            if (reopening || (tries.get(jid) ?? 0) >= 3) return;
+            tries.set(jid, (tries.get(jid) ?? 0) + 1);
+            reopening = true;
+            void this.#store.openChat(jid, acc).finally(() => (reopening = false));
         });
     }
 
@@ -379,6 +433,24 @@ function readStale(): string {
         return (globalThis.localStorage?.getItem(GUEST_ACCOUNT_KEY) ?? '').toLowerCase();
     } catch {
         return '';
+    }
+}
+
+function readCached(): string[] {
+    try {
+        const v = JSON.parse(globalThis.localStorage?.getItem(GUEST_CACHED_KEY) ?? '[]') as unknown;
+        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
+function writeCached(urls: string[]): void {
+    try {
+        if (urls.length) globalThis.localStorage?.setItem(GUEST_CACHED_KEY, JSON.stringify(urls));
+        else globalThis.localStorage?.removeItem(GUEST_CACHED_KEY);
+    } catch {
+        /* no storage: the next start finds nothing to clear */
     }
 }
 

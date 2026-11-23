@@ -39,6 +39,9 @@ import { AimAppShell } from '../src/views/app-shell.js';
 import type { AimGuest } from '../src/views/guest.js';
 import type { AimWelcome } from '../src/views/welcome.js';
 import { WAIT } from './timing.js';
+import { CACHE, noteCached } from '../src/state/attachments.js';
+import { GUEST_CACHED_KEY } from '../src/state/guest-link.js';
+import { FRONT_KEY } from '../src/state/local-keys.js';
 
 /*
  * The guest's way into a conference from a link (state/guest.ts,
@@ -144,28 +147,45 @@ describe('the link', () => {
     });
 });
 
+describe('a link with no room', () => {
+    it('/m/TOKEN, sent as #m/TOKEN, says it has no room and opens nothing', async () => {
+        const { backend, shell, store, sent } = await boot('#m/Mt7pQ2xV9kL4wR8nB3cHfA');
+        await until(() => expect(store.ui.state.toast).toBe('This link has no room in it. Ask for the whole link.'));
+        expect(location.hash).toBe('');
+        expect(pageOf(shell)).toBeNull();
+        expect(adds(sent)).toEqual([]);
+        await backend.stop();
+    });
+});
+
 describe('the join page', () => {
     it('opens for a join link with no account, signs in anonymously on the room’s server and shows the card', async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
         await until(() => expect(pageOf(shell)).not.toBeNull());
         expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
-        await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('Daily standup'));
-        expect(inPage(shell, '.chip.online')?.textContent).toBe('3 online');
-        expect(adds(sent).map((f) => f[2])).toEqual([{ acc: 'another.im', anonymous: 1, nick: 'guest' }]);
-        expect(isGuestAccount('another.im')).toBe(true);
-        expect(localStorage.getItem(GUEST_ACCOUNT_KEY)).toBe('another.im');
+        // What the link says, and nothing asked of its server before a click.
+        expect(inPage(shell, '.room-name')?.textContent).toBe('standup');
+        expect(inPage(shell, '.sub')?.textContent).toBe(GUEST_MEETING);
+        await new Promise((r) => setTimeout(r, 300));
+        expect(adds(sent)).toEqual([]);
         // The three ways in, in that order.
         const ways = [...pageOf(shell)!.shadowRoot!.querySelectorAll('.ways .btn')].map((b) => b.className.split(' ').at(-1));
         expect(ways).toEqual(['join-guest', 'sign-in', 'create']);
         // No name, no join.
         expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
         expect(guest(store).active).toBe(true);
+        // Join as guest signs in on the room's server, under the name.
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(adds(sent).map((f) => f[2])).toEqual([{ acc: 'another.im', anonymous: 1, nick: 'Kati' }]));
+        expect(isGuestAccount('another.im')).toBe(true);
+        expect(localStorage.getItem(GUEST_ACCOUNT_KEY)).toBe('another.im');
         await backend.stop();
     });
 
     it('joins as a guest: the token with the name, the voice channel, the text channel beside it', async () => {
         const { backend, shell, sent, asked, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
-        await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('Daily standup'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         expect(localStorage.getItem(GUEST_NAME_KEY)).toBeNull();
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
@@ -195,7 +215,7 @@ describe('the join page', () => {
 
     it('Leave ends the call and the session; the page offers to join again', async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
-        await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('Daily standup'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(groupCallGrid(store).call(gridKey('another.im', 'standup.meeting@muc2.another.im'))).not.toBeNull());
@@ -217,7 +237,7 @@ describe('the join page', () => {
 
     it('hanging up in the call ends the session too', async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
-        await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('Daily standup'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         const key = gridKey('another.im', 'standup.meeting@muc2.another.im');
@@ -230,7 +250,7 @@ describe('the join page', () => {
 
     it('says a room closed to guests in one line', async () => {
         const { backend, shell, store } = await boot(link(GUEST_CLOSED, GUEST_CLOSED_TOKEN));
-        await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('Board meeting'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('This room does not admit guests'));
@@ -240,7 +260,7 @@ describe('the join page', () => {
 
     it('says a full room in one line', async () => {
         const { backend, shell } = await boot(link(GUEST_FULL, GUEST_FULL_TOKEN));
-        await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('All hands'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('The room is full'));
@@ -248,15 +268,21 @@ describe('the join page', () => {
     });
 
     it('says a bad token in one line, and offers no join', async () => {
-        const { backend, shell } = await boot(link(GUEST_MEETING, 'nope'));
-        await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('This link has expired or is not valid'));
+        const { backend, shell, asked } = await boot(link(GUEST_MEETING, 'nope'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('This link has expired or is not valid'));
+        expect(asked.some((f) => f[0] === 'muc2' && f[1] === 'join')).toBe(false);
         expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
         await backend.stop();
     });
 
     it('on a server without SASL ANONYMOUS: one line, the other two ways in, no retry', async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_NOANON, GUEST_NOANON_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('Guest joining is not available on this server'));
         expect(guest(store).problem).toBe('no-anonymous');
         // No session, so no card: the room's address alone.
@@ -280,20 +306,24 @@ describe('the join page', () => {
 describe("the guest's proof of work", () => {
     it('says "Checking your browser\u2026" while it runs, Join as guest held, and goes once the session is up', async () => {
         const { backend, shell, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
-        await until(() => expect(inPage(shell, '.checking')?.textContent?.trim()).toBe('Checking your browser\u2026'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        expect(inPage(shell, '.checking')).toBeNull();
         await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(inPage(shell, '.checking')?.textContent?.trim()).toBe('Checking your browser\u2026'));
         expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(true);
         await until(() => expect(guest(store).powTries).toBeGreaterThan(0));
         await until(() => expect(guest(store).connected).toBe(true));
-        await pageOf(shell)!.updateComplete;
-        expect(inPage(shell, '.checking')).toBeNull();
-        expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(false);
+        expect(guest(store).checking).toBe(false);
+        await until(() => expect(guest(store).phase).toBe('in'));
         await backend.stop();
     });
 
     it('keeps the button held while the solve goes on', async () => {
         const { backend, shell, store } = await boot(link(GUEST_SLOWPOW, GUEST_SLOWPOW_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
         await until(() => expect(guest(store).powTries).toBe(90000));
         await pageOf(shell)!.updateComplete;
         expect(inPage(shell, '.checking')).not.toBeNull();
@@ -304,9 +334,12 @@ describe("the guest's proof of work", () => {
 
     it('refused: one line, the button back, and trying again signs in anew', async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_POWFAIL, GUEST_POWFAIL_TOKEN));
-        await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('Could not verify your browser, try again'));
-        expect(inPage(shell, '.checking')).toBeNull();
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(inPage(shell, '.problem')?.textContent?.trim()).toBe('Could not verify your browser, try again'));
+        await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, '.checking')).toBeNull();
         expect((inPage(shell, '.join-guest') as HTMLButtonElement).disabled).toBe(false);
         await until(() => expect(removes(sent)).toHaveLength(1));
         (inPage(shell, '.join-guest') as HTMLButtonElement).click();
@@ -319,10 +352,11 @@ describe("the guest's proof of work", () => {
 describe('the other two ways in', () => {
     it('Sign in drops the session and shows the sign-in with the link kept for the account', async () => {
         const { backend, shell, sent, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
-        await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('Daily standup'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         (inPage(shell, '.sign-in') as HTMLButtonElement).click();
         await until(() => expect(pageOf(shell)).toBeNull());
-        expect(removes(sent).map((f) => f[2])).toEqual([{ acc: 'another.im' }]);
+        // No session was made before a click: nothing to remove.
+        expect(removes(sent)).toEqual([]);
         await until(() => expect(shell.shadowRoot!.querySelector<AimWelcome>('aim-welcome')?.shadowRoot?.querySelector('aim-signin-card')).not.toBeNull());
         const card = shell.shadowRoot!.querySelector<AimWelcome>('aim-welcome')!.shadowRoot!.querySelector('aim-signin-card')!;
         expect((card as unknown as { stage: string }).stage).toBe('menu');
@@ -337,10 +371,132 @@ describe('the other two ways in', () => {
 
     it("Create an account opens the sign-up on the room's server", async () => {
         const { backend, shell } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
-        await until(() => expect(inPage(shell, '.room-name')?.textContent).toBe('Daily standup'));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
         (inPage(shell, '.create') as HTMLButtonElement).click();
         const cardOf = () => shell.shadowRoot!.querySelector<AimWelcome>('aim-welcome')?.shadowRoot?.querySelector('aim-signin-card') as unknown as { stage: string; presetServer: string } | null;
         await until(() => expect(cardOf()).toMatchObject({ stage: 'register', presetServer: 'another.im' }));
+        await backend.stop();
+    });
+});
+
+describe('a dropped session', () => {
+    it('waits for the session to come back, and ends the guest only when it ends for good', async () => {
+        const { backend, shell, store, sent } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).phase).toBe('in'));
+        backend.notify('mock', 'guestDrop', { acc: 'another.im' });
+        await until(() => expect(guest(store).reconnecting).toBe(true));
+        await pageOf(shell)!.updateComplete;
+        expect(inPage(shell, '.reconnecting')?.textContent).toBe('Reconnecting\u2026');
+        expect(guest(store).phase).toBe('in');
+        await until(() => expect(guest(store).reconnecting).toBe(false));
+        expect(removes(sent)).toEqual([]);
+        backend.notify('mock', 'guestDrop', { acc: 'another.im', end: true });
+        await until(() => expect(guest(store).phase).toBe('left'));
+        await backend.stop();
+    });
+});
+
+describe('what a guest can do', () => {
+    it('the channel without Back, details, people, calls or the paperclip, and a member\u2019s profile without actions', async () => {
+        const { backend, shell, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(inPage(shell, 'aim-chat-view')).not.toBeNull());
+        const view = inPage(shell, 'aim-chat-view') as HTMLElement & { updateComplete: Promise<unknown> };
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        await until(() => expect(root.querySelector('.who-button')).not.toBeNull());
+        expect(root.querySelector('.tool.back')).toBeNull();
+        expect(root.querySelector('.tool.people')).toBeNull();
+        expect(root.querySelector('[title="Conversation details"]')).toBeNull();
+        expect((root.querySelector('.who-button') as HTMLButtonElement).disabled).toBe(true);
+        expect(root.querySelector('.tool.search')).not.toBeNull();
+        const composer = root.querySelector('aim-composer');
+        await (composer as unknown as { updateComplete: Promise<unknown> })?.updateComplete;
+        expect(composer?.shadowRoot?.querySelector('.attach')).toBeNull();
+        // A member's profile: the name, nothing to do.
+        const { AimContactInfo } = await import('../src/views/contact-info.js');
+        const info = new AimContactInfo();
+        Object.assign(info, { store, acc: 'another.im', jid: `${GUEST_MEETING}/pavel`, room: GUEST_MEETING, nick: 'pavel' });
+        document.body.append(info);
+        await info.updateComplete;
+        const page = info.shadowRoot!;
+        expect(page.querySelector('.name')?.textContent).toContain('pavel');
+        expect(page.querySelector('.tiles')).toBeNull();
+        expect(page.querySelector('.block-contact, .remove-contact')).toBeNull();
+        // Whatever else is opened, the channel comes back.
+        void store.openChat(`${GUEST_MEETING}/pavel`, 'another.im');
+        await until(() => expect(store.state.openChat.startsWith(GUEST_MEETING) && !store.state.openChat.includes('/')).toBe(true));
+        await backend.stop();
+    });
+});
+
+describe('what a guest leaves in the browser', () => {
+    /** Cache Storage as the page sees it, in memory (happy-dom has none). */
+    function fakeCaches() {
+        const all = new Map<string, Map<string, Response>>();
+        const open = async (name: string) => {
+            if (!all.has(name)) all.set(name, new Map());
+            const m = all.get(name)!;
+            return {
+                put: async (url: string, r: Response) => void m.set(url, r),
+                match: async (url: string) => m.get(url),
+                delete: async (url: string) => m.delete(url),
+            };
+        };
+        Object.defineProperty(globalThis, 'caches', { value: { open, delete: async (n: string) => all.delete(n) }, configurable: true });
+        return all;
+    }
+    afterEach(() => {
+        delete (globalThis as { caches?: unknown }).caches;
+    });
+
+    it("the room's files the session kept go at Leave, and the account in front with them", async () => {
+        const all = fakeCaches();
+        const { backend, shell, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).phase).toBe('in'));
+        const url = 'https://upload.another.im/abc/minutes.pdf';
+        await (await caches.open(CACHE)).put(url, new Response('x'));
+        noteCached(url);
+        expect(JSON.parse(localStorage.getItem(GUEST_CACHED_KEY) ?? '[]')).toEqual([url]);
+        await guest(store).leave();
+        await until(() => expect(all.get(CACHE)?.has(url)).toBe(false));
+        expect(localStorage.getItem(GUEST_CACHED_KEY)).toBeNull();
+        await until(() => expect(localStorage.getItem(FRONT_KEY)).not.toBe('another.im'));
+        // The name is the user's own and stays.
+        expect(localStorage.getItem(GUEST_NAME_KEY)).toBe('Kati');
+        await backend.stop();
+    });
+
+    it("a closed tab's files go at the next start", async () => {
+        const all = fakeCaches();
+        const url = 'https://upload.another.im/abc/slides.png';
+        await (await caches.open(CACHE)).put(url, new Response('x'));
+        localStorage.setItem(GUEST_CACHED_KEY, JSON.stringify([url]));
+        const { backend } = await boot('');
+        await until(() => expect(all.get(CACHE)?.has(url)).toBe(false));
+        expect(localStorage.getItem(GUEST_CACHED_KEY)).toBeNull();
+        await backend.stop();
+    });
+
+    it('never registers the guest for push', async () => {
+        const { backend, shell, asked, store } = await boot(link(GUEST_MEETING, GUEST_MEETING_TOKEN));
+        await until(() => expect(pageOf(shell)).not.toBeNull());
+        await typeName(shell, 'Kati');
+        (inPage(shell, '.join-guest') as HTMLButtonElement).click();
+        await until(() => expect(guest(store).connected).toBe(true));
+        const { pushOf } = await import('../src/views/notifications-sheet.js');
+        // Turned away at once: no subscription asked of the browser, nothing sent to the server.
+        const outcome = await Promise.race([pushOf(store).register('another.im').then(() => 'done'), new Promise((r) => setTimeout(() => r('working'), 200))]);
+        expect(outcome).toBe('done');
+        expect(asked.some((f) => f[0] === 'push')).toBe(false);
         await backend.stop();
     });
 });

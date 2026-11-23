@@ -510,6 +510,7 @@ export class AimGuest extends LitElement {
             <header class="bar">
                 <span class="room-name" data-testid="guest-room">${name}</span>
                 <span class="me"><span class="who">${g.name}</span><span class="guest-mark">${t('Guest')}</span></span>
+                ${g.reconnecting ? html`<span class="e2ee reconnecting" role="status">${t('Reconnecting…')}</span>` : nothing}
                 <span class="e2ee">${icon('lockOpen', 14)}<span class="words">${t('Not end-to-end encrypted')}</span></span>
                 <button type="button" class="btn btn--danger leave" title=${t('Leave')} @click=${() => void g.leave()}>
                     ${icon('logout', 16)}<span class="words">${t('Leave')}</span>

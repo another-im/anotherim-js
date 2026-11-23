@@ -702,6 +702,11 @@ export class AimAppShell extends LitElement {
         const s = this.store.state;
         if (!s.accountsKnown) return;
         const here = this.#deepLinkOn;
+        if (link.kind === 'no-room') {
+            this.#deepLink = null;
+            this.store.ui.toast(t('This link has no room in it. Ask for the whole link.'), 6000);
+            return;
+        }
         if (link.kind === 'unknown') {
             this.#deepLink = null;
             this.store.ui.toast(t('The link is not one this app can open: {uri}', { uri: link.uri }), 5000);

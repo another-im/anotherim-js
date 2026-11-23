@@ -41,7 +41,8 @@ export type DeepLink =
     | { kind: 'room-invite'; uri: string; jid: string; to: string }
     | { kind: 'register'; uri: string; host: string; user?: string }
     | { kind: 'verify'; uri: string; jid: string; keys: number }
-    | { kind: 'unknown'; uri: string };
+    | { kind: 'unknown'; uri: string }
+    | { kind: 'no-room'; uri: string };
 
 /** The `xmpp:` URI a location's hash carries, decoded, or null when it carries none. */
 export function uriFromHash(hash: string): string | null {
@@ -106,6 +107,12 @@ export function uriFromPath(pathname: string): string | null {
 
 /** Take the deep link out of the location: what it was, and the hash (or the short form's path) gone. */
 export function takeDeepLink(loc: Location = location, hist: History = history): DeepLink | null {
+    // A conference link's short form with the room left out (`/m/TOKEN`,
+    // which the web servers send here as `#m/TOKEN`): nothing to join, and said so.
+    if (/^#m\/[^/]*$/.test(loc.hash)) {
+        hist.replaceState(null, '', loc.pathname + loc.search);
+        return { kind: 'no-room', uri: loc.hash.slice(1) };
+    }
     const uri = uriFromHash(loc.hash) ?? uriFromPath(loc.pathname);
     if (!uri) return null;
     hist.replaceState(null, '', pathWithoutGuestLink(loc.pathname) + loc.search);

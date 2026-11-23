@@ -676,7 +676,7 @@ export class MockTransport implements Transport {
                     this.#later(() => {
                         this.#featureState.set(`conn:${acc}`, 'connected');
                         this.#emit('conn', 'Bound', { acc, jid: `guest-7f3a2c@${acc}/web` });
-                        this.#emit('account', 'Ready', { acc, jid: `guest-7f3a2c@${acc}`, full: `guest-7f3a2c@${acc}/web`, nick: mockAnonymous(this.#featureState).get(acc) ?? '' });
+                        this.#emit('account', 'Ready', { acc, jid: `guest-7f3a2c@${acc}`, full: `guest-7f3a2c@${acc}/web`, nick: mockAnonymous(this.#featureState).get(acc) ?? '', guest: true });
                         this.#emit('conn', 'State', { acc, state: 'connected' });
                     }, 300);
                     return null;

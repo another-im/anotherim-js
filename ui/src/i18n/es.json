@@ -2229,6 +2229,7 @@
   "This link does not open a room.": "Este enlace no abre ninguna sala.",
   "This link has expired or is not valid": "El enlace ha caducado o no es válido",
   "This link has expired.": "Este enlace ha caducado.",
+  "This link has no room in it. Ask for the whole link.": "Este enlace no incluye la sala. Pide el enlace completo.",
   "This message has no id yet, so it cannot open a thread.": "Este mensaje aún no tiene id, así que no puede abrir un hilo.",
   "This message is long ({size}).": "Este mensaje es largo ({size}).",
   "This opens {number} in your phone or calling app.": "Esto abre {number} en tu app de teléfono o de llamadas.",

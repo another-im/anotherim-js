@@ -2258,6 +2258,7 @@
   "This link does not open a room.": "Эта ссылка не открывает комнату.",
   "This link has expired or is not valid": "Ссылка устарела или недействительна",
   "This link has expired.": "Срок ссылки истёк.",
+  "This link has no room in it. Ask for the whole link.": "В этой ссылке нет комнаты. Попросите полную ссылку.",
   "This message has no id yet, so it cannot open a thread.": "У этого сообщения ещё нет ID, поэтому открыть ветку нельзя.",
   "This message is long ({size}).": "Это длинное сообщение ({size}).",
   "This opens {number} in your phone or calling app.": "Это откроет {number} в приложении для звонков.",

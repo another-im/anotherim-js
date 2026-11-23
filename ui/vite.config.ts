@@ -44,13 +44,17 @@ function oauthCallback(): Plugin {
  * A conference link's path (src/state/guest-link.ts): `/m/ROOM/TOKEN` to the
  * root with `#xmpp:ROOM?join;password=TOKEN`, the landing pages `/m/` and
  * `/i/` (the link in their fragment, which the browser keeps across the
- * redirect) and `/m/TOKEN` (no room in it) to the root; null for any other path. The same rule as the web
+ * redirect) to the root, `/m/TOKEN` (no room in it) to `#m/TOKEN` for the app
+ * to say so, anything else under them to the root; null for any other path. The same rule as the web
  * image's nginx and tools/serve.py.
  */
 export function guestRedirect(path: string): string | null {
-    const short = /^(.*?)\/m\/([^/]+)\/([^/]+)\/?$/.exec(path);
-    if (short) return `${short[1]}/#xmpp:${short[2]}?join;password=${short[3]}`;
-    const landing = /^(.*?)\/[mi](?:\/[^/]*)?\/?$/.exec(path);
+    // The room and the token by a strict class: nothing but these reaches the Location header.
+    const short = /^(.*?)\/m\/([A-Za-z0-9._~-]+(?:@|%40)[A-Za-z0-9.-]+)\/([A-Za-z0-9._~-]+)\/?$/.exec(path);
+    if (short) return `${short[1]}/#xmpp:${short[2]!.replace('%40', '@')}?join;password=${short[3]}`;
+    const bare = /^(.*?)\/m\/([A-Za-z0-9._~-]+)\/?$/.exec(path);
+    if (bare) return `${bare[1]}/#m/${bare[2]}`;
+    const landing = /^(.*?)\/[mi](?:\/.*)?$/.exec(path);
     return landing ? `${landing[1]}/` : null;
 }
 

@@ -1,3 +1,5 @@
+import { mockHandler } from './handlers.js';
+
 /*
  * Guests (muc2 docs/guests.md): the mock's anonymous accounts, by key, with
  * the nick each was added with -- `account add -acc <server> -anonymous 1
@@ -39,3 +41,17 @@ export const GUEST_SLOWPOW = 'lab@muc.slowpow.example';
 export const GUEST_SLOWPOW_TOKEN = 'S1owP0wT0kenAbCdEfGhIj';
 export const GUEST_POWFAIL = 'den@muc.powfail.example';
 export const GUEST_POWFAIL_TOKEN = 'P0wFa1lT0kenAbCdEfGhIj';
+
+/**
+ * A guest's session drops and comes back (libtacky resumes it), or, with
+ * `end`, ends for good: `anotherim.backend.notify('mock', 'guestDrop', { acc: 'another.im' })`.
+ */
+mockHandler('mock.guestDrop', (args, ctx) => {
+    const acc = String(args.acc ?? '');
+    ctx.emit('conn', 'State', { acc, state: 'waiting' });
+    if (args.end) {
+        ctx.later(() => ctx.emit('conn', 'Disconnected', { acc, message: 'the session ended' }), 20);
+        return;
+    }
+    ctx.later(() => ctx.emit('conn', 'State', { acc, state: 'connected' }), 200);
+});

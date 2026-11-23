@@ -2258,6 +2258,7 @@
   "This link does not open a room.": "Це посилання не відкриває кімнату.",
   "This link has expired or is not valid": "Посилання застаріле або недійсне",
   "This link has expired.": "Термін посилання сплив.",
+  "This link has no room in it. Ask for the whole link.": "У цьому посиланні немає кімнати. Попросіть повне посилання.",
   "This message has no id yet, so it cannot open a thread.": "Це повідомлення ще не має ідентифікатора, тож відкрити гілку не можна.",
   "This message is long ({size}).": "Це довге повідомлення ({size}).",
   "This opens {number} in your phone or calling app.": "Буде відкрито {number} у застосунку для дзвінків.",

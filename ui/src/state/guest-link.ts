@@ -113,6 +113,8 @@ export const GUEST_PLACEHOLDER_NICK = 'guest';
 
 /** Where the name a guest typed is kept in this browser, for the next link. */
 export const GUEST_NAME_KEY = 'anotherim.guest.name';
+/** The URLs a guest's session put in the attachment caches, so they go with it (at Leave, else at the next start). */
+export const GUEST_CACHED_KEY = 'anotherim.guest.cached';
 /** Where the guest account of a session is kept, so a tab closed mid-call has it removed at the next start. */
 export const GUEST_ACCOUNT_KEY = 'anotherim.guest.account';
 

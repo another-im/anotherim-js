@@ -2200,6 +2200,7 @@
   "This link does not open a room.": "See link ei ava ruumi.",
   "This link has expired or is not valid": "Link on aegunud või vigane",
   "This link has expired.": "See link on aegunud.",
+  "This link has no room in it. Ask for the whole link.": "Selles lingis pole ruumi. Küsi terve link.",
   "This message has no id yet, so it cannot open a thread.": "Sellel sõnumil pole veel ID-d, seega ei saa see lõime avada.",
   "This message is long ({size}).": "See sõnum on pikk ({size}).",
   "This opens {number} in your phone or calling app.": "See avab {number} sinu telefoni- või kõnerakenduses.",

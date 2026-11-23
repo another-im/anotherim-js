@@ -97,17 +97,22 @@ welcome.
   (the app's base is relative); `/m/TOKEN` alone names no room and lands on
   the root. `ui/src/state/guest-link.ts`.
 - The page (`ui/src/views/guest.ts`, state in `ui/src/state/guest.ts`)
-  signs in anonymously on the room's own server (the room service's domain
-  without its first label) with libtacky's `account add -anonymous 1
-  -nick N` (since 1.3.0-beta7) and reads `muc2 preview` for the card; then
-  a name and Join as guest, Sign in, Create an account. Join as guest is
-  `muc2 join -token -nick`, the room's first voice channel joined and its
+  shows the room from the link alone and asks nothing of its server until
+  Join as guest: then it signs in anonymously on the room's own server
+  (the room service's domain without its first label) with libtacky's
+  `account add -anonymous 1 -nick N`, reads `muc2 preview`, and joins
+  (`muc2 join -token -nick`), the room's first voice channel joined and its
   text channel open beside it in a shell of its own (a phone: one of the
-  two under tabs). Leave, hanging up or closing the tab ends the session
-  (`account remove`); an account a closed tab left is removed at the next
-  start. Sign in and Create an account drop the session, keep the link,
-  and open the room's card once an account connects (the sign-up on the
-  room's server).
+  two under tabs). The channel has no Back, details, people, calls or
+  paperclip, a member's profile has no actions, and nothing else opens in
+  the channel's place. A drop waits for libtacky to bring the session back
+  ("Reconnecting…"); Leave, hanging up, the session's end for good or
+  closing the tab end it (`account remove`), with the room's files the
+  session put in the attachment caches and the account named in front; a
+  closed tab's are removed at the next start. No push is ever registered
+  for a guest. Sign in and Create an account keep the link and open the
+  room's card once an account connects (the sign-up on the room's server).
+- `/m/TOKEN` with no room is said so ("This link has no room in it").
 - The proof of work a guest solves before the server takes the session
   (the user's ruling of 2026-11-23; libtacky solves it inside the
   anonymous add): "Checking your browser…" with a spinner while it runs,

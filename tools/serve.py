@@ -91,12 +91,17 @@ def guest_redirect(path):
     """Where a conference link's path goes, or None: `/m/ROOM/TOKEN` to the
     root with `#xmpp:ROOM?join;password=TOKEN`, `/m/` and `/i/` (whose
     fragment carries the link, kept by the browser across the redirect) to
-    the root, and `/m/TOKEN`, which names no room, there too. Under any
-    prefix the app is served at."""
-    m = re.match(r"^(.*?)/m/([^/]+)/([^/]+)/?$", path)
+    the root, `/m/TOKEN`, which names no room, to `#m/TOKEN` for the app to
+    say so, and anything else under them to the root. Under any prefix the
+    app is served at."""
+    # The room and the token by a strict class (no CR, LF or quote ever reaches the header).
+    m = re.match(r"^(.*?)/m/([A-Za-z0-9._~-]+(?:@|%40)[A-Za-z0-9.-]+)/([A-Za-z0-9._~-]+)/?$", path)
     if m:
-        return f"{m.group(1)}/#xmpp:{m.group(2)}?join;password={m.group(3)}"
-    m = re.match(r"^(.*?)/[mi](?:/[^/]*)?/?$", path)
+        return f"{m.group(1)}/#xmpp:{m.group(2).replace('%40', '@')}?join;password={m.group(3)}"
+    m = re.match(r"^(.*?)/m/([A-Za-z0-9._~-]+)/?$", path)
+    if m:
+        return f"{m.group(1)}/#m/{m.group(2)}"
+    m = re.match(r"^(.*?)/[mi](?:/.*)?$", path)
     if m:
         return f"{m.group(1)}/"
     return None
