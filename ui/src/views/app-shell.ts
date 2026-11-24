@@ -12,8 +12,8 @@ import { omemoDevices } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import './own-review.js';
 import { chatActions } from '../state/chat-actions.js';
-import { bookmarks, roomRow } from '../state/bookmarks.js';
-import { sendInvite } from '../state/muc-room.js';
+import { roomRow } from '../state/bookmarks.js';
+import { inviteOnce } from '../state/muc-room.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows, type SubscriptionRequest } from '../state/requests.js';
@@ -862,13 +862,11 @@ export class AimAppShell extends LitElement {
                     if (added) void this.store.openChat(link.jid, acc);
                 });
             } else if (link.kind === 'room-invite') {
-                // One invitation: directly (XEP-0249) into an open room,
-                // through the room instead when it admits members only (or
-                // will not say), since only the room can make them a member
-                // here (the room page's inviteAll grants first). A notify:
-                // nothing answers it.
+                // One invitation, by the room page's rule (MucRoom.inviteAll
+                // through inviteOnce): direct to anyone the room already
+                // counts as a member, an owner's or admin's grant first, and
+                // through the room only for someone it must still admit.
                 const { jid, to } = link;
-                const password = bookmarks(this.store).find(acc, jid)?.password ?? '';
                 // A Delta Chat group adds its member by the library's own mail (state/deltachat.ts).
                 const dc = deltaChat(this.store);
                 if (dc.isGroup(acc, jid)) {
@@ -878,10 +876,7 @@ export class AimAppShell extends LitElement {
                     );
                     return;
                 }
-                void this.store.backend
-                    .request<{ members_only?: boolean }>('muc', 'room_info', { acc, jid })
-                    .catch(() => null)
-                    .then((info) => sendInvite(this.store.backend, acc, jid, to, { password, throughRoom: info?.members_only !== false }));
+                void inviteOnce(this.store, acc, jid, [to]).catch(() => undefined);
                 this.store.ui.toast(t('Invitation sent to {jid}.', { jid: to }));
             } else {
                 this.#pendingInvite = link.uri;

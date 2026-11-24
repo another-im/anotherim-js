@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_RETRY_KEY, BOOT_RETRY_MS, showBootFailure, type BootFailureEnv } from '../src/state/boot-failure.js';
+import { BOOT_RETRY_KEY, BOOT_RETRY_MS, isNewerStore, showBootFailure, showNewerStore, type BootFailureEnv } from '../src/state/boot-failure.js';
 
 /** The page a failed boot leaves (main.ts): its Retry, and its one retry of its own per launch. */
 function env(storage: BootFailureEnv['storage'] = () => sessionStorage) {
@@ -58,5 +58,19 @@ describe('the boot failure page', () => {
         expect(busy.timers).toHaveLength(0);
         expect(document.body.textContent).toContain('already open in another tab');
         expect(sessionStorage.getItem(BOOT_RETRY_KEY)).toBeNull();
+    });
+
+    it('says the data is a newer version\'s, with no Retry and no retry of its own (#162)', () => {
+        const { e, timers } = env();
+        const err = new Error('storage.unlock: cannot open x: the store was written by a newer libtacky (1.4); this build (1.3 line) does not read it. It is left as it was: open it with that version again');
+        expect(isNewerStore(err)).toBe(true);
+        expect(isNewerStore(new Error('x'))).toBe(false);
+        showBootFailure(err, e);
+        expect(document.body.textContent).toBe('This data is from a newer version of another.im. Install the newer version again.');
+        expect(document.body.querySelector('button')).toBeNull();
+        expect(timers).toHaveLength(0);
+        // Shown once, whichever request met the refusal.
+        showNewerStore(e);
+        expect(document.body.querySelectorAll('.newer-store')).toHaveLength(1);
     });
 });

@@ -3563,5 +3563,6 @@
   },
   "This link is for another server's web app": "Це посилання для вебзастосунку іншого сервера",
   "Open it there": "Відкрити там",
-  "Open in an XMPP app": "Відкрити в XMPP-застосунку"
+  "Open in an XMPP app": "Відкрити в XMPP-застосунку",
+  "This data is from a newer version of another.im. Install the newer version again.": "Ці дані від новішої версії another.im. Знову встановіть новішу версію."
 }

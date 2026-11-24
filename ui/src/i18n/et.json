@@ -3361,5 +3361,6 @@
   },
   "This link is for another server's web app": "See link on teise serveri veebirakenduse jaoks",
   "Open it there": "Ava seal",
-  "Open in an XMPP app": "Ava XMPP-rakenduses"
+  "Open in an XMPP app": "Ava XMPP-rakenduses",
+  "This data is from a newer version of another.im. Install the newer version again.": "Need andmed on another.im-i uuemast versioonist. Paigaldage uuem versioon uuesti."
 }

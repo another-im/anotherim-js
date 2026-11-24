@@ -35,7 +35,7 @@ async function question(store: Store) {
 const until = (check: () => void) => vi.waitFor(check, WAIT);
 
 /** The client booted as `main.ts` boots it, with the fragment already in the location. */
-async function boot(hash: string, options: { accounts?: string[] } = {}, roomInfo?: Record<string, unknown>) {
+async function boot(hash: string, options: { accounts?: string[] } = {}, roomInfo?: Record<string, unknown>, answers: Record<string, unknown> = {}) {
     location.hash = hash;
     const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });
     const store = new Store(backend);
@@ -51,6 +51,8 @@ async function boot(hash: string, options: { accounts?: string[] } = {}, roomInf
         asked.push([m, n, a ?? {}]);
         // The room's disco#info as `muc room_info` reads it, where a test gives one.
         if (roomInfo && m === 'muc' && n === 'room_info') return Promise.resolve(roomInfo as never);
+        // Any other answer a test gives, by `module.method`.
+        if (`${m}.${n}` in answers) return Promise.resolve(answers[`${m}.${n}`] as never);
         return request(m, n, a);
     });
     const shell = new AimAppShell();
@@ -352,6 +354,28 @@ describe('a deep link that would act for the user', () => {
         // A direct invitation (XEP-0249): the mock's room is not members-only, so not through the room as well.
         expect(invites().map((f) => [f[1], f[2]])).toEqual([['direct_invite', { acc: ACCOUNT, jid: 'club@conf.example', to: 'juliet@capulet.lit' }]]);
         await backend.stop();
+    });
+
+    it("invites by the room page's rule in a members-only room: directly to a known member, through the room only for someone it must admit", async () => {
+        const info = { jid: 'club@conf.example', fetched: true, members_only: true };
+        // We are a plain member, away; juliet is a member the people read lists, nobody else is.
+        const people = { people: [{ nick: 'juliet', jid: 'juliet@capulet.lit', affiliation: 'member', role: 'none', present: false }] };
+        const answers = { 'muc.people': people, 'muc.my_nick': '', 'muc.get_list': [] };
+        for (const [to, how] of [
+            ['juliet@capulet.lit', 'direct_invite'],
+            ['tybalt@capulet.lit', 'invite'],
+        ] as const) {
+            const { backend, store, sent } = await boot(`#xmpp:club@conf.example?invite;jid=${to}`, {}, info, answers);
+            const invites = () => sent.filter((f) => f[0] === 'muc' && (f[1] === 'invite' || f[1] === 'direct_invite'));
+            const dialog = await question(store);
+            if (dialog.type === 'confirm') dialog.resolve(true);
+            await until(() => expect(invites()).toHaveLength(1));
+            // One invitation each, never both (the room refuses a member's mediated one: lane MB).
+            expect(invites().map((f) => [f[1], f[2]])).toEqual([[how, { acc: ACCOUNT, jid: 'club@conf.example', to }]]);
+            await wait(30);
+            expect(invites()).toHaveLength(1);
+            await backend.stop();
+        }
     });
 
     it('opens the sign-up on the server a register link names', async () => {
