@@ -95,6 +95,26 @@ export function inDesktopApp(): boolean {
 /** The shell's answer to the gate's own prompt while the screen is locked (presence_keyring.rs SCREEN_LOCKED). */
 export const SCREEN_LOCKED_ANSWER = 'screen-locked';
 
+/**
+ * A keyring call the page stopped waiting for (`DesktopKey.stopWaiting`, or
+ * `KEYRING_WAIT_MS` gone by): a Linux keyring that is locked asks for its
+ * password in a window of its own, which may never show or be found (the
+ * tester on 0.8.18, 2026-11-24: an endless "Loading…" on Plasma). The call
+ * goes on in the shell; its answer, when it comes, is not used.
+ */
+export const KEYRING_NO_ANSWER = 'keyring-no-answer';
+
+/** How long a keyring call runs before the gate says it waits for the keyring. */
+export const KEYRING_SLOW_MS = 1500;
+
+/** How long the gate waits for the keyring before it goes on without it (as `KEY_STORE_WAIT_MS`). */
+export const KEYRING_WAIT_MS = 30_000;
+
+/** The page stopped waiting for the keyring (`KEYRING_NO_ANSWER`). */
+export function keyringNoAnswer(err: unknown): boolean {
+    return errorText(err) === KEYRING_NO_ANSWER;
+}
+
 export class DesktopKey extends Observable {
     #store: Store;
     #load: (() => Promise<Invoke>) | null;
@@ -110,6 +130,11 @@ export class DesktopKey extends Observable {
     #mainHeld = false;
     #migrating = false;
     #os: DesktopOs;
+    /** Keyring calls out now, the wait said once one runs long, and how to stop waiting for each. */
+    #out = 0;
+    #slow: ReturnType<typeof setTimeout> | undefined;
+    #waiting = false;
+    #giveUps = new Set<() => void>();
 
     /** `load` null: not the desktop app, nothing is ever kept. `os`: a test's or the mock's; else the webview's. */
     constructor(store: Store, load: (() => Promise<Invoke>) | null = inDesktopApp() ? tauriInvoke : null, os: DesktopOs = desktopOs()) {
@@ -127,7 +152,66 @@ export class DesktopKey extends Observable {
     #call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
         if (!this.#load) return Promise.reject(new Error('no desktop app'));
         this.#invoke ??= this.#load();
-        return this.#invoke.then((i) => (args ? i<T>(cmd, args) : i<T>(cmd)));
+        return this.#watch(this.#invoke.then((i) => (args ? i<T>(cmd, args) : i<T>(cmd))));
+    }
+
+    /**
+     * A keyring call on Linux, watched: past `KEYRING_SLOW_MS` the gate says
+     * it waits for the keyring (`waitingKeyring`) and offers to stop; past
+     * `KEYRING_WAIT_MS`, or on `stopWaiting`, the call rejects with
+     * `KEYRING_NO_ANSWER` and each caller goes on as after a cancel. The
+     * Secret Service's unlock prompt has no time limit of its own, and the
+     * shell cannot take it down. Elsewhere the platform's own dialog is
+     * always in front (Touch ID, Hello, the Keychain's), so nothing is cut.
+     */
+    #watch<T>(call: Promise<T>): Promise<T> {
+        if (this.#os !== 'linux') return call;
+        if (this.#out++ === 0) {
+            this.#slow = setTimeout(() => {
+                this.#waiting = true;
+                this.changed();
+            }, KEYRING_SLOW_MS);
+        }
+        return new Promise<T>((resolve, reject) => {
+            let done = false;
+            const finish = (): boolean => {
+                if (done) return false;
+                done = true;
+                clearTimeout(limit);
+                this.#giveUps.delete(giveUp);
+                if (--this.#out === 0) {
+                    clearTimeout(this.#slow);
+                    if (this.#waiting) {
+                        this.#waiting = false;
+                        this.changed();
+                    }
+                }
+                return true;
+            };
+            const giveUp = () => {
+                if (finish()) reject(new Error(KEYRING_NO_ANSWER));
+            };
+            const limit = setTimeout(giveUp, KEYRING_WAIT_MS);
+            this.#giveUps.add(giveUp);
+            call.then(
+                (v) => {
+                    if (finish()) resolve(v);
+                },
+                (e: unknown) => {
+                    if (finish()) reject(e);
+                },
+            );
+        });
+    }
+
+    /** A keyring call has run past `KEYRING_SLOW_MS` and is still out: the gate says it waits for the keyring. */
+    get waitingKeyring(): boolean {
+        return this.#waiting;
+    }
+
+    /** Stop waiting for the keyring calls out now (the gate's button): each goes on as after a cancel. */
+    stopWaiting(): void {
+        for (const giveUp of [...this.#giveUps]) giveUp();
     }
 
     /** This page runs in the desktop app, where the keys are kept. */
@@ -172,7 +256,9 @@ export class DesktopKey extends Observable {
         let p = NO_PRESENCE;
         try {
             p = presenceProbe(await this.#call<unknown>('presence_key_probe'));
-        } catch {
+        } catch (err) {
+            // A keyring that did not answer is not one with no presence key: asked again later.
+            if (keyringNoAnswer(err)) return NO_PRESENCE;
             p = NO_PRESENCE;
         }
         this.#presence = p;
@@ -253,7 +339,9 @@ export class DesktopKey extends Observable {
         let on = false;
         try {
             on = !!(await this.#call<boolean>('device_key_probe'));
-        } catch {
+        } catch (err) {
+            // Not answered is not missing: no "no keyring" warning for a locked one.
+            if (keyringNoAnswer(err)) return false;
             on = false;
         }
         this.#available = on;
@@ -292,7 +380,8 @@ export class DesktopKey extends Observable {
         let key: string | null = null;
         try {
             key = await this.#call<string | null>('device_key_read');
-        } catch {
+        } catch (err) {
+            if (keyringNoAnswer(err)) this.#error = t('The system keyring did not answer.');
             key = null;
         }
         if (!key) {
