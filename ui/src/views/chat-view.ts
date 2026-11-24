@@ -46,6 +46,7 @@ import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
 import { mlsComposerNote, mlsLockButton } from './mls-channel.js';
 import { mlsChannels } from '../state/mls-channels.js';
+import { mlsRefusal, mlsRooms } from '../state/mls-rooms.js';
 import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
@@ -183,6 +184,15 @@ import { shownJid } from '../protocol/jid.js';
 // `acc jid`, are kept here only, under PLAIN_CLOSED_KEY (local-keys.ts).
 /** Our own row's shield names the undecided devices it went to while there are this many or fewer; past that it counts them. */
 const NAMED_WEAK = 3;
+
+/**
+ * A row that came encrypted (OMEMO, Matrix, MLS), or one encrypted in a
+ * way this device cannot open (`unreadable:<ns>`): never drawn as sent in
+ * the clear in an encrypted chat (message-row.ts `exposed`).
+ */
+function sealedRow(m: Message): boolean {
+    return m.encryption === 'omemo' || m.encryption === 'matrix' || m.encryption === 'mls' || (m.encryption ?? '').startsWith('unreadable:');
+}
 /** How close together the same membership change of several people is one line, microseconds. */
 const MEMBERSHIP_GROUP_US = 10 * 60 * 1_000_000;
 
@@ -1784,6 +1794,7 @@ export class AimChatView extends LitElement {
             omemoRooms(store).subscribe(bump),
             matrixChats(store).subscribe(bump),
             mlsChannels(store).subscribe(bump),
+            mlsRooms(store).subscribe(bump),
             // A stranger's "via Telegram", once their domain is known for a gateway.
             gatewayChats(store).subscribe(bump),
             deltaChat(store).subscribe(bump),
@@ -3467,7 +3478,7 @@ export class AimChatView extends LitElement {
                     .senderTrust=${this.#senderTrust(chat, m)}
                     .senderDevice=${this.#senderDevice(chat, m)}
                     .weakDevices=${this.#weakDevices(chat, m)}
-                    ?exposed=${secret && m.encryption !== 'omemo' && m.encryption !== 'matrix'}
+                    ?exposed=${secret && !sealedRow(m)}
                     ?matrixUi=${matrixOn}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, mk) : false}
                     sharedPinned=${store && sharedPins(store).isPinned(this.acc, chat.jid, mk) ? (chat.groupchat ? 'everyone' : 'both') : ''}
@@ -4721,9 +4732,11 @@ export class AimChatView extends LitElement {
             return pgpRowTrust(m, isMailContactJid(chat.jid) && deltaChat(store).verified(this.acc, chat.jid));
         }
         // An MLS channel's row: its sender's device among the group's, by its OMEMO fingerprint.
-        if (store && m.encryption === 'mls') return m.transferred_from ? '' : mlsChannels(store).senderTrust(this.acc, roomOf(chat.jid), m);
+        if (store && m.encryption === 'mls' && mlsChannels(store).isMls(this.acc, chat))
+            return m.transferred_from ? '' : mlsChannels(store).senderTrust(this.acc, roomOf(chat.jid), m);
         // A row another device handed over was read there, not here: no trust of ours.
-        if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
+        // A room's MLS row (mls/0) is trusted as OMEMO trusts its sender's device (sender_fp).
+        if (!store || !this.#omemoTrusted(chat, m) || m.transferred_from) return '';
         if (m.is_outgoing) {
             const send = this.#ownSend(chat, m);
             if (!send) return '';
@@ -4745,7 +4758,7 @@ export class AimChatView extends LitElement {
      */
     #ownSend(chat: ChatEntry, m: Message): { trust: string; weak: { device: OmemoDevice; mine: boolean }[] } | null {
         const store = this.store;
-        if (!store || !m.is_outgoing || m.encryption !== 'omemo' || m.transferred_from) return null;
+        if (!store || !m.is_outgoing || !this.#omemoTrusted(chat, m) || m.transferred_from) return null;
         const keys = this.#keys(chat);
         if (!keys) return null;
         const own = omemoDevices(store, this.acc, this.acc);
@@ -4805,7 +4818,7 @@ export class AimChatView extends LitElement {
             const d = matrixChats(store).deviceByKey(this.acc, chat.jid, m.sender_fp ?? '');
             return d ? d.name || d.device_id : '';
         }
-        if (!store || m.encryption !== 'omemo' || m.transferred_from) return '';
+        if (!store || !this.#omemoTrusted(chat, m) || m.transferred_from) return '';
         const theirs = !m.is_outgoing && m.sender_fp ? this.#keysOf(chat, m.sender_fp) : this.#keys(chat);
         return senderDevice(m, theirs, m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
     }
@@ -5199,7 +5212,7 @@ export class AimChatView extends LitElement {
         const profiles = chat.groupchat
             ? [omemoRooms(store).get(this.acc, roomOf(chat.jid)).profile].filter(Boolean)
             : omemoChats(store).get(this.acc, chat.jid).profiles;
-        return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles, changedOnly(keys?.rows ?? [])) };
+        return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles, changedOnly(keys?.rows ?? []), this.#mlsSeals() === true) };
     }
 
     /**
@@ -5269,11 +5282,64 @@ export class AimChatView extends LitElement {
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;
+            // MLS beside the room seals what goes out, never OMEMO inside it
+            // (libtacky's OutgoingEncMode): on is encrypted whatever OMEMO's
+            // switch says; nothing is said until it is known which.
+            const sealed = this.#mlsSeals();
+            if (sealed === null) return null;
+            if (sealed) return true;
             const r = omemoRooms(store).get(this.acc, chat.jid);
             return r.known ? r.enabled : null;
         }
         const s = omemoChats(store).get(this.acc, chat.jid);
         return s.known ? s.enabled : null;
+    }
+
+    /**
+     * Whether the room on screen can have MLS beside it (mls/0): a plain
+     * room, not a gateway's, Matrix's, Delta Chat's or a MUX room's (whose
+     * channels have their own MLS, mls/1), in a build that carries MLS.
+     */
+    #mlsRoomKind(): boolean {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat?.groupchat || isPm(chat) || chat.mux_room || this.#gateway() || this.#matrix() || this.#deltaLock()) return false;
+        return !mlsChannels(store).isMls(this.acc, chat);
+    }
+
+    /**
+     * Whether libtacky seals what goes to the room on screen with MLS
+     * (state/mls-rooms.ts `on`: turned on here, or joined by a welcome when
+     * another member turned it on); null while that is not known.
+     */
+    #mlsSeals(): boolean | null {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || !this.#mlsRoomKind()) return false;
+        const rooms = mlsRooms(store);
+        const available = rooms.available(this.acc);
+        if (available === undefined) return null;
+        if (!available) return false;
+        const st = rooms.status(this.acc, roomOf(chat.jid));
+        return st ? st.on : null;
+    }
+
+    /**
+     * Whether the padlock offers MLS for the room on screen: the build has
+     * it and the room can take it, members-only and non-anonymous (mls-0 §1,
+     * OMEMO's own precondition, which omemo-room.ts reads), or it is on.
+     */
+    #mlsOffered(): boolean {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || !this.#mlsRoomKind() || mlsRooms(store).available(this.acc) !== true) return false;
+        return this.#mlsSeals() === true || omemoRooms(store).get(this.acc, chat.jid).eligible;
+    }
+
+    /** Whether a row's trust is OMEMO's: an OMEMO row, or a room's MLS row (mls/0, sender_fp the sender's OMEMO identity), not an MLS channel's. */
+    #omemoTrusted(chat: ChatEntry, m: Message): boolean {
+        if (m.encryption === 'omemo') return true;
+        return m.encryption === 'mls' && !!this.store && !mlsChannels(this.store).isMls(this.acc, chat);
     }
 
     /**
@@ -5286,6 +5352,7 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat || isPm(chat) || isMtproto(chat) || this.#gateway() || this.#deltaLock()) return false;
         if (chat.groupchat) {
+            if (this.#mlsSeals() === true) return true;
             const r = omemoRooms(store).get(this.acc, chat.jid);
             return r.known && (r.enabled || r.eligible);
         }
@@ -5295,36 +5362,116 @@ export class AimChatView extends LitElement {
 
     /**
      * The padlock's selector, on a right click, a long press or the
-     * context-menu key (the user, 2026-11-01): exactly two choices, OMEMO
-     * (`set_enabled 1`; the mode stays auto) and No encryption (`set_enabled
-     * 0`, asked first as the switch-off always was), the one in force
-     * checked. Nothing else: the OMEMO keys window is the tap.
+     * context-menu key (the user, 2026-11-01): OMEMO (`set_enabled 1`; the
+     * mode stays auto) and No encryption (`set_enabled 0`, asked first as
+     * the switch-off always was), and between them, in a room where the
+     * build has it, MLS (group) (mls/0, state/mls-rooms.ts); the one in
+     * force checked, as libtacky seals: MLS while it is on, whatever OMEMO's
+     * switch says. Leaving MLS is `mls disable`, this device's alone (mls-0
+     * §3.8: nobody turns it off for the room): asked first, since this
+     * device then stops reading the others' MLS messages. Nothing else: the
+     * OMEMO keys window is the tap.
      */
     #lockSelector(at: { x: number; y: number }) {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || !this.#lockSwitchable()) return;
-        const on = this.#lockOn() === true;
+        const room = roomOf(chat.jid);
+        const sealed = this.#mlsSeals() === true;
+        const omemo = chat.groupchat ? omemoRooms(store).get(this.acc, chat.jid).enabled : this.#lockOn() === true;
+        const on = omemo && !sealed;
         const set = chat.groupchat
-            ? (v: boolean) => omemoRooms(store).setEnabled(this.acc, roomOf(chat.jid), v)
+            ? (v: boolean) => omemoRooms(store).setEnabled(this.acc, room, v)
             : (v: boolean) => omemoChats(store).setEnabled(this.acc, chat.jid, v);
-        // The secret chats the contact can take, under the two (the user, 2026-11-04).
+        const failed = (err: unknown) => store.ui.toast(t('Could not change the encryption: {reason}', { reason: reason(err) }), 5000);
+        // MLS off for this device; resolves false when it could not be.
+        const leaveMls = () =>
+            mlsRooms(store)
+                .disable(this.acc, room)
+                .then(
+                    () => true,
+                    (err: unknown) => (failed(err), false),
+                );
+        // The secret chats the contact can take, under the choices (the user, 2026-11-04).
         const starters = chat.groupchat ? [] : padlockStarters(store, this.acc, chat);
+        const mlsItem: MenuItem[] = this.#mlsOffered()
+            ? [
+                  {
+                      label: t('MLS (group)'),
+                      icon: 'lock',
+                      checked: sealed,
+                      run: () => {
+                          if (sealed) return;
+                          // OMEMO's switch stays as it is: what MLS turned off later falls back to.
+                          void store.ui
+                              .confirm({
+                                  title: t('Turn on MLS?'),
+                                  text: t('Members without MLS cannot read what you send; devices added later read from then on.'),
+                                  confirm: t('Turn on'),
+                              })
+                              .then((ok) =>
+                                  ok
+                                      ? mlsRooms(store)
+                                            .enable(this.acc, room)
+                                            .catch((err: unknown) => store.ui.toast(mlsRefusal(err, (j) => this.#memberName(j)), 6000))
+                                      : undefined,
+                              );
+                      },
+                  },
+              ]
+            : [];
         store.ui.menu({
             x: at.x,
             y: at.y,
             items: [
-                { label: t('OMEMO'), icon: 'lock', checked: on, run: () => (on ? undefined : set(true)) },
+                {
+                    label: t('OMEMO'),
+                    icon: 'lock',
+                    checked: on,
+                    run: () => {
+                        if (on) return;
+                        if (!sealed) return void set(true);
+                        void this.#leaveMls(chat, false).then((ok) => {
+                            if (ok) void leaveMls().then((done) => (done && !omemo ? set(true) : undefined));
+                        });
+                    },
+                },
+                ...mlsItem,
                 {
                     label: t('No encryption'),
                     icon: 'lockOpen',
-                    checked: !on,
+                    checked: !on && !sealed,
                     run: () => {
-                        if (on) void this.#disableEncryption(chat, () => set(false));
+                        if (!on && !sealed) return;
+                        if (!sealed) return void this.#disableEncryption(chat, () => set(false));
+                        // Under MLS, OMEMO goes off as well: else libtacky would fall back to it.
+                        void this.#leaveMls(chat, true).then((ok) => {
+                            if (ok) void leaveMls().then((done) => (done && omemo ? set(false) : undefined));
+                        });
                     },
                 },
                 ...starters.map((item, i) => (i === 0 ? { ...item, separator: true } : item)),
             ],
+        });
+    }
+
+    /**
+     * Asked before this device leaves a room's MLS group: for OMEMO, or for
+     * no encryption at all (`clear`). Either way it stops reading what the
+     * others seal with MLS from then on (their next speaker takes it out).
+     */
+    #leaveMls(chat: ChatEntry, clear: boolean): Promise<boolean> {
+        const store = this.store;
+        if (!store) return Promise.resolve(false);
+        const name = chat.name || shortJid(chat.jid);
+        return store.ui.confirm({
+            title: clear ? t('Disable encryption?') : t('Switch to OMEMO?'),
+            text: clear
+                ? t('Your messages in {name} go unencrypted, and you stop reading MLS messages there.', { name })
+                : t('You stop reading MLS messages in {name}.', { name }),
+            confirm: clear ? t('Disable encryption') : t('Switch'),
+            danger: clear,
+            safeFocus: true,
         });
     }
 

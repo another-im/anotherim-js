@@ -11,6 +11,11 @@ new words: the end-to-end tests find controls by their English labels.
 - Group encryption (MLS) beside a room: a device just added reads the
   message sent with its welcome, and what the room's history holds from
   before a late welcome, instead of showing it as unreadable for good.
+- Rooms: MLS beside a room. The padlock's menu has "MLS (group)" between
+  "OMEMO" and "No encryption" in a members-only room; a room another
+  member turned MLS on for says MLS in its padlock and Room details, not
+  OMEMO; its MLS lines are no longer marked "Not encrypted"; "No
+  encryption" there turns MLS off for this device too (interop #39).
 
 ## 0.9.0-beta10 — 2026-11-24
 

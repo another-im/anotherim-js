@@ -59,6 +59,7 @@ import { hatPills, hatStyles } from './hats.js';
 import { roomHats } from '../state/room-hats.js';
 import './sheets/room-hats.js';
 import { mlsDetailsRow } from './mls-channel.js';
+import { mlsRooms } from '../state/mls-rooms.js';
 import { muxRoomCard } from './mux.js';
 import { memberName } from '../state/member-name.js';
 
@@ -804,6 +805,8 @@ export class AimMucDetails extends LitElement {
         const update = () => this.requestUpdate();
         const offStore = this.store.subscribe(update);
         const offRooms = omemoRooms(this.store).subscribe(update);
+        // MLS beside the room (mls/0) seals in OMEMO's place while it is on.
+        const offMls = mlsRooms(this.store).subscribe(update);
         // The modern-only switch: the room's mode, and whether the account is online to change it.
         const offModes = omemoChats(this.store).subscribe(update);
         const offAccounts = accountsState(this.store).subscribe(update);
@@ -828,6 +831,7 @@ export class AimMucDetails extends LitElement {
         this.#offStore = () => {
             offStore();
             offRooms();
+            offMls();
             offModes();
             offAccounts();
             offMatrix();
@@ -1406,17 +1410,20 @@ export class AimMucDetails extends LitElement {
             </button>`;
         }
         const st = omemoRooms(this.store).get(this.acc, this.jid);
+        const sealed = this.#mlsSeals();
         // A gateway's room (omemo-room.ts reads it as off) says so in the padlock's words.
         const word = st.reasons.includes('gateway')
             ? gatewayLine()
-            : !st.known
-              ? t('Checking…')
-              : st.enabled
-                ? t('Encrypted with OMEMO')
-                : st.eligible
-                  ? t('Not encrypted')
-                  : t('Not end-to-end encrypted: this room cannot use OMEMO');
-        const off = st.known && !st.enabled;
+            : sealed
+              ? t('Encrypted with MLS')
+              : !st.known
+                ? t('Checking…')
+                : st.enabled
+                  ? t('Encrypted with OMEMO')
+                  : st.eligible
+                    ? t('Not encrypted')
+                    : t('Not end-to-end encrypted: this room cannot use OMEMO');
+        const off = !sealed && st.known && !st.enabled;
         return html`<button
             type="button"
             class="row-button encryption-info ${off ? 'off' : ''}"
@@ -1432,6 +1439,19 @@ export class AimMucDetails extends LitElement {
     }
 
     /**
+     * Whether libtacky seals what goes to this room with MLS beside it
+     * (mls/0, state/mls-rooms.ts): turned on here, or joined by a welcome
+     * when another member turned it on. Not a gateway's room, nor a MUX
+     * channel's (mlsDetailsRow's).
+     */
+    #mlsSeals(): boolean {
+        const rooms = mlsRooms(this.store);
+        if (omemoRooms(this.store).get(this.acc, this.jid).reasons.includes('gateway')) return false;
+        if (rooms.available(this.acc) !== true) return false;
+        return rooms.status(this.acc, this.#muc?.room ?? roomOf(this.jid))?.on === true;
+    }
+
+    /**
      * "Only devices with modern encryption" (views/modern-only.ts) under the
      * Encryption information row, while the room goes out encrypted with
      * OMEMO: not a Matrix room, not a gateway's, not one OMEMO cannot use.
@@ -1440,7 +1460,7 @@ export class AimMucDetails extends LitElement {
     #modernOnly() {
         if (matrixChats(this.store).entry(this.acc, this.jid)) return nothing;
         const st = omemoRooms(this.store).get(this.acc, this.jid);
-        if (!st.known || !st.enabled || st.reasons.includes('gateway')) return nothing;
+        if (!st.known || !st.enabled || st.reasons.includes('gateway') || this.#mlsSeals()) return nothing;
         return modernOnlyRow(this.store, this.acc, this.#muc?.room ?? this.jid, true);
     }
 
