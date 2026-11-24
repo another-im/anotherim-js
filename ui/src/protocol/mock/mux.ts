@@ -359,10 +359,8 @@ mockHandler('mux.join', (args, ctx) => {
         const nick = String(args.nick ?? '') || mockAnonymous(ctx.state).get(ctx.acc) || 'guest';
         ctx.state.set(`guest-nick:${ctx.acc}`, nick);
         r.me = 'member';
-        ctx.later(() => {
-            ctx.emit('mux', 'Joined', { acc: ctx.acc, room, nick, occupant_id: 'occ-ann' });
-            permsEvent(ctx, room, r, room);
-        }, 10);
+        ctx.emit('mux', 'Joined', { acc: ctx.acc, room, nick, occupant_id: 'occ-ann' });
+        permsEvent(ctx, room, r, room);
         return { room, nick, occupant_id: 'occ-ann', guest: true, permissions: perms(r, room), subscriptions: [{ channel: room, level: 'all' }] } as unknown as JsonValue;
     }
     if (r.full) refuse(ctx, room, 'service-unavailable', '', 'The room is full');
@@ -381,10 +379,9 @@ mockHandler('mux.join', (args, ctx) => {
     r.info.members = (r.info.members ?? 0) + 1;
     const subscriptions = [{ channel: room, level: 'all' }, ...(scope ? [{ channel: scope, level: 'all' }] : [])];
     const p = perms(r, room);
-    ctx.later(() => {
-        ctx.emit('mux', 'Joined', { acc: ctx.acc, room, nick: 'ann', occupant_id: 'occ-ann' });
-        permsEvent(ctx, room, r, room);
-    }, 10);
+    // <Joined> and our permissions before the answer, as libtacky's OnJoined tells them.
+    ctx.emit('mux', 'Joined', { acc: ctx.acc, room, nick: 'ann', occupant_id: 'occ-ann' });
+    permsEvent(ctx, room, r, room);
     return { room, nick: 'ann', occupant_id: 'occ-ann', permissions: p, subscriptions } as unknown as JsonValue;
 });
 
@@ -395,7 +392,9 @@ mockHandler('mux.leave', (args, ctx) => {
     if (r.me === 'owner') throw new Error('not-allowed: the room’s only owner cannot leave');
     r.me = '';
     r.info.members = Math.max(0, (r.info.members ?? 1) - 1);
-    ctx.later(() => ctx.emit('mux', 'Left', { acc: ctx.acc, room }), 10);
+    // <Left> before the answer, as libtacky's OnLeft tells it: told after it, a
+    // loaded machine's late one undid the membership of a join that followed.
+    ctx.emit('mux', 'Left', { acc: ctx.acc, room });
     return '';
 });
 
