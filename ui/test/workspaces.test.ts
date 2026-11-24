@@ -137,6 +137,11 @@ describe('made by themselves', () => {
         for (const more of [{ pins: [{ acc: ACC, jid: 'p@x' }] }, { notify: 'none' }, { symbol: '★' }, { types: ['people'] }]) {
             expect(untouchedAccountTile(asWorkspace({ ...made, id: 't1', builtin: false, filter: { ...made.filter, ...more } as TagFilter }))).toBe(false);
         }
+        // Renamed by the user: theirs (tester, 2026-11-24); named as the account's own name was, made.
+        const renamed = asWorkspace({ id: 't1', name: 'Job', builtin: false, filter: made.filter });
+        expect(untouchedAccountTile(renamed)).toBe(false);
+        expect(untouchedAccountTile(renamed, 'Ann')).toBe(false);
+        expect(untouchedAccountTile(asWorkspace({ id: 't1', name: 'Ann', builtin: false, filter: made.filter }), 'Ann')).toBe(true);
     });
 
     it('has no Everything with one account and no workspace, and one with a second account', async () => {
