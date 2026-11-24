@@ -9,6 +9,8 @@ import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageW
 import { drawerItems } from '../src/views/drawer.js';
 import type { AimDrawer } from '../src/views/drawer.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
+import { useAvatars, useNetworkBadges } from '../src/views/avatar.js';
+import { useTints } from '../src/views/tint.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import '../src/views/overlays.js';
 
@@ -117,6 +119,11 @@ describe('a window beside the main one', () => {
         } finally {
             MockTransport.prototype.send = send;
             history.replaceState(null, '', was);
+            // main() pointed every avatar, badge and tint at its store, whose
+            // backend is stopped now: the drawers drawn below would ask it.
+            useAvatars(null);
+            useNetworkBadges(null);
+            useTints(null);
         }
     });
 });
