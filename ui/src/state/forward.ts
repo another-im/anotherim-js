@@ -5,6 +5,7 @@ import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
 import { authorOf, authors, knownName } from './authors.js';
 import { gatewayChats } from './gateway-chat.js';
+import { mlsChannels } from './mls-channels.js';
 import { neverPlainFiles } from './preferences.js';
 import type { Store } from './store.js';
 import { shownJid } from '../protocol/jid.js';
@@ -50,6 +51,9 @@ export async function plainTargets(store: Store, acc: string, targets: ForwardTa
     const plain = await Promise.all(
         targets.map(async (r) => {
             if (!r.groupchat && (r.jid.includes('/') || gatewayChats(store).gatewayFor(acc, r.jid))) return true;
+            // A room or MUX channel MLS seals (libtacky 1.3.0): the file's
+            // key rides inside the MLS envelope, never uploaded again.
+            if (r.groupchat && (await mlsSeals(store, acc, r.jid))) return false;
             try {
                 const st = await store.api.omemoChatState(acc, r.groupchat ? roomOf(r.jid) : r.jid);
                 return !truthy((st as { enabled?: unknown }).enabled);
@@ -102,6 +106,17 @@ export function confirmPlainForward(store: Store, plain: ForwardTarget[], files:
         confirm: t('Send unencrypted'),
         safeFocus: true,
     });
+}
+
+/** Whether MLS seals what goes to the room or channel `jid`: an MLS channel, or a room MLS is on for (`mls status`). */
+async function mlsSeals(store: Store, acc: string, jid: string): Promise<boolean> {
+    if (mlsChannels(store).isMls(acc, jid)) return true;
+    try {
+        const st = await store.backend.request<Record<string, unknown>>('mls', 'status', { acc, jid: roomOf(jid) });
+        return truthy(st?.on);
+    } catch {
+        return false;
+    }
 }
 
 function truthy(v: unknown): boolean {

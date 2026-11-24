@@ -16,6 +16,11 @@ new words: the end-to-end tests find controls by their English labels.
   member turned MLS on for says MLS in its padlock and Room details, not
   OMEMO; its MLS lines are no longer marked "Not encrypted"; "No
   encryption" there turns MLS off for this device too (interop #39).
+- Group encryption (MLS): a file, picture, voice message or album sent
+  into a room or channel with MLS is always uploaded encrypted, its key
+  and preview only inside the sealed message, and is no longer marked
+  "Not encrypted"; forwarding an encrypted file there no longer asks to
+  send it unencrypted.
 
 ## 0.9.0-beta10 — 2026-11-24
 
