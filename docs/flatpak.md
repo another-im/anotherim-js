@@ -13,9 +13,8 @@ flatpak install --from https://flatpak.another.im/another-im-beta.flatpakref   #
 ```
 
 It adds the remote `another-im` (and Flathub for the GNOME runtime, if it
-is missing). The stable branch starts with the first final release made
-this way (0.9.0); until then the page and the README offer the beta alone,
-and `another-im.flatpakref` (stable) is written but not linked. Then:
+is missing). The stable branch starts with 0.8.19 (0.8.18 went there
+first and was withdrawn); for the releases:
 
 ```sh
 flatpak install --from https://flatpak.another.im/another-im.flatpakref        # stable
@@ -64,7 +63,7 @@ name.
 | branch | what goes there |
 |---|---|
 | `beta` | every version: the betas and release candidates (0.9.0-beta6, 0.9.0-rc1) and the releases, so a tester is never left on the last rc |
-| `stable` | the releases: a version without a pre-release part (0.9.0) |
+| `stable` | the releases: a version without a pre-release part (0.8.19, 0.9.0) |
 
 The ref is `app/im.another.messenger/x86_64/<branch>`. A branch only moves
 forward: a commit is refused unless its version is newer than the one the

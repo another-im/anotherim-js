@@ -40,6 +40,13 @@ The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are
 set.
 
+The apk's version code (`bundle.android.versionCode` in
+`src-tauri/tauri.conf.json`) goes up by one with every release, and each
+minor line has a range of its own, so that no patch of an older line can
+install over a newer line's app (one application id for both): 0.8.x
+from 8041 on (8040 was 0.8.18, withdrawn), 0.9 from 9001 on
+(0.9.0-beta8; the betas before it took 8033-8039).
+
 Everyday targets:
 
 | target | what it does |
