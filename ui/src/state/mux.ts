@@ -23,6 +23,7 @@ import {
     type ListItem,
 } from '../protocol/mux.js';
 import { isMuted } from './mute.js';
+import { categoryRules, normJid } from './tag-filter.js';
 import { workspaces } from './workspaces.js';
 import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
 import { mlsChannels, needsAppText } from './mls-channels.js';
@@ -126,6 +127,10 @@ export class Mux extends Observable {
         dropOldFolds();
         // The channels each room shows in the list come with its bookmark.
         bookmarks(store).subscribe(() => this.changed());
+        // The channels the workspaces' category rules take are joined as they come.
+        workspaces(store).subscribe(this.#ruleSync);
+        store.subscribe(this.#ruleSync);
+        this.subscribe(this.#ruleSync);
         const on = (name: string, fn: (a: Record<string, JsonValue>, s: Account) => void) =>
             store.backend.on('mux', name, (a: Record<string, JsonValue>) => {
                 fn(a, this.#account(String(a.acc ?? '')));
@@ -706,10 +711,96 @@ export class Mux extends Observable {
     flat(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
         return flatRooms(rows, {
             acc: accOf,
-            listed: (acc, room) => this.listed(acc, room),
+            listed: (acc, room) => {
+                const own = this.listed(acc, room);
+                const taken = this.#ruleListed(acc, room);
+                return taken.length ? [...own, ...taken] : own;
+            },
             muted: (c) => isMuted(c),
             voice: (acc, room) => (this.#account(acc).channels.get(low(room)) ?? []).filter((c) => c.kind === 'voice'),
         });
+    }
+
+    /**
+     * The channels of `room` that the workspace in front takes by category
+     * (its `room_categories` rules, tag-filter.ts ruleHits), lower case:
+     * rows of their own in that list, as the channels the user shows. A
+     * channel with no row yet (a voice one) by the room's list.
+     */
+    #ruleListed(acc: string, room: string): string[] {
+        const w = chatActions(this.#store).viewWorkspace();
+        const rules = w && !w.all ? categoryRules(w.filter.room_categories) : [];
+        if (!rules.length) return [];
+        const r = low(room);
+        const me = normJid(acc);
+        const cats = new Set(rules.filter((x) => x.acc.toLowerCase() === me && x.room.toLowerCase() === r).flatMap((x) => x.categories));
+        if (!cats.size) return [];
+        const out = new Set<string>();
+        const known = new Set<string>();
+        for (const c of this.rowsOf(acc, r)) {
+            const j = low(c.jid);
+            const cat = (c.mux_category ?? '').trim();
+            if (cat) known.add(j);
+            if (cats.has(cat)) out.add(j);
+        }
+        for (const c of this.#account(acc).channels.get(r) ?? []) {
+            const j = low(c.jid);
+            if (!known.has(j) && cats.has((c.category ?? '').trim())) out.add(j);
+        }
+        return [...out];
+    }
+
+    #ruleQueued = false;
+    /** Channels a category rule took and this session joined (or tried), `acc room-jid`: each joined once. */
+    #ruleJoined = new Set<string>();
+
+    #ruleSync = () => {
+        if (this.#ruleQueued) return;
+        if (!workspaces(this.#store).list.some((w) => categoryRules(w.filter.room_categories).length)) return;
+        this.#ruleQueued = true;
+        setTimeout(() => {
+            this.#ruleQueued = false;
+            this.#joinRuleChannels();
+        }, 0);
+    };
+
+    /**
+     * Every workspace's category rules: the text channels of a rule's room
+     * under its categories joined when they are not, so their rows come
+     * (a channel moved out of them is left alone: it only leaves the
+     * workspace). The room's list is read once to know them.
+     */
+    #joinRuleChannels(): void {
+        const s = this.#store.state;
+        for (const w of workspaces(this.#store).list) {
+            for (const rule of categoryRules(w.filter.room_categories)) {
+                const acc = s.accounts.find((a) => normJid(a) === rule.acc.toLowerCase());
+                if (!acc || s.connState[acc] !== 'connected') continue;
+                const list = this.channels(acc, rule.room);
+                if (!list) continue;
+                const cats = new Set(rule.categories);
+                for (const c of list) {
+                    if ((c.kind ?? 'text') !== 'text' || !cats.has((c.category ?? '').trim())) continue;
+                    const ch = low(c.jid);
+                    const key = `${normJid(acc)} ${ch}`;
+                    if (this.#ruleJoined.has(key)) continue;
+                    const row = s.chats.find((x) => x.groupchat && low(roomOf(x.jid)) === ch && chatAcc(x, s.activeAccount) === acc);
+                    // One joined, on its way, or bookmarked to join at sign-in is left to that.
+                    if (row && (row.room_state === 'joined' || row.room_state === 'joining' || row.autojoin)) continue;
+                    this.#ruleJoined.add(key);
+                    this.#joinChannel(acc, ch, row, c);
+                }
+            }
+        }
+    }
+
+    /** Join a text channel through its bookmark, or an MLS one by its group; one this build cannot use stays out. */
+    #joinChannel(acc: string, ch: string, row: ChatEntry | undefined, listed: MuxChannel | undefined): void {
+        const m = mlsChannels(this.#store);
+        if (m.missing(acc, row ?? listed).length) return;
+        if ((row && m.isMls(acc, row)) || requiresMls(listed)) {
+            if (m.wantsJoin(acc, ch)) void m.join(acc, ch);
+        } else chatActions(this.#store).joinRoom(acc, ch);
     }
 
     /** The room's channels the user shows in the chat list (its bookmark's), lower case; none until read. */
@@ -743,12 +834,8 @@ export class Mux extends Observable {
         const s = this.#store.state;
         const row = s.chats.find((c) => c.groupchat && low(roomOf(c.jid)) === ch && chatAcc(c, s.activeAccount) === acc);
         if (!on || !text || (row && row.room_state === 'joined')) return '';
-        const m = mlsChannels(this.#store);
         // A channel this build cannot use stays out; an MLS one is joined by its group (openChannel's way).
-        if (m.missing(acc, row ?? listed).length) return '';
-        if ((row && m.isMls(acc, row)) || requiresMls(listed)) {
-            if (m.wantsJoin(acc, ch)) void m.join(acc, ch);
-        } else chatActions(this.#store).joinRoom(acc, ch);
+        this.#joinChannel(acc, ch, row, listed);
         return '';
     }
 

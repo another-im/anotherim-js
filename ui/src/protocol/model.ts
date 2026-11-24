@@ -1471,6 +1471,12 @@ export interface ChatEntry {
     /** A MUX channel's kind: `text` (a room row), later `voice` or `feed`. */
     mux_kind?: 'text' | 'voice' | 'feed' | (string & {});
     /**
+     * The category the room's channel list puts a MUX channel under, as
+     * last learnt (libtacky 1.3.0-rc4); '' or absent for none or not known.
+     * A workspace's category rules match it (state/tag-filter.ts ruleHits).
+     */
+    mux_category?: string;
+    /**
      * A MUX channel's `requires`: the feature vars a client must have to
      * join it (https://ns.another.im/mls/1 for an MLS channel: no MUC face,
      * its chat libtacky's mls module's; protocol/mls-channel.ts).

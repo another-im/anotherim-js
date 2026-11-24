@@ -235,6 +235,7 @@ function channelRow(ctx: MockContext, room: string, r: MockMuxRoom, c: MuxChanne
         pinned: 0,
         mux_room: room,
         mux_kind: c.kind ?? 'text',
+        ...(c.category ? { mux_category: c.category } : {}),
         ...(c.requires?.length ? { requires: [...c.requires] } : {}),
     };
     ctx.chats.push(row);
@@ -599,6 +600,52 @@ mockHandler('mock.mux_room', (args, ctx) => {
     }
     // `listed`: the channels shown in the chat list, as the room's bookmark would name them.
     if (Array.isArray(args.listed)) void findMockHandler('bookmarks.set_listed')?.({ jid: MUX_ROOM, channels: args.listed.map(String) }, ctx);
+    return null;
+});
+
+/** The support desk of the smoke test and the category rules' tests: its tickets under New, In progress and Archive. */
+export const MUX_DESK = 'desk@mux.another.im';
+
+/**
+ * The smoke test's support desk: the account owns `desk`, its lobby
+ * joined, three ticket channels under New, In progress and Archive never
+ * joined (a workspace's category rule joins them). `{ move, category }`
+ * moves a ticket to another category, as an agent of the desk would
+ * (`mux update_channel`): the room's list and the ticket's row follow,
+ * as libtacky's channel notifications make them.
+ */
+mockHandler('mock.mux_desk', (args, ctx) => {
+    const w = world(ctx);
+    let r = w.rooms.get(MUX_DESK);
+    if (!r) {
+        r = {
+            info: { jid: MUX_DESK, name: 'Support desk', description: 'One channel a ticket', join_model: 'invite', public: false, members: 4, online: 2 },
+            channels: [
+                channel(MUX_DESK, 'general', 0, ''),
+                channel('desk.t101@mux.another.im', 'Login fails', 10, 'New'),
+                channel('desk.t102@mux.another.im', 'No sound in calls', 20, 'In progress'),
+                channel('desk.t103@mux.another.im', 'Typo on the site', 30, 'Archive'),
+            ],
+            me: 'owner',
+            overwrites: new Map(),
+        };
+        w.rooms.set(MUX_DESK, r);
+        const lobby = channelRow(ctx, MUX_DESK, r, r.channels[0]!);
+        lobby.room_state = 'joined';
+        lobby.autojoin = true;
+        ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: lobby as unknown as JsonValue });
+    }
+    const move = low(String(args.move ?? ''));
+    const c = move ? r.channels.find((x) => low(x.jid) === move) : undefined;
+    if (c) {
+        c.category = String(args.category ?? '');
+        const row = ctx.chats.find((x) => x.groupchat && low(x.jid) === move);
+        if (row) {
+            row.mux_category = c.category;
+            ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+        }
+        ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room: MUX_DESK, changed: [c.jid], removed: [] });
+    }
     return null;
 });
 
