@@ -8,9 +8,11 @@
 //!   Linux, and the taskbar's colour on Windows -- no tile behind it.
 //! - The menu: Show / Hide window, a Status submenu (Online, Away, Do not
 //!   disturb, Offline -- handed to the page as `tray://status`, which sets
-//!   every account's presence or disconnects them), Quit. A left click
-//!   toggles the window on Windows; on macOS it opens the menu, as there;
-//!   Linux's StatusNotifierItem hosts open the menu on any click.
+//!   every account's presence or disconnects them), Quit. On Windows a
+//!   left double-click toggles the window, a single left click does
+//!   nothing and the right click opens the menu (`tray_logic::click_toggles`);
+//!   on macOS a click opens the menu, as there; Linux's StatusNotifierItem
+//!   hosts open the menu on any click (libayatana-appindicator reports none).
 //! - "Show icon in the tray" (the page's Preferences, `tray_set`), on by
 //!   default, shows or hides the icon at once; the page offers it only
 //!   where the system can show one (`supported`). On Linux that takes a
@@ -754,13 +756,15 @@ fn build(app: &AppHandle) -> Option<Built> {
             .icon(tauri::image::Image::new_owned(base.clone(), size, size))
             .tooltip("another.im")
             .menu(&menu)
-            // macOS opens the menu on a click, as its menu bar does; a left
-            // click toggles the window elsewhere (Windows). On Linux
+            // macOS opens the menu on a click, as its menu bar does. Windows
+            // opens it on the right click only, and a left double-click
+            // toggles the window (`tray_logic::click_toggles`). On Linux
             // libayatana-appindicator answers the host's Activate with
             // nothing and reports no clicks, so KDE and the GNOME extension
             // open the menu on a left click, its first item Show or Hide;
-            // a click of our own wants an own StatusNotifierItem (ksni over
-            // the zbus already linked; linux-12, a later cleanup).
+            // a click of our own wants an own StatusNotifierItem
+            // (tray-icon's `ksni` backend, which also needs a Flatpak name
+            // and a retry for a watcher that starts after the app).
             .show_menu_on_left_click(cfg!(target_os = "macos"))
             .on_menu_event(|app, event| match tray_logic::menu_action(event.id().as_ref()) {
                 Some(MenuAction::Toggle) => toggle(app),
@@ -775,7 +779,13 @@ fn build(app: &AppHandle) -> Option<Built> {
                 if cfg!(target_os = "macos") {
                     return;
                 }
-                if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                let click = match event {
+                    TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => tray_logic::IconClick::LeftDouble,
+                    TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => tray_logic::IconClick::Left,
+                    TrayIconEvent::Click { .. } | TrayIconEvent::DoubleClick { .. } => tray_logic::IconClick::Other,
+                    _ => return,
+                };
+                if tray_logic::click_toggles(click) {
                     toggle(icon.app_handle());
                 }
             });
