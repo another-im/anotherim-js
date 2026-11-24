@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Windows: a double-click on the tray icon shows or hides the window; a
+  single click does nothing and the right click opens the menu. Linux
+  panels still open the menu on any click.
 - A room's offline members go by the name you gave them in your contacts,
   else their nick in the room, else the name they chose; their address is
   the line under it. The same in the @ list and in who read a message, and

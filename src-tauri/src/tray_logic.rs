@@ -375,7 +375,7 @@ pub fn show_hidden_window(window_visible: bool, state: TrayState, start_pending:
     !window_visible && !push_start && (!state.can_bring_back() || (start_pending && !state.may_start_hidden()))
 }
 
-/// What the Show / Hide item (and a left click on the icon) does.
+/// What the Show / Hide item (and a left double-click on the icon) does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Toggle {
     Show,
@@ -385,6 +385,28 @@ pub enum Toggle {
 /// A window on screen is hidden; a hidden or minimised one is brought up.
 pub fn toggle_action(visible: bool, minimized: bool) -> Toggle {
     if visible && !minimized { Toggle::Hide } else { Toggle::Show }
+}
+
+/// A click on the tray icon, as the platform reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconClick {
+    /// The left button let go after a single press.
+    Left,
+    /// The left button pressed twice in the system's double-click time.
+    LeftDouble,
+    /// Any other button, single or double.
+    Other,
+}
+
+/// Whether a click on the icon shows or hides the window (lane TR,
+/// 2026-11-24, a tester's request): a left double-click only. A single
+/// left click does nothing, so the double one that follows it is not
+/// spoilt by a toggle on its first half; the menu is the right click's.
+/// Only Windows reports a double-click (tray-icon's `DoubleClick`); macOS
+/// opens the menu on a click itself, and Linux's AppIndicator reports no
+/// clicks at all (tray.rs).
+pub fn click_toggles(click: IconClick) -> bool {
+    click == IconClick::LeftDouble
 }
 
 /// The menu's words, in the page's language once it has said them
@@ -786,6 +808,13 @@ mod tests {
         assert!(!tray.asks_background(false) && tray.asks_background(true));
         assert_eq!([Background::None.word(), Background::Possible.word(), Background::Granted.word()], ["", "possible", "granted"]);
         assert_eq!(Background::default(), Background::None);
+    }
+
+    #[test]
+    fn only_a_left_double_click_toggles_the_window() {
+        assert!(click_toggles(IconClick::LeftDouble));
+        assert!(!click_toggles(IconClick::Left), "a single left click waits for the second");
+        assert!(!click_toggles(IconClick::Other), "the right click is the menu's");
     }
 
     #[test]
