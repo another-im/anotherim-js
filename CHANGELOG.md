@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Group encryption (MLS) beside a room: a device just added reads the
+  message sent with its welcome, and what the room's history holds from
+  before a late welcome, instead of showing it as unreadable for good.
+
 ## 0.9.0-beta10 — 2026-11-24
 
 Built on libtacky 1.3.0-rc4.
