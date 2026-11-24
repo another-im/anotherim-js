@@ -12,8 +12,24 @@ new words: the end-to-end tests find controls by their English labels.
   as in the list title's menu).
 - A room's row loses a channel's unread as soon as that channel is
   read, here (from the room's page) or on another device.
+
+## 0.9.0-beta9 — 2026-11-24
+
+Built on libtacky 1.3.0-rc3.
+
+- Workspaces are no longer lost between your devices. A device that
+  was away, or changed its list before it had read the other's, put
+  its whole list over the other one and the workspaces made there were
+  gone everywhere; the lists are now merged workspace by workspace,
+  and one removed on a device stays removed.
+- Turning "Show workspaces" off and on again keeps them all; it only
+  hides the rail.
 - An account's workspace from beta7 that you renamed is yours and stays;
   only the automatic per-account ones you never changed go.
+- Data written by a newer version of the app is refused and left as it
+  was ("the store was written by a newer libtacky"), instead of being
+  read half; a backup no longer carries which version wrote the data
+  (#162).
 
 ## 0.9.0-beta8 — 2026-11-24
 
