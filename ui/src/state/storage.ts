@@ -1,6 +1,6 @@
 import { onPlaintextStart, onStoreOpen, type Store } from './store.js';
 import { Observable, errorText } from './observable.js';
-import { desktopKey, inDesktopApp } from './desktop-key.js';
+import { desktopKey, inDesktopApp, keyringNoAnswer } from './desktop-key.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
 import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
@@ -804,6 +804,12 @@ export class StorageControl extends Observable {
             clearTimeout(timer);
             if (can && !(await this.encryptWithDevice())) {
                 console.warn('anotherim: the store was not encrypted with this device\'s key; it opens as it was', this.#error);
+                // A keyring not answered (or the person's Not now) is no
+                // failure to show: tried again at the next start.
+                if (this.#error === t('The system keyring did not answer.')) {
+                    this.#error = '';
+                    this.changed();
+                }
             }
         } finally {
             this.release();
@@ -1090,7 +1096,7 @@ export class StorageControl extends Observable {
             await run();
         } catch (err) {
             this.#busy = false;
-            this.#error = errorText(err);
+            this.#error = keyringNoAnswer(err) ? t('The system keyring did not answer.') : errorText(err);
             this.changed();
             return;
         }
