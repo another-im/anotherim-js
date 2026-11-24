@@ -2917,6 +2917,8 @@ SCREENS = [
         "",
         "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
+        # Pressed in, as a person's press is (state/chat-screen.ts `#touched`): the channel opened is shown, and read.
+        "window.dispatchEvent(new PointerEvent('pointerdown'))",
         f"{sheet('aim-mux-room')}.querySelector('li[data-jid=\"another.dev@mux.another.im\"] button.pick').click()",
         "",
         ('the page gone, dev open', "anotherim.store.ui.state.sheets.length === 0 && anotherim.store.state.openChat === 'another.dev@mux.another.im'"),
