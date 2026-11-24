@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { buildConfig } from '../src/build-config.js';
+import { waitUntil } from './timing.js';
 import {
     authorizeUrl,
     isAllowedBroker,
@@ -277,8 +278,7 @@ describe('SsoLogin', () => {
         expect(new URL(sso.authorizeUrl).searchParams.get('client_id')).toBe('another-im-js');
         f.answerWith(200, ACCOUNT);
         f.comeBack(`http://127.0.0.1:43123/callback?code=c&state=${f.host.lastPending!.state}`);
-        await flush();
-        await flush();
+        await waitUntil(() => f.posts.length > 0);
         expect(JSON.parse(f.posts[0]!.body).client_id).toBe('another-im-js');
     });
 
@@ -287,8 +287,7 @@ describe('SsoLogin', () => {
         const f = fakeHost();
         const sso = new SsoLogin(store, f.host);
         const started = sso.start();
-        await flush();
-        await flush();
+        await opened(f);
         f.comeBack(
             `http://127.0.0.1:43123/callback?error=access_denied&error_description=the+identity+is+below+substantial&state=${f.host.lastPending!.state}`,
         );
@@ -303,8 +302,7 @@ describe('SsoLogin', () => {
         const f = fakeHost();
         const sso = new SsoLogin(store, f.host);
         const started = sso.start();
-        await flush();
-        await flush();
+        await opened(f);
         const state = f.host.lastPending!.state;
         f.answerWith(400, { error: 'invalid_grant', error_description: 'PKCE verification failed' });
         f.comeBack(`http://127.0.0.1:43123/callback?code=c0de&state=${state}`);
