@@ -1647,7 +1647,7 @@ export type MessageContent = {
     poll?: Poll;
     /** Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today). */
     profile?: string;
-    /** `call`: the backend's reason text, often empty. `invite`: the inviter's reason, often empty. Since 1.3.0-rc1 `mls_channel` `refused`: what the service did, in words. */
+    /** `call`: the backend's reason text, often empty; since 1.3.0-rc2 `other_device` on an incoming `declined` call another device of ours turned away (one it took reads `other_device` as its `state`). `invite`: the inviter's reason, often empty. Since 1.3.0-rc1 `mls_channel` `refused`: what the service did, in words. */
     reason?: string;
     /** `invite`: the room invited to (a bare JID; its chat is `room?join`). `call_invite`: the call's room, what `groupcall` methods take as `jid`; `""` (since 1.3.0) for an invite to a direct Jingle session, which carries `sid` instead. */
     room?: Jid;
@@ -10299,7 +10299,7 @@ export type CallsEncryptionEvent = {
     trust?: string;
 };
 
-/** A call ended. Since 1.2.21 also for a call this device never rang (no <Incoming> before it): one the archive shows came within the last ring and was taken or declined by another device of ours (outcome other_device) or taken back by the caller (missed), read when the device was off the stream when it came; a host whose push rang for that sid stops ringing. */
+/** A call ended. Since 1.2.21 also for a call this device never rang (no <Incoming> before it): one the archive shows came within the last ring and was taken by another device of ours (outcome other_device; since 1.3.0-rc2 one it declined, live or in the archive, has outcome declined, its history row reason other_device) or taken back by the caller (missed), read when the device was off the stream when it came; a host whose push rang for that sid stops ringing. */
 export type CallsEndedEvent = {
     /** The account the event is about. */
     acc: Jid;

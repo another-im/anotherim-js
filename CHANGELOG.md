@@ -8,14 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- A room message's "Read by" list shows each reader's current name and
-  picture, not the ones they had when they read it, and follows a
-  name change while it is open (#160).
+## 0.9.0-beta8 — 2026-11-24
+
+Built on libtacky 1.3.0-rc2.
+
 - A ☰ drawer, on a phone and on a desk, in place of the account
   pictures: its head is the account you write as (picture, name,
   address, status); ▾ lists your accounts and "Add an account…".
   Picking one changes who you are, not the chat list. Under it: Set
-  status…, Saved messages, Contacts, Calls, Settings.
+  status…, Saved messages, Contacts, Calls, Settings. The list header
+  has one account button, not two (#161).
 - No workspace per account any more: "Everything" leads the rail. An
   account's workspace you never changed goes once; make one per account
   in the workspace editor if you want it.
@@ -35,6 +37,23 @@ new words: the end-to-end tests find controls by their English labels.
   "Show in chat list" to give it a row of its own, "Channel · Room",
   the same on every device; a voice channel's row joins its call. A
   channel's title opens the room page.
+- MLS channels: an invitation's Accept joins the channel, and a join
+  that fails says why. Rooms with MLS no longer drop and re-add a
+  member over and over or split into two groups.
+- Calls made, answered or declined on another of your devices, and
+  calls that came while this one was off, show in the chat here too;
+  one declined elsewhere reads "Declined on another device".
+- Faster: the chat list's rows and tabs are worked out once per draw,
+  MLS messages and the first start after an update are quicker.
+- New chat shows no hint line under its field.
+- Linux: a locked system keyring no longer leaves "Loading…" up for
+  ever. After a moment the page says "Waiting for the system keyring…"
+  (its unlock window may be behind the app) with Not now or Cancel, and
+  goes on by itself after 30 seconds.
+- A room message's "Read by" list shows each reader's current name and
+  picture, and follows a name change while it is open (#160).
+- A room no longer vanishes from the chat list after a reconnect whose
+  first chat-list read failed (interop #44).
 
 ## 0.9.0-beta7 — 2026-11-23
 
