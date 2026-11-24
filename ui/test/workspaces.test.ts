@@ -109,6 +109,30 @@ describe('the rule, key for key with libtacky tags.tcl Matches', () => {
         expect(tagMatches(f, row({ jid: 'alice@x.example' }), BOB)).toBe(true);
         expect(tagMatches(f, row({ jid: 'alice@x.example' }), ACC)).toBe(false);
     });
+
+    it("a channel of a category rule's room, on its account, under one of its categories shows as a chat added by hand; a workspace of rules alone shows nothing else (tags-cat-match)", () => {
+        const DESK = 'desk@mux.example.com';
+        const rules = [{ acc: ACC, room: DESK, categories: ['New', 'In progress'] }];
+        const f = { room_categories: rules } as TagFilter;
+        const ch = (jid: string, cat?: string, room = DESK) => row({ jid, kind: 'muc', groupchat: true, mux_room: room, ...(cat !== undefined ? { mux_category: cat } : {}) });
+        const rows = [
+            ch('t1@mux.example.com?join', 'New'),
+            ch('t2@mux.example.com?join', 'In progress'),
+            ch('t3@mux.example.com?join', 'Archive'),
+            ch('t4@mux.example.com?join', ''),
+            ch('t5@mux.example.com?join'),
+            ch(`${DESK}?join`, 'Text'),
+            ch('o1@mux.example.com?join', 'New', 'other@mux.example.com'),
+            row({ jid: 'alice@example.com' }),
+        ];
+        expect(rows.map((r) => (tagMatches(f, r, ACC) ? 1 : 0))).toEqual([1, 1, 0, 0, 0, 0, 0, 0]);
+        expect(tagMatches(f, rows[0]!, BOB)).toBe(false);
+        expect(tagMatches({ room_categories: rules, exclude: ['t1@mux.example.com'] } as TagFilter, rows[0]!, ACC)).toBe(false);
+        expect(tagMatches({ room_categories: rules, unread: true } as TagFilter, rows[0]!, ACC)).toBe(false);
+        expect(tagMatches({ room_categories: rules, unread: true } as TagFilter, { ...rows[0]!, unread: 2 }, ACC)).toBe(true);
+        const beside = { room_categories: rules, types: ['people'] } as TagFilter;
+        expect(rows.map((r) => (tagMatches(beside, r, ACC) ? 1 : 0))).toEqual([1, 1, 0, 0, 0, 0, 0, 1]);
+    });
 });
 
 describe('made by themselves', () => {
@@ -285,6 +309,33 @@ describe('the editor', () => {
         expect(f.groups).toBeUndefined();
         expect(f.unread).toBeUndefined();
         expect(root.querySelector('.precedence')?.textContent).toBe('Left out wins, then added, then the rules above.');
+    });
+
+    it('adds a room and picks its categories: the rule is written, a room with none picked is not', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_desk', {});
+        await waitUntil(() => store.state.chats.some((c) => c.jid.startsWith('desk@mux.another.im')));
+        const el = document.createElement('aim-workspace-editor-sheet') as AimWorkspaceEditorSheet;
+        el.store = store;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLElement>('.ws-categories .add-room')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.pick-room[data-room="desk@mux.another.im"]')!.click();
+        await el.updateComplete;
+        expect((el.filter() as Record<string, unknown>).room_categories).toBeUndefined();
+        await waitUntil(() => root.querySelectorAll('.chips.categories .chip').length === 3);
+        expect([...root.querySelectorAll<HTMLElement>('.chips.categories .chip')].map((c) => c.dataset.key)).toEqual(['New', 'In progress', 'Archive']);
+        root.querySelector<HTMLButtonElement>('.chips.categories .chip[data-key="New"]')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.chips.categories .chip[data-key="In progress"]')!.click();
+        await el.updateComplete;
+        expect(el.filter().room_categories).toEqual([{ acc: ACC, room: 'desk@mux.another.im', categories: ['New', 'In progress'] }]);
+        expect(root.querySelector('.ws-rules .note')!.textContent!.trim()).toBe('Tap: show, again: leave out, again: no rule.');
+        root.querySelector<HTMLButtonElement>('.drop-rule')!.click();
+        await el.updateComplete;
+        expect(el.filter().room_categories).toBeUndefined();
     });
 });
 

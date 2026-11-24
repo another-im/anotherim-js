@@ -414,6 +414,8 @@ export type ChatEntry = {
     /** Since 1.2.0. A kind `mtproto` row: the user marked the key compared with the peer (`mtproto verify`); a new chat is unverified. */
     mtproto_verified?: boolean;
     muted_until?: string;
+    /** Since 1.3.0-rc4, beside mux_room: the heading the room's channel list puts the channel under (its space node item's, or its disco#info's, `category`), as last learnt: the room's list read, its notifications, the channel's disco#info; empty for none or not known. A workspace's `room_categories` rules match it. */
+    mux_category?: string;
     /** Since 1.3.0-rc1, beside mux_room: the channel's kind, text, voice or feed. */
     mux_kind?: string;
     /** Since 1.3.0-rc1, beside mux_room: an MLS text channel (https://ns.another.im/mls/1), whose chat mls fills: no XEP-0045 join, messages encryption mls. */
@@ -3588,7 +3590,17 @@ export type Tag = {
     name: string;
 };
 
-/** The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors)). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
+/** One category rule of a workspace (TagFilter.room_categories, since 1.3.0-rc4): the channels of a MUX room on an account listed under these headings. Other fields may arrive, as strings. */
+export type TagCategoryRule = {
+    /** The account, bare and lowercased. */
+    acc: Jid;
+    /** The headings (MuxChannel.category), at least one, as the room spells them. */
+    categories: string[];
+    /** The MUX room (its JID, the lobby's), bare and lowercased. */
+    room: Jid;
+};
+
+/** The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
 export type TagFilter = {
     /** Only chats of these accounts (bare JIDs); absent or empty for any account. */
     accounts?: Jid[];
@@ -3622,6 +3634,8 @@ export type TagFilter = {
     notify?: string;
     /** A workspace's pins, first pinned first: each the account and the chat JID as the chat list keys it (`room@service?join` for a room). Changed by `workspaces pin`, `unpin` and `move` alone (`set` ignores it and keeps the tag's own). Absent for a workspace that never had pins of its own: it shows the pins of the account lists (ChatEntry.pinned) of the chats it shows, and its first change takes those, in place order, as its own; present and empty for one whose pins were all taken off. Synced as one `<pins/>` element, each pin `ACC/CHAT` between spaces (the chat's %, spaces and other blanks percent-encoded); a version before 1.3.0-rc1 keeps it as it came (and drops an empty one). No limit on how many. Since 1.3.0-rc1. */
     pins?: TagMatch[];
+    /** A workspace's category rules: each a MUX room on an account and headings of its channel list. A channel row of that room (ChatEntry.mux_room) on that account whose `mux_category` is one of the headings is shown as a chat of `chats` is (after `exclude`, `accounts`, `unread` and `muted`, whatever the selectors say), and leaves the workspace when its channel moves to another heading; a workspace of rules and no selector shows those channels alone. One rule per account and room (`set` joins the headings of two). Synced as one `<room_categories/>` element, each heading `ACC/ROOM/HEADING` between spaces (the heading's %, spaces and other blanks percent-encoded); a version before 1.3.0-rc4 keeps it as it came and ignores it (a workspace of rules alone shows every chat there). Since 1.3.0-rc4. */
+    room_categories?: TagCategoryRule[];
     /** Never chats of these accounts (bare JIDs), checked first. Synced as one `<skip_accounts/>` element, the JIDs between spaces. Since 1.3.0-rc1; an older version keeps the key and ignores it. */
     skip_accounts?: Jid[];
     /** Never chats of these domains (as `domains`), whatever else holds but a chat in `chats`. Since 1.3.0-rc1; an older version keeps the key and ignores it. */
