@@ -1719,6 +1719,12 @@ export interface Occupant {
     self?: boolean;
     /** `muc people`, the absent (libtacky 1.3.0): when this device last saw them leave, Unix seconds; absent when it never did. */
     left?: number;
+    /**
+     * `muc people`, the absent (libtacky 1.3.0): what to call them -- the
+     * roster's name, else their nick, else their XEP-0172 or vCard name;
+     * '' for none. The app's own `memberName` puts its roster first.
+     */
+    name?: string;
 }
 
 /** A XEP-0317 hat: a named role a room puts on someone, shown as a badge (libtacky's `Hat`). */

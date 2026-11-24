@@ -1037,8 +1037,11 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         const done = room.inviteAll(['carol@x'], 'come');
         await flush();
         transport.answer('muc', 'room_info', { jid: ROOM, members_only: true } as JsonValue);
+        await flush();
+        // A member may read no list here (a semi-anonymous room): refused, so through the room.
+        for (const [, token] of transport.calls('muc', 'get_list')) transport.deliver(['error', token!, 'forbidden']);
         await done;
-        expect(transport.calls('muc', 'get_list')).toHaveLength(0);
+        expect(transport.calls('muc', 'affiliation')).toHaveLength(0);
         expect(invites(transport)).toEqual([['invite', { acc: ACC, jid: ROOM, to: 'carol@x', reason: 'come' }]]);
         transport.sent = [];
         const unknown = room.inviteAll(['dave@x']);
@@ -1046,6 +1049,35 @@ describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just 
         transport.fail('muc', 'room_info', 'service-unavailable');
         await unknown;
         expect(invites(transport).map(([m]) => m)).toEqual(['invite']);
+    });
+
+    // The tester, 2026-11-24: "everywhere it says the server doesn't allow
+    // inviting you, but you still got in". ejabberd refuses a member's
+    // mediated invitation into a members-only room (not-allowed) unless the
+    // room lets members invite; someone already a member needs none and is
+    // sent the direct one, which works (the rig: test_muc_invite.tcl
+    // muc-invite-int-member-inviter).
+    it('as a member of a members-only room, invites one the room already counts as a member directly, never through the room that would refuse it', async () => {
+        const people = [
+            ...PEOPLE.map((o) => (o.nick === 'ann' ? { ...o, affiliation: 'member' as const } : o)),
+            { nick: '', jid: 'kept@x', affiliation: 'owner', present: false, role: 'none', caps: {} } as unknown as Occupant,
+        ];
+        const { transport, room } = await owned(people);
+        const done = room.inviteAll(['Kept@x', 'listed@x', 'carol@x']);
+        await flush();
+        transport.answer('muc', 'room_info', { jid: ROOM, members_only: true } as JsonValue);
+        await flush();
+        expect(transport.calls('muc', 'get_list').map(([a]) => a.what)).toEqual(['owners', 'admins', 'members']);
+        answerList(transport, 'owners', []);
+        answerList(transport, 'admins', []);
+        answerList(transport, 'members', [{ jid: 'listed@x/pc' }]);
+        expect(await done).toEqual({ sent: ['Kept@x', 'listed@x', 'carol@x'], granted: [], failed: [] });
+        expect(transport.calls('muc', 'affiliation')).toHaveLength(0);
+        expect(invites(transport).map(([m, a]) => [m, (a as { to: string }).to])).toEqual([
+            ['direct_invite', 'Kept@x'],
+            ['direct_invite', 'listed@x'],
+            ['invite', 'carol@x'],
+        ]);
     });
 
     it('makes the unlisted members first in a members-only room we own, sparing admins and the banned; each gets one invitation, direct for members', async () => {

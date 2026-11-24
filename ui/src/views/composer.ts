@@ -2102,8 +2102,8 @@ export class AimComposer extends LitElement {
                         ? html`<span class="all">${icon('group', 18)}</span><span class="nick">${t('Everyone in the room')}</span
                               ><span class="hint">@${EVERYONE_TOKEN}</span>`
                         : e.who?.absent
-                          ? html`<aim-avatar .acc=${acc} .jid=${e.who.jid ?? ''} .nick=${e.nick} .name=${e.nick}></aim-avatar
-                                ><span class="nick">${e.nick}</span><span class="hint">${t('Offline')}</span>`
+                          ? html`<aim-avatar .acc=${acc} .jid=${e.who.jid ?? ''} .nick=${e.nick} .name=${e.who.name || e.nick}></aim-avatar
+                                ><span class="nick">${e.who.name || e.nick}</span><span class="hint">${t('Offline')}</span>`
                           : html`<aim-avatar .acc=${acc} .jid=${`${room}/${e.nick}`} .nick=${e.nick} .name=${e.nick}></aim-avatar
                                 ><span class="nick">${e.nick}</span><span class="hint">${roleHint(e.who?.role)}</span>`}
                 </li>`,

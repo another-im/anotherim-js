@@ -60,6 +60,7 @@ import { roomHats } from '../state/room-hats.js';
 import './sheets/room-hats.js';
 import { mlsDetailsRow } from './mls-channel.js';
 import { muxRoomCard } from './mux.js';
+import { memberName } from '../state/member-name.js';
 
 /*
  * The words for tacky's vocabulary, kept with the page as the Qt one keeps
@@ -884,7 +885,8 @@ export class AimMucDetails extends LitElement {
     #peoplePage(muc: MucRoom, r: RoomState) {
         const filter = this.filter.trim();
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
-        const away = r.absent.filter((o) => occupantMatches(o, filter));
+        // The absent are found by the name they are shown under too (the roster's, `memberName`).
+        const away = r.absent.filter((o) => occupantMatches(o, filter) || (!!filter && this.#absentName(o).toLowerCase().includes(filter.toLowerCase())));
         // How many are in, beside the heading (the header's People button
         // has no count: the user, 2026-10-25); the ignored are not counted.
         const blocked = blocking(this.store).list(this.acc);
@@ -1209,9 +1211,9 @@ export class AimMucDetails extends LitElement {
     /**
      * Someone who belongs to the room and is not in it (`muc people`'s
      * absent: a member, a subscriber, a recent sender): dimmed, their name
-     * (the nick, else the roster's name for their address, else the
-     * address), their affiliation's mark and hats; under it what they are
-     * to the room ("Member · Subscriber", `absentWhat`) and when this device
+     * (the roster's name for their address, else the nick, else their own
+     * XEP-0172 or vCard name, else the address: `memberName`), their
+     * affiliation's mark and hats; under it what they are to the room ("Member · Subscriber", `absentWhat`) and when this device
      * last saw them here, then the address where the room gave one and the
      * name is not it. Their menu is `#absentMenu`.
      */
@@ -1263,14 +1265,9 @@ export class AimMucDetails extends LitElement {
         </div>`;
     }
 
-    /** An absent person's name: their nick, else the roster's name for their address (the account in front's), else the address. */
+    /** An absent person's name (state/member-name.ts): the roster's, else their nick, else their own, else the address. */
     #absentName(o: Occupant): string {
-        if (o.nick) return o.nick;
-        const real = o.jid ? bareJid(o.jid) : '';
-        if (!real) return '';
-        const s = this.store.state;
-        const named = this.acc === s.activeAccount ? s.roster.find((r) => r.jid === real)?.name : '';
-        return named || real;
+        return memberName(this.store, this.acc, o) || (o.jid ? bareJid(o.jid) : '');
     }
 
     /**

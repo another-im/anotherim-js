@@ -8,6 +8,7 @@ import { readAt } from './format.js';
 import { t, tn } from '../i18n/index.js';
 import { shownJid } from '../protocol/jid.js';
 import { mentionRooms } from '../state/mentions.js';
+import { rosterName } from '../state/member-name.js';
 
 /*
  * Who read a message, Telegram's way (the user, 2026-11-18: "Let it work
@@ -51,8 +52,14 @@ function faceOf(room: string, r: ReaderRow): string {
 export function presentReaders(store: Store, acc: string, room: string, list: readonly ReaderRow[]): ReaderRow[] {
     if (!list.length) return [];
     const here = mentionRooms(store).source(acc, room).here?.() ?? [];
-    if (!here.length) return [...list];
     const bare = (j: string | undefined) => (j ?? '').split('/')[0]!.toLowerCase();
+    // One not here goes by the roster's name for their address where it has
+    // one (state/member-name.ts), as the members pane's Offline section.
+    const away = (r: ReaderRow): ReaderRow => {
+        const named = r.real_jid ? rosterName(store, acc, r.real_jid) : '';
+        return named && named !== r.name ? { ...r, name: named } : r;
+    };
+    if (!here.length) return list.map(away);
     return list.map((r) => {
         const occ = r.reader.startsWith('occ:') ? r.reader.slice(4) : '';
         const real = bare(r.real_jid || (r.reader.startsWith('jid:') ? r.reader.slice(4) : ''));
@@ -60,8 +67,8 @@ export function presentReaders(store: Store, acc: string, room: string, list: re
         const now = occ || real ? here.find(same) : undefined;
         if (now?.nick) return now.nick === r.nick ? r : { ...r, nick: now.nick };
         const holder = r.nick ? here.find((o) => o.nick === r.nick || o.also?.includes(r.nick)) : undefined;
-        if (holder && (occ || real) && !same(holder)) return { ...r, face: r.real_jid };
-        return r;
+        if (holder && (occ || real) && !same(holder)) return away({ ...r, face: r.real_jid });
+        return away(r);
     });
 }
 
