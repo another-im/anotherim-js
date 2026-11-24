@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- An account's workspace from beta7 that you renamed is yours and stays;
+  only the automatic per-account ones you never changed go.
+
 ## 0.9.0-beta8 — 2026-11-24
 
 Built on libtacky 1.3.0-rc2.

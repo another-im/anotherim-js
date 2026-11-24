@@ -3,6 +3,7 @@ import { keyOf } from '../protocol/message-key.js';
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import { chatlistView, SHOW_WORKSPACES } from './chatlist-view.js';
 import { isMuted } from './mute.js';
+import type { OwnPresence } from './own-presence.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
@@ -423,12 +424,14 @@ export class Workspaces extends Observable {
     /**
      * An account's own workspace (`auto account <acc>`, made by 0.9.0-beta7)
      * that still is what it was made as -- that account, nothing else: no
-     * pins, notifications, symbol, colour or other rule of the user's --
-     * goes, recorded as gone so no device makes it again. One the user
-     * changed stays, a workspace like any other.
+     * pins, notifications, symbol, colour or other rule of the user's, and
+     * the name it was made with -- goes, recorded as gone so no device
+     * makes it again. One the user changed (renamed too) stays, a
+     * workspace like any other.
      */
     async #dropAccountTiles(): Promise<void> {
-        const made = this.list.filter((w) => w.account && untouchedAccountTile(w));
+        const own = this.#store.peekFeature<OwnPresence>('own-presence');
+        const made = this.list.filter((w) => w.account && untouchedAccountTile(w, own?.name(w.account) ?? ''));
         for (const w of made) await tags(this.#store).remove(w.id);
     }
 
@@ -455,8 +458,14 @@ export class Workspaces extends Observable {
     }
 }
 
-/** An account's own workspace as `tags ensure` made it: its auto key and that one account, nothing more. */
-export function untouchedAccountTile(w: Workspace): boolean {
+/**
+ * An account's own workspace as beta7's `tags ensure` made it: its auto key
+ * and that one account, nothing more, named as it was made (the account's
+ * own name, `shown` when the page knows it, else its local part).
+ */
+export function untouchedAccountTile(w: Workspace, shown = ''): boolean {
+    const made = [w.account.split('@')[0]!, w.account, shown].filter(Boolean);
+    if (!made.includes(w.name)) return false;
     const keys = Object.entries(w.filter).filter(([, v]) => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).map(([k]) => k);
     const accs = (w.filter.accounts ?? []).map(normJid);
     return keys.every((k) => k === 'auto' || k === 'accounts') && accs.length === 1 && accs[0] === w.account;
