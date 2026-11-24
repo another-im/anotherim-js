@@ -411,6 +411,58 @@ describe('MUX rooms against the mock', () => {
         expect(opened).toMatchObject({ acc: ACC, jid: MUX_ROOM });
     });
 
+    it("drops a channel's rolled-up unread from the room's row once it is read elsewhere, the row following live", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        // The shell's part: every change of the store's rows is the list's.
+        const off = store.subscribe(() => (el.chats = store.state.chats));
+        const root = el.shadowRoot!;
+        const badge = () => root.querySelector(`li[data-jid="${MUX_ROOM}"] .badge`)?.textContent ?? '';
+        await waitUntil(() => badge() === '2');
+        // dev read on another device (or opened from the room page): libtacky's row for it says 0.
+        const dev = store.state.chats.find((c) => c.jid.startsWith('another.dev@'))!;
+        backend.notify('chats', 'show', { acc: ACC, jid: dev.jid });
+        backend.notify('chats', 'view', { acc: ACC, jid: dev.jid });
+        await waitUntil(() => store.state.chats.find((c) => c.jid === dev.jid)!.unread === 0);
+        await waitUntil(() => badge() === '');
+        expect(root.querySelector(`li[data-jid="${MUX_ROOM}"]`)!.getAttribute('data-unread')).toBe('0');
+        off();
+    });
+
+    it("drops a channel's rolled-up unread once it is read from the room page: the channel opened there and shown", async () => {
+        const { backend, store } = await world();
+        await import('../src/views/chat-view.js');
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const off = store.subscribe(() => (el.chats = store.state.chats));
+        const root = el.shadowRoot!;
+        const badge = () => root.querySelector(`li[data-jid="${MUX_ROOM}"] .badge`)?.textContent ?? '';
+        await waitUntil(() => badge() === '2');
+        // The chat pane, as the shell draws it: the open chat's view.
+        const view = document.createElement('aim-chat-view') as HTMLElement & { store: Store; acc: string; chat: ChatEntry | null; messages: unknown };
+        const draw = () => {
+            const s = store.state;
+            view.acc = s.activeAccount;
+            view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+            view.messages = s.messages;
+        };
+        view.store = store;
+        draw();
+        const offView = store.subscribe(draw);
+        document.body.appendChild(view);
+        const page = await mount<AimMuxRoom>('aim-mux-room', { store, acc: ACC, jid: MUX_ROOM });
+        const proot = page.shadowRoot!;
+        await waitUntil(() => !!proot.querySelector('.channels li[data-jid="another.dev@mux.another.im"] button.pick'));
+        proot.querySelector<HTMLButtonElement>('.channels li[data-jid="another.dev@mux.another.im"] button.pick')!.click();
+        await waitUntil(() => store.state.openChat.startsWith('another.dev@'));
+        await waitUntil(() => badge() === '');
+        offView();
+        off();
+    });
+
     it("shows a channel the room page's menu designates as a row of its own, Channel · Room, and stops on the second press", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});

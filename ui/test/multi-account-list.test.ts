@@ -266,6 +266,36 @@ describe('the list of every account', () => {
         expect(shown()).toEqual(['boss', 'mira']);
         expect(el.shadowRoot!.querySelector('.menu .others')).toBeNull();
     });
+
+    it('says in the drawer which account the list is, with Show workspaces off: its head and its tick follow a pick', async () => {
+        const { store, el, shown } = await twoAccounts();
+        chatlistView(store).setWorkspacesShown(false);
+        await flush();
+        const opened = async () => {
+            const drawer = document.createElement('aim-drawer');
+            drawer.store = store;
+            document.body.appendChild(drawer);
+            await drawer.updateComplete;
+            drawer.shadowRoot!.querySelector<HTMLButtonElement>('.who')!.click();
+            await drawer.updateComplete;
+            const root = drawer.shadowRoot!;
+            const front = [...root.querySelectorAll<HTMLButtonElement>('.acc')].filter((b) => b.getAttribute('aria-current') === 'true');
+            return { drawer, head: root.querySelector('.head .jid')!.textContent, ticked: front.map((b) => [b.dataset.acc, !!b.querySelector('.check')]) };
+        };
+        let d = await opened();
+        expect([d.head, d.ticked]).toEqual([ANN, [[ANN, true]]]);
+        [...d.drawer.shadowRoot!.querySelectorAll<HTMLButtonElement>('.acc')].find((b) => b.dataset.acc === WORK)!.click();
+        expect(store.state.activeAccount).toBe(WORK);
+        d.drawer.remove();
+        el.acc = store.state.activeAccount;
+        el.chats = store.state.chats;
+        await el.updateComplete;
+        // The whole list went with the pick, and the drawer names the account it is.
+        expect(shown()).toEqual(['boss', 'mira']);
+        d = await opened();
+        expect([d.head, d.ticked]).toEqual([WORK, [[WORK, true]]]);
+        d.drawer.remove();
+    });
 });
 
 describe('<aim-chat-list> with several accounts', () => {

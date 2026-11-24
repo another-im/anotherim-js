@@ -2917,9 +2917,13 @@ SCREENS = [
         "",
         "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
+        # Pressed in, as a person's press is (state/chat-screen.ts `#touched`): the channel opened is shown, and read.
+        "window.dispatchEvent(new PointerEvent('pointerdown'))",
         f"{sheet('aim-mux-room')}.querySelector('li[data-jid=\"another.dev@mux.another.im\"] button.pick').click()",
         "",
         ('the page gone, dev open', "anotherim.store.ui.state.sheets.length === 0 && anotherim.store.state.openChat === 'another.dev@mux.another.im'"),
+        # dev read there: its two unread leave the room's row, live (lane XU, 2026-11-24).
+        ('dev read, the room row has no unread left', f"(() => {{ const r = {LIST}.querySelector('li[data-jid=\"another@mux.another.im\"]'); return !!r && !r.querySelector('.badge') && r.dataset.unread === '0'; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     *[(f'mux invite link{suffix}', width, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
@@ -4493,7 +4497,7 @@ SCREENS = [
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode') && !{PICKER}.querySelector('.theme')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, on Appearance since 2026-11-12 (the user: "status dots and network badges (as well as show avatars) should go to appearance. as well as where dialogs open"); text formatting and stickers shown since 2026-11-22 (Appearance is how things look, Behaviour what they do).
-        ('Appearance ends with a Chats card: avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, GIF autoplay, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers,gif-autoplay' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
+        ('Appearance ends with a Chats card: workspaces, avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, GIF autoplay, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chatlist-workspaces,chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers,gif-autoplay' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
         ('nothing of what a chat does on Appearance: no Enter, offline send, threads or stickers download', f"!{PREFS}.querySelector('.pane .double-enter, .pane .send-offline, .pane .use-threads, .pane .autofetch-stickers')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"behaviour\"]').click()",
         # Behaviour, once Chats (the user, 2026-11-22): what a chat does.

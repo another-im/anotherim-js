@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- "Show workspaces" is in Settings, Appearance, too (the same switch
+  as in the list title's menu).
+- A room's row loses a channel's unread as soon as that channel is
+  read, here (from the room's page) or on another device.
+
 ## 0.9.0-beta9 — 2026-11-24
 
 Built on libtacky 1.3.0-rc3.

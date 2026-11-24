@@ -576,7 +576,25 @@ mockHandler('mock.mux_room', (args, ctx) => {
         const row = channelRow(ctx, MUX_ROOM, r, c);
         row.room_state = 'joined';
         row.autojoin = true;
-        if (c.name === 'dev') row.unread = 2;
+        // dev's two unread are messages, so a reader there reads them (`chats view`).
+        if (c.name === 'dev') {
+            row.unread = 2;
+            if (!ctx.history[row.jid]?.length) {
+                const at = row.last_activity - 2;
+                ctx.history[row.jid] = ['Build is green.', 'Tagging after lunch.'].map((body, i) => ({
+                    timestamp: at + i,
+                    is_outgoing: false,
+                    nick: 'mira',
+                    from_jid: `${row.jid}/mira`,
+                    content: { type: 'text', body },
+                    edited: false,
+                    edited_ts: 0,
+                    retracted: false,
+                    reply_to_ts: 0,
+                    reactions: {},
+                }));
+            }
+        }
         ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
     }
     // `listed`: the channels shown in the chat list, as the room's bookmark would name them.
