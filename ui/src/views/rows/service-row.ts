@@ -2,7 +2,7 @@ import { keyOf, replyKey } from '../../protocol/message-key.js';
 import { mlsNoticeIcon, mlsNoticeText } from '../mls-channel.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { isSubscriptionType, subscriptionLine, type Message } from '../../protocol/model.js';
+import { isSubscriptionType, isUnknownNotice, subscriptionLine, type Message } from '../../protocol/model.js';
 import { formatLocale, t, tn } from '../../i18n/index.js';
 import { ephemeralLabel } from '../../state/ephemeral.js';
 import { ttlLabel } from '../../state/mtproto.js';
@@ -177,6 +177,8 @@ export function serviceActor(
 export function serviceText(m: Message, who: string, own: boolean, network = ''): string {
     const c = m.content;
     if (!c) return '';
+    // A notice of a kind this app does not know: libtacky's English line.
+    if (isUnknownNotice(m)) return c.body ?? '';
     const name = who || c.actor || m.nick || (m.from_jid ?? '').split('/')[0] || '';
     if (c.type === 'mtproto_ttl') {
         const seconds = Number(c.seconds ?? 0) || 0;
@@ -235,10 +237,10 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
     }
 }
 
-/** A membership row's person as the room named them: the nick, else the JID's local part. */
+/** A membership row's person as libtacky names them (its `name`), else the room's nick, else the JID's local part. */
 export function membershipName(m: Message): string {
     const c = m.content;
-    return c?.nick || (c?.jid ?? '').split('@')[0] || c?.jid || '';
+    return c?.name || c?.nick || (c?.jid ?? '').split('@')[0] || c?.jid || '';
 }
 
 function nameList(names: readonly string[]): string {

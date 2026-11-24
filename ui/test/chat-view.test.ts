@@ -2771,7 +2771,34 @@ describe('a members-only room\'s membership notices', () => {
                 .filter((r) => r.message?.content?.type === 'muc_membership')
                 .map((r) => r.shadowRoot!.querySelector('.what')?.textContent ?? '');
         await vi.waitFor(() => expect(lines()).toHaveLength(3), WAIT);
-        expect(lines()).toEqual(['lena, omar, and 2 others joined', 'mira is now Mirabel', 'troll was banned']);
+        expect(lines()).toEqual(['lena, omar, and 2 others joined', 'Mira is now Mirabel', 'troll was banned']);
+        await done();
+    });
+
+    it('names the person as the members\' list does: the roster\'s name before the room nick, libtacky\'s name before the address', async () => {
+        const { view, event, done } = await page(ROOM);
+        // Mira is in the mock's roster as "Mira".
+        const row = (id: string, ts: number, content: Record<string, JsonValue>): Record<string, JsonValue> => ({
+            id, timestamp: ts, is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, from_jid: '', content,
+        });
+        const ts = Date.now() * 1000;
+        event('message', 'New', { acc: ACC, jid: ROOM, message: row('mm-1', ts, { type: 'muc_membership', kind: 'removed', nick: 'mirr', jid: 'mira@example.org', body: 'mirr was removed' }) });
+        event('message', 'New', { acc: ACC, jid: ROOM, message: row('mm-2', ts + 3_600_000_000, { type: 'muc_membership', kind: 'joined', nick: '', jid: 'eve@example.org', name: 'Eve', body: 'Eve joined' }) });
+        const lines = () =>
+            [...view.shadowRoot!.querySelectorAll('aim-service-row')]
+                .filter((r) => r.message?.content?.type === 'muc_membership')
+                .map((r) => r.shadowRoot!.querySelector('.what')?.textContent ?? '');
+        await vi.waitFor(() => expect(lines()).toEqual(['Mira was removed', 'Eve joined']), WAIT);
+        await done();
+    });
+
+    it('draws a notice of a kind it does not know as a centred line with its English body, not a bubble', async () => {
+        const { view, event, done } = await page(ROOM);
+        const ts = Date.now() * 1000;
+        const base = { is_outgoing: false, edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, from_jid: '' };
+        event('message', 'New', { acc: ACC, jid: ROOM, message: { ...base, id: 'nk-1', timestamp: ts, content: { type: 'room_moved', kind: 'joined', body: 'The room moved' } } });
+        await vi.waitFor(() => expect([...view.shadowRoot!.querySelectorAll('aim-service-row')].some((r) => r.shadowRoot!.querySelector('.what')?.textContent === 'The room moved')).toBe(true), WAIT);
+        expect([...view.shadowRoot!.querySelectorAll('aim-message-row')].some((r) => (r as unknown as { message?: { id?: string } }).message?.id === 'nk-1')).toBe(false);
         await done();
     });
 });

@@ -3809,7 +3809,7 @@ SCREENS = [
         OPEN_ROOM,
         ('messages drawn', f"{ROWS}.length > 0"),
         "anotherim.backend.notify('mock', 'roomMembership', { jid: 'tacky@conference.another.im' })",
-        ('three lines, the four joins on one', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').map((r) => r.shadowRoot.querySelector('.what').textContent).join('|') === 'lena, omar, and 2 others joined|mira is now Mirabel|troll was banned'"),
+        ('three lines, the four joins on one', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').map((r) => r.shadowRoot.querySelector('.what').textContent).join('|') === 'lena, omar, and 2 others joined|Mira is now Mirabel|troll was banned'"),
         ('each line is centred and on one line', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').every((r) => {{ const p = r.shadowRoot.querySelector('.pill').getBoundingClientRect(); const h = r.getBoundingClientRect(); return Math.abs((p.left - h.left) - (h.right - p.right)) <= 2 && p.height < 40; }})"),
         ('the feed does not scroll sideways', f"document.documentElement.scrollWidth <= window.innerWidth"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
