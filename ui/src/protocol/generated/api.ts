@@ -2305,6 +2305,24 @@ export type MuxCreated = {
     room: Jid;
 };
 
+/** One rule of a MUX room's default subscriptions: the members wearing a hat, in the channels of a category, get a level until they choose their own. */
+export type MuxDefaultRule = {
+    /** The channels' category; empty for every channel. */
+    category?: string;
+    /** The hat URI (https://ns.another.im/mux/hat/everyone for every member). */
+    hat: string;
+    /** all, mentions or none. */
+    level: string;
+};
+
+/** A MUX room's rules of default subscriptions, in their order: the most specific rule wins (a hat and a category, then a hat, then everyone and a category, then everyone), the first of equals; a member's own choice always. */
+export type MuxDefaultSubscriptions = {
+    /** The rules in their order. */
+    rules: MuxDefaultRule[];
+    /** The list's version (d-N); set_default_subscriptions may pass it back. */
+    version: string;
+};
+
 /** A hat of a MUX room, with MUX's fields beside XEP-0317's. */
 export type MuxHat = {
     /** Its XEP-0392 hue; absent when none. */
@@ -2555,8 +2573,12 @@ export type MuxService = {
 export type MuxSubscription = {
     /** The channel's JID. */
     channel: Jid;
+    /** For a default set by one of the room's rules, that rule's hat URI (the everyone hat for everyone); empty otherwise. Since 1.3.0-rc4. */
+    hat?: string;
     /** all, mentions, none or presence. */
     level: string;
+    /** explicit: our own choice; default: the service's (the room's rules, or the join's lobby baseline); empty from a service before default subscriptions. Since 1.3.0-rc4. */
+    origin?: string;
 };
 
 /** Since 1.3.0-rc1 (in 1.3.0-beta6 under the module's old name). A MUX voice channel's disco#info form https://ns.another.im/mux/voice/0#info. Other fields may arrive, as strings. */
@@ -7950,6 +7972,13 @@ export type MuxCreateHatArgs = {
     uri?: string;
 };
 
+export type MuxDefaultSubscriptionsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
 export type MuxDeleteChannelArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -8100,6 +8129,17 @@ export type MuxServicesArgs = {
     acc: Jid;
 };
 
+export type MuxSetDefaultSubscriptionsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+    /** The rules in their order. */
+    rules: MuxDefaultRule[];
+    /** The version default_subscriptions answered: a stale one is refused (conflict); empty replaces whatever is there. */
+    version?: string;
+};
+
 export type MuxSetNickArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -8125,8 +8165,15 @@ export type MuxSetSubscriptionArgs = {
     acc: Jid;
     /** The channel's JID. */
     channel: Jid;
-    /** all, mentions, none or presence. */
+    /** all, mentions, none or presence; default (since 1.3.0-rc4) drops our own choice and hands the channel back to the room's default rules. */
     level: string;
+    /** The room's bare JID (its lobby's). */
+    room: Jid;
+};
+
+export type MuxSubscriptionsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
     /** The room's bare JID (its lobby's). */
     room: Jid;
 };
@@ -12409,6 +12456,16 @@ export type MuxRoomChangedEvent = {
     room: Jid;
 };
 
+/** The room's default rules moved some of our subscriptions in a MUX room (a rule changed, a channel made or moved, a hat given or taken): the rows that moved, a row that went at level none. */
+export type MuxSubscriptionsChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The room's JID. */
+    room: Jid;
+    /** The subscriptions that moved. */
+    subscriptions: MuxSubscription[];
+};
+
 /** The component moved us out of the voice channel of our call (a moderator's move): groupcall <Left> for it, and, when `to` is a channel of the same room, a join of that channel follows (groupcall <Joined>, or <Warning> and <Left>). */
 export type MuxvoiceMovedEvent = {
     /** The account the event is about. */
@@ -13335,6 +13392,7 @@ export interface TackyEvents {
     'mux.Left': MuxLeftEvent;
     'mux.PermissionsChanged': MuxPermissionsChangedEvent;
     'mux.RoomChanged': MuxRoomChangedEvent;
+    'mux.SubscriptionsChanged': MuxSubscriptionsChangedEvent;
     'muxvoice.Moved': MuxvoiceMovedEvent;
     'nick.Changed': NickChangedEvent;
     'notify.MissedCall': NotifyMissedCallEvent;
@@ -16073,6 +16131,11 @@ export class MuxWire {
         return this.#backend.request<T>('mux', 'create_hat', args);
     }
 
+    /** A MUX room's rules of default subscriptions (members who see the lobby). */
+    default_subscriptions<T = MuxDefaultSubscriptions>(args: MuxDefaultSubscriptionsArgs): Promise<T> {
+        return this.#backend.request<T>('mux', 'default_subscriptions', args);
+    }
+
     /** Remove a channel of a MUX room (<destroy/> to its JID; manage-channels). */
     delete_channel<T = string>(args: MuxDeleteChannelArgs): Promise<T> {
         return this.#backend.request<T>('mux', 'delete_channel', args);
@@ -16153,6 +16216,11 @@ export class MuxWire {
         return this.#backend.request<T>('mux', 'services', args);
     }
 
+    /** Replace a MUX room's rules of default subscriptions (manage-channels or manage-room); an empty list removes them. Members' own choices are never touched. Answers the new list with its version. Refusals: forbidden (no manage-channels or manage-room), conflict (stale version), item-not-found (no such hat), not-acceptable (the guest hat), bad-request (a level, or one hat and category twice). */
+    set_default_subscriptions<T = MuxDefaultSubscriptions>(args: MuxSetDefaultSubscriptionsArgs): Promise<T> {
+        return this.#backend.request<T>('mux', 'set_default_subscriptions', args);
+    }
+
     /** Change our nick room-wide (<nick/> to the room JID). forbidden (not a member), not-allowed (no change-nick), not-acceptable (empty, too long), conflict (another member's). */
     set_nick<T = string>(args: MuxSetNickArgs): Promise<T> {
         return this.#backend.request<T>('mux', 'set_nick', args);
@@ -16166,6 +16234,11 @@ export class MuxWire {
     /** Choose what of one channel reaches our bare JID (<update-subscription/>). Answers the room's subscriptions of ours after the change. */
     set_subscription<T = MuxSubscription[]>(args: MuxSetSubscriptionArgs): Promise<T> {
         return this.#backend.request<T>('mux', 'set_subscription', args);
+    }
+
+    /** Our subscriptions in a MUX room (<subscriptions/> at the room), each with its origin: our own choice or the room's default. */
+    subscriptions<T = MuxSubscription[]>(args: MuxSubscriptionsArgs): Promise<T> {
+        return this.#backend.request<T>('mux', 'subscriptions', args);
     }
 
     /** Each readable text channel's newest archive id, and with since its unread and mention counts (<summary/>): one round trip for a catch-up. */
@@ -19813,6 +19886,10 @@ export class MuxTell {
         this.#backend.notify('mux', 'create_hat', args);
     }
 
+    default_subscriptions(args: MuxDefaultSubscriptionsArgs): void {
+        this.#backend.notify('mux', 'default_subscriptions', args);
+    }
+
     delete_channel(args: MuxDeleteChannelArgs): void {
         this.#backend.notify('mux', 'delete_channel', args);
     }
@@ -19877,6 +19954,10 @@ export class MuxTell {
         this.#backend.notify('mux', 'services', args);
     }
 
+    set_default_subscriptions(args: MuxSetDefaultSubscriptionsArgs): void {
+        this.#backend.notify('mux', 'set_default_subscriptions', args);
+    }
+
     set_nick(args: MuxSetNickArgs): void {
         this.#backend.notify('mux', 'set_nick', args);
     }
@@ -19887,6 +19968,10 @@ export class MuxTell {
 
     set_subscription(args: MuxSetSubscriptionArgs): void {
         this.#backend.notify('mux', 'set_subscription', args);
+    }
+
+    subscriptions(args: MuxSubscriptionsArgs): void {
+        this.#backend.notify('mux', 'subscriptions', args);
     }
 
     summary(args: MuxSummaryArgs): void {
@@ -21847,6 +21932,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mux.create': 'request',
     'mux.create_channel': 'request',
     'mux.create_hat': 'request',
+    'mux.default_subscriptions': 'request',
     'mux.delete_channel': 'request',
     'mux.destroy': 'request',
     'mux.hats': 'request',
@@ -21863,9 +21949,11 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mux.rooms': 'request',
     'mux.service': 'request',
     'mux.services': 'request',
+    'mux.set_default_subscriptions': 'request',
     'mux.set_nick': 'request',
     'mux.set_overwrites': 'request',
     'mux.set_subscription': 'request',
+    'mux.subscriptions': 'request',
     'mux.summary': 'request',
     'mux.update_channel': 'request',
     'mux.update_room': 'request',

@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms with channels: a channel's menu has "Channel notifications…"
+  (all messages, mentions or nothing while you are away; "Default for
+  Support" when the room set it, "Reset to default" once you changed it),
+  and room settings have "Default notifications" for those who manage
+  channels: subscribe a hat, or everyone, to every channel or to one
+  category. Needs libtacky with MUX default subscriptions (pinned here at
+  its feature branch, 4c782bab).
 - Windows: a double-click on the tray icon shows or hides the window; a
   single click does nothing and the right click opens the menu. Linux
   panels still open the menu on any click.
