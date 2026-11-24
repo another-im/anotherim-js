@@ -57,6 +57,17 @@ and the bookmarks for each channel's chat.
   one hat (everyone may not view, the hat may view and send), private
   (everyone may not view, admins may). Anything else reads "Custom" and
   is only replaced when a preset is picked.
+- Notifications (the component's mux-0 §8.2): a channel's header menu
+  has "Channel notifications…" (`views/mux-notify.ts`): its level (All
+  messages, Mentions, Nothing: what the service delivers while we are
+  away, not the app's mute), "Default" or "Default for <hat>" when the
+  room's rules set it, "Your choice" with "Reset to default" (`mux
+  set_subscription -level default`) once we set it. Room settings show
+  "Default notifications" to a holder of manage-channels or manage-room
+  when the room's disco#info has `#default-subscriptions`: one row per
+  rule (hat, category or all channels, level), a row to add one; each
+  change is `mux set_default_subscriptions` with the version read.
+  `mux <SubscriptionsChanged>` keeps our rows current.
 
 ## Voice channels
 

@@ -20,7 +20,11 @@ import {
     type MuxRoomState,
     type MuxService,
     type MuxTemplate,
+    type MuxSubscription,
+    type MuxDefaultRule,
+    type MuxDefaultRules,
     type ListItem,
+    MUX_DEFAULT_SUBSCRIPTIONS,
 } from '../protocol/mux.js';
 import { isMuted } from './mute.js';
 import { workspaces } from './workspaces.js';
@@ -77,6 +81,10 @@ interface Account {
     membership: Map<string, boolean>;
     /** When a failed permissions read may be asked again (ms), by room or channel. */
     permsRetry: Map<string, number>;
+    /** Our subscriptions by room (mux-0 §8.2), read when first asked, kept by the join, our changes and <SubscriptionsChanged>. */
+    subs: Map<string, MuxSubscription[]>;
+    /** A room's rules of default subscriptions, read when first asked. */
+    rules: Map<string, MuxDefaultRules>;
 }
 
 /** The fold state of the nested list before 0.9.0-beta8, removed once from this device. */
@@ -147,6 +155,10 @@ export class Mux extends Observable {
             const room = low(String(a.room ?? ''));
             if (s.channels.has(room)) void this.refreshChannels(String(a.acc ?? ''), room);
         });
+        on('SubscriptionsChanged', (a, s) => {
+            const room = low(String(a.room ?? ''));
+            if (Array.isArray(a.subscriptions)) this.#mergeSubs(s, room, a.subscriptions as unknown as MuxSubscription[]);
+        });
         on('PermissionsChanged', (a, s) => {
             const where = low(String(a.channel || a.room || ''));
             if (!where || !Array.isArray(a.allow)) return;
@@ -179,7 +191,18 @@ export class Mux extends Observable {
     #account(acc: string): Account {
         let s = this.#accounts.get(acc);
         if (!s) {
-            s = { rooms: new Map(), channels: new Map(), perms: new Map(), asking: new Set(), knocked: new Set(), refusals: new Map(), membership: new Map(), permsRetry: new Map() };
+            s = {
+                rooms: new Map(),
+                channels: new Map(),
+                perms: new Map(),
+                asking: new Set(),
+                knocked: new Set(),
+                refusals: new Map(),
+                membership: new Map(),
+                permsRetry: new Map(),
+                subs: new Map(),
+                rules: new Map(),
+            };
             this.#accounts.set(acc, s);
         }
         return s;
@@ -506,6 +529,7 @@ export class Mux extends Observable {
                 return { ok: false, knocked: true };
             }
             if (joined?.permissions) s.perms.set(k, joined.permissions);
+            if (Array.isArray(joined?.subscriptions)) s.subs.set(k, joined.subscriptions.map((x) => ({ ...x, channel: low(x.channel) })));
             s.knocked.delete(k);
             s.membership.set(k, true);
             this.changed();
@@ -557,6 +581,112 @@ export class Mux extends Observable {
             this.changed();
         }
         return why;
+    }
+
+    // -- subscriptions and the room's default rules (mux-0 §8.2) ------------------------
+
+    /** Rows told in part (an answer, an event): each put in place of the room's row for its channel. */
+    #mergeSubs(s: Account, room: string, rows: readonly MuxSubscription[]): void {
+        const have = [...(s.subs.get(room) ?? [])];
+        for (const r of rows) {
+            const row = { ...r, channel: low(r.channel) };
+            const i = have.findIndex((x) => x.channel === row.channel);
+            if (i < 0) have.push(row);
+            else have[i] = row;
+        }
+        s.subs.set(room, have);
+    }
+
+    /** Whether the room takes rules of default subscriptions (its disco#info says so). */
+    hasDefaults(acc: string, room: string): boolean {
+        return !!this.#account(acc).rooms.get(low(room))?.features?.includes(MUX_DEFAULT_SUBSCRIPTIONS);
+    }
+
+    /** Our subscriptions in a room, read when first asked; null until then. */
+    subscriptions(acc: string, room: string): MuxSubscription[] | null {
+        const s = this.#account(acc);
+        const k = low(room);
+        const have = s.subs.get(k);
+        if (!have && !s.asking.has(`s ${k}`) && acc && this.member(acc, k)) {
+            s.asking.add(`s ${k}`);
+            this.#ask<MuxSubscription[]>('subscriptions', { acc, room: k })
+                .then((list) => void s.subs.set(k, (Array.isArray(list) ? list : []).map((x) => ({ ...x, channel: low(x.channel) }))))
+                .catch(() => void s.subs.set(k, []))
+                .finally(() => {
+                    s.asking.delete(`s ${k}`);
+                    this.changed();
+                });
+        }
+        return have ?? null;
+    }
+
+    /** Our subscription to one channel of a room, undefined while unknown or for none. */
+    subscriptionOf(acc: string, room: string, channel: string): MuxSubscription | undefined {
+        return this.subscriptions(acc, room)?.find((x) => x.channel === low(channel));
+    }
+
+    /** Choose what of a channel reaches us; `default` hands it back to the room's rules. '' when done, else the room's words. */
+    async setSubscription(acc: string, room: string, channel: string, level: 'all' | 'mentions' | 'none' | 'default'): Promise<string> {
+        const k = low(room);
+        try {
+            const rows = await this.#ask<MuxSubscription[]>('set_subscription', { acc, room: k, channel: low(channel), level });
+            const s = this.#account(acc);
+            if (Array.isArray(rows)) s.subs.set(k, rows.map((x) => ({ ...x, channel: low(x.channel) })));
+            this.changed();
+            return '';
+        } catch (err) {
+            const why = errorText(err);
+            this.#store.ui.toast(why, 5000);
+            return why;
+        }
+    }
+
+    /** A room's rules of default subscriptions, read when first asked; null until then. */
+    defaultRules(acc: string, room: string): MuxDefaultRules | null {
+        const s = this.#account(acc);
+        const k = low(room);
+        const have = s.rules.get(k);
+        if (!have && !s.asking.has(`d ${k}`) && acc && this.member(acc, k)) void this.refreshDefaultRules(acc, k);
+        return have ?? null;
+    }
+
+    async refreshDefaultRules(acc: string, room: string): Promise<void> {
+        const s = this.#account(acc);
+        const k = low(room);
+        s.asking.add(`d ${k}`);
+        try {
+            const d = await this.#ask<MuxDefaultRules>('default_subscriptions', { acc, room: k });
+            s.rules.set(k, { version: String(d?.version ?? ''), rules: Array.isArray(d?.rules) ? d.rules : [] });
+        } catch {
+            // Not ours to read (a guest, a stranger): no rules shown.
+        } finally {
+            s.asking.delete(`d ${k}`);
+            this.changed();
+        }
+    }
+
+    /** Replace the room's rules (manage-channels or manage-room): '' when done, else the room's words. */
+    async setDefaultRules(acc: string, room: string, rules: MuxDefaultRule[]): Promise<string> {
+        const s = this.#account(acc);
+        const k = low(room);
+        const version = s.rules.get(k)?.version ?? '';
+        try {
+            const d = await this.#ask<MuxDefaultRules>('set_default_subscriptions', {
+                acc,
+                room: k,
+                rules: rules.map((r) => ({ hat: r.hat, level: r.level, ...(r.category ? { category: r.category } : {}) })) as unknown as JsonValue,
+                ...(version ? { version } : {}),
+            });
+            s.rules.set(k, { version: String(d?.version ?? ''), rules: Array.isArray(d?.rules) ? d.rules : rules });
+            this.changed();
+            return '';
+        } catch (err) {
+            const why = errorText(err);
+            this.#store.ui.toast(why, 5000);
+            // Someone else's change came first: the list as it is now.
+            void this.refreshDefaultRules(acc, k);
+            return why;
+        }
     }
 
     /** The room's settings changed: '' when done, else the room's words. */

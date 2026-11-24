@@ -1,0 +1,301 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
+import type { Store } from '../state/store.js';
+import type { ChatEntry } from '../protocol/model.js';
+import { roomOf } from '../protocol/model.js';
+import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_HAT, shownLevel, withRule, type MuxDefaultRule, type MuxLevel } from '../protocol/mux.js';
+import { mux } from '../state/mux.js';
+import { mlsChannels } from '../state/mls-channels.js';
+import { requiresOf } from '../protocol/mls-channel.js';
+import { roomHats } from '../state/room-hats.js';
+import type { MenuItem } from '../state/ui.js';
+import { contribute } from './menus.js';
+import { registerDialog } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import { choiceRow, settingsStyles } from './settings-rows.js';
+import { icon } from './icon.js';
+import './sheet.js';
+
+/*
+ * What of a MUX channel reaches us while we are away, and the room's
+ * defaults for it (mux-0 §8.2): a channel's menu opens "Channel
+ * notifications" (its level, whether it is the room's default and from
+ * which hat, and Reset to default), and the room's settings hold "Default
+ * notifications", the rules that subscribe a hat (or everyone) to every
+ * channel or to one category. Levels are the service's delivery, not the
+ * app's mute.
+ */
+
+/** A level in words. */
+export function levelLabel(level: MuxLevel): string {
+    switch (level) {
+        case 'all':
+            return t('All messages');
+        case 'mentions':
+            return t('Mentions');
+        default:
+            return t('Nothing');
+    }
+}
+
+const LEVELS: MuxLevel[] = ['all', 'mentions', 'none'];
+
+/** A hat's name: the built-in ones in words, a room's own by its title. */
+export function hatTitle(store: Store, acc: string, room: string, uri: string): string {
+    switch (uri) {
+        case HAT_EVERYONE:
+            return t('Everyone');
+        case HAT_MEMBER:
+            return t('Members');
+        case HAT_MODERATOR:
+            return t('Moderators');
+        case HAT_ADMIN:
+            return t('Admins');
+        case HAT_OWNER:
+            return t('Owners');
+    }
+    const h = (roomHats(store).defined(acc, room) ?? []).find((x) => x.uri === uri);
+    return h?.title || uri.split(/[/#:]/).pop() || uri;
+}
+
+/** The hats a rule may name: everyone and the built-in ones first, then the room's own. */
+function ruleHats(store: Store, acc: string, room: string): string[] {
+    const own = (roomHats(store).defined(acc, room) ?? []).map((h) => h.uri).filter((u) => !u.startsWith(MUX_HAT));
+    return [HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_ADMIN, ...own];
+}
+
+/** "Channel notifications…" for a MUX text channel we are a member of. */
+export function muxNotifyEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
+    if (!chat.groupchat || !chat.mux_room || (chat.mux_kind ?? 'text') !== 'text') return false;
+    const room = roomOf(chat.mux_room).toLowerCase();
+    const m = mux(store);
+    if (!m.member(acc, room)) return false;
+    // A channel with requirements (MLS) is subscribed at all or none by its client, and the room's rules skip it.
+    if (requiresOf(m.channel(acc, room, roomOf(chat.jid))).length || mlsChannels(store).isMls(acc, chat)) return false;
+    return {
+        label: t('Channel notifications…'),
+        icon: 'notifications',
+        run: () => store.ui.open('mux-notify', { acc, room, jid: roomOf(chat.jid).toLowerCase() }),
+    };
+}
+
+contribute('chat-header', 156, ({ acc, chat }, store) => [muxNotifyEntry(acc, chat, store)]);
+
+/** A channel's level: its own choice or the room's default, and Reset to default. */
+@customElement('aim-mux-notify')
+export class AimMuxNotify extends LitElement {
+    static override styles = [
+        sharedStyles,
+        settingsStyles,
+        css`
+            :host {
+                display: contents;
+            }
+            .source {
+                margin: 0;
+                color: var(--text-dim);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    @property({ type: String }) room = '';
+    @property({ type: String }) jid = '';
+    @state() private busy = false;
+    #off: () => void = () => undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#off = mux(this.store).subscribe(() => this.requestUpdate());
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off();
+    }
+
+    override render() {
+        const m = mux(this.store);
+        const row = m.subscriptionOf(this.acc, this.room, this.jid);
+        const subs = m.subscriptions(this.acc, this.room);
+        const level = shownLevel(row?.level);
+        const fromRoom = row ? row.origin !== 'explicit' : true;
+        const source = !subs
+            ? t('Loading…')
+            : fromRoom
+              ? row?.hat
+                  ? t('Default for {hat}', { hat: hatTitle(this.store, this.acc, this.room, row.hat) })
+                  : t('Default')
+              : t('Your choice');
+        return html`<aim-sheet data-sheet="mux-notify" heading=${t('Channel notifications')}>
+            <div class="settings">
+                <section class="card">
+                    <header><p class="source desc">${source}</p></header>
+                    <div class="rows">
+                        ${choiceRow<MuxLevel>({
+                            title: t('Notify me about'),
+                            name: 'mux-level',
+                            options: LEVELS.map((l) => ({ label: levelLabel(l), value: l })),
+                            value: level,
+                            disabled: this.busy || !subs,
+                            onPick: (v) => void this.#set(v),
+                        })}
+                        ${!fromRoom && m.hasDefaults(this.acc, this.room)
+                            ? html`<button type="button" class="row action reset" ?disabled=${this.busy} @click=${() => void this.#set('default')}>
+                                  <span class="text"><span class="title">${t('Reset to default')}</span></span>
+                              </button>`
+                            : nothing}
+                    </div>
+                </section>
+            </div>
+        </aim-sheet>`;
+    }
+
+    async #set(level: MuxLevel | 'default') {
+        this.busy = true;
+        await mux(this.store).setSubscription(this.acc, this.room, this.jid, level);
+        this.busy = false;
+    }
+}
+
+registerDialog('mux-notify', { surfaces: ['modal'], width: '400px' }, (props, { store }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-mux-notify .store=${store} .acc=${acc} .room=${String(props.room ?? '')} .jid=${String(props.jid ?? '')}></aim-mux-notify>`;
+});
+
+/**
+ * The room's "Default notifications" (in its settings): a rule a row --
+ * who, where, how much -- and a row to add one. Each change goes to the
+ * room at once.
+ */
+@customElement('aim-mux-defaults')
+export class AimMuxDefaults extends LitElement {
+    static override styles = [
+        sharedStyles,
+        settingsStyles,
+        css`
+            :host {
+                display: block;
+            }
+            .rule {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .rule .who {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .add {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                align-items: center;
+            }
+            .add select {
+                min-width: 0;
+                flex: 1 1 8em;
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+    @property({ type: String }) acc = '';
+    @property({ type: String }) room = '';
+    @state() private hat = HAT_EVERYONE;
+    @state() private category = '';
+    @state() private level: MuxLevel = 'all';
+    @state() private busy = false;
+    #offs: Array<() => void> = [];
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#offs = [mux(this.store).subscribe(() => this.requestUpdate()), roomHats(this.store).subscribe(() => this.requestUpdate())];
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        for (const off of this.#offs) off();
+    }
+
+    #categories(): string[] {
+        const list = mux(this.store).channels(this.acc, this.room) ?? [];
+        return [...new Set(list.filter((c) => (c.kind ?? 'text') === 'text' && c.category).map((c) => c.category!))].sort();
+    }
+
+    override render() {
+        const m = mux(this.store);
+        const d = m.defaultRules(this.acc, this.room);
+        const rules = d?.rules ?? [];
+        const where = (r: MuxDefaultRule) => (r.category ? r.category : t('All channels'));
+        return html`<section class="card defaults" aria-label=${t('Default notifications')}>
+            <header><h3>${t('Default notifications')}</h3></header>
+            <div class="rows">
+                ${rules.map(
+                    (r, i) => html`<div class="row rule" data-rule=${i}>
+                        <span class="who">${hatTitle(this.store, this.acc, this.room, r.hat)} · ${where(r)}</span>
+                        <select
+                            class="level"
+                            aria-label=${t('Level')}
+                            ?disabled=${this.busy}
+                            .value=${r.level}
+                            @change=${(e: Event) => void this.#save(withRule(rules, { ...r, level: (e.target as HTMLSelectElement).value as MuxLevel }))}
+                        >
+                            ${LEVELS.map((l) => html`<option value=${l} ?selected=${l === r.level}>${levelLabel(l)}</option>`)}
+                        </select>
+                        <button
+                            type="button"
+                            class="icon-btn remove"
+                            title=${t('Remove')}
+                            aria-label=${t('Remove')}
+                            ?disabled=${this.busy}
+                            @click=${() => void this.#save(rules.filter((_, j) => j !== i))}
+                        >
+                            ${icon('close', 18)}
+                        </button>
+                    </div>`,
+                )}
+                <div class="row add">
+                    <select class="hat" aria-label=${t('Who')} @change=${(e: Event) => (this.hat = (e.target as HTMLSelectElement).value)}>
+                        ${ruleHats(this.store, this.acc, this.room).map(
+                            (u) => html`<option value=${u} ?selected=${u === this.hat}>${hatTitle(this.store, this.acc, this.room, u)}</option>`,
+                        )}
+                    </select>
+                    <select class="category" aria-label=${t('Category')} @change=${(e: Event) => (this.category = (e.target as HTMLSelectElement).value)}>
+                        <option value="" ?selected=${this.category === ''}>${t('All channels')}</option>
+                        ${this.#categories().map((c) => html`<option value=${c} ?selected=${c === this.category}>${c}</option>`)}
+                    </select>
+                    <select class="new-level" aria-label=${t('Level')} @change=${(e: Event) => (this.level = (e.target as HTMLSelectElement).value as MuxLevel)}>
+                        ${LEVELS.map((l) => html`<option value=${l} ?selected=${l === this.level}>${levelLabel(l)}</option>`)}
+                    </select>
+                    <button
+                        type="button"
+                        class="btn btn--quiet add-rule"
+                        ?disabled=${this.busy || !d}
+                        @click=${() => void this.#save(withRule(rules, { hat: this.hat, level: this.level, ...(this.category ? { category: this.category } : {}) }))}
+                    >
+                        ${icon('add', 18)}${t('Add')}
+                    </button>
+                </div>
+            </div>
+        </section>`;
+    }
+
+    async #save(rules: MuxDefaultRule[]) {
+        this.busy = true;
+        await mux(this.store).setDefaultRules(this.acc, this.room, rules);
+        this.busy = false;
+    }
+}
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-mux-notify': AimMuxNotify;
+        'aim-mux-defaults': AimMuxDefaults;
+    }
+}

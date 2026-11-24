@@ -39,6 +39,8 @@ import './avatar.js';
 import './qr-code.js';
 // Hats… opens the room's hats sheet (XEP-0317 at the room JID).
 import './sheets/room-hats.js';
+// Channel notifications and the room's default ones (mux-0 §8.2).
+import './mux-notify.js';
 
 /*
  * MUX rooms (the MUX design §2-§5): a room with channels, drawn as an
@@ -391,7 +393,7 @@ export class AimMuxRoom extends LitElement {
                                 ${icon('link', 18)}${t('Invite link…')}
                             </button>`
                           : nothing}
-                      ${can('manage-room')
+                      ${can('manage-room') || (can('manage-channels') && m.hasDefaults(this.acc, room))
                           ? html`<button type="button" class="btn btn--quiet settings" @click=${() => this.store.ui.open('mux-settings', { acc: this.acc, jid: room })}>
                                 ${icon('settings', 18)}${t('Room settings…')}
                             </button>`
@@ -559,6 +561,7 @@ export class AimMuxSettings extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        this.#off = mux(this.store).subscribe(() => this.requestUpdate());
         const r = mux(this.store).room(this.acc, this.jid);
         this.guests = r?.guests === true;
         this.name = r?.name ?? '';
@@ -567,9 +570,33 @@ export class AimMuxSettings extends LitElement {
         this.model = (JOIN_MODELS as readonly string[]).includes(r?.join_model ?? '') ? (r!.join_model as MuxJoinModel) : 'invite';
     }
 
+    #off: () => void = () => undefined;
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off();
+    }
+
     override render() {
+        const m = mux(this.store);
+        const room = roomOf(this.jid).toLowerCase();
+        // Unknown permissions are no refusal: the room page opened this for a holder.
+        const can = (p: string) => m.can(this.acc, room, p) !== false;
+        // Who holds manage-channels alone sees the default notifications, not the room's own fields.
+        const roomFields = can('manage-room');
+        const defaults = m.hasDefaults(this.acc, room) && (roomFields || can('manage-channels'));
         return html`<aim-sheet data-sheet="mux-settings" heading=${t('Room settings')}>
-            <form id="mux-settings" @submit=${this.#save}>
+            ${roomFields ? this.#form() : nothing}
+            ${defaults ? html`<aim-mux-defaults .store=${this.store} .acc=${this.acc} .room=${room}></aim-mux-defaults>` : nothing}
+            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${roomFields ? t('Cancel') : t('Close')}</button>
+            ${roomFields
+                ? html`<button slot="actions" type="submit" form="mux-settings" class="btn save" ?disabled=${this.saving || !this.name.trim()}>${t('Save')}</button>`
+                : nothing}
+        </aim-sheet>`;
+    }
+
+    #form() {
+        return html`<form id="mux-settings" @submit=${this.#save}>
                 <label class="field"
                     ><span>${t('Name')}</span>
                     <input type="text" class="name" maxlength="100" .value=${this.name} @input=${(e: Event) => (this.name = (e.target as HTMLInputElement).value)}
@@ -602,10 +629,7 @@ export class AimMuxSettings extends LitElement {
                           )}</label
                       >`
                     : nothing}
-            </form>
-            <button slot="actions" type="button" class="btn btn--quiet" @click=${() => this.close()}>${t('Cancel')}</button>
-            <button slot="actions" type="submit" form="mux-settings" class="btn save" ?disabled=${this.saving || !this.name.trim()}>${t('Save')}</button>
-        </aim-sheet>`;
+            </form>`;
     }
 
     #save = async (e: Event) => {

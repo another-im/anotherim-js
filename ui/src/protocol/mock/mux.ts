@@ -1,7 +1,7 @@
 import type { JsonValue } from '../frames.js';
 import type { ChatEntry } from '../model.js';
-import type { MuxChannel, MuxInvite, MuxOverwrite, MuxRoom } from '../mux.js';
-import { HAT_ADMIN, HAT_EVERYONE, HAT_MODERATOR } from '../mux.js';
+import type { MuxChannel, MuxDefaultRule, MuxInvite, MuxOverwrite, MuxRoom, MuxSubscription } from '../mux.js';
+import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_DEFAULT_SUBSCRIPTIONS } from '../mux.js';
 import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 import { MLS1_NS } from '../mls-channel.js';
 import { nowUs } from './fixtures.js';
@@ -63,6 +63,10 @@ interface MockMuxRoom {
     guests?: boolean;
     /** At its occupant limit: a join is refused `service-unavailable`. */
     full?: boolean;
+    /** Its rules of default subscriptions (mux-0 §8.2) and their version. */
+    rules?: { version: number; list: MuxDefaultRule[] };
+    /** Our subscriptions by channel, once one was asked for or set. */
+    subs?: Map<string, MuxSubscription>;
 }
 
 function channel(jid: string, name: string, position: number, category: string, kind: MuxChannel['kind'] = 'text'): MuxChannel {
@@ -197,7 +201,7 @@ function info(r: MockMuxRoom): MuxRoom {
         token_invite: true,
         // The room config's `guests`: the service's default (1 for a public room or a meeting) where the mock names none.
         guests: r.guests ?? r.info.public === true,
-        features: ['https://ns.another.im/mux/0', 'urn:xmpp:spaces:0', 'urn:xmpp:hats:0'],
+        features: ['https://ns.another.im/mux/0', MUX_DEFAULT_SUBSCRIPTIONS, 'urn:xmpp:spaces:0', 'urn:xmpp:hats:0'],
         // Ours, as the room's <permissions/> for us tell libtacky.
         member: r.me !== '',
         affiliation: r.me,
@@ -664,4 +668,97 @@ mockHandler('mux.create_channel', (args, ctx) => {
     const out = createChannel?.(args, ctx) as unknown as { channels?: MuxChannel[] } | undefined;
     if (Array.isArray(args.requires) && args.requires.length && out?.channels?.[0]) out.channels[0].requires = args.requires.map(String);
     return out as unknown as JsonValue;
+});
+
+// -- subscriptions and default rules (mux-0 §8.2) ------------------------------------
+
+/** The hats our affiliation gives us (the mock gives no custom hat to us). */
+function ourHats(r: MockMuxRoom): string[] {
+    const by: Record<string, string[]> = {
+        owner: [HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_ADMIN, HAT_OWNER],
+        admin: [HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_ADMIN],
+        member: [HAT_EVERYONE, HAT_MEMBER],
+    };
+    return by[r.me] ?? [];
+}
+
+/** Our rows worked out again as the service would: our own choices kept, the rest from the rules (the lobby's baseline all). */
+function reapply(r: MockMuxRoom, room: string): MuxSubscription[] {
+    const subs = (r.subs ??= new Map());
+    const rules = r.rules?.list ?? [];
+    const hats = ourHats(r);
+    const moved: MuxSubscription[] = [];
+    for (const c of r.channels) {
+        if ((c.kind ?? 'text') !== 'text') continue;
+        const k = low(c.jid);
+        const had = subs.get(k);
+        if (had?.origin === 'explicit') continue;
+        let best = -1;
+        let pick: MuxDefaultRule | undefined;
+        for (const x of rules) {
+            if (!hats.includes(x.hat) || (x.category && x.category !== (c.category ?? ''))) continue;
+            const spec = (x.hat !== HAT_EVERYONE ? 2 : 0) + (x.category ? 1 : 0);
+            if (spec > best) {
+                best = spec;
+                pick = x;
+            }
+        }
+        const want: MuxSubscription | undefined = pick
+            ? { channel: k, level: pick.level, origin: 'default', hat: pick.hat }
+            : k === low(room)
+              ? { channel: k, level: 'all', origin: 'default', hat: '' }
+              : undefined;
+        if (!want) {
+            if (had) {
+                subs.delete(k);
+                moved.push({ channel: k, level: 'none', origin: 'default', hat: '' });
+            }
+            continue;
+        }
+        if (had && had.level === want.level && (had.hat ?? '') === (want.hat ?? '')) continue;
+        subs.set(k, want);
+        moved.push(want);
+    }
+    return moved;
+}
+
+mockHandler('mux.subscriptions', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const r = roomAt(ctx, room);
+    if (!r.me) throw new Error('We are not a member of this room');
+    reapply(r, room);
+    return [...r.subs!.values()] as unknown as JsonValue;
+});
+
+mockHandler('mux.set_subscription', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const r = roomAt(ctx, room);
+    if (!r.me) throw new Error('forbidden');
+    const ch = low(String(args.channel ?? ''));
+    const level = String(args.level ?? '');
+    reapply(r, room);
+    if (level === 'default') {
+        r.subs!.delete(ch);
+        reapply(r, room);
+    } else r.subs!.set(ch, { channel: ch, level, origin: 'explicit', hat: '' });
+    return [...r.subs!.values()] as unknown as JsonValue;
+});
+
+mockHandler('mux.default_subscriptions', (args, ctx) => {
+    const r = roomAt(ctx, low(String(args.room ?? '')));
+    if (!r.me) throw new Error('We are not a member of this room');
+    return { version: `d-${r.rules?.version ?? 1}`, rules: r.rules?.list ?? [] } as unknown as JsonValue;
+});
+
+mockHandler('mux.set_default_subscriptions', (args, ctx) => {
+    const room = low(String(args.room ?? ''));
+    const r = roomAt(ctx, room);
+    if (r.me !== 'owner' && r.me !== 'admin') throw new Error('We may not change this room\'s default notifications');
+    const have = r.rules?.version ?? 1;
+    if (args.version && String(args.version) !== `d-${have}`) throw new Error('The default notifications changed meanwhile; read them again');
+    const list = (Array.isArray(args.rules) ? args.rules : []) as unknown as MuxDefaultRule[];
+    r.rules = { version: have + 1, list: list.map((x) => ({ hat: x.hat, level: x.level, ...(x.category ? { category: x.category } : {}) })) };
+    const moved = reapply(r, room);
+    if (moved.length) ctx.later(() => ctx.emit('mux', 'SubscriptionsChanged', { acc: ctx.acc, room, subscriptions: moved as unknown as JsonValue }), 10);
+    return { version: `d-${r.rules.version}`, rules: r.rules.list } as unknown as JsonValue;
 });

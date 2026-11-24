@@ -29,6 +29,48 @@ export const TEMPLATES: readonly MuxTemplate[] = ['private-group', 'team', 'comm
 export type MuxKind = 'text' | 'voice' | 'feed';
 export type MuxLevel = 'all' | 'mentions' | 'none';
 
+/** A room whose rules subscribe members by hat and category says this in its disco#info (mux-0 §8.2). */
+export const MUX_DEFAULT_SUBSCRIPTIONS = `${MUX_NS}#default-subscriptions`;
+
+/**
+ * One of our subscriptions in a room (mux-0 §8, §8.2): the channel's level,
+ * whether it is our own choice (`explicit`) or the room's (`default`; ''
+ * from a service before default subscriptions), and for a rule's default
+ * the rule's hat.
+ */
+export interface MuxSubscription {
+    channel: string;
+    level: MuxLevel | 'presence' | (string & {});
+    origin?: 'explicit' | 'default' | '';
+    hat?: string;
+}
+
+/** One rule of a room's default subscriptions: the members wearing `hat`, in the channels of `category` ('' all), at `level`. */
+export interface MuxDefaultRule {
+    hat: string;
+    category?: string;
+    level: MuxLevel;
+}
+
+/** A room's rules in their order, with the list's version (d-N). */
+export interface MuxDefaultRules {
+    version: string;
+    rules: MuxDefaultRule[];
+}
+
+/** The rule list RULES with RULE put in place of one for its hat and category, or added at the end. */
+export function withRule(rules: readonly MuxDefaultRule[], rule: MuxDefaultRule): MuxDefaultRule[] {
+    const key = (r: MuxDefaultRule) => `${r.hat}\n${r.category ?? ''}`;
+    const i = rules.findIndex((r) => key(r) === key(rule));
+    if (i < 0) return [...rules, rule];
+    return rules.map((r, j) => (j === i ? rule : r));
+}
+
+/** The level a subscription shows as: presence is all of the messages. */
+export function shownLevel(level: string | undefined): MuxLevel {
+    return level === 'all' || level === 'presence' ? 'all' : level === 'mentions' ? 'mentions' : 'none';
+}
+
 /** A MUX service of the account's server (`mux services`). */
 export interface MuxService {
     jid: string;
@@ -122,7 +164,7 @@ export interface MuxJoined {
     nick?: string;
     occupant_id?: string;
     permissions?: MuxPermissions;
-    subscriptions?: Array<{ channel: string; level: MuxLevel | (string & {}) }>;
+    subscriptions?: MuxSubscription[];
 }
 
 /** What `mux create` and `create_channel` answer: the room and the channels made. */
