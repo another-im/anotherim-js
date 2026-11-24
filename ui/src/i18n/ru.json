@@ -3039,5 +3039,6 @@
   "{who} gets an invitation to {room}, with your address.": "{who} получит приглашение в {room} с вашим адресом.",
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
-  "“{text}” is not an address": "«{text}» — не адрес"
+  "“{text}” is not an address": "«{text}» — не адрес",
+  "This data is from a newer version of another.im. Install the 0.9 beta again.": "Эти данные от более новой версии another.im. Установите бета-версию 0.9 снова."
 }

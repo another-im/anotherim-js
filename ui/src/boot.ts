@@ -1,4 +1,5 @@
-import { Backend } from './protocol/backend.js';
+import { Backend, onNewerStore } from './protocol/backend.js';
+import { showNewerStore } from './state/boot-failure.js';
 import { routeHttpThroughBackend } from './protocol/http.js';
 import { serveWorkerHttp } from './protocol/worker-http.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
@@ -138,6 +139,10 @@ export async function main(): Promise<void> {
     // its own block of request tokens, and the main window's duties left to it.
     const win = pageWindow(params);
     const beside = secondary(win);
+    // A store a newer build wrote (0.8 installed over a 0.9 beta, issue
+    // #162): libtacky refuses it, and whichever request met the refusal, the
+    // page says so instead of showing an empty list.
+    onNewerStore(() => showNewerStore());
     const backend = new Backend(transport, { firstToken: firstToken(win.number) });
     stopOnPageHide(window, backend);
     const store = new Store(backend);

@@ -2949,5 +2949,6 @@
   "{who} gets an invitation to {room}, with your address.": "{who} recibirá una invitación a {room} con tu dirección.",
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
-  "“{text}” is not an address": "«{text}» no es una dirección"
+  "“{text}” is not an address": "«{text}» no es una dirección",
+  "This data is from a newer version of another.im. Install the 0.9 beta again.": "Estos datos son de una versión más nueva de another.im. Vuelve a instalar la beta 0.9."
 }

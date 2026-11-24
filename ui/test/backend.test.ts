@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { Backend, BackendError } from '../src/protocol/backend.js';
+import { Backend, BackendError, onNewerStore } from '../src/protocol/backend.js';
 import { parseInbound } from '../src/protocol/frames.js';
 import type { InboundFrame, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
@@ -158,6 +158,24 @@ describe('Backend', () => {
         transport.deliver(['error', transport.token(), 'not implemented']);
         await expect(promise).rejects.toBeInstanceOf(BackendError);
         await expect(promise).rejects.toThrow('muc.join: not implemented');
+    });
+
+    it('tells the newer-store hook of a store a newer libtacky wrote, and still rejects (#162)', async () => {
+        const seen: string[] = [];
+        onNewerStore((m) => seen.push(m));
+        try {
+            const { transport, backend } = await started();
+            const promise = backend.request('storage', 'unlock', {});
+            const why = 'cannot open /d/accounts.db: the store was written by a newer libtacky (1.3); this build (1.2 line) does not read it.';
+            transport.deliver(['error', transport.token(), why]);
+            await expect(promise).rejects.toBeInstanceOf(BackendError);
+            const other = backend.request('chatlist', 'get', {});
+            transport.deliver(['error', transport.token(1), 'no query solution']);
+            await expect(other).rejects.toThrow('no query solution');
+            expect(seen).toEqual([why]);
+        } finally {
+            onNewerStore(undefined);
+        }
     });
 
     it('routes replies that arrive out of order to the right caller', async () => {

@@ -15,6 +15,17 @@ export type EventHandler = (args: Record<string, JsonValue>, module: string, nam
  */
 export type MainTier = 'open' | 'unsure' | 'closed';
 
+/**
+ * Called with the message of a backend error that says the store was
+ * written by a newer libtacky (its NEWER refusal, since 1.2.27), wherever the
+ * request came from: the app shows its own page for it (boot.ts), never an
+ * empty list. Set once at boot.
+ */
+let newerStoreHook: ((message: string) => void) | undefined;
+export function onNewerStore(fn: ((message: string) => void) | undefined): void {
+    newerStoreHook = fn;
+}
+
 /** What a request rejects with, so a caller can tell the module apart. */
 export class BackendError extends Error {
     constructor(
@@ -459,6 +470,7 @@ export class Backend {
         this.#pending.delete(token);
         if (pending.timer !== undefined) clearTimeout(pending.timer);
         if (isError(frame)) {
+            if (typeof frame[2] === 'string' && frame[2].includes('written by a newer libtacky')) newerStoreHook?.(frame[2]);
             pending.reject(new BackendError(pending.module, pending.method, frame[2]));
         } else {
             if (pending.module === 'account' && pending.method === 'list' && Array.isArray(frame[2])) {

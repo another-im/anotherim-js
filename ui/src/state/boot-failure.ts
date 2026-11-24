@@ -43,8 +43,43 @@ function takeRetry(env: BootFailureEnv): boolean {
     }
 }
 
+/**
+ * Whether `err` is libtacky refusing a store a newer libtacky wrote (its
+ * storage error NEWER, since 1.2.27): this build was installed over a newer
+ * one -- 0.8 over a 0.9 beta -- and the data is that one's (issue #162).
+ * Nothing was changed in it; only the newer build reads it.
+ */
+export function isNewerStore(err: unknown): boolean {
+    const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+    return msg.includes('written by a newer libtacky');
+}
+
+/** What the page says when the data is a newer build's. */
+export const newerStoreText = (): string => t('This data is from a newer version of another.im. Install the 0.9 beta again.');
+
+/**
+ * The page a store from a newer build leaves: what to do, and no Retry, since
+ * nothing here can open it. Never an empty chat list in its place.
+ */
+export function showNewerStore(env: Pick<BootFailureEnv, 'doc'> = defaultEnv()): void {
+    const { doc } = env;
+    const body = doc.body;
+    if (body.querySelector('.boot-failure.newer-store')) return;
+    body.textContent = '';
+    const box = doc.createElement('div');
+    box.className = 'boot-failure newer-store';
+    const p = doc.createElement('p');
+    p.textContent = newerStoreText();
+    box.append(p);
+    body.append(box);
+}
+
 /** Put the failure in the page, with its Retry button. */
 export function showBootFailure(err: unknown, env: BootFailureEnv = defaultEnv()): void {
+    if (isNewerStore(err)) {
+        showNewerStore(env);
+        return;
+    }
     const busy = (err as { code?: string } | null)?.code === 'store-busy';
     const text = busy
         ? t('another.im is already open in another tab. Use that tab, or close it and reload this one.')

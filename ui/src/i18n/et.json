@@ -2861,5 +2861,6 @@
   "{who} gets an invitation to {room}, with your address.": "{who} saab kutse tuppa {room} koos sinu aadressiga.",
   "{who}:": "{who}:",
   "{who}: {text}": "{who}: {text}",
-  "“{text}” is not an address": "„{text}” pole aadress"
+  "“{text}” is not an address": "„{text}” pole aadress",
+  "This data is from a newer version of another.im. Install the 0.9 beta again.": "Need andmed on another.im-i uuemast versioonist. Paigaldage uuesti 0.9 beeta."
 }
