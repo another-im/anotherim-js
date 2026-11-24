@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- "Show workspaces" is in Settings, Appearance, too (the same switch
+  as in the list title's menu).
+- A room's row loses a channel's unread as soon as that channel is
+  read, here (from the room's page) or on another device.
 - An account's workspace from beta7 that you renamed is yours and stays;
   only the automatic per-account ones you never changed go.
 
