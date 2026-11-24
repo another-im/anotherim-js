@@ -720,11 +720,24 @@ export class AimStorageGate extends LitElement {
      * and a `note` in small print.
      */
     #loading(c: StorageControl | null = null, note = '') {
+        // A keyring call out for a while (desktop-key.ts `waitingKeyring`): a
+        // locked Linux keyring asks for its password in a window of its own,
+        // which may be behind this one or never come (the tester on 0.8.18,
+        // 2026-11-24). Said, with the way on: the encryption at start goes on
+        // without it (tried again at the next start), an unlock goes to what
+        // the gate offers after a cancel.
+        const keyring = !!this.#key?.waitingKeyring;
         return html`<div class="loading" role="status" aria-live="polite">
             <span class="spinner" aria-hidden="true"></span>
-            <p>${t('Loading…')}</p>
+            <p>${keyring ? t('Waiting for the system keyring…') : t('Loading…')}</p>
+            ${keyring ? html`<p class="blurb keyring-wait">${t('Its unlock window may be behind this one.')}</p>` : nothing}
             ${c ? this.#bar(c) : nothing}
             ${note ? html`<p class="blurb key-loss">${note}</p>` : nothing}
+            ${keyring
+                ? html`<button type="button" class="btn btn--quiet keyring-skip" @click=${() => this.#key!.stopWaiting()}>
+                      ${this.#control?.tierStep === 'encrypt' ? t('Not now') : t('Cancel')}
+                  </button>`
+                : nothing}
         </div>`;
     }
 
