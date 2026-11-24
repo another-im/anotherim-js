@@ -416,7 +416,7 @@ export interface MessageContent {
     accuracy?: number;
     /** `location`: a description of the place. */
     text?: string;
-    /** `location`: the place's name (a venue's title); `contact`: the name the sender gave. */
+    /** `location`: the place's name (a venue's title); `contact`: the name the sender gave; `muc_membership` (libtacky 1.3.0): what libtacky calls the person (roster name, nick, XEP-0172 or vCard name), absent when nothing names them. */
     name?: string;
     /** `location`: the place's address on one line. */
     address?: string;
@@ -547,9 +547,9 @@ export interface OmemoSession {
  * of its own, and nowhere a message is -- no bubble run, no selection, no
  * menu, no arrival count, no typing ended.
  */
-export function isNotice(m: { content?: { type?: string } }): boolean {
+export function isNotice(m: NoticeLike): boolean {
     const type = m.content?.type;
-    return type === 'omemo_session' || isServiceType(type);
+    return type === 'omemo_session' || isServiceType(type) || isUnknownNotice(m);
 }
 
 /**
@@ -559,8 +559,32 @@ export function isNotice(m: { content?: { type?: string } }): boolean {
  * set, `ephemeral_timer`; a members-only room's change in who belongs,
  * `muc_membership`): one centred line each, in the reader's language (`views/rows/service-row.ts`).
  */
-export function isService(m: { content?: { type?: string } }): boolean {
-    return isServiceType(m.content?.type);
+export function isService(m: NoticeLike): boolean {
+    return isServiceType(m.content?.type) || isUnknownNotice(m);
+}
+
+type NoticeLike = { content?: { type?: string }; from_jid?: string; is_outgoing?: boolean };
+
+/** Every content type this app draws (`Message['content']['type']`, all of it: the check below fails the build on one left out). */
+const CONTENT_TYPE_LIST = [
+    'text', 'media', 'call', 'unreadable', 'omemo_session', 'location', 'contact', 'poll', 'service',
+    'mtproto_ttl', 'mtproto_screenshot', 'ephemeral_timer', 'mls_channel', 'subscription_request',
+    'subscription_approved', 'subscription_accepted', 'muc_membership', 'invite', 'call_invite',
+] as const satisfies ReadonlyArray<NonNullable<Message['content']>['type']>;
+const ALL_CONTENT_TYPES: Exclude<NonNullable<Message['content']>['type'], (typeof CONTENT_TYPE_LIST)[number]> extends never ? true : never = true;
+const CONTENT_TYPES: ReadonlySet<string> = new Set<string>(ALL_CONTENT_TYPES ? CONTENT_TYPE_LIST : []);
+
+/**
+ * A notice of a kind this app does not know yet: a row nobody sent
+ * (from_jid '', as libtacky serves its notices) with a content type none
+ * of ours, from a libtacky ahead of the app. Drawn as a centred line with libtacky's English `body`, never
+ * as a bubble with no sender (the user, 2026-11-24: a build that drew
+ * 1.3.0's `muc_membership` that way showed "glados@another.im joined" as a
+ * stranger's message).
+ */
+export function isUnknownNotice(m: NoticeLike): boolean {
+    const type = m.content?.type;
+    return !!type && !CONTENT_TYPES.has(type) && m.from_jid === '' && !m.is_outgoing;
 }
 
 function isServiceType(type: string | undefined): boolean {

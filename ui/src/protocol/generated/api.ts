@@ -1633,7 +1633,7 @@ export type MessageContent = {
     lon?: number;
     /** Only on a search hit. */
     matches?: TextRange[];
-    /** `contact` only: the name the sender gave the contact, '' for none. Since 1.1.5 `location` too: the place's name (XEP-0080 <description/>, a venue's title), '' for none. */
+    /** `contact` only: the name the sender gave the contact, '' for none. Since 1.1.5 `location` too: the place's name (XEP-0080 <description/>, a venue's title), '' for none. Since 1.3.0 `muc_membership`: what to call the person, as `muc people` names the absent (the roster's name, else the room nick, else their XEP-0172 or vCard name), absent when nothing names them; `body` uses it. */
     name?: string;
     /** Since 1.3.0. `muc_membership` of kind `renamed` only: the new nick. */
     new_nick?: string;

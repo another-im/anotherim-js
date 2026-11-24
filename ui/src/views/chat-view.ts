@@ -1,6 +1,7 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
 import { LitElement, css, html, nothing, render, type PropertyValues } from 'lit';
 import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
+import { memberName } from '../state/member-name.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -4992,13 +4993,14 @@ export class AimChatView extends LitElement {
         return item?.name || shownJid(jid);
     }
 
-    /** A membership row's person: the nick the room named, else the contact's name, else the JID's local part. */
+    /**
+     * A membership row's person, as the members' list names them
+     * (state/member-name.ts): the roster's name first, else the nick the
+     * room named, else the name libtacky found, else the JID's local part.
+     */
     #membershipName(m: Message): string {
         const c = m.content;
-        if (c?.nick) return c.nick;
-        const jid = c?.jid ?? '';
-        const named = jid ? this.#memberName(jid) : '';
-        return named && named !== jid ? named : membershipName(m);
+        return memberName(this.store, this.acc, { nick: c?.nick ?? '', jid: c?.jid ?? '', name: c?.name ?? '' }) || membershipName(m);
     }
 
     /**

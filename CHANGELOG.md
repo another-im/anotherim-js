@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms: a line about who joined, left or was removed names them as
+  the members' list does, your name for them in contacts first ("GLaDOS
+  joined", not "glados@another.im joined"). A notice of a kind this app
+  does not know yet is a centred line with its words, never a bubble
+  with no sender (a build older than libtacky's room notices showed
+  "glados@another.im joined" that way). On libtacky develop ff808f7e.
 - Rooms with channels: a channel's menu has "Channel notifications…"
   (all messages, mentions or nothing while you are away; "Default for
   Support" when the room set it, "Reset to default" once you changed it),
