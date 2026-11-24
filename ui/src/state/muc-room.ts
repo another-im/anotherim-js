@@ -527,8 +527,28 @@ export class MucRoom {
         const mine = this.me?.affiliation;
         const info = await backend.request<{ members_only?: boolean }>('muc', 'room_info', args).catch(() => null);
         const membersOnly = info?.members_only !== false;
-        // Who the room already counts as a member (owners and admins too).
+        // Who the room already counts as a member (owners and admins too):
+        // first whom the people read says it does, so an invitee who is one
+        // gets the direct invitation and no mediated one the room may refuse
+        // (the user's tester, 2026-11-24: "everywhere it says the server
+        // doesn't allow inviting you, but you still got in" -- ejabberd
+        // refuses a member's mediated invitation with not-allowed unless the
+        // room allows members to invite, while a member can join anyway).
         const members = new Set<string>();
+        for (const o of [...this.#state.occupants, ...this.#state.absent]) {
+            const real = (o.jid ?? '').split('/')[0]!.toLowerCase();
+            if (real && (o.affiliation === 'owner' || o.affiliation === 'admin' || o.affiliation === 'member')) members.add(real);
+        }
+        if (membersOnly && info && mine !== 'owner' && mine !== 'admin') {
+            // No grant is ours to make; the lists a member may read (a
+            // non-anonymous room's) still say who needs no mediated one.
+            const lists = await Promise.all(
+                ['owners', 'admins', 'members'].map((what) =>
+                    backend.request<Array<{ jid?: string }>>('muc', 'get_list', { ...args, what }).catch(() => null),
+                ),
+            );
+            for (const l of lists) for (const i of Array.isArray(l) ? l : []) members.add(String(i.jid ?? '').split('/')[0]!.toLowerCase());
+        }
         if (membersOnly && info && (mine === 'owner' || mine === 'admin')) {
             const lists = await Promise.all(
                 ['owners', 'admins', 'members', 'outcasts'].map((what) =>

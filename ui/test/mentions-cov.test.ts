@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mentionRooms, mentionSource, mentionsIn, uriJid } from '../src/state/mentions.js';
+import { filterCandidates, mentionRooms, mentionSource, mentionsIn, uriJid } from '../src/state/mentions.js';
 import { PEOPLE_READ_MS } from '../src/state/muc-room.js';
 import { seededStore } from './seeded-store.js';
 import { flush } from './fake-transport.js';
@@ -56,6 +56,26 @@ describe('the room people the picker offers', () => {
             { nick: 'Ann', occupant_id: 'occ-ann', jid: 'ann@example.net', absent: true },
             { nick: 'tiiu', jid: 'tiiu@example.net', absent: true, byJid: true },
         ]);
+    });
+
+    it('shows an absent member by the name libtacky gives where it is not the nick, finds them by it, and still mentions them by nick (the user, 2026-11-24)', async () => {
+        const { transport, store } = await seededStore({ [ACC]: [] });
+        const src = mentionSource(store, ACC, room(15))!;
+        src.people();
+        transport.answer('muc', 'my_nick', 'me');
+        transport.answer('muc', 'people', peopleAnswer([
+            { nick: 'me', role: 'participant', self: true },
+            { nick: '', present: false, jid: 'tiiu@example.net', name: 'Tiiu Tamm' },
+            { nick: 'bmt', present: false, jid: 'bmt@example.net', name: 'bmt' },
+        ]));
+        transport.answer('muc', 'room_info', { fetched: true, non_anonymous: true });
+        await flush();
+        const people = src.people();
+        expect(people).toEqual([
+            { nick: 'tiiu', jid: 'tiiu@example.net', absent: true, byJid: true, name: 'Tiiu Tamm' },
+            { nick: 'bmt', jid: 'bmt@example.net', absent: true },
+        ]);
+        expect(filterCandidates(people, 'tamm').map((c) => c.nick)).toEqual(['tiiu']);
     });
 
     it('never offers a nick-less absent member in a room that does not show real JIDs: their address would reach all who read', async () => {

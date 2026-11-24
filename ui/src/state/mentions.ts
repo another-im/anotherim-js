@@ -5,6 +5,7 @@ import { roomOf } from '../protocol/model.js';
 import { MucRoom } from './muc-room.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
+import { memberName } from './member-name.js';
 
 /*
  * @-mentions in rooms: the composer's picker records whom the user picked,
@@ -237,6 +238,12 @@ export interface MentionCandidate {
     absent?: boolean;
     /** No nick known: `nick` is the address's name, and a mention names `jid` (PendingMention.byJid). */
     byJid?: boolean;
+    /**
+     * The absent: the name the picker shows them by where it is not `nick`
+     * (the roster's, state/member-name.ts); the mention itself still says
+     * `nick`, never the user's private name for them.
+     */
+    name?: string;
 }
 
 /** Who a person of the room is, for telling two apart: their address, else their occupant id, else their nick. */
@@ -285,8 +292,9 @@ export function filterCandidates(list: readonly MentionCandidate[], query: strin
         const holds: MentionCandidate[] = [];
         for (const c of part) {
             const n = c.nick.toLowerCase();
-            if (n.startsWith(q)) starts.push(c);
-            else if (n.includes(q)) holds.push(c);
+            const named = (c.name ?? '').toLowerCase();
+            if (n.startsWith(q) || named.startsWith(q)) starts.push(c);
+            else if (n.includes(q) || named.includes(q)) holds.push(c);
         }
         return [...starts, ...holds];
     };
@@ -437,6 +445,8 @@ class MentionRooms extends Observable {
                             c.byJid = true;
                         }
                         if (!c.nick) continue;
+                        const named = memberName(this.#store, acc, o);
+                        if (named && named !== c.nick) c.name = named;
                         const key = personKey(c);
                         if (seen.has(key) || (c.occupant_id && seen.has(`o:${c.occupant_id}`))) continue;
                         seen.add(key);

@@ -272,6 +272,33 @@ describe('the members pane, MM2', () => {
         expect(what('plain@x')).toBe('Member');
     });
 
+    // The user, 2026-11-24: a MUC/Sub room's Offline section listed bare
+    // addresses, "I surely know who bmt@another.im is". The roster's name
+    // comes first, before the room nick; then the nick; then libtacky's
+    // `name` (XEP-0172 / vCard); the address only after, under the name.
+    it('names an absent member by the roster first, then the room nick, then their own name, the address under it; the find field finds the roster name', async () => {
+        const people = [
+            occ('ann', { role: 'moderator', affiliation: 'owner', jid: ACC }),
+            away('bmt', { jid: 'named@x', key: 'named@x', subscribed: true }),
+            away('heltaskelta', { jid: 'helta@x', key: 'helta@x', subscribed: true }),
+            away('', { jid: 'pep@x', key: 'pep@x', subscribed: true, name: 'Masha' }),
+            away('', { jid: 'bare@x', key: 'bare@x', subscribed: true }),
+        ];
+        const { el, root } = await booted(people);
+        const off = root.querySelector('[data-section=offline]')!;
+        const row = (key: string) => off.querySelector(`[data-key="${key}"]`)!;
+        const name = (key: string) => row(key).querySelector('strong')!.textContent;
+        const address = (key: string) => row(key).querySelector('.l2.address')?.textContent ?? null;
+        expect([name('named@x'), address('named@x')]).toEqual(['Named Person', 'named@x']);
+        expect([name('helta@x'), address('helta@x')]).toEqual(['heltaskelta', 'helta@x']);
+        expect([name('pep@x'), address('pep@x')]).toEqual(['Masha', 'pep@x']);
+        expect([name('bare@x'), address('bare@x')]).toEqual(['bare@x', null]);
+        (el as unknown as { filter: string }).filter = 'person';
+        await el.updateComplete;
+        const found = [...root.querySelectorAll('[data-section=offline] [data-key]')].map((r) => r.getAttribute('data-key'));
+        expect(found).toEqual(['named@x']);
+    });
+
     it('keeps the find field behind the search button: out and focused on a tap, Esc clears it, then puts it away; the button again closes it and clears it', async () => {
         const people = [occ('ann', { role: 'moderator', jid: ACC }), occ('reed', { jid: 'reed@x' }), occ('mira', { jid: 'mira@x' })];
         const { el, root } = await mounted(people, { page: true });

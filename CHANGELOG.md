@@ -8,6 +8,13 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A room's offline members go by the name you gave them in your contacts,
+  else their nick in the room, else the name they chose; their address is
+  the line under it. The same in the @ list and in who read a message, and
+  Find someone finds them by that name.
+- Inviting someone who is already a member of a members-only room you are
+  only a member of no longer reports "This room does not let you invite
+  people" while they get in: they are sent the direct invitation.
 - "Show workspaces" is in Settings, Appearance, too (the same switch
   as in the list title's menu).
 - A room's row loses a channel's unread as soon as that channel is
