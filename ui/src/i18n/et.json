@@ -536,6 +536,7 @@
   "Declined": "Keeldutud",
   "Declined by the contact": "Kontakt keeldus",
   "Declined call": "Tagasi lükatud kõne",
+  "Declined on another device": "Keelduti teises seadmes",
   "Declined video call": "Tagasi lükatud videokõne",
   "Decrypting stored attachments: {done} of {total}": "Salvestatud manuste dekrüpteerimine: {done}/{total}",
   "Default": "Vaikimisi",

@@ -616,7 +616,7 @@ export function omemoSession(m: Message): OmemoSession | null {
  * | `ended`        | connected, then someone hung up; the only state with a duration |
  * | `missed`       | incoming, and nobody here answered |
  * | `unanswered`   | ours, and the peer never picked up |
- * | `declined`     | incoming: we declined it; outgoing: the peer did |
+ * | `declined`     | incoming: we declined it (reason `other_device`: on another device of ours); outgoing: the peer did |
  * | `failed`       | media or negotiation broke |
  * | `other_device` | another device of this account took it, or ended it |
  */
@@ -1120,6 +1120,7 @@ function callPreview(call: CallLog): string {
         case 'unanswered':
             return `${glyph} ${t('No answer')}`;
         case 'declined':
+            if (call.direction === 'in' && call.reason === 'other_device') return `${glyph} ${t('Declined on another device')}`;
             return `${glyph} ${call.direction === 'out' ? t('Call declined by contact') : t('Call declined')}`;
         case 'failed':
             return `${glyph} ${t('Call failed')}`;

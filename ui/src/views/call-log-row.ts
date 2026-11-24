@@ -211,7 +211,7 @@ export class AimCallLogRow extends LitElement {
             >
                 <div class="call">
                     <div class="text">
-                        <div class="title" title=${call.reason || nothing}>${callTitle(call)}</div>
+                        <div class="title" title=${callReasonTip(call) || nothing}>${callTitle(call)}</div>
                         <div class="meta">
                             <span class="arrow arrow--${tone}" aria-hidden="true">${icon(own ? 'callMade' : 'callReceived', 14)}</span>
                             <span class="when">${callDetail(call, m.timestamp)}</span>
@@ -238,7 +238,7 @@ export class AimCallLogRow extends LitElement {
     #line(call: CallLog, ts: number) {
         return html`<div class="line ${callTone(call) === 'bad' ? 'line--bad' : ''}">
             <span class="glyph" aria-hidden="true">${icon(call.video ? 'videoCam' : 'call', 18)}</span>
-            <span class="what" title=${call.reason || nothing}>${callTitle(call)}</span>
+            <span class="what" title=${callReasonTip(call) || nothing}>${callTitle(call)}</span>
             <span class="when">${callDetail(call, ts)}</span>
         </div>`;
     }
@@ -338,6 +338,8 @@ export function callTitle(call: CallLog): string {
         case 'unanswered':
             return v ? t('Cancelled video call') : t('Cancelled call');
         case 'declined':
+            // Turned away on another device of ours (libtacky 1.3.0-rc2).
+            if (call.direction === 'in' && call.reason === 'other_device') return t('Declined on another device');
             return v ? t('Declined video call') : t('Declined call');
         case 'failed':
             return v ? t('Failed video call') : t('Failed call');
@@ -347,6 +349,11 @@ export function callTitle(call: CallLog): string {
             // A state this client predates: the backend's reason, or the fact.
             return call.reason || t('Call ended');
     }
+}
+
+/** The backend's reason as a tooltip; not the `other_device` the title already says. */
+function callReasonTip(call: CallLog): string {
+    return call.reason === 'other_device' ? '' : call.reason;
 }
 
 /** The line under the title: the time the call ended, and how long it lasted when it connected. */

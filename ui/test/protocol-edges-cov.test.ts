@@ -84,6 +84,9 @@ describe('a call log\'s preview', () => {
         expect(messagePreview(call('declined', 'in'), false)).toBe('☎ Call declined');
         expect(messagePreview(call('failed', 'in', true), false)).toBe('📹 Call failed');
         expect(messagePreview(call('other_device', 'in'), false)).toBe('☎ Answered on another device');
+        const elsewhere = call('declined', 'in');
+        (elsewhere.content as { reason: string }).reason = 'other_device';
+        expect(messagePreview(elsewhere, false)).toBe('☎ Declined on another device');
     });
 });
 

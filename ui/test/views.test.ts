@@ -710,6 +710,8 @@ describe('<aim-call-log-row>', () => {
         expect(callTitle(log('failed', 'out'))).toBe('Failed call');
         expect(callTitle(log('failed', 'in', true))).toBe('Failed video call');
         expect(callTitle(log('other_device', 'in'))).toBe('Answered on another device');
+        expect(callTitle({ ...log('declined', 'in', true), reason: 'other_device' })).toBe('Declined on another device');
+        expect(callTitle({ ...log('declined', 'out'), reason: 'other_device' })).toBe('Declined call');
         expect(callTitle({ ...log('ended', 'in'), state: 'later' as CallLogState, reason: 'busy' })).toBe('busy');
     });
 
