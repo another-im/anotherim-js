@@ -777,6 +777,70 @@ LIST_SCROLLBAR_FADED = ("the list's overlay scrollbar faded (WebKitGTK paints it
                         "(window.__glrFade ??= Date.now()) && Date.now() - window.__glrFade > 2800")
 
 
+def mls_room_screens():
+    """
+    MLS beside a room (mls/0; libtacky's mls, the mock's mls.ts), as interop
+    #39 section 9 asked of 0.9.0-beta7: the padlock's selector offers MLS
+    (group) between OMEMO and No encryption and asks before it goes on; a
+    room another member turned it on for (this device joined by a welcome,
+    `mock mls_room`) says MLS in the padlock and on its details page, its
+    MLS lines not "Not encrypted"; No encryption asks, then the padlock is
+    open and No encryption checked. Desktop and phone, Night and Day.
+    """
+    md = sheet('aim-muc-details')
+    dlg = f"{OVERLAYS}.querySelector('.dialog')"
+    room = "'tacky@conference.another.im'"
+    joined = f"anotherim.backend.notify('mock', 'mls_room', {{ jid: {room} }})"
+    items = f"[...{OVERLAYS}.querySelectorAll('.menu button.item')]"
+    words = f"{items}.map((x) => x.querySelector('.label')?.textContent.trim() ?? x.textContent.trim()).join('|')"
+    checked = f"{items}.map((x) => x.getAttribute('aria-checked')).join()"
+    mls_rows = f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message?.encryption === 'mls')"
+    inside = f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"
+    out = []
+    for theme in ('night', 'day'):
+        for kind, w in (('', 1100), (' phone', 380)):
+            sfx = f'{kind}' + ('' if theme == 'night' else ' day')
+            out.append((f'padlock selector mls room{sfx}', w, 720, [
+                OPEN_ROOM,
+                "void 0",
+                LOCK_HOLD,
+                ('OMEMO, MLS (group) and No encryption, OMEMO checked', f"{words} === 'OMEMO|MLS (group)|No encryption' && {checked} === 'true,false,false'"),
+                ('the menu is inside the window', inside),
+                f"{items}[1].click()",
+                ('MLS asks first, in one short line', f"!!{dlg} && {dlg}.querySelector('h2').textContent.trim() === 'Turn on MLS?' && {dlg}.querySelector('p').textContent.length < 100"),
+                f"{dlg}.querySelector('button[type=submit]').click()",
+                ('the padlock is closed and says MLS', f"!!{LOCK}?.querySelector('svg[data-icon=lock]') && {LOCK}.title.startsWith('MLS · ')"),
+                # Last, so the picture shows the selector with MLS checked.
+                LOCK_HOLD,
+                ('MLS (group) is checked now, OMEMO not', f"{checked} === 'false,true,false'"),
+            ], '', None, theme))
+            out.append((f'room mls joined{sfx}', w, 720, [
+                OPEN_ROOM,
+                joined,
+                ('the padlock says MLS, not OMEMO', f"!!{LOCK} && !{LOCK}.classList.contains('lock--off') && {LOCK}.title.startsWith('MLS · ')"),
+                ('the MLS lines are not marked Not encrypted', f"(() => {{ const r = {mls_rows}; return r.length >= 2 && r.every((x) => !x.exposed); }})()"),
+                ('their shields say MLS', f"{mls_rows}.every((x) => /\\(MLS\\)$/.test(x.shadowRoot.querySelector('.meta .omemo')?.getAttribute('aria-label') ?? ''))"),
+                ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+                f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: {room} }})",
+                ('the details say Encrypted with MLS', f"{md}.querySelector('.encryption-info .encryption-state')?.textContent.trim() === 'Encrypted with MLS'"),
+            ], '', None, theme))
+            out.append((f'padlock mls off{sfx}', w, 720, [
+                OPEN_ROOM,
+                joined,
+                ('MLS is on', f"!!{LOCK} && {LOCK}.title.startsWith('MLS · ')"),
+                LOCK_HOLD,
+                ('MLS (group) checked', f"{checked} === 'false,true,false'"),
+                f"{items}[2].click()",
+                ('No encryption asks first, in one short line', f"!!{dlg} && {dlg}.querySelector('h2').textContent.trim() === 'Disable encryption?' && {dlg}.querySelector('p').textContent.length < 100"),
+                f"{dlg}.querySelector('button[type=submit]').click()",
+                ('the padlock is open', f"!!{LOCK}?.querySelector('svg[data-icon=lockOpen]') && {LOCK}.classList.contains('lock--off')"),
+                ('the MLS lines stay unmarked', f"{mls_rows}.every((x) => !x.exposed)"),
+                LOCK_HOLD,
+                ('No encryption checked now', f"{checked} === 'false,false,true'"),
+            ], '', None, theme))
+    return out
+
+
 def sheet(tag):
     """
     The shadow root of the sheet element `tag` on top of the overlays, or of
@@ -3371,6 +3435,7 @@ SCREENS = [
     # field from lane JSR, 2026-11-17). Desktop and phone, Night and Day.
     *join_room_screens(),
     *history_transfer_screens(),
+    *mls_room_screens(),
     # New room and Join room in the pencil's menu under New chat, the
     # phone's floating pencil opening the same menu upwards from itself.
     ('compose menu', 1100, 720, [

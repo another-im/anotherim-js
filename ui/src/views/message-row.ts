@@ -3715,7 +3715,7 @@ export class AimMessageRow extends LitElement {
      */
     #danger(m: Message): 'refused' | 'changed' | 'plain' | '' {
         if (m.retracted) return '';
-        if (m.encryption === 'omemo') return m.is_outgoing || m.transferred_from ? '' : keyDanger(this.#senderDetail(m));
+        if (m.encryption === 'omemo' || m.encryption === 'mls') return m.is_outgoing || m.transferred_from ? '' : keyDanger(this.#senderDetail(m));
         if (m.encryption === 'matrix' && this.matrixUi) return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
         return this.exposed ? 'plain' : '';
     }
@@ -3755,7 +3755,7 @@ export class AimMessageRow extends LitElement {
      */
     #shieldLine(m: Message, trust: ShieldTrust): string {
         const who = m.is_outgoing ? (trust === 'unchecked' && this.weakDevices) || t('Their devices') : this.senderDevice;
-        return shieldTitle(who, shieldTrustWord(trust, this.#senderDetail(m)), m.omemo_profiles);
+        return shieldTitle(who, shieldTrustWord(trust, this.#senderDetail(m)), m.omemo_profiles, m.encryption === 'mls');
     }
 
     /** Whether the trust menu can change this row's key: an incoming one not verified nor refused. */

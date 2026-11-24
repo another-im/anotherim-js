@@ -5,6 +5,7 @@ import { MLS1_NS, MLS_API, MLS_NOTICE, requiresMls } from '../mls-channel.js';
 import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { mockAddMlsChannel, mockMlsChannelRow, mockMuxChannel, MUX_ROOM } from './mux.js';
+import { mockGatewayRoom, mockRoomMembers } from './rooms.js';
 
 /*
  * MLS channels (https://ns.another.im/mls/1) as the app's adapter asks for
@@ -313,5 +314,96 @@ mockHandler('mock.mls_channel', (args, ctx) => {
             }
             tell(ctx, jid, x);
         }
+    return null;
+});
+
+/*
+ * MLS beside a room (https://ns.another.im/mls/0, libtacky's `mls status`,
+ * `enable`, `disable` and `<Status>`; state/mls-rooms.ts). Off in every
+ * room until `enable` (a mock room with a member list: on, then ready with
+ * the members' devices; any other room is refused not_private) or
+ *
+ *     anotherim.backend.notify('mock', 'mls_room', { jid, on: true, refuse: 'members_untrusted', jids: [...] })
+ *
+ * which puts a room in another member's group, as a welcome does (`on`,
+ * ready, two sealed lines in its history, one of them ours), or out of it
+ * (`on: false`); `refuse` makes the next `enable` fail with that reason.
+ */
+
+interface RoomMls {
+    on: boolean;
+    ready: boolean;
+    members: number;
+    people: number;
+    epoch: number;
+    strangers: number;
+    full: boolean;
+}
+
+const ROOM_OFF: RoomMls = { on: false, ready: false, members: 0, people: 0, epoch: 0, strangers: 0, full: false };
+
+function roomsMls(ctx: MockContext): Map<string, RoomMls> {
+    let m = ctx.state.get('mls-rooms') as Map<string, RoomMls> | undefined;
+    if (!m) ctx.state.set('mls-rooms', (m = new Map()));
+    return m;
+}
+
+function putRoom(ctx: MockContext, jid: string, st: RoomMls): void {
+    roomsMls(ctx).set(jid, st);
+    ctx.emit('mls', 'Status', { acc: ctx.acc, jid, ...st } as unknown as Record<string, JsonValue>);
+}
+
+const roomOfArgs = (args: Record<string, unknown>) => String(args.jid ?? '').split('/')[0]!.replace(/\?join$/, '');
+
+mockHandler('mls.status', (args, ctx) => ({ ...(roomsMls(ctx).get(roomOfArgs(args)) ?? ROOM_OFF) }) as unknown as JsonValue);
+
+mockHandler('mls.enable', (args, ctx) => {
+    const jid = roomOfArgs(args);
+    const refuse = ctx.state.get('mls-room-refuse') as { reason: string; jids: string[] } | undefined;
+    if (refuse) {
+        ctx.state.delete('mls-room-refuse');
+        throw new Error([refuse.reason, ...refuse.jids].join('\n'));
+    }
+    if (!world(ctx).available) throw new Error('not_available');
+    const members = mockRoomMembers(jid);
+    if (!members || mockGatewayRoom(jid)) throw new Error('not_private');
+    putRoom(ctx, jid, { ...ROOM_OFF, on: true });
+    ctx.later(() => putRoom(ctx, jid, { ...ROOM_OFF, on: true, ready: true, members: members.length * 2 - 1, people: members.length, epoch: 1 }), 300);
+    return '';
+});
+
+mockHandler('mls.disable', (args, ctx) => {
+    const jid = roomOfArgs(args);
+    putRoom(ctx, jid, { ...(roomsMls(ctx).get(jid) ?? ROOM_OFF), on: false });
+    return '';
+});
+
+// A build with or without MLS (`mls available`), nothing else changed: anotherim.backend.notify('mock', 'mls_build', { on: false })
+mockHandler('mock.mls_build', (args, ctx) => {
+    world(ctx).available = args.on !== false;
+    return null;
+});
+
+mockHandler('mock.mls_room', (args, ctx) => {
+    const jid = roomOfArgs(args);
+    if (args.refuse) {
+        ctx.state.set('mls-room-refuse', { reason: String(args.refuse), jids: ((args.jids as string[] | undefined) ?? []).map(String) });
+        return null;
+    }
+    if (args.on === false) {
+        putRoom(ctx, jid, { ...ROOM_OFF });
+        return null;
+    }
+    const members = mockRoomMembers(jid) ?? [ctx.acc];
+    putRoom(ctx, jid, { ...ROOM_OFF, on: true, ready: true, members: members.length + 1, people: members.length, epoch: 1 });
+    // What a member sealed after this device took the welcome, and our answer.
+    const now = nowUs();
+    for (const m of [
+        said(jid, 'pavel', PAVEL_FP, 'MLS is on here now.', now - 2 * 60 * US),
+        said(jid, 'ann', OWN_FP, 'I can read it.', now - 60 * US),
+    ]) {
+        (ctx.history[jid] ??= []).push(m);
+        ctx.emit('message', 'New', { acc: ctx.acc, jid, message: m as unknown as JsonValue });
+    }
     return null;
 });
