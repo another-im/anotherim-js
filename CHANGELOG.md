@@ -8,6 +8,27 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+## 0.8.19 — 2026-11-24
+
+Built on libtacky 1.2.27. A patch of the 0.8 line: 0.8.18 is
+withdrawn.
+
+- Installed over a 0.9 beta, 0.8.18 opened the beta's newer data and
+  listed only the chats that received something new (#162; nothing
+  was deleted, and the 0.9 beta lists them all again). 0.8 now
+  recognises data from a newer version and says "This data is from a
+  newer version of another.im. Install the 0.9 beta again." instead
+  of showing a partial list.
+- A chat list that could not be read after a reconnect keeps the
+  chats on screen and is read again a few seconds later, instead of
+  emptying until each chat's next message.
+- Linux: when the system keyring does not answer (a locked keyring
+  whose unlock window may be behind the app), the start screen says
+  "Waiting for the system keyring…" with Not now or Cancel, and stops
+  waiting after 30 s, instead of "Loading…" for ever.
+- Android: version code 8041. 0.9 builds now use codes from 9000, so
+  an 0.8 update can no longer install over a 0.9 beta.
+
 ## 0.8.18 — 2026-11-24
 
 Built on libtacky 1.2.26. A patch of the 0.8 line: speed on big

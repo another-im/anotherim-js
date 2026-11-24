@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.8.19" date="2026-11-24" type="stable">
+      <description>
+        <p>
+          another.im 0.8.19, built on libtacky 1.2.27: data from a newer
+          version (a 0.9 beta) is recognised and named instead of shown as
+          a partial chat list; a chat list that cannot be read keeps its
+          chats; a locked Linux keyring no longer hangs the start.
+        </p>
+      </description>
+    </release>
     <release version="0.8.18" date="2026-11-24" type="stable">
       <description>
         <p>
