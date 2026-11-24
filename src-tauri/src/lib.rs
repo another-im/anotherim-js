@@ -280,6 +280,10 @@ mod screen_protect;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;
+// Linux's tray icon as the app's own StatusNotifierItem (ksni), its
+// clicks the app's; tray.rs falls back to the AppIndicator one.
+#[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod tray_sni;
 // macOS's menu bar and Dock menu in the page's words, over `tray_logic`.
 #[cfg(feature = "desktop")]
 mod app_menu;

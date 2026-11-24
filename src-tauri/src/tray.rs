@@ -11,8 +11,11 @@
 //!   every account's presence or disconnects them), Quit. On Windows a
 //!   left double-click toggles the window, a single left click does
 //!   nothing and the right click opens the menu (`tray_logic::click_toggles`);
-//!   on macOS a click opens the menu, as there; Linux's StatusNotifierItem
-//!   hosts open the menu on any click (libayatana-appindicator reports none).
+//!   on macOS a click opens the menu, as there. On Linux the icon is the
+//!   app's own StatusNotifierItem (tray_sni.rs): a left click toggles the
+//!   window, the right click opens the menu; tauri's AppIndicator icon,
+//!   whose every click opens the menu (libayatana reports none), only when
+//!   that item cannot be put on the bus.
 //! - "Show icon in the tray" (the page's Preferences, `tray_set`), on by
 //!   default, shows or hides the icon at once; the page offers it only
 //!   where the system can show one (`supported`). On Linux that takes a
@@ -96,14 +99,7 @@ pub struct Tray {
 
 #[cfg(desktop)]
 struct Built {
-    icon: tauri::tray::TrayIcon,
-    toggle: tauri::menu::MenuItem<tauri::Wry>,
-    status: tauri::menu::Submenu<tauri::Wry>,
-    /// The menu itself, where the Status submenu is put back renamed
-    /// (`retitle_status`).
-    menu: tauri::menu::Menu<tauri::Wry>,
-    statuses: Vec<tauri::menu::MenuItem<tauri::Wry>>,
-    quit: tauri::menu::MenuItem<tauri::Wry>,
+    ui: Ui,
     labels: Labels,
     /// The icon without a badge, `size` square RGBA.
     base: Vec<u8>,
@@ -116,6 +112,80 @@ struct Built {
     /// template itself).
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     light: bool,
+}
+
+/// The icon on the panel: tauri's (Windows, macOS, and Linux's
+/// AppIndicator fallback) or Linux's own StatusNotifierItem (tray_sni.rs).
+#[cfg(desktop)]
+#[derive(Clone)]
+enum Ui {
+    Menu(MenuIcon),
+    #[cfg(all(unix, not(target_os = "macos")))]
+    Sni(ksni::blocking::Handle<crate::tray_sni::Item>),
+}
+
+/// tauri's tray icon and its menu's items.
+#[cfg(desktop)]
+#[derive(Clone)]
+struct MenuIcon {
+    icon: tauri::tray::TrayIcon,
+    toggle: tauri::menu::MenuItem<tauri::Wry>,
+    status: tauri::menu::Submenu<tauri::Wry>,
+    /// The menu itself, where the Status submenu is put back renamed
+    /// (`retitle_status`).
+    menu: tauri::menu::Menu<tauri::Wry>,
+    statuses: Vec<tauri::menu::MenuItem<tauri::Wry>>,
+    quit: tauri::menu::MenuItem<tauri::Wry>,
+}
+
+#[cfg(desktop)]
+impl Ui {
+    /// On the panel, or off it (an SNI item's `Passive`, as libayatana's).
+    fn set_visible(&self, on: bool) {
+        match self {
+            Ui::Menu(m) => {
+                let _ = m.icon.set_visible(on);
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            Ui::Sni(h) => {
+                h.update(|t| t.shown = on);
+            }
+        }
+    }
+
+    /// The picture: `size` square RGBA (a template on macOS).
+    fn set_picture(&self, px: Vec<u8>, size: u32) {
+        match self {
+            #[cfg(target_os = "macos")]
+            Ui::Menu(m) => {
+                let _ = m.icon.set_icon_with_as_template(Some(tauri::image::Image::new_owned(px, size, size)), true);
+            }
+            #[cfg(not(target_os = "macos"))]
+            Ui::Menu(m) => {
+                let _ = m.icon.set_icon(Some(tauri::image::Image::new_owned(px, size, size)));
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            Ui::Sni(h) => {
+                let icon = crate::tray_sni::picture(&px, size);
+                h.update(move |t| t.icon = icon);
+            }
+        }
+    }
+
+    /// The Show / Hide item's word.
+    fn set_toggle_word(&self, word: &str) {
+        match self {
+            Ui::Menu(m) => {
+                let _ = m.toggle.set_text(tray_logic::menu_text(word));
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            Ui::Sni(h) => {
+                // ksni compares the menu and tells the host only of a change.
+                let word = word.to_owned();
+                h.update(move |t| t.toggle = word);
+            }
+        }
+    }
 }
 
 impl Tray {
@@ -283,9 +353,9 @@ fn apply_visibility(app: &AppHandle) {
     #[cfg(desktop)]
     {
         let tray = app.state::<Tray>();
-        let icon = tray.built.lock().ok().and_then(|b| b.as_ref().map(|b| b.icon.clone()));
-        if let Some(icon) = icon {
-            let _ = icon.set_visible(tray.show_icon.load(Ordering::SeqCst));
+        let ui = tray.built.lock().ok().and_then(|b| b.as_ref().map(|b| b.ui.clone()));
+        if let Some(ui) = ui {
+            ui.set_visible(tray.show_icon.load(Ordering::SeqCst));
         }
         settle(app);
     }
@@ -331,7 +401,7 @@ pub fn tray_unread(count: u32, tray: State<'_, Tray>) {
     {
         // Drawn under the lock, set after it: the icon's setter runs on the
         // main thread and waits for it.
-        let (icon, px, size) = {
+        let (ui, px, size) = {
             let Ok(mut built) = tray.built.lock() else { return };
             let Some(b) = built.as_mut() else { return };
             let badge = tray_logic::badge_for(count);
@@ -339,12 +409,9 @@ pub fn tray_unread(count: u32, tray: State<'_, Tray>) {
                 return;
             }
             b.badge = badge;
-            (b.icon.clone(), tray_logic::compose(&b.base, b.size, badge, b.paint), b.size)
+            (b.ui.clone(), tray_logic::compose(&b.base, b.size, badge, b.paint), b.size)
         };
-        #[cfg(target_os = "macos")]
-        let _ = icon.set_icon_with_as_template(Some(tauri::image::Image::new_owned(px, size, size)), true);
-        #[cfg(not(target_os = "macos"))]
-        let _ = icon.set_icon(Some(tauri::image::Image::new_owned(px, size, size)));
+        ui.set_picture(px, size);
     }
     #[cfg(mobile)]
     let _ = (count, tray);
@@ -373,7 +440,7 @@ pub fn tray_labels(app: AppHandle, labels: LabelsIn, tray: State<'_, Tray>) {
     crate::app_menu::relabel(&app, &labels.menu);
     #[cfg(desktop)]
     {
-        let (l, status, statuses, quit, menu) = {
+        let (l, ui) = {
             let Ok(mut built) = tray.built.lock() else { return };
             let Some(b) = built.as_mut() else { return };
             let l = &b.labels;
@@ -388,19 +455,27 @@ pub fn tray_labels(app: AppHandle, labels: LabelsIn, tray: State<'_, Tray>) {
                 offline: pick(labels.offline.as_deref(), &l.offline),
                 quit: pick(labels.quit.as_deref(), &l.quit),
             };
-            (b.labels.clone(), b.status.clone(), b.statuses.clone(), b.quit.clone(), b.menu.clone())
+            (b.labels.clone(), b.ui.clone())
         };
-        if let Some(renamed) = retitle_status(&app, &menu, &status, &statuses, &l.status) {
-            if let Ok(mut built) = tray.built.lock() {
-                if let Some(b) = built.as_mut() {
-                    b.status = renamed;
+        match ui {
+            Ui::Menu(m) => {
+                if let Some(renamed) = retitle_status(&app, &m.menu, &m.status, &m.statuses, &l.status) {
+                    if let Ok(mut built) = tray.built.lock() {
+                        if let Some(Built { ui: Ui::Menu(m), .. }) = built.as_mut() {
+                            m.status = renamed;
+                        }
+                    }
                 }
+                for (item, word) in m.statuses.iter().zip([&l.online, &l.away, &l.dnd, &l.offline]) {
+                    let _ = item.set_text(tray_logic::menu_text(word));
+                }
+                let _ = m.quit.set_text(tray_logic::menu_text(&l.quit));
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            Ui::Sni(h) => {
+                h.update(move |t| t.labels = l);
             }
         }
-        for (item, word) in statuses.iter().zip([&l.online, &l.away, &l.dnd, &l.offline]) {
-            let _ = item.set_text(tray_logic::menu_text(word));
-        }
-        let _ = quit.set_text(tray_logic::menu_text(&l.quit));
         refresh(&app);
     }
     #[cfg(mobile)]
@@ -478,7 +553,7 @@ pub fn setup(app: &AppHandle, hidden_start: bool) {
         let ok = built.is_some();
         if let Some(b) = built.as_ref() {
             if !app.state::<Tray>().show_icon.load(Ordering::SeqCst) {
-                let _ = b.icon.set_visible(false);
+                b.ui.set_visible(false);
             }
         }
         if let Ok(mut slot) = app.state::<Tray>().built.lock() {
@@ -554,12 +629,12 @@ pub fn refresh(app: &AppHandle) {
     {
         let Some(w) = app.get_webview_window(MAIN_WINDOW) else { return };
         let Some(tray) = app.try_state::<Tray>() else { return };
-        let (item, word) = {
+        let (ui, word) = {
             let Ok(built) = tray.built.lock() else { return };
             let Some(b) = built.as_ref() else { return };
-            (b.toggle.clone(), toggle_word(&b.labels, &w))
+            (b.ui.clone(), toggle_word(&b.labels, &w))
         };
-        let _ = item.set_text(word);
+        ui.set_toggle_word(&word);
     }
     #[cfg(mobile)]
     let _ = app;
@@ -575,12 +650,12 @@ pub fn refresh_as(app: &AppHandle, visible: bool) {
     #[cfg(desktop)]
     {
         let Some(tray) = app.try_state::<Tray>() else { return };
-        let (item, word) = {
+        let (ui, word) = {
             let Ok(built) = tray.built.lock() else { return };
             let Some(b) = built.as_ref() else { return };
-            (b.toggle.clone(), tray_logic::menu_text(tray_logic::toggle_label(&b.labels, visible, false)))
+            (b.ui.clone(), tray_logic::toggle_label(&b.labels, visible, false).to_owned())
         };
-        let _ = item.set_text(word);
+        ui.set_toggle_word(&word);
     }
     #[cfg(mobile)]
     let _ = (app, visible);
@@ -588,19 +663,31 @@ pub fn refresh_as(app: &AppHandle, visible: bool) {
 
 #[cfg(desktop)]
 fn show_main(app: &AppHandle) {
+    show_main_with(app, None);
+}
+
+/// `show_main` with the desktop's activation token for it, when the click
+/// that asked brought one (an SNI host's, tray_sni.rs).
+#[cfg(desktop)]
+fn show_main_with(app: &AppHandle, token: Option<String>) {
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
-        crate::app::bring_up(&w);
+        crate::app::bring_up_with(&w, token);
         refresh_as(app, true);
     }
 }
 
 #[cfg(desktop)]
 fn toggle(app: &AppHandle) {
+    toggle_with(app, None);
+}
+
+#[cfg(desktop)]
+fn toggle_with(app: &AppHandle, token: Option<String>) {
     let Some(w) = app.get_webview_window(MAIN_WINDOW) else { return };
     let visible = w.is_visible().unwrap_or(false);
     let minimized = w.is_minimized().unwrap_or(false);
     match tray_logic::toggle_action(visible, minimized) {
-        Toggle::Show => show_main(app),
+        Toggle::Show => show_main_with(app, token),
         Toggle::Hide => {
             // As the main window's close does: its console windows go with it.
             crate::console_window::close_all(app);
@@ -670,16 +757,16 @@ fn retint(app: &AppHandle) {
     let size = icon_size();
     let light = light_panel();
     let Some((base, _)) = base_icon(size, light) else { return };
-    let (icon, px) = {
+    let (ui, px) = {
         let tray = app.state::<Tray>();
         let Ok(mut built) = tray.built.lock() else { return };
         let Some(b) = built.as_mut() else { return };
         b.base = base;
         b.size = size;
         b.light = light;
-        (b.icon.clone(), tray_logic::compose(&b.base, size, b.badge, b.paint))
+        (b.ui.clone(), tray_logic::compose(&b.base, size, b.badge, b.paint))
     };
-    let _ = icon.set_icon(Some(tauri::image::Image::new_owned(px, size, size)));
+    ui.set_picture(px, size);
 }
 
 /// Windows: the main window's procedure hears `WM_SETTINGCHANGE`
@@ -731,16 +818,65 @@ mod win {
     }
 }
 
+/// A picked menu item carried out, on the main thread (an SNI item's
+/// menu calls from ksni's thread).
+#[cfg(desktop)]
+pub(crate) fn menu_picked(app: &AppHandle, action: MenuAction) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || match action {
+        MenuAction::Toggle => toggle(&handle),
+        MenuAction::Status(show) => {
+            use tauri::Emitter;
+            let _ = handle.emit_to(MAIN_WINDOW, STATUS_EVENT, serde_json::json!({ "show": show }));
+        }
+        MenuAction::Quit => quit(&handle),
+    });
+}
+
+/// A click on the icon: the window shown or hidden when it is one that
+/// does (`tray_logic::click_toggles`), on the main thread, with the
+/// host's activation token when it gave one.
+#[cfg(desktop)]
+pub(crate) fn icon_clicked(app: &AppHandle, click: tray_logic::IconClick, token: Option<String>) {
+    if !tray_logic::click_toggles(click) {
+        return;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || toggle_with(&handle, token));
+}
+
 #[cfg(desktop)]
 fn build(app: &AppHandle) -> Option<Built> {
-    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-
     let light = light_panel();
     let size = icon_size();
     let (base, paint) = base_icon(size, light)?;
     let labels = Labels::default();
-    let made = || -> tauri::Result<Built> {
+    // Linux: the app's own StatusNotifierItem, whose left click is the
+    // app's (tray_sni.rs); tauri's AppIndicator icon only when that cannot
+    // be put on the bus.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let shown = app.state::<Tray>().show_icon.load(Ordering::SeqCst);
+        if let Some(h) = crate::tray_sni::spawn(app, &labels, &labels.hide, &base, size, shown) {
+            let built = Some(Built { ui: Ui::Sni(h), labels, base, size, paint, badge: Badge::None, light });
+            refresh_with(app, built.as_ref());
+            return built;
+        }
+    }
+    let ui = menu_icon(app, &labels, &base, size)?;
+    let built = Some(Built { ui: Ui::Menu(ui), labels, base, size, paint, badge: Badge::None, light });
+    refresh_with(app, built.as_ref());
+    built
+}
+
+/// tauri's tray icon and menu: Windows', macOS', and Linux's AppIndicator
+/// fallback.
+#[cfg(desktop)]
+fn menu_icon(app: &AppHandle, labels: &Labels, base: &[u8], size: u32) -> Option<MenuIcon> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    let made = || -> tauri::Result<MenuIcon> {
         let toggle_item = MenuItem::with_id(app, tray_logic::ID_TOGGLE, tray_logic::menu_text(&labels.hide), true, None::<&str>)?;
         let words = [&labels.online, &labels.away, &labels.dnd, &labels.offline];
         let statuses = tray_logic::STATUSES
@@ -753,27 +889,22 @@ fn build(app: &AppHandle) -> Option<Built> {
         let quit_item = MenuItem::with_id(app, tray_logic::ID_QUIT, tray_logic::menu_text(&labels.quit), true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&toggle_item, &status, &PredefinedMenuItem::separator(app)?, &quit_item])?;
         let builder = TrayIconBuilder::with_id("main")
-            .icon(tauri::image::Image::new_owned(base.clone(), size, size))
+            .icon(tauri::image::Image::new_owned(base.to_vec(), size, size))
             .tooltip("another.im")
             .menu(&menu)
             // macOS opens the menu on a click, as its menu bar does. Windows
             // opens it on the right click only, and a left double-click
-            // toggles the window (`tray_logic::click_toggles`). On Linux
-            // libayatana-appindicator answers the host's Activate with
-            // nothing and reports no clicks, so KDE and the GNOME extension
-            // open the menu on a left click, its first item Show or Hide;
-            // a click of our own wants an own StatusNotifierItem
-            // (tray-icon's `ksni` backend, which also needs a Flatpak name
-            // and a retry for a watcher that starts after the app).
+            // toggles the window (`tray_logic::click_toggles`). Linux's
+            // AppIndicator fallback: libayatana-appindicator answers the
+            // host's Activate with nothing and reports no clicks, so KDE and
+            // the GNOME extension open the menu on a left click, its first
+            // item Show or Hide (the app's own item, tray_sni.rs, is spared
+            // this).
             .show_menu_on_left_click(cfg!(target_os = "macos"))
-            .on_menu_event(|app, event| match tray_logic::menu_action(event.id().as_ref()) {
-                Some(MenuAction::Toggle) => toggle(app),
-                Some(MenuAction::Status(show)) => {
-                    use tauri::Emitter;
-                    let _ = app.emit_to(MAIN_WINDOW, STATUS_EVENT, serde_json::json!({ "show": show }));
+            .on_menu_event(|app, event| {
+                if let Some(action) = tray_logic::menu_action(event.id().as_ref()) {
+                    menu_picked(app, action);
                 }
-                Some(MenuAction::Quit) => quit(app),
-                None => {}
             })
             .on_tray_icon_event(|icon, event| {
                 if cfg!(target_os = "macos") {
@@ -785,9 +916,7 @@ fn build(app: &AppHandle) -> Option<Built> {
                     TrayIconEvent::Click { .. } | TrayIconEvent::DoubleClick { .. } => tray_logic::IconClick::Other,
                     _ => return,
                 };
-                if tray_logic::click_toggles(click) {
-                    toggle(icon.app_handle());
-                }
+                icon_clicked(icon.app_handle(), click, None);
             });
         #[cfg(target_os = "macos")]
         let builder = builder.icon_as_template(true);
@@ -796,18 +925,14 @@ fn build(app: &AppHandle) -> Option<Built> {
             None => builder,
         };
         let icon = builder.build(app)?;
-        Ok(Built { icon, toggle: toggle_item, status, menu, statuses, quit: quit_item, labels: labels.clone(), base: base.clone(), size, paint, badge: Badge::None, light })
+        Ok(MenuIcon { icon, toggle: toggle_item, status, menu, statuses, quit: quit_item })
     };
     // libappindicator-sys panics when neither libayatana-appindicator3 nor
     // libappindicator3 can be loaded: a build without the library (a
     // distribution package missing the dependency) runs on without a tray
     // rather than not at all.
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(made)) {
-        Ok(Ok(built)) => {
-            let built = Some(built);
-            refresh_with(app, built.as_ref());
-            built
-        }
+        Ok(Ok(ui)) => Some(ui),
         Ok(Err(err)) => {
             eprintln!("anotherim: no tray icon: {err}");
             None
@@ -823,13 +948,13 @@ fn build(app: &AppHandle) -> Option<Built> {
 #[cfg(desktop)]
 fn refresh_with(app: &AppHandle, built: Option<&Built>) {
     let (Some(b), Some(w)) = (built, app.get_webview_window(MAIN_WINDOW)) else { return };
-    let _ = b.toggle.set_text(toggle_word(&b.labels, &w));
+    b.ui.set_toggle_word(&toggle_word(&b.labels, &w));
 }
 
 /// The Show / Hide item's word for the window as it is now.
 #[cfg(desktop)]
 fn toggle_word(labels: &Labels, w: &tauri::WebviewWindow) -> String {
-    tray_logic::menu_text(tray_logic::toggle_label(labels, w.is_visible().unwrap_or(false), w.is_minimized().unwrap_or(false)))
+    tray_logic::toggle_label(labels, w.is_visible().unwrap_or(false), w.is_minimized().unwrap_or(false)).to_owned()
 }
 
 /// In a Flatpak the indicator hands the host the icon's file path, so the
@@ -963,7 +1088,7 @@ fn follow_panel(app: AppHandle) {
 #[cfg(all(desktop, unix, not(target_os = "macos")))]
 fn set_light(app: &AppHandle, light: bool) {
     // Drawn under the lock, set after it, as `tray_unread` does.
-    let (icon, px, size) = {
+    let (ui, px, size) = {
         let tray = app.state::<Tray>();
         let Ok(mut built) = tray.built.lock() else { return };
         let Some(b) = built.as_mut() else { return };
@@ -973,7 +1098,7 @@ fn set_light(app: &AppHandle, light: bool) {
         let Some((base, _)) = base_icon(b.size, light) else { return };
         b.light = light;
         b.base = base;
-        (b.icon.clone(), tray_logic::compose(&b.base, b.size, b.badge, b.paint), b.size)
+        (b.ui.clone(), tray_logic::compose(&b.base, b.size, b.badge, b.paint), b.size)
     };
-    let _ = icon.set_icon(Some(tauri::image::Image::new_owned(px, size, size)));
+    ui.set_picture(px, size);
 }

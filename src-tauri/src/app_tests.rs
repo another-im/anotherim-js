@@ -1502,6 +1502,35 @@ fn tray(cx: &Ctx) {
     until("shown from the tray", || main.is_visible().unwrap());
     labels(&["Piilota"]);
 
+    // The icon's own clicks (tray_sni.rs): the host's left click is the
+    // item's Activate, which hides the window and shows it again; the right
+    // click is the host's, the menu above (no ItemIsMenu, so a host never
+    // opens the menu on a left click). The AppIndicator fallback
+    // (ANOTHERIM_TRAY_APPINDICATOR) answers Activate with nothing.
+    let prop = |name: &str| -> OwnedValue {
+        cx.bus
+            .call_method(Some(sender.as_str()), item_path.as_str(), Some("org.freedesktop.DBus.Properties"), "Get", &("org.kde.StatusNotifierItem", name))
+            .unwrap()
+            .body()
+            .deserialize()
+            .unwrap()
+    };
+    assert_eq!(String::try_from(prop("Id")).unwrap(), crate::tray_logic::SNI_ID, "the Id libayatana gave the icon, kept");
+    let activate = || cx.bus.call_method(Some(sender.as_str()), item_path.as_str(), Some("org.kde.StatusNotifierItem"), "Activate", &(0i32, 0i32));
+    if std::env::var_os(crate::tray_sni::FORCE_APPINDICATOR).is_none() {
+        assert_eq!(bool::try_from(prop("ItemIsMenu")).unwrap(), false);
+        activate().expect("Activate taken");
+        until("hidden by a left click", || !main.is_visible().unwrap());
+        labels(&["Näytä"]);
+        activate().expect("Activate taken");
+        until("shown by a left click", || main.is_visible().unwrap());
+        labels(&["Piilota"]);
+    } else {
+        let _ = activate();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(main.is_visible().unwrap(), "the AppIndicator icon's clicks are the host's menu");
+    }
+
     // The unread dot: drawn when it changes, not again for the same.
     ok(&main, "tray_unread", json!({ "count": 2 }));
     ok(&main, "tray_unread", json!({ "count": 3 }));
@@ -1523,8 +1552,12 @@ fn tray(cx: &Ctx) {
     drop(watching);
     assert_eq!(next(&hosts), json!({ "supported": false }));
     assert_eq!(ok(&main, "tray_status", json!({}))["available"], json!(false));
-    cx.keep(serve("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", watcher));
+    let registered = watcher.items.lock().unwrap().len();
+    cx.keep(serve("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", watcher.clone()));
     assert_eq!(next(&hosts), json!({ "supported": true }));
+    // The item registered again with the watcher that came back, as with a
+    // panel restarted (or one started after the app, as above).
+    until("the tray item registered again", || watcher.items.lock().unwrap().len() > registered);
 }
 
 /// A GDK event of `kind` for `window`, its fields set by `fill`.

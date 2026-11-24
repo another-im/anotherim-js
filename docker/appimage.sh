@@ -193,11 +193,13 @@ for pat in "${host_libs[@]}"; do exclude+=(--exclude-library "$pat"); done
 # regardless of the excludelist; neither library has anything that must match
 # the host, which is what the excludelist is for.
 #
-# libayatana-appindicator3 is the tray's (src-tauri/src/tray.rs): tauri's
-# tray-icon loads it with dlopen at start, so no NEEDED entry names it and
+# libayatana-appindicator3 is the tray's fallback (src-tauri/src/tray.rs;
+# the icon is the app's own StatusNotifierItem over zbus, tray_sni.rs, and
+# this one is built only when that cannot be put on the bus): tauri's
+# tray-icon loads it with dlopen, so no NEEDED entry names it and
 # linuxdeploy would never find it; named here, it comes with what it links
 # (libayatana-indicator3, libayatana-ido3, libdbusmenu-glib and -gtk3).
-# Without it the app runs with no tray, so a missing one fails the build.
+# A missing one fails the build, so the fallback is always there.
 appindicator=$libdir/libayatana-appindicator3.so.1
 [ -f "$appindicator" ] || {
     echo "appimage.sh: no $appindicator for the tray (libayatana-appindicator3-1)" >&2

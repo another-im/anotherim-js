@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:objc2-user-notifications", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image", "dep:libc"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:ksni", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:objc2-user-notifications", "dep:security-framework", "dep:windows", "dep:windows-future", "dep:webview2-com", "dep:image", "dep:libc"]
 ## The XML log (src/xml_log.rs): with ANOTHERIM_XML_LOG=FILE in the
 ## environment every account's XML console goes to FILE, for interop test
 ## builds (`make <goal> XML_LOG=1`, docs/building.md). No dependency of its
@@ -81,6 +81,11 @@ image = { version = "0.25.9", optional = true, default-features = false, feature
 # zbus on Linux, where a notice must be replaced, withdrawn and clicked;
 # notify-rust's show-only path elsewhere.
 zbus = { version = "5", optional = true, default-features = false, features = ["async-io", "blocking-api"] }
+# The tray icon's own StatusNotifierItem (src/tray_sni.rs): a left click
+# (Activate) toggles the window and the menu opens on the right click, which
+# libayatana-appindicator (tauri's tray-icon, kept as the fallback) cannot
+# do. Over the zbus above; no libdbus.
+ksni = { version = "0.3.7", optional = true, default-features = false, features = ["async-io", "blocking"] }
 # The GTK clipboard, for a pasted screenshot the webview handed over empty
 # (src/clipboard.rs); the gtk tauri itself links on Linux.
 gtk = { version = "0.18", optional = true }

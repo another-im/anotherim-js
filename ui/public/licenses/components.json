@@ -201,6 +201,13 @@
    "kind": "rust"
   },
   {
+   "name": "arc-swap",
+   "version": "1.9.5",
+   "license": "MIT OR Apache-2.0",
+   "url": "https://github.com/vorner/arc-swap",
+   "kind": "rust"
+  },
+  {
    "name": "argon2",
    "version": "0.5.3",
    "license": "MIT OR Apache-2.0",
@@ -720,7 +727,7 @@
   },
   {
    "name": "cookie",
-   "version": "0.18.2",
+   "version": "0.18.3",
    "license": "MIT OR Apache-2.0",
    "url": "https://github.com/SergioBenitez/cookie-rs",
    "kind": "rust"
@@ -833,6 +840,13 @@
   {
    "name": "crossbeam-epoch",
    "version": "0.9.21",
+   "license": "MIT OR Apache-2.0",
+   "url": "https://github.com/crossbeam-rs/crossbeam",
+   "kind": "rust"
+  },
+  {
+   "name": "crossbeam-queue",
+   "version": "0.3.14",
    "license": "MIT OR Apache-2.0",
    "url": "https://github.com/crossbeam-rs/crossbeam",
    "kind": "rust"
@@ -2039,6 +2053,13 @@
    "version": "3.6.3",
    "license": "MIT OR Apache-2.0",
    "url": "https://github.com/hwchen/keyring-rs.git",
+   "kind": "rust"
+  },
+  {
+   "name": "ksni",
+   "version": "0.3.7",
+   "license": "Unlicense",
+   "url": "https://github.com/iovxw/ksni",
    "kind": "rust"
   },
   {
@@ -3712,6 +3733,13 @@
    "version": "1.0.1",
    "license": "MIT",
    "url": "https://github.com/myrrlyn/tap",
+   "kind": "rust"
+  },
+  {
+   "name": "task-local",
+   "version": "0.1.1",
+   "license": "MIT OR Apache-2.0",
+   "url": "https://github.com/BugenZhao/task-local",
    "kind": "rust"
   },
   {

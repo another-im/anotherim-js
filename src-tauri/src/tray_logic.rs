@@ -396,17 +396,50 @@ pub enum IconClick {
     LeftDouble,
     /// Any other button, single or double.
     Other,
+    /// A StatusNotifierItem's `Activate` (Linux, the app's own item,
+    /// tray_sni.rs): the host's left click, already told apart from the
+    /// right one, which opens the item's menu.
+    Activate,
 }
 
-/// Whether a click on the icon shows or hides the window (lane TR,
-/// 2026-11-24, a tester's request): a left double-click only. A single
-/// left click does nothing, so the double one that follows it is not
-/// spoilt by a toggle on its first half; the menu is the right click's.
-/// Only Windows reports a double-click (tray-icon's `DoubleClick`); macOS
-/// opens the menu on a click itself, and Linux's AppIndicator reports no
-/// clicks at all (tray.rs).
+/// Whether a click on the icon shows or hides the window. On Windows a
+/// left double-click only (lane TR, 2026-11-24, a tester's request): a
+/// single left click does nothing, so the double one that follows it is
+/// not spoilt by a toggle on its first half; the menu is the right
+/// click's. On Linux the StatusNotifierItem's `Activate`, a single left
+/// click there (lane TL; SNI has no double-click). macOS opens the menu on
+/// a click itself, and Linux's AppIndicator fallback reports no clicks at
+/// all (tray.rs).
 pub fn click_toggles(click: IconClick) -> bool {
-    click == IconClick::LeftDouble
+    matches!(click, IconClick::LeftDouble | IconClick::Activate)
+}
+
+/// The StatusNotifierItem's `Id`: the one libayatana-appindicator gave
+/// the icon under tauri's tray-icon (`"tray-icon tray app " + "main"`), so
+/// a panel's choices kept by it (KDE's "always shown") carry over to the
+/// app's own item.
+pub const SNI_ID: &str = "tray-icon tray app main";
+
+/// The bus names the app's StatusNotifierItem tries, in order: its own
+/// well-known `org.kde.StatusNotifierItem-<pid>-<n>` as the specification
+/// has it (`true`), then the connection's unique name (`false`), which
+/// every watcher takes as well and which needs no `--own-name` in a
+/// sandbox. In the Flatpak straight to the unique name: owning the
+/// well-known one there would need a wildcard bus-name permission.
+pub fn sni_name_attempts(in_flatpak: bool) -> &'static [bool] {
+    if in_flatpak { &[false] } else { &[true, false] }
+}
+
+/// A word as a dbusmenu item's label (the StatusNotifierItem's menu):
+/// `_` marks a mnemonic there, so a literal one is doubled; `&` is plain.
+pub fn dbusmenu_text(word: &str) -> String {
+    word.replace('_', "__")
+}
+
+/// RGBA pixels as a StatusNotifierItem's `IconPixmap` wants them: ARGB32
+/// in network byte order, each pixel `[a, r, g, b]`.
+pub fn argb32(rgba: &[u8]) -> Vec<u8> {
+    rgba.chunks_exact(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect()
 }
 
 /// The menu's words, in the page's language once it has said them
@@ -815,6 +848,22 @@ mod tests {
         assert!(click_toggles(IconClick::LeftDouble));
         assert!(!click_toggles(IconClick::Left), "a single left click waits for the second");
         assert!(!click_toggles(IconClick::Other), "the right click is the menu's");
+        assert!(click_toggles(IconClick::Activate), "Linux's item: the host's left click");
+    }
+
+    #[test]
+    fn the_status_notifier_item_names_and_labels() {
+        assert_eq!(sni_name_attempts(false), &[true, false], "the well-known name, then the unique one");
+        assert_eq!(sni_name_attempts(true), &[false], "the Flatpak owns no extra name");
+        assert_eq!(dbusmenu_text("Lopeta & sulje"), "Lopeta & sulje");
+        assert_eq!(dbusmenu_text("snake_case"), "snake__case");
+        assert_eq!(SNI_ID, "tray-icon tray app main");
+    }
+
+    #[test]
+    fn the_item_icon_is_network_order_argb() {
+        assert_eq!(argb32(&[1, 2, 3, 4, 10, 20, 30, 40]), vec![4, 1, 2, 3, 40, 10, 20, 30]);
+        assert_eq!(argb32(&[1, 2, 3]), Vec::<u8>::new(), "a short tail is dropped");
     }
 
     #[test]
