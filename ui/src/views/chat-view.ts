@@ -5000,6 +5000,8 @@ export class AimChatView extends LitElement {
      */
     #membershipName(m: Message): string {
         const c = m.content;
+        // A nick change is told by the nicks ("carol is now Caz").
+        if (c?.kind === 'renamed' && c.nick) return c.nick;
         return memberName(this.store, this.acc, { nick: c?.nick ?? '', jid: c?.jid ?? '', name: c?.name ?? '' }) || membershipName(m);
     }
 

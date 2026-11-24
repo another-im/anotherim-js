@@ -2771,7 +2771,18 @@ describe('a members-only room\'s membership notices', () => {
                 .filter((r) => r.message?.content?.type === 'muc_membership')
                 .map((r) => r.shadowRoot!.querySelector('.what')?.textContent ?? '');
         await vi.waitFor(() => expect(lines()).toHaveLength(3), WAIT);
-        expect(lines()).toEqual(['lena, omar, and 2 others joined', 'Mira is now Mirabel', 'troll was banned']);
+        expect(lines()).toEqual(['lena, omar, and 2 others joined', 'mira is now Mirabel', 'troll was banned']);
+        await done();
+    });
+
+    it('draws a MUX room\'s events the same way: joins together, a leave, a nick change by its nicks', async () => {
+        const { view, backend, done } = await page(ROOM);
+        backend.notify('mock', 'roomMembership', { jid: ROOM, mux: true });
+        const lines = () =>
+            [...view.shadowRoot!.querySelectorAll('aim-service-row')]
+                .filter((r) => r.message?.content?.type === 'muc_membership')
+                .map((r) => r.shadowRoot!.querySelector('.what')?.textContent ?? '');
+        await vi.waitFor(() => expect(lines()).toEqual(['vera, walt, and xena joined', 'yuri left', 'zoe is now Zoya']), WAIT);
         await done();
     });
 

@@ -237,9 +237,10 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
     }
 }
 
-/** A membership row's person as libtacky names them (its `name`), else the room's nick, else the JID's local part. */
+/** A membership row's person as libtacky names them (its `name`), else the room's nick, else the JID's local part; a nick change's old nick. */
 export function membershipName(m: Message): string {
     const c = m.content;
+    if (c?.kind === 'renamed' && c.nick) return c.nick;
     return c?.name || c?.nick || (c?.jid ?? '').split('@')[0] || c?.jid || '';
 }
 

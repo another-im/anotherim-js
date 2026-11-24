@@ -3809,10 +3809,20 @@ SCREENS = [
         OPEN_ROOM,
         ('messages drawn', f"{ROWS}.length > 0"),
         "anotherim.backend.notify('mock', 'roomMembership', { jid: 'tacky@conference.another.im' })",
-        ('three lines, the four joins on one', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').map((r) => r.shadowRoot.querySelector('.what').textContent).join('|') === 'lena, omar, and 2 others joined|Mira is now Mirabel|troll was banned'"),
+        ('three lines, the four joins on one', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').map((r) => r.shadowRoot.querySelector('.what').textContent).join('|') === 'lena, omar, and 2 others joined|mira is now Mirabel|troll was banned'"),
         ('each line is centred and on one line', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').every((r) => {{ const p = r.shadowRoot.querySelector('.pill').getBoundingClientRect(); const h = r.getBoundingClientRect(); return Math.abs((p.left - h.left) - (h.right - p.right)) <= 2 && p.height < 40; }})"),
         ('the feed does not scroll sideways', f"document.documentElement.scrollWidth <= window.innerWidth"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
+    # A MUX room's membership events (libtacky 1.3.0-rc4 files them as
+    # muc_membership rows): the joins close together on one line, a leave,
+    # a nick change by its nicks.
+    ('mux room membership', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', {})",
+        "anotherim.store.openChat('another@mux.another.im')",
+        "anotherim.backend.notify('mock', 'roomMembership', { jid: 'another@mux.another.im', mux: true })",
+        ('three lines: the joins on one, a leave, the nicks', f"[...{CHAT}.querySelectorAll('aim-service-row')].filter((r) => r.message?.content?.type === 'muc_membership').map((r) => r.shadowRoot.querySelector('.what').textContent).join('|') === 'vera, walt, and xena joined|yuri left|zoe is now Zoya'"),
+        ('no bubble without a sender', f"!{ROWS}.some((r) => r.message?.content?.type === 'muc_membership')"),
+    ]),
     ('room send stopped', 1100, 720, [
         OPEN_ROOM,
         ('messages drawn', f"{ROWS}.length > 0"),

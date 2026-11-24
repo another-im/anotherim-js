@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms with channels: who joined, left or took another nick shows as a
+  centred line in the room's first channel, several joins close together
+  on one line ("vera, walt, and xena joined"). A nick change reads by the
+  nicks in every room ("zoe is now Zoya"). On libtacky develop f1bbf853.
 - Rooms: a line about who joined, left or was removed names them as
   the members' list does, your name for them in contacts first ("GLaDOS
   joined", not "glados@another.im joined"). A notice of a kind this app

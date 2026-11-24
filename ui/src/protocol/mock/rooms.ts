@@ -958,21 +958,32 @@ mockHandler('muc.join_by_link', (args, ctx) => {
  * Not a backend method: a members-only room's changes in who belongs as
  * libtacky 1.3.0 files them (`muc_membership` notice rows), for the tests
  * and the WebKit smoke: four people given membership a moment apart, Mira
- * renamed and someone banned.
+ * renamed and someone banned. With `mux: true`, a MUX room's events as
+ * libtacky 1.3.0-rc4 files them (no JID where the room vouches for none):
+ * three joins, a guest's among them, a leave and a nick change.
  *
  *     anotherim.backend.notify('mock', 'roomMembership', { jid: 'tacky@conference.another.im' })
+ *     anotherim.backend.notify('mock', 'roomMembership', { jid: 'another@mux.another.im', mux: true })
  */
-mockHandler('mock.roomMembership', (_args, ctx) => {
+mockHandler('mock.roomMembership', (args, ctx) => {
     const room = ctx.jid.replace(/\?join$/, '');
     const start = nowUs();
-    const changes: Array<Partial<NonNullable<Message['content']>>> = [
-        { kind: 'joined', nick: 'lena', jid: 'lena@example.org' },
-        { kind: 'joined', nick: 'omar', jid: 'omar@example.org' },
-        { kind: 'joined', nick: '', jid: 'pia@example.org' },
-        { kind: 'joined', nick: 'quinn', jid: 'quinn@example.org' },
-        { kind: 'renamed', nick: 'mira', jid: 'mira@example.org', new_nick: 'Mirabel' },
-        { kind: 'banned', nick: 'troll', jid: 'troll@example.net' },
-    ];
+    const changes: Array<Partial<NonNullable<Message['content']>>> = args.mux
+        ? [
+              { kind: 'joined', nick: 'vera', jid: '', name: 'vera' },
+              { kind: 'joined', nick: 'walt', jid: '', name: 'walt' },
+              { kind: 'joined', nick: 'xena', jid: '', name: 'xena' },
+              { kind: 'left', nick: 'yuri', jid: '', name: 'yuri' },
+              { kind: 'renamed', nick: 'zoe', jid: '', new_nick: 'Zoya' },
+          ]
+        : [
+              { kind: 'joined', nick: 'lena', jid: 'lena@example.org' },
+              { kind: 'joined', nick: 'omar', jid: 'omar@example.org' },
+              { kind: 'joined', nick: '', jid: 'pia@example.org' },
+              { kind: 'joined', nick: 'quinn', jid: 'quinn@example.org' },
+              { kind: 'renamed', nick: 'mira', jid: 'mira@example.org', new_nick: 'Mirabel' },
+              { kind: 'banned', nick: 'troll', jid: 'troll@example.net' },
+          ];
     changes.forEach((c, i) => {
         const message: Message = {
             timestamp: start + i * 1000,
