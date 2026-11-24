@@ -56,9 +56,13 @@ finish-args:
   - --talk-name=org.unifiedpush.Distributor.*
   # The tray (src-tauri/src/tray.rs): the icon is a StatusNotifierItem the
   # watcher is told about, and the shell asks whether one runs at all (no
-  # watcher, no tray and no "Close to tray"). The icon's picture is a file
-  # under $XDG_RUNTIME_DIR/app/im.another.messenger, which the host sees at the
-  # same path; the menu is exported over the same bus by libdbusmenu.
+  # watcher, no tray and no "Close to tray"). The app's own item
+  # (src-tauri/src/tray_sni.rs) registers under the connection's unique
+  # name, which every watcher takes, so no --own-name for the
+  # org.kde.StatusNotifierItem-<pid>-<n> one (a wildcard would be needed);
+  # its picture and menu are on the bus. The AppIndicator fallback's picture
+  # is a file under $XDG_RUNTIME_DIR/app/im.another.messenger, which the
+  # host sees at the same path, its menu exported by libdbusmenu.
   - --talk-name=org.kde.StatusNotifierWatcher
   # The launcher badge (src-tauri/src/badge.rs) is a broadcast, which the
   # proxy passes as it is; seeing the dock take com.canonical.Unity is what

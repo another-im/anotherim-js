@@ -22,8 +22,11 @@ new words: the end-to-end tests find controls by their English labels.
   category. Needs libtacky with MUX default subscriptions (pinned here at
   its feature branch, 4c782bab).
 - Windows: a double-click on the tray icon shows or hides the window; a
-  single click does nothing and the right click opens the menu. Linux
-  panels still open the menu on any click.
+  single click does nothing and the right click opens the menu.
+- Linux: a click on the tray icon shows or hides the window and the right
+  click opens the menu (KDE Plasma, GNOME with the AppIndicator extension,
+  XFCE and other StatusNotifierItem panels); the icon is now the app's
+  own, no longer libayatana-appindicator's, which stays as a fallback.
 - A room's offline members go by the name you gave them in your contacts,
   else their nick in the room, else the name they chose; their address is
   the line under it. The same in the @ list and in who read a message, and
