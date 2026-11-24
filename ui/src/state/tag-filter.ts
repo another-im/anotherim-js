@@ -1,4 +1,4 @@
-import type { TagFilter } from '../protocol/generated/api.js';
+import type { TagCategoryRule, TagFilter } from '../protocol/generated/api.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { isPm } from './muc-pm.js';
 import { isMuted } from './mute.js';
@@ -77,6 +77,10 @@ export type PickedOn = { chats?: Record<string, string[]>; exclude?: Record<stri
  * - `picked_on` (the host's, see {@link PickedOn}): a chat in `chats` or
  *   `exclude` with an entry there counts only on the accounts it names, so
  *   Bob picked on the work account is not picked on the home one.
+ * - `room_categories` (libtacky 1.3.0-rc4, tags.tcl's RuleHits): a MUX
+ *   channel row (`mux_room`) of a rule's room, on its account, whose
+ *   `mux_category` is one of the rule's, is shown as a chat of `chats`
+ *   is; a filter with rules counts as one that names chats.
  *
  * A key this version does not know is ignored, as the backend ignores it.
  */
@@ -97,7 +101,9 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
     if (asBool(f.online) && !isOnline(row, acc)) return false;
     const listed = Array.isArray(f.chats) ? f.chats : [];
     if (listed.includes(bare) && pickedHere(on.chats, bare, acc) && pickedHere(asMap(f.chat_accounts), bare, acc)) return true;
-    if (listed.length && !SELECTORS.some((key) => hasValue(f[key]))) return false;
+    const rules = categoryRules(f.room_categories);
+    if (rules.length && ruleHits(rules, row, acc)) return true;
+    if ((listed.length || rules.length) && !SELECTORS.some((key) => hasValue(f[key]))) return false;
     // The workspace rules (libtacky 1.3.0-rc1): kinds and domains left out, then the ones taken.
     const type = chatType(row);
     const domain = domainOf(row.jid);
@@ -120,6 +126,25 @@ export function tagMatches(filter: TagFilter, row: ChatEntry, acc = row.acc ?? '
         if (!groups.some((g) => mine.includes(g))) return false;
     }
     return true;
+}
+
+/** A workspace's category rules as the filter holds them, the malformed ones left out. */
+export function categoryRules(v: unknown): TagCategoryRule[] {
+    if (!Array.isArray(v)) return [];
+    return v.filter((r): r is TagCategoryRule => !!r && typeof r === 'object' && typeof r.acc === 'string' && typeof r.room === 'string' && Array.isArray(r.categories));
+}
+
+/** tags.tcl's RuleHits: a MUX channel row of a rule's room, on its account, under one of its categories. */
+export function ruleHits(rules: readonly TagCategoryRule[], row: Pick<ChatEntry, 'mux_room' | 'mux_category'>, acc: string): boolean {
+    const cat = (row.mux_category ?? '').trim();
+    if (!row.mux_room || !cat) return false;
+    const room = normRoom(row.mux_room);
+    const me = normJid(acc);
+    return rules.some((r) => r.acc.toLowerCase() === me && r.room.toLowerCase() === room && r.categories.includes(cat));
+}
+
+function normRoom(jid: string): string {
+    return (jid.replace(/\?join$/, '').split('/')[0] ?? '').toLowerCase();
 }
 
 /** Whether `row` passes `online`: a room, a PM, the self chat, or a contact with some presence but offline. */

@@ -84,6 +84,8 @@ const FILTER_KEYS = [
     'auto', 'color', 'domains', 'notify', 'skip_accounts', 'skip_domains', 'skip_types', 'symbol', 'types',
     // A workspace's own pins (1.3.0-rc1), the pin verbs' alone.
     'pins',
+    // A workspace's category rules (1.3.0-rc4).
+    'room_categories',
 ];
 const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
 const COLORS = ['blue', 'green', 'teal', 'purple', 'pink', 'red', 'orange', 'grey'];
@@ -105,6 +107,22 @@ function workspaceKeys(f: Record<string, unknown>): void {
         if (!v) delete f[key];
         else if (!allowed.includes(v)) throw new Error(`tags set: ${key} takes ${allowed.join(', ')}, got "${v}"`);
         else f[key] = v;
+    }
+    if ('room_categories' in f) {
+        // One rule per account and room, the JIDs lowercased, the categories trimmed and unique (tags.tcl NormRules).
+        const rules = new Map<string, { acc: string; room: string; categories: string[] }>();
+        for (const r of Array.isArray(f.room_categories) ? (f.room_categories as Array<Record<string, unknown>>) : []) {
+            const acc = String(r?.acc ?? '').trim().split('/')[0]!.toLowerCase();
+            const room = String(r?.room ?? '').trim().split('/')[0]!.toLowerCase();
+            const cats = (Array.isArray(r?.categories) ? r.categories : []).map((c) => String(c).trim()).filter(Boolean);
+            if (!acc || !room || !cats.length) throw new Error('tags set: a room_categories rule needs an account, a room and a heading');
+            const k = `${acc} ${room}`;
+            const had = rules.get(k) ?? { acc, room, categories: [] };
+            for (const c of cats) if (!had.categories.includes(c)) had.categories.push(c);
+            rules.set(k, had);
+        }
+        if (rules.size) f.room_categories = [...rules.values()];
+        else delete f.room_categories;
     }
     if ('symbol' in f) {
         const v = String(f.symbol ?? '').trim();

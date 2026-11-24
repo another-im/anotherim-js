@@ -17,7 +17,12 @@ import { mux, isKnock } from '../src/state/mux.js';
 import { Store } from '../src/state/store.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { MUX_ROOM, MUX_TOKEN } from '../src/protocol/mock/mux.js';
+import { MUX_DESK, MUX_ROOM, MUX_TOKEN } from '../src/protocol/mock/mux.js';
+import type { TagFilter } from '../src/protocol/generated/api.js';
+import { chatAcc } from '../src/protocol/model.js';
+import { chatActions } from '../src/state/chat-actions.js';
+import { tags } from '../src/state/tags.js';
+import { workspaces } from '../src/state/workspaces.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
@@ -715,6 +720,39 @@ describe('the keys that step through the list (RV-PR138 M6)', () => {
         await waitUntil(() => listed().includes('another.releases@mux.another.im'));
         expect(keys.openNth(listed().indexOf('another.releases@mux.another.im'))).toBe(true);
         await waitUntil(() => store.state.openChat.replace(/\?join$/, '') === 'another.releases@mux.another.im');
+    });
+});
+
+describe("a workspace's category rules (a support desk)", () => {
+    it('joins the tickets under the rule\'s categories, shows them as rows of their own in that workspace alone, and lets one moved to Archive leave it live', async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_desk', {});
+        await waitUntil(() => store.state.chats.some((c) => c.jid.startsWith(MUX_DESK)));
+        const m = mux(store);
+        const desk = await tags(store).save({ name: 'Desk', filter: { room_categories: [{ acc: ACC, room: MUX_DESK, categories: ['New', 'In progress'] }] } as TagFilter });
+        workspaces(store).select(desk.id);
+        // The two open tickets are joined by the rule; the archived one is not.
+        const ticket = (n: string) => store.state.chats.find((c) => c.jid.replace(/\?join$/, '') === `desk.t${n}@mux.another.im`);
+        await waitUntil(() => !!ticket('101') && !!ticket('102'));
+        expect(ticket('103')).toBeUndefined();
+        const shown = () =>
+            m
+                .flat(chatActions(store).workspaceRows(store.state.chats, ACC), (c) => chatAcc(c, ACC))
+                .map((x) => (isVoiceRow(x) ? `voice ${x.jid}` : x.jid.replace(/\?join$/, '')));
+        await waitUntil(() => shown().length === 2);
+        expect(shown().sort()).toEqual(['desk.t101@mux.another.im', 'desk.t102@mux.another.im']);
+        // Everything keeps the room one row: the tickets fold into it there.
+        workspaces(store).select('all');
+        expect(shown().filter((j) => j.startsWith('desk'))).toEqual([MUX_DESK]);
+        // A ticket moved to Archive leaves the desk's list as its row learns its category.
+        workspaces(store).select(desk.id);
+        backend.notify('mock', 'mux_desk', { move: 'desk.t101@mux.another.im', category: 'Archive' });
+        await waitUntil(() => shown().length === 1);
+        expect(shown()).toEqual(['desk.t102@mux.another.im']);
+        // A ticket moved into New comes in, joined first.
+        backend.notify('mock', 'mux_desk', { move: 'desk.t103@mux.another.im', category: 'New' });
+        await waitUntil(() => shown().length === 2);
+        expect(shown().sort()).toEqual(['desk.t102@mux.another.im', 'desk.t103@mux.another.im']);
     });
 });
 

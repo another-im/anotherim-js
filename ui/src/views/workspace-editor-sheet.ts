@@ -1,14 +1,15 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
-import type { TagFilter } from '../protocol/generated/api.js';
-import { chatAcc, type ChatEntry } from '../protocol/model.js';
+import type { TagCategoryRule, TagFilter } from '../protocol/generated/api.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
+import { mux } from '../state/mux.js';
 import { isListed } from '../state/chat-actions.js';
 import { isPm } from '../state/muc-pm.js';
 import { errorText } from '../state/observable.js';
 import { isSelfChat, selfTitle } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
-import { CHAT_TYPES, chatKeyOf, normJid, type ChatType } from '../state/tag-filter.js';
+import { CHAT_TYPES, categoryRules, chatKeyOf, normJid, type ChatType } from '../state/tag-filter.js';
 import { tags } from '../state/tags.js';
 import { WS_COLORS, WS_HUES, WS_SYMBOLS, workspaces, type WsColor, type WsNotify } from '../state/workspaces.js';
 import { shortJid } from './format.js';
@@ -29,7 +30,7 @@ const next = (s: Tri): Tri => (s === '' ? 'in' : s === 'in' ? 'out' : '');
 const OLDER_KEYS = ['groups', 'jid', 'kind', 'bot', 'channel', 'muted', 'unread', 'online'] as const;
 
 /** The keys the editor writes whole; everything else of the record stays as it came. */
-const OWN_KEYS = ['symbol', 'color', 'notify', 'accounts', 'skip_accounts', 'types', 'skip_types', 'domains', 'skip_domains', 'chats', 'exclude', 'chat_accounts', 'exclude_accounts', 'picked_on'];
+const OWN_KEYS = ['symbol', 'color', 'notify', 'accounts', 'skip_accounts', 'types', 'skip_types', 'domains', 'skip_domains', 'chats', 'exclude', 'chat_accounts', 'exclude_accounts', 'picked_on', 'room_categories'];
 
 function typeLabel(ty: ChatType): string {
     switch (ty) {
@@ -210,6 +211,36 @@ export class AimWorkspaceEditorSheet extends LitElement {
                 min-width: 0;
             }
 
+            .picker .chat.pick-room {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                padding: 6px 4px;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-align: start;
+                cursor: pointer;
+                min-width: 0;
+            }
+
+            .picker .chat.pick-room:hover {
+                background: var(--hover, var(--field));
+            }
+
+            .rule-head {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .rule-head .drop-rule {
+                margin-inline-start: auto;
+            }
+
             .picker label.chat:hover {
                 background: var(--hover, var(--field));
             }
@@ -260,13 +291,19 @@ export class AimWorkspaceEditorSheet extends LitElement {
     @state() private leftOut: Record<string, string[]> = {};
     @state() private notify: WsNotify = '';
     @state() private keepOlder = true;
-    @state() private picking: '' | 'add' | 'out' = '';
+    /** The category rules: a MUX room and the categories of it whose channels show here. */
+    @state() private rules: TagCategoryRule[] = [];
+    @state() private picking: '' | 'add' | 'out' | 'room' = '';
     @state() private query = '';
     @state() private error = '';
     @state() private busy = false;
 
+    #off: (() => void) | null = null;
+
     override connectedCallback() {
         super.connectedCallback();
+        // A rule's categories come with its room's channel list.
+        this.#off = mux(this.store).subscribe(() => this.requestUpdate());
         const w = this.#old;
         if (!w) return;
         const f = w.filter;
@@ -287,6 +324,13 @@ export class AimWorkspaceEditorSheet extends LitElement {
             Object.fromEntries((list ?? []).map((k) => [k, [...(accs?.[k] ?? [])]]));
         this.added = picks(f.chats, f.chat_accounts);
         this.leftOut = picks(f.exclude, f.exclude_accounts);
+        this.rules = categoryRules(f.room_categories).map((r) => ({ ...r, categories: [...r.categories] }));
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = null;
     }
 
     get #old() {
@@ -306,7 +350,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
         const hue = WS_HUES[this.color];
         const old = this.#old;
         const older = this.keepOlder ? this.#olderWords() : '';
-        const ruleless = !Object.values(this.accounts).some(Boolean) && !Object.values(this.types).some(Boolean) && !Object.values(this.domains).some(Boolean) && !Object.keys(this.added).length;
+        const ruleless = !Object.values(this.accounts).some(Boolean) && !Object.values(this.types).some(Boolean) && !Object.values(this.domains).some(Boolean) && !Object.keys(this.added).length && !this.rules.some((r) => r.categories.length);
         return html`<aim-sheet data-sheet="workspace-editor" heading=${this.wsId ? t('Edit workspace') : t('New workspace')}>
             <form id="ws-editor" class="settings" @submit=${this.#save}>
                 ${card({ title: t('Workspace'), cls: 'ws-look' }, [
@@ -397,6 +441,10 @@ export class AimWorkspaceEditorSheet extends LitElement {
                     this.picking === 'out' ? this.#picker() : actionRow({ title: t('Leave out chats…'), cls: 'leave-out', trailing: 'none', onClick: () => this.#pick('out') }),
                     noteRow(t('Left out wins, then added, then the rules above.'), { cls: 'precedence' }),
                 ])}
+                ${card({ title: t('Room categories'), cls: 'ws-categories' }, [
+                    ...this.rules.map((r) => this.#rule(r)),
+                    this.picking === 'room' ? this.#roomPicker() : actionRow({ title: t('Add a room…'), cls: 'add-room', trailing: 'none', onClick: () => this.#pick('room') }),
+                ])}
                 ${card({ title: t('Notifications'), cls: 'ws-notify' }, [
                     choiceRow<WsNotify>({
                         title: t('Notify'),
@@ -474,13 +522,100 @@ export class AimWorkspaceEditorSheet extends LitElement {
         );
     }
 
+    /** One rule: the room's name, its categories as chips (on or off), and a cross to drop the rule. */
+    #rule(r: TagCategoryRule) {
+        const acc = this.#accOf(r.acc);
+        const m = mux(this.store);
+        const listed = m.channels(acc, r.room) ?? [];
+        const cats = [...new Set([...listed.map((c) => (c.category ?? '').trim()).filter(Boolean), ...r.categories])];
+        return blockRow(
+            html`<div class="caption rule-head">
+                    ${m.roomName(acc, r.room)}${this.#many ? ` · ${r.acc}` : ''}
+                    <button type="button" class="tool drop-rule" title=${t('Remove')} @click=${() => (this.rules = this.rules.filter((x) => x !== r))}>
+                        ${icon('close', 14)}<span class="sr-only">${t('Remove')}</span>
+                    </button>
+                </div>
+                ${cats.length
+                    ? html`<div class="chips categories" data-room=${r.room}>
+                          ${cats.map((c) => {
+                              const on = r.categories.includes(c);
+                              return html`<button
+                                  type="button"
+                                  class="chip"
+                                  data-key=${c}
+                                  data-state=${on ? 'in' : ''}
+                                  aria-pressed=${on ? 'true' : 'false'}
+                                  @click=${() => this.#toggleCategory(r, c)}
+                              >
+                                  ${on ? icon('check', 14) : nothing}<span class="text">${c}</span>
+                              </button>`;
+                          })}
+                      </div>`
+                    : html`<p class="row note no-categories">${t('This room has no categories.')}</p>`}`,
+        );
+    }
+
+    #toggleCategory(r: TagCategoryRule, c: string) {
+        const categories = r.categories.includes(c) ? r.categories.filter((x) => x !== c) : [...r.categories, c];
+        this.rules = this.rules.map((x) => (x === r ? { ...x, categories } : x));
+    }
+
+    /** The store's spelling of an account the rule names (bare, lower case). */
+    #accOf(acc: string): string {
+        return this.store.state.accounts.find((a) => normJid(a) === acc) ?? acc;
+    }
+
+    /** The MUX rooms we are in (their lobby rows), every account's, by name. */
+    #rooms(): Array<{ acc: string; room: string; name: string }> {
+        const seen = new Set<string>();
+        const out: Array<{ acc: string; room: string; name: string }> = [];
+        const m = mux(this.store);
+        for (const c of this.store.state.chats) {
+            if (!c.mux_room || !isListed(c)) continue;
+            const room = roomOf(c.mux_room).toLowerCase();
+            const acc = chatAcc(c, this.#acc);
+            const key = `${normJid(acc)} ${room}`;
+            if (seen.has(key) || this.rules.some((r) => r.acc === normJid(acc) && r.room === room)) continue;
+            seen.add(key);
+            out.push({ acc, room, name: m.roomName(acc, room) });
+        }
+        return out.sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    #roomPicker() {
+        const rooms = this.#rooms();
+        return blockRow(
+            html`<div class="picker rooms">
+                <div class="list">
+                    ${rooms.length
+                        ? rooms.map(
+                              (x) => html`<button
+                                  type="button"
+                                  class="chat pick-room"
+                                  data-room=${x.room}
+                                  @click=${() => {
+                                      this.rules = [...this.rules, { acc: normJid(x.acc), room: x.room, categories: [] }];
+                                      this.picking = '';
+                                  }}
+                              >
+                                  <aim-avatar .acc=${x.acc} .jid=${x.room} .name=${x.name} room></aim-avatar>
+                                  <span class="who"><span class="name">${x.name}</span><span class="jid">${x.room}${this.#many ? ` · ${normJid(x.acc)}` : ''}</span></span>
+                              </button>`,
+                          )
+                        : html`<p class="row note">${t('Nothing matches.')}</p>`}
+                </div>
+                <div class="done"><button type="button" class="btn btn--quiet pick-done" @click=${() => (this.picking = '')}>${t('Done')}</button></div>
+            </div>`,
+        );
+    }
+
     #drop(which: 'add' | 'out', key: string) {
         const { [key]: _gone, ...rest } = which === 'add' ? this.added : this.leftOut;
         if (which === 'add') this.added = rest;
         else this.leftOut = rest;
     }
 
-    #pick(which: 'add' | 'out') {
+    #pick(which: 'add' | 'out' | 'room') {
         this.picking = which;
         this.query = '';
     }
@@ -601,6 +736,8 @@ export class AimWorkspaceEditorSheet extends LitElement {
         const accs = (m: Record<string, string[]>) => Object.fromEntries(Object.entries(m).filter(([, a]) => a.length));
         if (Object.keys(accs(this.added)).length) f.chat_accounts = accs(this.added);
         if (Object.keys(accs(this.leftOut)).length) f.exclude_accounts = accs(this.leftOut);
+        const rules = this.rules.filter((r) => r.categories.length);
+        if (rules.length) f.room_categories = rules;
         return f as TagFilter;
     }
 
