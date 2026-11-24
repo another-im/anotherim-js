@@ -8,44 +8,30 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Rooms with channels: who joined, left or took another nick shows as a
-  centred line in the room's first channel, several joins close together
-  on one line ("vera, walt, and xena joined"). A nick change reads by the
-  nicks in every room ("zoe is now Zoya"). On libtacky develop f1bbf853.
-- Rooms: a line about who joined, left or was removed names them as
-  the members' list does, your name for them in contacts first ("GLaDOS
-  joined", not "glados@another.im joined"). A notice of a kind this app
-  does not know yet is a centred line with its words, never a bubble
-  with no sender (a build older than libtacky's room notices showed
-  "glados@another.im joined" that way). On libtacky develop ff808f7e.
-- Rooms with channels: a channel's menu has "Channel notifications…"
-  (all messages, mentions or nothing while you are away; "Default for
-  Support" when the room set it, "Reset to default" once you changed it),
-  and room settings have "Default notifications" for those who manage
-  channels: subscribe a hat, or everyone, to every channel or to one
-  category. Needs libtacky with MUX default subscriptions (pinned here at
-  its feature branch, 4c782bab).
-- Windows: a double-click on the tray icon shows or hides the window; a
-  single click does nothing and the right click opens the menu.
-- Linux: a click on the tray icon shows or hides the window and the right
-  click opens the menu (KDE Plasma, GNOME with the AppIndicator extension,
-  XFCE and other StatusNotifierItem panels); the icon is now the app's
-  own, no longer libayatana-appindicator's, which stays as a fallback.
-- A room's offline members go by the name you gave them in your contacts,
-  else their nick in the room, else the name they chose; their address is
-  the line under it. The same in the @ list and in who read a message, and
-  Find someone finds them by that name.
-- Inviting someone who is already a member of a members-only room you are
-  only a member of no longer reports "This room does not let you invite
-  people" while they get in: they are sent the direct invitation. An
-  invitation from an xmpp: link follows the same rule.
-- Data a newer another.im wrote, opened by an older one, shows "This data
-  is from a newer version of another.im. Install the newer version again."
-  instead of an error or an empty chat list.
-- "Show workspaces" is in Settings, Appearance, too (the same switch
-  as in the list title's menu).
-- A room's row loses a channel's unread as soon as that channel is
-  read, here (from the room's page) or on another device.
+## 0.9.0-beta10 — 2026-11-24
+
+Built on libtacky 1.3.0-rc4.
+
+- Rooms with channels: "Channel notifications…" on a channel (all,
+  mentions or nothing; "Default for …" when the room set one) and
+  "Default notifications" in room settings for those who manage
+  channels (needs the MUX service with default subscriptions).
+- Workspaces can take a room's channel categories: its channels under
+  those headings show in the workspace and leave it when moved.
+- Who joined, left or changed nick is a centred line named as in the
+  members' list ("GLaDOS joined"), in channel rooms too; offline
+  members go by your name for them, else their nick or own name. A
+  notice of a kind the app does not know is a centred line, never an
+  empty bubble.
+- Tray: a click on Linux (StatusNotifierItem panels) and a double-click
+  on Windows show or hide the window; the right click opens the menu.
+- Inviting a member a members-only room already has no longer reports
+  an error; data from a newer another.im shows a clear "install the
+  newer version" screen; "Show workspaces" is in Settings, Appearance.
+- Faster unlock and fewer drops on a busy device (SM ack, seal walk);
+  a contact who approved you last sees your avatar and nick on
+  ejabberd; MLS rooms keep a member's new device; a room's row loses
+  a channel's unread as soon as it is read.
 
 ## 0.9.0-beta9 — 2026-11-24
 

@@ -1635,7 +1635,7 @@ export type MessageContent = {
     lon?: number;
     /** Only on a search hit. */
     matches?: TextRange[];
-    /** `contact` only: the name the sender gave the contact, '' for none. Since 1.1.5 `location` too: the place's name (XEP-0080 <description/>, a venue's title), '' for none. Since 1.3.0 `muc_membership`: what to call the person, as `muc people` names the absent (the roster's name, else the room nick, else their XEP-0172 or vCard name), absent when nothing names them; `body` uses it, but for `renamed` (since 1.3.0-rc4), which reads by the nicks. */
+    /** `contact` only: the name the sender gave the contact, '' for none. Since 1.1.5 `location` too: the place's name (XEP-0080 <description/>, a venue's title), '' for none. Since 1.3.0-rc4 `muc_membership`: what to call the person, as `muc people` names the absent (the roster's name, else the room nick, else their XEP-0172 or vCard name), absent when nothing names them; `body` uses it, but for `renamed` (since 1.3.0-rc4), which reads by the nicks. */
     name?: string;
     /** Since 1.3.0. `muc_membership` of kind `renamed` only: the new nick. */
     new_nick?: string;
@@ -2131,7 +2131,7 @@ export type MucPerson = {
     keys?: OmemoMemberKeys;
     /** Since 1.3.0, the absent only: when this device last saw them leave the room, Unix seconds; absent when it never did (someone a list or the subscribers name, or a sender). */
     left?: number;
-    /** Since 1.3.0, the absent only: what to call them -- the roster's name for their real JID, else their nick, else the nick they publish or carried (XEP-0172), else their cached vCard's full name or nickname; "" when none (show the address). The absent are sorted by it. */
+    /** Since 1.3.0-rc4, the absent only: what to call them -- the roster's name for their real JID, else their nick, else the nick they publish or carried (XEP-0172), else their cached vCard's full name or nickname; "" when none (show the address). The absent are sorted by it. */
     name?: string;
     /** Their nick; for the absent (since 1.3.0) the nick a list, their last stay or their messages give, "" when none does (a member the lists name without one; before 1.3.0 always ""); for an absent sender of `person`, the nick they wrote under. */
     nick: string;
