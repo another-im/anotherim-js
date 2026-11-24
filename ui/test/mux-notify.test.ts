@@ -122,6 +122,9 @@ describe('channel notifications', () => {
         expect(muxNotifyEntry(ACC, row({ jid: 'd.v@m', mux_room: 'd@m', mux_kind: 'voice' }), store)).toBe(false);
         expect(muxNotifyEntry(ACC, row({ jid: 'tcl@conference.x' }), store)).toBe(false);
         expect(muxNotifyEntry(ACC, row({ jid: 'x.a@m', mux_room: 'x@m' }), store)).toBe(false);
+        // An MLS channel: its client subscribes it at all or none, and the room's rules skip it.
+        expect(muxNotifyEntry(ACC, row({ jid: 'd.sec@m', mux_room: 'd@m', mux_kind: 'text', mux_mls: true }), store)).toBe(false);
+        expect(muxNotifyEntry(ACC, row({ jid: 'd.sec@m', mux_room: 'd@m', mux_kind: 'text', requires: ['https://ns.another.im/mls/1'] }), store)).toBe(false);
     });
 
     it("says a default and its hat, sends our own level, and offers Reset to default once the level is ours", async () => {

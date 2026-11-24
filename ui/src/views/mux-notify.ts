@@ -6,6 +6,8 @@ import type { ChatEntry } from '../protocol/model.js';
 import { roomOf } from '../protocol/model.js';
 import { HAT_ADMIN, HAT_EVERYONE, HAT_MEMBER, HAT_MODERATOR, HAT_OWNER, MUX_HAT, shownLevel, withRule, type MuxDefaultRule, type MuxLevel } from '../protocol/mux.js';
 import { mux } from '../state/mux.js';
+import { mlsChannels } from '../state/mls-channels.js';
+import { requiresOf } from '../protocol/mls-channel.js';
 import { roomHats } from '../state/room-hats.js';
 import type { MenuItem } from '../state/ui.js';
 import { contribute } from './menus.js';
@@ -67,7 +69,10 @@ function ruleHats(store: Store, acc: string, room: string): string[] {
 export function muxNotifyEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
     if (!chat.groupchat || !chat.mux_room || (chat.mux_kind ?? 'text') !== 'text') return false;
     const room = roomOf(chat.mux_room).toLowerCase();
-    if (!mux(store).member(acc, room)) return false;
+    const m = mux(store);
+    if (!m.member(acc, room)) return false;
+    // A channel with requirements (MLS) is subscribed at all or none by its client, and the room's rules skip it.
+    if (requiresOf(m.channel(acc, room, roomOf(chat.jid))).length || mlsChannels(store).isMls(acc, chat)) return false;
     return {
         label: t('Channel notifications…'),
         icon: 'notifications',
