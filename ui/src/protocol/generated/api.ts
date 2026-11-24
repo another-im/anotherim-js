@@ -6372,6 +6372,8 @@ export type MessageOwnReadArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.3.0-rc4. 0 answers the watermark alone, without `unread`, for a host that wants only `timestamp`: the count is not made (it reads the chat's unread rows when not kept). 1, the default, counts as ever. */
+    count?: boolean | 0 | 1;
 };
 
 export type MessageP2pTargetArgs = {
