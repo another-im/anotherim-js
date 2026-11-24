@@ -108,6 +108,7 @@ import './sheets/log-view.js';
 import { errorText } from '../state/observable.js';
 import { canLockNow, deviceLock } from '../state/device-lock.js';
 import { shownJid } from '../protocol/jid.js';
+import { chatlistView } from '../state/chatlist-view.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
 interface Section {
@@ -763,6 +764,8 @@ export class AimPreferences extends LitElement {
             // "Hide my IP address": whether each online server has a relay answers late.
             relayAvailability(this.store).subscribe(bump),
             retractHint(this.store).subscribe(bump),
+            // Appearance's Show workspaces, switched from the list title's menu too.
+            chatlistView(this.store).subscribe(bump),
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
@@ -1531,7 +1534,16 @@ export class AimPreferences extends LitElement {
 
     /** How the chats look on Appearance: the pictures, their marks, the text's formatting, the stickers, and where the dialogs open. */
     #chatLook(p: Preferences) {
+        const view = chatlistView(this.store);
         return card({ title: t('Chats'), cls: 'chat-look' }, [
+            // The list title's "Show workspaces" (state/chatlist-view.ts), here too
+            // (the user, 2026-11-24): off, the list is the account in front's.
+            toggleRow({
+                title: t('Show workspaces'),
+                checked: view.workspacesShown,
+                cls: 'chatlist-workspaces',
+                onChange: (on) => view.setWorkspacesShown(on),
+            }),
             toggleRow({
                 title: t('Show avatars in chats'),
                 checked: p.get(CHAT_AVATARS) !== '0',

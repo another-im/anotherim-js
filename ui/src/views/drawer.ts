@@ -33,7 +33,9 @@ import './avatar.js';
  * while it has none): the picture, which opens My profile, the name, the
  * address and the status, and ▾, which lists every account with its dot,
  * then Add an account. Picking one makes it the identity
- * (`Store.selectAccount`); the list keeps the workspace in front.
+ * (`Store.selectAccount`); the list keeps the workspace in front, or, with
+ * Show workspaces off, becomes that account's -- the head and the tick say
+ * which (the list's own title says "Chats").
  *
  * Under the head: Set status, Saved messages, Contacts, Calls, New
  * workspace while the rail is away (one account and none yet), Settings,

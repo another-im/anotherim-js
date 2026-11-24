@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { drawerItems } from '../src/views/drawer.js';
+import { viewMenuItems } from '../src/views/account-menu.js';
+import { SHOW_WORKSPACES, chatlistView } from '../src/state/chatlist-view.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -1623,6 +1625,7 @@ describe('the settings categories', () => {
             'message-styling': 'appearance',
             'show-stickers': 'appearance',
             'autofetch-stickers': 'behaviour',
+            'chatlist-workspaces': 'appearance',
             'chat-avatars': 'appearance',
             'status-dots': 'appearance',
             'network-badges': 'appearance',
@@ -1666,6 +1669,33 @@ describe('the settings categories', () => {
             }
         }
         for (const [what, page] of Object.entries(where)) expect(found[what], what).toEqual([page]);
+        await backend.stop();
+    });
+
+    it("has Show workspaces on Appearance, the list title's own switch: either one turns the other", async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await quiet(store);
+        await go(el, 'appearance');
+        const root = el.shadowRoot!;
+        const sw = () => root.querySelector<HTMLButtonElement>('.chat-look .chatlist-workspaces')!;
+        expect(sw().getAttribute('role')).toBe('switch');
+        expect(sw().closest('.row')!.textContent!.trim()).toBe('Show workspaces');
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        sw().click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet(SHOW_WORKSPACES)).toBe('0');
+            expect(chatlistView(store).workspacesShown).toBe(false);
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
+        // Turned from the list title's menu, the switch here follows at once.
+        viewMenuItems(store).find((i) => i.label === 'Show workspaces')!.run();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
         await backend.stop();
     });
 
