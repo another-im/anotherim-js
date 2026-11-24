@@ -119,6 +119,21 @@ export interface InviteOutcome {
 }
 
 /**
+ * `MucRoom.inviteAll` for a room no page has open (a room-invite link): the
+ * people read once, then the same rule -- a known member gets the direct
+ * invitation, only someone the room must admit goes through the room.
+ */
+export async function inviteOnce(store: Store, acc: string, room: string, targets: readonly string[], why = ''): Promise<InviteOutcome> {
+    const muc = new MucRoom(store, acc, room);
+    try {
+        await muc.readOnce();
+        return await muc.inviteAll(targets, why);
+    } finally {
+        muc.dispose();
+    }
+}
+
+/**
  * Invite `to` into `room` with ONE invitation (the user, 2026-11-10: the
  * invitee had two rows of one invitation, one in our chat and one in the
  * room's): a XEP-0249 direct invitation (`muc direct_invite`) from our own
@@ -575,6 +590,23 @@ export class MucRoom {
             out.sent.push(jid);
         }
         return out;
+    }
+
+    /**
+     * The people and our own nick read once, awaited: what `inviteAll`
+     * decides by, for a room no page has open (`inviteOnce`).
+     */
+    async readOnce(): Promise<void> {
+        if (!this.#acc || !this.room) return;
+        const gen = this.#gen;
+        const args = { acc: this.#acc, jid: this.room };
+        const backend = this.#store.backend;
+        const [people, nick] = await Promise.all([
+            backend.request<unknown>('muc', 'people', args).catch(() => null),
+            backend.request<string>('muc', 'my_nick', args).catch(() => ''),
+        ]);
+        if (gen !== this.#gen) return;
+        this.#patch({ ...(people ? splitPeople(people) : {}), myNick: String(nick ?? '') });
     }
 
     setSubject(body: string): void {

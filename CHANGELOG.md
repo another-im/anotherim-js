@@ -14,7 +14,11 @@ new words: the end-to-end tests find controls by their English labels.
   Find someone finds them by that name.
 - Inviting someone who is already a member of a members-only room you are
   only a member of no longer reports "This room does not let you invite
-  people" while they get in: they are sent the direct invitation.
+  people" while they get in: they are sent the direct invitation. An
+  invitation from an xmpp: link follows the same rule.
+- Data a newer another.im wrote, opened by an older one, shows "This data
+  is from a newer version of another.im. Install the newer version again."
+  instead of an error or an empty chat list.
 - "Show workspaces" is in Settings, Appearance, too (the same switch
   as in the list title's menu).
 - A room's row loses a channel's unread as soon as that channel is
