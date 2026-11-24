@@ -3,6 +3,7 @@ import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import type { Message, QuickAction, QuickResponse } from '../protocol/model.js';
 import { messageBody } from '../protocol/model.js';
 import { errorText } from './observable.js';
+import { askOfflineSend } from './offline-send.js';
 import type { Store } from './store.js';
 
 /**
@@ -11,7 +12,8 @@ import type { Store } from './store.js';
  * keyboard) are buttons under its bubble, on any message, old or new:
  * pressing one is `message select_action`, a body-less stanza to the bot,
  * and the bot answers with a message or by correcting the one with the
- * buttons. A message's `responses` (a reply keyboard) are canned replies
+ * buttons; on an encrypted row it is the button's label sent as an
+ * ordinary message (`pressAction`). A message's `responses` (a reply keyboard) are canned replies
  * offered as chips over the composer, only for the chat's most recent
  * received message with something in it (the XEP's rule); choosing one
  * sends its value as an ordinary message, and nothing stops the reader
@@ -19,7 +21,7 @@ import type { Store } from './store.js';
  * needs words of its own but the refusal.
  */
 
-/** Press the action `id` of the row `key` in `chat`. */
+/** Press the action `id` of the row `key` in `chat` with `message select_action`. */
 export async function selectAction(store: Store, acc: string, chat: string, key: MsgKey, id: string): Promise<void> {
     try {
         await store.api.wire.message.select_action({ acc, chat, ...keyArgs(key, 'message_id'), id });
@@ -53,14 +55,44 @@ export function offeredResponses(messages: readonly Message[], room = false): Qu
 
 /**
  * The actions a row draws as buttons: none on our own or a retracted one,
- * none in a room (`room`), where libtacky refuses the press and any
- * occupant could draw buttons under their words, and none on one that
- * came encrypted, whose press libtacky refuses since it would name the
- * action in the clear (the audit of 2026-10-27 final, #12).
+ * and none in a room (`room`), where libtacky refuses the press and any
+ * occupant could draw buttons under their words. An encrypted row's are
+ * drawn too: their press is an ordinary message (`pressAction`).
  */
 export function rowActions(m: Message, room = false): QuickAction[] {
-    if (room || m.is_outgoing || m.retracted || m.encryption) return [];
+    if (room || m.is_outgoing || m.retracted) return [];
     return m.actions ?? [];
+}
+
+/** What pressing `id` of an encrypted row `m` sends: the action's label, else its id. */
+export function actionText(m: Pick<Message, 'actions'>, id: string): string {
+    const a = m.actions?.find((x) => x.id === id);
+    return (a?.label || id).trim();
+}
+
+/**
+ * Press the action `id` of the row `key` (`m`, when loaded) in `chat`. A
+ * plain row's press is `select_action`; an encrypted row's is its label
+ * sent as an ordinary message, as libtacky's select_action asks (its
+ * body-less stanza would name the action in the clear), so it goes
+ * encrypted like any message and stays in the history as our answer. It
+ * takes the reply chips' way (`askOfflineSend`, then `Store.send` in the
+ * open chat), so the chat's encryption applies as to a typed message.
+ */
+export async function pressAction(store: Store, acc: string, chat: string, key: MsgKey, m: Message | undefined, id: string): Promise<void> {
+    if (!m?.encryption) return selectAction(store, acc, chat, key, id);
+    const text = actionText(m, id);
+    if (!text || !(await askOfflineSend(store, acc))) return;
+    const { activeAccount, openChat } = store.state;
+    if (activeAccount === acc && openChat === chat) {
+        store.send(text);
+        return;
+    }
+    try {
+        await store.api.messageSend(acc, chat, text);
+    } catch (err) {
+        store.ui.toast(t('Could not send: {why}', { why: errorText(err) }), 4000);
+    }
 }
 
 /**

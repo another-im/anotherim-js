@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { Message } from '../src/protocol/model.js';
-import { offeredResponses, rowActions, selectAction, shownValue } from '../src/state/quick-responses.js';
+import { actionText, offeredResponses, pressAction, rowActions, selectAction, shownValue } from '../src/state/quick-responses.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
@@ -17,7 +17,8 @@ import { waitUntil } from './timing.js';
 /*
  * XEP-0439 Quick Responses (libtacky 1.1.7, tackygram 0.3.8's bot
  * keyboards): actions as buttons under any received message, pressed with
- * `message select_action`; responses as chips over the composer for the
+ * `message select_action` (an encrypted row's label sent as a message);
+ * responses as chips over the composer for the
  * chat's newest received message only, each sent as a plain message.
  */
 
@@ -71,8 +72,10 @@ describe('which buttons and chips are offered', () => {
         expect(rowActions(msg({}))).toEqual([]);
         // In a room any occupant could draw buttons, and libtacky refuses the press there.
         expect(rowActions(msg({ actions: KEYBOARD }), true)).toEqual([]);
-        // An encrypted row's press would go in the clear: libtacky refuses it, so no buttons.
-        expect(rowActions(msg({ actions: KEYBOARD, encryption: 'omemo' }))).toEqual([]);
+        // An encrypted row's are drawn: its press is an ordinary message (pressAction).
+        expect(rowActions(msg({ actions: KEYBOARD, encryption: 'omemo' }))).toEqual(KEYBOARD);
+        expect(rowActions(msg({ actions: KEYBOARD, encryption: 'omemo', retracted: true }))).toEqual([]);
+        expect(rowActions(msg({ actions: KEYBOARD, encryption: 'omemo' }), true)).toEqual([]);
     });
 
     it('offers the responses of the newest received message with something in it', () => {
@@ -156,6 +159,72 @@ describe('pressing an action', () => {
     });
 });
 
+describe('pressing an action of an encrypted row', () => {
+    const PROMPT = [
+        { id: 'p1:allow', label: 'Yes' },
+        { id: 'p1:always', label: 'Always' },
+        { id: 'p1:deny', label: '' },
+    ];
+
+    function fake(open: { acc: string; chat: string }, conn = 'connected') {
+        const selects: unknown[] = [];
+        const sends: string[] = [];
+        const direct: unknown[][] = [];
+        const toasts: string[] = [];
+        const store = {
+            state: { activeAccount: open.acc, openChat: open.chat, connState: { [ACC]: conn } },
+            peekFeature: () => undefined,
+            settings: { get: () => '', set: () => undefined },
+            send: (body: string) => sends.push(body),
+            api: {
+                messageSend: async (...a: unknown[]) => {
+                    direct.push(a);
+                    return 1;
+                },
+                wire: { message: { select_action: async (a: unknown) => (selects.push(a), '') } },
+            },
+            ui: { toast: (text: string) => toasts.push(text), confirmOption: async () => null },
+        } as unknown as Store;
+        return { store, selects, sends, direct, toasts };
+    }
+
+    it('sends the label, else the id, as an ordinary message, never select_action', async () => {
+        const f = fake({ acc: ACC, chat: PAVEL });
+        const m = msg({ id: 'r9', actions: PROMPT, encryption: 'omemo' });
+        await pressAction(f.store, ACC, PAVEL, 'r9', m, 'p1:always');
+        await pressAction(f.store, ACC, PAVEL, 'r9', m, 'p1:deny');
+        expect(f.sends).toEqual(['Always', 'p1:deny']);
+        expect(f.selects).toEqual([]);
+        expect(actionText(m, 'p1:allow')).toBe('Yes');
+        expect(actionText(m, 'gone')).toBe('gone');
+    });
+
+    it('sends straight to a chat that is not the open one', async () => {
+        const f = fake({ acc: ACC, chat: 'someone@another.im' });
+        await pressAction(f.store, ACC, PAVEL, 'r9', msg({ actions: PROMPT, encryption: 'omemo' }), 'p1:allow');
+        expect(f.sends).toEqual([]);
+        expect(f.direct).toEqual([[ACC, PAVEL, 'Yes']]);
+    });
+
+    it('sends nothing offline when the reader cancels the question', async () => {
+        const f = fake({ acc: ACC, chat: PAVEL }, 'connecting');
+        await pressAction(f.store, ACC, PAVEL, 'r9', msg({ actions: PROMPT, encryption: 'omemo' }), 'p1:allow');
+        expect(f.sends).toEqual([]);
+        expect(f.selects).toEqual([]);
+    });
+
+    it('a plain row (or one not loaded) still goes through select_action', async () => {
+        const f = fake({ acc: ACC, chat: PAVEL });
+        await pressAction(f.store, ACC, PAVEL, 'r9', msg({ actions: PROMPT }), 'p1:allow');
+        await pressAction(f.store, ACC, PAVEL, 'r9', undefined, 'p1:deny');
+        expect(f.selects).toEqual([
+            { acc: ACC, chat: PAVEL, message_id: 'r9', id: 'p1:allow' },
+            { acc: ACC, chat: PAVEL, message_id: 'r9', id: 'p1:deny' },
+        ]);
+        expect(f.sends).toEqual([]);
+    });
+});
+
 describe('the chat page', () => {
     async function page(messages: Message[]) {
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
@@ -219,6 +288,27 @@ describe('the chat page', () => {
         row.shadowRoot!.querySelector<HTMLButtonElement>('.quick-action')!.click();
         await waitUntil(() => frames('message', 'select_action').length > 0);
         expect(frames('message', 'select_action')[0]).toEqual({ acc: ACC, chat: PAVEL, message_id: 'r10', id: '55:WWVz' });
+        await backend.stop();
+    });
+
+    it('presses an encrypted row\'s action by sending its label', async () => {
+        const { backend, view, frames } = await page([msg({ id: 'r11', timestamp: 11, actions: KEYBOARD, encryption: 'omemo' })]);
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        const buttons = [...row.shadowRoot!.querySelectorAll<HTMLButtonElement>('.quick-action')];
+        expect(buttons.map((b) => b.textContent!.trim())).toEqual(['Yes', 'No']);
+        buttons[1]!.click();
+        await waitUntil(() => frames('message', 'send').length > 0);
+        expect(frames('message', 'send')[0]).toMatchObject({ acc: ACC, chat: PAVEL, body: 'No' });
+        expect(frames('message', 'select_action')).toEqual([]);
+        await backend.stop();
+    });
+
+    it('sends an encrypted row\'s reply chip as an ordinary message too', async () => {
+        const { backend, view, frames } = await page([msg({ timestamp: 12, responses: SIZES, encryption: 'omemo' })]);
+        view.shadowRoot!.querySelector<HTMLButtonElement>('.quick-response')!.click();
+        await waitUntil(() => frames('message', 'send').length > 0);
+        expect(frames('message', 'send')[0]).toMatchObject({ acc: ACC, chat: PAVEL, body: 'Small' });
         await backend.stop();
     });
 });

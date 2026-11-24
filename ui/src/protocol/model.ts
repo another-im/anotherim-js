@@ -273,7 +273,8 @@ export interface Message {
     /**
      * libtacky 1.1.7 (XEP-0439): the actions the message offers (a bot's
      * inline keyboard behind tackygram), buttons under the bubble that
-     * `message select_action` presses; the button lines of the body are
+     * `message select_action` presses (an encrypted row's: its label sent
+     * as a message); the button lines of the body are
      * gone already (state/quick-responses.ts).
      */
     actions?: QuickAction[];

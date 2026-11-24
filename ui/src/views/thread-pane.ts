@@ -3,7 +3,7 @@ import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLa
 import { readers } from '../state/readers.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
-import { selectAction } from '../state/quick-responses.js';
+import { pressAction } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -300,7 +300,7 @@ export class AimThreadPane extends LitElement {
                 @react=${(e: CustomEvent<{ key: MsgKey; emoji: string }>) =>
                     react(store, pane.acc, pane.jid, e.detail.key, e.detail.emoji)}
                 @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) =>
-                    void selectAction(store, pane.acc, pane.jid, e.detail.key, e.detail.id)}
+                    void pressAction(store, pane.acc, pane.jid, e.detail.key, this.#find(e.detail.key), e.detail.id)}
                 @show-history=${(e: CustomEvent<{ key: MsgKey; disappeared: boolean }>) =>
                     openMessageHistory(store, pane.acc, pane.jid, e.detail.key, e.detail.disappeared)}
                 @unblock-sender=${() => blocking(store).unblock(pane.acc, pane.jid)}

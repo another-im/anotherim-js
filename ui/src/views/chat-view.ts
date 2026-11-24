@@ -110,7 +110,7 @@ import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
-import { offeredResponses, selectAction, shownValue } from '../state/quick-responses.js';
+import { offeredResponses, pressAction, shownValue } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
 import './request-bar.js';
@@ -2679,7 +2679,8 @@ export class AimChatView extends LitElement {
                             @react=${this.#onReact}
                             @seen-readers=${this.#onSeenReaders}
                             @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) => {
-                                if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.key, e.detail.id);
+                                if (this.store && this.chat)
+                                    void pressAction(this.store, this.acc, this.chat.jid, e.detail.key, this.#find(e.detail.key), e.detail.id);
                             }}
                             @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                             @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
