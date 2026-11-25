@@ -197,6 +197,11 @@ export class AimDrawer extends LitElement {
                 gap: 6px;
             }
 
+            /* The line clips (overflow: hidden): the dot's 1.5px ring sits outside its box, so give it the room. */
+            .names .status .dot {
+                margin-inline-start: 2px;
+            }
+
             .chev {
                 flex: 0 0 auto;
                 display: grid;
