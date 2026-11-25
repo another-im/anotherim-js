@@ -289,6 +289,8 @@ export interface AndroidShell {
     deviceClosePending?(status: string): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
+    /** FLAG_KEEP_SCREEN_ON on the window while a voice or video note records (state/keep-screen-on.ts). Absent on an older shell. */
+    keepScreenOn?(on: boolean): void;
     /**
      * Whether a step back is the page's now (state/shell.ts backMayChange):
      * false at the chat list's root, where the system's own back applies

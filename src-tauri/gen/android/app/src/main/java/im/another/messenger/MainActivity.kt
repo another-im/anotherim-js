@@ -875,6 +875,19 @@ class MainActivity : TauriActivity() {
     }
 
     /**
+     * The screen kept on while a voice or video note records
+     * (state/keep-screen-on.ts): the screen timeout would otherwise turn
+     * it off and the phone's lock end the recording.
+     */
+    @JavascriptInterface
+    fun keepScreenOn(on: Boolean) {
+      runOnUiThread {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      }
+    }
+
+    /**
      * "Lock now" (the page's Privacy card, state/device-lock.ts): the
      * messages close at once (DeviceLock.lockNow), the chats' notices
      * sealed, and the page reloads into the gate on libtacky's `storage

@@ -38,10 +38,16 @@
  * is tried in turn, in the order above, until one starts, and when none does
  * the reason is the system's, in words.
  *
+ * The screen stays on from the start of a recording to its end, whatever
+ * ends it -- sent, cancelled, the engine stopping, the composer going away
+ * (`keep-screen-on.ts`): a phone that timed its screen out would lock and
+ * cut the note off.
+ *
  * The level (0..1) is the RMS of the microphone signal, for the ring around
  * the button -- `media <RecordLevel>`'s role in the Qt client.
  */
 import { t } from '../i18n/index.js';
+import { holdScreenOn } from './keep-screen-on.js';
 import { bounded, mediaErrorText, stopStream } from './media-errors.js';
 import { sniffContainer, webmToOggOpus } from './ogg-opus.js';
 
@@ -223,6 +229,7 @@ export class VoiceRecorder {
     #camera: HTMLVideoElement | null = null;
     #square = false;
     #stopped: ((r: Recording | null) => void) | null = null;
+    #screen: (() => void) | null = null;
 
     /** Level updates while recording, 0..1, about fifteen a second. */
     onLevel: (level: number) => void = () => {};
@@ -289,6 +296,7 @@ export class VoiceRecorder {
             throw new Error(recorderErrorText(refused, video));
         }
         this.#started = performance.now();
+        this.#screen = holdScreenOn();
         this.#meter(this.#stream);
         if (this.maxMs > 0) this.#limitTimer = setTimeout(() => this.onLimit(), this.maxMs);
     }
@@ -396,6 +404,8 @@ export class VoiceRecorder {
     }
 
     #teardown() {
+        this.#screen?.();
+        this.#screen = null;
         clearInterval(this.#levelTimer);
         clearInterval(this.#drawTimer);
         clearTimeout(this.#limitTimer);

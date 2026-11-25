@@ -166,6 +166,13 @@ class ShellBridgeTest {
     assertEquals(0, s.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
   }
 
+  @Test fun aRecordingKeepsTheScreenOn() {
+    bridge.keepScreenOn(true)
+    assertTrue(s.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0)
+    bridge.keepScreenOn(false)
+    assertEquals(0, s.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+  }
+
   @Test fun fullScreenCallsAreAskedOfTheSystem() {
     assertEquals(Robo.nm.canUseFullScreenIntent(), bridge.callsFullScreenAllowed())
     assertTrue(bridge.requestFullScreenCalls())
