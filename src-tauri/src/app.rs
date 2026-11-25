@@ -1732,7 +1732,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 return Ok(());
             }
             // An autostart entry whose program is gone pointed at this copy
-            // (background.rs); its default waits for a tray icon (tray.rs).
+            // (background.rs); none is ever written by default.
             background::at_start(app.handle());
             let hidden_start = background::started_in_background();
             if hidden_start {

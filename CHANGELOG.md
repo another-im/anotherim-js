@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Start at login is off until you turn it on, on every system. The app
+  no longer adds itself to the desktop's autostart, the Windows Run key or
+  the Flatpak's background apps once the tray icon shows, and the Windows
+  installer's "Start with Windows" box is unticked unless the app already
+  starts with Windows. An autostart that is already there is left as it
+  is; Settings' "Start with the system" turns it off.
 - Group encryption (MLS) beside a room: a device just added reads the
   message sent with its welcome, and what the room's history holds from
   before a late welcome, instead of showing it as unreadable for good.

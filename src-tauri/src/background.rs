@@ -28,11 +28,10 @@
 //!   write on the host (background_portal.rs, linux-8), so there the stored
 //!   setting is what the portal last said.
 //!
-//! On Windows and Linux the autostart is on by default (the user,
-//! 2026-11-16: the tray agent keeps the app connected there, starting
-//! hidden in the tray): turned on while never set, once a tray icon is
-//! shown (`with_tray`), never without one; and a start points an entry
-//! whose program is gone at this copy (`at_start`).
+//! The autostart is off until the person turns it on, on every platform
+//! (the owner, 2026-11-25): no start writes an entry, a `Run` value or asks
+//! the portal for one by itself. A start only points an entry the person
+//! chose, whose program is gone, at this copy (`at_start`).
 //!
 //! `--background` (`started_in_background`) hides the window at start and
 //! otherwise changes nothing -- unlike `--unifiedpush`, which makes no
@@ -62,8 +61,8 @@ pub fn started_in_background() -> bool {
 pub struct Settings {
     #[serde(default)]
     pub hide_on_close: bool,
-    /// None while never set, here or (Windows) in the installer: then a
-    /// start turns it on where that is the default (`at_start`).
+    /// None while never set, here or (Windows) in the installer; off
+    /// either way, there being no default to turn it on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub autostart: Option<bool>,
 }
@@ -214,8 +213,8 @@ pub async fn background_set(app: AppHandle, hide_on_close: Option<bool>, autosta
 /// setting turned off; and an entry whose program is gone (an AppImage or a
 /// portable copy moved) pointed at this copy, the person having wanted the
 /// app started -- as is, on Linux, one the setting says is on but that is
-/// not there (#159, `autostart::missing`). The default itself waits for a
-/// tray icon (`with_tray`). Not in the Flatpak: there the Background
+/// not there (#159, `autostart::missing`). Nothing is written that the
+/// person did not choose. Not in the Flatpak: there the Background
 /// portal writes the entry on the host, asked again at every start while
 /// the setting is on (background_portal.rs `start`), and the sandbox
 /// never writes a host file itself.
@@ -235,43 +234,6 @@ pub fn at_start(app: &AppHandle) {
     }
 }
 
-/// The tray icon is on the panel (tray.rs `settle`): the autostart turned on
-/// where it is on by default -- Windows and Linux, the tray keeping the app
-/// connected there (the user, 2026-11-16) -- unless it was ever set, so the
-/// app starts hidden in the tray at login. Only with an icon shown: never on
-/// a Linux desktop without a tray host, nor with the icon turned off (the
-/// user: no staying in the background without a tray icon). In the Flatpak
-/// the Background portal writes it, asked once the start's own question is
-/// done (background_portal.rs).
-pub fn with_tray(app: &AppHandle) {
-    let bg = app.state::<Background>();
-    if bg.recorded().is_some() || !crate::autostart_entry::on_by_default(std::env::consts::OS) {
-        return;
-    }
-    if portal_autostart() {
-        bg.set_autostart_stored(true);
-        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-        if !app.try_state::<crate::tray::Tray>().is_some_and(|t| t.background_pending()) {
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move { crate::background_portal::ask_if_wanted(&app).await });
-        }
-        return;
-    }
-    if !autostart::available() {
-        return;
-    }
-    if autostart::write_at_start(&bg.id, true, None) {
-        write_on(&bg);
-    } else {
-        // An entry there already (the installer's, by hand): kept as it is.
-        let on = autostart::state(&bg.id) != crate::autostart_entry::State::Off;
-        if let Ok(mut s) = bg.settings.lock() {
-            s.autostart = Some(on);
-        }
-        bg.save();
-    }
-}
-
 /// The autostart written for this copy, and kept as set.
 fn write_on(bg: &Background) {
     match autostart::set(&bg.id, true) {
@@ -285,7 +247,7 @@ fn write_on(bg: &Background) {
     }
 }
 
-/// The autostart as never set, for the app tests of the default.
+/// The autostart as never set, for the app tests that nothing turns it on.
 #[cfg(test)]
 pub fn forget_autostart(app: &AppHandle) {
     let bg = app.state::<Background>();
@@ -329,7 +291,7 @@ mod autostart {
 
     /// An entry whose program is gone, to point at this copy.
     pub fn stale(id: &str) -> bool {
-        write_at_start(id, false, Some(true)) || superseded(id)
+        autostart_entry::write_at_start(state(id)) || superseded(id)
     }
 
     /// An entry that starts this binary while a launcher is there to start
@@ -339,11 +301,6 @@ mod autostart {
         let text = file(id).and_then(|f| std::fs::read_to_string(f).ok());
         let (Ok(exe), Ok(launcher)) = (std::env::current_exe(), launcher()) else { return false };
         autostart_entry::superseded(text.as_deref(), &exe, &launcher)
-    }
-
-    /// Whether this start writes the entry (autostart_entry::write_at_start).
-    pub fn write_at_start(id: &str, by_default: bool, recorded: Option<bool>) -> bool {
-        autostart_entry::write_at_start(by_default, recorded, state(id))
     }
 
     /// The setting read back from the file system, not from memory: off
@@ -436,13 +393,8 @@ mod autostart {
         false
     }
 
-    /// An entry whose program is gone, to point at this copy.
-    pub fn stale(id: &str) -> bool {
-        write_at_start(id, false, Some(true))
-    }
-
-    /// A login item is never on by default, nor stale.
-    pub fn write_at_start(_: &str, _: bool, _: Option<bool>) -> bool {
+    /// A login item is never stale.
+    pub fn stale(_: &str) -> bool {
         false
     }
 
@@ -521,24 +473,20 @@ mod autostart {
         true
     }
 
-    /// An entry whose program is gone, to point at this copy.
+    /// A `Run` value naming a copy that is gone, taken over by this one
+    /// (autostart_run::write_at_start).
     pub fn stale(id: &str) -> bool {
-        write_at_start(id, false, Some(true))
+        let Ok(exe) = std::env::current_exe() else { return false };
+        let name = name(id);
+        let line = win_registry::read_sz(RUN_KEY, &name);
+        let word = win_registry::read_binary(APPROVED_KEY, &name);
+        autostart_run::write_at_start(line.as_deref(), &exe.to_string_lossy(), word.as_deref(), |p| std::path::Path::new(p).is_file())
     }
 
     /// Linux's rule only (#159): here no other build shares the value, and
     /// one gone while the setting says on was removed on purpose.
     pub fn missing(_: &str, _: Option<bool>) -> bool {
         false
-    }
-
-    /// Whether this start writes the `Run` value (autostart_run::write_at_start).
-    pub fn write_at_start(id: &str, by_default: bool, recorded: Option<bool>) -> bool {
-        let Ok(exe) = std::env::current_exe() else { return false };
-        let name = name(id);
-        let line = win_registry::read_sz(RUN_KEY, &name);
-        let word = win_registry::read_binary(APPROVED_KEY, &name);
-        autostart_run::write_at_start(by_default, recorded, line.as_deref(), &exe.to_string_lossy(), word.as_deref(), |p| std::path::Path::new(p).is_file())
     }
 
     /// On while the entry is there for this exe and not turned off in Task
@@ -586,9 +534,6 @@ mod autostart {
     pub fn installer_said_off() -> bool {
         false
     }
-    pub fn write_at_start(_: &str, _: bool, _: Option<bool>) -> bool {
-        false
-    }
     pub fn stale(_: &str) -> bool {
         false
     }
@@ -619,8 +564,5 @@ mod tests {
         assert_eq!(text, r#"{"hide_on_close":true,"autostart":true}"#);
         // Never set stays never set when the file is written for something else.
         assert_eq!(serde_json::to_string(&Settings { hide_on_close: false, autostart: None }).unwrap(), r#"{"hide_on_close":false}"#);
-        // The line the Windows installer looks for (hooks.nsh, autostart_run.rs).
-        let pretty = String::from_utf8(serde_json::to_vec_pretty(&Settings { hide_on_close: false, autostart: Some(false) }).unwrap()).unwrap();
-        assert!(pretty.contains("\n  \"autostart\": false\n"), "{pretty}");
     }
 }

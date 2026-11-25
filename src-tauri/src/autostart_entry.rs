@@ -209,32 +209,21 @@ pub fn superseded(text: Option<&str>, exe: &Path, launcher: &Path) -> bool {
     launcher != exe && text.and_then(program).is_some_and(|p| Path::new(&p) == exe)
 }
 
-/// Whether the app starts with the session by default here: Windows and
-/// Linux, where the tray is what keeps it connected (the user, 2026-11-16);
-/// not macOS. `os` is `std::env::consts::OS`.
-pub fn on_by_default(os: &str) -> bool {
-    matches!(os, "windows" | "linux")
-}
-
-/// Whether a start writes the entry: one whose program is gone (an
+/// Whether a start writes the entry: only one whose program is gone (an
 /// AppImage moved or deleted, the 0.7 AppImage's mount) is pointed here
-/// again, the person having wanted the app started; none at all is written
-/// when that is the default (`by_default`) and the setting was never set
-/// (`recorded`, background.json's). One that starts a program that is
-/// there is left as it is, as is none the person turned off.
-pub fn write_at_start(by_default: bool, recorded: Option<bool>, entry: State) -> bool {
-    match entry {
-        State::Stale => true,
-        State::Off => by_default && recorded.is_none(),
-        State::On => false,
-    }
+/// again, the person having wanted the app started. None is ever written
+/// by default: starting with the session is the person's choice alone (the
+/// owner, 2026-11-25). One that starts a program that is there is left as
+/// it is, as is none.
+pub fn write_at_start(entry: State) -> bool {
+    entry == State::Stale
 }
 
 /// Whether a start writes back an entry the setting says is on but that is
 /// not there (#159): `recorded` (background.json's) on, no file. Without
 /// it the setting read on in background.json, the switch off, and the app
 /// never started at login again. Turned off (`Some(false)`) or never set
-/// (`None`, `write_at_start`'s default) it is not this rule's to write.
+/// (`None`) it is not this rule's to write.
 pub fn missing(recorded: Option<bool>, entry: State) -> bool {
     recorded == Some(true) && entry == State::Off
 }
@@ -356,18 +345,12 @@ mod tests {
     }
 
     #[test]
-    fn a_start_writes_the_entry_by_default_once_and_points_a_stale_one_here() {
-        assert!(on_by_default("linux") && on_by_default("windows") && !on_by_default("macos"));
-        // Never set: on by default, written.
-        assert!(write_at_start(true, None, State::Off));
-        assert!(!write_at_start(false, None, State::Off), "macOS: as before");
-        // Set: kept, off as on.
-        assert!(!write_at_start(true, Some(false), State::Off), "turned off by the person");
-        assert!(!write_at_start(true, Some(true), State::On));
-        assert!(!write_at_start(true, None, State::On), "an entry there already");
-        // The copy it started moved: pointed here, whatever the default.
-        assert!(write_at_start(true, Some(true), State::Stale));
-        assert!(write_at_start(false, None, State::Stale));
+    fn a_start_never_writes_the_entry_by_default_and_points_a_stale_one_here() {
+        // None there, or one that starts a program that is there: left.
+        assert!(!write_at_start(State::Off), "never on by default");
+        assert!(!write_at_start(State::On));
+        // The copy it started moved: pointed here.
+        assert!(write_at_start(State::Stale));
     }
 
     #[test]
@@ -385,7 +368,7 @@ mod tests {
         let have = |p: &Path| p == Path::new("/usr/bin/flatpak");
         let entry = state(Some(portal), Some(OsStr::new("/usr/bin")), have);
         assert_eq!(entry, State::On);
-        assert!(!missing(Some(true), entry) && !write_at_start(true, Some(true), entry));
+        assert!(!missing(Some(true), entry) && !write_at_start(entry));
     }
 
     #[test]

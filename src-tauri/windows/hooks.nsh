@@ -31,12 +31,10 @@
 ;   --background), with Task Manager's word on it removed when ticked, and
 ;   both removed when unticked, and then the AutostartOff mark left under
 ;   Software\im.another.messenger, which the app takes as the setting turned
-;   off (autostart_run.rs OFF_MARK; the app starts at login by default on
-;   Windows, the user, 2026-11-16). Ticked on a first install (no Default
-;   apps entry yet, which both this installer and the app write); on an
-;   update, ticked unless the value does not start this exe and the setting
-;   was turned off -- in the app (background.json's "autostart": false) or
-;   on this page before -- so a setting turned off stays off. A silent or
+;   off (autostart_run.rs OFF_MARK). Unticked unless the value already
+;   starts this exe (an update of a copy the person set to start with
+;   Windows): starting at login is the person's choice alone, never the
+;   installer's nor the app's default (the owner, 2026-11-25). A silent or
 ;   passive install has no finish page and leaves the setting as it was. docker/tauri-windows.sh adds the
 ;   page's two hooks to tauri's template (ANOTHERIM_FINISH_PAGE before its
 ;   MUI_PAGE_FINISH, ANOTHERIM_FINISH_FUNCTIONS after it, where MUI's
@@ -49,16 +47,9 @@
 !define ANOTHERIM_APPROVED "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 !define ANOTHERIM_KEY "Software\im.another.messenger"
 
-; Whether this user had the app before this install (the Default apps
-; entry), read before NSIS_HOOK_POSTINSTALL writes it; the finish page's
-; "Start with Windows" box and its state.
-Var AnotherimSeen
+; The finish page's "Start with Windows" box and its state.
 Var AnotherimAutostart
 Var AnotherimAutostartState
-
-!macro NSIS_HOOK_PREINSTALL
-  ReadRegStr $AnotherimSeen HKCU "${ANOTHERIM_CAPS}" "ApplicationName"
-!macroend
 
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "${ANOTHERIM_PROGID}" "" "XMPP link"
@@ -124,39 +115,14 @@ Var AnotherimAutostartState
     ${If} ${IsHighContrastModeActive}
       System::Call 'UXTHEME::SetWindowTheme(p$AnotherimAutostart,w" ",w" ")'
     ${EndIf}
-    StrCpy $AnotherimAutostartState ${BST_CHECKED}
-    ${If} $AnotherimSeen != ""
-      ; An update: unticked only when the value does not start this exe and
-      ; the setting was turned off, on this page before or in the app.
-      ReadRegStr $R7 HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}"
-      StrLen $R6 "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
-      StrCpy $R5 $R7 $R6
-      ${If} $R5 != "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
-        ReadRegDWORD $R4 HKCU "${ANOTHERIM_KEY}" "AutostartOff"
-        ${If} $R4 == 1
-          StrCpy $AnotherimAutostartState ${BST_UNCHECKED}
-        ${Else}
-          ; The app's settings file (background.rs), pretty-printed JSON.
-          ReadEnvStr $R3 APPDATA
-          ClearErrors
-          FileOpen $R2 "$R3\${BUNDLEID}\background.json" r
-          ${IfNot} ${Errors}
-            ${Do}
-              ClearErrors
-              FileRead $R2 $R1
-              ${If} ${Errors}
-                ${Break}
-              ${EndIf}
-              StrCpy $R0 $R1 20
-              ${If} $R0 == '  "autostart": false'
-                StrCpy $AnotherimAutostartState ${BST_UNCHECKED}
-                ${Break}
-              ${EndIf}
-            ${Loop}
-            FileClose $R2
-          ${EndIf}
-        ${EndIf}
-      ${EndIf}
+    ; Ticked only while the value already starts this exe: never on by
+    ; default.
+    StrCpy $AnotherimAutostartState ${BST_UNCHECKED}
+    ReadRegStr $R7 HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}"
+    StrLen $R6 "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+    StrCpy $R5 $R7 $R6
+    ${If} $R5 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+      StrCpy $AnotherimAutostartState ${BST_CHECKED}
     ${EndIf}
     SendMessage $AnotherimAutostart ${BM_SETCHECK} $AnotherimAutostartState 0
   FunctionEnd
@@ -168,7 +134,7 @@ Var AnotherimAutostartState
       DeleteRegValue HKCU "${ANOTHERIM_APPROVED}" "${BUNDLEID}"
       DeleteRegValue HKCU "${ANOTHERIM_KEY}" "AutostartOff"
     ${Else}
-      ; Turned off here: the app does not turn it on by default.
+      ; Left off here: the app takes the mark as the setting turned off.
       WriteRegDWORD HKCU "${ANOTHERIM_KEY}" "AutostartOff" 1
       ReadRegStr $R7 HKCU "${ANOTHERIM_RUN}" "${BUNDLEID}"
       StrLen $R6 "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
