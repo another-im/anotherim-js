@@ -18,7 +18,7 @@
 # What Rocky 9 cannot give and this file builds from source, pinned by
 # version and sha256: Tauri v2 links webkit2gtk-4.1 over libsoup3, and EL9
 # (AppStream, CRB, EPEL; 2026-10-15) carries webkit2gtk3 2.54.0 in the 4.0
-# API over libsoup2 only, no libsoup3 at all. So WebKitGTK 2.54.0 -- the
+# API over libsoup2 only, no libsoup3 at all. So WebKitGTK 2.54.2 -- the
 # version Debian trixie and the web image ship, built from the same tarball
 # -- is compiled here over a libsoup 3.6.6 built first, and under both the
 # GLib 2.78 they need (EL9's is 2.68; WebKit wants 2.70, libsoup 3.6 too),
@@ -314,7 +314,7 @@ RUN cd /tmp \
     && gst-inspect-1.0 avdec_h264 >/dev/null && gst-inspect-1.0 avdec_aac >/dev/null \
     && gst-inspect-1.0 avdec_h265 >/dev/null
 
-# WebKitGTK 2.54.0, the GTK 3 port in the 4.1 API (2.54 knows no other:
+# WebKitGTK 2.54.2, the GTK 3 port in the 4.1 API (2.54 knows no other:
 # EL9's 4.0 build is its own libsoup2 patch), from the release tarball
 # Debian's and EL9's packages are built from, configured the way EL9's own
 # webkit2gtk3 spec configures it: clang, no documentation, no speech
@@ -332,8 +332,8 @@ RUN cd /tmp \
 # /usr/lib64/webkit2gtk-4.1; docker/appimage.sh rewrites both compiled-in
 # paths in the bundled copy, and names the AppDir directory short enough to
 # fit (its "webkit" step).
-ARG WEBKITGTK_VERSION=2.54.0
-ARG WEBKITGTK_SHA256=846fd19ccedbae1dbfe904f26dbf2d68a800a33a50caf2ad5222c8dcb3f25682
+ARG WEBKITGTK_VERSION=2.54.2
+ARG WEBKITGTK_SHA256=a76345b391bef6211fb5ab6cfab2e86b285d18cda17cbb9ade595f1252b86065
 RUN cd /tmp \
     && curl -fsSL --retry 5 --retry-delay 10 -o webkitgtk.tar.xz \
         https://webkitgtk.org/releases/webkitgtk-${WEBKITGTK_VERSION}.tar.xz \
