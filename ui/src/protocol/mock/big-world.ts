@@ -117,6 +117,7 @@ function longRows(n: number, now: number): Message[] {
         if (i % 19 === 0 && i > 400) {
             const q = rows[i - 300 - (i % 97)]!;
             m.reply_to_ts = q.timestamp;
+            m.reply_id = q.own_id;
             m.reply_body = q.content?.type === 'text' ? (q.content.body ?? '') : 'Photo';
             m.reply_author_jid = q.is_outgoing ? 'ann@another.im' : LONG;
         }

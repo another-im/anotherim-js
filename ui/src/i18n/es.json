@@ -223,6 +223,12 @@
   "Back": "Atrás",
   "Back to the chat": "Volver al chat",
   "Back to the list": "Volver a la lista",
+  "Back to where you were reading": "Volver a donde estabas leyendo",
+  "Back to where you were reading, {n} new": {
+    "one": "Volver a donde estabas leyendo, {n} nuevo",
+    "many": "Volver a donde estabas leyendo, {n} nuevos",
+    "other": "Volver a donde estabas leyendo, {n} nuevos"
+  },
   "Back up": "Hacer copia",
   "Back up…": "Hacer copia…",
   "Backed up": "Copia hecha",

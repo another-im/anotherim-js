@@ -134,6 +134,7 @@ export class ChatHistory {
     #state: HistoryState = EMPTY;
     #listeners = new Set<Listener>();
     #anchored = new Set<(key: MsgKey) => void>();
+    #jumping = new Set<() => void>();
     /** Directions with a request out, and the generation that request carries. */
     #inflight = new Map<HistoryDir, number>();
     #gen = 0;
@@ -198,6 +199,16 @@ export class ChatHistory {
     subscribe(fn: Listener): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
+    }
+
+    /**
+     * Hear a jump set off, before the window moves: a reply's quote, a
+     * search hit, a pin, the media browser -- whoever asked. Not the
+     * reader's place put back (`flash` false), which is no jump.
+     */
+    onJump(fn: () => void): () => void {
+        this.#jumping.add(fn);
+        return () => this.#jumping.delete(fn);
     }
 
     /** Hear where a jump landed (the row's key, '' nowhere), so the view can scroll to it. */
@@ -409,6 +420,7 @@ export class ChatHistory {
     #goto(ask: (tag: string) => Promise<GotoResult>, flash = true): void {
         const { acc, chat } = this.#state;
         if (!acc || !chat) return;
+        if (flash) for (const fn of [...this.#jumping]) fn();
         // A jump made straight after a switch races that chat's opening page;
         // the jump is the newer instruction, so every other direction yields.
         this.#cancelAll();

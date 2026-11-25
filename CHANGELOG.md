@@ -16,6 +16,13 @@ new words: the end-to-end tests find controls by their English labels.
   member turned MLS on for says MLS in its padlock and Room details, not
   OMEMO; its MLS lines are no longer marked "Not encrypted"; "No
   encryption" there turns MLS off for this device too (interop #39).
+- The arrow at the foot of a chat goes back to where you were reading
+  before a jump (a reply's quote, a search hit, a pin, the media
+  browser), then to the newest message on the next press, as Telegram's
+  does. Jumping on from where a jump landed, as through search hits,
+  keeps the place you first left; reading back down to it lets it go.
+  While it would go back, the arrow is named "Back to where you were
+  reading" instead of "Jump to the latest message".
 
 ## 0.9.0-beta10 — 2026-11-24
 

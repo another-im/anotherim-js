@@ -1750,6 +1750,7 @@ export class AimChatView extends LitElement {
         this.#unsubscribe = [
             store.history.subscribe((h) => (this.hist = h)),
             peerPresence(store).subscribe((p) => (this.peer = p)),
+            store.history.onJump(() => this.#keepReturn()),
             store.history.onAnchored((key) => {
                 const r = this.#restore;
                 if (r?.asked) {
@@ -2012,6 +2013,8 @@ export class AimChatView extends LitElement {
         const switched = changed.has('chat') && this.chat?.jid !== changed.get('chat')?.jid;
         if (switched) {
             this.unseen = 0;
+            this.#returns = [];
+            this.#jumpedAt = 0;
             // The @ picker reads the room's recent senders again, once.
             if (this.store && this.chat?.groupchat) mentionRooms(this.store).opened(this.acc, this.chat.jid);
             this.#sweep.cancel();
@@ -3615,10 +3618,14 @@ export class AimChatView extends LitElement {
         if (!h || !this.store || !this.messages.length) return nothing;
         if (h.atTail && this.atBottom) return nothing;
         const n = this.unseen;
-        const label = n
-            ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
-            : t('Jump to the latest message');
-        return html`<button class="latest" title=${label} aria-label=${label} @click=${this.#toLatest}>
+        const label = this.#returns.length
+            ? n
+                ? tn('Back to where you were reading, {n} new', 'Back to where you were reading, {n} new', n)
+                : t('Back to where you were reading')
+            : n
+              ? tn('Jump to the latest message, {n} new', 'Jump to the latest message, {n} new', n)
+              : t('Jump to the latest message');
+        return html`<button class="latest" title=${label} aria-label=${label} @click=${this.#onArrow}>
             ${icon('keyboardArrowDown', 24)}${n ? html`<span class="badge" aria-hidden="true">${n > 99 ? '99+' : n}</span>` : nothing}
         </button>`;
     }
@@ -3648,10 +3655,64 @@ export class AimChatView extends LitElement {
         if (feed.style.getPropertyValue('--feed-bar') !== value) feed.style.setProperty('--feed-bar', value);
     }
 
+    /**
+     * Where the reader was when a jump took them away, newest last: the
+     * arrow goes back to the last of them before it goes to the bottom, as
+     * Telegram's does. Every jump in this chat keeps one (`onJump`: a
+     * reply's quote, a search hit, a pin, the media browser), but only a
+     * place the reader came to themselves: stepping through search hits,
+     * or quote to quote, keeps the place the first left, not each hit.
+     * A place is spent once the reader has read back down to it by hand,
+     * and all of them at the bottom or in another chat.
+     */
+    #returns: Viewport[] = [];
+
+    /** When the last jump set off (`performance.now()`): the reader's hand since (`#handAt`) is theirs, not the jump's. */
+    #jumpedAt = 0;
+
+    #keepReturn() {
+        // No jump yet this visit: wherever the chat opened is the reader's.
+        const own = !this.#jumpedAt || this.#handAt > this.#jumpedAt;
+        this.#jumpedAt = performance.now();
+        const view = own ? this.#viewport()?.view : null;
+        // At the bottom, nothing: the arrow goes there anyway.
+        if (!view || view.key === this.#returns.at(-1)?.key) return;
+        this.#returns.push(view);
+        if (this.#returns.length > RETURNS_MAX) this.#returns.shift();
+        this.#drawLatest();
+    }
+
+    /** The places the reader has scrolled back down to by hand; all of them at the bottom. */
+    #spendReturns(el: HTMLElement, atBottom: boolean) {
+        const n = this.#returns.length;
+        if (!n) return;
+        if (atBottom && (this.hist?.atTail ?? true)) this.#returns = [];
+        else if (this.#handAt > this.#jumpedAt) {
+            const seen = Number(bottomRowEl(el)?.dataset.ts) || 0;
+            while (this.#returns.length && seen >= this.#returns.at(-1)!.ts) this.#returns.pop();
+        }
+        if (this.#returns.length !== n) this.#drawLatest();
+    }
+
+    /** The arrow: back to where the last jump left from, if anywhere is kept; else the newest message. */
+    #onArrow = () => {
+        const el = this.scroller;
+        const back = this.#returns.pop();
+        if (!this.store || !el || !back) {
+            this.#toLatest();
+            return;
+        }
+        this.#handAt = performance.now();
+        this.#restore = { ...back, asked: false, since: Date.now() };
+        this.#putBack(el, this.#restore);
+        this.#drawLatest();
+    };
+
     #toLatest = () => {
         const el = this.scroller;
         if (!this.store || !el) return;
         this.#handAt = performance.now();
+        this.#returns = [];
         this.unseen = 0;
         if (this.hist?.atTail) {
             this.#pin(el);
@@ -3764,6 +3825,7 @@ export class AimChatView extends LitElement {
             this.#toBottom = false;
             this.#sentAfter = 0;
         }
+        this.#spendReturns(el, atBottom);
         // The newest row reached again: nothing is unseen any more.
         if (atBottom && this.unseen && (this.hist?.atTail ?? true)) this.unseen = 0;
         this.#edges();
@@ -5797,6 +5859,10 @@ const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
 
 /** How long the reader's place kept over the lock's reload, or the divider still to be placed, may hold back the read point (`#reading`). */
 const RESTORE_WAIT_MS = 10_000;
+
+/** How many places the arrow keeps to go back to (`#returns`). */
+const RETURNS_MAX = 20;
+
 
 /**
  * How long a catch-up covering the open chat may hold back its read point

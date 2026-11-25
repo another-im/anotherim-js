@@ -221,6 +221,11 @@
   "Back": "Tagasi",
   "Back to the chat": "Tagasi vestlusse",
   "Back to the list": "Tagasi loendisse",
+  "Back to where you were reading": "Tagasi sinna, kus lugesid",
+  "Back to where you were reading, {n} new": {
+    "one": "Tagasi sinna, kus lugesid, {n} uus",
+    "other": "Tagasi sinna, kus lugesid, {n} uut"
+  },
   "Back up": "Varunda",
   "Back up…": "Varunda…",
   "Backed up": "Varundatud",

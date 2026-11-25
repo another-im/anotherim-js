@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -1039,6 +1039,147 @@ describe('the floating day pill', () => {
         // Back at the newest row, held there: none.
         await p.toBottom();
         expect(p.shown()).toBe(false);
+        await p.done();
+    });
+});
+
+describe('the arrow goes back to where a jump left from', () => {
+    // happy-dom's scrollIntoView does nothing: the row to the viewport's top, as a browser puts it.
+    // And a row is ROW tall, as the geometry above lays it out, for the row
+    // at the viewport's top to be found the way a browser finds it.
+    const was = HTMLElement.prototype.scrollIntoView;
+    const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    beforeEach(() => {
+        HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+            const feed = this.closest<HTMLElement>('.scroll');
+            if (feed) feed.scrollTop = this.offsetTop;
+        };
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.matches('[data-ts]') ? ROW : ((height?.get?.call(this) as number | undefined) ?? 0);
+            },
+        });
+    });
+    afterEach(() => {
+        HTMLElement.prototype.scrollIntoView = was;
+        if (height) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', height);
+        else delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    });
+
+    type Page = Awaited<ReturnType<typeof page>>;
+    const rowsOf = (p: Page) => [...p.el.querySelectorAll<HTMLElement>('[data-key]')];
+    const topTs = (p: Page) => rowsOf(p)[Math.floor(p.el.scrollTop / ROW)]?.dataset.ts ?? '';
+    const label = (p: Page) => p.latest()?.getAttribute('aria-label');
+
+    /** A chat with rows enough to read up in, the reader `back` rows up from the newest. */
+    async function reading(back = 4) {
+        const p = await page();
+        for (let i = 0; i < 6; i++) await p.arrive();
+        await p.toBottom();
+        expect(rowsOf(p).length).toBeGreaterThan(8);
+        await read(p, rowsOf(p).length - back);
+        return p;
+    }
+    /** The reader's own hand puts the row `i` at the top. */
+    async function read(p: Page, i: number) {
+        p.el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+        p.el.scrollTop = i * ROW;
+        await p.scrolled();
+    }
+    /** A jump, as the search, a pin or the media browser asks it of the history; landed. */
+    async function jump(p: Page, i: number) {
+        const ts = rowsOf(p)[i]!.dataset.ts!;
+        p.store.history.gotoTimestamp(Number(ts), 'local');
+        await waitUntil(() => topTs(p) === ts);
+        await p.scrolled();
+    }
+    async function arrow(p: Page) {
+        p.latest()!.click();
+        await settle();
+        await p.scrolled();
+    }
+
+    it('back to the place first, then to the bottom', async () => {
+        const p = await reading();
+        const origin = topTs(p);
+        expect(label(p)).toBe('Jump to the latest message');
+        await jump(p, 0);
+        expect(label(p)).toBe('Back to where you were reading');
+        await arrow(p);
+        expect(topTs(p)).toBe(origin);
+        expect(p.atBottom()).toBe(false);
+        expect(label(p)).toBe('Jump to the latest message');
+        await arrow(p);
+        expect(p.atBottom()).toBe(true);
+        await p.done();
+    });
+
+    it('keeps the place a quote left from as any jump', async () => {
+        const p = await reading();
+        const origin = topTs(p);
+        p.el.dispatchEvent(
+            new CustomEvent('goto-forwarded', { detail: { chat: PAVEL, ts: Number(rowsOf(p)[0]!.dataset.ts) }, bubbles: true, composed: true }),
+        );
+        await waitUntil(() => topTs(p) === rowsOf(p)[0]!.dataset.ts);
+        await p.scrolled();
+        await arrow(p);
+        expect(topTs(p)).toBe(origin);
+        await p.done();
+    });
+
+    it('keeps only the place the reader came to: jump after jump, as through search hits, goes back to the first one left', async () => {
+        const p = await reading();
+        const origin = topTs(p);
+        await jump(p, 0);
+        await jump(p, 2);
+        await arrow(p);
+        expect(topTs(p)).toBe(origin);
+        await arrow(p);
+        expect(p.atBottom()).toBe(true);
+        await p.done();
+    });
+
+    it('goes back place by place when the reader read on between jumps', async () => {
+        const p = await reading();
+        const first = topTs(p);
+        await jump(p, 0);
+        await read(p, 2);
+        const second = topTs(p);
+        await jump(p, 0);
+        await arrow(p);
+        expect(topTs(p)).toBe(second);
+        await arrow(p);
+        expect(topTs(p)).toBe(first);
+        await arrow(p);
+        expect(p.atBottom()).toBe(true);
+        await p.done();
+    });
+
+    it('goes to the bottom once the reader has read back down to the place', async () => {
+        const p = await reading();
+        const origin = topTs(p);
+        await jump(p, 0);
+        expect(label(p)).toBe('Back to where you were reading');
+        // Down by hand until the row read from comes up from below (older
+        // rows may have landed above since: found by its stamp).
+        const at = rowsOf(p).findIndex((r) => r.dataset.ts === origin);
+        p.el.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+        p.el.scrollTop = (at - 1) * ROW;
+        await p.scrolled();
+        expect(label(p)).toBe('Jump to the latest message');
+        await arrow(p);
+        expect(p.atBottom()).toBe(true);
+        await p.done();
+    });
+
+    it('keeps nothing for a jump made from the bottom', async () => {
+        const p = await reading();
+        await p.toBottom();
+        await jump(p, 0);
+        expect(label(p)).toBe('Jump to the latest message');
+        await arrow(p);
+        expect(p.atBottom()).toBe(true);
         await p.done();
     });
 });

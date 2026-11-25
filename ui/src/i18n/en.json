@@ -220,6 +220,11 @@
   "Back": "",
   "Back to the chat": "",
   "Back to the list": "",
+  "Back to where you were reading": "",
+  "Back to where you were reading, {n} new": {
+    "one": "Back to where you were reading, {n} new",
+    "other": "Back to where you were reading, {n} new"
+  },
   "Back up": "",
   "Back up…": "",
   "Backed up": "",
