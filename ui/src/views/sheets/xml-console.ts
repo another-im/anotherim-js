@@ -388,6 +388,11 @@ export class AimXmlConsole extends LitElement {
         this.#say((await copyText(text)) ? t('Copied') : t('Could not copy'));
     }
 
+    /** Opened from the account menu, the console takes the focus: its filter, so keys land here and not in the menu left behind. */
+    override firstUpdated() {
+        this.renderRoot.querySelector<HTMLInputElement>('.filter')?.focus({ preventScroll: true });
+    }
+
     override updated() {
         const c = this.#console;
         const log = this.log;

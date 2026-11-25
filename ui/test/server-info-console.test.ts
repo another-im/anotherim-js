@@ -384,6 +384,22 @@ describe('the XML console', () => {
         expect(consoleFileName('', new Date(2026, 0, 2, 3, 4, 5))).toBe('another-im-xml-20260102-030405.txt');
     });
 
+    it('takes the focus when it opens: its filter, not the menu it was opened from', async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const menu = document.createElement('button');
+        document.body.appendChild(menu);
+        menu.focus();
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.activeElement).toBe(el.shadowRoot!.querySelector('.filter'));
+        el.remove();
+        menu.remove();
+    });
+
     it('saves what the list shows through the store, the filter applied, and says where it went', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
