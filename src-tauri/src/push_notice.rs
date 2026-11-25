@@ -316,6 +316,52 @@ mod tests {
         Summary { sender: sender.into(), count, ..Default::default() }
     }
 
+    // Contacts with special characters (2026-11-25).
+
+    #[test]
+    fn special_names_and_nicks_go_into_the_title_verbatim() {
+        let named = |sender: &str, name: &str, nick: &str| {
+            let sum = Summary { name: name.into(), nick: nick.into(), ..s(sender, 1) };
+            notice("message", "ann@another.im", Some(&sum)).0
+        };
+        assert_eq!(named("mira@example.net", "<img src=x onerror=alert(1)>", ""), "<img src=x onerror=alert(1)>");
+        assert_eq!(named("zaid@example.net", "\u{632}\u{6cc}\u{62f}", ""), "\u{632}\u{6cc}\u{62f}");
+        assert_eq!(named("room@muc.example", "two\nlines", "\u{418}\u{432}\u{430}\u{43d}"), "\u{418}\u{432}\u{430}\u{43d} \u{b7} two\nlines");
+        assert_eq!(named("\u{418}\u{432}\u{430}\u{43d}@example.org", "", ""), "\u{418}\u{432}\u{430}\u{43d}");
+    }
+
+    #[test]
+    fn special_jids_key_by_their_lower_case_and_keep_escapes_apart() {
+        assert_eq!(notice_jid("\u{418}\u{412}\u{410}\u{41d}@\u{41f}\u{440}\u{438}\u{43c}\u{435}\u{440}.\u{440}\u{444}/\u{422}"), "\u{438}\u{432}\u{430}\u{43d}@\u{43f}\u{440}\u{438}\u{43c}\u{435}\u{440}.\u{440}\u{444}/\u{422}");
+        assert_eq!(notice_jid("John\\20Doe@Example.com/My Phone"), "john\\20doe@example.com/My Phone");
+        assert_ne!(notice_key("ann@another.im", "bob\\40example.org@gw.example"), notice_key("ann@another.im", "bob@example.org@gw.example"));
+        assert_eq!(chat_of(&notice_key("ann@another.im", "room@muc.example/a/b@c")), Some(("ann@another.im".to_owned(), "room@muc.example/a/b@c".to_owned())));
+    }
+
+    #[test]
+    fn an_invalid_sender_never_panics() {
+        for sender in ["@example.com", "username@jabber.fr ", "a@@b", "\u{1}@x", ""] {
+            let (title, body) = notice("message", "ann@another.im", Some(&s(sender, 1)));
+            assert!(!body.is_empty(), "{sender:?}");
+            assert!(!title.is_empty(), "{sender:?}");
+        }
+        assert_eq!(notice("message", "ann@another.im", Some(&s("@example.com", 1))).0, "@example.com");
+    }
+
+    // The page's chat list names a nameless contact by the local part
+    // unescaped (shortJid: `bob@example.org`); the push's notice reads the
+    // raw `bob\40example.org` (ui/src/push/notice.ts does the same).
+    #[test]
+    #[ignore = "BUG: a nameless XEP-0106 sender's notice shows the raw escape"]
+    fn a_nameless_escaped_sender_is_named_unescaped() {
+        assert_eq!(notice("message", "ann@another.im", Some(&s("bob\\40example.org@gw.example", 1))).0, "bob@example.org");
+    }
+
+    #[test]
+    fn a_nameless_escaped_sender_is_named_raw_today() {
+        assert_eq!(notice("message", "ann@another.im", Some(&s("bob\\40example.org@gw.example", 1))).0, "bob\\40example.org");
+    }
+
     #[test]
     fn a_push_is_one_kind() {
         let call = Summary { call: true, ..s("bob@example.org", 1) };

@@ -104,6 +104,24 @@ mod tests {
     }
 
     #[test]
+    fn special_jids_pass_percent_encoded_and_never_raw_with_spaces() {
+        // XEP-0106 escapes, Cyrillic and an occupant with a space, as RFC 5122 encodes them.
+        assert!(is_xmpp_uri("xmpp:john%5C20doe@example.com"));
+        assert!(is_xmpp_uri("xmpp:%D0%B8%D0%B2%D0%B0%D0%BD@%D0%BF%D1%80%D0%B8%D0%BC%D0%B5%D1%80.%D1%80%D1%84"));
+        assert!(is_xmpp_uri("xmpp:\u{438}\u{432}\u{430}\u{43d}@example.com?message"));
+        assert!(is_xmpp_uri("xmpp:room@muc.example/Ann%20B"));
+        // The report's trailing space, a raw inner space, NUL and NEL are
+        // refused; a zero-width space is neither whitespace nor a control
+        // to Rust and passes (the page's parser judges the JID).
+        assert!(!is_xmpp_uri("xmpp:username@jabber.fr "));
+        assert!(!is_xmpp_uri("xmpp:room@muc.example/Ann B"));
+        assert!(!is_xmpp_uri("xmpp:a\u{0}b@example.com"));
+        assert!(!is_xmpp_uri("xmpp:a@example.com\u{85}"));
+        assert!(is_xmpp_uri("xmpp:a\u{200b}b@example.com"));
+        assert_eq!(xmpp_uri_in(["xmpp:username@jabber.fr ", "xmpp:o%5C27brien@example.com"]).as_deref(), Some("xmpp:o%5C27brien@example.com"));
+    }
+
+    #[test]
     fn hands_the_uri_over_once() {
         put("xmpp:a@b.org".into());
         put("xmpp:c@d.org".into());
