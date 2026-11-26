@@ -25,6 +25,15 @@ new words: the end-to-end tests find controls by their English labels.
   on servers that only take it right after a password sign-in, the app
   now signs in once more with the current password to make the change.
   A wrong current password says so.
+- Workspaces: one workspace, "Default", holds every chat of every account
+  and takes the place of the "Everything" tile. It syncs, can be renamed
+  and edited, and deleted while another workspace is there; the last one
+  always stays. A new install starts with Default alone.
+- On a phone, pull the chat list down at the top for the search bar, as on
+  iOS, and up past its end for the workspaces' bar (the tiles and "+ New").
+  The pulled bar goes again when the list scrolls or you tap elsewhere; a
+  long press on a tile edits or deletes it. "Show search bar" still keeps
+  the search out; with two workspaces or more the bar stays out as before.
 - Group encryption (MLS): "Schedule message…" is not offered in a
   room or channel with MLS, since it would go out unencrypted; messages
   already scheduled there when MLS comes on are cancelled, and the chat

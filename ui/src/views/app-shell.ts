@@ -162,6 +162,11 @@ export class AimAppShell extends LitElement {
                 display: none;
             }
 
+            /* The bar while a pull at the list's end draws it (list-pull.ts), from nothing to its height. */
+            .ws-bar.pulling {
+                overflow: hidden;
+            }
+
             /* One pane at phone width: the list, or the chat
                once one is open; the details always as a sheet there. */
             @media (max-width: 720px) {
@@ -171,6 +176,10 @@ export class AimAppShell extends LitElement {
 
                 .ws-bar {
                     display: flex;
+                }
+
+                .ws-bar.stowed:not(.pulling) {
+                    display: none;
                 }
 
                 .list-column {
@@ -275,6 +284,31 @@ export class AimAppShell extends LitElement {
     #offGuest: (() => void) | undefined;
     #onPageHide = () => guest(this.store).pageHide();
 
+    /** A pull at the list's end draws the stowed bar (chat-list.ts, list-pull.ts): `progress` of its height, 0 when let go. */
+    #onBarPull = (e: CustomEvent<{ progress: number }>) => {
+        const bar = this.renderRoot.querySelector<HTMLElement>('aim-workspace-rail.ws-bar');
+        if (!bar) return;
+        const p = e.detail.progress;
+        if (p > 0) {
+            bar.classList.add('pulling');
+            bar.style.height = `${Math.round(p * 64)}px`;
+            bar.style.opacity = p.toFixed(2);
+        } else {
+            bar.classList.remove('pulling');
+            bar.style.height = '';
+            bar.style.opacity = '';
+        }
+    };
+
+    /** A press anywhere but on the pulled bar puts it away (the user, 2026-11-26: "hides again on scroll/tap elsewhere"). */
+    #pressBesideBar = (e: PointerEvent) => {
+        const ws = workspaces(this.store);
+        if (!ws.pulled) return;
+        const bar = this.renderRoot.querySelector('aim-workspace-rail.ws-bar');
+        if (bar && e.composedPath().includes(bar)) return;
+        ws.reveal(false);
+    };
+
     #onKey = (e: KeyboardEvent) => {
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
     };
@@ -324,14 +358,21 @@ export class AimAppShell extends LitElement {
         // A guest's page and shell (state/guest.ts) stand in for the whole window while up.
         this.#offGuest = guest(this.store).subscribe(() => this.requestUpdate());
         window.addEventListener('pagehide', this.#onPageHide);
-        // The workspaces' rail comes and goes with them (two or more).
-        let rail = workspaces(this.store).railShown;
+        // The workspaces' rail comes and goes with them (two or more), the phone's bar with a pull too.
+        const railKey = () => {
+            const ws = workspaces(this.store);
+            return `${ws.railShown} ${ws.barShown} ${ws.pullable}`;
+        };
+        let rail = railKey();
         this.#offWs = workspaces(this.store).subscribe(() => {
             // Only the rail's coming or going is the shell's; the rail and the list draw the rest.
-            if (workspaces(this.store).railShown === rail) return;
-            rail = !rail;
+            const now = railKey();
+            if (now === rail) return;
+            rail = now;
             this.requestUpdate();
         });
+        this.addEventListener('workspaces-pull', this.#onBarPull as EventListener);
+        this.addEventListener('pointerdown', this.#pressBesideBar, true);
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             // An account may have come up before the accounts were known:
@@ -380,6 +421,8 @@ export class AimAppShell extends LitElement {
         this.#offGuest?.();
         window.removeEventListener('pagehide', this.#onPageHide);
         this.#offWs?.();
+        this.removeEventListener('workspaces-pull', this.#onBarPull as EventListener);
+        this.removeEventListener('pointerdown', this.#pressBesideBar, true);
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -525,7 +568,10 @@ export class AimAppShell extends LitElement {
         // The call with the open chat's contact, for the header's buttons:
         // the call itself is drawn by its sheet, or by the dock's strip.
         const here = Object.values(s.calls).find((c) => c.acc === s.activeAccount && c.peer === s.openChat) ?? null;
-        const railShown = workspaces(this.store).railShown;
+        const ws = workspaces(this.store);
+        const railShown = ws.railShown;
+        // The phone's bar: out with two workspaces, or pulled up; stowed (there for a pull to draw) while one may be.
+        const bar = ws.barShown || ws.pullable;
         return html`
             ${error ? html`<div class="banner" role="status">${s.activeAccount}: ${error}</div>` : nothing}
             <aim-call-dock .store=${this.store}></aim-call-dock>
@@ -542,7 +588,7 @@ export class AimAppShell extends LitElement {
                         @open-chat=${(e: CustomEvent<{ acc: string; jid: string }>) => this.#openFromList(e.detail)}
                         @row-menu=${(e: CustomEvent<{ acc: string; jid: string; x: number; y: number }>) => this.#rowMenu(e.detail)}
                     ></aim-chat-list>
-                    ${railShown ? html`<aim-workspace-rail class="ws-bar" .store=${this.store} layout="bar"></aim-workspace-rail>` : nothing}
+                    ${bar ? html`<aim-workspace-rail class="ws-bar ${ws.barShown ? '' : 'stowed'}" .store=${this.store} layout="bar"></aim-workspace-rail>` : nothing}
                 </div>
                 <aim-pane-divider></aim-pane-divider>
                 <aim-chat-view

@@ -54,6 +54,9 @@ async function seeded(lists: Record<string, ChatEntry[]>) {
     transport.answer('roster', 'get', []);
     await flush();
     transport.answer('calls', 'list', []);
+    // libtacky's Default workspace (every chat of every account), as the first `workspaces` verb makes it.
+    transport.answer('workspaces', 'list', [{ id: 't7505d64a', name: 'Default', builtin: false, filter: { auto: 'default' } }] as never);
+    transport.answer('workspaces', 'active', 't7505d64a');
     await begun;
     transport.sent = [];
     return { transport, store };
@@ -223,7 +226,7 @@ describe('the list of every account', () => {
         return { store, el, shown };
     }
 
-    it('draws every account\'s chats under Everything, and keeps them when the drawer picks another identity', async () => {
+    it('draws every account\'s chats under Default, and keeps them when the drawer picks another identity', async () => {
         const { store, el, shown } = await twoAccounts();
         expect(shown()).toEqual(['mira', 'boss', 'mira']);
         // Every account shown: nothing waits elsewhere, the ☰ has no count.

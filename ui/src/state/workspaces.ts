@@ -8,7 +8,7 @@ import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
 import { tags } from './tags.js';
-import { t } from '../i18n/index.js';
+import { tc } from '../i18n/index.js';
 
 /**
  * Workspaces (WSP-DESIGN.md; the user, 2026-11-23: "workspaces replace
@@ -29,9 +29,14 @@ import { t } from '../i18n/index.js';
  * automatic per-account tiles go"; the accounts are the drawer's, which
  * picks the identity, views/drawer.ts): one the user never changed goes
  * once, everywhere (`#dropAccountTiles`); one per account is the user's
- * to make, with the editor's account rule. In their place Everything
- * leads the rail, every chat of every account: no record, the tags'
- * built-in `all` (EVERYTHING), drawn with two accounts or a workspace.
+ * to make, with the editor's account rule.
+ *
+ * One Default workspace (the user, 2026-11-26: "at least one workspace
+ * (Default) must always exist"): every chat of every account, a real
+ * record (`auto default`) that libtacky makes on the first `workspaces`
+ * verb, in place of the Everything tile of 0.9.0-beta7..beta10, synced,
+ * renamed and deleted like any other while another one is there; the last
+ * one stays (libtacky refuses it too; docs/protocol/tags-0.md §3c).
  *
  * Moved here from lane SL's per-room tag (state/room-tags.ts, gone): that
  * installation setting's room tags become room workspaces once, and the
@@ -82,12 +87,14 @@ export interface Workspace {
     /** A MUX room's workspace: its account and the room. */
     room: { acc: string; jid: string } | null;
     filter: TagFilter;
-    /** Everything: no record of its own, never edited, moved or deleted. */
-    all?: boolean;
+    /** Default (`auto default`): every chat of every account, its name drawn in the user's language until renamed. */
+    isDefault: boolean;
+    /** The name as the record keeps it (`name` is drawn: Default's in the user's language). */
+    tagName: string;
 }
 
-/** Everything's id: the tags' built-in All, which `workspaces select` takes and a deleted workspace falls back to. */
-export const EVERYTHING = 'all';
+/** Default's name as libtacky writes it, which the app draws in the user's language. */
+export const DEFAULT_NAME = 'Default';
 
 export function asWorkspace(tag: Tag): Workspace {
     const f = tag.filter;
@@ -97,13 +104,15 @@ export function asWorkspace(tag: Tag): Workspace {
     const room = kind === 'room' && a && b ? { acc: a, jid: b } : null;
     const color = (WS_COLORS as readonly string[]).includes(f.color ?? '') ? (f.color as WsColor) : '';
     const notify = (['all', 'mentions', 'none'] as const).find((n) => n === f.notify) ?? '';
-    const symbol = typeof f.symbol === 'string' && f.symbol ? f.symbol : account || room ? '' : '◆';
-    return { id: tag.id, name: tag.name, symbol, color, notify, auto, account, room, filter: f };
+    const isDefault = auto === 'default';
+    const symbol = typeof f.symbol === 'string' && f.symbol ? f.symbol : account || room ? '' : isDefault ? '★' : '◆';
+    const name = isDefault && tag.name === DEFAULT_NAME ? tc('workspace name', 'Default') : tag.name;
+    return { id: tag.id, name, symbol, color, notify, auto, account, room, filter: f, isDefault, tagName: tag.name };
 }
 
 /** The colour a workspace is drawn in: its own, else by what made it. */
 export function wsHue(w: Workspace): string {
-    return WS_HUES[w.color || (w.room ? 'purple' : w.account ? 'blue' : 'teal')];
+    return WS_HUES[w.color || (w.room || w.isDefault ? 'purple' : w.account ? 'blue' : 'teal')];
 }
 
 /** How loud a setting is, for the loudest of a chat's workspaces. */
@@ -126,18 +135,21 @@ export class Workspaces extends Observable {
         });
         store.subscribe(() => {
             const { accounts } = store.state;
-            // Everything comes with a second account.
+            // A workspace's accounts (accountsOf) follow the accounts.
             if (accounts !== this.#accounts) {
                 this.#accounts = accounts;
                 this.changed();
             }
         });
         store.settings.subscribe((key) => {
-            if (key === SHOW_WORKSPACES) this.changed();
+            if (key === SHOW_WORKSPACES) {
+                if (!chatlistView(store).workspacesShown) this.#pulled = false;
+                this.changed();
+            }
         });
     }
 
-    /** Every workspace of the user's (or a room's), in the rail's order; Everything is not one (`tiles`). */
+    /** Every workspace, Default among them, in the rail's order. */
     get list(): Workspace[] {
         const wire = tags(this.#store).custom;
         if (this.#seen?.wire !== wire) this.#seen = { wire, list: wire.map(asWorkspace) };
@@ -148,38 +160,55 @@ export class Workspaces extends Observable {
         return tags(this.#store).loaded;
     }
 
-    #everything: Workspace | null = null;
-
-    /**
-     * Everything, the rail's first tile: every chat of every account, while
-     * there is more than one account or any workspace; null otherwise (one
-     * account and nothing else: its list is everything already).
-     */
-    get everything(): Workspace | null {
-        if (!this.list.length && this.#store.state.accounts.length < 2) return null;
-        const name = t('Everything');
-        if (this.#everything?.name !== name) {
-            this.#everything = { id: EVERYTHING, name, symbol: '★', color: 'purple', notify: '', auto: '', account: '', room: null, filter: {}, all: true };
-        }
-        return this.#everything;
-    }
-
-    /** The rail's tiles: Everything, then the workspaces. */
+    /** The rail's tiles: the workspaces. */
     get tiles(): Workspace[] {
-        const all = this.everything;
-        return all ? [all, ...this.list] : this.list;
+        return this.list;
     }
 
-    /** The workspace in front: this device's choice, else the first tile (Everything). */
+    /** The workspace in front: this device's choice, else the first one. */
     get current(): Workspace | null {
         const tiles = this.tiles;
         const id = tags(this.#store).active;
         return tiles.find((w) => w.id === id) ?? tiles[0] ?? null;
     }
 
-    /** The rail (the bar on a phone) is drawn from two tiles up, while Show workspaces is on. */
+    /** The rail (the bar on a phone) is drawn from two workspaces up, while Show workspaces is on. */
     get railShown(): boolean {
         return this.tiles.length > 1 && chatlistView(this.#store).workspacesShown;
+    }
+
+    #pulled = false;
+
+    /**
+     * The phone's bar pulled up past the list's end (views/list-pull.ts; the
+     * user, 2026-11-26: "pulling up at the bottom opens the workspaces list
+     * with +"), there until the list scrolls or a press lands elsewhere.
+     * Only while Show workspaces is on and the bar is not out anyway.
+     */
+    get pulled(): boolean {
+        return this.#pulled && !this.railShown && chatlistView(this.#store).workspacesShown;
+    }
+
+    /** The phone's bar: out with two workspaces or more, or pulled up. */
+    get barShown(): boolean {
+        return this.railShown || this.pulled;
+    }
+
+    /** Whether a pull at the list's end may bring the bar up: Show workspaces on, the bar not out. */
+    get pullable(): boolean {
+        return chatlistView(this.#store).workspacesShown && !this.railShown;
+    }
+
+    /** Bring the pulled bar up, or put it away. */
+    reveal(on: boolean): void {
+        if (this.#pulled === on) return;
+        this.#pulled = on;
+        this.changed();
+    }
+
+    /** Whether `w` may be deleted: while another workspace is there (libtacky keeps the last). */
+    canRemove(w: Workspace): boolean {
+        return this.list.length > 1 && this.list.some((x) => x.id === w.id);
     }
 
     /** Whether `row` (of account `acc`) is under `w`. */
@@ -219,7 +248,7 @@ export class Workspaces extends Observable {
         return true;
     }
 
-    /** Move workspace `id` to place `to` among the workspaces (Everything stays first, not counted). */
+    /** Move workspace `id` to place `to` among the workspaces. */
     async move(id: string, to: number): Promise<void> {
         const ids = this.list.map((w) => w.id).filter((x) => x !== id);
         if (ids.length === this.list.length) return;
