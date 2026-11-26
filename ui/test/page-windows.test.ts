@@ -6,7 +6,8 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
-import { drawerItems } from '../src/views/drawer.js';
+import { accountMenuItems } from '../src/views/account-menu.js';
+import '../src/views/drawer.js';
 import type { AimDrawer } from '../src/views/drawer.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { useAvatars, useNetworkBadges } from '../src/views/avatar.js';
@@ -152,11 +153,11 @@ describe('the account menu’s windows', () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
-        const items = drawerItems(store, ACCOUNT);
+        const items = accountMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
         expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Settings') + 1);
         expect(items.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
-        expect(drawerItems(store, '').find((i) => i.label === 'Open new window')!.disabled).toBe(true);
+        expect(accountMenuItems(store, '').find((i) => i.label === 'Open new window')!.disabled).toBe(true);
         items.find((i) => i.label === 'Open new window')!.run();
         expect(mock.opened).toEqual([ACCOUNT]);
         const root = await drawerOf(store);
@@ -190,7 +191,7 @@ describe('the account menu’s windows', () => {
 
     it('has neither where no window can be opened (Android, a browser): an account has no menu of its own', async () => {
         const { backend, store } = await opened();
-        expect(drawerItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
+        expect(accountMenuItems(store, ACCOUNT).map((i) => i.label)).not.toContain('Open new window');
         const root = await drawerOf(store);
         const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
         root.querySelector('.acc')!.dispatchEvent(e);

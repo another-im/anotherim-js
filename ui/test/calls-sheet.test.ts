@@ -6,7 +6,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT, HISTORY } from '../src/protocol/mock/fixtures.js';
 import type { CallLogDirection, CallLogState, Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
-import { drawerItems } from '../src/views/drawer.js';
+import { accountMenuItems } from '../src/views/account-menu.js';
+import '../src/views/drawer.js';
 import { dayLabel } from '../src/views/format.js';
 import type { AimCallsSheet, CallRow } from '../src/views/calls-sheet.js';
 import '../src/views/features.js';
@@ -46,7 +47,7 @@ async function opened(accounts?: string[]) {
 
 /** The Calls sheet, opened from the drawer of `acc` and drawn with whatever `calls history` answered. */
 async function callsSheet(store: Store, overlays: AimOverlays, acc = ACCOUNT) {
-    drawerItems(store, acc)
+    accountMenuItems(store, acc)
         .find((i) => i.label === 'Calls')!
         .run();
     await overlays.updateComplete;
@@ -77,17 +78,17 @@ function row(chat: string, ago: number, state: CallLogState, direction: CallLogD
 const texts = (root: ShadowRoot, sel: string) => [...root.querySelectorAll(sel)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
 
 describe('Calls in the drawer (the user, 2026-11-23)', () => {
-    it('comes right after Contacts, with the telephone, opens the log of the identity in front, and is greyed out without one', async () => {
+    it('comes right after Saved messages, before Contacts (0.8\'s order), with the telephone, opens the log of the identity in front, and is greyed out without one', async () => {
         const { backend, store } = await opened();
-        const items = drawerItems(store, ACCOUNT);
+        const items = accountMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Contacts')).toBe(labels.indexOf('Saved messages') + 1);
-        expect(labels.indexOf('Calls')).toBe(labels.indexOf('Contacts') + 1);
+        expect(labels.indexOf('Calls')).toBe(labels.indexOf('Saved messages') + 1);
+        expect(labels.indexOf('Contacts')).toBe(labels.indexOf('Calls') + 1);
         const calls = items.find((i) => i.label === 'Calls')!;
         expect(calls).toMatchObject({ icon: 'call', disabled: false });
         calls.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
-        expect(drawerItems(store, '').find((i) => i.label === 'Calls')!.disabled).toBe(true);
+        expect(accountMenuItems(store, '').find((i) => i.label === 'Calls')!.disabled).toBe(true);
         await backend.stop();
     });
 });

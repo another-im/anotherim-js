@@ -3076,9 +3076,9 @@
   "{n} GB": "",
   "{n} KB": "",
   "{n} MB": "",
-  "{n} account": {
-    "one": "{n} account",
-    "other": "{n} accounts"
+  "{n} account connected": {
+    "one": "{n} account connected",
+    "other": "{n} accounts connected"
   },
   "{n} attachment": {
     "one": "{n} attachment",
