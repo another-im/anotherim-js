@@ -7,6 +7,8 @@ import '../src/views/chat-list.js';
 import '../src/views/drawer.js';
 import { chatlistView } from '../src/state/chatlist-view.js';
 import { unreadTotal } from '../src/state/unread.js';
+import { ACCOUNT_LABELS } from '../src/state/preferences.js';
+import { chatStyles } from '../src/state/chat-style.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 
 /*
@@ -223,7 +225,7 @@ describe('the list of every account', () => {
         await flush();
         await el.updateComplete;
         const shown = () => [...el.shadowRoot!.querySelectorAll('li .name')].map((n) => n.textContent?.trim());
-        return { store, el, shown };
+        return { store, el, shown, transport };
     }
 
     it('draws every account\'s chats under Default, and keeps them when the drawer picks another identity', async () => {
@@ -268,6 +270,38 @@ describe('the list of every account', () => {
         await el.updateComplete;
         expect(shown()).toEqual(['boss', 'mira']);
         expect(el.shadowRoot!.querySelector('.menu .others')).toBeNull();
+    });
+
+    it("names each row's account once Settings, Accounts' switch is on (off by default), by the name given it, the ring staying either way", async () => {
+        const { store, el, transport } = await twoAccounts();
+        // The accounts' XEP-0392 colours, which the rings are drawn in until one is chosen.
+        for (const [, token] of transport.calls('color', 'batch')) transport.deliver(['result', token!, { [ANN]: '#aa3355', [WORK]: '#3355aa' } as never]);
+        await flush();
+        await el.updateComplete;
+        const labels = () => [...el.shadowRoot!.querySelectorAll('li .acct')].map((n) => n.textContent?.trim());
+        const rings = () => [...el.shadowRoot!.querySelectorAll('li aim-avatar')].map((a) => (a as unknown as { ring: string }).ring);
+        expect(labels()).toEqual([]);
+        const tones = rings();
+        expect(tones).toEqual(['#aa3355', '#3355aa', '#3355aa']);
+        store.settings.set(ACCOUNT_LABELS, '1');
+        await el.updateComplete;
+        expect(labels()).toEqual(['ann', 'ann', 'ann']);
+        const titles = [...el.shadowRoot!.querySelectorAll('li .acct')].map((n) => n.getAttribute('title'));
+        expect(titles).toEqual([ANN, WORK, WORK]);
+        expect(rings()).toEqual(tones);
+        // The name the user gave an account (its default chat style's label) stands for the local part.
+        const read = chatStyles(store).refresh(WORK);
+        await flush();
+        const [, token] = transport.calls('chats', 'styles').at(-1)!;
+        transport.deliver(['result', token!, [{ color: '#3355aa', label: 'Work' }] as never]);
+        await read;
+        await flush();
+        await el.updateComplete;
+        expect(labels()).toEqual(['ann', 'Work', 'Work']);
+        store.settings.set(ACCOUNT_LABELS, '0');
+        await el.updateComplete;
+        expect(labels()).toEqual([]);
+        expect(rings()).toEqual(tones);
     });
 
     it('says in the drawer which account the list is, with Show workspaces off: its head and its tick follow a pick', async () => {
@@ -318,11 +352,9 @@ describe('<aim-chat-list> with several accounts', () => {
         chat({ acc: WORK, jid: 'mira@x', last_activity: 5 }),
     ];
 
-    it("marks each row with its account's local part, the whole JID on hover, only with two accounts", async () => {
+    it("names no row's account by default (the ring tells them apart), and none with one account", async () => {
         const { rows } = await mount(two);
-        const chips = rows().map((li) => li.querySelector('.acct'));
-        expect(chips.map((c) => c?.textContent)).toEqual(['ann', 'ann']);
-        expect(chips.map((c) => c?.getAttribute('title'))).toEqual([ANN, WORK]);
+        expect(rows().map((li) => li.querySelector('.acct'))).toEqual([null, null]);
         document.body.replaceChildren();
         const one = await mount([two[0]!]);
         expect(one.rows()[0]!.querySelector('.acct')).toBeNull();

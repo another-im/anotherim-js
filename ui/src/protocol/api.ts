@@ -131,6 +131,8 @@ export interface ChatStyleArgs {
     blur?: number;
     /** The account's default only: the account's colour among the user's accounts; '' drops it. */
     color?: string;
+    /** The account's default only: the account's name among the user's accounts; '' drops it. */
+    label?: string;
 }
 
 /** One entry of `chats styles` / `chats <ChatStyles>`: a style and its chat, no `jid` for the account's default. */

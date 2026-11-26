@@ -49,3 +49,35 @@ export async function setAccountColor(store: Store, acc: string, hex: string): P
         return err instanceof Error ? err.message : String(err);
     }
 }
+
+/**
+ * An account's name among the user's accounts (the user, 2026-11-27: "the
+ * account's name must be editable"): the label after a chat's name in the
+ * list, the "sending as" chip, the drawer's and Settings' account rows.
+ * Kept beside the colour on the account's default chat style (`chats
+ * set_style -label`, chatstyle-0.md), synced sealed to the account's
+ * devices and never published -- not the nickname, not the vCard. Empty,
+ * each place draws what it drew before (`fallback`).
+ */
+export const LABEL_MAX = 64;
+
+/** The name the user gave `acc`, '' when none. */
+export function chosenAccountLabel(store: Store, acc: string): string {
+    return String(chatStyles(store).own(acc, null)?.label ?? '').trim();
+}
+
+/** What `acc` is called where the user's accounts are told apart: their name for it, else `fallback` (by default its JID's local part). */
+export function accountLabel(store: Store | null | undefined, acc: string, fallback = acc.split('@')[0] || acc): string {
+    return (store && acc ? chosenAccountLabel(store, acc) : '') || fallback;
+}
+
+/** Name `acc`, or '' for the default; resolves to '' or the refusal in words. */
+export async function setAccountLabel(store: Store, acc: string, label: string): Promise<string> {
+    try {
+        await store.api.chatSetStyle(acc, { label: label.replace(/\s+/g, ' ').trim() });
+        await chatStyles(store).refresh(acc);
+        return '';
+    } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+    }
+}

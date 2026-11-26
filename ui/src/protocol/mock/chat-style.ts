@@ -92,6 +92,14 @@ function setStyle(args: Args, ctx: MockContext): void {
         if (String(args.color)) next.color = String(args.color).toLowerCase();
         else delete next.color;
     }
+    // Its name among the accounts, likewise.
+    if (args.label !== undefined) {
+        if (key) throw new Error("label is the account's, not a chat's: give no -jid");
+        const v = String(args.label).replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (v.length > 64) throw new Error('the label is at most 64 characters');
+        if (v) next.label = v;
+        else delete next.label;
+    }
     if (next.wallpaper === 'none') delete next.image;
     let refused = '';
     if (args.image !== undefined && args.wallpaper !== undefined && String(args.wallpaper) !== 'image') throw new Error('image needs the wallpaper image');

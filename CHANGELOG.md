@@ -14,6 +14,12 @@ new words: the end-to-end tests find controls by their English labels.
   lists the room and every channel as plain rows, the ones you have not
   joined dimmed. A new room joins the text channels it was made with, so
   they show at once; it showed its lobby alone.
+- Accounts: the account's name after a chat's name in the list is now
+  optional, Settings, Accounts, "Show account name in chat list", off by
+  default; the colour ring tells the accounts apart. An account can be
+  given its own name on its page ("Name and colour", once "Colour"),
+  shown in the list, the drawer, Settings and the "sending as" chip;
+  only your devices see it.
 - MLS rooms: your own corrected line keeps its shield; it was drawn red,
   "Not encrypted · edited", though it went encrypted (interop #39).
 

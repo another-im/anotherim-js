@@ -8,7 +8,7 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
-import { accountColor } from '../state/account-color.js';
+import { accountColor, accountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
@@ -27,7 +27,7 @@ import { menuItems, openMenu } from './menus.js';
 import { accountLine, accountMenuItems, onAccounts, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
 import { ownPresence } from '../state/own-presence.js';
-import { STATUS_DOTS, preferences } from '../state/preferences.js';
+import { ACCOUNT_LABELS, STATUS_DOTS, preferences } from '../state/preferences.js';
 import './presence-sheet.js';
 import { chatRowStyles, presenceWords } from './chat-row-styles.js';
 import { cornerMark } from './corner-mark.js';
@@ -1274,8 +1274,8 @@ export class AimChatList extends LitElement {
             this.#offPrefs?.();
             if (this.store) {
                 const offPrefs = preferences(this.store).subscribe(() => this.requestUpdate());
-                // The dots follow their switch at once, before Preferences has loaded too.
-                const offDots = this.store.settings.subscribe((key) => key === STATUS_DOTS && this.requestUpdate());
+                // The dots and the account label follow their switches at once, before Preferences has loaded too.
+                const offDots = this.store.settings.subscribe((key) => (key === STATUS_DOTS || key === ACCOUNT_LABELS) && this.requestUpdate());
                 this.#offPrefs = () => (offPrefs(), offDots());
             } else this.#offPrefs = undefined;
             this.#offUnread?.();
@@ -1909,6 +1909,8 @@ export class AimChatList extends LitElement {
         const hint = self || pm || otr ? NO_HINT : strangerHint(this.store, acc, c);
         // The account's colour, where the list holds more than one account (state/account-color.ts).
         const accTone = many && acc && this.store ? accountColor(this.store, acc) : '';
+        // Its name after the chat's, once Settings, Accounts turns it on (off by default: the ring tells them apart).
+        const accLabel = many && !!acc && !!this.store && this.store.settings.get(ACCOUNT_LABELS, '0') === '1';
         // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
         // A pinned row of the list's own run (not a search's contact): its account and place, for the Ctrl+drag (pin-drag.ts).
         const place = closable && c.pinned ? c.pinned : 0;
@@ -2011,7 +2013,7 @@ export class AimChatList extends LitElement {
                             ${secret ? kindLock('telegram', 14, secretLabel, sstate === 'ready') : nothing}
                             ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${shownName}</span>
                             ${addressTag(hint.address)}
-                            ${many && acc ? html`<span class="acct" title=${acc} style=${accTone ? `--acct:${accTone}` : nothing}>${acc.split('@')[0]}</span>` : nothing}
+                            ${accLabel ? html`<span class="acct" title=${acc} style=${accTone ? `--acct:${accTone}` : nothing}>${accountLabel(this.store, acc)}</span>` : nothing}
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                             ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
                         </span>

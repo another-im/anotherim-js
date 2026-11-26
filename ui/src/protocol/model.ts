@@ -1686,6 +1686,8 @@ export interface ChatStyle {
     image?: ChatStyleImage;
     /** The account's default only: the account's colour among the user's accounts (state/account-color.ts), never the chat's look. */
     color?: string;
+    /** The account's default only: the account's name among the user's accounts (state/account-color.ts accountLabel). */
+    label?: string;
 }
 
 export interface ChatStyleImage {

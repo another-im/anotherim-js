@@ -359,11 +359,12 @@ export class ChatStyles extends Observable {
     /** Drop a chat's own style, or with `jid` null the account's default; '' or the refusal in words. */
     async reset(acc: string, jid: string | null): Promise<string> {
         let refused = '';
-        // The default also keeps the account's colour, which is no part of the look: kept.
+        // The default also keeps the account's colour and name, which are no part of the look: kept.
         const color = jid ? '' : String(this.own(acc, null)?.color ?? '');
+        const label = jid ? '' : String(this.own(acc, null)?.label ?? '');
         try {
             await this.#store.api.chatClearStyle(acc, jid ?? undefined);
-            if (color) await this.#store.api.chatSetStyle(acc, { color });
+            if (color || label) await this.#store.api.chatSetStyle(acc, { ...(color ? { color } : {}), ...(label ? { label } : {}) });
         } catch (err) {
             refused = refusal(err);
         }
