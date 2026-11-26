@@ -17,7 +17,7 @@ import { androidShell, type AndroidShell } from './android-shell.js';
  * had nothing to go back from. What counts as a step back, outermost
  * first, is the order Esc would take: whatever floats on top
  * (`dismissTopLayer`: the menu, the dialog, the certificate question, the
- * topmost sheet, the add-account sheet), the chat's search bar or selection, and at phone width the
+ * topmost sheet, the add-account sheet), the chat's selection, then its search bar, and at phone width the
  * open chat itself (`app-shell.ts` shows one pane below 720px; wider, both
  * panes stand and a chat is not "gone into"), and last the chat list's
  * search (`onRootLayer`; the user, 2026-11-04: "When in chat list and
@@ -30,12 +30,12 @@ export function installShellBack(store: Store): void {
     const step = (): boolean => {
         if (dismissTopLayer(store)) return true;
         if (store.state.openChat) {
-            if (chatSearch(store).state.open) {
-                chatSearch(store).close();
-                return true;
-            }
             if (selection(store).count) {
                 selection(store).clear();
+                return true;
+            }
+            if (chatSearch(store).state.open) {
+                chatSearch(store).close();
                 return true;
             }
             if (typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches) {

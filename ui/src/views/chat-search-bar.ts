@@ -1,16 +1,22 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { chatSearch, type SearchState } from '../state/chat-search.js';
+import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
 
 /**
- * The bar that replaces the chat header while searching: the box, the
- * "Server" leg where the archive can search, the counter and the two steps --
- * `ChatPage.qml`'s search row. Enter steps to the older hit, Shift+Enter the
- * newer one, Esc closes. All of it drives `state/chat-search.ts`.
+ * The bar that replaces the chat header while searching: the box with its
+ * own close at its end, the "Server" leg where the archive can search, the
+ * counter and the two steps -- `ChatPage.qml`'s search row. The close sits
+ * inside the box, away from the window's buttons at the header's end
+ * (window-controls.ts), so the two crosses are not taken for each other
+ * (the user, 2026-11-26: the search's close was at the far left, the
+ * window's at the right, and people closed the app instead). Enter steps
+ * to the older hit, Shift+Enter the newer one, Esc clears the picked
+ * messages first and then closes. All of it drives `state/chat-search.ts`.
  */
 @customElement('aim-chat-search-bar')
 export class AimChatSearchBar extends LitElement {
@@ -23,6 +29,8 @@ export class AimChatSearchBar extends LitElement {
                 gap: 4px;
                 flex: 1;
                 min-width: 0;
+                /* Room between the steps and the window's buttons after the bar. */
+                margin-inline-end: 8px;
             }
 
             .field {
@@ -31,7 +39,7 @@ export class AimChatSearchBar extends LitElement {
                 display: flex;
                 align-items: center;
                 gap: 6px;
-                padding: 0 10px;
+                padding: 0 2px 0 10px;
                 height: 34px;
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-card);
@@ -71,6 +79,39 @@ export class AimChatSearchBar extends LitElement {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
                 flex: 0 0 auto;
+            }
+
+            /* The search's own close, at the box's end. */
+            .close {
+                display: grid;
+                place-items: center;
+                width: 28px;
+                height: 28px;
+                flex: 0 0 auto;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                background: none;
+                color: var(--text-dim);
+                cursor: pointer;
+            }
+
+            .close:hover {
+                color: var(--text-primary);
+                background: var(--menu-hover);
+            }
+
+            /* A narrow header (chat-view.ts's container): the Server leg
+               goes and the counter takes only its own width, so the steps
+               never run under the window's buttons. */
+            @container chat-header (max-width: 360px) {
+                .server {
+                    display: none;
+                }
+
+                .count {
+                    min-width: 0;
+                }
             }
         `,
     ];
@@ -113,21 +154,21 @@ export class AimChatSearchBar extends LitElement {
     override render() {
         const search = chatSearch(this.store);
         const s = this.s;
-        return html`<button class="tool" title=${t('Close search')} @click=${() => search.close()}>
-                ${icon('close')}<span class="sr-only">${t('Close search')}</span>
-            </button>
-            <label class="field">
+        return html`<div class="field">
                 ${icon('search', 16)}
-                <span class="sr-only">${t('Search this chat')}</span>
                 <input
                     type="text"
                     placeholder=${t('Search this chat')}
+                    aria-label=${t('Search this chat')}
                     autocomplete="off"
                     .value=${s.query}
                     @input=${(e: Event) => search.setQuery((e.target as HTMLInputElement).value)}
                     @keydown=${this.#onKey}
                 />
-            </label>
+                <button class="close" title=${t('Close search')} @click=${() => search.close()}>
+                    ${icon('close', 16)}<span class="sr-only">${t('Close search')}</span>
+                </button>
+            </div>
             ${s.remoteAvailable
                 ? html`<button
                       class="server"
@@ -160,7 +201,10 @@ export class AimChatSearchBar extends LitElement {
         } else if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
-            search.close();
+            // Picked messages go first, the search after (Telegram's order).
+            const sel = selection(this.store);
+            if (sel.count) sel.clear();
+            else search.close();
         }
     }
 }

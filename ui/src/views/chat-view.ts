@@ -1043,6 +1043,33 @@ export class AimChatView extends LitElement {
                 min-height: 0;
             }
 
+            /* The search under the picked messages' header (#searchRow). */
+            .search-row {
+                display: flex;
+                align-items: center;
+                padding: 4px var(--gutter);
+                background: var(--surface);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                flex: 0 0 auto;
+            }
+
+            /* The picked messages' bar at a phone's bottom (#pickBar),
+               in the input bar's place. */
+            .pick-bar {
+                display: flex;
+                align-items: center;
+                gap: 2px;
+                padding: 6px var(--gutter);
+                min-height: var(--header-height);
+                background: var(--surface);
+                border-top: var(--hairline-width) solid var(--hairline);
+                flex: 0 0 auto;
+            }
+
+            .pick-bar ~ * {
+                display: none !important;
+            }
+
             /* A companion drawn over the window from the column's place
                (attached-columns.ts): this view's stacking context holds its
                sheet, so the view comes up with it. */
@@ -1275,6 +1302,19 @@ export class AimChatView extends LitElement {
 
     /** The chat whose Media sheet is up over the field (`acc\njid`), '' for none. */
     @state() private mediaSheet = '';
+
+    /**
+     * One pane at a time (below 720px, app-shell.ts): with the search open,
+     * the picked messages' bar goes to the bottom in the input bar's place
+     * rather than over the search (`#header`, `#pickBar`).
+     */
+    @state() private narrow = false;
+
+    #narrowQuery: MediaQueryList | null = null;
+
+    #onNarrow = () => {
+        this.narrow = !!this.#narrowQuery?.matches;
+    };
 
     @query('.scroll') private scroller?: HTMLElement;
 
@@ -1593,6 +1633,11 @@ export class AimChatView extends LitElement {
         this.addEventListener('click', this.#swipe.click, true);
         this.addEventListener('touchmove', this.#swipe.touchmove, { passive: false });
         this.addEventListener('click', this.#afterButton);
+        if (typeof matchMedia === 'function') {
+            this.#narrowQuery = matchMedia('(max-width: 720px)');
+            this.#narrowQuery.addEventListener?.('change', this.#onNarrow);
+            this.#onNarrow();
+        }
         // A contact's idle time ages with no stanza to say so (state/idle.ts).
         this.#minute ??= setInterval(() => {
             const seen = this.#seen;
@@ -1672,6 +1717,8 @@ export class AimChatView extends LitElement {
         super.disconnectedCallback();
         document.removeEventListener('pointerdown', this.#outsideMedia, true);
         this.removeEventListener('click', this.#afterButton);
+        this.#narrowQuery?.removeEventListener?.('change', this.#onNarrow);
+        this.#narrowQuery = null;
         clearInterval(this.#minute);
         this.#minute = undefined;
         clearTimeout(this.#dayIdle);
@@ -2620,6 +2667,7 @@ export class AimChatView extends LitElement {
             </header>
             <div class="below">
                 <div class="main">
+                    ${this.#searchRow()}
                     ${this.store && !self && !this.chat.groupchat && !isMtproto(this.chat) && !secret
                         ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
                         : nothing}
@@ -2716,6 +2764,7 @@ export class AimChatView extends LitElement {
                         <div class="floatday" aria-hidden="true"></div>
                         ${this.#olderPill()} <div class="latest-slot"></div>
                     </div>
+                    ${this.#pickBar()}
                     ${this.store && !self && !this.chat.groupchat && !isPm(this.chat) && !isMtproto(this.chat) && !secret
                         ? html`<aim-local-time-hint .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-local-time-hint>`
                         : nothing}
@@ -2747,11 +2796,13 @@ export class AimChatView extends LitElement {
     #header(name: string, self = false) {
         const store = this.store;
         const sel = store ? selection(store) : null;
-        // The search over a selection, which comes back once it is closed:
-        // Ctrl+F with messages picked opens it (#76), and under the
-        // selection's bar it was out of sight until the selection went.
-        if (store && chatSearch(store).state.open) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
-        if (store && sel?.count) return this.#selectionHeader(store);
+        // Search and picked messages together, as Telegram has them: on a
+        // wide window the picked messages' bar takes the header and the
+        // search sits under it (`#searchRow`); on a phone the search keeps
+        // the header and the bar is at the bottom (`#pickBar`).
+        const searching = !!store && chatSearch(store).state.open;
+        if (store && sel?.count && !(searching && this.narrow)) return this.#selectionHeader(store);
+        if (store && searching) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
         const chat = this.chat!;
         if (store && isSecret(chat)) return this.#secretHeader(store, chat, name);
         // A room's private message is with an occupant, not a contact: no
@@ -3069,6 +3120,28 @@ export class AimChatView extends LitElement {
         return html`${button(t('Clear selection'), 'close', () => sel.clear())}
             <span class="count" role="status">${tn('{n} selected', '{n} selected', sel.count)}</span>
             ${this.#selectionActions(store).map((a) => button(a.label, a.icon, a.run))}`;
+    }
+
+    /** Whether the search is open over picked messages, which then share the screen. */
+    #searchAndPicks(): boolean {
+        const store = this.store;
+        return !!store && chatSearch(store).state.open && selection(store).count > 0;
+    }
+
+    /** The search under the picked messages' header, on a wide window. */
+    #searchRow() {
+        if (this.narrow || !this.#searchAndPicks()) return nothing;
+        return html`<div class="search-row"><aim-chat-search-bar .store=${this.store!}></aim-chat-search-bar></div>`;
+    }
+
+    /**
+     * The picked messages' bar at the bottom, on a phone with the search
+     * open in the header; the input bar and what goes with it step aside
+     * (`.pick-bar ~ *`) until the selection is cleared.
+     */
+    #pickBar() {
+        if (!this.narrow || !this.#searchAndPicks()) return nothing;
+        return html`<div class="pick-bar">${this.#selectionHeader(this.store!)}</div>`;
     }
 
     /**

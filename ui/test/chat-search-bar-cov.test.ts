@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Store } from '../src/state/store.js';
 import { chatSearch } from '../src/state/chat-search.js';
+import { selection } from '../src/state/selection.js';
 import '../src/views/chat-search-bar.js';
 import type { AimChatSearchBar } from '../src/views/chat-search-bar.js';
 
@@ -130,6 +131,35 @@ describe('<aim-chat-search-bar>', () => {
         const esc = b.key('Escape');
         expect(esc.defaultPrevented).toBe(true);
         expect(outside).not.toHaveBeenCalled();
+        expect(chatSearch(b.store).state.open).toBe(false);
+    });
+
+    // The user, 2026-11-26: the search's close sat at the bar's far left
+    // and the window's at the header's right, and closing the search closed
+    // the app. Its close is now inside the box, at its end, and closes the
+    // search alone.
+    it('has its own close inside the box, after the words, that closes the search only', async () => {
+        const b = await bar(true);
+        const close = b.root.querySelector<HTMLButtonElement>('.field > button.close')!;
+        expect(close.title).toBe('Close search');
+        expect(b.input.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // Nothing of the bar before the box: the close no longer leads it.
+        expect([...b.root.children].find((e) => e.localName !== 'style')?.classList.contains('field')).toBe(true);
+        expect(b.root.querySelectorAll('button[title="Close search"]')).toHaveLength(1);
+        close.click();
+        expect(chatSearch(b.store).state.open).toBe(false);
+        expect(b.store.state.openChat).toBe(PAVEL);
+    });
+
+    it('Esc with messages picked clears them first and keeps the search, the next Esc closes it', async () => {
+        const b = await bar(false);
+        const sel = selection(b.store);
+        sel.toggle(hit(30) as never);
+        expect(sel.count).toBe(1);
+        expect(b.key('Escape').defaultPrevented).toBe(true);
+        expect(sel.count).toBe(0);
+        expect(chatSearch(b.store).state.open).toBe(true);
+        b.key('Escape');
         expect(chatSearch(b.store).state.open).toBe(false);
     });
 });
