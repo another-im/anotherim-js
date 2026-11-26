@@ -3598,5 +3598,11 @@
   "This link is for another server's web app": "Эта ссылка для веб-приложения другого сервера",
   "Open it there": "Открыть там",
   "Open in an XMPP app": "Открыть в XMPP-приложении",
-  "This data is from a newer version of another.im. Install the newer version again.": "Эти данные от более новой версии another.im. Снова установите более новую версию."
+  "This data is from a newer version of another.im. Install the newer version again.": "Эти данные от более новой версии another.im. Снова установите более новую версию.",
+  "Choose a wallpaper…": "Выбрать обои…",
+  "My devices": "Мои устройства",
+  "Profile style": "Оформление профиля",
+  "Remove wallpaper": "Убрать обои",
+  "Tells your accounts apart. Only you see it.": "Различает ваши аккаунты. Видите только вы.",
+  "Who sees it": "Кто видит"
 }

@@ -51,6 +51,7 @@ import { canEnable, openEncryptionInfo } from './encryption-info.js';
 import { pickedFiles, selectable, selection } from '../state/selection.js';
 import { keyboardPops } from './soft-keyboard.js';
 import type { Store } from '../state/store.js';
+import { accountColor } from '../state/account-color.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange } from '../state/wallpaper.js';
 import { chatStyles, deviceStyle, type ResolvedStyle } from '../state/chat-style.js';
@@ -4325,6 +4326,7 @@ export class AimChatView extends LitElement {
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
             .label=${t('Message {name}', { name })}
+            .sender=${this.#sender(store)}
             ?disabled=${!!out}
             .hold=${hold}
             .sendGate=${hold ? () => askOfflineSend(store, this.acc) : null}
@@ -4634,6 +4636,12 @@ export class AimChatView extends LitElement {
      * room the reply names the person rather than the room, which Qt's
      * banner does not; a room's name says nothing about whom one answers.
      */
+    /** The "sending as" chip: with more than one account, ours tinted with its colour (state/account-color.ts). */
+    #sender(store: Store): { label: string; title: string; color: string } | null {
+        if (!this.acc || store.state.accounts.length < 2) return null;
+        return { label: this.acc.split('@')[0], title: this.acc, color: accountColor(store, this.acc) };
+    }
+
     #banner(name: string): ComposerBanner | null {
         const store = this.store;
         const chat = this.chat;

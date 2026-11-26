@@ -3492,5 +3492,11 @@
   "This link is for another server's web app": "Este enlace es para la aplicación web de otro servidor",
   "Open it there": "Abrirlo allí",
   "Open in an XMPP app": "Abrir en una app XMPP",
-  "This data is from a newer version of another.im. Install the newer version again.": "Estos datos son de una versión más nueva de another.im. Vuelve a instalar la versión más nueva."
+  "This data is from a newer version of another.im. Install the newer version again.": "Estos datos son de una versión más nueva de another.im. Vuelve a instalar la versión más nueva.",
+  "Choose a wallpaper…": "Elegir un fondo…",
+  "My devices": "Mis dispositivos",
+  "Profile style": "Estilo del perfil",
+  "Remove wallpaper": "Quitar el fondo",
+  "Tells your accounts apart. Only you see it.": "Distingue tus cuentas. Solo tú lo ves.",
+  "Who sees it": "Quién lo ve"
 }

@@ -3394,5 +3394,11 @@
   "This link is for another server's web app": "See link on teise serveri veebirakenduse jaoks",
   "Open it there": "Ava seal",
   "Open in an XMPP app": "Ava XMPP-rakenduses",
-  "This data is from a newer version of another.im. Install the newer version again.": "Need andmed on another.im-i uuemast versioonist. Paigaldage uuem versioon uuesti."
+  "This data is from a newer version of another.im. Install the newer version again.": "Need andmed on another.im-i uuemast versioonist. Paigaldage uuem versioon uuesti.",
+  "Choose a wallpaper…": "Vali taustapilt…",
+  "My devices": "Minu seadmed",
+  "Profile style": "Profiili kujundus",
+  "Remove wallpaper": "Eemalda taustapilt",
+  "Tells your accounts apart. Only you see it.": "Eristab su kontosid. Näed ainult sina.",
+  "Who sees it": "Kes näeb"
 }
