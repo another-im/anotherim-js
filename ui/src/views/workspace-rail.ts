@@ -6,6 +6,7 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { workspaces, wsHue, type Workspace, type WsNotify } from '../state/workspaces.js';
 import { LONG_PRESS_MS } from './composer.js';
+import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { shortcut } from './shortcuts.js';
@@ -333,9 +334,10 @@ export class AimWorkspaceRail extends LitElement {
     }
 
     #at(e: Event): { x: number; y: number } {
-        const el = e.currentTarget as Element;
-        if (e instanceof MouseEvent && (e.clientX || e.clientY)) return { x: e.clientX, y: e.clientY };
-        const r = el.getBoundingClientRect();
+        const el = e.currentTarget as Element | null;
+        // A long press's menu comes with the tile's place and no target.
+        if (e instanceof MouseEvent && (e.clientX || e.clientY || !el)) return { x: e.clientX, y: e.clientY };
+        const r = el!.getBoundingClientRect();
         return this.layout === 'bar' ? { x: r.left, y: r.top } : { x: r.right + 4, y: r.top };
     }
 
@@ -382,6 +384,9 @@ export class AimWorkspaceRail extends LitElement {
                 ? window.setTimeout(() => {
                       this.#press = null;
                       this.#swallowClick = true;
+                      // The finger is still down: the engine's own long press
+                      // of it would land on the menu and close it (#98).
+                      holdUntilLift();
                       const r = el.getBoundingClientRect();
                       this.#menu(new MouseEvent('contextmenu', { clientX: r.left + r.width / 2, clientY: r.top }), w);
                   }, LONG_PRESS_MS)
