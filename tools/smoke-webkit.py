@@ -414,6 +414,8 @@ LIST_DRAG = "window.__listDrag = (sel, x0, x1) => { const L = document.querySele
 # The same drag left down mid way (no pointerup): the tab swipe's pages caught following the finger.
 LIST_HOLD = "window.__listHold = (sel, x0, x1) => { const L = document.querySelector('aim-app-shell').shadowRoot.querySelector('aim-chat-list').shadowRoot; const b = L.querySelector(sel); const y = b.getBoundingClientRect().top + 20; const p = (t, x) => b.dispatchEvent(new PointerEvent(t, { pointerType: 'touch', pointerId: 9, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true })); p('pointerdown', x0); for (let i = 1; i <= 6; i++) p('pointermove', x0 + (x1 - x0) * i / 6); }"
 LIST_TAB = "anotherim.store.feature('workspaces').current?.name"
+# The phone's workspaces' bar is away until pulled up (the user, 2026-11-27): brought out as the pull does, nothing on a desk.
+WS_REVEAL = "anotherim.store.feature('workspaces').reveal(true)"
 # Three tiles to swipe between: Default, then Unread and Groups (mock workspaces).
 WS_SWIPE = [
     "anotherim.store.settings.set('chatlist_groups', '0')",
@@ -1348,23 +1350,22 @@ SCREENS = [
         "",
         ('Ctrl+F away from the chat brings the row out, caret in the field, for this search only', f"!{CHAT}.querySelector('aim-chat-search-bar') && {LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter' && anotherim.store.settings.get('chatlist_search', '0') !== '1'"),
     ]),
-    # The chat list's sideways swipes by touch (the user, 2026-11-21:
-    # "swipe from left to right always switches page clockwise (all ->
-    # unread -> group). When swipe to the left on some contact, among
-    # 'close' there should be 'mute' and 'pin'. This phantom swipe which
-    # sometimes switches pages for now - completely remove."): a swipe to
-    # the left on a row, from anywhere on it, slides it over Close, Mute
-    # and Pin (Pin at the corner) and it stays so, the tab untouched; the
-    # same swipe between the rows is nothing; a swipe to the right is the
-    # next tab ("chat list swipe tab"); a tap on Close closes the chat
+    # The chat list's sideways swipes by touch (the user, 2026-11-21, and
+    # 2026-11-27: "contact swipe - we need to swipe from almost right
+    # corner to left corner. and if you start somewhere in center - doing
+    # group change swipe thing"): a swipe to the left from a row's end zone
+    # (its right fifth) slides it over Close, Mute and Pin (Pin at the
+    # corner) and it stays so, the tab untouched; any other sideways swipe
+    # switches the tab, Telegram's way, leftward the next and rightward the
+    # one before ("chat list swipe tab"); a tap on Close closes the chat
     # ("chat list swipe close").
     *[(f'chat list swipe reveal{suffix}', 380, 760, [
         LIST_DRAG,
         *WS_SWIPE,
-        ('the workspaces\' bar is out, Default in front', f"{LIST_TAB} === 'Chats'"),
-        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 200, 20)",
+        ('Default in front', f"{LIST_TAB} === 'Chats'"),
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 350, 100)",
         "",
-        ('a swipe to the left from the middle of a row reveals its buttons and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'Chats'; }})()"),
+        ('a swipe to the left from the right end of a row reveals its buttons and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'Chats'; }})()"),
         ('Close, Mute and Pin from the row outward, Pin at the corner, each its glyph and word, the row drawn off them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); return bs.map((x) => x.textContent.trim()).join('|') === 'Close|Mute|Pin' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Close chat|Mute…|Pin chat' && ['close', 'notificationsOff', 'pushPin'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && Math.abs(r[2].right - lr.right) <= 1 && Math.abs(br.right - r[0].left) <= 2 && Math.abs(r[0].right - r[1].left) <= 1 && Math.abs(r[1].right - r[2].left) <= 1 && r.every((x) => x.width >= 70 && x.height >= br.height - 1) && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
         ('three colours, none the row\'s, each word legible on its own and inside its button', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const bs = [...li.querySelectorAll('button.row-action')]; const bg = bs.map((x) => getComputedStyle(x).backgroundColor); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; return new Set(bg).size === 3 && !bg.includes(row) && bs.every((x) => getComputedStyle(x).color !== getComputedStyle(x).backgroundColor && x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
@@ -1372,29 +1373,35 @@ SCREENS = [
         LIST_DRAG,
         *WS_SWIPE,
         ('Default in front', f"{LIST_TAB} === 'Chats'"),
-        "window.__listDrag('.scroll', 300, 60)",
+        "window.__listDrag('.scroll', 120, 340)",
         "",
-        ('a swipe to the left between the rows is nothing: no workspace switched, nothing revealed', f"{LIST_TAB} === 'Chats' && !{LIST}.querySelector('li.revealed, li.swiping')"),
-        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 60, 300)",
+        ('a swipe to the right from the first is nothing: no workspace before it, nothing revealed', f"{LIST_TAB} === 'Chats' && !{LIST}.querySelector('li.revealed, li.swiping')"),
+        "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 260, 40)",
         "",
-        ('a swipe to the right on a row is the next workspace, Unread, the row untouched, nothing revealed', f"{LIST_TAB} === 'Unread' && !{LIST}.querySelector('li.revealed, li.swiping')"),
-        "window.__listDrag('.scroll', 60, 300)",
+        ('a swipe to the left from the middle of a row is the next workspace, Unread, the row untouched, nothing revealed', f"{LIST_TAB} === 'Unread' && !{LIST}.querySelector('li.revealed, li.swiping')"),
+        "window.__listDrag('.scroll', 260, 40)",
         "",
         ('again, between the rows too: Groups', f"{LIST_TAB} === 'Groups'"),
+        "window.__listDrag('.scroll', 260, 40)",
+        "",
+        ('Groups is the last: no wrapping round', f"{LIST_TAB} === 'Groups'"),
+        "window.__listDrag('.scroll', 60, 300)",
+        "",
+        ('a swipe to the right is the one before: Unread', f"{LIST_TAB} === 'Unread'"),
         ('the slide is over: the list in its place, whole, nothing left of the animation', f"(() => {{ const s = {LIST}.querySelector('.scroll'); const r = s.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return s.getAnimations().length === 0 && getComputedStyle(s).transform === 'none' && getComputedStyle(s).opacity === '1' && Math.abs(r.left - h.left) <= 1 && !{LIST}.host.hasAttribute('data-tab-slide'); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     # Mid drag (the user, 2026-11-21: "when you swipe groups in Telegram it
     # is animation like you really swiping it on screen"): the list follows
-    # the finger and the next tab's page, Unread, is beside it, coming in
-    # from the left; the shot is taken with the finger still down.
+    # the finger leftward and the next tab's page, Unread, is beside it,
+    # coming in from the right; the shot is taken with the finger still down.
     *[(f'chat list swipe tab mid{suffix}', 380, 760, [
         LIST_HOLD,
         *WS_SWIPE,
         ('Default in front', f"{LIST_TAB} === 'Chats'"),
-        "window.__listHold('li[data-jid=\"pavel@another.im\"] button.row', 40, 210)",
+        "window.__listHold('li[data-jid=\"pavel@another.im\"] button.row', 290, 120)",
         "",
         ('the next tab\'s page, Unread, is drawn beside the list, its rows there, only to be seen', f"(() => {{ const p = {LIST}.querySelector('.peek'); return !!p && p.dataset.tab === anotherim.store.feature('workspaces').tiles[1].id && p.hasAttribute('inert') && p.querySelectorAll('li').length > 0; }})()"),
-        ('the list has moved right with the finger (counted from the claim), the page abuts it on the left, both inside the list', f"(() => {{ const s = {LIST}.querySelector('.scroll'), p = {LIST}.querySelector('.peek'); const r = s.getBoundingClientRect(), q = p.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return r.left - h.left > 100 && r.left - h.left < 170 && Math.abs(q.right - r.left) <= 1 && Math.abs(q.top - r.top) <= 1 && {LIST}.host.hasAttribute('data-tab-slide') && getComputedStyle({LIST}.host).overflowX === 'clip'; }})()"),
+        ('the list has moved left with the finger (counted from the claim), the page abuts it on the right, both inside the list', f"(() => {{ const s = {LIST}.querySelector('.scroll'), p = {LIST}.querySelector('.peek'); const r = s.getBoundingClientRect(), q = p.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return h.left - r.left > 100 && h.left - r.left < 170 && Math.abs(q.left - r.right) <= 1 && Math.abs(q.top - r.top) <= 1 && {LIST}.host.hasAttribute('data-tab-slide') && getComputedStyle({LIST}.host).overflowX === 'clip'; }})()"),
         ('the workspace in front is still Default while the finger is down', f"{LIST_TAB} === 'Chats'"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     ('chat list swipe close', 380, 760, [
@@ -3172,6 +3179,8 @@ SCREENS = [
         f"{sheet('aim-mux-room')}.querySelector('.join').click()",
         "",
         "anotherim.store.ui.closeKind('mux-room')",
+        "",
+        WS_REVEAL,
         "",
         ('the room\'s workspace in the rail', f"[...{WS_TILES}].some((t) => t.textContent.includes('Another IM'))"),
         f"[...{WS_TILES}].find((t) => t.textContent.includes('Another IM')).click()",
@@ -11785,14 +11794,19 @@ def workspace_screens(theme, sfx):
         ], '', None, theme),
         (f'workspaces phone{sfx}', 380, 760, [
             *WS_SETUP,
+            ('four workspaces, the bar away until pulled up', f"!anotherim.store.feature('workspaces').barShown && {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect().height === 0"),
+            WS_REVEAL,
+            "",
             ws_pick('Chats'),
             "",
-            ('the bar under the list, Default first', f"(() => {{ const b = {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect(); return b.bottom >= innerHeight - 1 && b.height > 40 && {BAR}.querySelector('.ws[role=tab]').dataset.ws === 't7505d64a'; }})()"),
+            ('pulled up, the bar under the list, Default first', f"(() => {{ const b = {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect(); return b.bottom >= innerHeight - 1 && b.height > 40 && {BAR}.querySelector('.ws[role=tab]').dataset.ws === 't7505d64a'; }})()"),
             ('the header: ☰, the name and the glass; one pencil, the floating one', f"[...{LIST}.querySelectorAll('.title .tool')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.classList[1]).join() === 'menu,find' && {LIST}.querySelector('.fab').getBoundingClientRect().width > 0 && !{LIST}.querySelector('.ws-accounts')"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '', None, theme),
         (f'workspaces room phone{sfx}', 380, 760, [
             *WS_SETUP,
+            WS_REVEAL,
+            "",
             ws_pick('Another IM'),
             "",
             ('the room workspace on a phone: the room one plain row, no sections', f"!{LIST}.querySelector('.ws-section, li.mux-head, li.mux-ghost') && !!{LIST}.querySelector('ul.chats > li[data-jid=\"another@mux.another.im\"]')"),
@@ -11932,7 +11946,7 @@ def pull_screens(theme, sfx):
             LIST_PULL,
             "window.__listPull(200, 340)",
             "",
-            ('pulled past the threshold the search row stays out, whole, the caret not in it', f"(() => {{ const r = {SEARCH_ROW}; return !r.hidden && !r.classList.contains('pulling') && r.getBoundingClientRect().height >= 32 && {LIST}.activeElement !== {LIST}.querySelector('input.search'); }})()"),
+            ('pulled past the threshold the search row stays out, whole, the caret in it as the glass leaves it', f"(() => {{ const r = {SEARCH_ROW}; return !r.hidden && !r.classList.contains('pulling') && r.getBoundingClientRect().height >= 32 && {LIST}.activeElement === {LIST}.querySelector('input.search'); }})()"),
             "window.__listPull(200, 230)",
             "",
             ('a short pull while it is out changes nothing', f"!{SEARCH_ROW}.hidden"),
@@ -11984,6 +11998,37 @@ def pull_screens(theme, sfx):
             f"{LIST}.querySelector('header').dispatchEvent(new PointerEvent('pointerdown', {{ pointerType: 'touch', isPrimary: true, bubbles: true, composed: true, clientX: 100, clientY: 40 }}))",
             "",
             ('a press elsewhere puts the bar away', f"!anotherim.store.feature('workspaces').pulled && {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect().height === 0"),
+        ], '', None, theme),
+        (f'chat list pull search ready{sfx}', 380, 760, [
+            LIST_PULL,
+            "window.__listPull(200, 280, false)",
+            "",
+            ('far enough, before the lift the row says so: its box ringed', f"(() => {{ const r = {SEARCH_ROW}; return r.classList.contains('pulling') && r.classList.contains('ready') && getComputedStyle(r.querySelector('.search-box')).boxShadow !== 'none'; }})()"),
+        ], '', None, theme),
+        # The user, 2026-11-27: "for workspaces: just like search bar, hidden
+        # by default": with three workspaces the bar is away too, the pull up
+        # brings it, a step back (Esc here, Android's back there) takes it.
+        (f'chat list workspaces hidden{sfx}', 380, 760, [
+            LIST_PULL,
+            *WS_SWIPE,
+            ('three workspaces, and still no bar under the list', f"!anotherim.store.feature('workspaces').barShown && (!{SHELL}.querySelector('aim-workspace-rail.ws-bar') || {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect().height === 0) && {SEARCH_ROW}.hidden"),
+            LIST_TO_END,
+            "",
+            "window.__listPull(600, 460)",
+            "",
+            ('pulled up, the bar is out with the three', f"(() => {{ const b = {SHELL}.querySelector('aim-workspace-rail.ws-bar'); return anotherim.store.feature('workspaces').pulled && b.getBoundingClientRect().height > 40 && [...{BAR}.querySelectorAll('.ws[role=tab] .label')].map((l) => l.textContent).join() === 'Chats,Unread,Groups'; }})()"),
+        ], '', None, theme),
+        (f'chat list workspaces back{sfx}', 380, 760, [
+            LIST_PULL,
+            *WS_SWIPE,
+            LIST_TO_END,
+            "",
+            "window.__listPull(600, 460)",
+            "",
+            ('out', "anotherim.store.feature('workspaces').pulled"),
+            "(() => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; e?.blur(); })(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, composed: true, cancelable: true }))",
+            "",
+            ('a step back puts it away', f"!anotherim.store.feature('workspaces').pulled && {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect().height === 0"),
         ], '', None, theme),
         (f'chat list pull desk{sfx.replace(" phone", "")}', 1100, 720, [
             LIST_PULL,

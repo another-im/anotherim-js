@@ -6,13 +6,16 @@ import { backAtRoot, dismissRootLayer, installShellBack, resetBackHandled } from
 import { type AimChatList } from '../src/views/chat-list.js';
 import {
     ACTION_PX,
+    EDGE_MIN_PX,
+    EDGE_SHARE,
     LIST_SLOP_PX,
     SCROLL_REST_MS,
     SYSTEM_EDGE_PX,
     TAB_FRACTION,
+    inEndZone,
     listAxis,
     listSwipeKind,
-    nextTab,
+    neighbourTab,
     revealOffset,
     revealStays,
     rowSwipeMayStart,
@@ -45,6 +48,12 @@ import { fakeBackend, flush } from './fake-transport.js';
  *    completely remove." A row's swipe to the left reveals Close, Mute and
  *    Pin, a tap on one runs it; a swipe to the right is the next tab, and
  *    nothing else switches one.
+ *    And 2026-11-27: "please implement gesture to switch groups
+ *    left-right, just like in telegram swipe. and contact swipe - we need
+ *    to swipe from almost right corner to left corner. and if you start
+ *    somewhere in center - doing group change swipe thing." So now a
+ *    leftward swipe from a row's end zone reveals; any other sideways
+ *    swipe switches the tab, leftward the next, rightward the one before.
  * 2) "When in chat list and search is active, the 'Swipe left' gesture
  *    should close the search, not the application."
  * 3) "When search is active, the search close button (cross) should be
@@ -204,17 +213,35 @@ describe('the decisions', () => {
         expect(listAxis(-40, 0, 600)).toBe('none');
     });
 
-    it('toward the end a row with actions reveals from anywhere, a gap is nothing; toward the start it is the tabs, or nothing with no bar', () => {
-        const c: ListSwipeChoice = { actions: true, revealed: false, towardEnd: true, tabs: true };
+    it("a row's end zone is its last fifth toward its end, 64 px at least", () => {
+        expect(EDGE_SHARE).toBe(0.2);
+        expect(inEndZone(330, 0, 400, false)).toBe(true);
+        expect(inEndZone(310, 0, 400, false)).toBe(false);
+        expect(inEndZone(200, 0, 400, false)).toBe(false);
+        // A narrow row keeps a zone a thumb can find.
+        expect(inEndZone(300 - EDGE_MIN_PX, 0, 300, false)).toBe(true);
+        expect(inEndZone(300 - EDGE_MIN_PX - 1, 0, 300, false)).toBe(false);
+        // Right to left it is the left.
+        expect(inEndZone(70, 0, 400, true)).toBe(true);
+        expect(inEndZone(330, 0, 400, true)).toBe(false);
+        expect(inEndZone(1030, 1000, 400, true)).toBe(true);
+        expect(inEndZone(10, 0, 0, false)).toBe(false);
+    });
+
+    it('toward the end from the end zone a row with actions reveals; from anywhere else, or either way, it is the tabs, or nothing with none that way', () => {
+        const c: ListSwipeChoice = { actions: true, revealed: false, towardEnd: true, edge: true, tabs: true };
         expect(listSwipeKind(c)).toBe('reveal');
         expect(listSwipeKind({ ...c, tabs: false })).toBe('reveal');
-        // Right to left between the rows (or on a row with nothing to reveal) switches nothing.
-        expect(listSwipeKind({ ...c, actions: false })).toBe('none');
+        // From the centre: the tabs.
+        expect(listSwipeKind({ ...c, edge: false })).toBe('tabs');
+        expect(listSwipeKind({ ...c, edge: false, tabs: false })).toBe('none');
+        // Between the rows (or on a row with nothing to reveal), even from the end zone: the tabs.
+        expect(listSwipeKind({ ...c, actions: false })).toBe('tabs');
         expect(listSwipeKind({ ...c, towardEnd: false })).toBe('tabs');
         expect(listSwipeKind({ ...c, actions: false, towardEnd: false })).toBe('tabs');
         expect(listSwipeKind({ ...c, towardEnd: false, tabs: false })).toBe('none');
-        // A revealed row's own drag moves it, back or on, and is no tab swipe.
-        expect(listSwipeKind({ ...c, revealed: true, towardEnd: false })).toBe('reveal');
+        // A revealed row's own drag moves it, back or on, from anywhere, and is no tab swipe.
+        expect(listSwipeKind({ ...c, revealed: true, towardEnd: false, edge: false })).toBe('reveal');
     });
 
     it('the reveal follows the finger to the buttons, slower past them; it stays past half of them or on a fling out', () => {
@@ -233,32 +260,34 @@ describe('the decisions', () => {
         expect(revealStays(full, -0.6, full)).toBe(false);
     });
 
-    it('only a swipe toward the start switches a tab (rightward, leftward right to left), past a share of the width or on a fling that way', () => {
+    it('a tab swipe goes on its way past a share of the width or on a fling that way', () => {
         expect(TAB_FRACTION).toBe(0.35);
-        expect(tabStep(140, 0, 0, 400, false)).toBe(true);
-        // Past a fifth is short now: the page goes back.
-        expect(tabStep(120, 0, 0, 400, false)).toBe(false);
-        expect(tabStep(-140, 0, 0, 400, false)).toBe(false);
-        expect(tabStep(-140, 0, 0, 400, true)).toBe(true);
-        expect(tabStep(140, 0, 0, 400, true)).toBe(false);
-        expect(tabStep(40, 0, 0, 400, false)).toBe(false);
-        expect(tabStep(50, 0, 1, 400, false)).toBe(true);
-        expect(tabStep(40, 0, 1, 400, false)).toBe(false);
-        expect(tabStep(50, 0, 0.5, 400, false)).toBe(false);
-        expect(tabStep(50, 0, -1, 400, false)).toBe(false);
-        expect(tabStep(-50, 0, -1, 400, false)).toBe(false);
+        expect(tabStep(140, 0, 0, 400, 1)).toBe(true);
+        expect(tabStep(-140, 0, 0, 400, -1)).toBe(true);
+        // Past a fifth is short: the page goes back.
+        expect(tabStep(120, 0, 0, 400, 1)).toBe(false);
+        // Turned back past where it was claimed: back.
+        expect(tabStep(-140, 0, 0, 400, 1)).toBe(false);
+        expect(tabStep(140, 0, 0, 400, -1)).toBe(false);
+        expect(tabStep(40, 0, 0, 400, 1)).toBe(false);
+        expect(tabStep(50, 0, 1, 400, 1)).toBe(true);
+        expect(tabStep(-50, 0, -1, 400, -1)).toBe(true);
+        expect(tabStep(40, 0, 1, 400, 1)).toBe(false);
+        expect(tabStep(50, 0, 0.5, 400, 1)).toBe(false);
+        expect(tabStep(50, 0, -1, 400, 1)).toBe(false);
         // Flung back, it goes back however far it went.
-        expect(tabStep(300, 0, -1, 400, false)).toBe(false);
+        expect(tabStep(300, 0, -1, 400, 1)).toBe(false);
+        expect(tabStep(-300, 0, 1, 400, -1)).toBe(false);
         // A drag that ended more up or down than sideways is none.
-        expect(tabStep(150, 100, 0, 400, false)).toBe(true);
-        expect(tabStep(150, 200, 0, 400, false)).toBe(false);
+        expect(tabStep(150, 100, 0, 400, 1)).toBe(true);
+        expect(tabStep(150, 200, 0, 400, 1)).toBe(false);
     });
 
     it("the pages: the list goes the finger's way, the next one a width behind it; the glide starts at the finger's speed", () => {
-        expect(pageShift(0, 400, false)).toEqual({ page: 0, peek: -400 });
-        expect(pageShift(100, 400, false)).toEqual({ page: 100, peek: -300 });
-        expect(pageShift(400, 400, false)).toEqual({ page: 400, peek: 0 });
-        expect(pageShift(100, 400, true)).toEqual({ page: -100, peek: 300 });
+        expect(pageShift(0, 400, 1)).toEqual({ page: 0, peek: -400 });
+        expect(pageShift(100, 400, 1)).toEqual({ page: 100, peek: -300 });
+        expect(pageShift(400, 400, 1)).toEqual({ page: 400, peek: 0 });
+        expect(pageShift(100, 400, -1)).toEqual({ page: -100, peek: 300 });
         expect(easeOut(0)).toBe(0);
         expect(easeOut(1)).toBe(1);
         expect(easeOut(0.5)).toBeGreaterThan(0.5);
@@ -270,13 +299,15 @@ describe('the decisions', () => {
         expect(glideMs(100, 400, 10)).toBe(GLIDE_MIN_MS);
     });
 
-    it('the next tab is always forward, from the last back to the first', () => {
+    it('the tab either way, none past the first or the last (Telegram\'s, no wrapping round)', () => {
         const ids = ['all', 'unread', 'groupchats', 'work', 'family'];
-        expect(nextTab(ids, 'all')).toBe('unread');
-        expect(nextTab(ids, 'unread')).toBe('groupchats');
-        expect(nextTab(ids, 'groupchats')).toBe('work');
-        expect(nextTab(ids, 'family')).toBe('all');
-        expect(nextTab(['all'], 'all')).toBe('');
+        expect(neighbourTab(ids, 'all', 1)).toBe('unread');
+        expect(neighbourTab(ids, 'unread', 1)).toBe('groupchats');
+        expect(neighbourTab(ids, 'unread', -1)).toBe('all');
+        expect(neighbourTab(ids, 'family', 1)).toBe('');
+        expect(neighbourTab(ids, 'all', -1)).toBe('');
+        expect(neighbourTab(['all'], 'all', 1)).toBe('');
+        expect(neighbourTab(ids, 'gone', 1)).toBe('');
     });
 });
 
@@ -285,10 +316,10 @@ const words = (root: ShadowRoot, jid: string) => actionsOf(root, jid).map((b) =>
 const buttonOf = (root: ShadowRoot, jid: string, kind: string) => liOf(root, jid).querySelector<HTMLButtonElement>(`.row-actions button.row-${kind}`)!;
 
 describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end", () => {
-    it("a swipe from the row's middle reveals its three buttons, Close, Mute, Pin outward, and they stay; nothing is closed and the tab stays", async () => {
+    it("a swipe from the row's end zone reveals its three buttons, Close, Mute, Pin outward, and they stay; nothing is closed and the tab stays", async () => {
         const { el, root, transport, store } = await list();
         const row = rowOf(root, 'pavel@another.im');
-        const up = drag(row, MID_X(), MID_X() - 3 * ACTION_PX - 30);
+        const up = drag(row, END_X(), END_X() - 3 * ACTION_PX - 30);
         await el.updateComplete;
         expect(row.style.transform).toMatch(/^translateX\(-\d+/);
         expect(liOf(root, 'pavel@another.im').classList.contains('swiping')).toBe(true);
@@ -475,23 +506,23 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         const { el, root } = await list();
         const row = rowOf(root, 'pavel@another.im');
         // 30 px left and 12 down when judged: under three times as wide as high.
-        pointer('pointerdown', row, MID_X(), 100);
-        pointer('pointermove', row, MID_X() - 30, 112);
-        pointer('pointermove', row, MID_X() - 3 * ACTION_PX, 115);
-        pointer('pointerup', row, MID_X() - 3 * ACTION_PX, 115);
+        pointer('pointerdown', row, END_X(), 100);
+        pointer('pointermove', row, END_X() - 30, 112);
+        pointer('pointermove', row, END_X() - 3 * ACTION_PX, 115);
+        pointer('pointerup', row, END_X() - 3 * ACTION_PX, 115);
         // 11 px down before any sideways move: the scroll's, all the way.
-        pointer('pointerdown', row, MID_X(), 100);
-        pointer('pointermove', row, MID_X() - 2, 111);
-        pointer('pointermove', row, MID_X() - 3 * ACTION_PX, 111);
-        pointer('pointerup', row, MID_X() - 3 * ACTION_PX, 111);
+        pointer('pointerdown', row, END_X(), 100);
+        pointer('pointermove', row, END_X() - 2, 111);
+        pointer('pointermove', row, END_X() - 3 * ACTION_PX, 111);
+        pointer('pointerup', row, END_X() - 3 * ACTION_PX, 111);
         // A quick flick of 70 px: under a quarter of the buttons past the slop.
-        drag(row, MID_X(), MID_X() - 70, {}, 2)();
+        drag(row, END_X(), END_X() - 70, {}, 2)();
         await settle();
         await el.updateComplete;
         expect(row.style.transform).toBe('');
         expect(revealed(root)).toEqual([]);
         // A clear one past half of them stays.
-        drag(row, MID_X(), MID_X() - LIST_SLOP_PX - (3 * ACTION_PX) / 2 - 4, {}, 24)();
+        drag(row, END_X(), END_X() - LIST_SLOP_PX - (3 * ACTION_PX) / 2 - 4, {}, 24)();
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
@@ -511,14 +542,22 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
         expect(closes(transport)).toEqual([]);
     });
 
-    it('the self chat has no close, no pin and no mute (#140): no swipe at all', async () => {
-        const { el, root } = await list();
+    it('the self chat has no close, no pin and no mute (#140): no reveal, its end zone swipes the tab as the centre does', async () => {
+        const { el, root, store } = await list();
         drag(rowOf(root, ACC), END_X(), END_X() - 3 * ACTION_PX - 20)();
         await el.updateComplete;
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
-        expect(words(root, ACC)).toEqual([]);
+        expect(workspaces(store).current?.id).toBe('tunread');
+        // With no tabs, nothing at all.
+        document.body.replaceChildren();
+        const one = await list(ROWS, []);
+        drag(rowOf(one.root, ACC), END_X(), END_X() - 3 * ACTION_PX - 20)();
+        await settle();
+        await one.el.updateComplete;
+        expect(revealed(one.root)).toEqual([]);
+        expect(words(one.root, ACC)).toEqual([]);
     });
 
     it("on Android, a drag from the right edge's band is the system's", async () => {
@@ -531,14 +570,17 @@ describe("a chat row's Close, Mute and Pin, revealed by a swipe toward its end",
     });
 });
 
-describe("a swipe from left to right switches to the next workspace, and nothing else does", () => {
+describe('a sideways swipe from anywhere but a row\'s end zone switches the workspace, Telegram\'s way: leftward the next, rightward the one before', () => {
     const active = (store: Store) => workspaces(store).current?.id;
+    /** A swipe from the list's centre: leftward is the next tab, rightward the one before. */
+    const NEXT = (el: Element) => drag(el, MID_X() + 80, MID_X() - W() * 0.35)();
+    const BACK = (el: Element) => drag(el, MID_X() - 80, MID_X() + W() * 0.35)();
 
-    it('on a row: All, Unread, Group chats, then All again; the row is not touched', async () => {
+    it('on a row or between them: Chats, Unread, Groups, and no further; back the same way; the row is not touched', async () => {
         const { el, root, transport, store } = await list();
         expect(workspaces(store).railShown).toBe(true);
         const row = rowOf(root, 'pavel@another.im');
-        drag(row, MID_X() - 80, MID_X() + W() * 0.35)();
+        NEXT(row);
         await settle();
         await el.updateComplete;
         expect(active(store)).toBe('tunread');
@@ -553,52 +595,62 @@ describe("a swipe from left to right switches to the next workspace, and nothing
         expect(opened).toEqual([]);
         // Under Unread no row is left: the swipe is the list's between them.
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
+        NEXT(scroller);
         await settle();
         expect(active(store)).toBe('tgroups');
         await el.updateComplete;
-        // From the last tab, the first.
-        drag(rowOf(root, 'room@muc.another.im'), MID_X() - 80, MID_X() + W() * 0.35)();
+        // The last: no further, no wrapping round.
+        NEXT(rowOf(root, 'room@muc.another.im'));
+        await settle();
+        await el.updateComplete;
+        expect(active(store)).toBe('tgroups');
+        expect(root.querySelector('.peek')).toBeNull();
+        BACK(rowOf(root, 'room@muc.another.im'));
+        await settle();
+        expect(active(store)).toBe('tunread');
+        BACK(scroller);
+        await settle();
+        expect(active(store)).toBe(DEFAULT_WORKSPACE);
+        // The first: nothing before it.
+        BACK(scroller);
         await settle();
         expect(active(store)).toBe(DEFAULT_WORKSPACE);
     });
 
-    it('from right to left nothing switches: on a row it reveals, between the rows it is nothing', async () => {
+    it("leftward from a row's end zone reveals instead; between the rows it is the tab still", async () => {
         const { el, root, store } = await list();
-        drag(rowOf(root, 'pavel@another.im'), MID_X(), MID_X() - W() * 0.35)();
+        drag(rowOf(root, 'pavel@another.im'), END_X(), END_X() - W() * 0.35)();
         await settle();
         await el.updateComplete;
         expect(active(store)).toBe(DEFAULT_WORKSPACE);
         expect(revealed(root)).toEqual(['pavel@another.im']);
         root.querySelector('.scroll')!.dispatchEvent(new Event('scroll'));
         await settle();
+        await el.updateComplete;
+        expect(revealed(root)).toEqual([]);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        drag(scroller, MID_X(), MID_X() - W() * 0.35)();
+        drag(scroller, END_X(), END_X() - W() * 0.35)();
         await settle();
         await el.updateComplete;
-        expect(active(store)).toBe(DEFAULT_WORKSPACE);
         expect(revealed(root)).toEqual([]);
-        // Nor from a row's end part, nor flung.
-        drag(scroller, END_X(), 20)();
-        await settle();
-        expect(active(store)).toBe(DEFAULT_WORKSPACE);
+        expect(active(store)).toBe('tunread');
     });
 
     it('a short one, or one that turned back, switches nothing', async () => {
         const { root, store } = await list();
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        drag(scroller, MID_X(), MID_X() + 30)();
+        drag(scroller, MID_X(), MID_X() - 30)();
         await settle();
         expect(active(store)).toBe(DEFAULT_WORKSPACE);
-        // Out rightward, then back past where it began.
+        // Out leftward, then back past where it began.
         pointer('pointerdown', scroller, MID_X());
-        pointer('pointermove', scroller, MID_X() + 40);
-        pointer('pointermove', scroller, MID_X() + W() * 0.3);
         pointer('pointermove', scroller, MID_X() - 40);
-        pointer('pointerup', scroller, MID_X() - 40);
+        pointer('pointermove', scroller, MID_X() - W() * 0.3);
+        pointer('pointermove', scroller, MID_X() + 40);
+        pointer('pointerup', scroller, MID_X() + 40);
         await settle();
         expect(active(store)).toBe(DEFAULT_WORKSPACE);
-        drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
+        NEXT(scroller);
         await settle();
         expect(active(store)).toBe('tunread');
     });
@@ -614,13 +666,15 @@ describe("a swipe from left to right switches to the next workspace, and nothing
         chat({ jid: 'mira@example.org', name: 'Mira', last_activity: 4, unread: 2 }),
         chat({ jid: 'room@muc.another.im', name: 'Room', groupchat: true, room_state: 'joined', last_activity: 3 }),
     ];
+    /** Where a slow leftward swipe starts: right of the centre, short of the end zone. */
+    const FROM = () => MID_X() + 200;
 
     it("the list follows the finger with the next tab's page beside it, coming in from the side the finger left", async () => {
         const { el, root, store } = await list(UNREAD_ROWS);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
         expect(root.querySelector('.peek')).toBeNull();
-        const x0 = MID_X() - 200;
-        slow(scroller, x0, x0 + 100);
+        const x0 = FROM();
+        slow(scroller, x0, x0 - 100);
         await el.updateComplete;
         await frame();
         const peek = root.querySelector<HTMLElement>('.peek')!;
@@ -631,22 +685,22 @@ describe("a swipe from left to right switches to the next workspace, and nothing
         expect(peek.getAttribute('aria-hidden')).toBe('true');
         expect(el.hasAttribute('data-tab-slide')).toBe(true);
         // Counted from where the drag was claimed: no jump by the slop.
-        const at = shiftOf(scroller);
+        const at = -shiftOf(scroller);
         expect(at).toBeGreaterThan(100 - LIST_SLOP_PX - 13);
         expect(at).toBeLessThanOrEqual(100 - LIST_SLOP_PX + 13);
-        expect(shiftOf(peek)).toBe(at - W());
+        expect(shiftOf(peek)).toBe(W() - at);
         expect(scroller.style.willChange).toBe('transform');
-        // Further: both go on with it, the tab in front still All.
-        for (let x = x0 + 112; x <= x0 + 220; x += 12) pointer('pointermove', scroller, x);
+        // Further: both go on with it, the tab in front still Chats.
+        for (let x = x0 - 112; x >= x0 - 220; x -= 12) pointer('pointermove', scroller, x);
         await frame();
-        expect(shiftOf(scroller)).toBeGreaterThan(at + 100);
-        expect(shiftOf(peek)).toBe(shiftOf(scroller) - W());
+        expect(-shiftOf(scroller)).toBeGreaterThan(at + 100);
+        expect(shiftOf(peek)).toBe(shiftOf(scroller) + W());
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
         // Dragged back past where it was claimed, the page stops at its place.
-        for (let x = x0 + 200; x >= x0 - 100; x -= 12) pointer('pointermove', scroller, x);
+        for (let x = x0 - 200; x <= x0 + 100; x += 12) pointer('pointermove', scroller, x);
         await frame();
         expect(shiftOf(scroller)).toBe(0);
-        pointer('pointerup', scroller, x0 - 100);
+        pointer('pointerup', scroller, x0 + 100);
         await settle();
         await el.updateComplete;
         expect(root.querySelector('.peek')).toBeNull();
@@ -654,12 +708,29 @@ describe("a swipe from left to right switches to the next workspace, and nothing
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
     });
 
+    it("rightward the tab before comes in from the left", async () => {
+        const { el, root, store } = await list(UNREAD_ROWS);
+        workspaces(store).select('tunread');
+        await el.updateComplete;
+        const scroller = root.querySelector<HTMLElement>('.scroll')!;
+        const up = slow(scroller, MID_X() - 200, MID_X() - 50);
+        await el.updateComplete;
+        await frame();
+        const peek = root.querySelector<HTMLElement>('.peek')!;
+        expect(peek.dataset.tab).toBe(DEFAULT_WORKSPACE);
+        expect(shiftOf(scroller)).toBeGreaterThan(0);
+        expect(shiftOf(peek)).toBe(shiftOf(scroller) - W());
+        up();
+        await settle();
+        expect(workspaces(store).current?.id).toBe('tunread');
+    });
+
     it('let go short of 35 % it glides back; past it, on to the next tab, slow or flung', async () => {
         const { el, root, store } = await list(UNREAD_ROWS);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        const x0 = 100;
-        // 30 % of the width from the claim, slowly: back (the old 22 % rule switched).
-        slow(scroller, x0, x0 + LIST_SLOP_PX + W() * 0.3)();
+        const x0 = FROM();
+        // 30 % of the width from the claim, slowly: back.
+        slow(scroller, x0, x0 - LIST_SLOP_PX - W() * 0.3)();
         await frame();
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
         // Mid glide the page is still out, going back.
@@ -670,7 +741,7 @@ describe("a swipe from left to right switches to the next workspace, and nothing
         expect(root.querySelector('.peek')).toBeNull();
         expect(scroller.style.transform).toBe('');
         // 40 %, slowly: on. The tab changes when the page is in.
-        slow(scroller, x0, x0 + LIST_SLOP_PX + W() * 0.4)();
+        slow(scroller, x0, x0 - LIST_SLOP_PX - W() * 0.4)();
         await frame();
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
         await settle();
@@ -682,7 +753,7 @@ describe("a swipe from left to right switches to the next workspace, and nothing
         expect(el.hasAttribute('data-tab-slide')).toBe(false);
         expect([...root.querySelectorAll('.scroll li')].map((li) => (li as HTMLElement).dataset.jid)).toEqual(['mira@example.org']);
         // A short fling: on as well.
-        drag(scroller, x0, x0 + LIST_SLOP_PX + 90, {}, 3)();
+        drag(scroller, x0, x0 - LIST_SLOP_PX - 90, {}, 3)();
         await settle();
         await el.updateComplete;
         expect(workspaces(store).current?.id).toBe('tgroups');
@@ -691,26 +762,27 @@ describe("a swipe from left to right switches to the next workspace, and nothing
     it('a cancelled drag (the system took the touch) glides back', async () => {
         const { el, root, store } = await list(UNREAD_ROWS);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        slow(scroller, 100, 100 + W() * 0.6);
-        pointer('pointercancel', scroller, 100 + W() * 0.6);
+        slow(scroller, FROM(), FROM() - W() * 0.55);
+        pointer('pointercancel', scroller, FROM() - W() * 0.55);
         await settle();
         await el.updateComplete;
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
         expect(root.querySelector('.peek')).toBeNull();
     });
 
-    it('right to left the next page comes in from the right as the list goes left', async () => {
+    it('right to left it is mirrored: rightward the next page comes in from the left as the list goes right', async () => {
         const { el, root, store } = await list(UNREAD_ROWS);
         document.documentElement.setAttribute('dir', 'rtl');
         onTestFinished(() => document.documentElement.removeAttribute('dir'));
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        const x0 = MID_X() + 200;
-        const up = slow(scroller, x0, x0 - 150);
+        const x0 = MID_X() - 200;
+        const up = slow(scroller, x0, x0 + 150);
         await el.updateComplete;
         await frame();
         const peek = root.querySelector<HTMLElement>('.peek')!;
-        expect(shiftOf(scroller)).toBeLessThan(0);
-        expect(shiftOf(peek)).toBe(shiftOf(scroller) + W());
+        expect(peek.dataset.tab).toBe('tunread');
+        expect(shiftOf(scroller)).toBeGreaterThan(0);
+        expect(shiftOf(peek)).toBe(shiftOf(scroller) - W());
         up();
         await settle();
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
@@ -720,7 +792,7 @@ describe("a swipe from left to right switches to the next workspace, and nothing
         vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q }));
         const { el, root, store } = await list(UNREAD_ROWS);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        const up = slow(scroller, 100, 100 + LIST_SLOP_PX + W() * 0.4);
+        const up = slow(scroller, FROM(), FROM() - LIST_SLOP_PX - W() * 0.4);
         await el.updateComplete;
         await frame();
         expect(root.querySelector('.peek')).toBeNull();
@@ -739,15 +811,15 @@ describe("a swipe from left to right switches to the next workspace, and nothing
             scroller.dispatchEvent(e);
         };
         scrolled();
-        drag(scroller, 100, 100 + W() * 0.6, {}, 3)();
+        drag(scroller, FROM(), FROM() - W() * 0.55, {}, 3)();
         scrolled();
-        drag(rowOf(root, 'pavel@another.im'), MID_X(), MID_X() - 3 * ACTION_PX - 40, {}, 3)();
+        drag(rowOf(root, 'pavel@another.im'), END_X(), END_X() - 3 * ACTION_PX - 40, {}, 3)();
         await settle();
         await el.updateComplete;
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
         expect(revealed(root)).toEqual([]);
         clock += SCROLL_REST_MS;
-        drag(scroller, 100, 100 + W() * 0.6, {}, 3)();
+        drag(scroller, FROM(), FROM() - W() * 0.55, {}, 3)();
         await settle();
         expect(workspaces(store).current?.id).toBe('tunread');
     });
@@ -755,41 +827,45 @@ describe("a swipe from left to right switches to the next workspace, and nothing
     it('a swipe on a revealed list puts the buttons away as it switches', async () => {
         const { el, root, store } = await list();
         await revealRow(el, root, 'pavel@another.im');
-        drag(rowOf(root, ACC), MID_X() - 80, MID_X() + W() * 0.35)();
+        NEXT(rowOf(root, ACC));
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual([]);
         expect(active(store)).toBe('tunread');
     });
 
-    it("right to left, it is mirrored: leftward is the next tab, rightward on a row reveals", async () => {
+    it('right to left, the end zone is the left: rightward from it on a row reveals, from the centre it is the next tab', async () => {
         const { el, root, store } = await list();
         document.documentElement.setAttribute('dir', 'rtl');
         onTestFinished(() => document.documentElement.removeAttribute('dir'));
-        drag(rowOf(root, 'pavel@another.im'), W() * 0.45, W() * 0.45 + 3 * ACTION_PX + 20)();
+        const from = W() - END_X();
+        drag(rowOf(root, 'pavel@another.im'), from, from + 3 * ACTION_PX + 20)();
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
         expect(active(store)).toBe(DEFAULT_WORKSPACE);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        // Rightward between the rows: nothing.
         root.querySelector('.scroll')!.dispatchEvent(new Event('scroll'));
-        drag(scroller, MID_X(), MID_X() + W() * 0.35)();
+        // Leftward from the first: nothing before it.
+        drag(scroller, MID_X() + 80, MID_X() - W() * 0.35)();
         await settle();
         expect(active(store)).toBe(DEFAULT_WORKSPACE);
-        drag(scroller, MID_X() + 80, MID_X() - W() * 0.35)();
+        drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
         await settle();
         expect(active(store)).toBe('tunread');
     });
 
-    it('with one account and no workspace there are no tabs: left to right is nothing, right to left still reveals', async () => {
+    it('with one account and no workspace there are no tabs: from the centre nothing, from the end zone still a reveal', async () => {
         const { el, root, store } = await list(ROWS, []);
         await el.updateComplete;
         expect(workspaces(store).railShown).toBe(false);
-        drag(rowOf(root, 'pavel@another.im'), MID_X() - 80, MID_X() + W() * 0.35)();
+        NEXT(rowOf(root, 'pavel@another.im'));
+        BACK(rowOf(root, 'pavel@another.im'));
         await settle();
+        await el.updateComplete;
         expect(workspaces(store).current).toBeNull();
-        drag(rowOf(root, 'pavel@another.im'), MID_X(), MID_X() - 3 * ACTION_PX - 20)();
+        expect(revealed(root)).toEqual([]);
+        drag(rowOf(root, 'pavel@another.im'), END_X(), END_X() - 3 * ACTION_PX - 20)();
         await settle();
         await el.updateComplete;
         expect(revealed(root)).toEqual(['pavel@another.im']);
@@ -803,7 +879,7 @@ describe("with the groups' bar out, the swipe goes through its tabs: All, Groups
         chat({ jid: 'mira@example.org', name: 'Mira', last_activity: 3, groups: ['Work'] }),
     ];
 
-    it('All, Groups, Family, Work, then All again; the workspace stays', async () => {
+    it('All, Groups, Family, Work, and back to All; the workspace stays', async () => {
         const { el, root, store } = await list(GROUPED, WSS, true);
         const view = chatlistView(store);
         const rows = () => [...root.querySelectorAll<HTMLElement>('.scroll > ul.chats > li')].map((li) => li.dataset.jid);
@@ -812,8 +888,9 @@ describe("with the groups' bar out, the swipe goes through its tabs: All, Groups
         await root.querySelector('aim-group-bar')!.updateComplete;
         expect(tabs()).toEqual(['all', 'groups', 'g:Family', 'g:Work']);
         const scroller = root.querySelector<HTMLElement>('.scroll')!;
-        const step = async () => {
-            drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
+        const step = async (back = false) => {
+            if (back) drag(scroller, MID_X() - 80, MID_X() + W() * 0.35)();
+            else drag(scroller, MID_X() + 80, MID_X() - W() * 0.35)();
             await settle();
             await el.updateComplete;
         };
@@ -824,7 +901,10 @@ describe("with the groups' bar out, the swipe goes through its tabs: All, Groups
         expect(view.active(store.state.chats)).toBe('g:Family');
         expect(rows()).toEqual(['pavel@another.im']);
         await step();
+        expect(view.active(store.state.chats)).toBe('g:Work');
         await step();
+        expect(view.active(store.state.chats)).toBe('g:Work');
+        for (let i = 0; i < 3; i++) await step(true);
         expect(view.active(store.state.chats)).toBe('all');
         expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
     });

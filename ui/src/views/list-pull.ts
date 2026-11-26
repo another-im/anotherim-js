@@ -5,9 +5,12 @@ import { PHONE_QUERY } from '../state/dialogs.js';
  * down at the top brings the search bar out, as anotherim-swift's
  * ChatsListScreen does on iOS (SharedRevealScrollView), and up at the end
  * the workspaces' bar. The feel is the Swift one: the bar follows the
- * finger, at half its travel (the rubber band), as a share of its height
+ * finger, slower than it (the rubber band), as a share of its height
  * (`progress`, 0..1); let go at REVEAL_AT of it or more it stays out,
- * short of that it goes back.
+ * short of that it goes back. Tighter than Swift's since the user's
+ * 2026-11-27 "we need to make it more tight to open search bar": a short,
+ * deliberate pull (`PULL_PX`) is the whole bar; a press that stops a flick
+ * at the top (the host's `may` given its time) is no pull.
  *
  * Fed by the touch events (they keep coming after the browser took the
  * gesture for a scroll and cancelled the pointer) and by the pointer
@@ -18,16 +21,16 @@ import { PHONE_QUERY } from '../state/dialogs.js';
 
 /** The share of the bar's height at which a pull let go keeps it out (SharedRevealScrollView's revealThreshold). */
 export const REVEAL_AT = 0.87;
-/** The finger's travel that is the whole bar: twice its height, the rubber band halving it. */
-export const PULL_PX = 120;
+/** The finger's travel that is the whole bar (let go at REVEAL_AT of it, some 63 px, it stays). */
+export const PULL_PX = 72;
 /** How far the finger goes before the pull is decided: down, up, or not one (a sideways swipe, a scroll). */
 export const PULL_SLOP_PX = 8;
 
 export type PullEnd = 'top' | 'end';
 
 export interface PullHost {
-    /** Whether a pull at that end may start now. */
-    may(end: PullEnd): boolean;
+    /** Whether a pull at that end may start, the finger down at `at` (its event's timeStamp). */
+    may(end: PullEnd, at: number): boolean;
     /** The pull follows the finger: `progress` 0..1 of the bar. */
     progress(end: PullEnd, progress: number): void;
     /** Let go: the bar out (`open`) or back. */
@@ -45,7 +48,7 @@ function phone(): boolean {
 
 export class ListPull {
     #host: PullHost;
-    #start: { x: number; y: number; top: boolean; end: boolean } | null = null;
+    #start: { x: number; y: number; at: number; top: boolean; end: boolean } | null = null;
     /** '' undecided, 'none' not a pull, else the end pulled at. */
     #mode: '' | 'none' | PullEnd = '';
     #progress = 0;
@@ -59,7 +62,7 @@ export class ListPull {
         return this.#mode === 'top' || this.#mode === 'end';
     }
 
-    #begin(x: number, y: number, scroller: HTMLElement) {
+    #begin(x: number, y: number, at: number, scroller: HTMLElement) {
         if (!phone()) {
             this.#start = null;
             return;
@@ -68,7 +71,7 @@ export class ListPull {
         if (this.#start && this.#mode !== 'none' && this.#mode !== '') return;
         const top = scroller.scrollTop <= 0;
         const end = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
-        this.#start = { x, y, top, end };
+        this.#start = { x, y, at, top, end };
         this.#mode = '';
         this.#progress = 0;
     }
@@ -82,8 +85,8 @@ export class ListPull {
         if (this.#mode === '') {
             if (Math.hypot(dx, dy) < PULL_SLOP_PX) return false;
             const vertical = Math.abs(dy) > Math.abs(dx);
-            if (vertical && dy > 0 && s.top && this.#host.may('top')) this.#mode = 'top';
-            else if (vertical && dy < 0 && s.end && this.#host.may('end')) this.#mode = 'end';
+            if (vertical && dy > 0 && s.top && this.#host.may('top', s.at)) this.#mode = 'top';
+            else if (vertical && dy < 0 && s.end && this.#host.may('end', s.at)) this.#mode = 'end';
             else {
                 this.#mode = 'none';
                 return false;
@@ -108,7 +111,7 @@ export class ListPull {
 
     /** The scroller's pointer events: a finger's alone. */
     pointerdown = (e: PointerEvent) => {
-        if (e.pointerType === 'touch' && e.isPrimary) this.#begin(e.clientX, e.clientY, e.currentTarget as HTMLElement);
+        if (e.pointerType === 'touch' && e.isPrimary) this.#begin(e.clientX, e.clientY, e.timeStamp, e.currentTarget as HTMLElement);
     };
 
     pointermove = (e: PointerEvent) => {
@@ -127,7 +130,7 @@ export class ListPull {
                 this.cancel();
                 return;
             }
-            this.#begin(t.clientX, t.clientY, e.currentTarget as HTMLElement);
+            this.#begin(t.clientX, t.clientY, e.timeStamp, e.currentTarget as HTMLElement);
         },
         passive: true,
     };
