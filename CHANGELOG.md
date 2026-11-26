@@ -30,6 +30,12 @@ new words: the end-to-end tests find controls by their English labels.
   WebKitGTK 2.54.3.
 - Linux AppImage: WebKitGTK 2.54.3 (was 2.54.2), the security release
   WSA-2026-0007.
+- Linux AppImage: no more "undefined symbol: g_once_init_leave_pointer"
+  and "Failed to load module" lines on hosts with a newer GLib. The
+  AppImage loads its own GIO modules instead of the host's, so settings
+  are saved to the desktop's dconf again, and the file dialog shows network
+  places and Trash through the host's GVfs. The PackageKit GTK module
+  message is gone too.
 - A chat's notifications are one menu entry, "Notifications", in the chat
   list's and the chat's menus (was "Mute…" or "Unmute", and for a room
   "Every message" or "Mentions only"). It opens the levels in the menu's

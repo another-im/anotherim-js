@@ -314,6 +314,65 @@ rewrite() {
 }
 rewrite "$wk_bundle_src/" "/proc/self/cwd/$wk_rel/injected-bundle/"
 rewrite "$wk_helpers" "/proc/self/cwd/$wk_rel"
+
+# GIO's modules, the bundle's own. The bundled GLib (2.78, the image's)
+# otherwise scans its compiled-in /usr/lib64/gio/modules, which on a
+# Fedora or openSUSE host is the host's, built against a newer GLib:
+# "libdconfsettings.so: undefined symbol: g_once_init_leave_pointer",
+# the same for gvfs (2026-11-26), and GSettings fell back to a keyfile. So the
+# hook below points GIO_MODULE_DIR here. The modules are EL9's, built
+# against its GLib 2.68 and so running on 2.78: dconf (GSettings reads and
+# writes the desktop's settings), GnuTLS (libsoup's TLS; the GnuTLS it
+# links is already in usr/lib), the GNOME proxy settings, and GVfs's client
+# (network places, Trash and mounts in the file chooser, through the
+# host's gvfsd; the Dockerfile unpacks it). libproxy's module stays out:
+# its own plug-ins load from the host's directory, the same trap again.
+# The GVfs modules carry RPATH /usr/lib64/gvfs, which on the host is the
+# host's libgvfscommon, so each module's path is set to usr/lib, where
+# that library goes.
+echo "==> gio modules"
+giomoddir=$(pkg-config --variable=giomoduledir gio-2.0)
+gio_rel=usr/lib/gio/modules
+gio=$appdir/$gio_rel
+for m in libdconfsettings.so libgiognutls.so libgiognomeproxy.so libgvfsdbus.so libgioremote-volume-monitor.so; do
+    [ -f "$giomoddir/$m" ] || { echo "appimage.sh: no $giomoddir/$m (docker/appimage.Dockerfile)" >&2; exit 1; }
+    install -Dm755 "$giomoddir/$m" "$gio/$m"
+done
+install -Dm755 "$libdir/gvfs/libgvfscommon.so" "$appdir/usr/lib/libgvfscommon.so"
+linuxdeploy --appdir "$appdir" --deploy-deps-only "$gio" "${exclude[@]}"
+for m in "$gio"/*.so; do
+    patchelf --set-rpath '$ORIGIN/../..' "$m"
+done
+patchelf --set-rpath '$ORIGIN' "$appdir/usr/lib/libgvfscommon.so"
+gio-querymodules "$gio"
+for m in dconfsettings giognutls gvfsdbus; do
+    grep -q "^lib$m.so:" "$gio/giomodule.cache" || { echo "appimage.sh: $gio_rel/giomodule.cache has no lib$m.so" >&2; exit 1; }
+done
+# EL9's GnuTLS takes its priorities from the system's crypto policy
+# (/etc/crypto-policies, Fedora's and EL's), in allowlist mode: on a host
+# without one (Arch, Debian, Ubuntu) it allows nothing, and glib-networking
+# aborts the process at the first handshake ("Failed to set GnuTLS session
+# priority ... assertion failed: (priority)"). The image's DEFAULT policy
+# comes along, and the hook names it where the host has none. Trust is
+# p11-kit's, with EL9's paths: the host's anchors on Fedora, EL, openSUSE
+# and Arch; none on Debian and Ubuntu, where a certificate check fails
+# closed (before this, those hosts had no TLS module at all).
+install -Dm644 /usr/share/crypto-policies/DEFAULT/gnutls.txt "$appdir/usr/share/crypto-policies/gnutls.config"
+
+# PackageKit's GTK module, which GNOME's settings daemon names to every GTK
+# 3 program (XSETTINGS Gtk/Modules, from its gtk-modules directory) and
+# some sessions put in GTK_MODULES: the host's copy is built against the
+# host's GTK and GLib and fails to load here ('Failed to load module
+# "pk-gtk-module"'). The hook drops it from GTK_MODULES; the settings
+# route is not an environment variable, so an empty module of that name in
+# the bundle's GTK_PATH, searched before the host's directory, answers it.
+# What it would do -- offer to install a missing font or codec through the
+# host's package manager -- is not this bundle's to ask for.
+mkdir -p "$appdir/usr/lib/gtk-3.0/modules"
+gcc -shared -fPIC -O2 -Wl,-soname,libpk-gtk-module.so -x c - \
+    -o "$appdir/usr/lib/gtk-3.0/modules/libpk-gtk-module.so" <<'C'
+void gtk_module_init(int *argc, char ***argv) { (void)argc; (void)argv; }
+C
 # The session's environment before the bundle's hooks change it, for the
 # programs the app starts (src-tauri/src/opener.rs, linux-7): a browser or
 # a viewer must not get GDK_BACKEND=x11, the bundle's GTK_PATH, GIO and
@@ -324,7 +383,7 @@ rewrite "$wk_helpers" "/proc/self/cwd/$wk_rel"
 cat > "$appdir/apprun-hooks/anotherim-env.sh" <<'HOOK'
 #! /usr/bin/env bash
 ANOTHERIM_APPRUN_UNSET=
-for v in GDK_BACKEND GTK_DATA_PREFIX GTK_THEME XDG_DATA_DIRS GSETTINGS_SCHEMA_DIR GI_TYPELIB_PATH GTK_EXE_PREFIX GTK_PATH GTK_IM_MODULE_FILE GDK_PIXBUF_MODULE_FILE GIO_EXTRA_MODULES GST_REGISTRY_REUSE_PLUGIN_SCANNER GST_PLUGIN_SYSTEM_PATH_1_0 GST_PLUGIN_PATH_1_0 GST_PLUGIN_SCANNER_1_0 GST_PTP_HELPER_1_0 WEBKIT_INJECTED_BUNDLE_PATH LD_LIBRARY_PATH LD_PRELOAD; do
+for v in GDK_BACKEND GTK_DATA_PREFIX GTK_THEME XDG_DATA_DIRS GSETTINGS_SCHEMA_DIR GI_TYPELIB_PATH GTK_EXE_PREFIX GTK_PATH GTK_IM_MODULE_FILE GDK_PIXBUF_MODULE_FILE GIO_EXTRA_MODULES GIO_MODULE_DIR GTK_MODULES GNUTLS_SYSTEM_PRIORITY_FILE GST_REGISTRY_REUSE_PLUGIN_SCANNER GST_PLUGIN_SYSTEM_PATH_1_0 GST_PLUGIN_PATH_1_0 GST_PLUGIN_SCANNER_1_0 GST_PTP_HELPER_1_0 WEBKIT_INJECTED_BUNDLE_PATH LD_LIBRARY_PATH LD_PRELOAD; do
     if [ -n "${!v+x}" ]; then
         export "ANOTHERIM_APPRUN_SAVED_$v=${!v}"
     else
@@ -363,6 +422,33 @@ chmod 755 "$appdir/apprun-hooks/webkit.sh"
 grep -q 'apprun-hooks/"webkit.sh"' "$appdir/AppRun" || \
     sed -i 's|^exec "\$this_dir"/AppRun.wrapped|source "$this_dir"/apprun-hooks/"webkit.sh"\n\nexec "$this_dir"/AppRun.wrapped|' "$appdir/AppRun"
 grep -q 'webkit.sh' "$appdir/AppRun" || { echo "AppRun did not take the webkit hook" >&2; exit 1; }
+
+cat > "$appdir/apprun-hooks/gio.sh" <<'HOOK'
+#! /usr/bin/env bash
+# GIO loads the bundle's modules and none of the host's (docker/appimage.sh,
+# the gio step): the host's need the host's GLib. GIO_EXTRA_MODULES would
+# add a directory of the session's back, so it goes too (the env hook saved
+# both for the programs the app starts).
+export GIO_MODULE_DIR="$APPDIR/usr/lib/gio/modules"
+unset GIO_EXTRA_MODULES
+# The bundled GnuTLS's crypto policy: the host's where it has one, else
+# the bundle's copy of EL9's DEFAULT (docker/appimage.sh, the gio step).
+if [ -z "${GNUTLS_SYSTEM_PRIORITY_FILE-}" ] && [ ! -r /etc/crypto-policies/back-ends/gnutls.config ]; then
+    export GNUTLS_SYSTEM_PRIORITY_FILE="$APPDIR/usr/share/crypto-policies/gnutls.config"
+fi
+# PackageKit's GTK module out of the session's GTK_MODULES, every other one
+# kept in its place.
+if [ -n "${GTK_MODULES+x}" ]; then
+    m=":$GTK_MODULES:"
+    while [ "${m#*:pk-gtk-module:}" != "$m" ]; do m=${m//:pk-gtk-module:/:}; done
+    m=${m#:}; m=${m%:}
+    if [ -n "$m" ]; then export GTK_MODULES="$m"; else unset GTK_MODULES; fi
+fi
+HOOK
+chmod 755 "$appdir/apprun-hooks/gio.sh"
+grep -q 'apprun-hooks/"gio.sh"' "$appdir/AppRun" || \
+    sed -i 's|^exec "\$this_dir"/AppRun.wrapped|source "$this_dir"/apprun-hooks/"gio.sh"\n\nexec "$this_dir"/AppRun.wrapped|' "$appdir/AppRun"
+grep -q 'gio.sh' "$appdir/AppRun" || { echo "AppRun did not take the gio hook" >&2; exit 1; }
 
 # --exclude-library does not reach the plugins. Each one invokes linuxdeploy
 # again, and the nested run applies only linuxdeploy's own built-in blacklist,

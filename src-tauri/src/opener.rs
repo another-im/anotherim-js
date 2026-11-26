@@ -7,7 +7,7 @@
 //!
 //! On Linux the child must not inherit what the AppImage's AppRun set for
 //! the bundle (linux-7, 2026-11-02): GDK_BACKEND=x11, GTK_PATH,
-//! GTK_EXE_PREFIX, GIO_EXTRA_MODULES, GSETTINGS_SCHEMA_DIR, the GStreamer
+//! GTK_EXE_PREFIX, GIO_MODULE_DIR, GSETTINGS_SCHEMA_DIR, the GStreamer
 //! plug-in paths and the injected bundle, nor the AppImage's working
 //! directory, a FUSE mount that goes when the app quits. A browser or a
 //! viewer started with those loaded the bundle's modules against the
@@ -80,6 +80,9 @@ pub const APPRUN_VARS: &[&str] = &[
     "GTK_IM_MODULE_FILE",
     "GDK_PIXBUF_MODULE_FILE",
     "GIO_EXTRA_MODULES",
+    "GIO_MODULE_DIR",
+    "GTK_MODULES",
+    "GNUTLS_SYSTEM_PRIORITY_FILE",
     "GST_REGISTRY_REUSE_PLUGIN_SCANNER",
     "GST_PLUGIN_SYSTEM_PATH_1_0",
     "GST_PLUGIN_PATH_1_0",
