@@ -275,6 +275,40 @@ describe('the rail', () => {
         el.shadowRoot!.querySelector<HTMLElement>('.ws[data-ws]:not([data-ws="all"])')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Edit workspace…', 'Notifications', 'Mark all read', 'Delete workspace…']);
     });
+
+    // #98's case on the phone's bar: Android 16's own long press of the same
+    // finger comes after our 500 ms menu, hit-tested on it; it must not reach
+    // the tile (a second menu) nor the menu (its scrim closing it).
+    it("a finger's long press on a tile opens its menu once and keeps it through the engine's own long press and the lift", async () => {
+        const { store } = await world();
+        const el = await rail(store);
+        await waitUntil(() => el.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 3);
+        const tile = el.shadowRoot!.querySelector<HTMLElement>('.ws[data-ws]:not([data-ws="all"])')!;
+        const menus = vi.spyOn(store.ui, 'menu');
+        const finger = (type: string) => tile.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, cancelable: true, pointerType: 'touch', pointerId: 5, button: 0, clientX: 10, clientY: 10 }));
+        const engine = () => tile.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 10, clientY: 10 }));
+        vi.useFakeTimers();
+        try {
+            finger('pointerdown');
+            vi.advanceTimersByTime(600);
+            expect(menus).toHaveBeenCalledTimes(1);
+            expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Edit workspace…', 'Notifications', 'Mark all read', 'Delete workspace…']);
+            // The engine's long press of the same touch reaches nothing.
+            engine();
+            expect(menus).toHaveBeenCalledTimes(1);
+            finger('pointerup');
+            const end = new Event('touchend', { bubbles: true, composed: true, cancelable: true });
+            tile.dispatchEvent(end);
+            expect(end.defaultPrevented).toBe(true);
+            expect(store.ui.state.menu).toBeTruthy();
+            // Up: a right click is a right click again.
+            engine();
+            expect(menus).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+            store.ui.closeMenu();
+        }
+    });
 });
 
 describe('the editor', () => {
@@ -336,6 +370,25 @@ describe('the editor', () => {
         root.querySelector<HTMLButtonElement>('.drop-rule')!.click();
         await el.updateComplete;
         expect(el.filter().room_categories).toBeUndefined();
+    });
+
+    it('names an account by its full JID where another goes by the same name, and each chip tells its JID', async () => {
+        const accs = ['ann@one.example', 'ann@two.example', 'ann@three.example', 'bob@one.example'];
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: accs }), { timeoutMs: 4000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await waitUntil(() => tags(store).loaded);
+        const ws = await tags(store).save({ name: 'Mine', filter: {} as TagFilter });
+        const el = document.createElement('aim-workspace-editor-sheet') as AimWorkspaceEditorSheet;
+        el.store = store;
+        el.wsId = ws.id;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const chips = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.chips.accounts .chip')];
+        expect(chips.map((c) => [c.dataset.key, c.querySelector('.text')?.textContent, c.title])).toEqual(
+            accs.map((a) => [a, a.startsWith('ann@') ? a : 'bob', a]),
+        );
     });
 });
 

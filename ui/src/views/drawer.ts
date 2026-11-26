@@ -1,21 +1,16 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
-import { modules } from '../build-config.js';
 import { accountsState } from '../state/accounts.js';
-import { chatlistView } from '../state/chatlist-view.js';
 import { covers } from '../state/covers.js';
 import { ownPresence } from '../state/own-presence.js';
-import { openSelfChat, savedMessages } from '../state/self-chat.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { unreadTotal } from '../state/unread.js';
-import { canOpenWindows, openWindow } from '../state/windows.js';
-import { workspaces } from '../state/workspaces.js';
-import { accountLine, accountWindowItems } from './account-menu.js';
+import { canOpenWindows } from '../state/windows.js';
+import { accountLine, accountMenuItems, accountWindowItems } from './account-menu.js';
 import { shortJid } from './format.js';
 import { icon, type IconName } from './icon.js';
-import { menuItems } from './menus.js';
 import { holdLayer, trapTab } from './modal-layer.js';
 import { sharedStyles } from './shared-styles.js';
 import { registerSheet } from './sheets/registry.js';
@@ -37,12 +32,10 @@ import './avatar.js';
  * Show workspaces off, becomes that account's -- the head and the tick say
  * which (the list's own title says "Chats").
  *
- * Under the head: Set status, Saved messages, Contacts, Calls, New
- * workspace while the rail is away (one account and none yet), Settings,
- * Open new window where windows open, and what the app adds (Install app).
- * The rest of the account menu of before is the account's page (Settings,
- * Accounts & connection: Disconnect, Disable, Log out, Stickers, Service
- * discovery, XML console); Bookmarks is the Contacts window's.
+ * Under the head, 0.8's account menus in one list (`accountMenuItems`, the
+ * same the header's account menu has with one account): what the
+ * account in front does, from Set status to Service discovery; its XML
+ * console, Disconnect and Log out; then Settings and the app's own.
  */
 @customElement('aim-drawer')
 export class AimDrawer extends LitElement {
@@ -291,6 +284,23 @@ export class AimDrawer extends LitElement {
                 color: var(--text-dim);
             }
 
+            .row.danger,
+            .row.danger .icon {
+                color: var(--negative);
+            }
+
+            .row .text {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .row .text .line {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
             .row .label {
                 flex: 1;
                 min-width: 0;
@@ -406,7 +416,7 @@ export class AimDrawer extends LitElement {
             <nav aria-label=${t('Menu')} role="dialog" aria-modal="true" tabindex="-1">
                 ${acc ? this.#head(acc) : nothing} ${this.accountsOpen || !acc ? this.#accounts(acc) : nothing}
                 <ul class="items">
-                    ${drawerItems(this.store, acc).map((it) => this.#item(it))}
+                    ${accountMenuItems(this.store, acc).map((it) => this.#item(it))}
                 </ul>
             </nav>`;
     }
@@ -477,8 +487,10 @@ export class AimDrawer extends LitElement {
     #item(it: MenuItem) {
         return html`${it.separator ? html`<li role="separator"><hr /></li>` : nothing}
             <li>
-                <button class="row" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>
-                    ${it.icon ? icon(it.icon as IconName, 20) : nothing}<span class="label">${it.label}</span>
+                <button class="row ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>
+                    ${it.icon ? icon(it.icon as IconName, 20) : nothing}${it.subtitle
+                        ? html`<span class="text"><span class="label">${it.label}</span><span class="line">${it.subtitle}</span></span>`
+                        : html`<span class="label">${it.label}</span>`}
                 </button>
             </li>`;
     }
@@ -488,34 +500,6 @@ export class AimDrawer extends LitElement {
         this.close();
         fn?.();
     }
-}
-
-/**
- * The drawer's entries under its head, for the account in front `acc`:
- * Set status…, Saved messages (Chat with myself while Appearance draws the
- * chat as our own contact), Contacts, Calls; New workspace while the rail
- * is away; a line, Settings, Open new window where windows open, and what
- * the app adds (`contribute('settings', …)`: Install app).
- */
-export function drawerItems(store: Store, acc: string): MenuItem[] {
-    const has = !!acc;
-    const ws = workspaces(store);
-    return [
-        // Set status ends a Disconnect too (own-presence.ts `#shown`).
-        { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
-        savedMessages(store)
-            ? { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) }
-            : { label: t('Chat with myself'), icon: 'chatBubble', disabled: !has, run: () => void openSelfChat(store, acc) },
-        { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.show('contacts', { acc }) },
-        ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
-        // The rail's "+" while there is no rail to hold it.
-        ...(!ws.railShown && chatlistView(store).workspacesShown
-            ? [{ label: t('New workspace'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem]
-            : []),
-        { label: t('Settings'), icon: 'settings', separator: true, run: () => store.ui.open('preferences') },
-        ...(canOpenWindows() ? [{ label: t('Open new window'), icon: 'openInNew', disabled: !has, run: () => openWindow(acc) } satisfies MenuItem] : []),
-        ...menuItems('settings', {}, store),
-    ];
 }
 
 registerSheet('drawer', (_props, { store, close }) => html`<aim-drawer .store=${store} .close=${close}></aim-drawer>`);

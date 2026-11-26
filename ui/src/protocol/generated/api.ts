@@ -450,6 +450,8 @@ export type ChatEntry = {
     pm?: boolean;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
     presence?: string;
+    /** Since 1.3.0. The chat is on every message (`notify` `all`) but quiet: its alerts make no sound unless they mention us (`notify set -quiet`). */
+    quiet?: boolean;
     /** Since 1.3.0-rc1, beside mux_room: the feature vars a client needs to use the MUX channel (mux-0 7.1), as learnt from its disco#info or the room's channel list; https://ns.another.im/mls/1 for an MLS channel (mux_mls). Empty or absent for none. */
     requires?: string[];
     /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0-beta1. */
@@ -486,6 +488,8 @@ export type ChatStyle = {
     accent?: string;
     /** How far the host blurs the wallpaper, from 0 to 1. */
     blur?: number;
+    /** The account's default only: the account's colour among the user's accounts, `#rgb` or `#rrggbb`. */
+    color?: string;
     /** How far the host darkens the wallpaper, from 0 to 1. */
     dim?: number;
     /** The picture, with `wallpaper` `image`. Left out when its url's host is none of the account's (the storage service's domain, the upload service's or the account's: never fetched, logged once). */
@@ -1440,7 +1444,7 @@ export type Mention = {
     jid?: Jid;
     /** Since 1.0.5 (XEP-0513): `user` names one person (jid or occupant_id), `everyone` the whole room (#channel), `role` everyone holding `role`; since 1.3.0, read only, `affiliation` everyone with `affiliation` and `hat` everyone wearing `hat`. Unset on a reference that came (or went) without an explicit mention, which means `user`. */
     kind?: MentionKind;
-    /** Since 1.0.5. Read only: the sender marked the mention <noping/>, asking that the person not be alerted; such a mention never sets mentions_me (nor does our nick in the text beside one that names us). Absent otherwise; `message send` does not send it. */
+    /** Since 1.0.5. Read only: the sender marked the mention <noping/>, asking that the person not be alerted; such a mention never sets mentions_me (nor does our nick in the text beside it). Absent otherwise; `message send` does not send it. */
     noping?: boolean;
     /** Since 1.0.5 (XEP-0513, XEP-0421): the room occupant named, by the stable id a nick change does not move. It names us only in a room that vouches for occupant ids (MucRoomInfo.occupant_id). On `message send` the caller's own, else the occupant id of whoever is in the room under the uri's nick, where the room vouches for ids. */
     occupant_id?: string;
@@ -1503,7 +1507,7 @@ export type Message = {
     media?: string;
     /** XEP-0372 and (since 1.0.5) XEP-0513 mentions, their offsets indexing the body as stored (a reply's quote already gone), ordered by where they start, at most 64 (a message with more than 64 explicit mentions has none of them read); absent when there are none. */
     mentions?: Mention[];
-    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
+    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping), a reply to our message, or -- only in a message that marks no mention at all -- our nick where it addresses us (`@nick`, or the nick opening the text before a colon or comma, never in a link; since 1.3.0, before any whole word did: libtacky#55), or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
     /** Since 1.2.6. On a room message a moderator retracted (XEP-0425), the moderator as the room named them (usually room@service/nick), as <Retracted> -moderated_by told; kept on the tombstone, so it is there after a reload and for a moderation that came through the archive (MAM catch-up or history). Absent on every other row, a sender's own retraction included, when the room named no moderator, and on a tombstone stored before 1.2.6. */
     moderated_by?: string;
@@ -1600,7 +1604,7 @@ export type MessageContent = {
     by?: Jid;
     /** `media` only. */
     caption?: string;
-    /** Since 1.0.0-beta2. `unreadable` only: how many OMEMO messages of the day this device could not read, `not_for_us` plus `crypto` plus `unknown_sender`. */
+    /** Since 1.0.0-beta2. `unreadable` only: how many OMEMO messages of the day this device could not read, `not_for_us` plus `crypto` plus `unknown_sender`. Since 1.3.0 `schedule_cancelled`: how many scheduled messages were cancelled. */
     count?: number;
     /** Since 1.0.0-beta2. `unreadable` only: how many of `count` were keyed for this device and would not decrypt. */
     crypto?: number;
@@ -1652,7 +1656,7 @@ export type MessageContent = {
     poll?: Poll;
     /** Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today). */
     profile?: string;
-    /** `call`: the backend's reason text, often empty; since 1.3.0-rc2 `other_device` on an incoming `declined` call another device of ours turned away (one it took reads `other_device` as its `state`). `invite`: the inviter's reason, often empty. Since 1.3.0-rc1 `mls_channel` `refused`: what the service did, in words. */
+    /** `call`: the backend's reason text, often empty; since 1.3.0-rc2 `other_device` on an incoming `declined` call another device of ours turned away (one it took reads `other_device` as its `state`). `invite`: the inviter's reason, often empty. Since 1.3.0-rc1 `mls_channel` `refused`: what the service did, in words. Since 1.3.0 `schedule_cancelled`: `mls`. */
     reason?: string;
     /** `invite`: the room invited to (a bare JID; its chat is `room?join`). `call_invite`: the call's room, what `groupcall` methods take as `jid`; `""` (since 1.3.0) for an invite to a direct Jingle session, which carries `sid` instead. */
     room?: Jid;
@@ -1664,7 +1668,7 @@ export type MessageContent = {
     tel?: string[];
     /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Since 1.3.0-rc4 also in a MUX room (its disco#info advertises https://ns.another.im/mux/0): the service's own membership events, a bodiless groupchat message from the member's occupant JID with `<event xmlns='https://ns.another.im/mux/0' type='joined|left|nick'/>`, live, on MUC/Sub's system node or from the lobby's archive, filed once by its stanza-id (`joined`, `left`, guests' too; `renamed` with `nick` the old nick and `new_nick` the new one, and its body "old is now new"; `jid` where the room vouched for the occupant id, else ''); never ours, never one beside a body or from the room's bare JID, and in a MUX room or channel the XEP-0045 face's presences and affiliation notices are none. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. Since 1.3.0-rc1, `mls_channel` (module `mls`): a MUX MLS channel's notice in its chat, `kind` `joined` (this device joined the group: history starts here), `left`, `removed` (the group put this device out), `enabled` and `disabled` (MLS turned on or off, `by` who where the service says), `unvouched` (a device whose credential does not check is in the group; `jid`, `device`, `leaf`), with an English `body`; never unread or notified. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (https://ns.another.im/poll/0 until 1.2.0, ProcessOne's urn:fluux:poll:0 since, a poll or a poll's close; poll, body), `contact` (https://ns.another.im/contact/0; jid, name, tel, body) and `service` (https://ns.another.im/service/0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in an MTProto secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). Since 1.3.0, `muc_membership` (module `muc`): in a members-only room that is no gateway's (https://ns.another.im/room/1: a broadcast channel, a Telegram group, whose network tells these itself), a change in who belongs, a notice tacky writes into the room's chat as the room tells it, live or through MUC/Sub (`kind`: `joined`, given an affiliation; `left`, the affiliation taken away (status 321, or the room's notice naming none); `removed`, kicked (307); `banned` (301, or outcast); `renamed` (303, `new_nick`); `nick`, `jid`, and an English `body` such as "Anna joined"). Never for the presences of a join or a rejoin, for anyone merely coming or going, or for ourselves; a change told twice (a presence and the room's notice, a MUC/Sub event again after a reconnect) is filed once, across restarts. Since 1.3.0-rc4 also in a MUX room (its disco#info advertises https://ns.another.im/mux/0): the service's own membership events, a bodiless groupchat message from the member's occupant JID with `<event xmlns='https://ns.another.im/mux/0' type='joined|left|nick'/>`, live, on MUC/Sub's system node or from the lobby's archive, filed once by its stanza-id (`joined`, `left`, guests' too; `renamed` with `nick` the old nick and `new_nick` the new one, and its body "old is now new"; `jid` where the room vouched for the occupant id, else ''); never ours, never one beside a body or from the room's bare JID, and in a MUX room or channel the XEP-0045 face's presences and affiliation notices are none. Never unread, notified, the chat's preview or backed up. Since 1.3.0, `mls_stranger` (module `mls`, a build with WITH_MLS=1): a member's commit added to the room's MLS group a device whose JID has no affiliation in the room, or one whose credential does not check (`jid` that JID, '' for the latter; `device` its OMEMO device id, 0 for the latter; `by` the bare JID of the member who added it, '' when that member's own credential does not check; and an English `body`); the next member to speak removes it. Since 1.2.23, the subscription notices (module `roster`), tacky's rows in a contact's chat with no sender: `subscription_request` (their contact request asked of the host, `status` the line it carried and `nick` their XEP-0172 nick; one row however often the server repeats it), `subscription_approved` (we accepted it with `roster approve`) and `subscription_accepted` (they accepted ours), each with an English `body`; unlike other notices these date and preview the chat (ChatEntry last_message and last_activity), so a request's chat stays in the list once answered; never unread or notified, and never for a gateway's user. A host shows an unknown type as its fallback body. Since 1.3.0-rc1, `mls_channel` (module `mls`): a MUX MLS channel's notice in its chat, `kind` `joined` (this device joined the group: history starts here), `left`, `removed` (the group put this device out), `enabled` and `disabled` (MLS turned on or off, `by` who where the service says), `unvouched` (a device whose credential does not check is in the group; `jid`, `device`, `leaf`), with an English `body`; never unread or notified. Since 1.3.0, `schedule_cancelled` (module `schedule`): MLS came on in a room or MUX channel (or was found on at a sign-in, or before a submit), and the scheduled messages waiting there were cancelled at their scheduler, or dropped before they reached one, since it would have sent them unencrypted (mls-0 §5); `count` how many, `reason` `mls`, and an English `body`; never unread or notified. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
@@ -2628,6 +2632,8 @@ export type Node = {
 export type NotifyGetReply = {
     mentions?: boolean;
     muted?: boolean;
+    /** Since 1.3.0. The chat is on every message but quiet: its alerts make no sound unless they mention us (`notify set -quiet`). Never on a muted chat. */
+    quiet?: boolean;
 };
 
 /** What `account oauth_begin` answers: the authorization URL to open in a browser, the state its redirect must bring back, the flow and the redirect the URL names. */
@@ -3066,6 +3072,30 @@ export type PresenceOwnReply = {
     status?: string;
 };
 
+/** A profile's style (https://ns.another.im/profile-style/0): an accent and a wallpaper, published for contacts or for our own devices. Other fields may arrive, as strings. */
+export type ProfileStyle = {
+    /** The accent: #rgb or #rrggbb, or auto (from the wallpaper); absent for the reader's own. */
+    accent?: string;
+    /** Our own style only: public (everyone reads it) or private (only our devices). */
+    access?: string;
+    /** The wallpaper, when there is one: its bytes come from `wallpaper` by hash. */
+    wallpaper?: ProfileWallpaper;
+};
+
+/** A profile style's wallpaper. Other fields may arrive, as strings. */
+export type ProfileWallpaper = {
+    /** The image's size in bytes, when the style said. */
+    bytes?: number;
+    /** The image's SHA-1 in hex, the key `wallpaper` takes. */
+    hash: string;
+    /** Height in pixels, when the style said. */
+    height?: number;
+    /** The image's MIME type, when the style said. */
+    type?: string;
+    /** Width in pixels, when the style said. */
+    width?: number;
+};
+
 /** A JID's affiliation with a node (XEP-0060 §4.1). Other fields may arrive, as strings. */
 export type PubsubAffiliation = {
     /** owner, publisher, publish-only, member, none or outcast. */
@@ -3208,7 +3238,7 @@ export type SasEmoji = {
 export type ScheduleSupport = {
     /** The latest time the scheduler takes, microseconds since the epoch; 0 when not supported. */
     max_at: TimestampUs;
-    /** "" when supported; else `secret`, `pm`, `not_subscribed`, `unsupported`, `offline`, or since 1.2.12 `matrix` (an encrypted Matrix chat: its Megolm events are made at the send). */
+    /** "" when supported; else `secret`, `pm`, `not_subscribed`, `unsupported`, `offline`, or since 1.2.12 `matrix` (an encrypted Matrix chat: its Megolm events are made at the send), or since 1.3.0 `mls` (a room or MUX channel MLS seals: a scheduler would send the message unencrypted; mls-0 §5). */
     reason: string;
     /** Whether `at` may be given for the chat. */
     supported: boolean;
@@ -3991,7 +4021,7 @@ export type AccountCertificatesArgs = {
 export type AccountChangePasswordArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The current password, for a server whose form asks for it; the stored one when left out (an account signed in by token has none). */
+    /** The current password, for a server whose form asks for it, and since 1.3.0 what the change's own stream signs in with when the account's stream may not change it; the stored one when left out (an account signed in by token has none). */
     old_password?: string;
     /** The new password. */
     password: string;
@@ -5007,6 +5037,8 @@ export type ChatsSetStyleArgs = {
     accent?: string;
     /** How far the host blurs the wallpaper, 0 to 1; empty drops it. */
     blur?: number | string;
+    /** The account's default only (no `jid`): the account's colour among the user's accounts (how they are told apart), `#rgb` or `#rrggbb`; empty drops it. Never published to contacts; refused on a chat. */
+    color?: string;
     /** How far the host darkens the wallpaper, 0 to 1; empty drops it. */
     dim?: number | string;
     /** A file path on the host running Tacky: the picture, a JPEG, PNG or WebP of at most 4 MiB, which the host scales down first (1600 px on the long edge is plenty). Read when the call is made and while it goes up; not kept by libtacky. */
@@ -6562,7 +6594,7 @@ export type MessageSendArgs = {
     acc: Jid;
     /** Since 1.3.0 (XEP-0439 Quick Responses). Buttons to offer the reader, {id label} each (the label defaults to the id): at most 64, an id of 1 to 256 characters and a label of 1 to 64 after cleaning, neither with a control or bidi-override character, no two ids or labels alike; keep ids apart across messages (XEP-0439 §5), since a press names the action alone. Written as <action id label/> beside the body and as a line of labels after the responses' one, as `responses` are, with the same refusals and fallback. Our row keeps them as `actions`; a peer's press is told as message <ActionSelected>. */
     actions?: QuickAction[];
-    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), since 1.3.0 {SCHEDULE MLS} (a room or MUX channel MLS seals: the scheduler would send it unencrypted), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
     at?: TimestampUs;
     /** The message text. */
     body: string;
@@ -6589,7 +6621,7 @@ export type MessageSendArgs = {
 export type MessageSendAlbumArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. Into an OMEMO chat, where an album goes as its files one by one and the caption after them, each is scheduled so (the caption a second later); the answer is then the last file's key. Since 1.1.5 a scheduled album in the clear keeps the one-message form of before (the caption and the urls as its body), which is still read. */
+    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), since 1.3.0 {SCHEDULE MLS} (a room or MUX channel MLS seals: the scheduler would send it unencrypted), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. Into an OMEMO chat, where an album goes as its files one by one and the caption after them, each is scheduled so (the caption a second later); the answer is then the last file's key. Since 1.1.5 a scheduled album in the clear keeps the one-message form of before (the caption and the urls as its body), which is still read. */
     at?: TimestampUs;
     /** The words sent with the files, as the caption message (see send_file's caption); may be empty. */
     caption?: string;
@@ -6640,7 +6672,7 @@ export type MessageSendFileArgs = {
     acc: Jid;
     /** Since 1.3.0. Send the file as an animation (https://ns.another.im/animation/0, docs/protocol/animation-0.md): a short clip drawn playing, muted and looping, with no controls. The share's XEP-0446 <file/> (and its XEP-0385 one) carries <animation xmlns='https://ns.another.im/animation/0'/>, in the clear or inside the OMEMO envelope as the share goes, and our row's attachment is `kind` `animation`. The file goes as it is, never converted: its media type must be image/gif, video/webm or video/mp4 (the path's extension, else `mime`, else the name's or the url's); anything else, or `kind` voice or video_note beside it, is refused with an error in words and nothing is stored or sent. An MTProto secret chat sends it as Telegram's animated document; an encrypted Matrix chat and a mail chat take it as the plain video or picture file it is (the hint is XMPP's). A legacy OMEMO (0.3) share carries it only beside the ciphertext, with the rest of its metadata, when `legacy_file_metadata` is 1. */
     animation?: boolean | 0 | 1;
-    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), since 1.3.0 {SCHEDULE MLS} (a room or MUX channel MLS seals: the scheduler would send it unencrypted), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
     at?: TimestampUs;
     /** Since 1.1.5. Words shown under the file: sent after the file's message as a message of their own with <attach-to/> naming it (XEP-0367) and the XEP-0428 whole-body fallback for urn:xmpp:sfs:0, as anotherim-desktop sends a caption; in a room after the file's reflection, naming its stanza-id. The caption's row is folded into the file's (Message.caption_ts) and a client without XEP-0367 shows a file and a text. Empty: no caption. */
     caption?: string;
@@ -8355,8 +8387,12 @@ export type NotifySetArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Whether a mention still alerts in a muted room (mentions only); kept as it was when left out. */
+    mentions?: boolean | 0 | 1;
     /** 1 muted, 0 not. */
     muted: string;
+    /** Since 1.3.0 (libtacky#57). On a chat that is not muted: every message is told of with no sound, a mention still rings (`<Notify>` -quiet, ChatEntry.quiet, synced over the mute list, pushed marked silent through apushQuiet). Kept as it was when left out; a mute ends it. */
+    quiet?: boolean | 0 | 1;
     /** `never`, or seconds from now. */
     until?: string;
 };
@@ -8836,6 +8872,63 @@ export type PresenceSetIdleArgs = {
     acc: Jid;
     /** When we went idle; 0 for not idle. A time in the future is taken as now; the wire carries whole seconds. */
     since: TimestampUs;
+};
+
+export type ProfilestyleClearArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type ProfilestyleGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleInvisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestylePublishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** #rgb, #rrggbb or auto; empty for none. */
+    accent?: string;
+    /** public (everyone, the default) or private (only our devices). */
+    access?: string;
+    /** The wallpaper's height in pixels. */
+    height?: number;
+    /** The wallpaper's MIME type (image/jpeg by default); anything but image/* is refused. */
+    type?: string;
+    /** New wallpaper bytes; empty removes the wallpaper. */
+    wallpaper?: Base64;
+    /** The wallpaper's width in pixels. */
+    width?: number;
+};
+
+export type ProfilestyleRefreshArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleVisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleWallpaperArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The image's SHA-1, from `get`. */
+    hash: string;
 };
 
 export type PubsubAffiliationsArgs = {
@@ -9607,7 +9700,7 @@ export type StickersRemovePackArgs = {
 export type StickersSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    /** Since 1.1.4. Schedule it (https://ns.another.im/schedule/0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, a secret chat, a room's private message, or since 1.2.12 an encrypted Matrix chat), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), since 1.3.0 {SCHEDULE MLS} (a room or MUX channel MLS seals: the scheduler would send it unencrypted), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
     at?: TimestampUs;
     /** The chat, as `message send` names it: a bare JID, or room@service?join for a room. */
     jid: Jid;
@@ -12543,6 +12636,8 @@ export type NotifyNotifyEvent = {
     message_id?: string;
     /** Who sent it: the nick in a room, the contact's name in a 1:1; since 1.2.17 a 1:1 peer with no roster name and no nick by the JID's local part (before, the bare JID), and the /me `body` with it. */
     nick?: string;
+    /** Since 1.3.0 (libtacky#57). The chat is quiet and the message does not mention us: post it as a silent one (no sound, no vibration, no heads-up), as for `silent`. */
+    quiet?: boolean;
     /** Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none. */
     server_id?: string;
     /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/silent-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
@@ -12590,6 +12685,8 @@ export type NotifySettingsEvent = {
     jid?: Jid;
     mentions?: boolean;
     muted?: boolean;
+    /** Since 1.3.0. The chat is quiet (`notify set -quiet`). */
+    quiet?: boolean;
     until?: string;
 };
 
@@ -12896,6 +12993,13 @@ export type PresenceOwnEvent = {
     show?: string;
     /** The status our presence carries (the mood's text while it follows the mood). */
     status?: string;
+};
+
+/** A JID's style changed, or its wallpaper came in: `get` says what it is now. */
+export type ProfilestyleUpdateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    jid?: Jid;
 };
 
 /** A notification (XEP-0060 §7.1.2, §8.2.3, §8.4, §8.5) for a node the account subscribed to through `pubsub subscribe` (or found listed by `subscriptions`) and that no module of libtacky reads itself. Notifications from any other sender, or for a node never subscribed, are not passed on. */
@@ -13433,6 +13537,7 @@ export interface TackyEvents {
     'polls.Updated': PollsUpdatedEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
+    'profilestyle.Update': ProfilestyleUpdateEvent;
     'pubsub.Notification': PubsubNotificationEvent;
     'roster.Changed': RosterChangedEvent;
     'roster.Subscribe': RosterSubscribeEvent;
@@ -13492,7 +13597,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'certificates', args);
     }
 
-    /** Change the account's password at the server (XEP-0077). A server that answers with its password-change form (3.3) is sent it filled, once, with the username, the current password and the new one; a form asking for anything else is an error naming it. */
+    /** Change the account's password at the server (XEP-0077). A server that answers with its password-change form (3.3) is sent it filled, once, with the username, the current password and the new one; a form asking for anything else is an error naming it. Since 1.3.0 a change the server refuses with not-allowed on the account's stream (ejabberd's "Account must be authenticated with current password": a stream signed in with a FAST token, or resumed from one) goes once more over a short stream of its own signed in with the current password (no FAST, no stream management, closed at the answer); the account's own stream is not touched, and a current password the server turns down fails as "The current password is not correct". */
     change_password<T = string>(args: AccountChangePasswordArgs): Promise<T> {
         return this.#backend.request<T>('account', 'change_password', args);
     }
@@ -16344,7 +16449,7 @@ export class NotifyWire {
         this.#backend = backend;
     }
 
-    /** A chat's notification policy: muted and mentions. */
+    /** A chat's notification policy: muted, mentions and (since 1.3.0) quiet. */
     get<T = NotifyGetReply>(args: NotifyGetArgs): Promise<T> {
         return this.#backend.request<T>('notify', 'get', args);
     }
@@ -16714,6 +16819,50 @@ export class PresenceWire {
     }
 }
 
+/** Profile styles: the look a person gives their profile beside the avatar and the cover -- a wallpaper and an accent -- published over PEP for everyone or for the account's own devices only (https://ns.another.im/profile-style/0, docs/protocol/profile-style-0.md); our own (publish, clear) and the cache of everyone else's. */
+export class ProfilestyleWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Remove our style: publish an empty one (the defaults) and drop our local copy. Answers "" once the server has it. */
+    clear<T = string>(args: ProfilestyleClearArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'clear', args);
+    }
+
+    /** The stored style of a JID; empty when it has none, or none is known yet. */
+    get<T = ProfileStyle>(args: ProfilestyleGetArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'get', args);
+    }
+
+    /** The host no longer shows this JID's profile. */
+    invisible(args: ProfilestyleInvisibleArgs): void {
+        this.#backend.notify('profilestyle', 'invisible', args);
+    }
+
+    /** Publish our style; what is not given stays as it was. A new wallpaper is sent as given (cropping, scaling and encoding are the host's), at most 128 KiB (131,072 bytes), else refused before anything is sent (errorcode {TACKY PROFILESTYLE TOO_LARGE}). private keeps the style and wallpaper to the account's own devices (access model whitelist; a server without publish-options refuses it); going private from public first publishes an empty style so contacts drop theirs. Answers "" once the server has it all; <Update> follows for our own JID. */
+    publish<T = string>(args: ProfilestylePublishArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'publish', args);
+    }
+
+    /** Read a JID's style node again, past the cache (a node we may not read -- item-not-found, forbidden, not-authorized, not-allowed -- is no style). Answers "" once it is read. */
+    refresh<T = string>(args: ProfilestyleRefreshArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'refresh', args);
+    }
+
+    /** The host shows this JID's profile: fetch its wallpaper when it changed and emit <Update>. Our own account's is always fetched. */
+    visible(args: ProfilestyleVisibleArgs): void {
+        this.#backend.notify('profilestyle', 'visible', args);
+    }
+
+    /** The wallpaper bytes stored under a hash; empty when none is. */
+    wallpaper<T = Base64>(args: ProfilestyleWallpaperArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'wallpaper', args);
+    }
+}
+
 /** XEP-0060 Publish-Subscribe, the generic client: subscriptions, nodes, items and affiliations on any pubsub service or PEP service (since 1.2.0). libtacky's own PEP data (avatars, bookmarks, OMEMO, stickers, ...) is its modules' business; this module is for what a host follows or keeps itself, a community's feed on pubsub.<domain> say, whose notifications come as <Notification>. */
 export class PubsubWire {
     readonly #backend: WireBackend;
@@ -17003,7 +17152,7 @@ export class ScheduleWire {
         return this.#backend.request<T>('schedule', 'send_now', args);
     }
 
-    /** Whether messages to the chat can be scheduled, asking the chat's domain and the account's server (XEP-0030) what this session has not asked yet. `reason` when not: `secret` (an OTR or MTProto secret chat), `pm` (a room's private message), `not_subscribed` (a room we are not a MUC/Sub subscriber of: offer it greyed, saying so), `unsupported` (no scheduler), `offline` (signed out, and the chat's scheduler not known yet: ask again once online). `max_at` is the latest time the scheduler takes (now plus its max-horizon); a time picker stops there. */
+    /** Whether messages to the chat can be scheduled, asking the chat's domain and the account's server (XEP-0030) what this session has not asked yet. `reason` when not: `secret` (an OTR or MTProto secret chat), `pm` (a room's private message), `not_subscribed` (a room we are not a MUC/Sub subscriber of: offer it greyed, saying so), `unsupported` (no scheduler), `offline` (signed out, and the chat's scheduler not known yet: ask again once online), since 1.3.0 `mls` (a room or MUX channel MLS seals, including one whose group is on its way: a scheduler would send it unencrypted, so a send with `at` is refused SCHEDULE MLS; offer no scheduling there, and ask again after `mls <Status>` or `<ChannelStatus>`). `max_at` is the latest time the scheduler takes (now plus its max-horizon); a time picker stops there. */
     supported<T = ScheduleSupport>(args: ScheduleSupportedArgs): Promise<T> {
         return this.#backend.request<T>('schedule', 'supported', args);
     }
@@ -20375,6 +20524,43 @@ export class PresenceTell {
     }
 }
 
+/** `profilestyle` with every method sent as a notify (no token, no reply). */
+export class ProfilestyleTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    clear(args: ProfilestyleClearArgs): void {
+        this.#backend.notify('profilestyle', 'clear', args);
+    }
+
+    get(args: ProfilestyleGetArgs): void {
+        this.#backend.notify('profilestyle', 'get', args);
+    }
+
+    invisible(args: ProfilestyleInvisibleArgs): void {
+        this.#backend.notify('profilestyle', 'invisible', args);
+    }
+
+    publish(args: ProfilestylePublishArgs): void {
+        this.#backend.notify('profilestyle', 'publish', args);
+    }
+
+    refresh(args: ProfilestyleRefreshArgs): void {
+        this.#backend.notify('profilestyle', 'refresh', args);
+    }
+
+    visible(args: ProfilestyleVisibleArgs): void {
+        this.#backend.notify('profilestyle', 'visible', args);
+    }
+
+    wallpaper(args: ProfilestyleWallpaperArgs): void {
+        this.#backend.notify('profilestyle', 'wallpaper', args);
+    }
+}
+
 /** `pubsub` with every method sent as a notify (no token, no reply). */
 export class PubsubTell {
     readonly #backend: WireBackend;
@@ -21239,6 +21425,7 @@ export class TackyTell {
     readonly payment: PaymentTell;
     readonly polls: PollsTell;
     readonly presence: PresenceTell;
+    readonly profilestyle: ProfilestyleTell;
     readonly pubsub: PubsubTell;
     readonly push: PushTell;
     readonly register: RegisterTell;
@@ -21315,6 +21502,7 @@ export class TackyTell {
         this.payment = new PaymentTell(backend);
         this.polls = new PollsTell(backend);
         this.presence = new PresenceTell(backend);
+        this.profilestyle = new ProfilestyleTell(backend);
         this.pubsub = new PubsubTell(backend);
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
@@ -21395,6 +21583,7 @@ export class TackyWire {
     readonly payment: PaymentWire;
     readonly polls: PollsWire;
     readonly presence: PresenceWire;
+    readonly profilestyle: ProfilestyleWire;
     readonly pubsub: PubsubWire;
     readonly push: PushWire;
     readonly register: RegisterWire;
@@ -21472,6 +21661,7 @@ export class TackyWire {
         this.payment = new PaymentWire(backend);
         this.polls = new PollsWire(backend);
         this.presence = new PresenceWire(backend);
+        this.profilestyle = new ProfilestyleWire(backend);
         this.pubsub = new PubsubWire(backend);
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
@@ -22046,6 +22236,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'presence.resources': 'request',
     'presence.set': 'request',
     'presence.set_idle': 'request',
+    'profilestyle.clear': 'request',
+    'profilestyle.get': 'request',
+    'profilestyle.invisible': 'notify',
+    'profilestyle.publish': 'request',
+    'profilestyle.refresh': 'request',
+    'profilestyle.visible': 'notify',
+    'profilestyle.wallpaper': 'request',
     'pubsub.affiliations': 'request',
     'pubsub.configuration': 'request',
     'pubsub.create': 'request',

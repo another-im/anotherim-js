@@ -8,6 +8,38 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A chat's notifications are one menu entry, "Notifications", in the chat
+  list's and the chat's menus (was "Mute…" or "Unmute", and for a room
+  "Every message" or "Mentions only"). It opens the levels in the menu's
+  place: "All messages", for a room "Mentions only", "Quiet" (every
+  message shown with no sound, a mention still rings; libtacky 1.3, synced
+  to your other devices and pushed silently) and "Off…" (the durations).
+  A quiet chat shows a crossed speaker in the list. The swipe's Mute and
+  contact info's Mute… stay.
+- Mentions: only messages that address you notify in a room on "Mentions
+  only": an @-mention, or your name opening the message ("Max: ..."), not
+  your name anywhere in the text or in a link (libtacky issue #55).
+- A workspace made from a Telegram folder shows the folder's groups and
+  channels too, once the gateway names their folders (libtacky issue #56).
+- Change password works after a reconnect or a restart (libtacky #59):
+  on servers that only take it right after a password sign-in, the app
+  now signs in once more with the current password to make the change.
+  A wrong current password says so.
+- Group encryption (MLS): "Schedule message…" is not offered in a
+  room or channel with MLS, since it would go out unencrypted; messages
+  already scheduled there when MLS comes on are cancelled, and the chat
+  says so.
+- Android: a long press on a workspace tile keeps its menu open when
+  the finger lifts, as the chat rows' does since #98.
+- The account menu of 0.8 is back: Set status…, My profile, Saved
+  messages, Calls, Contacts, Bookmarks, Stickers, Service discovery; then
+  XML console, Disconnect (Reconnect) and Log out…; then Settings and Open
+  new window. With one account the list header is that account again
+  (picture, name, status) and a click opens the menu, with "Add an
+  account…" in it. With two or more the header has the ☰, the list's name
+  and "N accounts connected"; the drawer holds the same menu under the ▾
+  account list. The header switches as accounts are added, removed,
+  enabled or disabled.
 - Start at login is off until you turn it on, on every system. The app
   no longer adds itself to the desktop's autostart, the Windows Run key or
   the Flatpak's background apps once the tray icon shows, and the Windows

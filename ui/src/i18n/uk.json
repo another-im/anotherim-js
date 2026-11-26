@@ -1496,6 +1496,8 @@
   "Occupant id": "Ідентифікатор учасника",
   "Of the others, only the ticked files.": "В інших — лише позначені файли.",
   "Off": "Вимкнено",
+  "Off…": "Вимкнено…",
+  "Quiet": "Без звуку",
   "Off for this start (safe mode).": "Вимкнено на цей запуск (безпечний режим).",
   "Off, Enter adds a line and the Send button sends.": "Якщо вимкнено, Enter додає рядок, а надсилає кнопка.",
   "Off, Enter sends and Shift+Enter adds a line.": "Якщо вимкнено, Enter надсилає, а Shift+Enter додає рядок.",
@@ -3133,11 +3135,11 @@
   "{n} GB": "{n} ГБ",
   "{n} KB": "{n} КБ",
   "{n} MB": "{n} МБ",
-  "{n} account": {
-    "one": "{n} обліковий запис",
-    "few": "{n} облікові записи",
-    "many": "{n} облікових записів",
-    "other": "{n} облікового запису"
+  "{n} account connected": {
+    "one": "{n} обліковий запис підключено",
+    "few": "{n} облікові записи підключено",
+    "many": "{n} облікових записів підключено",
+    "other": "{n} облікового запису підключено"
   },
   "{n} attachment": {
     "one": "{n} вкладення",
@@ -3598,5 +3600,12 @@
   "This link is for another server's web app": "Це посилання для вебзастосунку іншого сервера",
   "Open it there": "Відкрити там",
   "Open in an XMPP app": "Відкрити в XMPP-застосунку",
-  "This data is from a newer version of another.im. Install the newer version again.": "Ці дані від новішої версії another.im. Знову встановіть новішу версію."
+  "This data is from a newer version of another.im. Install the newer version again.": "Ці дані від новішої версії another.im. Знову встановіть новішу версію.",
+  "Messages cannot be scheduled where MLS is on": "Там, де ввімкнено MLS, повідомлення не можна запланувати",
+  "Scheduled message cancelled: it would have gone unencrypted": {
+    "one": "{n} заплановане повідомлення скасовано: воно пішло б незашифрованим",
+    "few": "{n} заплановані повідомлення скасовано: вони пішли б незашифрованими",
+    "many": "{n} запланованих повідомлень скасовано: вони пішли б незашифрованими",
+    "other": "{n} запланованого повідомлення скасовано: вони пішли б незашифрованими"
+  }
 }

@@ -250,7 +250,9 @@ export class TackyApi {
     /**
      * The account's password changed at the server (XEP-0077, libtacky's
      * `account change_password`), which stores the new one on success.
-     * `oldPassword` goes to a server whose password form asks for it.
+     * `oldPassword` goes to a server whose password form asks for it, and
+     * signs in the change's own stream where the account's may not change
+     * it (ejabberd after a FAST sign-in, libtacky #59).
      */
     accountChangePassword(acc: string, password: string, oldPassword = ''): Promise<string> {
         return this.wire.account.change_password<string>(oldPassword ? { acc, password, old_password: oldPassword } : { acc, password });
@@ -566,7 +568,12 @@ export class TackyApi {
 
     /** Alert on every message of the chat (a room's "Every message"): `notify set -muted 0`. */
     chatNotifyAll(acc: string, jid: string): void {
-        this.wire.tell.notify.set({ acc, chat: jid, muted: '0' });
+        this.wire.tell.notify.set({ acc, chat: jid, muted: '0', quiet: false });
+    }
+
+    /** Every message with no sound unless it mentions us (libtacky 1.3, `notify set -quiet 1`). */
+    chatNotifyQuiet(acc: string, jid: string): void {
+        this.wire.tell.notify.set({ acc, chat: jid, muted: '0', quiet: true });
     }
 
     /** Publish the chat's draft for the other devices; an empty text retracts it. */
@@ -862,7 +869,7 @@ export class TackyApi {
     /**
      * Whether messages to the chat can be scheduled, and the latest time its
      * scheduler takes (`max_at`, microseconds); `reason` when not (`secret`,
-     * `pm`, `not_subscribed`, `unsupported`, `offline`).
+     * `pm`, `not_subscribed`, `unsupported`, `offline`, `matrix`, `mls`).
      */
     scheduleSupported(acc: string, jid: string): Promise<ScheduleSupport> {
         return this.wire.schedule.supported<ScheduleSupport>({ acc, chat: jid });

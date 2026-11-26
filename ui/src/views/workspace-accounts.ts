@@ -12,3 +12,15 @@ import { shortJid } from './format.js';
 export function accountName(store: Store, acc: string): string {
     return ownPresence(store).name(acc) || shortJid(acc);
 }
+
+/**
+ * Each account's name for a row of them: its own name, or its full JID
+ * where another account of the row goes by the same one (ann on three
+ * servers is otherwise three chips reading "ann"; the user, 2026-11-25).
+ */
+export function accountNames(store: Store, accs: readonly string[]): Map<string, string> {
+    const named = accs.map((acc) => [acc, accountName(store, acc)] as const);
+    const seen = new Map<string, number>();
+    for (const [, name] of named) seen.set(name, (seen.get(name) ?? 0) + 1);
+    return new Map(named.map(([acc, name]) => [acc, (seen.get(name) ?? 0) > 1 ? acc : name]));
+}

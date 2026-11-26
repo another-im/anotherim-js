@@ -273,7 +273,8 @@ export interface Message {
     /**
      * libtacky 1.1.7 (XEP-0439): the actions the message offers (a bot's
      * inline keyboard behind tackygram), buttons under the bubble that
-     * `message select_action` presses; the button lines of the body are
+     * `message select_action` presses (an encrypted row's: its label sent
+     * as a message); the button lines of the body are
      * gone already (state/quick-responses.ts).
      */
     actions?: QuickAction[];
@@ -398,6 +399,7 @@ export interface MessageContent {
         | 'mtproto_screenshot'
         | 'ephemeral_timer'
         | 'mls_channel'
+        | 'schedule_cancelled'
         | 'subscription_request'
         | 'subscription_approved'
         | 'subscription_accepted'
@@ -486,7 +488,7 @@ export interface MessageContent {
     sid?: string;
     /** `call`: the backend's reason text, often empty; `invite`: the inviter's line, '' for none. */
     reason?: string;
-    /** `unreadable` only: how many messages of the day could not be read here. */
+    /** `unreadable`: how many messages of the day could not be read here; `schedule_cancelled` (libtacky 1.3.0): how many scheduled messages were cancelled. */
     count?: number;
     /** `unreadable` only: how many of `count` were not encrypted for this device. */
     not_for_us?: number;
@@ -568,7 +570,7 @@ type NoticeLike = { content?: { type?: string }; from_jid?: string; is_outgoing?
 /** Every content type this app draws (`Message['content']['type']`, all of it: the check below fails the build on one left out). */
 const CONTENT_TYPE_LIST = [
     'text', 'media', 'call', 'unreadable', 'omemo_session', 'location', 'contact', 'poll', 'service',
-    'mtproto_ttl', 'mtproto_screenshot', 'ephemeral_timer', 'mls_channel', 'subscription_request',
+    'mtproto_ttl', 'mtproto_screenshot', 'ephemeral_timer', 'mls_channel', 'schedule_cancelled', 'subscription_request',
     'subscription_approved', 'subscription_accepted', 'muc_membership', 'invite', 'call_invite',
 ] as const satisfies ReadonlyArray<NonNullable<Message['content']>['type']>;
 const ALL_CONTENT_TYPES: Exclude<NonNullable<Message['content']>['type'], (typeof CONTENT_TYPE_LIST)[number]> extends never ? true : never = true;
@@ -588,7 +590,7 @@ export function isUnknownNotice(m: NoticeLike): boolean {
 }
 
 function isServiceType(type: string | undefined): boolean {
-    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || type === 'mls_channel' || isSubscriptionType(type);
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot' || type === 'ephemeral_timer' || type === 'muc_membership' || type === 'mls_channel' || type === 'schedule_cancelled' || isSubscriptionType(type);
 }
 
 /**
@@ -1612,6 +1614,11 @@ export interface ChatEntry {
      */
     status?: string;
     notify?: 'all' | 'mentions' | 'none' | (string & {});
+    /**
+     * Since libtacky 1.3.0: a chat on every message (`notify` `all`) whose
+     * alerts make no sound unless they mention us (`notify set -quiet`).
+     */
+    quiet?: boolean | number;
     /**
      * The page's own, never the backend's: `presence` (and `idle_since`)
      * is the last known one, kept while the account's session is not sure

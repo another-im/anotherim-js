@@ -195,6 +195,9 @@ describe('My profile: our picture and our name', () => {
 
         q('.fact.own-name .pencil')!.click();
         await el.updateComplete;
+        // The check sits in the field's own row, level with it (#165).
+        expect(q('.fact.own-name .edit-row #nick')).not.toBeNull();
+        expect(q('.fact.own-name .edit-row .pencil')).not.toBeNull();
         let input = q('#nick') as HTMLInputElement;
         input.value = 'Annie';
         input.dispatchEvent(new Event('input'));
