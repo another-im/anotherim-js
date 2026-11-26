@@ -3,7 +3,7 @@ import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLa
 import { readers } from '../state/readers.js';
 import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
-import { selectAction } from '../state/quick-responses.js';
+import { pressAction, quickPressed } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -226,6 +226,7 @@ export class AimThreadPane extends LitElement {
             // A room's eyes: its read points moved, or its details switched them.
             readers(store).subscribe(() => this.rev++),
             readEyes(store).subscribe(() => this.rev++),
+            quickPressed(store).subscribe(() => this.rev++),
             store.settings.subscribe((key) => {
                 if (key === 'message_styling' || key === SHOW_STICKERS || key === GIF_AUTOPLAY || key === LINK_PREVIEWS || key === ENTER_MODE || key === SEND_OFFLINE) this.rev++;
             }),
@@ -300,7 +301,7 @@ export class AimThreadPane extends LitElement {
                 @react=${(e: CustomEvent<{ key: MsgKey; emoji: string }>) =>
                     react(store, pane.acc, pane.jid, e.detail.key, e.detail.emoji)}
                 @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) =>
-                    void selectAction(store, pane.acc, pane.jid, e.detail.key, e.detail.id)}
+                    void pressAction(store, pane.acc, pane.jid, e.detail.key, this.#find(e.detail.key), e.detail.id)}
                 @show-history=${(e: CustomEvent<{ key: MsgKey; disappeared: boolean }>) =>
                     openMessageHistory(store, pane.acc, pane.jid, e.detail.key, e.detail.disappeared)}
                 @unblock-sender=${() => blocking(store).unblock(pane.acc, pane.jid)}
@@ -400,6 +401,7 @@ export class AimThreadPane extends LitElement {
                 .readBy=${pane.groupchat && this.store && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(this.store, pane.acc, pane, m).length : 0}
                 .seenCount=${!eyes ? 0 : pane.groupchat ? roomReadCount(readerList, m) : directReadCount(m)}
                 .seenBy=${this.#seenBy}
+                .chosen=${this.store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(this.store).chosen(pane.acc, pane.jid, keyOf(m)) : ''}
             ></aim-message-row>`;
         });
     }

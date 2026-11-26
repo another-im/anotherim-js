@@ -22,7 +22,7 @@ import './rows/poll-card.js';
 import { shownPreviews, type ShownPreview } from './rows/link-card.js';
 import { mentionGroup, mentionTarget } from '../state/mentions.js';
 import { limitFromError, longThreshold, partLimit, splitMessage } from '../state/long-message.js';
-import { ownOffer, rowActions } from '../state/quick-responses.js';
+import { chosenAction, ownOffer, rowActions } from '../state/quick-responses.js';
 import { linkStyles, type SpanLike } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
@@ -933,6 +933,19 @@ export class AimMessageRow extends LitElement {
                 font-weight: 400;
             }
 
+            /* The button we pressed, in place of the buttons: a small chip. */
+            .quick-chosen {
+                max-width: 100%;
+                padding: 2px 10px;
+                border-radius: 999px;
+                background: color-mix(in srgb, currentColor 8%, transparent);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
             /* Who pressed one of our buttons: one quiet line. */
             .quick-pressed {
                 margin-top: 4px;
@@ -1840,6 +1853,8 @@ export class AimMessageRow extends LitElement {
     @property({ attribute: false }) leftOut: readonly string[] = [];
     /** Under our own row with buttons: who pressed which (state/quick-replies.ts `pressedLine`); '' for none. */
     @property({ type: String }) pressed = '';
+    /** Under a received row with buttons: the action id we pressed (state/quick-responses.ts `QuickPressed`); '' for none. */
+    @property({ type: String }) chosen = '';
 
     #press: ReturnType<typeof setTimeout> | undefined;
 
@@ -3319,11 +3334,18 @@ export class AimMessageRow extends LitElement {
         );
     }
 
-    /** XEP-0439 actions, one button each; a press asks the chat view to send it (`quick-action`). */
+    /**
+     * XEP-0439 actions, one button each; a press asks the chat view to send
+     * it (`quick-action`). Once an encrypted row's is pressed (`chosen`,
+     * while the row still offers it) the buttons give way to one chip with
+     * the choice; a plain row's stay pressable.
+     */
     #quickActions(m: Message) {
         if (m.is_outgoing) return this.#ownOffer(m);
         const actions = rowActions(m, this.showNick);
         if (!actions.length) return nothing;
+        const chosen = chosenAction(m, actions, this.chosen);
+        if (chosen) return html`<div class="quick-actions"><span class="quick-chosen" title=${chosen.label}>✓ ${chosen.label || chosen.id}</span></div>`;
         return html`<div class="quick-actions">
             ${actions.map(
                 (a) => html`<button

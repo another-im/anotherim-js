@@ -2,7 +2,9 @@ import { t } from '../i18n/index.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import type { Message, QuickAction, QuickResponse } from '../protocol/model.js';
 import { messageBody } from '../protocol/model.js';
-import { errorText } from './observable.js';
+import { QUICK_PRESSED_KEY } from './local-keys.js';
+import { errorText, Observable } from './observable.js';
+import { askOfflineSend } from './offline-send.js';
 import type { Store } from './store.js';
 
 /**
@@ -11,7 +13,9 @@ import type { Store } from './store.js';
  * keyboard) are buttons under its bubble, on any message, old or new:
  * pressing one is `message select_action`, a body-less stanza to the bot,
  * and the bot answers with a message or by correcting the one with the
- * buttons. A message's `responses` (a reply keyboard) are canned replies
+ * buttons; on an encrypted row it is the button's label sent as an
+ * ordinary message (`pressAction`). A pressed encrypted row's buttons
+ * give way to a chip with the choice (`QuickPressed`); a plain row's stay. A message's `responses` (a reply keyboard) are canned replies
  * offered as chips over the composer, only for the chat's most recent
  * received message with something in it (the XEP's rule); choosing one
  * sends its value as an ordinary message, and nothing stops the reader
@@ -19,13 +23,93 @@ import type { Store } from './store.js';
  * needs words of its own but the refusal.
  */
 
-/** Press the action `id` of the row `key` in `chat`. */
-export async function selectAction(store: Store, acc: string, chat: string, key: MsgKey, id: string): Promise<void> {
+/**
+ * Press the action `id` of the row `key` in `chat` with `message
+ * select_action`; true when it went, false after a toast saying why not.
+ */
+export async function selectAction(store: Store, acc: string, chat: string, key: MsgKey, id: string): Promise<boolean> {
     try {
         await store.api.wire.message.select_action({ acc, chat, ...keyArgs(key, 'message_id'), id });
+        return true;
     } catch (err) {
         store.ui.toast(t('Could not send: {why}', { why: errorText(err) }), 4000);
+        return false;
     }
+}
+
+/** How many pressed rows are remembered (the oldest forgotten first). */
+const PRESSED_KEPT = 500;
+
+/**
+ * The action we pressed under each received row, by account, chat and row
+ * key, kept in this device's localStorage (QUICK_PRESSED_KEY, dropped with
+ * the account and on Start over) so the chip survives a restart; in memory
+ * alone where there is no storage. A row draws the chip only while its
+ * current actions still offer the id (`chosenAction`), so a correction
+ * that takes the buttons away, or brings new ones, is not hidden by it.
+ */
+export class QuickPressed extends Observable {
+    #pressed = new Map<string, string>();
+    #storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+
+    constructor(storage: Pick<Storage, 'getItem' | 'setItem'> | null = localStorageOrNull()) {
+        super();
+        this.#storage = storage;
+        try {
+            const raw = JSON.parse(storage?.getItem(QUICK_PRESSED_KEY) ?? '[]') as unknown;
+            if (Array.isArray(raw)) {
+                for (const e of raw) if (Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'string') this.#pressed.set(e[0], e[1]);
+            }
+        } catch {
+            // Unreadable: start with none.
+        }
+    }
+
+    /** The action id pressed under row `key` of `chat`, '' for none. */
+    chosen(acc: string, chat: string, key: MsgKey): string {
+        return this.#pressed.get(pressedKey(acc, chat, key)) ?? '';
+    }
+
+    /** Remember `id` as pressed under row `key` of `chat`. */
+    note(acc: string, chat: string, key: MsgKey, id: string): void {
+        const k = pressedKey(acc, chat, key);
+        this.#pressed.delete(k);
+        this.#pressed.set(k, id);
+        while (this.#pressed.size > PRESSED_KEPT) this.#pressed.delete(this.#pressed.keys().next().value!);
+        try {
+            this.#storage?.setItem(QUICK_PRESSED_KEY, JSON.stringify([...this.#pressed]));
+        } catch {
+            // Full or blocked: kept in memory for this run.
+        }
+        this.changed();
+    }
+}
+
+function pressedKey(acc: string, chat: string, key: MsgKey): string {
+    return `${acc}\u001f${chat}\u001f${key}`;
+}
+
+function localStorageOrNull(): Storage | null {
+    try {
+        return typeof localStorage === 'undefined' ? null : localStorage;
+    } catch {
+        return null;
+    }
+}
+
+/** The store's one `QuickPressed`. */
+export function quickPressed(store: Store): QuickPressed {
+    return store.feature('quick-pressed', () => new QuickPressed());
+}
+
+/**
+ * The action `chosen` names among the current actions of row `m`, null when
+ * it offers it no more, and null on a plain row, whose buttons stay
+ * pressable (a bot's Refresh or Next is pressed again and again).
+ */
+export function chosenAction(m: Pick<Message, 'encryption'>, actions: readonly QuickAction[], chosen: string): QuickAction | null {
+    if (!m.encryption) return null;
+    return (chosen && actions.find((a) => a.id === chosen)) || null;
 }
 
 /**
@@ -53,14 +137,54 @@ export function offeredResponses(messages: readonly Message[], room = false): Qu
 
 /**
  * The actions a row draws as buttons: none on our own or a retracted one,
- * none in a room (`room`), where libtacky refuses the press and any
- * occupant could draw buttons under their words, and none on one that
- * came encrypted, whose press libtacky refuses since it would name the
- * action in the clear (the audit of 2026-10-27 final, #12).
+ * and none in a room (`room`), where libtacky refuses the press and any
+ * occupant could draw buttons under their words. An encrypted row's are
+ * drawn too: their press is an ordinary message (`pressAction`).
  */
 export function rowActions(m: Message, room = false): QuickAction[] {
-    if (room || m.is_outgoing || m.retracted || m.encryption) return [];
+    if (room || m.is_outgoing || m.retracted) return [];
     return m.actions ?? [];
+}
+
+/** What pressing `id` of an encrypted row `m` sends: the action's label, else its id. */
+export function actionText(m: Pick<Message, 'actions'>, id: string): string {
+    const a = m.actions?.find((x) => x.id === id);
+    return (a?.label || id).trim();
+}
+
+/**
+ * Press the action `id` of the row `key` (`m`, when loaded) in `chat`. A
+ * plain row's press is `select_action`; an encrypted row's is its label
+ * sent as an ordinary message, a XEP-0461 reply to the row, as libtacky's
+ * select_action asks (its body-less stanza would name the action in the
+ * clear): it goes encrypted like any message, and the reply's quote is a
+ * XEP-0428 fallback, so a reader that strips it reads the label alone. It
+ * takes the reply chips' way (`askOfflineSend`, then `Store.send` in the
+ * open chat), so the chat's encryption applies as to a typed message. An
+ * encrypted press that went is remembered (`QuickPressed`); a plain row's
+ * is not, its buttons stay pressable.
+ */
+export async function pressAction(store: Store, acc: string, chat: string, key: MsgKey, m: Message | undefined, id: string): Promise<void> {
+    if (!m?.encryption) {
+        // A plain row keeps its buttons: a bot (a Telegram keyboard behind
+        // tackygram) reuses them, Refresh or Next, and answers by itself.
+        await selectAction(store, acc, chat, key, id);
+        return;
+    }
+    const text = actionText(m, id);
+    if (!text || !(await askOfflineSend(store, acc))) return;
+    const { activeAccount, openChat } = store.state;
+    if (activeAccount === acc && openChat === chat) {
+        store.send(text, key);
+    } else {
+        try {
+            await store.api.messageSend(acc, chat, text, { replyTo: key });
+        } catch (err) {
+            store.ui.toast(t('Could not send: {why}', { why: errorText(err) }), 4000);
+            return;
+        }
+    }
+    quickPressed(store).note(acc, chat, key, id);
 }
 
 /**

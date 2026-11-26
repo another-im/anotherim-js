@@ -110,7 +110,7 @@ import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
-import { offeredResponses, selectAction, shownValue } from '../state/quick-responses.js';
+import { offeredResponses, pressAction, quickPressed, shownValue } from '../state/quick-responses.js';
 import { pressedLine, quickReplies } from '../state/quick-replies.js';
 import './call-notice.js';
 import './request-bar.js';
@@ -1817,6 +1817,8 @@ export class AimChatView extends LitElement {
             readEyes(store).subscribe(bump),
             // Who pressed our own buttons (XEP-0439, state/quick-replies.ts).
             quickReplies(store).subscribe(bump),
+            // The buttons we pressed under received rows (state/quick-responses.ts).
+            quickPressed(store).subscribe(bump),
             // The "N scheduled" chip over the composer.
             schedule(store).subscribe(bump),
             // The header's disappearing-messages mark (ephemeral-actions.ts).
@@ -2679,7 +2681,8 @@ export class AimChatView extends LitElement {
                             @react=${this.#onReact}
                             @seen-readers=${this.#onSeenReaders}
                             @quick-action=${(e: CustomEvent<{ key: MsgKey; id: string }>) => {
-                                if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.key, e.detail.id);
+                                if (this.store && this.chat)
+                                    void pressAction(this.store, this.acc, this.chat.jid, e.detail.key, this.#find(e.detail.key), e.detail.id);
                             }}
                             @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                             @long-resend=${(e: CustomEvent<{ key: MsgKey; way: LongWay }>) => {
@@ -3491,6 +3494,7 @@ export class AimChatView extends LitElement {
                     .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
                     .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
                     .pressed=${store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : ''}
+                    .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(this.acc, chat.jid, mk) : ''}
                 ></aim-message-row>`,
             );
         }
