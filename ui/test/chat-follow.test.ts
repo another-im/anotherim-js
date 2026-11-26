@@ -1115,6 +1115,35 @@ describe('the arrow goes back to where a jump left from', () => {
         await p.done();
     });
 
+    it('draws a reply that arrives after the arrow brought the reader back from a jump into older history (issue #171)', async () => {
+        const p = await page();
+        // A long chat: a jump to its first message lands outside the window.
+        p.store.backend.notify('mock', 'backlog', { jid: PAVEL, count: 120 });
+        await settle();
+        p.store.history.resetToBottom();
+        await waitUntil(() => rowsOf(p).length > 20);
+        await p.toBottom();
+        await read(p, rowsOf(p).length - 4);
+        const origin = topTs(p);
+        // The quote's jump, to the oldest message the chat has.
+        p.store.history.gotoTimestamp(1, 'local');
+        await waitUntil(() => p.store.history.state.messages[0]?.content?.body === 'Backlog 1 of 120.');
+        await p.scrolled();
+        expect(p.store.history.state.atTail).toBe(false);
+        await arrow(p);
+        await waitUntil(() => topTs(p) === origin);
+        // Back where the reader was, a few rows above the newest: the window
+        // holds the chat's tail again, and says so.
+        expect(p.store.history.state.atTail).toBe(true);
+        p.store.backend.notify('mock', 'message', {
+            jid: PAVEL,
+            message: { from_jid: PAVEL, reply_body: 'Backlog 1 of 120.', reply_to_ts: 1, content: { type: 'text', body: 'Answering that' } },
+        });
+        await waitUntil(() => p.store.state.messages.at(-1)?.content?.body === 'Answering that');
+        expect(rowsOf(p).at(-1)?.dataset.ts).toBe(String(p.store.state.messages.at(-1)!.timestamp));
+        await p.done();
+    });
+
     it('keeps the place a quote left from as any jump', async () => {
         const p = await reading();
         const origin = topTs(p);

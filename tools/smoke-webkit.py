@@ -1666,6 +1666,26 @@ SCREENS = [
         f"{CHAT}.querySelector('.latest').click()",
         ('the arrow brings the newest row back, held at the tail', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); const h = anotherim.store.history.state; return h.atTail && e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
     ]),
+    # Issue #171: a reply that came while the chat was open showed only after
+    # leaving and opening the chat again. A reply's quote jumps the window
+    # into older history; the arrow's way back put the reader's place back on
+    # a slice that held the newest row but did not claim the tail, and every
+    # live row after it was dropped. Now the window knows the chat's tail
+    # (`message pull -event Tail`) and claims it.
+    ('chat live reply after a jump', 1100, 720, [
+        "anotherim.backend.notify('mock', 'backlog', { jid: 'pavel@another.im', count: 120 })",
+        OPEN_PAVEL,
+        ('the chat opens at its newest message', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && {ROWS}.length > 10; }})()"),
+        f"{{ const e = {CHAT}.querySelector('.scroll'); e.dispatchEvent(new WheelEvent('wheel', {{ deltaY: -100 }})); e.scrollTop = e.scrollHeight - e.clientHeight - 500; e.dispatchEvent(new Event('scroll')); }}",
+        ('the reader is a little way up', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight > 300; }})()"),
+        "anotherim.store.history.gotoTimestamp(1, 'local')",
+        ('the jump lands on the first message, off the tail', f"{ROWS}.some((r) => r.message?.content?.body === 'Backlog 1 of 120.') && !anotherim.store.history.state.atTail"),
+        ('the arrow offers the way back', f"{CHAT}.querySelector('.latest')?.getAttribute('aria-label') === 'Back to where you were reading'"),
+        f"{CHAT}.querySelector('.latest').click()",
+        ('back at the place, the window claims the tail', f"!{ROWS}.some((r) => r.message?.content?.body === 'Backlog 1 of 120.') && anotherim.store.history.state.atTail"),
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', reply_to_ts: 1, reply_body: 'Backlog 1 of 120.', reply_author_jid: 'pavel@another.im', content: { type: 'text', body: 'Answering that' } } })",
+        ('the reply is drawn live, with its quote', f"{ROWS}.some((r) => r.message?.content?.body === 'Answering that' && !!r.shadowRoot.querySelector('.quote'))"),
+    ]),
     # A chat opened with more unread than the screen holds opens with the
     # first of them under the "New messages" divider at the top of the feed
     # (r14, the user 2026-11-18: "it does not open at the first unread

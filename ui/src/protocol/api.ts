@@ -748,6 +748,14 @@ export class TackyApi {
      */
 
     /**
+     * Ask libtacky to say the chat's newest row again (`message <Tail>`): a
+     * window learns where the tail is without waiting for the next message.
+     */
+    messagePullTail(acc: string, jid: string): void {
+        this.wire.tell.message.pull({ acc, event: 'Tail', jid });
+    }
+
+    /**
      * One window of a chat's history, oldest first. `tag` names the request
      * for `message cancel`; `ChatModel` uses `<chat>/<dir>`. `thread` is the
      * XEP-0201 scope (THREADS.md §3): `""` the timeline without its threads'
