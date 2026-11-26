@@ -36,6 +36,9 @@ new words: the end-to-end tests find controls by their English labels.
   are saved to the desktop's dconf again, and the file dialog shows network
   places and Trash through the host's GVfs. The PackageKit GTK module
   message is gone too.
+- Linux AppImage: HTTPS in the app's web view (WebKit) works on Debian
+  and Ubuntu, checked against the system's trusted authorities; Fedora,
+  EL, Arch and openSUSE use their own store the same way.
 - A chat's notifications are one menu entry, "Notifications", in the chat
   list's and the chat's menus (was "Mute…" or "Unmute", and for a room
   "Every message" or "Mentions only"). It opens the levels in the menu's
