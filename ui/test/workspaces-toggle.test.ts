@@ -37,7 +37,7 @@ describe('Show workspaces off and on (tester, 2026-11-24)', () => {
         expect(room).not.toBe('');
         workspaces(store).select(mine.id);
         const before = workspaces(store).list.map((w) => [w.id, w.name, w.auto]);
-        expect(before).toHaveLength(4);
+        expect(before).toHaveLength(5);
         const toggle = () => viewMenuItems(store).find((i) => i.label === 'Show workspaces')!.run();
         for (let i = 0; i < 3; i++) {
             toggle();
