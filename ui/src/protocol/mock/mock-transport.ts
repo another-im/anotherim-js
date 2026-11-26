@@ -1035,6 +1035,9 @@ export class MockTransport implements Transport {
                     headers: ['Authorization', 'Bearer mock'],
                     max_file_size: 10 * 1024 * 1024,
                     encrypt: this.#omemoOn(jid) || this.#mlsSeals(jid),
+                    // As libtacky 1.3.0 asks the slot: a sealed chat's file as
+                    // application/octet-stream (the mock keeps the name in its url).
+                    content_type: this.#omemoOn(jid) || this.#mlsSeals(jid) ? 'application/octet-stream' : String(args.mime ?? ''),
                 } as unknown as JsonValue;
             }
             case 'message.send_file':
@@ -1209,7 +1212,7 @@ export class MockTransport implements Transport {
             case 'file.set_thumbnail':
                 this.#thumbs.set(`${acc}\n${String(args.url ?? '')}`, {
                     data: String(args.data ?? ''),
-                    mime: String(args.mime ?? 'image/webp'),
+                    mime: String(args.mime ?? 'image/jpeg'),
                     width: Number(args.width ?? 0),
                     height: Number(args.height ?? 0),
                 });

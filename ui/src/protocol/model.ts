@@ -1134,7 +1134,10 @@ export function quoteParts(body: string, target?: Message | null, replyKind = ''
     // URL is longer: its name is gone with its extension, so it is only
     // "an attachment".
     if (line.endsWith('\u2026')) return { kind: 'file', words: t('Attachment') };
-    return { kind: 'file', words: path.split('/').pop() || t('Attachment') };
+    // An encrypted share's url names no file since libtacky 1.3.0: 16 random
+    // hex digits, which say nothing to a reader.
+    const last = path.split('/').pop() ?? '';
+    return { kind: 'file', words: last && !/^[0-9a-f]{16}$/.test(last) ? last : t('Attachment') };
 }
 
 /** How a logged call went, in the words `<aim-call-log-row>` uses, short. */
@@ -1359,6 +1362,14 @@ export interface UploadSlot {
     /** The server's advertised cap, or 0 when it advertised none. */
     max_file_size: number;
     encrypt: boolean;
+    /**
+     * The type the slot was asked for, which the PUT states (libtacky
+     * 1.3.0): application/octet-stream for a file encrypted for a chat
+     * OMEMO or MLS seals, whose slot names a random name too, so the server
+     * learns neither; the file's own type otherwise. Absent from an older
+     * libtacky, whose slot was always the file's type.
+     */
+    content_type?: string;
 }
 
 /** A slot's headers as `fetch` and `XMLHttpRequest` want them. */
