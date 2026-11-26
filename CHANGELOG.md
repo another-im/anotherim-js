@@ -13,6 +13,14 @@ new words: the end-to-end tests find controls by their English labels.
   or beside the pictures it sends the whole album. "Save all" is on the
   caption's menu too, and on the desktop it asks for a folder once and saves
   every file there (issue #144).
+- Linux: Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redo in the composer
+  and every other text field; WebKitGTK binds no key to undo, so they did
+  nothing (issue #170). A mention or a bot command picked into the
+  composer is undone with one Ctrl+Z as well.
+- New messages, replies among them, show again while the chat is open
+  after a jump into older messages (a reply's quote, a search hit, a pin)
+  and the way back to where you were or down to the newest message (#171).
+  They showed only after leaving the chat and opening it again.
 - Rooms and Telegram channels: your own message's menu has "Delete…"
   again (it was "Delete locally"), and "Delete for everyone" retracts it in
   the room, as in a 1:1 chat. It reads "Message retracted" for everyone; a

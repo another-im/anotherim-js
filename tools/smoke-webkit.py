@@ -363,6 +363,43 @@ PROBE = r"""
 })()
 """
 
+# Real keys: a step that sends key presses to the WebView through GTK, the
+# way a keyboard's reach the window -- through WebKit's input method and its
+# key bindings (Ctrl+Z is the editor's Undo there), which a KeyboardEvent
+# dispatched from the page never goes through. GtkKeys('h', 'i', 'ctrl+z',
+# 'ctrl+shift+z', 'ctrl+y'): each one pressed and released in turn.
+class GtkKeys:
+    def __init__(self, *keys):
+        self.keys = keys
+
+    def __call__(self, view):
+        display = Gdk.Display.get_default()
+        keyboard = display.get_default_seat().get_keyboard()
+        keymap = Gdk.Keymap.get_for_display(display)
+        view.grab_focus()
+        for spec in self.keys:
+            *mods, name = spec.split('+')
+            keyval = Gdk.keyval_from_name(name)
+            state = 0
+            if 'ctrl' in mods:
+                state |= Gdk.ModifierType.CONTROL_MASK
+            if 'shift' in mods:
+                state |= Gdk.ModifierType.SHIFT_MASK
+                keyval = Gdk.keyval_to_upper(keyval)
+            ok, entries = keymap.get_entries_for_keyval(Gdk.keyval_to_lower(keyval))
+            code = entries[0].keycode if ok and entries else 0
+            for kind in (Gdk.EventType.KEY_PRESS, Gdk.EventType.KEY_RELEASE):
+                ev = Gdk.Event.new(kind)
+                ev.key.window = view.get_window()
+                ev.key.send_event = 1
+                ev.key.time = Gtk.get_current_event_time()
+                ev.key.state = state
+                ev.key.keyval = keyval
+                ev.key.hardware_keycode = code
+                ev.set_device(keyboard)
+                view.event(ev)
+
+
 # The screens: (name, width, height, steps[, query]). A step is JS run in the
 # page (then whatever the old 600ms sleep let happen, see "waiting for the
 # page" below; "" only that), or (label, js) for a check that must evaluate
@@ -1427,6 +1464,41 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
     ]),
+    # Undo in the composer (issue #170: Ctrl+Z never undid there on Linux):
+    # words typed by real keys, then Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y through
+    # WebKitGTK's own key bindings, and the draft follows each one.
+    ('composer undo', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); window.__smokeArea = a; }})()",
+        ('the caret is in the empty field', f"{DEEP_ACTIVE} === window.__smokeArea && window.__smokeArea.value === ''"),
+        GtkKeys('h', 'e', 'l', 'l', 'o'),
+        ('real keys typed hello', "window.__smokeArea.value === 'hello'"),
+        GtkKeys('ctrl+z'),
+        ('Ctrl+Z took the typing back, the draft too', f"window.__smokeArea.value === '' && {COMPOSER}.host.draft === ''"),
+        GtkKeys('ctrl+shift+z'),
+        ('Ctrl+Shift+Z put it back', f"window.__smokeArea.value === 'hello' && {COMPOSER}.host.draft === 'hello'"),
+        GtkKeys('ctrl+z'),
+        ('Ctrl+Z again', "window.__smokeArea.value === ''"),
+        GtkKeys('ctrl+y'),
+        ('Ctrl+Y put it back too', "window.__smokeArea.value === 'hello'"),
+        # An emoji from the Media sheet goes in as typed, so it is undone alone.
+        f"{COMPOSER}.host.insertText('\\u{{1F600}}')",
+        ('an emoji went in at the caret', "window.__smokeArea.value === 'hello\\u{1F600}'"),
+        GtkKeys('ctrl+z'),
+        ('Ctrl+Z took the emoji back and left the words', f"window.__smokeArea.value === 'hello' && {COMPOSER}.host.draft === 'hello'"),
+    ]),
+    # A mention put in (the members pane's "Mention") is an edit of the
+    # field's own, so Ctrl+Z takes it back and leaves what was typed.
+    ('composer undo mention', 1100, 720, [
+        OPEN_ROOM,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); window.__smokeArea = a; }})()",
+        GtkKeys('h', 'i', 'space'),
+        ('real keys typed "hi "', "window.__smokeArea.value === 'hi '"),
+        f"{COMPOSER}.host.mention({{ nick: 'Pavel' }})",
+        ('the mention went in after the words', "window.__smokeArea.value === 'hi @Pavel '"),
+        GtkKeys('ctrl+z'),
+        ('Ctrl+Z took the mention back alone', f"window.__smokeArea.value === 'hi ' && {COMPOSER}.host.draft === 'hi '"),
+    ]),
     # A long message in a room's composer (composer.ts `composerCap`; the
     # user's phone, 2026-11-17: the words grew over the feed): the field
     # grows to eight lines or 40 % of the visible page, whichever is less,
@@ -1665,6 +1737,26 @@ SCREENS = [
         ('the row read stays in view, the way back to the latest offered', f"!!{CHAT}.querySelector('.latest') && {ROWS}.some((r) => {{ const b = r.getBoundingClientRect(); const v = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return b.bottom > v.top && b.top < v.bottom; }})"),
         f"{CHAT}.querySelector('.latest').click()",
         ('the arrow brings the newest row back, held at the tail', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); const h = anotherim.store.history.state; return h.atTail && e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
+    ]),
+    # Issue #171: a reply that came while the chat was open showed only after
+    # leaving and opening the chat again. A reply's quote jumps the window
+    # into older history; the arrow's way back put the reader's place back on
+    # a slice that held the newest row but did not claim the tail, and every
+    # live row after it was dropped. Now the window knows the chat's tail
+    # (`message pull -event Tail`) and claims it.
+    ('chat live reply after a jump', 1100, 720, [
+        "anotherim.backend.notify('mock', 'backlog', { jid: 'pavel@another.im', count: 120 })",
+        OPEN_PAVEL,
+        ('the chat opens at its newest message', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40 && {ROWS}.length > 10; }})()"),
+        f"{{ const e = {CHAT}.querySelector('.scroll'); e.dispatchEvent(new WheelEvent('wheel', {{ deltaY: -100 }})); e.scrollTop = e.scrollHeight - e.clientHeight - 500; e.dispatchEvent(new Event('scroll')); }}",
+        ('the reader is a little way up', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight > 300; }})()"),
+        "anotherim.store.history.gotoTimestamp(1, 'local')",
+        ('the jump lands on the first message, off the tail', f"{ROWS}.some((r) => r.message?.content?.body === 'Backlog 1 of 120.') && !anotherim.store.history.state.atTail"),
+        ('the arrow offers the way back', f"{CHAT}.querySelector('.latest')?.getAttribute('aria-label') === 'Back to where you were reading'"),
+        f"{CHAT}.querySelector('.latest').click()",
+        ('back at the place, the window claims the tail', f"!{ROWS}.some((r) => r.message?.content?.body === 'Backlog 1 of 120.') && anotherim.store.history.state.atTail"),
+        "anotherim.backend.notify('mock', 'message', { jid: 'pavel@another.im', message: { from_jid: 'pavel@another.im', reply_to_ts: 1, reply_body: 'Backlog 1 of 120.', reply_author_jid: 'pavel@another.im', content: { type: 'text', body: 'Answering that' } } })",
+        ('the reply is drawn live, with its quote', f"{ROWS}.some((r) => r.message?.content?.body === 'Answering that' && !!r.shadowRoot.querySelector('.quote'))"),
     ]),
     # A chat opened with more unread than the screen holds opens with the
     # first of them under the "New messages" divider at the top of the feed
@@ -12309,9 +12401,13 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
         step = queue.pop(0)
         if callable(step):
             # A step on this side of the page: the GTK settings a desktop
-            # would give. The page hears of it through WebKit, not through
-            # anything it is waiting on, so this one keeps its fixed 600ms.
-            step()
+            # would give, or real keys (GtkKeys). The page hears of it
+            # through WebKit, not through anything it is waiting on, so this
+            # one keeps its fixed 600ms.
+            if isinstance(step, GtkKeys):
+                step(view)
+            else:
+                step()
             clock['v'] += 600
             later(600, next_step)
             return
