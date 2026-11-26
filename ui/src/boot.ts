@@ -316,8 +316,9 @@ export async function main(): Promise<void> {
     // The chats left on one OMEMO version put back to auto, once per
     // account (state/omemo-mode-reset.ts): the main window's alone.
     if (!beside) installOmemoModeReset(store);
-    // The chat on screen as the phone locked opens again once the messages
-    // are open (Android's silent reopen at the unlock, state/device-lock.ts).
+    // The chat on screen as Android closed the messages opens again once
+    // they are open (the unlock, silent or through the fingerprint, the app
+    // back in front; state/device-lock.ts KEEPS_CHAT).
     if (notifications) reopenLockChat(store, (acc, jid) => notifications.reopen(acc, jid));
     // The Mac's shell posts a message's notice itself while this page is
     // throttled behind a hidden window, worded and muted as the page would

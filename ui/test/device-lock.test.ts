@@ -101,7 +101,22 @@ describe('the chat on screen as the phone locks (the silent reopen at the unlock
         expect(takeLockChat()).toBeNull();
     });
 
-    it('is not kept by a close the fingerprint opens (Lock now, the task gone), and the list shows then', async () => {
+    it('is kept by every close the same task comes back from: the fingerprint, the app away without a secure lock, the biometrics changed (JS-DROID)', async () => {
+        for (const kind of ['fingerprint', 'away', 'enrolment']) {
+            sessionStorage.clear();
+            const { store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+            new DeviceLock(store, () => undefined);
+            void store.openChat(MIRA, ANN);
+            androidCallbacks().__anotherDeviceLocked!(kind);
+            expect(JSON.parse(sessionStorage.getItem(LOCK_CHAT)!)).toEqual({ acc: ANN, jid: MIRA });
+            const opened: Array<[string, string]> = [];
+            reopenLockChat(store, (acc, jid) => opened.push([acc, jid]))();
+            expect([kind, opened]).toEqual([kind, [[ANN, MIRA]]]);
+            expect(takeLockChat()).toBeNull();
+        }
+    });
+
+    it('is not kept by a close the person asked for or the task gone (Lock now, a swipe), and the list shows then', async () => {
         const { store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
         new DeviceLock(store, () => undefined);
         void store.openChat(MIRA, ANN);
