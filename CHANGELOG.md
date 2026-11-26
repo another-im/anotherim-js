@@ -12,9 +12,9 @@ new words: the end-to-end tests find controls by their English labels.
   wallpaper…" (that sheet is for one chat now). A chat's look is its own,
   else its workspace's Appearance, else Settings. An account keeps only its
   colour. The look an account had for all its chats moves once into the
-  Default workspace's Appearance (wallpaper and a colour accent; dim, blur
+  Chats workspace's Appearance (wallpaper and a colour accent; dim, blur
   and an Auto accent are dropped). With several accounts, the first enabled
-  account's look wins, and what Default already set stays.
+  account's look wins, and what Chats already set stays.
 - Settings, Appearance: while the workspace in front has its own theme or
   accent, one line says "This workspace uses its own theme", with Edit to
   open it. The Theme row shows this device's pick.
@@ -47,10 +47,11 @@ new words: the end-to-end tests find controls by their English labels.
   on servers that only take it right after a password sign-in, the app
   now signs in once more with the current password to make the change.
   A wrong current password says so.
-- Workspaces: one workspace, "Default", holds every chat of every account
+- Workspaces: one workspace, "Chats", holds every chat of every account
   and takes the place of the "Everything" tile. It syncs, can be renamed
   and edited, and deleted while another workspace is there; the last one
-  always stays. A new install starts with Default alone.
+  always stays. A new install starts with Chats alone. Its name is shown in
+  your language until you rename it.
 - On a phone, pull the chat list down at the top for the search bar, as on
   iOS, and up past its end for the workspaces' bar (the tiles and "+ New").
   The pulled bar goes again when the list scrolls or you tap elsewhere; a

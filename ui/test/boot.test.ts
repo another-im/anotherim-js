@@ -153,14 +153,14 @@ describe('boot', () => {
         expect(labels.slice(0, 3)).toEqual(['Set status…', 'My profile', 'Saved messages']);
         expect(labels).toContain('Add an account…');
         store.ui.closeMenu();
-        // A second account on: the ☰, the workspace's name (Default, alone) over how many are connected.
+        // A second account on: the ☰, the workspace's name (Chats, Default alone) over how many are connected.
         await store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' });
         await store.api.accountEnable('bob@work.example');
         await vi.waitFor(async () => {
             const r = await list();
             expect(r.querySelector('.title .menu')).toBeTruthy();
             expect(r.querySelector('.title .me aim-avatar')).toBeNull();
-            expect(r.querySelector('.title .me strong')!.textContent).toBe('Default');
+            expect(r.querySelector('.title .me strong')!.textContent).toBe('Chats');
             expect(r.querySelector('.title .presence')!.textContent!.trim()).toBe('2 accounts connected');
         }, WAIT);
         const drawer = await openDrawer(shell);

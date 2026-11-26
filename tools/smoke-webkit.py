@@ -382,7 +382,7 @@ WS_SWIPE = [
     "anotherim.store.settings.set('chatlist_groups', '0')",
     "anotherim.backend.notify('mock', 'workspaces', { names: ['Unread', 'Groups'] })",
     "",
-    ('three tiles, Default first', "anotherim.store.feature('workspaces').tiles.map((w) => w.name).join() === 'Default,Unread,Groups'"),
+    ('three tiles, Default first', "anotherim.store.feature('workspaces').tiles.map((w) => w.name).join() === 'Chats,Unread,Groups'"),
 ]
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 # Contact info (contact-info.ts), one page for every person, oneself too.
@@ -1308,20 +1308,20 @@ SCREENS = [
     *[(f'chat list swipe reveal{suffix}', 380, 760, [
         LIST_DRAG,
         *WS_SWIPE,
-        ('the workspaces\' bar is out, Default in front', f"{LIST_TAB} === 'Default'"),
+        ('the workspaces\' bar is out, Default in front', f"{LIST_TAB} === 'Chats'"),
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 200, 20)",
         "",
-        ('a swipe to the left from the middle of a row reveals its buttons and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'Default'; }})()"),
+        ('a swipe to the left from the middle of a row reveals its buttons and they stay; the tab and the chat stay', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); return li.classList.contains('revealed') && {LIST}.querySelectorAll('li.revealed').length === 1 && {LIST_TAB} === 'Chats'; }})()"),
         ('Close, Mute and Pin from the row outward, Pin at the corner, each its glyph and word, the row drawn off them', f"(() => {{ const li = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"]'); const bs = [...li.querySelectorAll('.row-actions button.row-action')]; const b = li.querySelector('button.row'); if (bs.length !== 3) return false; const r = bs.map((x) => x.getBoundingClientRect()), br = b.getBoundingClientRect(), lr = li.getBoundingClientRect(); return bs.map((x) => x.textContent.trim()).join('|') === 'Close|Mute|Pin' && bs.map((x) => x.getAttribute('aria-label')).join('|') === 'Close chat|Mute…|Pin chat' && ['close', 'notificationsOff', 'pushPin'].every((n, i) => !!bs[i].querySelector('svg[data-icon=' + n + ']')) && Math.abs(r[2].right - lr.right) <= 1 && Math.abs(br.right - r[0].left) <= 2 && Math.abs(r[0].right - r[1].left) <= 1 && Math.abs(r[1].right - r[2].left) <= 1 && r.every((x) => x.width >= 70 && x.height >= br.height - 1) && {LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1; }})()"),
         ('three colours, none the row\'s, each word legible on its own and inside its button', f"(() => {{ const li = {LIST}.querySelector('li.revealed'); const bs = [...li.querySelectorAll('button.row-action')]; const bg = bs.map((x) => getComputedStyle(x).backgroundColor); const row = getComputedStyle(li.querySelector('button.row')).backgroundColor; return new Set(bg).size === 3 && !bg.includes(row) && bs.every((x) => getComputedStyle(x).color !== getComputedStyle(x).backgroundColor && x.scrollWidth <= x.clientWidth + 1 && x.scrollHeight <= x.clientHeight + 1); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     *[(f'chat list swipe tab{suffix}', 380, 760, [
         LIST_DRAG,
         *WS_SWIPE,
-        ('Default in front', f"{LIST_TAB} === 'Default'"),
+        ('Default in front', f"{LIST_TAB} === 'Chats'"),
         "window.__listDrag('.scroll', 300, 60)",
         "",
-        ('a swipe to the left between the rows is nothing: no workspace switched, nothing revealed', f"{LIST_TAB} === 'Default' && !{LIST}.querySelector('li.revealed, li.swiping')"),
+        ('a swipe to the left between the rows is nothing: no workspace switched, nothing revealed', f"{LIST_TAB} === 'Chats' && !{LIST}.querySelector('li.revealed, li.swiping')"),
         "window.__listDrag('li[data-jid=\"pavel@another.im\"] button.row', 60, 300)",
         "",
         ('a swipe to the right on a row is the next workspace, Unread, the row untouched, nothing revealed', f"{LIST_TAB} === 'Unread' && !{LIST}.querySelector('li.revealed, li.swiping')"),
@@ -1337,12 +1337,12 @@ SCREENS = [
     *[(f'chat list swipe tab mid{suffix}', 380, 760, [
         LIST_HOLD,
         *WS_SWIPE,
-        ('Default in front', f"{LIST_TAB} === 'Default'"),
+        ('Default in front', f"{LIST_TAB} === 'Chats'"),
         "window.__listHold('li[data-jid=\"pavel@another.im\"] button.row', 40, 210)",
         "",
         ('the next tab\'s page, Unread, is drawn beside the list, its rows there, only to be seen', f"(() => {{ const p = {LIST}.querySelector('.peek'); return !!p && p.dataset.tab === anotherim.store.feature('workspaces').tiles[1].id && p.hasAttribute('inert') && p.querySelectorAll('li').length > 0; }})()"),
         ('the list has moved right with the finger (counted from the claim), the page abuts it on the left, both inside the list', f"(() => {{ const s = {LIST}.querySelector('.scroll'), p = {LIST}.querySelector('.peek'); const r = s.getBoundingClientRect(), q = p.getBoundingClientRect(), h = {LIST}.host.getBoundingClientRect(); return r.left - h.left > 100 && r.left - h.left < 170 && Math.abs(q.right - r.left) <= 1 && Math.abs(q.top - r.top) <= 1 && {LIST}.host.hasAttribute('data-tab-slide') && getComputedStyle({LIST}.host).overflowX === 'clip'; }})()"),
-        ('the workspace in front is still Default while the finger is down', f"{LIST_TAB} === 'Default'"),
+        ('the workspace in front is still Default while the finger is down', f"{LIST_TAB} === 'Chats'"),
     ], '', None, theme) for theme, suffix in (('night', ' phone'), ('day', ' phone day'))],
     ('chat list swipe close', 380, 760, [
         LIST_DRAG,
@@ -5629,7 +5629,7 @@ def account_screens(theme):
             "", "",
             ('two accounts: the ☰, the list\'s name over how many are connected, no picture', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && !t.querySelector('.me .pic') && /^[12] accounts? connected$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             # Lane AF (2026-11-26): the workspace's own name even while Default is the only one (GW's single workspace).
-            ('two accounts: the title is the workspace in front, Default, over how many are connected', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Default' && /^[12] accounts? connected$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
+            ('two accounts: the title is the workspace in front, Default, over how many are connected', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Chats' && /^[12] accounts? connected$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
             f"anotherim.backend.request('workspaces', 'set', {{ name: 'Work', filter: {{ symbol: '⚙' }} }}).then((w) => anotherim.store.feature('workspaces', () => null).select(w.id))",
             "", "",
             ('another workspace in front: its name over the same line', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && /accounts? connected$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
@@ -11607,7 +11607,7 @@ WS_SETUP = [
     "anotherim.store.ui.closeKind('mux-room')",
     "anotherim.backend.notify('mock', 'workspaces', { names: ['Work', 'Family'] })",
     "",
-    ('Default, then Another IM, Work and Family; no tile per account', "(() => { const t = anotherim.store.feature('workspaces').tiles.map((w) => w.name); return t[0] === 'Default' && ['Another IM', 'Work', 'Family'].every((n) => t.includes(n)) && !t.includes('ann') && !t.includes('bob'); })()"),
+    ('Default, then Another IM, Work and Family; no tile per account', "(() => { const t = anotherim.store.feature('workspaces').tiles.map((w) => w.name); return t[0] === 'Chats' && ['Another IM', 'Work', 'Family'].every((n) => t.includes(n)) && !t.includes('ann') && !t.includes('bob'); })()"),
 ]
 
 
@@ -11619,10 +11619,10 @@ def workspace_screens(theme, sfx):
     return [
         (f'workspaces{sfx}', 1100, 720, [
             *WS_SETUP,
-            ws_pick('Default'),
+            ws_pick('Chats'),
             "",
             ('the rail at the window\'s left edge, Default first and in front, its star; no accounts at its foot', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length >= 4 && t[0].dataset.ws === 't7505d64a' && t[0].getAttribute('aria-selected') === 'true' && t[0].querySelector('.tile').textContent.includes('★') && !r.querySelector('.foot, .me') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
-            ('the header: ☰, Default over how many accounts are connected, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Default' && /^[12] accounts? connected$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
+            ('the header: ☰, Default over how many accounts are connected, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Chats' && /^[12] accounts? connected$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '', None, theme),
         (f'workspaces identity{sfx}', 1100, 720, [
@@ -11652,7 +11652,7 @@ def workspace_screens(theme, sfx):
         # Default, Nadia in Work; each list shows its own pins alone.
         (f'workspaces pins{sfx}', 1100, 720, [
             *WS_SETUP,
-            ws_pick('Default'),
+            ws_pick('Chats'),
             "",
             "anotherim.store.feature('chat-actions').pin('ann@another.im', 'pavel@another.im')",
             "",
@@ -11672,7 +11672,7 @@ def workspace_screens(theme, sfx):
         ], '', None, theme),
         (f'workspaces phone{sfx}', 380, 760, [
             *WS_SETUP,
-            ws_pick('Default'),
+            ws_pick('Chats'),
             "",
             ('the bar under the list, Default first', f"(() => {{ const b = {SHELL}.querySelector('aim-workspace-rail.ws-bar').getBoundingClientRect(); return b.bottom >= innerHeight - 1 && b.height > 40 && {BAR}.querySelector('.ws[role=tab]').dataset.ws === 't7505d64a'; }})()"),
             ('the header: ☰, the name and the glass; one pencil, the floating one', f"[...{LIST}.querySelectorAll('.title .tool')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.classList[1]).join() === 'menu,find' && {LIST}.querySelector('.fab').getBoundingClientRect().width > 0 && !{LIST}.querySelector('.ws-accounts')"),
@@ -11810,7 +11810,7 @@ def pull_screens(theme, sfx):
     return [
         (f'chat list pull search mid{sfx}', 380, 760, [
             LIST_PULL,
-            ('Default alone: no bar, the search row away', f"anotherim.store.feature('workspaces').tiles.map((w) => w.name).join() === 'Default' && !anotherim.store.feature('workspaces').barShown && {SEARCH_ROW}.hidden"),
+            ('Default alone: no bar, the search row away', f"anotherim.store.feature('workspaces').tiles.map((w) => w.name).join() === 'Chats' && !anotherim.store.feature('workspaces').barShown && {SEARCH_ROW}.hidden"),
             "window.__listPull(200, 260, false)",
             "",
             ('half way down the row grows with the finger, the list not scrolled', f"(() => {{ const r = {SEARCH_ROW}; const h = r.getBoundingClientRect().height; return !r.hidden && r.classList.contains('pulling') && h > 8 && h < 40 && {LIST}.querySelector('.scroll').scrollTop === 0; }})()"),
@@ -11847,7 +11847,7 @@ def pull_screens(theme, sfx):
             "",
             "window.__listPull(600, 460)",
             "",
-            ('pulled up past the end the workspaces\' bar is out under the list: Default and "+"', f"(() => {{ const b = {SHELL}.querySelector('aim-workspace-rail.ws-bar'); const r = b.getBoundingClientRect(); return anotherim.store.feature('workspaces').pulled && !b.classList.contains('stowed') && !b.classList.contains('pulling') && r.height > 40 && r.bottom >= innerHeight - 1 && [...{BAR}.querySelectorAll('.ws[role=tab] .label')].map((l) => l.textContent).join() === 'Default' && !!{BAR}.querySelector('.ws.add'); }})()"),
+            ('pulled up past the end the workspaces\' bar is out under the list: Default and "+"', f"(() => {{ const b = {SHELL}.querySelector('aim-workspace-rail.ws-bar'); const r = b.getBoundingClientRect(); return anotherim.store.feature('workspaces').pulled && !b.classList.contains('stowed') && !b.classList.contains('pulling') && r.height > 40 && r.bottom >= innerHeight - 1 && [...{BAR}.querySelectorAll('.ws[role=tab] .label')].map((l) => l.textContent).join() === 'Chats' && !!{BAR}.querySelector('.ws.add'); }})()"),
             ('the list\'s end in view above it', f"(() => {{ const s = {LIST}.querySelector('.scroll'); return s.scrollTop + s.clientHeight >= s.scrollHeight - 2; }})()"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '', None, theme),

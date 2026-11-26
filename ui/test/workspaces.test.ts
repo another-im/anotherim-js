@@ -10,6 +10,7 @@ import { Store } from '../src/state/store.js';
 import { chatType, tagMatches } from '../src/state/tag-filter.js';
 import { tags } from '../src/state/tags.js';
 import { DEFAULT_WORKSPACE } from '../src/protocol/mock/tags.js';
+import { setLanguage } from '../src/i18n/index.js';
 import { asWorkspace, ROOM_TAGS, roomKey, untouchedAccountTile, workspaces } from '../src/state/workspaces.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import type { AimWorkspaceEditorSheet } from '../src/views/workspace-editor-sheet.js';
@@ -143,11 +144,11 @@ describe('made by themselves', () => {
             await backend.request('tags', 'ensure', { auto: `account ${BOB}`, name: 'bob', filter: { accounts: [BOB], symbol: '★', color: 'red' } });
         });
         await waitUntil(() => !workspaces(store).list.some((w) => w.auto === `account ${ACC}`));
-        expect(workspaces(store).list.map((x) => x.name)).toEqual(['Default', 'Duck pond', 'Work', 'bob']);
+        expect(workspaces(store).list.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
         // Gone everywhere: no device makes it again.
         expect(await tags(store).ensure(`account ${ACC}`, 'ann', { accounts: [ACC] })).toBe('');
         // Default first, in front (where Everything was): every chat of every account.
-        expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['Default', 'Duck pond', 'Work', 'bob']);
+        expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['Chats', 'Duck pond', 'Work', 'bob']);
         expect(workspaces(store).current).toMatchObject({ id: DEFAULT_WORKSPACE, isDefault: true, symbol: '★' });
         expect(workspaces(store).railShown).toBe(true);
         // A second account makes no workspace of its own.
@@ -172,7 +173,7 @@ describe('made by themselves', () => {
     it('a new installation has Default alone: in front, no rail, every chat; the last workspace is never deleted', async () => {
         const { store } = await world({}, []);
         const ws = workspaces(store);
-        expect(ws.tiles.map((w) => [w.id, w.name, w.isDefault])).toEqual([[DEFAULT_WORKSPACE, 'Default', true]]);
+        expect(ws.tiles.map((w) => [w.id, w.name, w.isDefault])).toEqual([[DEFAULT_WORKSPACE, 'Chats', true]]);
         expect(ws.current?.id).toBe(DEFAULT_WORKSPACE);
         expect(ws.railShown).toBe(false);
         expect(ws.canRemove(ws.current!)).toBe(false);
@@ -189,9 +190,15 @@ describe('made by themselves', () => {
         await expect(ws.remove(work.id)).rejects.toThrow(/last workspace/);
     });
 
-    it("Default's name is drawn in the user's language until renamed, and its look is Everything's", () => {
-        const d = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Default', builtin: false, filter: { auto: 'default' } as TagFilter });
-        expect(d).toMatchObject({ isDefault: true, name: 'Default', tagName: 'Default', symbol: '★' });
+    it("Default's name, Chats, is drawn in the user's language until renamed, and its look is Everything's", async () => {
+        const d = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', builtin: false, filter: { auto: 'default' } as TagFilter });
+        expect(d).toMatchObject({ isDefault: true, name: 'Chats', tagName: 'Chats', symbol: '★' });
+        try {
+            await setLanguage('ru');
+            expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Chats', builtin: false, filter: { auto: 'default' } as TagFilter })).toMatchObject({ name: 'Чаты', tagName: 'Chats' });
+        } finally {
+            await setLanguage('en');
+        }
         const renamed = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Home', builtin: false, filter: { auto: 'default' } as TagFilter });
         expect(renamed).toMatchObject({ isDefault: true, name: 'Home' });
         // An older version dropped the key: a workspace like any other.
@@ -271,7 +278,7 @@ describe('the rail', () => {
         const el = await rail(store);
         await waitUntil(() => el.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 3);
         const tabs = () => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.ws[role=tab]')];
-        expect(tabs().map((b) => b.querySelector('.label')!.textContent)).toEqual(['Default', 'Duck pond', 'Work']);
+        expect(tabs().map((b) => b.querySelector('.label')!.textContent)).toEqual(['Chats', 'Duck pond', 'Work']);
         expect(tabs()[0]!.getAttribute('aria-selected')).toBe('true');
         tabs()[2]!.click();
         expect(workspaces(store).current?.name).toBe('Work');

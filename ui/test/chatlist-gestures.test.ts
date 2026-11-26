@@ -72,7 +72,7 @@ const ROWS = [
  * groups).
  */
 const WSS = [
-    { id: DEFAULT_WORKSPACE, name: 'Default', builtin: false, filter: { auto: 'default' } },
+    { id: DEFAULT_WORKSPACE, name: 'Chats', builtin: false, filter: { auto: 'default' } },
     { id: 'tunread', name: 'Unread', builtin: false, filter: { unread: true } },
     { id: 'tgroups', name: 'Groups', builtin: false, filter: { types: ['groups'] } },
 ];

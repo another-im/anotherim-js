@@ -8,7 +8,7 @@ import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
 import { chatKeyOf, normJid, tagMatches } from './tag-filter.js';
 import { tags } from './tags.js';
-import { tc } from '../i18n/index.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Workspaces (WSP-DESIGN.md; the user, 2026-11-23: "workspaces replace
@@ -93,8 +93,8 @@ export interface Workspace {
     tagName: string;
 }
 
-/** Default's name as libtacky writes it, which the app draws in the user's language. */
-export const DEFAULT_NAME = 'Default';
+/** Default's name as libtacky writes it ("Chats"; libtacky reads its first name, "Default", as this), which the app draws in the user's language. */
+export const DEFAULT_NAME = 'Chats';
 
 export function asWorkspace(tag: Tag): Workspace {
     const f = tag.filter;
@@ -106,7 +106,7 @@ export function asWorkspace(tag: Tag): Workspace {
     const notify = (['all', 'mentions', 'none'] as const).find((n) => n === f.notify) ?? '';
     const isDefault = auto === 'default';
     const symbol = typeof f.symbol === 'string' && f.symbol ? f.symbol : account || room ? '' : isDefault ? '★' : '◆';
-    const name = isDefault && tag.name === DEFAULT_NAME ? tc('workspace name', 'Default') : tag.name;
+    const name = isDefault && tag.name === DEFAULT_NAME ? t('Chats') : tag.name;
     return { id: tag.id, name, symbol, color, notify, auto, account, room, filter: f, isDefault, tagName: tag.name };
 }
 
