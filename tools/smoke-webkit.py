@@ -4464,6 +4464,8 @@ SCREENS = [
         ('our name with its pencil', f"!!{CI}.querySelector('.fact.own-name .pencil')"),
         ('under it Phone number, Personal code and the directory switch, off', f"!!{CI}.querySelector('.listing-phone input') && !!{CI}.querySelector('.listing-code input') && {CI}.querySelector('button.switch.listed').getAttribute('aria-checked') === 'false'"),
         ('no status switches, no Remove contact, no Block, no account settings', f"!{CI}.querySelector('.card.sharing, .card.last, aim-account-fields')"),
+        f"{CI}.querySelector('.fact.own-name .pencil').click()",
+        ('editing, the check is level with the name field (#165)', f"(() => {{ const i = {CI}.querySelector('.fact.own-name #nick').getBoundingClientRect(); const b = {CI}.querySelector('.fact.own-name .pencil').getBoundingClientRect(); return Math.abs((i.top + i.bottom) / 2 - (b.top + b.bottom) / 2) <= 1.5 && b.left >= i.right; }})()"),
     ]),
     # Profile cards (vCards, XEP-0292 + XEP-0054; state/vcard-profiles.ts):
     # every field a contact published, and our own in My profile's editor.
