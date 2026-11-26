@@ -110,6 +110,8 @@ const FILTER_KEYS = [
     'pins',
     // A workspace's category rules (1.3.0-rc4).
     'room_categories',
+    // A workspace's appearance (1.3.0, tags-0.md §3d).
+    'theme', 'accent', 'shape', 'wallpaper',
 ];
 const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
 const COLORS = ['blue', 'green', 'teal', 'purple', 'pink', 'red', 'orange', 'grey'];
@@ -125,12 +127,24 @@ function workspaceKeys(f: Record<string, unknown>): void {
         if (v.length) f[key] = v;
         else delete f[key];
     }
-    for (const [key, allowed] of [['color', COLORS], ['notify', NOTIFY]] as const) {
+    const sets: Array<[string, readonly string[]]> = [['color', COLORS], ['notify', NOTIFY], ['theme', ['auto', 'light', 'dark']], ['shape', ['round', 'rounded', 'square']]];
+    for (const [key, allowed] of sets) {
         if (!(key in f)) continue;
         const v = String(f[key] ?? '').trim().toLowerCase();
         if (!v) delete f[key];
         else if (!allowed.includes(v)) throw new Error(`tags set: ${key} takes ${allowed.join(', ')}, got "${v}"`);
         else f[key] = v;
+    }
+    if ('accent' in f) {
+        const v = String(f.accent ?? '').trim().toLowerCase();
+        if (!v) delete f.accent;
+        else if (!/^#[0-9a-f]{6}$/.test(v)) throw new Error(`tags set: accent takes a colour as #rrggbb, got "${v}"`);
+        else f.accent = v;
+    }
+    if ('wallpaper' in f) {
+        const v = String(f.wallpaper ?? '').trim();
+        if (!v) delete f.wallpaper;
+        else if (!['pattern', 'plain', 'none'].includes(v) && !/^image aesgcm:\/\/\S+$/.test(v)) throw new Error(`tags set: wallpaper takes pattern, plain, none or "image aesgcm://...", got "${v}"`);
     }
     if ('room_categories' in f) {
         // One rule per account and room, the JIDs lowercased, the categories trimmed and unique (tags.tcl NormRules).

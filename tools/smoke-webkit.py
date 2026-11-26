@@ -1019,9 +1019,10 @@ SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
         ('a room wears its glyph', f"{LIST}.querySelectorAll('li .room-glyph:not(.pm-glyph)').length >= 1"),
-        # Every face round, a room's as a contact's (the user, 2026-11-17: no
-        # square avatars, a room's included, only round ones).
-        ('every face is round, the rooms\' too', f"(() => {{ const s = [...{LIST}.querySelectorAll('li aim-avatar')].map((a) => a.shadowRoot.querySelector('.shape')); return s.length >= 4 && {LIST}.querySelectorAll('li aim-avatar[room]').length >= 1 && s.every((e) => getComputedStyle(e).borderRadius === '50%'); }})()"),
+        # People round and rooms a rounded square (the user, 2026-11-26, a
+        # workspace's Appearance: "people round and rooms rounded-square" by
+        # default; superseding 2026-11-17's every face round).
+        ('every person round, every room a rounded square', f"(() => {{ const a = [...{LIST}.querySelectorAll('li aim-avatar')]; const r = (x) => getComputedStyle(x.shadowRoot.querySelector('.shape')).borderRadius; const rooms = a.filter((x) => x.hasAttribute('room')); return a.length >= 4 && rooms.length >= 1 && rooms.every((x) => r(x) === '28%') && a.filter((x) => !x.hasAttribute('room')).every((x) => r(x) === '50%'); }})()"),
         # Every glyph of the chat's kind left of its name (the user, 2026-11-17).
         ('every room, private message and lock glyph is left of its name', f"(() => {{ const g = [...{LIST}.querySelectorAll('li .title > .room-glyph, li .title > .kind-lock')]; return g.length >= 3 && g.every((e) => e.getBoundingClientRect().right <= e.parentElement.querySelector('.name').getBoundingClientRect().left); }})()"),
         ('the preview sits under the name, not beside it', f"(() => {{ const r = {LIST}.querySelector('li .who'); const n = r.querySelector('.name').getBoundingClientRect(); const p = r.querySelector('.preview').getBoundingClientRect(); return p.top >= n.bottom - 1; }})()"),
@@ -11902,6 +11903,42 @@ def look_screens(theme, sfx):
 
 
 SCREENS += look_screens('night', '') + look_screens('day', ' day')
+
+
+# A workspace's Appearance (lane PS, the user, 2026-11-26): its theme,
+# accent, avatars' shape and chat wallpaper in its editor, and in force
+# while it is in front. Night and Day, desktop and phone.
+WSED = sheet('aim-workspace-editor-sheet')
+WS_LOOK = f"{WSED}.querySelector('aim-ws-appearance').shadowRoot"
+WS_LOOK_SETUP = ("anotherim.backend.request('workspaces', 'set', { name: 'Studio', filter: { symbol: '✎', theme: 'light', accent: '#f5a9d0', shape: 'square', wallpaper: 'plain' } })"
+                 ".then((w) => { anotherim.store.feature('workspaces', () => null).select(w.id); })")
+def ws_look_screens(theme, sfx):
+    out = []
+    for w, ph in ((1100, ''), (380, ' phone')):
+        out += [
+            (f'workspace appearance editor{ph}{sfx}', w, 860, [
+                "anotherim.backend.request('workspaces', 'set', { name: 'Studio', filter: { symbol: '✎' } }).then((w) => anotherim.store.ui.open('workspace-editor', { id: w.id }))",
+                "",
+                "",
+                f"{WSED}.querySelector('aim-ws-appearance').scrollIntoView({{ block: 'start' }})",
+                f"{WS_LOOK}.querySelector('.ws-shape [data-value=rounded]').click()",
+                f"{WS_LOOK}.querySelector('[data-accent=purple]').click()",
+                "",
+                ('Appearance: Theme, the accents, Avatars, Chat wallpaper; Default first in each', f"(() => {{ const r = {WS_LOOK}; return r.querySelector('.ws-theme [role=radio]').dataset.value === '' && r.querySelectorAll('.accents button').length === 8 && r.querySelector('.ws-shape [data-value=rounded]').getAttribute('aria-checked') === 'true' && !!r.querySelector('.ws-wallpaper select'); }})()"),
+                ('nothing sideways', f"(() => {{ const b = {WSED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+            ], '', None, theme),
+            (f'workspace appearance in force{ph}{sfx}', w, 760, [
+                WS_LOOK_SETUP,
+                "",
+                "",
+                ('the workspace in front draws in its light theme and its accent', "document.documentElement.dataset.theme === 'day' && getComputedStyle(document.documentElement).getPropertyValue('--accent-fill').trim().length > 0"),
+                ('every face square, rooms too', f"(() => {{ const a = [...{LIST}.querySelectorAll('li aim-avatar')]; return a.length >= 1 && a.every((x) => getComputedStyle(x.shadowRoot.querySelector('.shape')).borderRadius === '10%'); }})()"),
+            ], '', None, theme),
+        ]
+    return out
+
+
+SCREENS += ws_look_screens('night', '') + ws_look_screens('day', ' day')
 
 
 # The groups' tab bar (the user, 2026-11-23: where 0.8's All, Unread,

@@ -1,3 +1,5 @@
+import { appearanceKeys, appearanceOf, NO_APPEARANCE, type WsAppearance } from '../state/workspace-appearance.js';
+import './workspace-appearance-card.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
@@ -30,7 +32,7 @@ const next = (s: Tri): Tri => (s === '' ? 'in' : s === 'in' ? 'out' : '');
 const OLDER_KEYS = ['groups', 'jid', 'kind', 'bot', 'channel', 'muted', 'unread', 'online'] as const;
 
 /** The keys the editor writes whole; everything else of the record stays as it came. */
-const OWN_KEYS = ['symbol', 'color', 'notify', 'accounts', 'skip_accounts', 'types', 'skip_types', 'domains', 'skip_domains', 'chats', 'exclude', 'chat_accounts', 'exclude_accounts', 'picked_on', 'room_categories'];
+const OWN_KEYS = ['symbol', 'color', 'notify', 'theme', 'accent', 'shape', 'wallpaper', 'accounts', 'skip_accounts', 'types', 'skip_types', 'domains', 'skip_domains', 'chats', 'exclude', 'chat_accounts', 'exclude_accounts', 'picked_on', 'room_categories'];
 
 function typeLabel(ty: ChatType): string {
     switch (ty) {
@@ -290,6 +292,8 @@ export class AimWorkspaceEditorSheet extends LitElement {
     @state() private added: Record<string, string[]> = {};
     @state() private leftOut: Record<string, string[]> = {};
     @state() private notify: WsNotify = '';
+    /** Its appearance (state/workspace-appearance.ts), saved with the record. */
+    @state() private appearance: WsAppearance = NO_APPEARANCE;
     @state() private keepOlder = true;
     /** The category rules: a MUX room and the categories of it whose channels show here. */
     @state() private rules: TagCategoryRule[] = [];
@@ -311,6 +315,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
         this.symbol = w.symbol;
         this.color = w.color || (w.room || w.isDefault ? 'purple' : w.account ? 'blue' : 'teal');
         this.notify = w.notify;
+        this.appearance = appearanceOf(f as Record<string, unknown>);
         const tri = (inn: readonly string[] | undefined, out: readonly string[] | undefined) => {
             const m: Record<string, Tri> = {};
             for (const x of inn ?? []) m[x.toLowerCase()] = 'in';
@@ -392,6 +397,12 @@ export class AimWorkspaceEditorSheet extends LitElement {
                         </div>`,
                     ),
                 ])}
+                <aim-ws-appearance
+                    .store=${this.store}
+                    .acc=${this.store.state.activeAccount ?? ''}
+                    .value=${this.appearance}
+                    @change=${(e: CustomEvent<WsAppearance>) => (this.appearance = e.detail)}
+                ></aim-ws-appearance>
                 ${card({ title: t('Shows'), cls: 'ws-rules' }, [
                     noteRow(ruleless ? t('No rule: every chat of every account.') : t('Tap: show, again: leave out, again: no rule.')),
                     local.length > 1
@@ -724,6 +735,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
         if (this.symbol) f.symbol = this.symbol;
         f.color = this.color;
         if (this.notify) f.notify = this.notify;
+        Object.assign(f, appearanceKeys(this.appearance));
         const lists: Array<[string, string[]]> = [
             ['accounts', pick(this.accounts, 'in')],
             ['skip_accounts', pick(this.accounts, 'out')],

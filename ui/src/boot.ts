@@ -1,3 +1,4 @@
+import { workspaceAppearance } from './state/workspace-appearance.js';
 import { Backend, onNewerStore } from './protocol/backend.js';
 import { showNewerStore } from './state/boot-failure.js';
 import { routeHttpThroughBackend } from './protocol/http.js';
@@ -236,6 +237,8 @@ export async function main(): Promise<void> {
     // A gateway's call keeps the contents it started with (#153).
     useCallGateways(store);
     useTints(store.colors);
+    // The workspace in front's appearance: its theme, accent, avatars' shape and wallpaper (state/workspace-appearance.ts).
+    workspaceAppearance(store);
     const inTauri = TauriTransport.available();
     // A press on empty space keeps the caret in the field, and in the shells
     // a right-click nothing claims shows no webview menu; the desktop's
