@@ -1,5 +1,5 @@
 import { t, tn } from '../i18n/index.js';
-import type { MsgKey } from '../protocol/message-key.js';
+import { keyOf, type MsgKey } from '../protocol/message-key.js';
 import { isAescbcUrl, isAesgcmUrl } from '../protocol/media.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import { messageAttachments, messageBody, quoteParts, roomOf, stickerWord, type Message, type PreviewKind } from '../protocol/model.js';
@@ -31,6 +31,38 @@ import { shownJid } from '../protocol/jid.js';
  */
 export function carriesEncryptedFile(m: Message): boolean {
     return messageAttachments(m).some((a) => !!a.url && (isAesgcmUrl(a.url) || isAescbcUrl(a.url) || /^mxc:\/\//i.test(a.url)));
+}
+
+/**
+ * What the forward picker opens with for one message (the bubble's menu,
+ * the media viewer): the whole message, or, given `file` (its 0-based place
+ * among the message's files) on a message of several, that file alone --
+ * a right-click on one picture of an album forwards that picture, a
+ * right-click beside the pictures the album (the user, 2026-11-26: "the
+ * click should respect which photo we clicked -- then we can forward/save
+ * it separately"). libtacky's `message forward` takes `files` and sends
+ * that share again by its url and key, never uploaded twice; a file with
+ * no url yet has nothing to send, and the message goes whole.
+ */
+export function forwardProps(
+    store: Store,
+    acc: string,
+    chat: string,
+    m: Message,
+    file?: number,
+): { acc: string; chat: string; messageKey: MsgKey; files?: Record<MsgKey, number[]>; encryptedFiles: number; preview: ForwardPreview } {
+    const key = keyOf(m);
+    const all = messageAttachments(m);
+    const one = file !== undefined && all.length > 1 && !!all[file]?.url;
+    const shown = one && m.content ? { ...m, content: { ...m.content, attachments: [all[file]!] } } : m;
+    return {
+        acc,
+        chat,
+        messageKey: key,
+        ...(one ? { files: { [key]: [file] } } : {}),
+        encryptedFiles: carriesEncryptedFile(shown) ? 1 : 0,
+        preview: forwardPreview(store, acc, chat, [shown]),
+    };
 }
 
 /** A chat the picker may send to: its address, its name, whether a room. */

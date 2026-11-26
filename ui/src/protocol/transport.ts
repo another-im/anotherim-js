@@ -74,6 +74,16 @@ export interface OutboxTrim {
  * wrote. Paths are the backend's, opaque to the page, and the files are
  * scratch -- `take` removes what it reads.
  */
+/**
+ * How `save` and `saveFrom` hand a file out: `quiet`, into the downloads
+ * folder with no dialog ("Open"); `folder`, into the folder `pickFolder`
+ * gave, with no dialog and never over a file there ("Save all").
+ */
+export interface SaveOptions {
+    quiet?: boolean;
+    folder?: string;
+}
+
 export interface TransportFiles {
     /** Write `bytes` where the backend can open them; the backend's path for them. */
     put(name: string, bytes: Uint8Array): Promise<string>;
@@ -103,7 +113,15 @@ export interface TransportFiles {
      * (forge #112: a 720 MB file read back and handed over whole turned
      * the window black). Absent where the host has no such door.
      */
-    saveFrom?(path: string, name: string, options?: { quiet?: boolean }): Promise<string>;
+    saveFrom?(path: string, name: string, options?: SaveOptions): Promise<string>;
+    /**
+     * "Save all": the host's folder chooser, once (the desktop shell's
+     * `file_pick_folder`); the folder picked, `id` to name it to `save` and
+     * `saveFrom` (`folder`), `path` for the notice. Rejects with
+     * `SAVE_CANCELLED` when the chooser was closed. Absent: every file goes
+     * to the downloads folder.
+     */
+    pickFolder?(): Promise<{ id: string; path: string }>;
     /**
      * Move a file the Android shell holds for the page (a share from
      * another app, `state/held-file.ts`) to where `keep` would have written
@@ -142,7 +160,7 @@ export interface TransportFiles {
      * puts the file in the downloads folder under a fresh name: "Open",
      * which only needs a copy to hand the opener.
      */
-    save?(name: string, bytes: Uint8Array, options?: { quiet?: boolean }): Promise<string>;
+    save?(name: string, bytes: Uint8Array, options?: SaveOptions): Promise<string>;
     /**
      * The picture on the host's clipboard as PNG bytes, or null when there
      * is none: the desktop shell's answer to a paste the webview handed

@@ -508,6 +508,10 @@ impl Chooser {
         zbus::zvariant::OwnedObjectPath::try_from(path).unwrap()
     }
 
+    fn open_file(&self, parent: String, title: String, options: HashMap<String, OwnedValue>, #[zbus(header)] header: zbus::message::Header<'_>) -> zbus::zvariant::OwnedObjectPath {
+        self.save_file(parent, title, options, header)
+    }
+
     #[zbus(property, name = "version")]
     fn version(&self) -> u32 {
         4
@@ -934,6 +938,33 @@ fn files(cx: &Ctx) {
     ok(&main, "file_open", json!({ "path": moved }));
     assert_eq!(err(&main, "file_save_from", json!({ "path": "/etc/passwd", "name": "p", "quiet": true })), "not a transfer path");
     assert!(err(&main, "file_save_from", json!({ "path": staged, "name": "p", "quiet": true })).contains("not a file"));
+
+    // "Save all" into a folder the reader picked (file_pick_folder, whose
+    // chooser is not run here, as the save dialog's below): each file under
+    // a name nothing there has, by bytes or moved, never over what is there;
+    // a folder the page was never given is refused.
+    let picked = app.path().app_cache_dir().unwrap().join("picked-folder");
+    std::fs::create_dir_all(&picked).unwrap();
+    std::fs::write(picked.join("pond.png"), b"already here").unwrap();
+    let id = app.state::<crate::files::Folders>().add(picked.clone());
+    let into = std::path::PathBuf::from(
+        invoke_raw(&main, "file_save", InvokeBody::Raw(b"one".to_vec()), &[("x-name", hv(b"pond.png")), ("x-folder", hv(id.as_bytes()))]).unwrap().json().as_str().unwrap(),
+    );
+    assert_eq!(into, picked.join("pond-2.png"));
+    assert_eq!(std::fs::read(picked.join("pond.png")).unwrap(), b"already here");
+    let staged = std::path::PathBuf::from(ok(&main, "file_begin", json!({ "place": "xfer", "name": "two.bin" })).as_str().unwrap().to_owned());
+    std::fs::write(&staged, b"two").unwrap();
+    let moved = ok(&main, "file_save_from", json!({ "path": staged, "name": "pond.png", "folder": id }));
+    assert_eq!(moved, json!(picked.join("pond-3.png")));
+    assert_eq!(std::fs::read(picked.join("pond-3.png")).unwrap(), b"two");
+    assert!(!staged.exists());
+    ok(&main, "file_open", json!({ "path": picked.join("pond-3.png") }));
+    let staged = std::path::PathBuf::from(ok(&main, "file_begin", json!({ "place": "xfer", "name": "three.bin" })).as_str().unwrap().to_owned());
+    std::fs::write(&staged, b"three").unwrap();
+    assert_eq!(err(&main, "file_save_from", json!({ "path": staged, "name": "x", "folder": "/etc" })), "no such folder");
+    assert!(invoke_raw(&main, "file_save", InvokeBody::Raw(b"x".to_vec()), &[("x-name", hv(b"x")), ("x-folder", hv(b"folder-99"))]).is_err());
+    std::fs::remove_file(&staged).unwrap();
+    std::fs::remove_dir_all(&picked).unwrap();
 
     // file_save through the plugin's save dialog is not run here: the
     // dialog is parented to the window through its X11 or Wayland handle,
@@ -2208,6 +2239,20 @@ fn portal_save(cx: &Ctx) {
     let n = chooser.asked.lock().unwrap().len();
     invoke_raw(&main, "file_save", InvokeBody::Raw(b"q".to_vec()), &[("x-name", hv(b"quiet.txt")), ("x-quiet", hv(b"1"))]).unwrap();
     assert_eq!(chooser.asked.lock().unwrap().len(), n);
+    // "Save all": the folder chooser through the portal (OpenFile with
+    // `directory`), once; the folder picked is named to the page by id.
+    *chooser.answer.lock().unwrap() = (0, vec![format!("file://{}", docs.display())]);
+    let got = ok(&main, "file_pick_folder", json!({ "title": "Save all" }));
+    assert_eq!(got["path"], json!(docs));
+    let id = got["id"].as_str().unwrap().to_owned();
+    let (_, title, options) = chooser.asked.lock().unwrap().last().unwrap().clone();
+    assert_eq!(title, "Save all");
+    assert_eq!(options.get("directory").and_then(|v| bool::try_from(v.try_clone().unwrap()).ok()), Some(true));
+    let into = invoke_raw(&main, "file_save", InvokeBody::Raw(b"all".to_vec()), &[("x-name", hv(b"one.txt")), ("x-folder", hv(id.as_bytes()))]).unwrap().json();
+    assert_eq!(into, json!(docs.join("one.txt")));
+    *chooser.answer.lock().unwrap() = (1, vec![]);
+    assert_eq!(err(&main, "file_pick_folder", json!({})), "cancelled");
+    assert_eq!(chooser.asked.lock().unwrap().last().unwrap().1, "Save all");
     crate::portal::FORCE_FLATPAK.store(false, Ordering::SeqCst);
     portal.object_server().remove::<Chooser, _>("/org/freedesktop/portal/desktop").unwrap();
 }

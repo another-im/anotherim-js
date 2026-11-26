@@ -1123,8 +1123,8 @@ describe('the attachment menu', () => {
         expect((await menu(m, here, { file: 2 })).labels).toEqual(['Download', 'Copy URL']);
         // The file with no address has nothing to save or copy.
         expect((await menu(m, here, { file: 1 })).labels).toEqual([]);
-        // On the words, no file's items.
-        expect((await menu(m, here, { text: true })).labels).toEqual([]);
+        // On the words, no one file's items, the message's Save all (the user, 2026-11-26).
+        expect((await menu(m, here, { text: true })).labels).toEqual(['Save all']);
     });
 
     it('Save all saves every file with an address, one by one into the downloads, and says how many', async () => {

@@ -8,7 +8,7 @@ import { attachmentMediaKind, isAnimation, messageAttachments, sameChat } from '
 import { inlineThumb } from '../protocol/thumbs.js';
 import { androidShell } from '../state/android-shell.js';
 import { safeBlobType } from '../state/attachments.js';
-import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
+import { forwardProps } from '../state/forward.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isSecret } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
@@ -1269,13 +1269,9 @@ export class AimMediaViewer extends LitElement {
         const s = item.source;
         if (!s) return;
         const m = s.message;
-        const props = {
-            acc: s.acc,
-            chat: s.chat,
-            messageKey: keyOf(m),
-            encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
-            preview: forwardPreview(this.store, s.acc, s.chat, [m]),
-        };
+        // The picture shown, not the whole album it is one of (`forwardProps`).
+        const at = messageAttachments(m).findIndex((a) => !!a.url && a.url === item.url);
+        const props = forwardProps(this.store, s.acc, s.chat, m, at < 0 ? undefined : at);
         this.store.ui.closeKind('media-viewer');
         this.store.ui.open('forward', props);
     }

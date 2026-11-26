@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Albums: Forward… on one picture of an album (right-click or long press
+  on it, or the viewer's Forward) sends that picture alone; on the caption
+  or beside the pictures it sends the whole album. "Save all" is on the
+  caption's menu too, and on the desktop it asks for a folder once and saves
+  every file there (issue #144).
 - Rooms and Telegram channels: your own message's menu has "Delete…"
   again (it was "Delete locally"), and "Delete for everyone" retracts it in
   the room, as in a 1:1 chat. It reads "Message retracted" for everyone; a

@@ -1877,9 +1877,10 @@ SCREENS = [
     ]) for w, suffix in ((1100, ''), (360, ' phone'))],
     # A file's own menu and the words' (#143, #144): Pavel sends three
     # pictures (two named alike) with a caption. A right-click on the third
-    # is its menu alone (one Save…/Copy URL, its own url); on the caption,
-    # the words' (no picture's items); on the bubble's edge, the message's,
-    # with Save all and no one file's items. The menu key on a focused
+    # is its menu alone (one Save…/Copy URL, its own url, Forward… of it
+    # alone); on the caption, the words' (no picture's items, the album's
+    # Save all and Forward… of it whole); on the bubble's edge, the
+    # message's, with Save all and no one file's items. The menu key on a focused
     # picture opens its menu too. Each shot ends on a menu.
     *[(f'file menus {what}{suffix} {theme}', w, 720, [
         OPEN_PAVEL,
@@ -1896,14 +1897,17 @@ SCREENS = [
                 "(() => { const i = window.__fm().querySelectorAll('.album img.shot')[2]; const b = i.getBoundingClientRect(); i.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()",
                 ('the picture’s menu: Copy image and one Copy URL, the message’s actions around them, no Save all, no Copy text', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('Forward…') && t.includes('Copy image') && t.filter((x) => x === 'Copy URL').length === 1 && !t.includes('Save all') && !t.includes('Copy text') && !t.some((x) => x.includes('(')); }})()"),
                 ('its Copy URL is that picture’s', "(() => { const c = []; const keep = anotherim.store.ui.copy; anotherim.store.ui.copy = (t) => { c.push(t); return Promise.resolve(); }; try { anotherim.store.ui.state.menu.items.find((i) => i.label === 'Copy URL').run(); } finally { anotherim.store.ui.copy = keep; } return c.join() === 'https://example.org/upload/fm-3.png'; })()"),
+                ('its Forward… forwards that picture alone (the user, 2026-11-26)', "(() => { const got = []; const keep = anotherim.store.ui.open; anotherim.store.ui.open = (k, p) => { got.push([k, p]); }; try { anotherim.store.ui.state.menu.items.find((i) => i.label === 'Forward…').run(); } finally { anotherim.store.ui.open = keep; } const p = got[0]?.[1]; return got[0]?.[0] === 'forward' && JSON.stringify(Object.values(p.files || {})) === '[[2]]'; })()"),
             ],
             'caption': [
                 "(() => { const e = window.__fm().querySelector('.body'); const b = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: b.left + 4, clientY: b.top + 4 })); })()",
-                ('the words’ menu: Copy text, none of the pictures’ items', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('Copy text') && !t.includes('Copy image') && !t.includes('Copy URL') && !t.includes('Save all') && !t.includes('Delete from cache'); }})()"),
+                ('the words’ menu: Copy text and the album’s Save all, none of one picture’s items', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('Copy text') && t.includes('Save all') && !t.includes('Copy image') && !t.includes('Copy URL') && !t.includes('Save…') && !t.includes('Delete from cache'); }})()"),
+                ('its Forward… forwards the whole album', "(() => { const got = []; const keep = anotherim.store.ui.open; anotherim.store.ui.open = (k, p) => { got.push([k, p]); }; try { anotherim.store.ui.state.menu.items.find((i) => i.label === 'Forward…').run(); } finally { anotherim.store.ui.open = keep; } const p = got[0]?.[1]; return got[0]?.[0] === 'forward' && !p.files; })()"),
             ],
             'message': [
                 "window.__fm().querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 700, clientY: 420 }))",
                 ('the message’s menu: Save all, no one file’s items', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('Save all') && !t.includes('Copy image') && !t.includes('Copy URL') && !t.includes('Save…') && !t.includes('Delete from cache'); }})()"),
+                ('its Forward… forwards the whole album', "(() => { const got = []; const keep = anotherim.store.ui.open; anotherim.store.ui.open = (k, p) => { got.push([k, p]); }; try { anotherim.store.ui.state.menu.items.find((i) => i.label === 'Forward…').run(); } finally { anotherim.store.ui.open = keep; } const p = got[0]?.[1]; return got[0]?.[0] === 'forward' && !p.files; })()"),
             ],
             'key': [
                 "(() => { const i = window.__fm().querySelectorAll('.album img.shot')[1]; i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, composed: true, cancelable: true })); })()",

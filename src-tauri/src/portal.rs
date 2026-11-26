@@ -139,6 +139,36 @@ pub async fn save_file(window: &WebviewWindow, title: &str, dir: &Path, name: &s
     }
 }
 
+/// The desktop's folder chooser through the FileChooser portal (OpenFile
+/// with `directory`), over `window`, in `dir`: the folder picked (one the
+/// sandbox may write), or None when the person cancelled.
+pub async fn pick_folder(window: &WebviewWindow, title: &str, dir: &Path) -> Result<Option<PathBuf>, String> {
+    let parent = parent(window).await;
+    let (id, title, folder) = (parent.id.clone(), title.to_owned(), portal_logic::nul_path(dir));
+    let answer = tauri::async_runtime::spawn_blocking(move || {
+        request("folder", |conn, token| {
+            let mut options: HashMap<&str, Value<'_>> = HashMap::new();
+            options.insert("handle_token", Value::from(token));
+            options.insert("modal", Value::Bool(true));
+            options.insert("directory", Value::Bool(true));
+            options.insert("current_folder", Value::from(folder.clone()));
+            conn.call_method(Some(DEST), PATH, Some("org.freedesktop.portal.FileChooser"), "OpenFile", &(id.as_str(), title.as_str(), options))
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    drop(parent);
+    let (answer, results) = answer?;
+    match answer {
+        Answer::Granted => {
+            let uris: Vec<String> = results.get("uris").and_then(|v| v.try_clone().ok()).and_then(|v| Vec::<String>::try_from(v).ok()).unwrap_or_default();
+            portal_logic::saved_path(&uris).map(Some).ok_or_else(|| "the folder dialog gave no folder".to_owned())
+        }
+        Answer::Cancelled => Ok(None),
+        Answer::Failed => Err("the folder dialog failed".to_owned()),
+    }
+}
+
 mod linux {
     use std::ffi::{CStr, c_char, c_void};
     use std::sync::mpsc::Sender;

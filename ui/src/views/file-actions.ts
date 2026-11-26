@@ -33,17 +33,30 @@ export async function saveAttachment(store: Store, a: FileRef): Promise<void> {
 
 /**
  * "Save all": every file of a message of several (#144), one after the
- * other, without a dialog each: into the downloads folder, as Open puts a
- * file there (`quiet`), the Android app's Downloads, or the page's own
- * downloads. One word at the end says how many went; a file that did not
- * is what the word says, the rest still go.
+ * other, without a dialog each. On the desktop the folder is asked once
+ * (the shell's folder chooser, `pickFolder`; the user, 2026-11-26: "save
+ * it all") and each file goes into it under a name nothing there has; in
+ * the Android app to Downloads, as Save puts one; in a browser as the
+ * page's own downloads. One word at the end says how many went and where;
+ * a file that did not is what the word says, the rest still go.
  */
 export async function saveAll(store: Store, files: readonly FileRef[]): Promise<void> {
+    const pick = androidFiles() ? undefined : store.backend.files?.pickFolder;
+    let folder: { id: string; path: string } | undefined;
+    if (pick) {
+        try {
+            folder = await pick();
+        } catch (err) {
+            if (saveCancelled(err)) return;
+            store.ui.toast(failure(err, t('Could not save the file.')), 5000);
+            return;
+        }
+    }
     let saved = 0;
     let failed: unknown = null;
     for (const a of files) {
         try {
-            await store.saveAttachment(a.url, a.name || mtprotoFileName(a.url) || t('file'), a.mime ?? '', { quiet: true });
+            await store.saveAttachment(a.url, a.name || mtprotoFileName(a.url) || t('file'), a.mime ?? '', folder ? { folder: folder.id } : { quiet: true });
             saved++;
         } catch (err) {
             if (saveCancelled(err)) return;
@@ -51,6 +64,7 @@ export async function saveAll(store: Store, files: readonly FileRef[]): Promise<
         }
     }
     if (failed) store.ui.toast(failed instanceof FileTooLarge ? t('This file is too large to save from here.') : failure(failed, t('Could not save the file.')), 5000);
+    else if (saved && folder) store.ui.toast(t('Saved to {path}.', { path: folder.path }), 5000);
     else if (saved) store.ui.toast(tn('{n} file saved to your downloads', '{n} files saved to your downloads', saved));
 }
 
