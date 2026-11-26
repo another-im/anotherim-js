@@ -294,14 +294,14 @@ async function putInto(slot: UploadSlot, file: File, plain: ArrayBuffer, mime: s
             // ours to state either way.
             headers: {
                 ...slotHeaders(slot),
-                // The file's own type, encrypted or not, as libtacky asks the
-                // slot for it (beta6, `message upload_slot`) -- a server may
-                // refuse a PUT whose type is not the slot's -- and as Gajim and
-                // Conversations upload theirs: a server serves back the type it
-                // was told, and Gajim previews an aesgcm:// picture only when
-                // that is an image type (it offered ours, octet-stream, as a
-                // download). The name in the url says the kind anyway.
-                'Content-Type': mime,
+                // The type libtacky asked the slot for (`content_type`, libtacky
+                // 1.3.0) -- a server may refuse a PUT whose type is not the
+                // slot's: application/octet-stream for a file encrypted for a
+                // chat OMEMO or MLS seals, whose slot hides its name and type
+                // (the user's ruling of 2026-11-27; the real ones ride inside
+                // the envelope), the file's own type otherwise. An older
+                // libtacky's slot was always the file's type.
+                'Content-Type': slot.content_type || mime,
             },
             onProgress: hooks.onProgress,
             signal: hooks.signal,

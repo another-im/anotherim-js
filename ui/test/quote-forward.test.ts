@@ -53,6 +53,8 @@ describe("a reply's quote", () => {
         expect(quoteParts(LONG)).toEqual({ kind: 'image', words: 'Photo' });
         expect(quoteParts('aesgcm://h/clip.mp4#k')).toEqual({ kind: 'video', words: 'Video' });
         expect(quoteParts('aesgcm://h/notes%20v2.pdf#k')).toEqual({ kind: 'file', words: 'notes v2.pdf' });
+        // libtacky 1.3.0's hidden slot name says nothing to a reader.
+        expect(quoteParts('aesgcm://h/u/0123456789abcdef#k')).toEqual({ kind: 'file', words: 'Attachment' });
         // Cut by tacky at 80 characters, the name with it.
         expect(quoteParts(LONG.slice(0, 80) + '…')).toEqual({ kind: 'file', words: 'Attachment' });
         expect(quoteParts('https://example.org/page')).toEqual({ kind: '', words: 'https://example.org/page' });

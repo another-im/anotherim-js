@@ -318,6 +318,23 @@ describe('uploading a file', () => {
      * was asked for it and as Gajim needs to preview an aesgcm:// picture;
      * the name in the url says as much.
      */
+    /*
+     * libtacky 1.3.0: a sealed chat's slot hides the file's name and type,
+     * and says which type the PUT states (`content_type`). The real name and
+     * type still go to send_file, for the envelope.
+     */
+    it("PUTs under the slot's content_type, and sends the file's own name and type", async () => {
+        const transport = new StubTransport();
+        transport.slot = { ...SLOT, encrypt: true, content_type: 'application/octet-stream' };
+        const api = await apiOn(transport);
+        await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
+
+        expect(calls[0]!.headers['Content-Type']).toBe('application/octet-stream');
+        const [sent] = transport.notifies('message', 'send_file');
+        expect(sent!['name']).toBe('pic.png');
+        expect(sent!['mime']).toBe('image/png');
+    });
+
     it('encrypts when the backend says the chat is encrypted', async () => {
         const transport = new StubTransport();
         transport.slot = { ...SLOT, encrypt: true };
