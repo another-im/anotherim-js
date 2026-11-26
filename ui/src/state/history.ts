@@ -243,6 +243,11 @@ export class ChatHistory {
         // Re-fires `conn <State>`, so a window opened after the account came
         // up still learns it is online.
         this.#api.connPull(acc, 'State');
+        // And where the chat's newest row is, so a window brought back to it
+        // by a jump (a reply's quote and back, issue #171) knows it holds the
+        // tail and takes live rows again; otherwise only the next message's
+        // <Tail> would say so, and that message would be dropped.
+        this.#api.messagePullTail(acc, chat);
         return this.#issue('init');
     }
 
@@ -435,10 +440,15 @@ export class ChatHistory {
                 const slice = Array.isArray(res?.messages) ? res.messages : [];
                 const at = anchor ? keyOf(slice.find((m) => m && m.timestamp === anchor) ?? { timestamp: anchor }) : '';
                 if (at && !this.#state.messages.some((m) => keyOf(m) === at)) {
-                    // A goto slice may not reach the tail, so it is not claimed.
+                    // A goto slice may not reach the tail, so it is not
+                    // claimed -- unless it holds the newest row <Tail> named:
+                    // the reader's place put back after a quote's jump is
+                    // mostly at the bottom, and a window there that does
+                    // not claim the tail drops every live row (issue #171).
                     this.#synced = 0;
                     this.#patch({ messages: [], atTail: false, olderExhausted: false }, true);
                     this.#apply(slice);
+                    if (this.#reachesTail()) this.#patch({ atTail: true });
                 }
                 this.#announce(at, flash);
             },
@@ -475,7 +485,19 @@ export class ChatHistory {
         const added = this.#state.messages.length - before;
         if (dir === 'init') this.#patch({ atTail: true, olderExhausted: false });
         if (dir === 'old' && added === 0) this.#patch({ olderExhausted: true });
-        if (dir === 'new' && this.#tailTs && this.#newest() === this.#tailTs) this.#patch({ atTail: true });
+        // Paged down to the newest row <Tail> named, or to nothing newer at
+        // all: the window is at the tail. An empty page is the end whether a
+        // <Tail> was heard or not (none comes for a chat nobody wrote in since
+        // it opened, or for a timeline whose newest row is in a thread), and
+        // libtacky answers it before any row stored later is told as <New>.
+        if (dir === 'new' && !this.#state.atTail && (this.#reachesTail() || (page.length === 0 && this.#state.messages.length > 0))) {
+            this.#patch({ atTail: true });
+        }
+    }
+
+    /** The window holds the newest row the last <Tail> named. */
+    #reachesTail(): boolean {
+        return this.#tailTs > 0 && this.#newest() >= this.#tailTs;
     }
 
     #announce(anchor: MsgKey, flash = true): void {

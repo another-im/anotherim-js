@@ -228,7 +228,8 @@ describe('a deep link that would act for the user', () => {
             expect(store.state.openChat).toBe('romeo@montague.net');
             expect(drafts(store).get(ACCOUNT, 'romeo@montague.net').text).toBe('Hello Romeo');
         });
-        expect(sent.filter((f) => f[0] === 'message')).toEqual([]);
+        // Nothing sent; the open chat asking where its newest row is (`message pull`) sends nothing.
+        expect(sent.filter((f) => f[0] === 'message' && f[1] !== 'pull')).toEqual([]);
         await backend.stop();
     });
 
