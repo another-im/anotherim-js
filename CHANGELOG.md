@@ -13,6 +13,8 @@ new words: the end-to-end tests find controls by their English labels.
   again, so the app uses less CPU when idle. ANOTHERIM_WEBKIT_DAMAGE is
   gone with it. The Flatpak is built on the GNOME 50 runtime with
   WebKitGTK 2.54.3.
+- Linux AppImage: WebKitGTK 2.54.3 (was 2.54.2), the security release
+  WSA-2026-0007.
 - A chat's notifications are one menu entry, "Notifications", in the chat
   list's and the chat's menus (was "Mute…" or "Unmute", and for a room
   "Every message" or "Mentions only"). It opens the levels in the menu's
