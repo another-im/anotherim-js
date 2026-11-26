@@ -4014,7 +4014,7 @@ export type AccountCertificatesArgs = {
 export type AccountChangePasswordArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The current password, for a server whose form asks for it; the stored one when left out (an account signed in by token has none). */
+    /** The current password, for a server whose form asks for it, and since 1.3.0 what the change's own stream signs in with when the account's stream may not change it; the stored one when left out (an account signed in by token has none). */
     old_password?: string;
     /** The new password. */
     password: string;
@@ -13573,7 +13573,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'certificates', args);
     }
 
-    /** Change the account's password at the server (XEP-0077). A server that answers with its password-change form (3.3) is sent it filled, once, with the username, the current password and the new one; a form asking for anything else is an error naming it. */
+    /** Change the account's password at the server (XEP-0077). A server that answers with its password-change form (3.3) is sent it filled, once, with the username, the current password and the new one; a form asking for anything else is an error naming it. Since 1.3.0 a change the server refuses with not-allowed on the account's stream (ejabberd's "Account must be authenticated with current password": a stream signed in with a FAST token, or resumed from one) goes once more over a short stream of its own signed in with the current password (no FAST, no stream management, closed at the answer); the account's own stream is not touched, and a current password the server turns down fails as "The current password is not correct". */
     change_password<T = string>(args: AccountChangePasswordArgs): Promise<T> {
         return this.#backend.request<T>('account', 'change_password', args);
     }
@@ -16818,7 +16818,7 @@ export class ProfilestyleWire {
         return this.#backend.request<T>('profilestyle', 'publish', args);
     }
 
-    /** Read a JID's style node again, past the cache (a node we may not read is no style). Answers "" once it is read. */
+    /** Read a JID's style node again, past the cache (a node we may not read -- item-not-found, forbidden, not-authorized, not-allowed -- is no style). Answers "" once it is read. */
     refresh<T = string>(args: ProfilestyleRefreshArgs): Promise<T> {
         return this.#backend.request<T>('profilestyle', 'refresh', args);
     }
