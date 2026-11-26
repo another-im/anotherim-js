@@ -16097,7 +16097,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'person', args);
     }
 
-    /** Send a private message to an occupant. */
+    /** Send a private message to an occupant. Since 1.3.0 (after rc5) as `message send` to the room/nick chat: a row, sent once this client is in the room (joined first where it can be), failed `not-in-room` where it cannot be. */
     pm(args: MucPmArgs): void {
         this.#backend.notify('muc', 'pm', args);
     }
