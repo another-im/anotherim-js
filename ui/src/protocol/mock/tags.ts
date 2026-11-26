@@ -37,7 +37,7 @@ export const DEFAULT_WORKSPACE = 't7505d64a';
 function ensureDefault(ctx: MockContext, s: TagsState, migrate: boolean): void {
     if (!s.floor || (!migrate && s.custom.length)) return;
     if (s.custom.some((x) => (x.filter as Record<string, unknown>).auto === 'default' || x.id === DEFAULT_WORKSPACE)) return;
-    s.custom.unshift({ id: DEFAULT_WORKSPACE, name: 'Default', filter: { auto: 'default' } as TagFilter, builtin: false });
+    s.custom.unshift({ id: DEFAULT_WORKSPACE, name: 'Chats', filter: { auto: 'default' } as TagFilter, builtin: false });
     if (s.active === 'all' || !find(s, s.active)) s.active = DEFAULT_WORKSPACE;
     announce(ctx, s);
 }

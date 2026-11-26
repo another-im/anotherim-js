@@ -55,7 +55,7 @@ async function seeded(lists: Record<string, ChatEntry[]>) {
     await flush();
     transport.answer('calls', 'list', []);
     // libtacky's Default workspace (every chat of every account), as the first `workspaces` verb makes it.
-    transport.answer('workspaces', 'list', [{ id: 't7505d64a', name: 'Default', builtin: false, filter: { auto: 'default' } }] as never);
+    transport.answer('workspaces', 'list', [{ id: 't7505d64a', name: 'Chats', builtin: false, filter: { auto: 'default' } }] as never);
     transport.answer('workspaces', 'active', 't7505d64a');
     await begun;
     transport.sent = [];
