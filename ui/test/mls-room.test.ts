@@ -5,6 +5,7 @@ import type { Args, JsonValue } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { Message } from '../src/protocol/model.js';
 import { mlsRefusal, mlsRooms } from '../src/state/mls-rooms.js';
+import { plainTargets } from '../src/state/forward.js';
 import { Store } from '../src/state/store.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
@@ -274,6 +275,42 @@ describe('the padlock of a room with MLS beside it', () => {
         const by = (body: string) => rows.find((r) => r.message?.content?.body === body)!;
         expect(by('sealed-away').exposed).toBe(false);
         expect(by('their-clear').exposed).toBe(true);
+        await done();
+    });
+});
+
+describe('a file in a room with MLS beside it', () => {
+    const KEYED = 'aesgcm://up.another.im/upload/abc/notes.pdf#' + '0a'.repeat(12) + '1b'.repeat(32);
+
+    it('goes up encrypted whatever OMEMO says, and its row is drawn sealed, not in the clear', async () => {
+        const { store, view, redraw, mock, done } = await page();
+        await store.backend.request('omemo', 'set_enabled', { acc: ACC, jid: ROOM, value: 0 });
+        expect(await store.api.messageUploadEncrypt(ACC, ROOM)).toBe(false);
+        mock('mls_room', { jid: ROOM });
+        await until(() => mlsRooms(store).status(ACC, ROOM)?.on);
+        // libtacky 1.3.0 (MlsFiles): a room MLS seals encrypts every file.
+        expect(await store.api.messageUploadEncrypt(ACC, ROOM)).toBe(true);
+        await store.backend.request('message', 'send_file', { acc: ACC, chat: ROOM, url: KEYED, name: 'notes.pdf', size: 4, mime: 'application/pdf' });
+        await until(() => view.messages.some((m) => m.content?.attachments?.[0]?.url === KEYED));
+        await redraw();
+        const rows = [...view.shadowRoot!.querySelectorAll('aim-message-row')] as Array<HTMLElement & { message: Message; exposed: boolean }>;
+        const file = await until(() => rows.find((r) => r.message?.content?.attachments?.[0]?.url === KEYED));
+        expect(file.message.encryption).toBe('mls');
+        expect(file.exposed).toBe(false);
+        await done();
+    });
+
+    it('takes an encrypted file forwarded in for sealed: no "send unencrypted" question while MLS is on', async () => {
+        const { store, mock, done } = await page();
+        await store.backend.request('omemo', 'set_enabled', { acc: ACC, jid: ROOM, value: 0 });
+        const target = [{ jid: ROOM, name: 'tacky', groupchat: true }];
+        expect((await plainTargets(store, ACC, target)).map((t) => t.jid)).toEqual([ROOM]);
+        mock('mls_room', { jid: ROOM });
+        await until(() => mlsRooms(store).status(ACC, ROOM)?.on);
+        expect(await plainTargets(store, ACC, target)).toEqual([]);
+        mock('mls_room', { jid: ROOM, on: false });
+        await until(() => mlsRooms(store).status(ACC, ROOM)?.on === false);
+        expect((await plainTargets(store, ACC, target)).map((t) => t.jid)).toEqual([ROOM]);
         await done();
     });
 });

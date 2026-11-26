@@ -29,6 +29,11 @@ new words: the end-to-end tests find controls by their English labels.
   keeps the place you first left; reading back down to it lets it go.
   While it would go back, the arrow is named "Back to where you were
   reading" instead of "Jump to the latest message".
+- Group encryption (MLS): a file, picture, voice message or album sent
+  into a room or channel with MLS is always uploaded encrypted, its key
+  and preview only inside the sealed message, and is no longer marked
+  "Not encrypted"; forwarding an encrypted file there no longer asks to
+  send it unencrypted.
 
 ## 0.9.0-beta10 — 2026-11-24
 

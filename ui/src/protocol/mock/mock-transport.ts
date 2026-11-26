@@ -10,6 +10,7 @@ import { findMockHandler, mockHandler, mockStartups, type MockContext } from './
 import './features.js';
 import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockGatewayRoom, mockRoomMembers } from './rooms.js';
+import { mockMlsSeals } from './mls.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
@@ -74,6 +75,11 @@ export class MockTransport implements Transport {
         const set = this.#omemo.get(jid);
         if (set !== undefined) return set;
         return mockPeerHasOmemo(jid);
+    }
+
+    /** A room MLS beside it seals now (mock/mls.ts): its files go up encrypted, our rows there say `mls`. */
+    #mlsSeals(jid: string): boolean {
+        return this.#isRoom(jid) && mockMlsSeals(this.#context('message', { chat: jid }), jid);
     }
 
     #isRoom(jid: string): boolean {
@@ -1017,7 +1023,7 @@ export class MockTransport implements Transport {
             }
 
             case 'message.upload_encrypt':
-                return this.#omemoOn(jid);
+                return this.#omemoOn(jid) || this.#mlsSeals(jid);
             case 'message.upload_slot': {
                 const name = String(args.name ?? 'file');
                 return {
@@ -1027,7 +1033,7 @@ export class MockTransport implements Transport {
                     get_url: `${origin()}/mock-upload/${encodeURIComponent(name)}`,
                     headers: ['Authorization', 'Bearer mock'],
                     max_file_size: 10 * 1024 * 1024,
-                    encrypt: this.#omemoOn(jid),
+                    encrypt: this.#omemoOn(jid) || this.#mlsSeals(jid),
                 } as unknown as JsonValue;
             }
             case 'message.send_file':
@@ -1621,6 +1627,8 @@ export class MockTransport implements Transport {
             server_status: 'pending',
             own_id: stanzaId(),
             content,
+            // A room MLS seals: our own row says so, as libtacky stores it.
+            ...(this.#mlsSeals(jid) ? { encryption: 'mls' } : {}),
             ...extra,
         };
         (this.#history[jid] ??= []).push(row);

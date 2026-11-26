@@ -784,8 +784,9 @@ def mls_room_screens():
     (group) between OMEMO and No encryption and asks before it goes on; a
     room another member turned it on for (this device joined by a welcome,
     `mock mls_room`) says MLS in the padlock and on its details page, its
-    MLS lines not "Not encrypted"; No encryption asks, then the padlock is
-    open and No encryption checked. Desktop and phone, Night and Day.
+    MLS lines not "Not encrypted"; a file sent there goes up encrypted and
+    is drawn sealed; No encryption asks, then the padlock is open and No
+    encryption checked. Desktop and phone, Night and Day.
     """
     md = sheet('aim-muc-details')
     dlg = f"{OVERLAYS}.querySelector('.dialog')"
@@ -795,6 +796,8 @@ def mls_room_screens():
     words = f"{items}.map((x) => x.querySelector('.label')?.textContent.trim() ?? x.textContent.trim()).join('|')"
     checked = f"{items}.map((x) => x.getAttribute('aria-checked')).join()"
     mls_rows = f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message?.encryption === 'mls')"
+    mls_file = "'aesgcm://up.another.im/upload/ab12/minutes.pdf#" + '0a' * 12 + '1b' * 32 + "'"
+    mls_file_row = f"[...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message?.content?.attachments?.[0]?.name === 'minutes.pdf')"
     inside = f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"
     out = []
     for theme in ('night', 'day'):
@@ -823,6 +826,20 @@ def mls_room_screens():
                 ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
                 f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: {room} }})",
                 ('the details say Encrypted with MLS', f"{md}.querySelector('.encryption-info .encryption-state')?.textContent.trim() === 'Encrypted with MLS'"),
+            ], '', None, theme))
+            # A file into the room MLS seals (libtacky 1.3.0 MlsFiles): it
+            # goes up encrypted (`upload_encrypt` says so whatever OMEMO's
+            # switch is) and its row is drawn sealed, never "Not encrypted".
+            out.append((f'room mls file{sfx}', w, 720, [
+                OPEN_ROOM,
+                joined,
+                ('MLS is on', f"!!{LOCK} && {LOCK}.title.startsWith('MLS · ')"),
+                f"anotherim.backend.request('message', 'upload_encrypt', {{ acc: 'ann@another.im', chat: {room} }}).then((v) => {{ window.__mlsFileEnc = v; }})",
+                ('a file for the room goes up encrypted', "window.__mlsFileEnc === true"),
+                f"anotherim.backend.request('message', 'send_file', {{ acc: 'ann@another.im', chat: {room}, url: {mls_file}, name: 'minutes.pdf', size: 48213, mime: 'application/pdf' }})",
+                ('the file row says mls', f"{mls_file_row}?.message.encryption === 'mls'"),
+                ('it is not marked Not encrypted', f"!!{mls_file_row} && !{mls_file_row}.exposed"),
+                ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
             ], '', None, theme))
             out.append((f'padlock mls off{sfx}', w, 720, [
                 OPEN_ROOM,

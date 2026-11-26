@@ -355,6 +355,16 @@ function putRoom(ctx: MockContext, jid: string, st: RoomMls): void {
 
 const roomOfArgs = (args: Record<string, unknown>) => String(args.jid ?? '').split('/')[0]!.replace(/\?join$/, '');
 
+/**
+ * Whether what goes to the room `jid` is sealed by MLS beside it now
+ * (libtacky's `mls seals`): its files then go up encrypted whatever
+ * file_never_plain says (`upload_encrypt`, `upload_slot`'s `encrypt`), and
+ * our own rows there say `mls` (libtacky 1.3.0 MlsFiles, StoredEncMode).
+ */
+export function mockMlsSeals(ctx: MockContext, jid: string): boolean {
+    return roomsMls(ctx).get(roomOfArgs({ jid }))?.on === true;
+}
+
 mockHandler('mls.status', (args, ctx) => ({ ...(roomsMls(ctx).get(roomOfArgs(args)) ?? ROOM_OFF) }) as unknown as JsonValue);
 
 mockHandler('mls.enable', (args, ctx) => {
