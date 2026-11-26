@@ -169,7 +169,10 @@ export class AccountSettings extends Observable {
             await this.#store.api.accountChangePassword(this.acc, next, current);
         } catch (err) {
             this.#pwBusy = false;
-            this.#setPasswordStatus(errorText(err), true);
+            // libtacky's words when the server turned the current password
+            // down (libtacky #59: the change's own stream signs in with it).
+            const text = errorText(err);
+            this.#setPasswordStatus(/^The current password is not correct\.?$/.test(text) ? t('The current password is not right.') : text, true);
             return false;
         }
         this.#pwBusy = false;
