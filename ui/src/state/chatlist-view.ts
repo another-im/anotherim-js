@@ -37,8 +37,11 @@ export interface GroupTab {
  * Groups were, now "All", "Groups" -- the group chats and rooms -- then one
  * tab per roster group, each with its count): it narrows the workspace in
  * front's chats. A roster group's tab holds contacts' one-to-one chats
- * whose roster item is in that group; rooms are under Groups. The count is
- * 0.8's: the chats under the tab that wait unread, the muted ones apart.
+ * whose roster item is in that group and the rooms whose bookmark puts
+ * them in it (libtacky's bookmarks set_groups: a group is a folder, as a
+ * Telegram folder is one through the gateway); every room is under Groups
+ * too. The count is 0.8's: the chats under the tab that wait unread, the
+ * muted ones apart.
  */
 export class ChatlistView extends Observable {
     #store: Store;
@@ -87,7 +90,7 @@ export class ChatlistView extends Observable {
         if (m && m.rows === rows && m.roster === roster) return m.out;
         const names = new Set<string>();
         for (const r of roster) for (const g of r.groups ?? []) if (g) names.add(g);
-        for (const r of rows) if (isContactChat(r)) for (const g of r.groups ?? []) if (g) names.add(g);
+        for (const r of rows) if (inGroups(r)) for (const g of r.groups ?? []) if (g) names.add(g);
         const groups = [...names].sort((a, b) => a.localeCompare(b));
         const out = [{ id: 'all', label: t('All') }, { id: 'groups', label: t('Groups') }, ...groups.map((g) => ({ id: `g:${g}`, label: g }))];
         this.#tabs = { rows, roster, out };
@@ -146,12 +149,22 @@ function isContactChat(r: ChatEntry): boolean {
     return !r.groupchat && ((r.kind as string | undefined) ?? 'chat') === 'chat' && !isPm(r);
 }
 
-/** Whether `row` is under tab `id`: All every chat, Groups a room or channel, a roster group its contacts' chats. */
+/** A room's own row (a XEP-0045 room or a MIX channel), not a private message in one. */
+function isRoom(r: ChatEntry): boolean {
+    return !!r.groupchat || (r.kind as string | undefined) === 'muc' || (r.kind as string | undefined) === 'mix';
+}
+
+/** A row whose `groups` say its groups: a contact's chat (its roster item's), a room's (its bookmark's). */
+function inGroups(r: ChatEntry): boolean {
+    return isContactChat(r) || isRoom(r);
+}
+
+/** Whether `row` is under tab `id`: All every chat, Groups a room or channel, a group its contacts' chats and its rooms. */
 export function underTab(id: string, row: ChatEntry): boolean {
     if (id === 'all') return true;
-    if (id === 'groups') return !!row.groupchat || (row.kind as string | undefined) === 'muc' || (row.kind as string | undefined) === 'mix';
+    if (id === 'groups') return isRoom(row);
     if (!id.startsWith('g:')) return false;
-    return isContactChat(row) && (row.groups ?? []).includes(id.slice(2));
+    return inGroups(row) && (row.groups ?? []).includes(id.slice(2));
 }
 
 onStoreOpen((store) => {

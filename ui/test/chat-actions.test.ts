@@ -181,7 +181,7 @@ describe('the row menu', () => {
         // no Copy address (it is under the menu's title).
         expect(groups(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toEqual([
             ['Pin chat', 'Mute…', 'Start call'],
-            ['Rename…', 'Refresh avatar'],
+            ['Rename…', 'Groups', 'Refresh avatar'],
             ['Close chat', 'Clear history…'],
             ['Remove…'],
         ]);
@@ -262,7 +262,7 @@ describe('the row menu', () => {
         expect(groups(store, room)).toEqual([
             ['Pin chat', 'Mute…'],
             ['Join', 'Force join request'],
-            ['Edit name…', 'Refresh avatar'],
+            ['Edit name…', 'Groups', 'Refresh avatar'],
             ['Leave and close…', 'Clear history…'],
             ['Remove bookmark…'],
         ]);

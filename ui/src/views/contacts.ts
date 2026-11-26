@@ -17,6 +17,7 @@ import './contact-info.js';
 import './find-people-sheet.js';
 import './command-sheet.js';
 import './room-follow-actions.js';
+import './chat-groups.js';
 import { isMtproto, mtprotoPeer } from '../state/mtproto.js';
 import { isSecret, personOf } from '../state/secret-chat.js';
 import { isSelfChat } from '../state/self-chat.js';
@@ -37,7 +38,8 @@ export { rename, remove };
  * - `act`: Pin chat, Mute… (quiet-actions.ts), Mark read, Start call,
  *   Start secret chat (secret-chats.ts), Add to contacts;
  * - a room's Join and follow verbs, a secret chat's own (their own lines);
- * - `edit`: Rename… (Edit name… for a room), Refresh avatar (common-actions.ts);
+ * - `edit`: Rename… (Edit name… for a room), Groups (chat-groups.ts),
+ *   Refresh avatar (common-actions.ts);
  * - `close`: Close chat (Leave and close… in a room), Clear history…
  *   (local-delete.ts);
  * - `remove`: Block… (quiet-actions.ts), Remove… (Remove bookmark… for a

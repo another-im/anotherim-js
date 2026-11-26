@@ -243,6 +243,8 @@ export type BackupSummary = {
 /** One bookmark. Other fields may arrive, as strings. */
 export type Bookmark = {
     autojoin: boolean;
+    /** Since 1.3.0. The room's groups, as a contact's roster groups, sorted: <folders xmlns='https://ns.another.im/folders/0'> in its bookmark's extensions (docs/protocol/folders-0.md), set with bookmarks set_groups or written by a gateway that carries its network's folders. ChatEntry.groups of the room's row is the same list. Empty for none. */
+    groups?: string[];
     jid: Jid;
     /** Since 1.3.0-rc2. A MUX room's bookmark (its lobby's): the room's other channels the user shows in the chat list as rows of their own, in the order set with bookmarks set_listed (<channels xmlns='https://ns.another.im/chatlist-channels/0'> in its extensions, docs/protocol/chatlist-channels-0.md); empty for none and for any other room. */
     listed?: Jid[];
@@ -381,6 +383,7 @@ export type ChatEntry = {
     draft_ts?: string;
     encrypted_possible?: boolean;
     groupchat: boolean;
+    /** A contact's roster groups; since 1.3.0 a room's groups too, from its bookmark (Bookmark.groups, docs/protocol/folders-0.md). Empty for none. */
     groups: string[];
     /** A 1:1 contact's XEP-0319 idle time across their resources (`presence idle`), 0 for none and always for a room; tacky re-emits the row when it moves. */
     idle_since?: TimestampUs;
@@ -3622,7 +3625,7 @@ export type TagFilter = {
     exclude?: Jid[];
     /** The same as `chat_accounts` for `exclude`: an excluded chat named here is left out only on those accounts' rows. Every key must be in `exclude`. Synced as `<exclude acc='...'/>`; a version before 1.3.0 ignores it (the chat left out on every account) and drops it when it saves the tag again. Since 1.3.0. */
     exclude_accounts?: Record<string, Jid[]>;
-    /** Only chats whose roster item is in at least one of these roster groups. */
+    /** Only chats whose roster item is in at least one of these roster groups (since 1.3.0 a room too, by its bookmark's groups: Bookmark.groups). */
     groups?: string[];
     /** A glob the chat's bare JID must match, case-insensitively: `*@example.com`, `*@conference.*`, `alice@*`. Only `*` (any run) and `?` (any one character) are wildcards; every other character, `[`, `]` and `\` among them, stands for itself. */
     jid?: string;
@@ -4479,6 +4482,15 @@ export type BookmarksRemoveArgs = {
 export type BookmarksRequestArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type BookmarksSetGroupsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's whole list of groups; empty takes it out of every group. Blank names and repeats are left out. */
+    groups: string[];
+    /** The room's bare JID. */
+    jid: Jid;
 };
 
 export type BookmarksSetListedArgs = {
@@ -9175,7 +9187,7 @@ export type RosterInvitesArgs = {
 export type RosterItemArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Roster groups. */
+    /** Roster groups. Since 1.3.0 a change of a gateway's contact's groups is told to the gateway too when it announces https://ns.another.im/folders/0 (docs/protocol/folders-0.md), so the folders on the other network follow. */
     groups?: string[];
     /** The contact's bare JID. */
     jid: Jid;
@@ -13863,6 +13875,11 @@ export class BookmarksWire {
         return this.#backend.request<T>('bookmarks', 'request', args);
     }
 
+    /** Put a room in groups, as a contact is with roster item -groups: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its XEP-0402 bookmark's extensions, replaced whole (every other extension kept) and republished, so every device of the account has them; Bookmark.groups and the room's ChatEntry.groups carry them, and a workspace's `groups` rule takes the room. A gateway's room is told to its gateway too when the gateway announces the namespace (docs/protocol/folders-0.md), so the folders on the other network follow. Fails on a room with no bookmark (none is made for it). Groups already as asked send nothing. */
+    set_groups<T = string>(args: BookmarksSetGroupsArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'set_groups', args);
+    }
+
     /** Name the channels of a MUX room the chat list shows as rows of their own, in the room's (its lobby's) XEP-0402 bookmark: <channels xmlns='https://ns.another.im/chatlist-channels/0'> with a <channel jid/> each in its extensions, replaced whole (every other extension kept) and republished, so every device of the account lists the same ones; Bookmark.listed carries it. Fails on a room with no bookmark (none is made for it) and on a JID with no local part. A list already as asked sends nothing. The channels are not joined or left by it. */
     set_listed<T = string>(args: BookmarksSetListedArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'set_listed', args);
@@ -18002,6 +18019,10 @@ export class BookmarksTell {
         this.#backend.notify('bookmarks', 'request', args);
     }
 
+    set_groups(args: BookmarksSetGroupsArgs): void {
+        this.#backend.notify('bookmarks', 'set_groups', args);
+    }
+
     set_listed(args: BookmarksSetListedArgs): void {
         this.#backend.notify('bookmarks', 'set_listed', args);
     }
@@ -21542,6 +21563,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'bookmarks.pin': 'request',
     'bookmarks.remove': 'request',
     'bookmarks.request': 'request',
+    'bookmarks.set_groups': 'request',
     'bookmarks.set_listed': 'request',
     'bookmarks.set_nick_all': 'request',
     'bookmarks.set_notification': 'request',

@@ -280,6 +280,18 @@ mockHandler('bookmarks.set_listed', (args, ctx) => {
     return '';
 });
 
+/* A room's groups (bookmarks.tcl set_groups): its bookmark's <folders/>, which its row carries as `groups`. */
+mockHandler('bookmarks.set_groups', (args, ctx) => {
+    const room = findRoom(ctx, String(args.jid ?? ''));
+    if (!room) throw new Error(`bookmarks set_groups: no bookmark for ${String(args.jid ?? '')}`);
+    const groups = [...new Set((Array.isArray(args.groups) ? args.groups : []).map((g) => String(g).trim()).filter(Boolean))].sort();
+    if (groups.join('\n') === (room.groups ?? []).join('\n')) return '';
+    room.groups = groups;
+    publish(ctx, room);
+    ctx.emit('bookmarks', 'Changed', { acc: ctx.acc, action: 'update', jid: room.jid.replace(/\?join$/, '') });
+    return '';
+});
+
 mockHandler('bookmarks.leave', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
     if (!room) return;

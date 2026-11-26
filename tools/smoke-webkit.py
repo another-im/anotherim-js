@@ -8648,7 +8648,7 @@ SCREENS += message_menu_screens('night') + message_menu_screens('day')
 
 
 # The chat row's menu in groups (#147): Pin chat, Mute…, Mark read, Start
-# call, Start secret chat | Rename…, Refresh avatar | Close chat, Clear
+# call, Start secret chat | Rename…, Groups, Refresh avatar | Close chat, Clear
 # history… (a broom, not red) | Block…, Remove… red and last; the address
 # under the name in the head, with its copy button. Pavel's row, in a
 # 1100x720 window and on a 380 px phone.
@@ -8660,7 +8660,7 @@ def chat_row_menu_screens(theme):
         f"anotherim.store.feature('blocking').ensure('ann@another.im')",
         '',
         f"(() => {{ const b = {PAVEL_ROW}.getBoundingClientRect(); {PAVEL_ROW}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 40, clientY: b.top + 10 }})); }})()",
-        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Mute…(,Mark read)?(,Start call)?(,Start secret chat)?\\|Rename…,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
+        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Mute…(,Mark read)?(,Start call)?(,Start secret chat)?\\|Rename…,Groups,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
         ('no Open chat, no Copy address', f"!{MENU_ITEMS}.some((b) => /^(Open chat|Copy address)$/.test(b.textContent.trim()))"),
         ('red only for Block… and Remove…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Block…,Remove…'"),
         ('the address under the name, with its copy button', f"(() => {{ const h = {OVERLAYS}.querySelector('.menu-title'); return h.querySelector('strong').textContent === 'Pavel' && h.querySelector('.addr:not(.addr-copy)').textContent.trim() === 'pavel@another.im' && !!h.querySelector('.addr-copy svg'); }})()"),
@@ -11624,6 +11624,7 @@ GROUPS_SETUP = [
     "",
     ('two roster groups on the chats: Duck pond and Work', "['Duck pond', 'Work'].every((g) => anotherim.store.state.chats.some((r) => (r.groups ?? []).includes(g)))"),
 ]
+ROOM_ROW_MENU = f"{LIST}.querySelector(`li[data-jid='tacky@conference.another.im'] button.row`).dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 200, clientY: 200}}))"
 AUX_MENU = f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true, clientX: 120, clientY: 30 }}))"
 
 
@@ -11645,6 +11646,37 @@ def view_switch_screens(theme, sfx):
                 f"{GROUPBAR}.querySelector('.tab[data-tab=groups]').click()",
                 "",
                 ('Groups: the rooms alone', f"(() => {{ const L = [...{LIST}.querySelectorAll('.scroll > ul.chats > li')]; return L.length > 0 && L.every((l) => !!l.querySelector('.room-glyph') || l.classList.contains('mux-head') || l.classList.contains('mux-channel')); }})()"),
+            ], '', None, theme),
+            # A group holds rooms too (a Telegram folder's groups and
+            # channels, libtacky's bookmarks set_groups): the room's row
+            # menu's Groups ticks Work, and Work's tab has the room beside
+            # Mira.
+            (f'groups bar rooms{ph}{sfx}', width, height, [
+                *GROUPS_SETUP,
+                ROOM_ROW_MENU,
+                "",
+                ('the room row menu has Groups, after Edit name…', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()); return k.indexOf('Groups') === k.indexOf('Edit name…') + 1; }})()"),
+                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Groups').click()",
+                "",
+                ('Groups: every group, ticks, New group… last', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Duck pond|Work|New group…' && b.slice(0, 2).every((x) => x.getAttribute('aria-checked') === 'false'); }})()"),
+                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Work').click()",
+                "",
+                ('Work ticked, the menu still up', f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Work').getAttribute('aria-checked') === 'true'"),
+                ('the room is in Work', "(anotherim.store.state.chats.find((c) => c.groupchat && c.jid.replace(/[?]join$/, '') === 'tacky@conference.another.im')?.groups ?? []).includes('Work')"),
+                "anotherim.store.ui.closeMenu()",
+                f"{GROUPBAR}.querySelector('.tab[data-tab=\"g:Work\"]').click()",
+                "",
+                ('Work: Mira and the room', f"(() => {{ const j = [...{LIST}.querySelectorAll('.scroll > ul.chats > li')].map((l) => l.dataset.jid); return j.includes('mira@example.org') && j.includes('tacky@conference.another.im') && j.length === 2; }})()"),
+                ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
+            ], '', None, theme),
+            (f'groups menu room{ph}{sfx}', width, height, [
+                *GROUPS_SETUP,
+                ROOM_ROW_MENU,
+                "",
+                f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Groups').click()",
+                "",
+                ('the room\'s Groups menu: its title, the groups unticked, New group…', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.length === 3 && b.slice(0, 2).every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
+                MENU_INSIDE,
             ], '', None, theme),
             (f'list view switches{ph}{sfx}', width, height, [
                 AUX_MENU,

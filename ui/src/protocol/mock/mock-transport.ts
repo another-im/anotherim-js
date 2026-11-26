@@ -942,6 +942,7 @@ export class MockTransport implements Transport {
                         autojoin: c.autojoin,
                         room_state: c.room_state || (c.autojoin ? 'joined' : 'idle'),
                         room_reason: c.room_reason ?? '',
+                        groups: [...(c.groups ?? [])],
                         ...mockBookmarkExtras(c),
                     })) as JsonValue;
             case 'bookmarks.request':
