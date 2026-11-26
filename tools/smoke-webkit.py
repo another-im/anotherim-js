@@ -864,6 +864,22 @@ def mls_room_screens():
                 f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: {room} }})",
                 ('the details say Encrypted with MLS', f"{md}.querySelector('.encryption-info .encryption-state')?.textContent.trim() === 'Encrypted with MLS'"),
             ], '', None, theme))
+            # Our own line corrected in the room MLS seals (interop #39
+            # section 11): the correction goes sealed, the row keeps `mls`
+            # and is drawn sealed, never "Not encrypted · edited".
+            mine = "anotherim.store.state.messages.find((x) => x.is_outgoing && x.content?.body === 'Sealed line')"
+            mine_row = f"[...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message?.is_outgoing && r.message?.content?.body === 'Sealed line, fixed')"
+            out.append((f'room mls own correction{sfx}', w, 720, [
+                OPEN_ROOM,
+                joined,
+                ('MLS is on', f"!!{LOCK} && {LOCK}.title.startsWith('MLS · ')"),
+                f"anotherim.store.api.messageSend('ann@another.im', {room}, 'Sealed line')",
+                ('our line says mls', f"{mine}?.encryption === 'mls'"),
+                f"anotherim.store.api.messageEdit('ann@another.im', {room}, {mine}.id, 'Sealed line, fixed')",
+                ('the corrected row is edited and still says mls', f"{mine_row}?.message.edited === true && {mine_row}.message.encryption === 'mls'"),
+                ('it is not marked Not encrypted', f"!!{mine_row} && !{mine_row}.exposed && !{mine_row}.shadowRoot.textContent.includes('Not encrypted')"),
+                ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+            ], '', None, theme))
             # A file into the room MLS seals (libtacky 1.3.0 MlsFiles): it
             # goes up encrypted (`upload_encrypt` says so whatever OMEMO's
             # switch is) and its row is drawn sealed, never "Not encrypted".

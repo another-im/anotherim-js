@@ -277,6 +277,36 @@ describe('the padlock of a room with MLS beside it', () => {
         expect(by('their-clear').exposed).toBe(true);
         await done();
     });
+
+    it('keeps our own corrected MLS line sealed, not "Not encrypted · edited" (interop #39 section 11)', async () => {
+        const { view, redraw, mock, done } = await page();
+        await until(() => view.messages.length);
+        const last = view.messages.at(-1)!;
+        const mine: Message = {
+            ...last,
+            id: 'mine',
+            retracted: false,
+            is_outgoing: true,
+            from_jid: `${ROOM}/ann`,
+            nick: 'ann',
+            encryption: 'mls',
+            content: { type: 'text', body: 'sealed mine' },
+            timestamp: last.timestamp + 1,
+        };
+        mock('emit', { module: 'message', name: 'New', args: { acc: ACC, jid: ROOM, message: mine as unknown as JsonValue } });
+        await until(() => view.messages.some((m) => m.content?.body === 'sealed mine'));
+        // libtacky's <Edited> after our correction went out sealed: the row keeps encryption mls (lt fix/mls-correction-label).
+        const fixed: Message = { ...mine, edited: true, edited_ts: mine.timestamp + 1, content: { type: 'text', body: 'sealed fixed' } };
+        mock('emit', { module: 'message', name: 'Edited', args: { acc: ACC, jid: ROOM, timestamp: mine.timestamp, message: fixed as unknown as JsonValue } });
+        await until(() => view.messages.some((m) => m.content?.body === 'sealed fixed'));
+        await redraw();
+        const rows = [...view.shadowRoot!.querySelectorAll('aim-message-row')] as Array<HTMLElement & { message: Message; exposed: boolean }>;
+        const row = rows.find((r) => r.message?.content?.body === 'sealed fixed')!;
+        expect(row.message.edited).toBe(true);
+        expect(row.exposed).toBe(false);
+        expect(row.shadowRoot!.textContent).not.toContain('Not encrypted');
+        await done();
+    });
 });
 
 describe('a file in a room with MLS beside it', () => {
