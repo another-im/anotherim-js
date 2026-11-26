@@ -29,6 +29,14 @@ class DeviceLockTest {
     assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(DeviceLock.Event.FRONT, secure = false, closedAway = false))
   }
 
+  @Test fun aCloseTheSameTaskComesBackFromKeepsTheChatOnScreen() {
+    // The interop report of 2026-11-26, JS-DROID: the page keeps the open chat for every kind but "".
+    assertEquals("away", DeviceLock.kindOf(DeviceLock.Event.BACKGROUND))
+    assertEquals("enrolment", DeviceLock.kindOf(DeviceLock.Event.ENROLMENT_CHANGED))
+    assertEquals("", DeviceLock.kindOf(DeviceLock.Event.TASK_REMOVED))
+    assertEquals("", DeviceLock.kindOf(DeviceLock.Event.LOCK_NOW))
+  }
+
   @Test fun thePromptWaitsForTheScreenOnWithNoKeyguard() {
     assertTrue(DeviceLock.present(keyguardLocked = false, interactive = true))
     // the screen off within the lock delay, the keyguard up, or both

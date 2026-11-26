@@ -38,7 +38,10 @@ import { isViewport, readViewport, restoreViewport, type Viewport } from './chat
  * the reloaded gate waits on "Loading…" for that, and the chat that was on
  * screen opens again (`LOCK_CHAT`); where no copy of the key could be kept
  * for that, they close all the same and the gate says why it asks
- * (`NO_RELOCK`). On the desktop
+ * (`NO_RELOCK`). The chat on screen comes back after every close the same
+ * task returns from (the phone's lock with or without the copy, the app
+ * back in front of a phone with no secure lock, the biometrics changed:
+ * `KEEPS_CHAT`), not after Lock now or a swipe from Recents. On the desktop
  * the Mac's sleep and Windows' session lock close them
  * (src-tauri/src/device_lock.rs); the Mac's screen lock (the lock screen,
  * the screen saver, the display's sleep after an idle timeout) does not
@@ -278,9 +281,12 @@ export class DeviceLock extends Observable {
         this.#flushed(seq);
         // Only now: the drafts above are words for the main tier.
         this.#lockComing();
-        // The phone locked and the unlock opens the messages again: the
-        // chat on screen opens again in the reloaded page (`takeLockChat`).
-        if (kind === 'relock') keepLockChat(this.#store);
+        // The same task comes back -- the phone's unlock (silent or through
+        // the fingerprint), the app back in front of a phone with no secure
+        // lock, the biometrics changed: the chat on screen opens again in
+        // the reloaded page (`takeLockChat`; the interop report of
+        // 2026-11-26, JS-DROID). Lock now and the task gone say ''.
+        if (KEEPS_CHAT.has(kind)) keepLockChat(this.#store);
         else forgetLockChat();
         // The phone locked with no copy of the key for a silent reopen: the
         // reloaded gate says why the unlock asks (`takeNoRelock`).
@@ -412,6 +418,14 @@ function pauseTyping(store: Store): void {
  */
 export const LOCK_CHAT = 'aim-lock-chat';
 
+/**
+ * The kinds of Android's closes (DeviceLock.kt: `lock`, `kindOf`) the same
+ * task comes back from, so the chat on screen is kept: the phone locked
+ * (`relock`, `fingerprint`), the app left the foreground of a phone with no
+ * secure lock (`away`), the biometrics changed (`enrolment`).
+ */
+const KEEPS_CHAT = new Set(['relock', 'fingerprint', 'away', 'enrolment']);
+
 /** Keep the open chat for the reload; a page with the messages closed (the gate up) keeps what it was given. */
 export function keepLockChat(store: Store): void {
     const { activeAccount: acc, openChat: jid, storageBlocked } = store.state;
@@ -425,7 +439,7 @@ export function keepLockChat(store: Store): void {
     }
 }
 
-/** A close the fingerprint opens again (Lock now, the task gone): no chat comes back by itself. */
+/** A close the person asked for or the task gone (Lock now, a swipe from Recents): no chat comes back by itself. */
 export function forgetLockChat(): void {
     try {
         sessionStorage.removeItem(LOCK_CHAT);

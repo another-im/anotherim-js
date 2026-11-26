@@ -581,16 +581,30 @@ object DeviceLock {
     when (step) {
       Step.NONE -> Unit
       // The page publishes its drafts first, but not for a window already gone.
-      Step.CLOSE -> send(app, CLOSE, held = event != Event.BACKGROUND, flush = event != Event.TASK_REMOVED, tell = event == Event.LOCK_NOW)
+      Step.CLOSE -> send(app, CLOSE, kindOf(event), held = event != Event.BACKGROUND, flush = event != Event.TASK_REMOVED, tell = event == Event.LOCK_NOW)
       Step.CANCEL -> send(app, CANCEL)
     }
   }
 
-  private fun send(context: Context, args: String, held: Boolean = false, flush: Boolean = false, tell: Boolean = false) {
+  /**
+   * The kind the page is told for a close [event] asks (`__anotherDeviceLocked`):
+   * `away` (left the foreground of a phone with no secure lock) and
+   * `enrolment` (the biometrics changed) come back to the same task, so
+   * the page keeps the chat on screen for the reload, as for the phone's
+   * lock (`relock`, `fingerprint`); the task gone and Lock now say "" and
+   * the chat list shows (the interop report of 2026-11-26, JS-DROID). Pure.
+   */
+  fun kindOf(event: Event): String = when (event) {
+    Event.BACKGROUND -> "away"
+    Event.ENROLMENT_CHANGED -> "enrolment"
+    else -> ""
+  }
+
+  private fun send(context: Context, args: String, kind: String = "", held: Boolean = false, flush: Boolean = false, tell: Boolean = false) {
     if (args == CLOSE) {
       // At once, not behind the worker: a swiped process may not live long.
       ShellNotifications.sealAll(context)
-      worker.execute { close(context, args, "", flush, held, tell) }
+      worker.execute { close(context, args, kind, flush, held, tell) }
       return
     }
     worker.execute {
@@ -602,7 +616,7 @@ object DeviceLock {
   /**
    * On the worker: the page told (`__anotherDeviceLocked(kind, seq)`: `relock`
    * keeps the chat on screen for the silent reopen, `fingerprint` says the
-   * unlock will ask), given up to [flushWaitMs] to publish its drafts when
+   * unlock will ask, [kindOf] for the other closes), given up to [flushWaitMs] to publish its drafts when
    * [flush], then `storage close_main`. A close libtacky holds back
    * (`closed` false: a call, a transfer) sets [closeHeld] when [held].
    */
