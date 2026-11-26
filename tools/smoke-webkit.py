@@ -2267,6 +2267,15 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true }}))",
         ('the release sent nothing', f"!{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'goodnight, see you tomorrow') && {COMPOSER}.querySelector('textarea').value !== ''"),
     ]),
+    # A room MLS seals (libtacky 1.3.0, mls-0 §5): Schedule is not offered at all.
+    *[(f'send menu mls room{sfx}', w, 720, [
+        OPEN_ROOM,
+        "anotherim.backend.notify('mock', 'mls_room', { jid: 'tacky@conference.another.im' })",
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'see you all at nine'; a.dispatchEvent(new Event('input')); }})()",
+        f"{COMPOSER}.querySelector('.send').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: innerWidth - 40, clientY: innerHeight - 40 }}))",
+        ('only Send without sound: no Schedule under MLS', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound'"),
+        ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+    ]) for sfx, w in (('', 1100), (' phone', 380))],
     ('schedule sheet', 1100, 720, [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'happy birthday!'; a.dispatchEvent(new Event('input')); }})()",

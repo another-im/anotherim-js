@@ -862,7 +862,7 @@ export class TackyApi {
     /**
      * Whether messages to the chat can be scheduled, and the latest time its
      * scheduler takes (`max_at`, microseconds); `reason` when not (`secret`,
-     * `pm`, `not_subscribed`, `unsupported`, `offline`).
+     * `pm`, `not_subscribed`, `unsupported`, `offline`, `matrix`, `mls`).
      */
     scheduleSupported(acc: string, jid: string): Promise<ScheduleSupport> {
         return this.wire.schedule.supported<ScheduleSupport>({ acc, chat: jid });

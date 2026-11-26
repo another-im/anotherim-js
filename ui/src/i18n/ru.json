@@ -3598,5 +3598,12 @@
   "This link is for another server's web app": "Эта ссылка для веб-приложения другого сервера",
   "Open it there": "Открыть там",
   "Open in an XMPP app": "Открыть в XMPP-приложении",
-  "This data is from a newer version of another.im. Install the newer version again.": "Эти данные от более новой версии another.im. Снова установите более новую версию."
+  "This data is from a newer version of another.im. Install the newer version again.": "Эти данные от более новой версии another.im. Снова установите более новую версию.",
+  "Messages cannot be scheduled where MLS is on": "Там, где включён MLS, сообщения нельзя запланировать",
+  "Scheduled message cancelled: it would have gone unencrypted": {
+    "one": "{n} запланированное сообщение отменено: оно ушло бы незашифрованным",
+    "few": "{n} запланированных сообщения отменены: они ушли бы незашифрованными",
+    "many": "{n} запланированных сообщений отменены: они ушли бы незашифрованными",
+    "other": "{n} запланированного сообщения отменены: они ушли бы незашифрованными"
+  }
 }
