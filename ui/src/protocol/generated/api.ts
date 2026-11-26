@@ -243,6 +243,8 @@ export type BackupSummary = {
 /** One bookmark. Other fields may arrive, as strings. */
 export type Bookmark = {
     autojoin: boolean;
+    /** Since 1.3.0. The room's groups, as a contact's roster groups, sorted: <folders xmlns='https://ns.another.im/folders/0'> in its bookmark's extensions (docs/protocol/folders-0.md), set with bookmarks set_groups or written by a gateway that carries its network's folders. ChatEntry.groups of the room's row is the same list. Empty for none. */
+    groups?: string[];
     jid: Jid;
     /** Since 1.3.0-rc2. A MUX room's bookmark (its lobby's): the room's other channels the user shows in the chat list as rows of their own, in the order set with bookmarks set_listed (<channels xmlns='https://ns.another.im/chatlist-channels/0'> in its extensions, docs/protocol/chatlist-channels-0.md); empty for none and for any other room. */
     listed?: Jid[];
@@ -381,6 +383,7 @@ export type ChatEntry = {
     draft_ts?: string;
     encrypted_possible?: boolean;
     groupchat: boolean;
+    /** A contact's roster groups; since 1.3.0 a room's groups too, from its bookmark (Bookmark.groups, docs/protocol/folders-0.md). Empty for none. */
     groups: string[];
     /** A 1:1 contact's XEP-0319 idle time across their resources (`presence idle`), 0 for none and always for a room; tacky re-emits the row when it moves. */
     idle_since?: TimestampUs;
@@ -447,6 +450,8 @@ export type ChatEntry = {
     pm?: boolean;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
     presence?: string;
+    /** Since 1.3.0. The chat is on every message (`notify` `all`) but quiet: its alerts make no sound unless they mention us (`notify set -quiet`). */
+    quiet?: boolean;
     /** Since 1.3.0-rc1, beside mux_room: the feature vars a client needs to use the MUX channel (mux-0 7.1), as learnt from its disco#info or the room's channel list; https://ns.another.im/mls/1 for an MLS channel (mux_mls). Empty or absent for none. */
     requires?: string[];
     /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0-beta1. */
@@ -1439,7 +1444,7 @@ export type Mention = {
     jid?: Jid;
     /** Since 1.0.5 (XEP-0513): `user` names one person (jid or occupant_id), `everyone` the whole room (#channel), `role` everyone holding `role`; since 1.3.0, read only, `affiliation` everyone with `affiliation` and `hat` everyone wearing `hat`. Unset on a reference that came (or went) without an explicit mention, which means `user`. */
     kind?: MentionKind;
-    /** Since 1.0.5. Read only: the sender marked the mention <noping/>, asking that the person not be alerted; such a mention never sets mentions_me (nor does our nick in the text beside one that names us). Absent otherwise; `message send` does not send it. */
+    /** Since 1.0.5. Read only: the sender marked the mention <noping/>, asking that the person not be alerted; such a mention never sets mentions_me (nor does our nick in the text beside it). Absent otherwise; `message send` does not send it. */
     noping?: boolean;
     /** Since 1.0.5 (XEP-0513, XEP-0421): the room occupant named, by the stable id a nick change does not move. It names us only in a room that vouches for occupant ids (MucRoomInfo.occupant_id). On `message send` the caller's own, else the occupant id of whoever is in the room under the uri's nick, where the room vouches for ids. */
     occupant_id?: string;
@@ -1502,7 +1507,7 @@ export type Message = {
     media?: string;
     /** XEP-0372 and (since 1.0.5) XEP-0513 mentions, their offsets indexing the body as stored (a reply's quote already gone), ordered by where they start, at most 64 (a message with more than 64 explicit mentions has none of them read); absent when there are none. */
     mentions?: Mention[];
-    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
+    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping), a reply to our message, or -- only in a message that marks no mention at all -- our nick where it addresses us (`@nick`, or the nick opening the text before a colon or comma, never in a link; since 1.3.0, before any whole word did: libtacky#55), or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
     /** Since 1.2.6. On a room message a moderator retracted (XEP-0425), the moderator as the room named them (usually room@service/nick), as <Retracted> -moderated_by told; kept on the tombstone, so it is there after a reload and for a moderation that came through the archive (MAM catch-up or history). Absent on every other row, a sender's own retraction included, when the room named no moderator, and on a tombstone stored before 1.2.6. */
     moderated_by?: string;
@@ -2627,6 +2632,8 @@ export type Node = {
 export type NotifyGetReply = {
     mentions?: boolean;
     muted?: boolean;
+    /** Since 1.3.0. The chat is on every message but quiet: its alerts make no sound unless they mention us (`notify set -quiet`). Never on a muted chat. */
+    quiet?: boolean;
 };
 
 /** What `account oauth_begin` answers: the authorization URL to open in a browser, the state its redirect must bring back, the flow and the redirect the URL names. */
@@ -3648,7 +3655,7 @@ export type TagFilter = {
     exclude?: Jid[];
     /** The same as `chat_accounts` for `exclude`: an excluded chat named here is left out only on those accounts' rows. Every key must be in `exclude`. Synced as `<exclude acc='...'/>`; a version before 1.3.0 ignores it (the chat left out on every account) and drops it when it saves the tag again. Since 1.3.0. */
     exclude_accounts?: Record<string, Jid[]>;
-    /** Only chats whose roster item is in at least one of these roster groups. */
+    /** Only chats whose roster item is in at least one of these roster groups (since 1.3.0 a room too, by its bookmark's groups: Bookmark.groups). */
     groups?: string[];
     /** A glob the chat's bare JID must match, case-insensitively: `*@example.com`, `*@conference.*`, `alice@*`. Only `*` (any run) and `?` (any one character) are wildcards; every other character, `[`, `]` and `\` among them, stands for itself. */
     jid?: string;
@@ -4505,6 +4512,15 @@ export type BookmarksRemoveArgs = {
 export type BookmarksRequestArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type BookmarksSetGroupsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's whole list of groups; empty takes it out of every group. Blank names and repeats are left out. */
+    groups: string[];
+    /** The room's bare JID. */
+    jid: Jid;
 };
 
 export type BookmarksSetListedArgs = {
@@ -8371,8 +8387,12 @@ export type NotifySetArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Whether a mention still alerts in a muted room (mentions only); kept as it was when left out. */
+    mentions?: boolean | 0 | 1;
     /** 1 muted, 0 not. */
     muted: string;
+    /** Since 1.3.0 (libtacky#57). On a chat that is not muted: every message is told of with no sound, a mention still rings (`<Notify>` -quiet, ChatEntry.quiet, synced over the mute list, pushed marked silent through apushQuiet). Kept as it was when left out; a mute ends it. */
+    quiet?: boolean | 0 | 1;
     /** `never`, or seconds from now. */
     until?: string;
 };
@@ -9260,7 +9280,7 @@ export type RosterInvitesArgs = {
 export type RosterItemArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Roster groups. */
+    /** Roster groups. Since 1.3.0 a change of a gateway's contact's groups is told to the gateway too when it announces https://ns.another.im/folders/0 (docs/protocol/folders-0.md), so the folders on the other network follow. */
     groups?: string[];
     /** The contact's bare JID. */
     jid: Jid;
@@ -12616,6 +12636,8 @@ export type NotifyNotifyEvent = {
     message_id?: string;
     /** Who sent it: the nick in a room, the contact's name in a 1:1; since 1.2.17 a 1:1 peer with no roster name and no nick by the JID's local part (before, the bare JID), and the /me `body` with it. */
     nick?: string;
+    /** Since 1.3.0 (libtacky#57). The chat is quiet and the message does not mention us: post it as a silent one (no sound, no vibration, no heads-up), as for `silent`. */
+    quiet?: boolean;
     /** Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none. */
     server_id?: string;
     /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/silent-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
@@ -12663,6 +12685,8 @@ export type NotifySettingsEvent = {
     jid?: Jid;
     mentions?: boolean;
     muted?: boolean;
+    /** Since 1.3.0. The chat is quiet (`notify set -quiet`). */
+    quiet?: boolean;
     until?: string;
 };
 
@@ -13954,6 +13978,11 @@ export class BookmarksWire {
     /** Fetch the bookmarks from the server again. */
     request<T = string>(args: BookmarksRequestArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'request', args);
+    }
+
+    /** Put a room in groups, as a contact is with roster item -groups: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its XEP-0402 bookmark's extensions, replaced whole (every other extension kept) and republished, so every device of the account has them; Bookmark.groups and the room's ChatEntry.groups carry them, and a workspace's `groups` rule takes the room. A gateway's room is told to its gateway too when the gateway announces the namespace (docs/protocol/folders-0.md), so the folders on the other network follow. Fails on a room with no bookmark (none is made for it). Groups already as asked send nothing. */
+    set_groups<T = string>(args: BookmarksSetGroupsArgs): Promise<T> {
+        return this.#backend.request<T>('bookmarks', 'set_groups', args);
     }
 
     /** Name the channels of a MUX room the chat list shows as rows of their own, in the room's (its lobby's) XEP-0402 bookmark: <channels xmlns='https://ns.another.im/chatlist-channels/0'> with a <channel jid/> each in its extensions, replaced whole (every other extension kept) and republished, so every device of the account lists the same ones; Bookmark.listed carries it. Fails on a room with no bookmark (none is made for it) and on a JID with no local part. A list already as asked sends nothing. The channels are not joined or left by it. */
@@ -16420,7 +16449,7 @@ export class NotifyWire {
         this.#backend = backend;
     }
 
-    /** A chat's notification policy: muted and mentions. */
+    /** A chat's notification policy: muted, mentions and (since 1.3.0) quiet. */
     get<T = NotifyGetReply>(args: NotifyGetArgs): Promise<T> {
         return this.#backend.request<T>('notify', 'get', args);
     }
@@ -18137,6 +18166,10 @@ export class BookmarksTell {
 
     request(args: BookmarksRequestArgs): void {
         this.#backend.notify('bookmarks', 'request', args);
+    }
+
+    set_groups(args: BookmarksSetGroupsArgs): void {
+        this.#backend.notify('bookmarks', 'set_groups', args);
     }
 
     set_listed(args: BookmarksSetListedArgs): void {
@@ -21720,6 +21753,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'bookmarks.pin': 'request',
     'bookmarks.remove': 'request',
     'bookmarks.request': 'request',
+    'bookmarks.set_groups': 'request',
     'bookmarks.set_listed': 'request',
     'bookmarks.set_nick_all': 'request',
     'bookmarks.set_notification': 'request',

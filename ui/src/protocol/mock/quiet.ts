@@ -22,6 +22,9 @@ mockHandler('chats.mute', (args, ctx) => {
     const until = args.until;
     chat.muted = 1;
     chat.muted_until = until === 'never' || until === undefined ? 'never' : new Date(Date.now() + Number(until) * 1000).toISOString();
+    // A room's mute keeps its mentions only when asked (libtacky's `chats mute -mentions`); a mute ends quiet.
+    chat.notify = chat.groupchat && (args.mentions === true || args.mentions === 1) ? 'mentions' : 'none';
+    chat.quiet = false;
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     return null;
 });
@@ -29,8 +32,30 @@ mockHandler('chats.mute', (args, ctx) => {
 mockHandler('chats.unmute', (_args, ctx) => {
     const chat = ctx.chats.find((c) => c.jid === ctx.jid);
     if (!chat) return null;
-    chat.muted = 0;
+    // The kind's default: a room on mentions only, a 1:1 chat on every message.
+    chat.muted = chat.groupchat ? 1 : 0;
     chat.muted_until = '';
+    chat.notify = chat.groupchat ? 'mentions' : 'all';
+    chat.quiet = false;
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    return null;
+});
+
+// `notify set -muted 0 ?-quiet B?`: every message, quiet or not (libtacky 1.3).
+mockHandler('notify.set', (args, ctx) => {
+    // `notify set` names its chat by -chat, a room's with ?join.
+    const jid = String(args.chat ?? '').replace(/\?join$/, '');
+    const chat = ctx.chats.find((c) => c.jid === jid);
+    if (!chat) return null;
+    const muted = String(args.muted ?? '0') === '1';
+    chat.muted = muted ? 1 : 0;
+    if (!muted) {
+        chat.muted_until = '';
+        chat.notify = 'all';
+        if (args.quiet !== undefined) chat.quiet = args.quiet === true || args.quiet === 1;
+    } else {
+        chat.quiet = false;
+    }
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
     return null;
 });

@@ -125,6 +125,20 @@ describe('Change password (#94)', () => {
         expect(root.querySelector('#password-new')).toBeNull();
     });
 
+    it('says the current password is not right when the server turned it down (libtacky #59)', async () => {
+        const { transport, root, type, open, change, errorText, redraw } = await page();
+        await open();
+        await type('password-current', 'old secret');
+        await type('password-new', 'new secret');
+        await type('password-repeat', 'new secret');
+        await change();
+        transport.fail('account', 'change_password', 'The current password is not correct');
+        await flush();
+        await redraw();
+        expect(errorText()).toBe('The current password is not right.');
+        expect(root.querySelector<HTMLInputElement>('#password')!.value).toBe('old secret');
+    });
+
     it('takes any current password for an account that stores none (signed in by a token)', async () => {
         const { transport, type, open, change } = await page({ stored: '' });
         await open();

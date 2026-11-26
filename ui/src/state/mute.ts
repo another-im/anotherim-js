@@ -47,16 +47,41 @@ export function isMuted(c: Pick<ChatEntry, 'muted' | 'muted_until'> | undefined,
  * server" off) the device is the only filter.
  */
 export function pushMute(
-    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify'>,
+    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'quiet'>,
     now = Date.now(),
 ): { until: string; mentions: boolean } | null {
     if (isMuted(c, now)) return { until: c.muted_until || 'never', mentions: c.notify === 'mentions' };
+    // A quiet chat (libtacky 1.3): its pushes are shown silent, a mention rings.
+    if (isQuiet(c, now)) return { until: 'never', mentions: true };
     // Not muted at all, yet on mentions: a room's default. A mute whose end
     // passed keeps the word it had until tacky sends the row again, so a
     // row still flagged muted is not read this way.
     const flagged = c.muted === 1 || c.muted === true || (c.muted as unknown) === '1';
     if (!flagged && c.notify === 'mentions') return { until: 'never', mentions: true };
     return null;
+}
+
+/** Whether the chat is quiet: on every message, its alerts with no sound unless they mention us. */
+export function isQuiet(c: Pick<ChatEntry, 'muted' | 'muted_until' | 'quiet'> | undefined, now = Date.now()): boolean {
+    if (!c || isMuted(c, now)) return false;
+    return c.quiet === true || c.quiet === 1 || (c.quiet as unknown) === '1';
+}
+
+/**
+ * A chat's notification level as its Notifications menu offers it (the
+ * workspaces' words): `all` every message, `mentions` a room's mentions only
+ * (its default, for a time or not), `quiet` every message with no sound,
+ * `off` silenced by the user (`isMutedByUser`), for a time or not.
+ */
+export type ChatLevel = 'all' | 'mentions' | 'quiet' | 'off';
+
+export function chatLevel(c: ChatEntry | undefined, now = Date.now()): ChatLevel {
+    if (!c) return 'all';
+    if (isMutedByUser(c, now)) return 'off';
+    if (isQuiet(c, now)) return 'quiet';
+    if (!c.groupchat) return 'all';
+    const mode = roomNotifyMode(c, now);
+    return mode === 'mentions' || mode === 'mentions-until' ? 'mentions' : 'all';
 }
 
 /** A mute's end as a time in ms; null when it has none (no end, `never`, or one that cannot be read). */
@@ -182,6 +207,25 @@ export class Mutes {
     mute(acc: string, jid: string, until: number | 'never', mentions?: boolean): void {
         roomMirror(this.#store).level(acc, jid, mentions ? 'on-mention' : 'never', until);
         this.#store.api.chatMute(acc, jid, until, mentions);
+    }
+
+    /**
+     * Every message with no sound (libtacky 1.3's quiet): `notify set
+     * -muted 0 -quiet 1`. A room's bookmark says `always`, the nearest
+     * XEP-0492 has.
+     */
+    quiet(acc: string, jid: string): void {
+        roomMirror(this.#store).level(acc, jid, 'always');
+        this.#store.api.chatNotifyQuiet(acc, jid);
+    }
+
+    /** Every message, out loud: a 1:1 chat unmuted, a room on every message, quiet off. */
+    all(acc: string, jid: string, room: boolean): void {
+        if (room) {
+            this.everyMessage(acc, jid);
+            return;
+        }
+        this.#store.api.chatNotifyAll(acc, jid);
     }
 
     /** A room lands on mentions only. */

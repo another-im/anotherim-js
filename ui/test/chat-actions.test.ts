@@ -180,44 +180,55 @@ describe('the row menu', () => {
         // #147: frequent first, Remove… last; no Open chat (a click opens it),
         // no Copy address (it is under the menu's title).
         expect(groups(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toEqual([
-            ['Pin chat', 'Mute…', 'Start call'],
+            ['Pin chat', 'Notifications', 'Start call'],
             ['Rename…', 'Refresh avatar'],
             ['Close chat', 'Clear history…'],
             ['Remove…'],
         ]);
         expect(groups(store, chat({ jid: 'p@x', source: 'free', callable: true }))).toEqual([
-            ['Pin chat', 'Mute…', 'Start call', 'Add to contacts'],
+            ['Pin chat', 'Notifications', 'Start call', 'Add to contacts'],
             ['Refresh avatar'],
             ['Close chat', 'Clear history…'],
         ]);
     });
 
-    it('offers a room on every message the way back to mentions only, which is the unmute', async () => {
-        const { store, transport } = await seeded();
-        const loud = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'all' });
-        expect(labels(store, loud)).toContain('Mentions only');
-        expect(labels(store, chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'mentions' }))).not.toContain('Mentions only');
-        expect(labels(store, chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'all', muted: 1, muted_until: 'never' }))).not.toContain('Mentions only');
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster', notify: 'all' }))).not.toContain('Mentions only');
-        menuItems('chat-row', { acc: ACC, chat: loud }, store).find((i) => i.label === 'Mentions only')!.run();
-        expect(transport.calls('chats', 'unmute')[0]![0]).toEqual({ acc: ACC, jid: 'r@x?join' });
+    /** The levels the Notifications entry opens in the menu's place: label and whether it is the one in force. */
+    const levels = (store: Store, c: ChatEntry, menu: 'chat-row' | 'chat-header' = 'chat-row') => {
+        store.ui.menu({ x: 10, y: 20, items: menuItems(menu, { acc: ACC, chat: c }, store) });
+        const entry = store.ui.state.menu!.items.find((i) => i.label === 'Notifications')!;
+        expect(entry.more).toBe(true);
+        entry.run();
+        const m = store.ui.state.menu!;
+        expect([m.x, m.y]).toEqual([10, 20]);
+        return m.items;
+    };
+    const picked = (items: { label: string; checked?: boolean }[]) => items.filter((i) => i.checked).map((i) => i.label);
+
+    it("opens a room's levels, All messages, Mentions only, Quiet and Off…, the one in force checked; a 1:1 chat has no Mentions only", async () => {
+        const { store } = await seeded();
+        const room = (over: Partial<ChatEntry>) => chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', ...over });
+        expect(levels(store, room({ notify: 'all' })).map((i) => i.label)).toEqual(['All messages', 'Mentions only', 'Quiet', 'Off…']);
+        expect(picked(levels(store, room({ notify: 'all' })))).toEqual(['All messages']);
+        expect(picked(levels(store, room({ notify: 'mentions', muted: 1, muted_until: '' })))).toEqual(['Mentions only']);
+        expect(picked(levels(store, room({ notify: 'all', quiet: true })))).toEqual(['Quiet']);
+        expect(picked(levels(store, room({ notify: 'none', muted: 1, muted_until: 'never' }), 'chat-header'))).toEqual(['Off…']);
+        expect(levels(store, chat({ jid: 'p@x', source: 'roster', notify: 'all' })).map((i) => i.label)).toEqual(['All messages', 'Quiet', 'Off…']);
+        expect(picked(levels(store, chat({ jid: 'p@x', source: 'roster', notify: 'none', muted: 1, muted_until: 'never' })))).toEqual(['Off…']);
     });
 
-    it('offers a room on mentions only every message, which is notify set -muted 0; a muted room neither', async () => {
+    it('sends each level: every message and quiet as notify set, mentions only as the unmute, Off… as the mute sheet', async () => {
         const { store, transport } = await seeded();
         const quiet = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'mentions', muted: 1, muted_until: '' });
-        expect(labels(store, quiet)).toContain('Every message');
-        expect(labels(store, quiet)).toContain('Mute…');
-        expect(labels(store, quiet)).not.toContain('Mentions only');
-        const muted = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'none', muted: 1, muted_until: 'never' });
-        expect(labels(store, muted)).toContain('Unmute');
-        expect(labels(store, muted)).not.toContain('Every message');
-        expect(labels(store, muted)).not.toContain('Mentions only');
-        expect(labels(store, chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'all' }))).not.toContain('Every message');
-        expect(labels(store, chat({ jid: 'p@x', source: 'roster', notify: 'mentions' }))).not.toContain('Every message');
-        const head = menuItems('chat-header', { acc: ACC, chat: quiet }, store);
-        head.find((i) => i.label === 'Every message')!.run();
-        expect(transport.calls('notify', 'set')[0]![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '0' });
+        levels(store, quiet).find((i) => i.label === 'All messages')!.run();
+        expect(transport.calls('notify', 'set').at(-1)![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '0', quiet: false });
+        levels(store, quiet).find((i) => i.label === 'Quiet')!.run();
+        expect(transport.calls('notify', 'set').at(-1)![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '0', quiet: true });
+        levels(store, chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'all' })).find((i) => i.label === 'Mentions only')!.run();
+        expect(transport.calls('chats', 'unmute').at(-1)![0]).toEqual({ acc: ACC, jid: 'r@x?join' });
+        levels(store, chat({ jid: 'p@x', source: 'roster', notify: 'none', muted: 1, muted_until: 'never' })).find((i) => i.label === 'All messages')!.run();
+        expect(transport.calls('notify', 'set').at(-1)![0]).toEqual({ acc: ACC, chat: 'p@x', muted: '0', quiet: false });
+        levels(store, quiet).find((i) => i.label === 'Off…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mute-chat', props: { acc: ACC, jid: 'r@x?join', room: 'off' } });
     });
 
     it("rings under the row's own account, not the active one (RV18 L4)", async () => {
@@ -260,7 +271,7 @@ describe('the row menu', () => {
         const { store } = await seeded();
         const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks' });
         expect(groups(store, room)).toEqual([
-            ['Pin chat', 'Mute…'],
+            ['Pin chat', 'Notifications'],
             ['Join', 'Force join request'],
             ['Edit name…', 'Refresh avatar'],
             ['Leave and close…', 'Clear history…'],

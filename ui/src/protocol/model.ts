@@ -1615,6 +1615,11 @@ export interface ChatEntry {
     status?: string;
     notify?: 'all' | 'mentions' | 'none' | (string & {});
     /**
+     * Since libtacky 1.3.0: a chat on every message (`notify` `all`) whose
+     * alerts make no sound unless they mention us (`notify set -quiet`).
+     */
+    quiet?: boolean | number;
+    /**
      * The page's own, never the backend's: `presence` (and `idle_since`)
      * is the last known one, kept while the account's session is not sure
      * of it yet -- reconnecting, or a fresh session's presence still coming
