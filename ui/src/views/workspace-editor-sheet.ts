@@ -17,7 +17,7 @@ import { icon } from './icon.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, choiceRow, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
-import { accountName } from './workspace-accounts.js';
+import { accountNames } from './workspace-accounts.js';
 import './avatar.js';
 import './sheet.js';
 
@@ -347,6 +347,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
 
     override render() {
         const local = [...new Set(this.store.state.accounts.map(normJid).filter(Boolean))];
+        const names = accountNames(this.store, local);
         const hue = WS_HUES[this.color];
         const old = this.#old;
         const older = this.keepOlder ? this.#olderWords() : '';
@@ -396,7 +397,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                     local.length > 1
                         ? blockRow(
                               html`<div class="caption">${t('Accounts')}</div>
-                                  <div class="chips accounts">${local.map((a) => this.#chip(a, accountName(this.store, a), this.accounts, (m) => (this.accounts = m)))}</div>`,
+                                  <div class="chips accounts">${local.map((a) => this.#chip(a, names.get(a) ?? a, this.accounts, (m) => (this.accounts = m), false, a))}</div>`,
                           )
                         : nothing,
                     blockRow(
@@ -471,7 +472,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
         </aim-sheet>`;
     }
 
-    #chip(key: string, label: string, map: Record<string, Tri>, set: (m: Record<string, Tri>) => void, removable = false) {
+    #chip(key: string, label: string, map: Record<string, Tri>, set: (m: Record<string, Tri>) => void, removable = false, hint?: string) {
         const s = map[key] ?? '';
         const state = s === 'in' ? t('Shown') : s === 'out' ? t('Left out') : t('No rule');
         return html`<button
@@ -479,6 +480,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
             class="chip"
             data-key=${key}
             data-state=${s}
+            title=${hint ?? nothing}
             aria-label=${`${label}: ${state}`}
             @click=${() => {
                 const n = next(s);

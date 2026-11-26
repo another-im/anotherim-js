@@ -395,6 +395,25 @@ describe('the editor', () => {
         await el.updateComplete;
         expect(el.filter().room_categories).toBeUndefined();
     });
+
+    it('names an account by its full JID where another goes by the same name, and each chip tells its JID', async () => {
+        const accs = ['ann@one.example', 'ann@two.example', 'ann@three.example', 'bob@one.example'];
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: accs }), { timeoutMs: 4000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await waitUntil(() => tags(store).loaded);
+        const ws = await tags(store).save({ name: 'Mine', filter: {} as TagFilter });
+        const el = document.createElement('aim-workspace-editor-sheet') as AimWorkspaceEditorSheet;
+        el.store = store;
+        el.wsId = ws.id;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const chips = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.chips.accounts .chip')];
+        expect(chips.map((c) => [c.dataset.key, c.querySelector('.text')?.textContent, c.title])).toEqual(
+            accs.map((a) => [a, a.startsWith('ann@') ? a : 'bob', a]),
+        );
+    });
 });
 
 describe("the chat list's view switches and the groups' bar", () => {
