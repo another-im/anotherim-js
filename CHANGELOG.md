@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- MLS rooms: your own corrected line keeps its shield; it was drawn red,
+  "Not encrypted · edited", though it went encrypted (interop #39).
+
 ## 0.9.0-beta11 — 2026-11-26
 
 Built on libtacky 1.3.0-rc5.
