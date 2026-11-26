@@ -53,7 +53,9 @@ import { storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
-import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange, type Theme } from '../state/theme.js';
+import { chooseTheme, followSystem, followsSystem, onThemeChange, pickedTheme, type Theme } from '../state/theme.js';
+import { workspaceAppearance } from '../state/workspace-appearance.js';
+import { workspaces } from '../state/workspaces.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import { CUSTOM_CSS_MAX, customCss, customCssRemoved, customCssSafeMode, onCustomCss, resetCustomCss, setCustomCss } from '../state/custom-css.js';
 import {
@@ -766,6 +768,8 @@ export class AimPreferences extends LitElement {
             retractHint(this.store).subscribe(bump),
             // Appearance's Show workspaces, switched from the list title's menu too.
             chatlistView(this.store).subscribe(bump),
+            // Appearance's "This workspace uses its own theme" follows the workspace in front.
+            workspaceAppearance(this.store).subscribe(bump),
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
@@ -1401,6 +1405,23 @@ export class AimPreferences extends LitElement {
      * pick by hand. The accent is the picker's own row. The card has no
      * heading of its own: the page's title says it.
      */
+    /**
+     * While the workspace in front has its own theme or accent, what is picked
+     * here shows only outside it (the user, 2026-11-26): one line saying so,
+     * Edit opening that workspace's editor.
+     */
+    #workspaceTheme() {
+        const w = workspaces(this.store).current;
+        const a = workspaceAppearance(this.store).of(w);
+        if (!w || (!a.theme && !a.accent)) return nothing;
+        return actionRow({
+            title: t('This workspace uses its own theme'),
+            cls: 'ws-theme',
+            trailing: { button: t('Edit') },
+            onClick: () => this.store.ui.open('workspace-editor', { id: w.id }),
+        });
+    }
+
     #appearance() {
         return card(
             {
@@ -1410,11 +1431,12 @@ export class AimPreferences extends LitElement {
                 desc: browserTab() ? t('Kept in this browser.') : t('Kept on this device.'),
             },
             [
+                this.#workspaceTheme(),
                 choiceRow({
                     title: t('Theme'),
                     name: 'theme',
                     options: THEME_OPTIONS,
-                    value: followsSystem() ? 'system' : currentTheme(),
+                    value: followsSystem() ? 'system' : pickedTheme(),
                     onPick: (v) => (v === 'system' ? followSystem() : chooseTheme(v)),
                 }),
                 blockRow(html`<aim-theme-picker></aim-theme-picker>`, 'theme'),

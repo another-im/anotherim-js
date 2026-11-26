@@ -1,9 +1,10 @@
 import type { ChatStyle } from '../protocol/model.js';
 import { setAccentOverride } from './accent.js';
-import { chatStyles, setWorkspaceLayer } from './chat-style.js';
+import { chatStyles, drawsChat, setWorkspaceLayer } from './chat-style.js';
 import { Observable } from './observable.js';
 import type { Store } from './store.js';
 import { setThemeOverride } from './theme.js';
+import { tags } from './tags.js';
 import { workspaces, type Workspace } from './workspaces.js';
 
 /**
@@ -72,6 +73,32 @@ export function appearanceKeys(a: WsAppearance): Record<string, string> {
     return out;
 }
 
+/**
+ * An account's "all chats" look of the 0.9 betas (its default chat style)
+ * as a workspace's appearance: the wallpaper (a picture by its aesgcm://
+ * URL) and a colour accent. Dim, blur and an Auto accent have no place in a
+ * workspace and are left behind.
+ */
+export function appearanceFromStyle(style: ChatStyle | null | undefined): Partial<WsAppearance> {
+    if (!style || !drawsChat(style)) return {};
+    const out: Partial<WsAppearance> = {};
+    const w = String(style.wallpaper ?? '');
+    const url = String(style.image?.url ?? '');
+    if (w === 'pattern' || w === 'plain' || w === 'none') out.wallpaper = w;
+    else if (w === 'image' && url.startsWith('aesgcm://')) {
+        out.wallpaper = 'image';
+        out.picture = url;
+    }
+    const a = String(style.accent ?? '').trim().toLowerCase();
+    const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(a);
+    if (short) out.accent = `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}`;
+    else if (/^#[0-9a-f]{6}$/.test(a)) out.accent = a;
+    return out;
+}
+
+/** The installation's setting saying the accounts' looks were moved into a workspace (`fold`). */
+export const STYLE_FOLDED = 'ws_style_folded';
+
 /** The record keys an appearance owns. */
 export const APPEARANCE_KEYS = ['theme', 'accent', 'shape', 'wallpaper'] as const;
 
@@ -85,8 +112,88 @@ export class WorkspaceAppearance extends Observable {
         super();
         this.#store = store;
         setWorkspaceLayer((acc) => this.#layer(acc));
-        workspaces(store).subscribe(() => this.#apply());
+        workspaces(store).subscribe(() => {
+            this.#apply();
+            void this.fold();
+        });
+        store.onConnected(() => void this.fold());
         this.#apply();
+    }
+
+    #folding: Promise<void> | null = null;
+
+    /**
+     * Once per installation (the user, 2026-11-26): the 0.9 betas' per-account
+     * "Use for all chats" look moves into the Default workspace's appearance
+     * (else the first workspace's), and the accounts keep only their colour.
+     * The first enabled account with a look wins; a key the workspace
+     * already has is kept. Waits until the list is read and every enabled
+     * account's styles answered; then the accounts' looks are dropped, so
+     * another device finds nothing left to move.
+     */
+    fold(): Promise<void> {
+        this.#folding ??= this.#fold().finally(() => (this.#folding = null));
+        return this.#folding;
+    }
+
+    #folded = false;
+
+    async #fold(): Promise<void> {
+        const store = this.#store;
+        const ws = workspaces(store);
+        if (this.#folded || !ws.loaded || !chatStyles(store).supported) return;
+        if ((await store.settings.read(STYLE_FOLDED).catch(() => '')) === '1') {
+            this.#folded = true;
+            return;
+        }
+        const target = ws.list.find((w) => w.isDefault) ?? ws.list[0];
+        if (!target) return;
+        const api = store.api;
+        let enabled: string[];
+        try {
+            const on = new Set(await api.accountListEnabled());
+            enabled = store.state.accounts.filter((a) => on.has(a));
+        } catch {
+            return;
+        }
+        const looks: Array<[string, ChatStyle]> = [];
+        for (const acc of enabled) {
+            let list;
+            try {
+                list = await api.chatStyles(acc);
+            } catch {
+                return; // Not answered yet: asked again at the next connect.
+            }
+            const own = list.find((e) => !e.jid);
+            if (own && drawsChat(own)) looks.push([acc, own]);
+        }
+        if (looks.length) {
+            const from = appearanceFromStyle(looks[0]![1]);
+            const has = this.of(target);
+            const keys: Record<string, string> = {};
+            if (!has.wallpaper && from.wallpaper) Object.assign(keys, appearanceKeys({ ...NO_APPEARANCE, wallpaper: from.wallpaper, picture: from.picture ?? '' }));
+            if (!has.accent && from.accent) keys.accent = from.accent;
+            if (Object.keys(keys).length) {
+                try {
+                    await tags(store).save({ id: target.id, name: target.tagName, filter: { ...target.filter, ...keys } });
+                } catch {
+                    return;
+                }
+            }
+            // The look goes, the account's colour stays (as it was read here, not as cached).
+            for (const [acc, own] of looks) {
+                const color = String(own.color ?? '');
+                try {
+                    await api.chatClearStyle(acc);
+                    if (color) await api.chatSetStyle(acc, { color });
+                } catch {
+                    // Kept for now: it is drawn nowhere, and another device may drop it.
+                }
+                await chatStyles(store).refresh(acc);
+            }
+        }
+        this.#folded = true;
+        store.settings.set(STYLE_FOLDED, '1');
     }
 
     /** The workspace in front's appearance; none without one. */

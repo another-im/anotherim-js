@@ -15,8 +15,11 @@ import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from '
  *
  * What a chat draws, in this order: the chat's own style (its row's
  * `style`); else the workspace in front's wallpaper (its appearance,
- * state/workspace-appearance.ts); else the account's default (the entry
- * with no JID, "Use for all chats"); else this device's pick. A layer is taken
+ * state/workspace-appearance.ts); else this device's pick (the user,
+ * 2026-11-26: chat > workspace > app). The account's default (the entry
+ * with no JID) holds only the account's colour now; the look 0.9 betas kept
+ * there ("Use for all chats") is moved once into the Default workspace
+ * (workspace-appearance.ts `fold`) and drawn nowhere. A layer is taken
  * whole: its wallpaper, its dim and blur, and its accent -- which, absent,
  * is the app's own (the device's pick), never a colour of its own. The
  * accent of a chat's layer is drawn on the chat column only (the `--chat-*`
@@ -29,7 +32,7 @@ import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from '
  * draws the device's pick.
  */
 
-export type StyleSource = 'chat' | 'workspace' | 'account' | 'device';
+export type StyleSource = 'chat' | 'workspace' | 'device';
 
 /** What the sheet picks for the accent: the app's own, Auto (from the picture), or a colour. */
 export type StyleAccent = 'theme' | 'auto' | string;
@@ -229,7 +232,7 @@ export class ChatStyles extends Observable {
         return this.#styles.get(acc)?.get(jid ?? '');
     }
 
-    /** What a chat draws: its own style, else the account's default, else this device's pick. */
+    /** What a chat draws: its own style, else the workspace in front's, else this device's pick. */
     styleFor(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'> & { kind?: ChatEntry['kind'] }): ResolvedStyle {
         if (this.supported) {
             const own = this.own(acc, styleJid(chat));
@@ -237,8 +240,6 @@ export class ChatStyles extends Observable {
             // The workspace in front's (the user, 2026-11-26: chat > workspace > app).
             const ws = workspaceLayer?.(acc);
             if (ws) return this.#resolve(acc, ws, 'workspace');
-            const all = this.own(acc, null);
-            if (all && drawsChat(all)) return this.#resolve(acc, all, 'account');
         }
         return deviceStyle();
     }
@@ -316,16 +317,14 @@ export class ChatStyles extends Observable {
     }
 
     /**
-     * Apply what the sheet picked to a chat (`jid`) or, with `jid` null, as
-     * the account's default -- which also drops the chat's own (`clearJid`),
-     * so the chat the sheet was opened on shows it. A new picture is scaled
+     * Apply what the sheet picked to a chat (`jid`). A new picture is scaled
      * as the device's is (`WALLPAPER_EDGE`, JPEG) and handed over by path.
      * Resolves to '' when all of it was kept, else one short line: what was
      * refused ("no personal storage": the rest still applies).
      */
-    async apply(acc: string, jid: string | null, pick: StylePick, clearJid?: string): Promise<string> {
+    async apply(acc: string, jid: string, pick: StylePick): Promise<string> {
         const args: ChatStyleArgs = {
-            ...(jid ? { jid } : {}),
+            jid,
             wallpaper: pick.wallpaper,
             // '' drops an accent the style had: the app's own.
             accent: pick.accent === 'theme' ? '' : pick.accent,
@@ -343,12 +342,11 @@ export class ChatStyles extends Observable {
                 args.image = path;
             } catch {
                 refused = t('That picture could not be read.');
-                if (pick.wallpaper === 'image' && !this.own(acc, jid)?.image) args.wallpaper = 'pattern';
+                if (!this.own(acc, jid)?.image) args.wallpaper = 'pattern';
             }
         }
         try {
             await this.#store.api.chatSetStyle(acc, args);
-            if (!jid && clearJid && this.own(acc, clearJid)) await this.#store.api.chatClearStyle(acc, clearJid);
         } catch (err) {
             refused = refusal(err);
         } finally {

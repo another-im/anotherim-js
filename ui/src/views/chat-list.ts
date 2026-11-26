@@ -1264,8 +1264,9 @@ export class AimChatList extends LitElement {
      *   No ☰: with one account there is nothing to switch.
      * - Two or more: the ☰ that opens the drawer (drawer.ts: the accounts,
      *   the identity, the same account menu), with what waits in the
-     *   accounts the list does not show on its corner; the workspace in
-     *   front's name -- "Chats" without one -- over how many accounts are
+     *   accounts the list does not show on its corner; the name of the
+     *   workspace the list shows -- Default too, alone; "Chats" with Show
+     *   workspaces off -- over how many accounts are
      *   connected (the account in front's connection while none is), or a
      *   room's workspace's channels. A room's workspace's name opens the
      *   room's page.
@@ -1302,7 +1303,8 @@ export class AimChatList extends LitElement {
             const route = a ? a.routeKind(acc) : 'direct';
             // The account in front's connection while it is not up (Telegram's "Connecting…" under its title).
             const conn = !acc || state === 'connected' ? '' : known && (!enabled || !!a?.disconnected(acc)) ? t('Disconnected') : stateText(state, enabled, known, route);
-            const ws = store && workspaces(store).railShown ? workspaces(store).current : null;
+            // The workspace the list shows (Default too, alone in the rail; the user, 2026-11-26); "Chats" with Show workspaces off.
+            const ws = store ? chatActions(store).viewWorkspace() : null;
             const live = store ? onAccounts(store).filter((x) => a!.connState(x) === 'connected' && !a!.disconnected(x)).length : 0;
             name = ws ? ws.name : t('Chats');
             line = ws?.room
@@ -1392,7 +1394,7 @@ export class AimChatList extends LitElement {
             store.ui.menu({ ...at, items: accountMenuItems(store, this.acc, { addAccount: this.#addAccount }) });
             return;
         }
-        const room = workspaces(store).railShown ? workspaces(store).current?.room : null;
+        const room = chatActions(store).viewWorkspace()?.room ?? null;
         if (room) store.ui.open('mux-room', { acc: room.acc, jid: room.jid });
         else this.#openAux(e.currentTarget as Element);
     };
@@ -1589,7 +1591,7 @@ export class AimChatList extends LitElement {
                       ></aim-message-hits>`
                     : nothing}
             </div>
-            ${this.peekTab ? this.#peekPage(many) : nothing}
+            ${this.peekTab ? this.#peekPage() : nothing}
             ${this.acc
                 ? html`<button class="fab" title=${t('New chat, group or channel')} aria-haspopup="menu" @click=${this.#composeMenu}>
                       ${icon('compose', 26)}<span class="sr-only">${t('New chat, group or channel')}</span>
@@ -2147,9 +2149,12 @@ export class AimChatList extends LitElement {
     }
 
     /** The next tab's page beside a tab swipe: its first rows, under room for the cards, never to be pressed or read twice. */
-    #peekPage(many: boolean) {
+    #peekPage() {
         const box = this.#peekBox;
-        const rows = this.#rowsUnder(this.peekTab).slice(0, PEEK_ROWS);
+        const under = this.#rowsUnder(this.peekTab);
+        const rows = under.slice(0, PEEK_ROWS);
+        // The ring and label follow that tab's own rows, not the list beside it.
+        const many = this.#accounts(under) > 1;
         const at = pageShift(0, box.width, this.#rtl());
         const empty = this.peekTab === 'all' ? t('No conversations yet.') : (this.#groupsShown ? t('No chats in this group.') : t('No chats in this workspace.'));
         return html`<div

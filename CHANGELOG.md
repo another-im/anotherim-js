@@ -8,6 +8,21 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Workspace look: the "Use for all chats" switch is gone from "Set
+  wallpaper…" (that sheet is for one chat now). A chat's look is its own,
+  else its workspace's Appearance, else Settings. An account keeps only its
+  colour. The look an account had for all its chats moves once into the
+  Default workspace's Appearance (wallpaper and a colour accent; dim, blur
+  and an Auto accent are dropped). With several accounts, the first enabled
+  account's look wins, and what Default already set stays.
+- Settings, Appearance: while the workspace in front has its own theme or
+  accent, one line says "This workspace uses its own theme", with Edit to
+  open it. The Theme row shows this device's pick.
+- Account colour rings in the chat list are thinner, and show only when
+  the chats in view come from two accounts or more.
+- With two accounts or more, the list's header names the workspace in front
+  (Default too, when it is the only one) over "N accounts connected"; it
+  said "Chats" while Default was alone.
 - Linux: the workaround for the chat header's blink is gone, since
   WebKitGTK 2.54.2 fixed the blink itself; WebKit draws only what changed
   again, so the app uses less CPU when idle. ANOTHERIM_WEBKIT_DAMAGE is

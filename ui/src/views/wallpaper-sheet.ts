@@ -14,7 +14,7 @@ import { TILE, patternTile, tileScale } from '../state/wallpaper-tile.js';
 import { icon } from './icon.js';
 import { contribute } from './menus.js';
 import { registerDialog } from './sheets/registry.js';
-import { choiceRow, groupKeys, settingsStyles, toggleRow } from './settings-rows.js';
+import { choiceRow, groupKeys, settingsStyles } from './settings-rows.js';
 import { sharedStyles } from './shared-styles.js';
 import { accentName } from './theme-picker.js';
 import './sheet.js';
@@ -23,9 +23,9 @@ import './sheet.js';
  * "Set wallpaper…" (libtacky 1.3.0 chat styles, state/chat-style.ts): one
  * sheet from the chat's menu, contact info's More and a room's menu. The
  * wallpaper (Pattern, Plain, Picture), the chat column's accent (Auto, the
- * app's own, the presets), Dim, and "Use for all chats" (the account's
- * default); a preview of it on a few bubbles; Apply sends it, Reset drops
- * it. A refusal ("no personal storage") is one line, the rest kept.
+ * app's own, the presets) and Dim, for this chat only (every chat's look
+ * is the workspace's Appearance); a preview of it on a few bubbles; Apply
+ * sends it, Reset drops it. A refusal ("no personal storage") is one line, the rest kept.
  */
 
 type Kind = 'pattern' | 'plain' | 'image';
@@ -185,7 +185,6 @@ export class AimWallpaperSheet extends LitElement {
     @state() wallpaper: Kind = 'pattern';
     @state() accent: StyleAccent = 'theme';
     @state() dim = 0;
-    @state() all = false;
     @state() error = '';
     @state() busy = false;
     /** A picture picked here, not sent yet. */
@@ -201,9 +200,9 @@ export class AimWallpaperSheet extends LitElement {
         return { jid: this.jid, groupchat: this.groupchat, kind: (this.kind || undefined) as ChatEntry['kind'] };
     }
 
-    /** The style key this sheet sets: the chat's, or none for all chats. */
-    get #key(): string | null {
-        return this.all ? null : styleJid(this.#chat);
+    /** The style key this sheet sets: the chat's. */
+    get #key(): string {
+        return styleJid(this.#chat);
     }
 
     override connectedCallback() {
@@ -311,7 +310,6 @@ export class AimWallpaperSheet extends LitElement {
                                 @input=${(e: Event) => (this.dim = Number((e.target as HTMLInputElement).value) || 0)}
                             />
                         </label>
-                        ${toggleRow({ title: t('Use for all chats'), checked: this.all, cls: 'for-all', onChange: (on) => (this.all = on) })}
                     </div>
                 </section>
                 ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
@@ -400,7 +398,7 @@ export class AimWallpaperSheet extends LitElement {
             dim: this.dim,
             ...(this.picture ? { picture: this.picture } : {}),
         };
-        const refused = await chatStyles(store).apply(this.acc, this.#key, pick, this.all ? styleJid(this.#chat) : undefined);
+        const refused = await chatStyles(store).apply(this.acc, this.#key, pick);
         this.busy = false;
         if (refused) this.error = refused;
         else store.ui.closeKind('chat-wallpaper');
