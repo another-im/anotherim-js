@@ -105,6 +105,7 @@ function serviceIcon(m: Message): IconName {
     if (c?.type === 'mls_channel') return mlsNoticeIcon(m);
     if (c?.type === 'mtproto_ttl' || c?.type === 'ephemeral_timer') return 'timer';
     if (c?.type === 'mtproto_screenshot') return 'image';
+    if (c?.type === 'schedule_cancelled') return 'schedule';
     if (isSubscriptionType(c?.type)) return 'personAdd';
     if (c?.type === 'muc_membership') {
         switch (c.kind) {
@@ -199,6 +200,11 @@ export function serviceText(m: Message, who: string, own: boolean, network = '')
     }
     if (isSubscriptionType(c.type)) return subscriptionLine(c);
     if (c.type === 'mls_channel') return mlsNoticeText(m, who || c.by || '', own || c.own === true);
+    if (c.type === 'schedule_cancelled') {
+        // libtacky 1.3.0: MLS came on here, and what was scheduled would have gone unencrypted.
+        const n = Math.max(1, Number(c.count) || 1);
+        return tn('Scheduled message cancelled: it would have gone unencrypted', '{n} scheduled messages cancelled: they would have gone unencrypted', n, { n });
+    }
     if (c.type === 'mtproto_screenshot') {
         return c.by === 'me' ? t('You took a screenshot') : t('{name} took a screenshot', { name });
     }

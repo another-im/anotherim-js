@@ -4500,7 +4500,8 @@ export class AimChatView extends LitElement {
      * Send held, or right-clicked: "Send without sound" anywhere (silent
      * passes through a room and a secret chat alike); "Schedule message…"
      * where the chat's scheduler takes it, else greyed with the reason (a
-     * room we are not subscribed to, a secret chat, a server without one).
+     * room we are not subscribed to, a secret chat, a server without one),
+     * and not there at all in a room or channel MLS seals.
      * The send itself is the composer's, so what goes is what Send would
      * have sent, its mentions included.
      */
@@ -4522,12 +4523,15 @@ export class AimChatView extends LitElement {
             : matrix
               ? unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })
               : unsupportedText(support);
+        // A room or channel MLS seals: no scheduling at all, not even
+        // greyed (a scheduler would send it unencrypted; mls-0 §5).
+        const sealed = support?.reason === 'mls' || s.mlsSeals(acc, chat);
         store.ui.menu({
             x: d.x,
             y: d.y,
             items: [
                 { label: t('Send without sound'), icon: 'notificationsOff', run: () => d.send({ silent: true }) },
-                {
+                !sealed && {
                     label: t('Schedule message…'),
                     icon: 'schedule',
                     disabled: forwarding || matrix || !support?.supported,
