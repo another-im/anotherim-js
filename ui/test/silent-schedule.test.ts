@@ -584,7 +584,7 @@ describe('the chat page', () => {
         await backend.stop();
     });
 
-    it('leaves Schedule out in a room MLS seals, asking again at its <Status>; Send without sound stays (libtacky 1.3.0, mls-0 §5)', async () => {
+    it('greys Schedule in a room MLS seals with the reason, asking again at its <Status>; Send without sound stays (libtacky 1.3.0, mls-0 §5, interop #39 s11)', async () => {
         const { backend, store, composerEl } = await page(ROOM);
         await until(() => schedule(store).support(ACC, ROOM)?.reason === 'not_subscribed');
         backend.notify('mock', 'mls_room', { jid: ROOM });
@@ -595,7 +595,12 @@ describe('the chat page', () => {
         type(c, 'sealed');
         await c.updateComplete;
         sendButton(c).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true }));
-        expect(store.ui.state.menu!.items.map((i) => [i.label, !!i.disabled])).toEqual([['Send without sound', false]]);
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => [i.label, !!i.disabled])).toEqual([
+            ['Send without sound', false],
+            ['Schedule message…', true],
+        ]);
+        expect(items[1]).toMatchObject({ subtitle: 'Messages cannot be scheduled where MLS is on' });
         await backend.stop();
     });
 
