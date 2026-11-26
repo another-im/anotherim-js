@@ -29,7 +29,7 @@
 # recorded; the web image's is 1.26 too). Each is installed over the
 # distribution's files under /usr, the way a package upgrade would land
 # (the same sonames, forward-compatible ABIs), so GTK 3 and every other
-# library EL9 provides run on them unchanged; nothing of dnf's runs after
+# library EL9 provides run on them unchanged; no dnf install runs after
 # the first layer, so nothing can put the old files back.
 #
 # What the floor costs: the C++ runtime. linuxdeploy leaves libstdc++ to
@@ -49,7 +49,7 @@
 # docker.io's library image lags by years.
 FROM quay.io/rockylinux/rockylinux:9@sha256:ed654c694190a670bb5c33f68995b862214fc96ffbdca95e07a8935ba0a3717d
 
-# Every package in one layer, and the only one that runs dnf: the source
+# Every package in one layer, and the only one that installs any: the source
 # builds below overwrite files of glib2, libicu and harfbuzz, and a later
 # dnf could reinstall them. CRB holds the -devel halves EL9 keeps out of
 # AppStream (ninja, nasm, meson's python, opus, vorbis, vpx, speexdsp,
@@ -497,5 +497,32 @@ RUN d=$(dirname "$(gcc -print-libgcc-file-name)") \
     && rm -f /tmp/pie /tmp/pie.o /tmp/pie.c /tmp/pie.so
 
 ENV PATH=/usr/lib64/ccache:$PATH
+
+# GVfs's client half for the bundle's GIO modules (docker/appimage.sh):
+# libgvfsdbus (smb:, sftp:, trash: and the rest through the host's gvfsd),
+# the remote volume monitor (mounts and drives in the file chooser) and the
+# libgvfscommon both link. Unpacked from EL9's gvfs-client rather than
+# installed: a dnf install after the first layer could take glib2 back from
+# the 2.78 built above, and the package's other files (its translations,
+# the daemons' D-Bus names) are the host's business. Built against EL9's
+# GLib 2.68, which is the floor here, so they call nothing the bundled 2.78
+# lacks; the dconf and TLS modules already here (dconf, glib-networking)
+# are the same case. Their D-Bus interface to the host's gvfsd is the one
+# every Flatpak runtime's gvfs client speaks to a newer host. Last, so the
+# WebKit layers above stay cached.
+RUN mkdir /tmp/gvfs && cd /tmp/gvfs \
+    && dnf download --quiet gvfs-client.x86_64 \
+    && rpm2archive gvfs-client-*.rpm \
+    && tar xzf gvfs-client-*.rpm.tgz \
+        ./usr/lib64/gio/modules/libgvfsdbus.so \
+        ./usr/lib64/gio/modules/libgioremote-volume-monitor.so \
+        ./usr/lib64/gvfs/libgvfscommon.so \
+    && install -Dm755 -t /usr/lib64/gio/modules usr/lib64/gio/modules/*.so \
+    && install -Dm755 -t /usr/lib64/gvfs usr/lib64/gvfs/libgvfscommon.so \
+    && cd / && rm -rf /tmp/gvfs /var/cache/dnf \
+    && gio-querymodules /usr/lib64/gio/modules \
+    && grep -q gvfsdbus /usr/lib64/gio/modules/giomodule.cache \
+    && grep -q dconfsettings /usr/lib64/gio/modules/giomodule.cache \
+    && grep -q giognutls /usr/lib64/gio/modules/giomodule.cache
 
 WORKDIR /src
