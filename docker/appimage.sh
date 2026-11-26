@@ -295,20 +295,21 @@ done
 patchelf --set-rpath '$ORIGIN/../..' "$wk/injected-bundle/libwebkit2gtkinjectedbundle.so"
 wk_lib=$appdir/usr/lib/libwebkit2gtk-4.1.so.0
 [ -f "$wk_lib" ] || { echo "appimage.sh: $wk_lib was not deployed" >&2; exit 1; }
-# rewrite <old> <new>: every NUL-terminated <old> in the library becomes
-# <new>, padded; <old> must be there and must not survive.
+# rewrite <old> <new> [<file>]: every NUL-terminated <old> in the library
+# (WebKit's unless named) becomes <new>, padded; <old> must be there and
+# must not survive.
 rewrite() {
-    local old=$1 new=$2 pad=$(( ${#1} - ${#2} ))
-    [ "$pad" -ge 0 ] || { echo "appimage.sh: '$new' is longer than '$old', which it replaces in $wk_lib" >&2; exit 1; }
-    grep -c "$old" "$wk_lib" >/dev/null || { echo "appimage.sh: '$old' is not in $wk_lib" >&2; exit 1; }
+    local old=$1 new=$2 lib=${3:-$wk_lib} pad=$(( ${#1} - ${#2} ))
+    [ "$pad" -ge 0 ] || { echo "appimage.sh: '$new' is longer than '$old', which it replaces in $lib" >&2; exit 1; }
+    grep -c "$old" "$lib" >/dev/null || { echo "appimage.sh: '$old' is not in $lib" >&2; exit 1; }
     OLD=$old NEW=$new PAD=$pad perl -0777 -pi -e '
         my $nul = "\0" x $ENV{PAD};
         s/\Q$ENV{OLD}\E\0/$ENV{NEW}\0$nul/g;
-    ' "$wk_lib"
-    grep -c "$new" "$wk_lib" >/dev/null || { echo "appimage.sh: '$new' was not written into $wk_lib" >&2; exit 1; }
-    if grep -q "$old" "$wk_lib"; then
-        echo "appimage.sh: a compiled-in '$old' survives in $wk_lib" >&2
-        strings "$wk_lib" | grep "$old" >&2
+    ' "$lib"
+    grep -c "$new" "$lib" >/dev/null || { echo "appimage.sh: '$new' was not written into $lib" >&2; exit 1; }
+    if grep -q "$old" "$lib"; then
+        echo "appimage.sh: a compiled-in '$old' survives in $lib" >&2
+        strings "$lib" | grep "$old" >&2
         exit 1
     fi
 }
@@ -353,11 +354,46 @@ done
 # without one (Arch, Debian, Ubuntu) it allows nothing, and glib-networking
 # aborts the process at the first handshake ("Failed to set GnuTLS session
 # priority ... assertion failed: (priority)"). The image's DEFAULT policy
-# comes along, and the hook names it where the host has none. Trust is
-# p11-kit's, with EL9's paths: the host's anchors on Fedora, EL, openSUSE
-# and Arch; none on Debian and Ubuntu, where a certificate check fails
-# closed (before this, those hosts had no TLS module at all).
+# comes along, and the hook names it where the host has none.
 install -Dm644 /usr/share/crypto-policies/DEFAULT/gnutls.txt "$appdir/usr/share/crypto-policies/gnutls.config"
+
+# The trust store GIO's TLS (libsoup's, WebKit's) checks certificates
+# against: EL9's GnuTLS takes the system trust from p11-kit ("pkcs11:"),
+# and the bundled p11-kit read the host's module configs from
+# /usr/share/p11-kit/modules, whose "module: p11-kit-trust.so" it looked
+# for in EL9's /usr/lib64/pkcs11. On Debian and Ubuntu that directory does
+# not exist, so there were no anchors and every certificate was rejected
+# (2026-11-26); elsewhere the host's trust module ran against the bundle's
+# libraries. Neither GnuTLS, glib-networking nor p11-kit takes a variable
+# for it, so the compiled-in directory is rewritten to the AppDir's
+# usr/p11-kit (by /proc/self/cwd, as for WebKit's helpers: same length), and
+# the one module there is EL9's p11-kit-trust.so, told the host's anchors:
+# the p11-kit sources of Fedora/EL, Arch and openSUSE, and the bundle of
+# Debian, Ubuntu and their kin. A path the host lacks is skipped; an anchor
+# in two of them (Arch's bundle is made from its sources) does no harm, and
+# what a source distrusts GnuTLS drops even so. /etc/pkcs11/modules, the
+# administrator's, is still read.
+echo "==> tls trust"
+p11=$appdir/usr/lib/libp11-kit.so.0
+[ -f "$p11" ] || { echo "appimage.sh: $p11 was not deployed (GnuTLS's)" >&2; exit 1; }
+rewrite /usr/share/p11-kit/modules /proc/self/cwd/usr/p11-kit "$p11"
+install -Dm755 "$libdir/pkcs11/p11-kit-trust.so" "$appdir/usr/lib/pkcs11/p11-kit-trust.so"
+patchelf --set-rpath '$ORIGIN/..' "$appdir/usr/lib/pkcs11/p11-kit-trust.so"
+linuxdeploy --appdir "$appdir" --deploy-deps-only "$appdir/usr/lib/pkcs11" "${exclude[@]}"
+trust_paths=/etc/pki/ca-trust/source:/usr/share/pki/ca-trust-source
+trust_paths+=:/etc/ca-certificates/trust-source:/usr/share/ca-certificates/trust-source
+trust_paths+=:/etc/pki/trust:/usr/share/pki/trust
+trust_paths+=:/etc/ssl/certs/ca-certificates.crt
+install -d "$appdir/usr/p11-kit"
+cat > "$appdir/usr/p11-kit/p11-kit-trust.module" <<MODULE
+# The bundle's trust module and the host's anchors (docker/appimage.sh).
+module: /proc/self/cwd/usr/lib/pkcs11/p11-kit-trust.so
+priority: 1
+trust-policy: yes
+x-trust-lookup: pkcs11:library-description=PKCS%2311%20Kit%20Trust%20Module
+disable-in: p11-kit-proxy
+x-init-reserved: paths=$trust_paths
+MODULE
 
 # PackageKit's GTK module, which GNOME's settings daemon names to every GTK
 # 3 program (XSETTINGS Gtk/Modules, from its gtk-modules directory) and

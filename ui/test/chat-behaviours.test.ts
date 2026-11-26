@@ -764,7 +764,7 @@ describe('the selection bar', () => {
         await done();
     });
 
-    it('folds both for another\'s message, for a tombstone, and Delete in a room', async () => {
+    it('folds both for another\'s message and for a tombstone; keeps Delete… for ours in a room', async () => {
         const { store, view, done } = await page();
         selection(store).toggle(theirs);
         await view.updateComplete;
@@ -781,7 +781,8 @@ describe('the selection bar', () => {
         selection(room.store).toggle(mine);
         await room.view.updateComplete;
         expect(buttons(room.view)).toEqual(expect.arrayContaining(['Edit']));
-        expect(buttons(room.view)).not.toEqual(expect.arrayContaining(['Delete…']));
+        // A room retracts ours by its stanza-id (anotherim-js#99).
+        expect(buttons(room.view)).toEqual(expect.arrayContaining(['Delete…']));
         await room.done();
     });
 });

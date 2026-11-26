@@ -12,6 +12,14 @@ new words: the end-to-end tests find controls by their English labels.
   and every other text field; WebKitGTK binds no key to undo, so they did
   nothing (issue #170). A mention or a bot command picked into the
   composer is undone with one Ctrl+Z as well.
+- New messages, replies among them, show again while the chat is open
+  after a jump into older messages (a reply's quote, a search hit, a pin)
+  and the way back to where you were or down to the newest message (#171).
+  They showed only after leaving the chat and opening it again.
+- Rooms and Telegram channels: your own message's menu has "Delete…"
+  again (it was "Delete locally"), and "Delete for everyone" retracts it in
+  the room, as in a 1:1 chat. It reads "Message retracted" for everyone; a
+  retraction that cannot be sent says so (issue #99).
 - Workspace look: the "Use for all chats" switch is gone from "Set
   wallpaper…" (that sheet is for one chat now). A chat's look is its own,
   else its workspace's Appearance, else Settings. An account keeps only its
@@ -40,6 +48,9 @@ new words: the end-to-end tests find controls by their English labels.
   are saved to the desktop's dconf again, and the file dialog shows network
   places and Trash through the host's GVfs. The PackageKit GTK module
   message is gone too.
+- Linux AppImage: HTTPS in the app's web view (WebKit) works on Debian
+  and Ubuntu, checked against the system's trusted authorities; Fedora,
+  EL, Arch and openSUSE use their own store the same way.
 - A chat's notifications are one menu entry, "Notifications", in the chat
   list's and the chat's menus (was "Mute…" or "Unmute", and for a room
   "Every message" or "Mentions only"). It opens the levels in the menu's

@@ -593,3 +593,17 @@ mockHandler('mock.message', (args, ctx) => {
     ctx.emit('message', 'New', { acc: ctx.acc, jid: ctx.jid, message: message as unknown as JsonValue });
     return null;
 });
+
+/*
+ * `message pull -event Tail`: the chat's newest row said again as
+ * `message <Tail>`, with the scope it is in (a thread with no root here is
+ * the timeline's, as tacky's EmitTail has it). Any other event is refused.
+ */
+mockHandler('message.pull', (args, ctx) => {
+    if (String(args.event ?? '') !== 'Tail') throw new Error(`message pull: event <${String(args.event ?? '')}> is not pullable`);
+    const jid = String(args.jid ?? '');
+    const newest = rows(ctx, jid).at(-1);
+    const thread = newest?.thread && newest.thread_root_ts ? newest.thread : '';
+    ctx.emit('message', 'Tail', { acc: ctx.acc, jid, timestamp: newest?.timestamp ?? '', thread });
+    return null;
+});

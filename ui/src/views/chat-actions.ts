@@ -94,9 +94,16 @@ export function hasHistory(m: Message): boolean {
     return m.has_history === true;
 }
 
-/** Hidden in a room, where deleting is moderation and a retract would be ignored. */
-export function canDelete(m: Message, chat: ChatEntry): boolean {
-    return m.is_outgoing && !m.retracted && !isNotice(m) && !chat.groupchat;
+/**
+ * "Delete for everyone" (a XEP-0424 retraction) on our own message, in a
+ * room or gateway channel as in a 1:1 (anotherim-js#99): libtacky's
+ * `message retract` names a room message by the stanza-id the room gave it
+ * (its origin-id until the echo brings one), and answers with an error when
+ * it has nothing to name it by, which `retractAll` shows. Another's message
+ * in a room is moderation's, not this.
+ */
+export function canDelete(m: Message): boolean {
+    return m.is_outgoing && !m.retracted && !isNotice(m);
 }
 
 /**
@@ -438,9 +445,9 @@ contribute('message', 170, ({ message: m }, store) => {
 /**
  * Delete for everyone (a retraction) on our own message, Delete on this
  * device on any: "Delete…" asks which, the one question standing for both
- * confirmations (#148: "one 'Delete…' opens a choice"). A row that cannot be
- * retracted (in a room, where deleting is moderation) keeps the plain
- * "Delete locally" of local-delete.ts.
+ * confirmations (#148: "one 'Delete…' opens a choice"), in a room as in a
+ * 1:1 (anotherim-js#99). A row that cannot be retracted (another's, a
+ * tombstone, a notice) keeps the plain "Delete locally" of local-delete.ts.
  *
  * `rows` are the messages it stands for: one from a bubble's menu, all the
  * picked ones from the selection bar or from a picked bubble's menu (the
@@ -461,7 +468,7 @@ export async function chooseDelete(
     // A message picked file by file (`files`, #144 item 3) loses those files
     // on this device only, whichever is chosen: never retracted.
     const partOf = (m: Message) => (files[keyOf(m)]?.length ? files[keyOf(m)] : undefined);
-    const own = rows.filter((m) => !partOf(m) && canDelete(m, chat));
+    const own = rows.filter((m) => !partOf(m) && canDelete(m));
     const rest = rows.filter((m) => !own.includes(m) && deletableLocally(m));
     const local = (list: readonly Message[], asked: boolean) =>
         deleteLocally(
@@ -752,7 +759,7 @@ contribute('message', 900, ({ acc, chat, message: m, file, text }, store) => {
 /*
  * Last, on its own past a divider: "Delete…" on our own message, which asks
  * for everyone or on this device (#148), and "Delete locally" on any other
- * row, ours that cannot be retracted among them (local-delete.ts).
+ * row (local-delete.ts).
  */
 contribute('message', 950, ({ acc, chat, message: m }, store) => {
     const { rows, files } = deleteRows(store, m);
@@ -761,7 +768,7 @@ contribute('message', 950, ({ acc, chat, message: m }, store) => {
         void chooseDelete(store, acc, chat, rows, files);
     };
     return [
-        rows.some((r) => !files[keyOf(r)] && canDelete(r, chat))
+        rows.some((r) => !files[keyOf(r)] && canDelete(r))
             ? { label: t('Delete…'), icon: 'trash', danger: true, separator: true, run }
             : rows.some(deletableLocally) && { label: t('Delete locally'), icon: 'trash', danger: true, separator: true, run },
     ];
