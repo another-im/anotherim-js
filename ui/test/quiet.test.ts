@@ -564,6 +564,10 @@ describe('blocking (NOTIFY.md §4)', () => {
         expect(el.shadowRoot!.querySelector('.kind--blocked')?.textContent).toContain('Blocked');
         b.unblock(ACC, MOLE);
         expect(composerGate({ store, acc: ACC, chat: mole, messages: [] })).toBeNull();
+        // The row's mark goes at once, not at the list's next redraw (#169).
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.kind--blocked')).toBeNull();
+        el.remove();
     });
 
     it('lists the blocked in the Privacy sheet with an Unblock each', async () => {

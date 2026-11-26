@@ -111,9 +111,9 @@ async function contactsSheet(start: ContactsPageSpec[] = []) {
 
 describe('the Contacts window', () => {
     it('is what the account menu opens as Contacts, with no Find people of its own there', async () => {
-        const { drawerItems } = await import('../src/views/drawer.js');
+        const { accountMenuItems } = await import('../src/views/account-menu.js');
         const { store } = await contactsSheet();
-        const items = drawerItems(store, ACC);
+        const items = accountMenuItems(store, ACC);
         expect(items.map((i) => i.label)).not.toContain('Find people');
         const open = vi.mocked(store.ui.open);
         open.mockClear();

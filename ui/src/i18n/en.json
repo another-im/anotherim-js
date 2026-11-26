@@ -1185,6 +1185,7 @@
   "Messages arrive only while another.im is open.": "",
   "Messages arrive only while this tab is open.": "",
   "Messages cannot be forwarded into or out of a Telegram secret chat": "",
+  "Messages cannot be scheduled where MLS is on": "",
   "Messages from people not in your contacts are off": "",
   "Messages from strangers": "",
   "Messages go through the gateway at {gateway} and are not end-to-end encrypted": "",
@@ -1839,6 +1840,10 @@
   "Schedule": "",
   "Schedule message": "",
   "Schedule message…": "",
+  "Scheduled message cancelled: it would have gone unencrypted": {
+    "one": "Scheduled message cancelled: it would have gone unencrypted",
+    "other": "{n} scheduled messages cancelled: they would have gone unencrypted"
+  },
   "Scheduled message: {text}": "",
   "Scheduled messages": "",
   "Scheduled messages — {name}": "",
@@ -3071,9 +3076,9 @@
   "{n} GB": "",
   "{n} KB": "",
   "{n} MB": "",
-  "{n} account": {
-    "one": "{n} account",
-    "other": "{n} accounts"
+  "{n} account connected": {
+    "one": "{n} account connected",
+    "other": "{n} accounts connected"
   },
   "{n} attachment": {
     "one": "{n} attachment",

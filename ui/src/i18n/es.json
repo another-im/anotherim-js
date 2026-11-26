@@ -3093,9 +3093,9 @@
   "{n} GB": "{n} GB",
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
-  "{n} account": {
-    "one": "{n} cuenta",
-    "other": "{n} cuentas"
+  "{n} account connected": {
+    "one": "{n} cuenta conectada",
+    "other": "{n} cuentas conectadas"
   },
   "{n} attachment": {
     "one": "{n} adjunto",
@@ -3493,5 +3493,11 @@
   "This link is for another server's web app": "Este enlace es para la aplicación web de otro servidor",
   "Open it there": "Abrirlo allí",
   "Open in an XMPP app": "Abrir en una app XMPP",
-  "This data is from a newer version of another.im. Install the newer version again.": "Estos datos son de una versión más nueva de another.im. Vuelve a instalar la versión más nueva."
+  "This data is from a newer version of another.im. Install the newer version again.": "Estos datos son de una versión más nueva de another.im. Vuelve a instalar la versión más nueva.",
+  "Messages cannot be scheduled where MLS is on": "No se pueden programar mensajes donde MLS está activado",
+  "Scheduled message cancelled: it would have gone unencrypted": {
+    "one": "Mensaje programado cancelado: se habría enviado sin cifrar",
+    "many": "{n} mensajes programados cancelados: se habrían enviado sin cifrar",
+    "other": "{n} mensajes programados cancelados: se habrían enviado sin cifrar"
+  }
 }

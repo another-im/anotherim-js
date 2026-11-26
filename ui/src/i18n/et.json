@@ -3052,9 +3052,9 @@
   "{n} GB": "{n} GB",
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
-  "{n} account": {
-    "one": "{n} konto",
-    "other": "{n} kontot"
+  "{n} account connected": {
+    "one": "{n} konto ühendatud",
+    "other": "{n} kontot ühendatud"
   },
   "{n} attachment": {
     "one": "{n} manus",
@@ -3395,5 +3395,10 @@
   "This link is for another server's web app": "See link on teise serveri veebirakenduse jaoks",
   "Open it there": "Ava seal",
   "Open in an XMPP app": "Ava XMPP-rakenduses",
-  "This data is from a newer version of another.im. Install the newer version again.": "Need andmed on another.im-i uuemast versioonist. Paigaldage uuem versioon uuesti."
+  "This data is from a newer version of another.im. Install the newer version again.": "Need andmed on another.im-i uuemast versioonist. Paigaldage uuem versioon uuesti.",
+  "Messages cannot be scheduled where MLS is on": "Kus MLS on sees, ei saa sõnumeid ajastada",
+  "Scheduled message cancelled: it would have gone unencrypted": {
+    "one": "Ajastatud sõnum tühistati: see oleks läinud krüpteerimata",
+    "other": "{n} ajastatud sõnumit tühistati: need oleksid läinud krüpteerimata"
+  }
 }

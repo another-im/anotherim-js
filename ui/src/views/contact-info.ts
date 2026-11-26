@@ -588,6 +588,12 @@ export class AimContactInfo extends LitElement {
                 background: var(--menu-hover);
             }
 
+            .fact .edit-row {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+
             .fact input {
                 width: 100%;
                 min-width: 0;
@@ -1562,7 +1568,9 @@ export class AimContactInfo extends LitElement {
         >
             ${icon(editing ? 'check' : 'edit', 20)}<span class="sr-only">${t('Edit your name')}</span>
         </button>`;
-        return this.#fact(value, s.status && editing ? s.status : t('Your name, as others see it.'), 'own-name', tool);
+        // Editing, the check stands in the field's row, level with it, not centred on caption and field together (#165).
+        if (editing) return this.#fact(html`<span class="edit-row">${value}${tool}</span>`, s.status || t('Your name, as others see it.'), 'own-name editing');
+        return this.#fact(value, t('Your name, as others see it.'), 'own-name', tool);
     }
 
     #editNick() {
