@@ -401,7 +401,7 @@ export class AimThreadPane extends LitElement {
                 .readBy=${pane.groupchat && this.store && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(this.store, pane.acc, pane, m).length : 0}
                 .seenCount=${!eyes ? 0 : pane.groupchat ? roomReadCount(readerList, m) : directReadCount(m)}
                 .seenBy=${this.#seenBy}
-                .chosen=${this.store && !m.is_outgoing && m.actions?.length ? quickPressed(this.store).chosen(pane.acc, pane.jid, keyOf(m)) : ''}
+                .chosen=${this.store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(this.store).chosen(pane.acc, pane.jid, keyOf(m)) : ''}
             ></aim-message-row>`;
         });
     }

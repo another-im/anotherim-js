@@ -126,21 +126,38 @@ describe('the row', () => {
         expect(asked).toEqual([]);
     });
 
-    it('draws the chosen action as one chip in place of the buttons, while the row offers it', async () => {
-        const el = await draw(msg({ timestamp: 78, actions: KEYBOARD }));
+    it('draws an encrypted row\'s chosen action as one chip in place of the buttons, while the row offers it', async () => {
+        const el = await draw(msg({ timestamp: 78, actions: KEYBOARD, encryption: 'omemo' }));
         el.chosen = '55:WWVz';
         await el.updateComplete;
         expect(el.shadowRoot!.querySelectorAll('.quick-action')).toHaveLength(0);
         expect(el.shadowRoot!.querySelector('.quick-chosen')!.textContent!.trim()).toBe('✓ Yes');
         // Corrected with other buttons: they are drawn again.
-        el.message = msg({ timestamp: 78, actions: [{ id: 'q2:a', label: 'Again' }] });
+        el.message = msg({ timestamp: 78, actions: [{ id: 'q2:a', label: 'Again' }], encryption: 'omemo' });
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.quick-chosen')).toBeNull();
         expect([...el.shadowRoot!.querySelectorAll('.quick-action')].map((b) => b.textContent!.trim())).toEqual(['Again']);
         // Corrected with none: no chip lingers.
-        el.message = msg({ timestamp: 78 });
+        el.message = msg({ timestamp: 78, encryption: 'omemo' });
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.quick-actions')).toBeNull();
+    });
+
+    it('keeps a plain row\'s buttons pressable whatever was chosen (a bot\'s Refresh or Next)', async () => {
+        const el = await draw(msg({ timestamp: 79, actions: KEYBOARD }));
+        el.chosen = '55:WWVz';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.quick-chosen')).toBeNull();
+        const buttons = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.quick-action')];
+        expect(buttons.map((b) => b.textContent!.trim())).toEqual(['Yes', 'No']);
+        const asked: unknown[] = [];
+        el.addEventListener('quick-action', (e) => asked.push((e as CustomEvent).detail));
+        buttons[0]!.click();
+        buttons[0]!.click();
+        expect(asked).toEqual([
+            { key: '@79', id: '55:WWVz' },
+            { key: '@79', id: '55:WWVz' },
+        ]);
     });
 
     it('draws nothing for a message without actions', async () => {
@@ -253,7 +270,7 @@ describe('pressing an action of an encrypted row', () => {
         expect(quickPressed(f.store).chosen(ACC, PAVEL, 'r9')).toBe('');
     });
 
-    it('a plain row (or one not loaded) still goes through select_action', async () => {
+    it('a plain row (or one not loaded) still goes through select_action, and is not remembered', async () => {
         const f = fake({ acc: ACC, chat: PAVEL });
         await pressAction(f.store, ACC, PAVEL, 'r9', msg({ actions: PROMPT }), 'p1:allow');
         await pressAction(f.store, ACC, PAVEL, 'r9', undefined, 'p1:deny');
@@ -262,7 +279,8 @@ describe('pressing an action of an encrypted row', () => {
             { acc: ACC, chat: PAVEL, message_id: 'r9', id: 'p1:deny' },
         ]);
         expect(f.sends).toEqual([]);
-        expect(quickPressed(f.store).chosen(ACC, PAVEL, 'r9')).toBe('p1:deny');
+        // Its buttons stay: a bot reuses them.
+        expect(quickPressed(f.store).chosen(ACC, PAVEL, 'r9')).toBe('');
     });
 
     it('remembers no plain press that libtacky refused', async () => {
@@ -301,10 +319,14 @@ describe('the pressed record', () => {
     });
 
     it('names an action only while the row still offers it', () => {
-        expect(chosenAction(KEYBOARD, '55:Tm8')).toEqual(KEYBOARD[1]);
-        expect(chosenAction(KEYBOARD, '')).toBeNull();
-        expect(chosenAction(KEYBOARD, 'gone')).toBeNull();
-        expect(chosenAction([], '55:Tm8')).toBeNull();
+        const sealed = { encryption: 'omemo' };
+        expect(chosenAction(sealed, KEYBOARD, '55:Tm8')).toEqual(KEYBOARD[1]);
+        expect(chosenAction(sealed, KEYBOARD, '')).toBeNull();
+        expect(chosenAction(sealed, KEYBOARD, 'gone')).toBeNull();
+        expect(chosenAction(sealed, [], '55:Tm8')).toBeNull();
+        // A plain row never collapses to the chip.
+        expect(chosenAction({}, KEYBOARD, '55:Tm8')).toBeNull();
+        expect(chosenAction({ encryption: '' }, KEYBOARD, '55:Tm8')).toBeNull();
     });
 });
 
@@ -364,13 +386,19 @@ describe('the chat page', () => {
         await backend.stop();
     });
 
-    it('presses a row\'s action through message select_action', async () => {
+    it('presses a row\'s action through message select_action, and its buttons stay to be pressed again', async () => {
         const { backend, view, frames } = await page([msg({ id: 'r10', timestamp: 10, actions: KEYBOARD })]);
         const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
         await row.updateComplete;
         row.shadowRoot!.querySelector<HTMLButtonElement>('.quick-action')!.click();
         await waitUntil(() => frames('message', 'select_action').length > 0);
         expect(frames('message', 'select_action')[0]).toEqual({ acc: ACC, chat: PAVEL, message_id: 'r10', id: '55:WWVz' });
+        await view.updateComplete;
+        await row.updateComplete;
+        expect(row.shadowRoot!.querySelector('.quick-chosen')).toBeNull();
+        row.shadowRoot!.querySelector<HTMLButtonElement>('.quick-action')!.click();
+        await waitUntil(() => frames('message', 'select_action').length > 1);
+        expect(frames('message', 'select_action')[1]).toEqual({ acc: ACC, chat: PAVEL, message_id: 'r10', id: '55:WWVz' });
         await backend.stop();
     });
 

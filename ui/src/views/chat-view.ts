@@ -3494,7 +3494,7 @@ export class AimChatView extends LitElement {
                     .leftOut=${m.omemo_left_out?.length ? m.omemo_left_out.map((j) => this.#memberName(j)) : NO_NAMES}
                     .marks=${!!marks.key && marks.key === mk ? marks.ranges : NO_MARKS}
                     .pressed=${store && m.is_outgoing && m.actions?.length ? this.#pressed(store, chat, m) : ''}
-                    .chosen=${store && !m.is_outgoing && m.actions?.length ? quickPressed(store).chosen(this.acc, chat.jid, mk) : ''}
+                    .chosen=${store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(store).chosen(this.acc, chat.jid, mk) : ''}
                 ></aim-message-row>`,
             );
         }

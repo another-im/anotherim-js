@@ -3336,14 +3336,15 @@ export class AimMessageRow extends LitElement {
 
     /**
      * XEP-0439 actions, one button each; a press asks the chat view to send
-     * it (`quick-action`). Once pressed (`chosen`, while the row still
-     * offers it) the buttons give way to one chip with the choice.
+     * it (`quick-action`). Once an encrypted row's is pressed (`chosen`,
+     * while the row still offers it) the buttons give way to one chip with
+     * the choice; a plain row's stay pressable.
      */
     #quickActions(m: Message) {
         if (m.is_outgoing) return this.#ownOffer(m);
         const actions = rowActions(m, this.showNick);
         if (!actions.length) return nothing;
-        const chosen = chosenAction(actions, this.chosen);
+        const chosen = chosenAction(m, actions, this.chosen);
         if (chosen) return html`<div class="quick-actions"><span class="quick-chosen" title=${chosen.label}>✓ ${chosen.label || chosen.id}</span></div>`;
         return html`<div class="quick-actions">
             ${actions.map(

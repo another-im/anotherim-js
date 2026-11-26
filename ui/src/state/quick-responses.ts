@@ -14,8 +14,8 @@ import type { Store } from './store.js';
  * pressing one is `message select_action`, a body-less stanza to the bot,
  * and the bot answers with a message or by correcting the one with the
  * buttons; on an encrypted row it is the button's label sent as an
- * ordinary message (`pressAction`). A pressed row's buttons give way to
- * a chip with the choice (`QuickPressed`). A message's `responses` (a reply keyboard) are canned replies
+ * ordinary message (`pressAction`). A pressed encrypted row's buttons
+ * give way to a chip with the choice (`QuickPressed`); a plain row's stay. A message's `responses` (a reply keyboard) are canned replies
  * offered as chips over the composer, only for the chat's most recent
  * received message with something in it (the XEP's rule); choosing one
  * sends its value as an ordinary message, and nothing stops the reader
@@ -102,8 +102,13 @@ export function quickPressed(store: Store): QuickPressed {
     return store.feature('quick-pressed', () => new QuickPressed());
 }
 
-/** The action `chosen` names among `actions` (a row's current ones), null when it offers it no more. */
-export function chosenAction(actions: readonly QuickAction[], chosen: string): QuickAction | null {
+/**
+ * The action `chosen` names among the current actions of row `m`, null when
+ * it offers it no more, and null on a plain row, whose buttons stay
+ * pressable (a bot's Refresh or Next is pressed again and again).
+ */
+export function chosenAction(m: Pick<Message, 'encryption'>, actions: readonly QuickAction[], chosen: string): QuickAction | null {
+    if (!m.encryption) return null;
     return (chosen && actions.find((a) => a.id === chosen)) || null;
 }
 
@@ -155,12 +160,15 @@ export function actionText(m: Pick<Message, 'actions'>, id: string): string {
  * clear): it goes encrypted like any message, and the reply's quote is a
  * XEP-0428 fallback, so a reader that strips it reads the label alone. It
  * takes the reply chips' way (`askOfflineSend`, then `Store.send` in the
- * open chat), so the chat's encryption applies as to a typed message. A
- * press that went is remembered (`QuickPressed`).
+ * open chat), so the chat's encryption applies as to a typed message. An
+ * encrypted press that went is remembered (`QuickPressed`); a plain row's
+ * is not, its buttons stay pressable.
  */
 export async function pressAction(store: Store, acc: string, chat: string, key: MsgKey, m: Message | undefined, id: string): Promise<void> {
     if (!m?.encryption) {
-        if (await selectAction(store, acc, chat, key, id)) quickPressed(store).note(acc, chat, key, id);
+        // A plain row keeps its buttons: a bot (a Telegram keyboard behind
+        // tackygram) reuses them, Refresh or Next, and answers by itself.
+        await selectAction(store, acc, chat, key, id);
         return;
     }
     const text = actionText(m, id);
