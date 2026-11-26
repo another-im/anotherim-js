@@ -8,7 +8,7 @@ import { workspaces } from '../src/state/workspaces.js';
 import { chatStyles } from '../src/state/chat-style.js';
 import { currentTheme, setThemeOverride } from '../src/state/theme.js';
 import { accentColour, setAccentOverride } from '../src/state/accent.js';
-import { appearanceKeys, appearanceOf, workspaceAppearance } from '../src/state/workspace-appearance.js';
+import { appearanceFromStyle, appearanceKeys, appearanceOf, STYLE_FOLDED, workspaceAppearance } from '../src/state/workspace-appearance.js';
 import type { TagFilter } from '../src/protocol/generated/api.js';
 import '../src/views/features.js';
 import '../src/views/workspace-editor-sheet.js';
@@ -116,6 +116,60 @@ describe('a workspace appearance', () => {
         await waitUntil(() => (workspaces(store).list.find((x) => x.id === w.id)?.filter as Record<string, unknown>)?.shape === 'rounded');
         const f = workspaces(store).list.find((x) => x.id === w.id)!.filter as Record<string, unknown>;
         expect([f.theme, f.accent, f.shape, f.symbol]).toEqual(['dark', '#c5aef5', 'rounded', '⚙']);
+        await backend.stop();
+    });
+});
+
+/*
+ * The accounts' "Use for all chats" look of the 0.9 betas (the user,
+ * 2026-11-26): moved once into the Default workspace's Appearance, the
+ * first enabled account's winning, and the accounts left with their colour.
+ */
+describe("the accounts' all-chats look", () => {
+    const BOB = 'bob@work.example';
+
+    async function twoAccounts() {
+        const { backend, store } = await opened();
+        store.api.chatStyle = true;
+        await store.api.accountAdd({ acc: BOB, password: 'pw' });
+        await store.api.accountEnable(BOB);
+        await waitUntil(() => store.state.accounts.includes(BOB));
+        return { backend, store };
+    }
+
+    const defaultWs = (store: Store) => workspaces(store).list.find((w) => w.isDefault)!;
+
+    it("moves once into Default: the first enabled account's look wins, the accounts keep only their colour", async () => {
+        const { backend, store } = await twoAccounts();
+        await store.api.chatSetStyle(ACC, { wallpaper: 'plain', accent: '#abc', dim: 0.3, color: '#2a9a52' });
+        await store.api.chatSetStyle(BOB, { wallpaper: 'none', accent: '#112233' });
+        const wa = workspaceAppearance(store);
+        await wa.fold();
+        expect(appearanceOf(defaultWs(store).filter as Record<string, unknown>)).toMatchObject({ wallpaper: 'plain', accent: '#aabbcc', theme: '', shape: '' });
+        await chatStyles(store).refresh(ACC);
+        await chatStyles(store).refresh(BOB);
+        expect(chatStyles(store).own(ACC, null)).toEqual({ color: '#2a9a52' });
+        expect(chatStyles(store).own(BOB, null)).toBeUndefined();
+        expect(await store.settings.read(STYLE_FOLDED)).toBe('1');
+
+        // Once: a look set later (an older beta on another device) moves nowhere.
+        await store.api.chatSetStyle(ACC, { wallpaper: 'pattern' });
+        await wa.fold();
+        await chatStyles(store).refresh(ACC);
+        expect(chatStyles(store).own(ACC, null)).toMatchObject({ wallpaper: 'pattern' });
+        expect(appearanceOf(defaultWs(store).filter as Record<string, unknown>).wallpaper).toBe('plain');
+        await backend.stop();
+    });
+
+    it("keeps what Default already has, and a picture moves by its aesgcm:// URL", async () => {
+        expect(appearanceFromStyle({ wallpaper: 'image', image: { url: URL_PIC }, accent: 'auto', dim: 0.2 })).toEqual({ wallpaper: 'image', picture: URL_PIC });
+        expect(appearanceFromStyle({ color: '#123456' })).toEqual({});
+        const { backend, store } = await twoAccounts();
+        const d = defaultWs(store);
+        await tags(store).save({ id: d.id, name: d.tagName, filter: { ...d.filter, accent: '#80cbc4' } as TagFilter });
+        await store.api.chatSetStyle(ACC, { wallpaper: 'plain', accent: '#c5aef5' });
+        await workspaceAppearance(store).fold();
+        expect(appearanceOf(defaultWs(store).filter as Record<string, unknown>)).toMatchObject({ wallpaper: 'plain', accent: '#80cbc4' });
         await backend.stop();
     });
 });

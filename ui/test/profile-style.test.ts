@@ -137,16 +137,20 @@ describe("an account's colour", () => {
         await backend.stop();
     });
 
-    it("is no part of a chat's look: a default holding only the colour draws the device's, and a reset keeps it", async () => {
+    it("is no part of a chat's look: the default's colour, or an old 'all chats' look, draws the device's, and a reset keeps the colour", async () => {
         const { backend, store } = await opened();
         expect(drawsChat({ color: '#123456' })).toBe(false);
         expect(drawsChat({ color: '#123456', accent: '#abcdef' })).toBe(true);
         await setAccountColor(store, ACCOUNT, '#2a9a52');
         const cs = chatStyles(store);
         expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false }).source).toBe('device');
-        await cs.apply(ACCOUNT, null, { wallpaper: 'plain', accent: '#c5aef5', dim: 0 });
-        expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false }).source).toBe('account');
+        // A look a 0.9 beta kept on the account ("Use for all chats") is in no layer now.
+        await store.api.chatSetStyle(ACCOUNT, { wallpaper: 'plain', accent: '#c5aef5' });
+        await cs.refresh(ACCOUNT);
+        expect(drawsChat(cs.own(ACCOUNT, null)!)).toBe(true);
+        expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false }).source).toBe('device');
         await cs.reset(ACCOUNT, null);
+        expect(cs.own(ACCOUNT, null)).toEqual({ color: '#2a9a52' });
         expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false }).source).toBe('device');
         expect(chosenAccountColor(store, ACCOUNT)).toBe('#2a9a52');
         await backend.stop();

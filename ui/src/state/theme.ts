@@ -132,6 +132,12 @@ export function setThemeOverride(v: Theme | 'system' | null): void {
     applyTheme();
 }
 
+/** This device's own pick, whatever a workspace in front says (Settings shows it). */
+export function pickedTheme(): Theme {
+    const p = pick();
+    return p === SYSTEM || p === null ? systemTheme() : p;
+}
+
 /** The theme in force. */
 export function currentTheme(): Theme {
     if (override === 'system') return systemTheme();

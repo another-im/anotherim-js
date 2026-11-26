@@ -2447,6 +2447,7 @@
   "This system cannot record video messages.": "See süsteem ei saa videosõnumeid salvestada.",
   "This system cannot record voice messages.": "See süsteem ei saa häälsõnumeid salvestada.",
   "This time your messages need your screen lock to open again.": "Seekord on sõnumite avamiseks vaja ekraanilukku.",
+  "This workspace uses its own theme": "Sellel tööruumil on oma teema",
   "Thread": "Lõim",
   "Thread {id}": "Lõim {id}",
   "Threads": "Lõimed",

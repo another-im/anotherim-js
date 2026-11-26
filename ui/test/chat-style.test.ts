@@ -6,7 +6,7 @@ import type { Args } from '../src/protocol/frames.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { setPixelSampler } from '../src/state/accent.js';
-import { chatStyles, styleJid } from '../src/state/chat-style.js';
+import { chatStyles, setWorkspaceLayer, styleJid } from '../src/state/chat-style.js';
 import { Store } from '../src/state/store.js';
 import { setTileRenderer } from '../src/state/wallpaper-tile.js';
 import { setWallpaperKind } from '../src/state/wallpaper.js';
@@ -88,34 +88,42 @@ describe('a chat style', () => {
         expect(menuItems('chat-header', { acc, chat: row(PAVEL) }, store).some((i) => i.label === 'Set wallpaper…')).toBe(false);
     });
 
-    it("resolves the chat's own, then the account's default, then this device's pick", async () => {
+    it("resolves the chat's own, then the workspace in front's, then this device's pick; the account's default is in no layer", async () => {
         const { store, styles, acc, row } = await onMock();
         setWallpaperKind('plain');
         expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'device', wallpaper: 'plain', accent: null });
 
+        // An "all chats" look a 0.9 beta kept on the account: drawn nowhere (it moves into a workspace).
         await store.api.chatSetStyle(acc, { wallpaper: 'pattern', accent: '#c5aef5' });
         await styles.refresh(acc);
-        expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'account', wallpaper: 'pattern', accent: '#c5aef5' });
-        expect(styles.styleFor(acc, row(ROOM)).source).toBe('account');
+        expect(styles.own(acc, null)).toMatchObject({ wallpaper: 'pattern' });
+        expect(styles.styleFor(acc, row(PAVEL)).source).toBe('device');
 
-        // The chat's own comes back on its row (`chatlist <Item>`), and wins.
-        await store.api.chatSetStyle(acc, { jid: PAVEL, wallpaper: 'plain', accent: '#80cbc4', dim: 0.3 });
-        await waitUntil(() => styles.styleFor(acc, row(PAVEL)).source === 'chat');
-        expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ wallpaper: 'plain', accent: '#80cbc4', dim: 0.3 });
-        expect(row(PAVEL).style?.accent).toBe('#80cbc4');
-        expect(styles.styleFor(acc, row(ROOM)).source).toBe('account');
+        // The workspace in front's wallpaper.
+        setWorkspaceLayer(() => ({ wallpaper: 'pattern' }));
+        try {
+            expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'workspace', wallpaper: 'pattern', accent: null });
+            expect(styles.styleFor(acc, row(ROOM)).source).toBe('workspace');
 
-        // A room's style is keyed `room?join`.
-        expect(styleJid(row(ROOM))).toBe(`${ROOM}?join`);
-        await store.api.chatSetStyle(acc, { jid: `${ROOM}?join`, wallpaper: 'plain' });
-        await waitUntil(() => styles.styleFor(acc, row(ROOM)).source === 'chat');
-        // No accent of its own: the app's own, not the default's.
-        expect(styles.styleFor(acc, row(ROOM)).accent).toBeNull();
+            // The chat's own comes back on its row (`chatlist <Item>`), and wins.
+            await store.api.chatSetStyle(acc, { jid: PAVEL, wallpaper: 'plain', accent: '#80cbc4', dim: 0.3 });
+            await waitUntil(() => styles.styleFor(acc, row(PAVEL)).source === 'chat');
+            expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ wallpaper: 'plain', accent: '#80cbc4', dim: 0.3 });
+            expect(row(PAVEL).style?.accent).toBe('#80cbc4');
+            expect(styles.styleFor(acc, row(ROOM)).source).toBe('workspace');
 
-        await store.api.chatClearStyle(acc, PAVEL);
-        await waitUntil(() => styles.styleFor(acc, row(PAVEL)).source === 'account');
-        await store.api.chatClearStyle(acc);
-        await styles.refresh(acc);
+            // A room's style is keyed `room?join`.
+            expect(styleJid(row(ROOM))).toBe(`${ROOM}?join`);
+            await store.api.chatSetStyle(acc, { jid: `${ROOM}?join`, wallpaper: 'plain' });
+            await waitUntil(() => styles.styleFor(acc, row(ROOM)).source === 'chat');
+            // No accent of its own: the app's own.
+            expect(styles.styleFor(acc, row(ROOM)).accent).toBeNull();
+
+            await store.api.chatClearStyle(acc, PAVEL);
+            await waitUntil(() => styles.styleFor(acc, row(PAVEL)).source === 'workspace');
+        } finally {
+            setWorkspaceLayer(null);
+        }
         expect(styles.styleFor(acc, row(PAVEL))).toMatchObject({ source: 'device', wallpaper: 'plain' });
     });
 
@@ -143,7 +151,7 @@ describe('the wallpaper sheet', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'chat-wallpaper', props: { acc, jid: PAVEL } });
     });
 
-    it('sends the chat with -jid (a room as room?join), a picture by -image, and no -jid for all chats', async () => {
+    it('sends the chat with -jid (a room as room?join) and a picture by -image', async () => {
         const { store, frames, styles, acc } = await onMock();
         const { sheet, $ } = await sheetFor(store, acc, ROOM, true);
         $('[data-accent="teal"]').click();
@@ -157,22 +165,20 @@ describe('the wallpaper sheet', () => {
         expect(frames('chats', 'set_style')[0]).toEqual({ acc, jid: `${ROOM}?join`, wallpaper: 'plain', accent: '#80cbc4', dim: 0.4 });
         await waitUntil(() => store.ui.state.sheets.every((s) => s.kind !== 'chat-wallpaper'));
 
-        // Again, with a picture, for all chats: the default, and the room's own dropped so it shows.
+        // Again, with a picture: still the room's own; no "for all chats" any more (a workspace's Appearance is that).
         const again = await sheetFor(store, acc, ROOM, true);
         expect(again.sheet.accent).toBe('#80cbc4');
+        expect(again.$('button.for-all')).toBeNull();
         again.sheet.takePicture(new Blob(['png'], { type: 'image/png' }));
-        await again.sheet.updateComplete;
-        again.$('button.for-all').click();
         await again.sheet.updateComplete;
         again.$('[data-accent="auto"]').click();
         again.$('button.apply').click();
-        await waitUntil(() => frames('chats', 'set_style').length === 2 && frames('chats', 'clear_style').length === 1);
+        await waitUntil(() => frames('chats', 'set_style').length === 2);
         const sent = frames('chats', 'set_style')[1]!;
-        expect(sent.jid).toBeUndefined();
-        expect(sent).toMatchObject({ acc, wallpaper: 'image', accent: 'auto' });
+        expect(sent).toMatchObject({ acc, jid: `${ROOM}?join`, wallpaper: 'image', accent: 'auto' });
         expect(String(sent.image)).toMatch(/wallpaper\.jpg$/);
-        expect(frames('chats', 'clear_style')[0]).toEqual({ acc, jid: `${ROOM}?join` });
-        await waitUntil(() => !styles.own(acc, `${ROOM}?join`) && !!styles.own(acc, null)?.image?.path);
+        expect(frames('chats', 'clear_style')).toEqual([]);
+        await waitUntil(() => !!styles.own(acc, `${ROOM}?join`)?.image?.path);
     });
 
     it('Reset drops the chat\'s own style', async () => {

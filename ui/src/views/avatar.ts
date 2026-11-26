@@ -169,8 +169,8 @@ export class AimAvatar extends LitElement {
                 border-radius: var(--avatar-radius, 50%);
                 pointer-events: none;
                 box-shadow:
-                    inset 0 0 0 2px var(--ring),
-                    inset 0 0 0 3px var(--surface);
+                    inset 0 0 0 1.5px var(--ring),
+                    inset 0 0 0 2.5px var(--surface);
             }
 
             /* Block and absolutely sized: WebKit gives an inline <img> in a
