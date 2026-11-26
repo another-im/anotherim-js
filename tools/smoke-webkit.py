@@ -363,6 +363,43 @@ PROBE = r"""
 })()
 """
 
+# Real keys: a step that sends key presses to the WebView through GTK, the
+# way a keyboard's reach the window -- through WebKit's input method and its
+# key bindings (Ctrl+Z is the editor's Undo there), which a KeyboardEvent
+# dispatched from the page never goes through. GtkKeys('h', 'i', 'ctrl+z',
+# 'ctrl+shift+z', 'ctrl+y'): each one pressed and released in turn.
+class GtkKeys:
+    def __init__(self, *keys):
+        self.keys = keys
+
+    def __call__(self, view):
+        display = Gdk.Display.get_default()
+        keyboard = display.get_default_seat().get_keyboard()
+        keymap = Gdk.Keymap.get_for_display(display)
+        view.grab_focus()
+        for spec in self.keys:
+            *mods, name = spec.split('+')
+            keyval = Gdk.keyval_from_name(name)
+            state = 0
+            if 'ctrl' in mods:
+                state |= Gdk.ModifierType.CONTROL_MASK
+            if 'shift' in mods:
+                state |= Gdk.ModifierType.SHIFT_MASK
+                keyval = Gdk.keyval_to_upper(keyval)
+            ok, entries = keymap.get_entries_for_keyval(Gdk.keyval_to_lower(keyval))
+            code = entries[0].keycode if ok and entries else 0
+            for kind in (Gdk.EventType.KEY_PRESS, Gdk.EventType.KEY_RELEASE):
+                ev = Gdk.Event.new(kind)
+                ev.key.window = view.get_window()
+                ev.key.send_event = 1
+                ev.key.time = Gtk.get_current_event_time()
+                ev.key.state = state
+                ev.key.keyval = keyval
+                ev.key.hardware_keycode = code
+                ev.set_device(keyboard)
+                view.event(ev)
+
+
 # The screens: (name, width, height, steps[, query]). A step is JS run in the
 # page (then whatever the old 600ms sleep let happen, see "waiting for the
 # page" below; "" only that), or (label, js) for a check that must evaluate
@@ -1426,6 +1463,41 @@ SCREENS = [
         ('a press on Send is cancelled, so the focus never moves to the button', f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const kept = b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, pointerType: 'touch', isPrimary: true }})); b.dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true }})); return !kept; }})()"),
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
+    ]),
+    # Undo in the composer (issue #170: Ctrl+Z never undid there on Linux):
+    # words typed by real keys, then Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y through
+    # WebKitGTK's own key bindings, and the draft follows each one.
+    ('composer undo', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); window.__smokeArea = a; }})()",
+        ('the caret is in the empty field', f"{DEEP_ACTIVE} === window.__smokeArea && window.__smokeArea.value === ''"),
+        GtkKeys('h', 'e', 'l', 'l', 'o'),
+        ('real keys typed hello', "window.__smokeArea.value === 'hello'"),
+        GtkKeys('ctrl+z'),
+        ('Ctrl+Z took the typing back, the draft too', f"window.__smokeArea.value === '' && {COMPOSER}.host.draft === ''"),
+        GtkKeys('ctrl+shift+z'),
+        ('Ctrl+Shift+Z put it back', f"window.__smokeArea.value === 'hello' && {COMPOSER}.host.draft === 'hello'"),
+        GtkKeys('ctrl+z'),
+        ('Ctrl+Z again', "window.__smokeArea.value === ''"),
+        GtkKeys('ctrl+y'),
+        ('Ctrl+Y put it back too', "window.__smokeArea.value === 'hello'"),
+        # An emoji from the Media sheet goes in as typed, so it is undone alone.
+        f"{COMPOSER}.host.insertText('\\u{{1F600}}')",
+        ('an emoji went in at the caret', "window.__smokeArea.value === 'hello\\u{1F600}'"),
+        GtkKeys('ctrl+z'),
+        ('Ctrl+Z took the emoji back and left the words', f"window.__smokeArea.value === 'hello' && {COMPOSER}.host.draft === 'hello'"),
+    ]),
+    # A mention put in (the members pane's "Mention") is an edit of the
+    # field's own, so Ctrl+Z takes it back and leaves what was typed.
+    ('composer undo mention', 1100, 720, [
+        OPEN_ROOM,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); window.__smokeArea = a; }})()",
+        GtkKeys('h', 'i', 'space'),
+        ('real keys typed "hi "', "window.__smokeArea.value === 'hi '"),
+        f"{COMPOSER}.host.mention({{ nick: 'Pavel' }})",
+        ('the mention went in after the words', "window.__smokeArea.value === 'hi @Pavel '"),
+        GtkKeys('ctrl+z'),
+        ('Ctrl+Z took the mention back alone', f"window.__smokeArea.value === 'hi ' && {COMPOSER}.host.draft === 'hi '"),
     ]),
     # A long message in a room's composer (composer.ts `composerCap`; the
     # user's phone, 2026-11-17: the words grew over the feed): the field
@@ -12304,9 +12376,13 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
         step = queue.pop(0)
         if callable(step):
             # A step on this side of the page: the GTK settings a desktop
-            # would give. The page hears of it through WebKit, not through
-            # anything it is waiting on, so this one keeps its fixed 600ms.
-            step()
+            # would give, or real keys (GtkKeys). The page hears of it
+            # through WebKit, not through anything it is waiting on, so this
+            # one keeps its fixed 600ms.
+            if isinstance(step, GtkKeys):
+                step(view)
+            else:
+                step()
             clock['v'] += 600
             later(600, next_step)
             return

@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redo in the composer
+  and every other text field; WebKitGTK binds no key to undo, so they did
+  nothing (issue #170). A mention or a bot command picked into the
+  composer is undone with one Ctrl+Z as well.
 - Workspace look: the "Use for all chats" switch is gone from "Set
   wallpaper…" (that sheet is for one chat now). A chat's look is its own,
   else its workspace's Appearance, else Settings. An account keeps only its
