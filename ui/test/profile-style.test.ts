@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { profileStyles, lookOf } from '../src/state/profile-styles.js';
-import { accountColor, chosenAccountColor, hexColour, setAccountColor } from '../src/state/account-color.js';
+import { accountColor, accountLabel, chosenAccountColor, chosenAccountLabel, hexColour, setAccountColor, setAccountLabel } from '../src/state/account-color.js';
 import { chatStyles, drawsChat } from '../src/state/chat-style.js';
 import '../src/views/features.js';
 import '../src/views/contact-info.js';
@@ -169,6 +169,37 @@ describe("an account's colour", () => {
         await waitUntil(() => chosenAccountColor(store, ACCOUNT) === '#8259dd');
         await card.updateComplete;
         expect(root.querySelector('[data-color="purple"]')!.getAttribute('aria-pressed')).toBe('true');
+        store.ui.closeAll();
+        await backend.stop();
+    });
+
+    it("is named on the account's page beside its colour: the local part until a name is given, one line, kept with the colour, empty back to the default", async () => {
+        const { backend, store, overlays, sent } = await opened();
+        const local = ACCOUNT.split('@')[0]!;
+        expect(accountLabel(store, ACCOUNT)).toBe(local);
+        store.ui.open('account', { acc: ACCOUNT });
+        const page = await sheet(overlays, 'aim-account-page');
+        const card = page.shadowRoot!.querySelector('aim-account-color') as Lit;
+        await card.updateComplete;
+        const field = () => card.shadowRoot!.querySelector<HTMLInputElement>('.account-label input')!;
+        expect(field().value).toBe('');
+        expect(field().placeholder).toBe(local);
+        field().value = '  Work   phone ';
+        field().dispatchEvent(new Event('change'));
+        await waitUntil(() => chosenAccountLabel(store, ACCOUNT) === 'Work phone');
+        await card.updateComplete;
+        expect(field().value).toBe('Work phone');
+        expect(accountLabel(store, ACCOUNT)).toBe('Work phone');
+        expect(sent.some(([, f, a]) => f === 'set_style' && a.label === 'Work phone' && !('jid' in a))).toBe(true);
+        // The colour and the name live side by side on the default style.
+        expect(await setAccountColor(store, ACCOUNT, '#8259dd')).toBe('');
+        expect([chosenAccountColor(store, ACCOUNT), chosenAccountLabel(store, ACCOUNT)]).toEqual(['#8259dd', 'Work phone']);
+        // A reset of the default's look keeps both.
+        expect(await chatStyles(store).reset(ACCOUNT, null)).toBe('');
+        expect([chosenAccountColor(store, ACCOUNT), chosenAccountLabel(store, ACCOUNT)]).toEqual(['#8259dd', 'Work phone']);
+        expect(await setAccountLabel(store, ACCOUNT, '')).toBe('');
+        expect(accountLabel(store, ACCOUNT)).toBe(local);
+        expect(accountLabel(store, ACCOUNT, 'Ann')).toBe('Ann');
         store.ui.closeAll();
         await backend.stop();
     });

@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { covers } from '../state/covers.js';
-import { accountColor } from '../state/account-color.js';
+import { accountColor, accountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { ownPresence } from '../state/own-presence.js';
 import type { Store } from '../state/store.js';
@@ -478,7 +478,7 @@ export class AimDrawer extends LitElement {
                     >
                         <span class="pic"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>
                         <span class="text"
-                            ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${name}</span
+                            ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${accountLabel(store, x, name)}</span
                             ><span class="line">${line.text}</span></span
                         >
                         ${x === front ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? html`<span class="badge">${waiting > 99 ? '99+' : waiting}</span>` : nothing}

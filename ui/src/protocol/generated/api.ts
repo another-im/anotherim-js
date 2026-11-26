@@ -496,6 +496,8 @@ export type ChatStyle = {
     image?: ChatStyleImage;
     /** In `chats styles` and <ChatStyles> only: the chat, empty for the account's default. */
     jid?: string;
+    /** Since 1.3.0. The account's default only: the account's name among the user's accounts, what the host shows where it tells them apart in place of its own derivation; at most 64 characters, one line. */
+    label?: string;
     /** `pattern`, `plain`, `image` or `none`. */
     wallpaper?: string;
 };
@@ -5055,6 +5057,8 @@ export type ChatsSetStyleArgs = {
     image?: string;
     /** The chat's JID: a contact's bare JID, a room as `room@service?join`, a room's private chat as `room@service/nick` (a gateway's chats are ordinary chats). Absent or empty: the account's default, which applies to every chat without a style of its own. */
     jid?: Jid;
+    /** Since 1.3.0. The account's default only (no `jid`): the account's name among the user's accounts (how they are told apart), at most 64 characters; control characters and runs of white space become one space, and empty drops it. Never published to contacts; refused on a chat. */
+    label?: string;
     /** `pattern`, `plain`, `image` (needs `image`, or a picture the style has already) or `none`. Implied `image` when only `image` is given. */
     wallpaper?: string;
 };

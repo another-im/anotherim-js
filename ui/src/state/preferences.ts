@@ -233,6 +233,16 @@ export const STATUS_DOTS = 'status_dots';
  */
 export const NETWORK_BADGES = 'network_badges';
 /**
+ * The account's name after a chat's name in the chat list, its search
+ * results and the page beside a tab swipe, where the list holds two
+ * accounts or more (the user, 2026-11-27: optional, in Settings,
+ * Accounts, and off by default, an existing install too: the colour ring
+ * tells the accounts apart): `1` draws it, `0` (the default) leaves it
+ * out. The ring on the pictures and the composer's "sending as" chip
+ * stay. An installation setting, as the list's other view switches are.
+ */
+export const ACCOUNT_LABELS = 'chatlist_account_label';
+/**
  * A contact's local time in their 1:1 chat while it is night there
  * (views/local-time-hint.ts): `0` (the default) keeps it in Contact info
  * only, `1` shows the quiet line above the composer too (the user,
@@ -411,6 +421,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [USE_THREADS]: '0',
     [STATUS_DOTS]: '1',
     [NETWORK_BADGES]: '1',
+    [ACCOUNT_LABELS]: '0',
     [CONTACT_TIME_IN_CHAT]: '0',
     [SEND_OFFLINE]: '0',
     [SAVED_MESSAGES]: '1',

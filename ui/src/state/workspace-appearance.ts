@@ -180,12 +180,13 @@ export class WorkspaceAppearance extends Observable {
                     return;
                 }
             }
-            // The look goes, the account's colour stays (as it was read here, not as cached).
+            // The look goes, the account's colour and name stay (as they were read here, not as cached).
             for (const [acc, own] of looks) {
                 const color = String(own.color ?? '');
+                const label = String(own.label ?? '');
                 try {
                     await api.chatClearStyle(acc);
-                    if (color) await api.chatSetStyle(acc, { color });
+                    if (color || label) await api.chatSetStyle(acc, { ...(color ? { color } : {}), ...(label ? { label } : {}) });
                 } catch {
                     // Kept for now: it is drawn nowhere, and another device may drop it.
                 }

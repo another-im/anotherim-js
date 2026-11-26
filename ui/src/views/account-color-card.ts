@@ -1,19 +1,21 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
-import { accountColor, chosenAccountColor, setAccountColor } from '../state/account-color.js';
+import { LABEL_MAX, accountColor, accountLabel, chosenAccountColor, chosenAccountLabel, setAccountColor, setAccountLabel } from '../state/account-color.js';
 import { chatStyles } from '../state/chat-style.js';
 import { profileStyles } from '../state/profile-styles.js';
 import type { Store } from '../state/store.js';
 import { WS_COLORS, WS_HUES } from '../state/workspaces.js';
 import { icon } from './icon.js';
-import { blockRow, card, noteRow, settingsStyles } from './settings-rows.js';
+import { blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { sharedStyles } from './shared-styles.js';
 
 /**
- * An account's colour (state/account-color.ts), on the account's page: Auto
- * (the profile accent, else the XEP-0392 colour) or one of the workspace
- * palette's. Tells the user's accounts apart; never published.
+ * An account's name and colour (state/account-color.ts), on the account's
+ * page: the name the user calls it among their accounts (empty: its JID's
+ * local part, the drawer's own name), then the colour, Auto (the profile
+ * accent, else the XEP-0392 colour) or one of the workspace palette's.
+ * Tells the user's accounts apart; never published.
  */
 @customElement('aim-account-color')
 export class AimAccountColor extends LitElement {
@@ -82,11 +84,36 @@ export class AimAccountColor extends LitElement {
         this.error = await setAccountColor(this.store, this.acc, hex);
     }
 
+    /** The name, saved when the field is left or Enter pressed; unchanged, nothing is sent. */
+    async #name(e: Event) {
+        const field = e.target as HTMLInputElement;
+        const v = field.value.replace(/\s+/g, ' ').trim();
+        if (v === chosenAccountLabel(this.store, this.acc)) return;
+        this.error = await setAccountLabel(this.store, this.acc, v);
+    }
+
     override render() {
         void this.rev;
         const chosen = chosenAccountColor(this.store, this.acc);
         const shown = accountColor(this.store, this.acc);
-        return card({ title: t('Colour'), cls: 'account-color' }, [
+        return card({ title: t('Name and colour'), cls: 'account-color' }, [
+            fieldRow({
+                label: t('Name'),
+                htmlFor: 'account-label',
+                cls: 'account-label',
+                control: html`<input
+                    id="account-label"
+                    type="text"
+                    autocomplete="off"
+                    maxlength=${LABEL_MAX}
+                    placeholder=${accountLabel(null, this.acc)}
+                    .value=${chosenAccountLabel(this.store, this.acc)}
+                    @change=${(e: Event) => void this.#name(e)}
+                    @keydown=${(e: KeyboardEvent) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                    }}
+                />`,
+            }),
             blockRow(
                 html`<div class="colors" role="group" aria-label=${t('Colour')}>
                     <button

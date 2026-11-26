@@ -1,3 +1,5 @@
+import { accountLabel } from '../state/account-color.js';
+import { chatStyles } from '../state/chat-style.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
@@ -44,6 +46,7 @@ import {
     mobileEnter,
     STATUS_DOTS,
     NETWORK_BADGES,
+    ACCOUNT_LABELS,
     SAVED_MESSAGES,
     preferences,
     type Preferences,
@@ -742,6 +745,8 @@ export class AimPreferences extends LitElement {
         let drawn = this.#drawnState();
         this.#off.push(
             this.#prefs.subscribe(bump),
+            // The accounts' names (state/account-color.ts accountLabel).
+            chatStyles(this.store).subscribe(bump),
             this.#storage.subscribe(bump),
             // Where the keys live, and whether there is a key store (the desktop's probes answer late).
             desktopKey(this.store).subscribe(bump),
@@ -874,7 +879,7 @@ export class AimPreferences extends LitElement {
                 icon: 'login',
                 // The app's own certificates last (they were on Advanced until
                 // 2026-11-01).
-                cards: () => [this.#accounts(), this.#certificatesCard()],
+                cards: () => [this.#accounts(p), this.#certificatesCard()],
             },
             {
                 id: 'appearance',
@@ -1031,9 +1036,20 @@ export class AimPreferences extends LitElement {
         this.store.ui.closeKind('preferences');
     };
 
-    #accounts() {
+    #accounts(p: Preferences) {
         // Without one just removed, which is not drawn "disabled" until the store's list catches up (#48).
         const accounts = accountsState(this.store).listed(this.store.state.accounts);
+        // The account's name after a chat's name in the list (the user,
+        // 2026-11-27: optional): only there with two accounts or more, as
+        // the label is, so the switch is too.
+        const label = accounts.length > 1
+            ? toggleRow({
+                  title: t('Show account name in chat list'),
+                  checked: p.get(ACCOUNT_LABELS) === '1',
+                  cls: 'account-labels',
+                  onChange: (on) => p.set(ACCOUNT_LABELS, on ? '1' : '0'),
+              })
+            : nothing;
         return card({ title: t('Accounts'), cls: 'accounts', bare: true }, [
             ...accounts.map((x) => {
                 const line = accountLine(this.store, x, t('disabled'));
@@ -1044,13 +1060,14 @@ export class AimPreferences extends LitElement {
                         ><span class="dot dot--${line.tone || 'idle'}"></span
                     ></span>
                     <span class="text">
-                        <span class="title">${name}</span>
+                        <span class="title">${accountLabel(this.store, x, name)}</span>
                         <span class="sub">${x} · ${line.text}</span>
                     </span>
                     <span class="trail">${chevron()}</span>
                 </button>`;
             }),
             actionRow({ title: t('Add an account…'), cls: 'add-account', trailing: 'none', onClick: this.#addAccount }),
+            label,
         ]);
     }
 
