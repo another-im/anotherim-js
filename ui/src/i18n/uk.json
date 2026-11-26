@@ -1451,6 +1451,7 @@
   "Not sent: the file is no longer on this device": "Не надіслано: файлу вже немає на цьому пристрої",
   "Not sent: the secret chat is not encrypted": "Не надіслано: секретний чат не зашифровано",
   "Not sent: their key changed": "Не надіслано: ключ співрозмовника змінився",
+  "Not sent: you are not in this room": "Не надіслано: ви не в цій кімнаті",
   "Not sent: you blocked this contact": "Не надіслано: ви заблокували цей контакт",
   "Not sent: {text}": "Не надіслано: {text}",
   "Not set": "Не задано",

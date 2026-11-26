@@ -1434,6 +1434,7 @@
   "Not sent: the file is no longer on this device": "No enviado: el archivo ya no está en este dispositivo",
   "Not sent: the secret chat is not encrypted": "No enviado: el chat secreto no está cifrado",
   "Not sent: their key changed": "No enviado: su clave cambió",
+  "Not sent: you are not in this room": "No enviado: no estás en esta sala",
   "Not sent: you blocked this contact": "No enviado: bloqueaste a este contacto",
   "Not sent: {text}": "No enviado: {text}",
   "Not set": "Sin configurar",

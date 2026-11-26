@@ -402,6 +402,15 @@ describe('<aim-message-row> for the chat page', () => {
         expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();
     });
 
+    it('says a room private message failed as we are not in the room, not the room\'s words (interop #52)', async () => {
+        expect(failReasonText('not-in-room')).toBe('Not sent: you are not in this room');
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 15, is_outgoing: true, server_status: 'failed', fail_reason: 'not-in-room', error: 'You are not allowed to send private messages' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.failed-line .why')?.textContent).toBe('Not sent: you are not in this room');
+        expect(el.shadowRoot!.querySelector('.failed-line .retry-send')?.textContent?.trim()).toBe('Retry');
+    });
+
     it('offers Unblock for a send refused as we block the contact, then Retry (PA2 L11)', async () => {
         expect(failReasonText('blocked')).toBe('Not sent: you blocked this contact');
         const el = await mount(document.createElement('aim-message-row'));

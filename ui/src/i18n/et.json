@@ -1417,6 +1417,7 @@
   "Not sent: the file is no longer on this device": "Saatmata: faili pole enam selles seadmes",
   "Not sent: the secret chat is not encrypted": "Saatmata: salavestlus pole krüpteeritud",
   "Not sent: their key changed": "Saatmata: nende võti muutus",
+  "Not sent: you are not in this room": "Saatmata: sa ei ole selles ruumis",
   "Not sent: you blocked this contact": "Saatmata: sa blokeerisid selle kontakti",
   "Not sent: {text}": "Saatmata: {text}",
   "Not set": "Määramata",
