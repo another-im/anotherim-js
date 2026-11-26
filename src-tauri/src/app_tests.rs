@@ -775,10 +775,12 @@ fn backend_and_frames(cx: &Ctx) {
     quiet(&frames);
 }
 
-/// `build_kind`, `build_target`, `deep_link_take`, `tacky_ready`.
+/// `build_kind`, `debug_given`, `build_target`, `deep_link_take`, `tacky_ready`.
 fn small_commands(cx: &Ctx) {
     let main = cx.main();
     assert_eq!(ok(&main, "build_kind", json!({})), json!("linux"));
+    let given = ok(&main, "debug_given", json!({}));
+    assert!(given["level"].is_boolean() && given["file"].is_boolean(), "{given}");
     let target = ok(&main, "build_target", json!({}));
     assert_eq!((&target["os"], &target["arch"], &target["tauri"]), (&json!(std::env::consts::OS), &json!(std::env::consts::ARCH), &json!(tauri::VERSION)));
     assert!(target["webview"].is_string(), "{target}");

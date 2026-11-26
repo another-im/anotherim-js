@@ -26,6 +26,7 @@ import type { Backend } from '../src/protocol/backend.js';
 import type { Store } from '../src/state/store.js';
 import { TackyApi } from '../src/protocol/api.js';
 import { tracing, traceSink, traceTopics } from '../src/trace.js';
+import { restoreConsole } from '../src/console-sink.js';
 import { main } from '../src/boot.js';
 import { useTrayShell } from '../src/state/tray.js';
 import { useWindowShell } from '../src/state/window-frame.js';
@@ -64,6 +65,7 @@ afterEach(async () => {
     delete g.__TAURI_INTERNALS__;
     traceSink(null);
     traceTopics('');
+    restoreConsole();
     history.replaceState(null, '', was);
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -138,6 +140,18 @@ describe('boot in a browser tab', () => {
         const app = await boot('backend=mock&quiet');
         expect(app.store).toBeTruthy();
         expect(tracing('upload')).toBe(false);
+    });
+
+    it('asks the log level again once the store opens when the early ask was refused (interop #40)', async () => {
+        const ask = vi
+            .spyOn(TackyApi.prototype, 'logGetLevel')
+            .mockRejectedValueOnce(new Error('invalid command name "log"'))
+            .mockResolvedValue('debug');
+        const app = await boot('backend=mock&quiet');
+        expect(app.store).toBeTruthy();
+        await vi.waitFor(() => expect(tracing('upload')).toBe(true), WAIT);
+        expect(ask).toHaveBeenCalledTimes(2);
+        traceTopics('');
     });
 
     it('fails the boot when the wasm worker does not start', async () => {

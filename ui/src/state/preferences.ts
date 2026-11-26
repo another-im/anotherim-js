@@ -1,5 +1,6 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
+import { TauriTransport } from '../protocol/tauri-transport.js';
 import { REACTION_EXTRAS } from './emoji-recents.js';
 
 /*
@@ -438,7 +439,12 @@ const KEYS = Object.keys(DEFAULTS);
  * again whenever one changes.
  *
  * A level given on the command line (here: `?log=` in the URL, see
- * `main.ts`) wins over the stored one, as `--debug-level` does in Qt.
+ * `main.ts`) wins over the stored one, as `--debug-level` does in Qt. So
+ * do the desktop shell's `--debug-level` / `--debug-file` and their
+ * `ANOTHERIM_DEBUG_LEVEL` / `ANOTHERIM_DEBUG_FILE` (`debugGiven`): the
+ * stored switch is not pushed over them for the run, until the person
+ * changes it in Settings (interop #40: the stored `log_to_file` off sent
+ * the `--debug-file` log back to stderr after seven lines).
  */
 export class Preferences extends Observable {
     #store: Store;
@@ -446,12 +452,18 @@ export class Preferences extends Observable {
     /** null until asked; false where `log get_native_level` errors (no native loggers). */
     #nativeLogs: boolean | null = null;
     #levelFromUrl: boolean;
+    /** What the start gave, asked of the shell once (`debugGiven`); a switch changed here since drops out. */
+    #given: Promise<DebugGiven>;
+    #startGave: DebugGiven = { level: false, file: false };
+    /** The backend's level while the start's is in force, for Settings to show. */
+    #givenLevel = '';
     #loaded = false;
 
     constructor(store: Store) {
         super();
         this.#store = store;
         this.#levelFromUrl = typeof location !== 'undefined' && new URLSearchParams(location.search).has('log');
+        this.#given = debugGiven().then((g) => (this.#startGave = g));
         store.settings.subscribe((key) => {
             // The first read is `refresh`'s to push, once, after all three.
             if (!this.#loaded) return;
@@ -468,7 +480,26 @@ export class Preferences extends Observable {
     }
 
     set(key: string, value: string): void {
+        // The person's word in Settings wins over the start's from now on,
+        // pushed even when it is the value already stored.
+        const level = key === LOG_LEVEL && this.#startGave.level;
+        const file = key === LOG_TO_FILE && this.#startGave.file;
+        if (level) this.#startGave = { ...this.#startGave, level: false };
+        if (file) this.#startGave = { ...this.#startGave, file: false };
         this.#store.settings.set(key, value);
+        if (!this.#loaded) return;
+        if (level) this.#applyLogLevel();
+        if (file) this.#applyLogToFile();
+    }
+
+    /** Whether the log is written to a file: the start's `--debug-file`, else the stored switch. */
+    get logToFile(): boolean {
+        return this.#startGave.file || this.get(LOG_TO_FILE) !== '0';
+    }
+
+    /** The log level in force: the start's (as the backend says it) while it holds, else the stored one. */
+    get logLevel(): string {
+        return this.#startGave.level && this.#givenLevel ? this.#givenLevel : this.get(LOG_LEVEL);
     }
 
     /** The file the log is written to, or "" when it goes to stderr only. */
@@ -487,6 +518,7 @@ export class Preferences extends Observable {
         await settings.load([...KEYS, DETAILS_PANE, REACTION_EXTRAS]);
         await migrateDetailsPane(this.#store);
         migrateNetworkBadges(this.#store);
+        await this.#given;
         this.#loaded = true;
         this.#applyLogToFile();
         this.#applyLogLevel();
@@ -506,7 +538,7 @@ export class Preferences extends Observable {
 
     #applyLogToFile(): void {
         const { api } = this.#store;
-        api.logSetEnabled(this.get(LOG_TO_FILE) !== '0');
+        if (!this.#startGave.file) api.logSetEnabled(this.get(LOG_TO_FILE) !== '0');
         // Read back rather than worked out here: the backend picks the path.
         api.logGetFile().then(
             (path) => {
@@ -521,12 +553,46 @@ export class Preferences extends Observable {
 
     #applyLogLevel(): void {
         if (this.#levelFromUrl) return;
+        if (this.#startGave.level) {
+            this.#store.api.logGetLevel().then(
+                (level) => {
+                    if (typeof level !== 'string' || level === this.#givenLevel) return;
+                    this.#givenLevel = level;
+                    this.changed();
+                },
+                () => undefined,
+            );
+            return;
+        }
         this.#store.api.logSetLevel(this.get(LOG_LEVEL));
     }
 
     /** A switch, and the native loggers take a level: `debug` is what on means. */
     #applyLogNative(): void {
         this.#store.api.logSetNativeLevel(this.get(LOG_NATIVE) !== '0' ? 'debug' : 'none');
+    }
+}
+
+/** Which of the log's switches the start gave the backend (the desktop shell's `debug_given`). */
+export interface DebugGiven {
+    level: boolean;
+    file: boolean;
+}
+
+/**
+ * Whether the desktop shell started the backend with `--debug-level` or
+ * `--debug-file` (on its command line or from `ANOTHERIM_DEBUG_LEVEL` /
+ * `ANOTHERIM_DEBUG_FILE`): neither in a browser, or from a shell too old to say.
+ */
+export async function debugGiven(): Promise<DebugGiven> {
+    const none = { level: false, file: false };
+    if (!TauriTransport.available()) return none;
+    try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const g = await invoke<Partial<DebugGiven> | null>('debug_given');
+        return { level: g?.level === true, file: g?.file === true };
+    } catch {
+        return none;
     }
 }
 
