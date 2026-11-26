@@ -243,6 +243,8 @@ export type BackupSummary = {
 /** One bookmark. Other fields may arrive, as strings. */
 export type Bookmark = {
     autojoin: boolean;
+    /** Since 1.3.0. The folders the room is filed in, sorted: <folders xmlns='https://ns.another.im/folders/0'> with a <folder/> each in its extensions, as a gateway writes them (tackygram: the Telegram chat folders of a group or channel; docs/protocol/folders-0.md); empty for none. The room's ChatEntry.groups carries them, so a workspace's `groups` takes rooms as it takes contacts. */
+    groups?: string[];
     jid: Jid;
     /** Since 1.3.0-rc2. A MUX room's bookmark (its lobby's): the room's other channels the user shows in the chat list as rows of their own, in the order set with bookmarks set_listed (<channels xmlns='https://ns.another.im/chatlist-channels/0'> in its extensions, docs/protocol/chatlist-channels-0.md); empty for none and for any other room. */
     listed?: Jid[];
@@ -381,6 +383,7 @@ export type ChatEntry = {
     draft_ts?: string;
     encrypted_possible?: boolean;
     groupchat: boolean;
+    /** A contact's roster groups; since 1.3.0 a bookmarked room's folders (Bookmark.groups, https://ns.another.im/folders/0). Empty for any other row. */
     groups: string[];
     /** A 1:1 contact's XEP-0319 idle time across their resources (`presence idle`), 0 for none and always for a room; tacky re-emits the row when it moves. */
     idle_since?: TimestampUs;
@@ -447,6 +450,8 @@ export type ChatEntry = {
     pm?: boolean;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
     presence?: string;
+    /** Since 1.3.0. The chat is on every message (`notify` `all`) but quiet: its alerts make no sound unless they mention us (`notify set -quiet`). */
+    quiet?: boolean;
     /** Since 1.3.0-rc1, beside mux_room: the feature vars a client needs to use the MUX channel (mux-0 7.1), as learnt from its disco#info or the room's channel list; https://ns.another.im/mls/1 for an MLS channel (mux_mls). Empty or absent for none. */
     requires?: string[];
     /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0-beta1. */
@@ -483,6 +488,8 @@ export type ChatStyle = {
     accent?: string;
     /** How far the host blurs the wallpaper, from 0 to 1. */
     blur?: number;
+    /** The account's default only: the account's colour among the user's accounts, `#rgb` or `#rrggbb`. */
+    color?: string;
     /** How far the host darkens the wallpaper, from 0 to 1. */
     dim?: number;
     /** The picture, with `wallpaper` `image`. Left out when its url's host is none of the account's (the storage service's domain, the upload service's or the account's: never fetched, logged once). */
@@ -1437,7 +1444,7 @@ export type Mention = {
     jid?: Jid;
     /** Since 1.0.5 (XEP-0513): `user` names one person (jid or occupant_id), `everyone` the whole room (#channel), `role` everyone holding `role`; since 1.3.0, read only, `affiliation` everyone with `affiliation` and `hat` everyone wearing `hat`. Unset on a reference that came (or went) without an explicit mention, which means `user`. */
     kind?: MentionKind;
-    /** Since 1.0.5. Read only: the sender marked the mention <noping/>, asking that the person not be alerted; such a mention never sets mentions_me (nor does our nick in the text beside one that names us). Absent otherwise; `message send` does not send it. */
+    /** Since 1.0.5. Read only: the sender marked the mention <noping/>, asking that the person not be alerted; such a mention never sets mentions_me (nor does our nick in the text beside it). Absent otherwise; `message send` does not send it. */
     noping?: boolean;
     /** Since 1.0.5 (XEP-0513, XEP-0421): the room occupant named, by the stable id a nick change does not move. It names us only in a room that vouches for occupant ids (MucRoomInfo.occupant_id). On `message send` the caller's own, else the occupant id of whoever is in the room under the uri's nick, where the room vouches for ids. */
     occupant_id?: string;
@@ -1500,7 +1507,7 @@ export type Message = {
     media?: string;
     /** XEP-0372 and (since 1.0.5) XEP-0513 mentions, their offsets indexing the body as stored (a reply's quote already gone), ordered by where they start, at most 64 (a message with more than 64 explicit mentions has none of them read); absent when there are none. */
     mentions?: Mention[];
-    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
+    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping), a reply to our message, or -- only in a message that marks no mention at all -- our nick where it addresses us (`@nick`, or the nick opening the text before a colon or comma, never in a link; since 1.3.0, before any whole word did: libtacky#55), or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
     /** Since 1.2.6. On a room message a moderator retracted (XEP-0425), the moderator as the room named them (usually room@service/nick), as <Retracted> -moderated_by told; kept on the tombstone, so it is there after a reload and for a moderation that came through the archive (MAM catch-up or history). Absent on every other row, a sender's own retraction included, when the room named no moderator, and on a tombstone stored before 1.2.6. */
     moderated_by?: string;
@@ -2625,6 +2632,8 @@ export type Node = {
 export type NotifyGetReply = {
     mentions?: boolean;
     muted?: boolean;
+    /** Since 1.3.0. The chat is on every message but quiet: its alerts make no sound unless they mention us (`notify set -quiet`). Never on a muted chat. */
+    quiet?: boolean;
 };
 
 /** What `account oauth_begin` answers: the authorization URL to open in a browser, the state its redirect must bring back, the flow and the redirect the URL names. */
@@ -3061,6 +3070,30 @@ export type PresenceOwnReply = {
     priority?: number;
     /** The status our presence carries: the mood's text while it follows the mood, else the explicit one. */
     status?: string;
+};
+
+/** A profile's style (https://ns.another.im/profile-style/0): an accent and a wallpaper, published for contacts or for our own devices. Other fields may arrive, as strings. */
+export type ProfileStyle = {
+    /** The accent: #rgb or #rrggbb, or auto (from the wallpaper); absent for the reader's own. */
+    accent?: string;
+    /** Our own style only: public (everyone reads it) or private (only our devices). */
+    access?: string;
+    /** The wallpaper, when there is one: its bytes come from `wallpaper` by hash. */
+    wallpaper?: ProfileWallpaper;
+};
+
+/** A profile style's wallpaper. Other fields may arrive, as strings. */
+export type ProfileWallpaper = {
+    /** The image's size in bytes, when the style said. */
+    bytes?: number;
+    /** The image's SHA-1 in hex, the key `wallpaper` takes. */
+    hash: string;
+    /** Height in pixels, when the style said. */
+    height?: number;
+    /** The image's MIME type, when the style said. */
+    type?: string;
+    /** Width in pixels, when the style said. */
+    width?: number;
 };
 
 /** A JID's affiliation with a node (XEP-0060 §4.1). Other fields may arrive, as strings. */
@@ -3988,7 +4021,7 @@ export type AccountCertificatesArgs = {
 export type AccountChangePasswordArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The current password, for a server whose form asks for it; the stored one when left out (an account signed in by token has none). */
+    /** The current password, for a server whose form asks for it, and since 1.3.0 what the change's own stream signs in with when the account's stream may not change it; the stored one when left out (an account signed in by token has none). */
     old_password?: string;
     /** The new password. */
     password: string;
@@ -4995,6 +5028,8 @@ export type ChatsSetStyleArgs = {
     accent?: string;
     /** How far the host blurs the wallpaper, 0 to 1; empty drops it. */
     blur?: number | string;
+    /** The account's default only (no `jid`): the account's colour among the user's accounts (how they are told apart), `#rgb` or `#rrggbb`; empty drops it. Never published to contacts; refused on a chat. */
+    color?: string;
     /** How far the host darkens the wallpaper, 0 to 1; empty drops it. */
     dim?: number | string;
     /** A file path on the host running Tacky: the picture, a JPEG, PNG or WebP of at most 4 MiB, which the host scales down first (1600 px on the long edge is plenty). Read when the call is made and while it goes up; not kept by libtacky. */
@@ -8343,8 +8378,12 @@ export type NotifySetArgs = {
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Whether a mention still alerts in a muted room (mentions only); kept as it was when left out. */
+    mentions?: boolean | 0 | 1;
     /** 1 muted, 0 not. */
     muted: string;
+    /** Since 1.3.0 (libtacky#57). On a chat that is not muted: every message is told of with no sound, a mention still rings (`<Notify>` -quiet, ChatEntry.quiet, synced over the mute list, pushed marked silent through apushQuiet). Kept as it was when left out; a mute ends it. */
+    quiet?: boolean | 0 | 1;
     /** `never`, or seconds from now. */
     until?: string;
 };
@@ -8824,6 +8863,63 @@ export type PresenceSetIdleArgs = {
     acc: Jid;
     /** When we went idle; 0 for not idle. A time in the future is taken as now; the wire carries whole seconds. */
     since: TimestampUs;
+};
+
+export type ProfilestyleClearArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type ProfilestyleGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleInvisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestylePublishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** #rgb, #rrggbb or auto; empty for none. */
+    accent?: string;
+    /** public (everyone, the default) or private (only our devices). */
+    access?: string;
+    /** The wallpaper's height in pixels. */
+    height?: number;
+    /** The wallpaper's MIME type (image/jpeg by default); anything but image/* is refused. */
+    type?: string;
+    /** New wallpaper bytes; empty removes the wallpaper. */
+    wallpaper?: Base64;
+    /** The wallpaper's width in pixels. */
+    width?: number;
+};
+
+export type ProfilestyleRefreshArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleVisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleWallpaperArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The image's SHA-1, from `get`. */
+    hash: string;
 };
 
 export type PubsubAffiliationsArgs = {
@@ -12531,6 +12627,8 @@ export type NotifyNotifyEvent = {
     message_id?: string;
     /** Who sent it: the nick in a room, the contact's name in a 1:1; since 1.2.17 a 1:1 peer with no roster name and no nick by the JID's local part (before, the bare JID), and the /me `body` with it. */
     nick?: string;
+    /** Since 1.3.0 (libtacky#57). The chat is quiet and the message does not mention us: post it as a silent one (no sound, no vibration, no heads-up), as for `silent`. */
+    quiet?: boolean;
     /** Since 1.1.12. The message's archive id (the <stanza-id/> of our account's archive, or the room's), "" for none. */
     server_id?: string;
     /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/silent-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
@@ -12578,6 +12676,8 @@ export type NotifySettingsEvent = {
     jid?: Jid;
     mentions?: boolean;
     muted?: boolean;
+    /** Since 1.3.0. The chat is quiet (`notify set -quiet`). */
+    quiet?: boolean;
     until?: string;
 };
 
@@ -12884,6 +12984,13 @@ export type PresenceOwnEvent = {
     show?: string;
     /** The status our presence carries (the mood's text while it follows the mood). */
     status?: string;
+};
+
+/** A JID's style changed, or its wallpaper came in: `get` says what it is now. */
+export type ProfilestyleUpdateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    jid?: Jid;
 };
 
 /** A notification (XEP-0060 §7.1.2, §8.2.3, §8.4, §8.5) for a node the account subscribed to through `pubsub subscribe` (or found listed by `subscriptions`) and that no module of libtacky reads itself. Notifications from any other sender, or for a node never subscribed, are not passed on. */
@@ -13421,6 +13528,7 @@ export interface TackyEvents {
     'polls.Updated': PollsUpdatedEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
+    'profilestyle.Update': ProfilestyleUpdateEvent;
     'pubsub.Notification': PubsubNotificationEvent;
     'roster.Changed': RosterChangedEvent;
     'roster.Subscribe': RosterSubscribeEvent;
@@ -13480,7 +13588,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'certificates', args);
     }
 
-    /** Change the account's password at the server (XEP-0077). A server that answers with its password-change form (3.3) is sent it filled, once, with the username, the current password and the new one; a form asking for anything else is an error naming it. */
+    /** Change the account's password at the server (XEP-0077). A server that answers with its password-change form (3.3) is sent it filled, once, with the username, the current password and the new one; a form asking for anything else is an error naming it. Since 1.3.0 a change the server refuses with not-allowed on the account's stream (ejabberd's "Account must be authenticated with current password": a stream signed in with a FAST token, or resumed from one) goes once more over a short stream of its own signed in with the current password (no FAST, no stream management, closed at the answer); the account's own stream is not touched, and a current password the server turns down fails as "The current password is not correct". */
     change_password<T = string>(args: AccountChangePasswordArgs): Promise<T> {
         return this.#backend.request<T>('account', 'change_password', args);
     }
@@ -16327,7 +16435,7 @@ export class NotifyWire {
         this.#backend = backend;
     }
 
-    /** A chat's notification policy: muted and mentions. */
+    /** A chat's notification policy: muted, mentions and (since 1.3.0) quiet. */
     get<T = NotifyGetReply>(args: NotifyGetArgs): Promise<T> {
         return this.#backend.request<T>('notify', 'get', args);
     }
@@ -16694,6 +16802,50 @@ export class PresenceWire {
     /** Set our own XEP-0319 idle time, sent with our presence from now on. Since 1.3.0 the rooms we are in hear a change of the idle time alone 5 s later (with whatever it is then, so idle and back within 5 s sends them nothing); a change of show or status goes to them at once, with the idle time as it stands. Not kept across restarts: a host sets it again when it knows the user is idle. */
     set_idle<T = string>(args: PresenceSetIdleArgs): Promise<T> {
         return this.#backend.request<T>('presence', 'set_idle', args);
+    }
+}
+
+/** Profile styles: the look a person gives their profile beside the avatar and the cover -- a wallpaper and an accent -- published over PEP for everyone or for the account's own devices only (https://ns.another.im/profile-style/0, docs/protocol/profile-style-0.md); our own (publish, clear) and the cache of everyone else's. */
+export class ProfilestyleWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Remove our style: publish an empty one (the defaults) and drop our local copy. Answers "" once the server has it. */
+    clear<T = string>(args: ProfilestyleClearArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'clear', args);
+    }
+
+    /** The stored style of a JID; empty when it has none, or none is known yet. */
+    get<T = ProfileStyle>(args: ProfilestyleGetArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'get', args);
+    }
+
+    /** The host no longer shows this JID's profile. */
+    invisible(args: ProfilestyleInvisibleArgs): void {
+        this.#backend.notify('profilestyle', 'invisible', args);
+    }
+
+    /** Publish our style; what is not given stays as it was. A new wallpaper is sent as given (cropping, scaling and encoding are the host's), at most 128 KiB (131,072 bytes), else refused before anything is sent (errorcode {TACKY PROFILESTYLE TOO_LARGE}). private keeps the style and wallpaper to the account's own devices (access model whitelist; a server without publish-options refuses it); going private from public first publishes an empty style so contacts drop theirs. Answers "" once the server has it all; <Update> follows for our own JID. */
+    publish<T = string>(args: ProfilestylePublishArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'publish', args);
+    }
+
+    /** Read a JID's style node again, past the cache (a node we may not read -- item-not-found, forbidden, not-authorized, not-allowed -- is no style). Answers "" once it is read. */
+    refresh<T = string>(args: ProfilestyleRefreshArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'refresh', args);
+    }
+
+    /** The host shows this JID's profile: fetch its wallpaper when it changed and emit <Update>. Our own account's is always fetched. */
+    visible(args: ProfilestyleVisibleArgs): void {
+        this.#backend.notify('profilestyle', 'visible', args);
+    }
+
+    /** The wallpaper bytes stored under a hash; empty when none is. */
+    wallpaper<T = Base64>(args: ProfilestyleWallpaperArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'wallpaper', args);
     }
 }
 
@@ -20354,6 +20506,43 @@ export class PresenceTell {
     }
 }
 
+/** `profilestyle` with every method sent as a notify (no token, no reply). */
+export class ProfilestyleTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    clear(args: ProfilestyleClearArgs): void {
+        this.#backend.notify('profilestyle', 'clear', args);
+    }
+
+    get(args: ProfilestyleGetArgs): void {
+        this.#backend.notify('profilestyle', 'get', args);
+    }
+
+    invisible(args: ProfilestyleInvisibleArgs): void {
+        this.#backend.notify('profilestyle', 'invisible', args);
+    }
+
+    publish(args: ProfilestylePublishArgs): void {
+        this.#backend.notify('profilestyle', 'publish', args);
+    }
+
+    refresh(args: ProfilestyleRefreshArgs): void {
+        this.#backend.notify('profilestyle', 'refresh', args);
+    }
+
+    visible(args: ProfilestyleVisibleArgs): void {
+        this.#backend.notify('profilestyle', 'visible', args);
+    }
+
+    wallpaper(args: ProfilestyleWallpaperArgs): void {
+        this.#backend.notify('profilestyle', 'wallpaper', args);
+    }
+}
+
 /** `pubsub` with every method sent as a notify (no token, no reply). */
 export class PubsubTell {
     readonly #backend: WireBackend;
@@ -21218,6 +21407,7 @@ export class TackyTell {
     readonly payment: PaymentTell;
     readonly polls: PollsTell;
     readonly presence: PresenceTell;
+    readonly profilestyle: ProfilestyleTell;
     readonly pubsub: PubsubTell;
     readonly push: PushTell;
     readonly register: RegisterTell;
@@ -21294,6 +21484,7 @@ export class TackyTell {
         this.payment = new PaymentTell(backend);
         this.polls = new PollsTell(backend);
         this.presence = new PresenceTell(backend);
+        this.profilestyle = new ProfilestyleTell(backend);
         this.pubsub = new PubsubTell(backend);
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
@@ -21374,6 +21565,7 @@ export class TackyWire {
     readonly payment: PaymentWire;
     readonly polls: PollsWire;
     readonly presence: PresenceWire;
+    readonly profilestyle: ProfilestyleWire;
     readonly pubsub: PubsubWire;
     readonly push: PushWire;
     readonly register: RegisterWire;
@@ -21451,6 +21643,7 @@ export class TackyWire {
         this.payment = new PaymentWire(backend);
         this.polls = new PollsWire(backend);
         this.presence = new PresenceWire(backend);
+        this.profilestyle = new ProfilestyleWire(backend);
         this.pubsub = new PubsubWire(backend);
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
@@ -22024,6 +22217,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'presence.resources': 'request',
     'presence.set': 'request',
     'presence.set_idle': 'request',
+    'profilestyle.clear': 'request',
+    'profilestyle.get': 'request',
+    'profilestyle.invisible': 'notify',
+    'profilestyle.publish': 'request',
+    'profilestyle.refresh': 'request',
+    'profilestyle.visible': 'notify',
+    'profilestyle.wallpaper': 'request',
     'pubsub.affiliations': 'request',
     'pubsub.configuration': 'request',
     'pubsub.create': 'request',
