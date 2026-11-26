@@ -2633,6 +2633,9 @@ export class AimMessageRow extends LitElement {
         }
         const why =
             (m.fail_reason === 'blocked' ? t('Not sent') : '') ||
+            // A room's private message from outside the room (libtacky
+            // 1.3.0, interop #52): our words, not the room's refusal.
+            (m.fail_reason === 'not-in-room' ? failReasonText(m.fail_reason) : '') ||
             (m.error ? sendErrorText(m.error) : '') ||
             (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
             (m.fail_reason ? failReasonText(m.fail_reason) : '') ||
@@ -4288,6 +4291,9 @@ export function failReasonText(reason: string | undefined): string {
         case 'otr':
             // An OTR secret chat's message its session could not carry (not encrypted, or secret chats off).
             return t('Not sent: the secret chat is not encrypted');
+        case 'not-in-room':
+            // A room's private message: the room takes one from its occupants only, and joining it failed.
+            return t('Not sent: you are not in this room');
         case 'otr_fingerprint_changed':
             // Held: the peer's key changed and the user has not looked at the new one yet.
             return t('Not sent: their key changed');
