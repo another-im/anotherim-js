@@ -5,6 +5,7 @@ import { Store } from '../src/state/store.js';
 import { CSI_HIDDEN_MS, CSI_UNFOCUSED_MS, backAtRoot, installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness, onDismissLayer, pageWatchesNetwork, resetBackHandled } from '../src/state/shell.js';
 import { certificates } from '../src/state/certificates.js';
 import { chatSearch } from '../src/state/chat-search.js';
+import { selection } from '../src/state/selection.js';
 
 /*
  * The Android shell's back gesture, answered by the page (`state/shell.ts`):
@@ -114,6 +115,20 @@ describe('the shell back gesture', () => {
         width(false);
         await store.openChat(PAVEL);
         expect(back()()).toBe(false);
+        expect(store.state.openChat).toBe(PAVEL);
+    });
+
+    it('clears picked messages before it closes the search over them', async () => {
+        width(false);
+        const store = await onMock();
+        await store.openChat(PAVEL);
+        chatSearch(store).open();
+        selection(store).toggle(store.state.messages[0]!);
+        expect(back()()).toBe(true);
+        expect(selection(store).count).toBe(0);
+        expect(chatSearch(store).state.open).toBe(true);
+        expect(back()()).toBe(true);
+        expect(chatSearch(store).state.open).toBe(false);
         expect(store.state.openChat).toBe(PAVEL);
     });
 

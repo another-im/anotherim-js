@@ -16,6 +16,7 @@ import { details } from '../src/state/details.js';
 import { roomHeadcount } from '../src/state/room-headcount.js';
 import { authors } from '../src/state/authors.js';
 import { counter } from '../src/views/chat-search-bar.js';
+import { chatSearch } from '../src/state/chat-search.js';
 import { markup, runs } from '../src/views/markup.js';
 import { menuItems } from '../src/views/menus.js';
 import { chooseWallpaperImage, clearWallpaperImage, setWallpaperKind } from '../src/state/wallpaper.js';
@@ -1321,6 +1322,92 @@ describe('<aim-chat-view> with the store', () => {
         ]);
         expect(selection(store).count).toBe(0);
         await done();
+    });
+
+    // Search and picks at once, Telegram's way (2026-11-26): the search keeps
+    // its query and steps while messages are picked, and the picks' actions
+    // stay in reach -- the header on a wide window, the bottom on a phone.
+    it('keeps the search open beside picked messages: the bar in the header, the search under it, Copy and Forward on the picks', async () => {
+        const { store, view, done } = await page();
+        const copied: string[] = [];
+        vi.spyOn(store.ui, 'copy').mockImplementation(async (t) => void copied.push(t));
+        const [a, b] = HISTORY[PAVEL]!;
+        const search = chatSearch(store);
+        search.open();
+        search.setQuery('archive');
+        selection(store).toggle(a!);
+        selection(store).toggle(b!);
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        expect(root.querySelector('header .count')?.textContent?.trim()).toBe('2 selected');
+        expect(root.querySelector('header aim-chat-search-bar')).toBeNull();
+        expect(root.querySelector('.main > .search-row aim-chat-search-bar')).not.toBeNull();
+        expect(root.querySelector('.pick-bar')).toBeNull();
+        root.querySelector<HTMLButtonElement>('header button[title="Copy"]')!.click();
+        expect(copied).toHaveLength(1);
+        expect(copied[0]!.split('\n\n')).toHaveLength(2);
+        // The copy ends the selection, not the search: its bar goes back up, the query kept.
+        expect(selection(store).count).toBe(0);
+        expect(search.state.open).toBe(true);
+        expect(search.state.query).toBe('archive');
+        await view.updateComplete;
+        expect(root.querySelector('header aim-chat-search-bar')).not.toBeNull();
+        expect(root.querySelector('.search-row')).toBeNull();
+        // Forward takes the picks to the picker, the search still open.
+        selection(store).toggle(a!);
+        await view.updateComplete;
+        root.querySelector<HTMLButtonElement>('header button[title="Forward…"]')!.click();
+        expect(store.ui.state.sheets.at(-1)?.kind).toBe('forward');
+        expect(search.state.open).toBe(true);
+        expect(selection(store).count).toBe(0);
+        store.ui.close();
+        // Esc: the picks first, the search on the second.
+        selection(store).toggle(a!);
+        await view.updateComplete;
+        const esc = () => dispatchShortcut(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }), store);
+        expect(esc()).toBe(true);
+        expect(selection(store).count).toBe(0);
+        expect(search.state.open).toBe(true);
+        expect(esc()).toBe(true);
+        expect(search.state.open).toBe(false);
+        expect(store.state.openChat).toBe(PAVEL);
+        await done();
+    });
+
+    it('on a phone keeps the search in the header and puts the picks\' bar at the bottom, over the input bar', async () => {
+        const real = window.matchMedia;
+        window.matchMedia = ((q: string) =>
+            ({ matches: q === '(max-width: 720px)', media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+        try {
+            const { store, view, done } = await page();
+            const copied: string[] = [];
+            vi.spyOn(store.ui, 'copy').mockImplementation(async (t) => void copied.push(t));
+            const [a, b] = HISTORY[PAVEL]!;
+            const root = view.shadowRoot!;
+            // Picked alone, the header is the picks' as ever.
+            selection(store).toggle(a!);
+            await view.updateComplete;
+            expect(root.querySelector('header .count')?.textContent?.trim()).toBe('1 selected');
+            expect(root.querySelector('.pick-bar')).toBeNull();
+            chatSearch(store).open();
+            selection(store).toggle(b!);
+            await view.updateComplete;
+            expect(root.querySelector('header aim-chat-search-bar')).not.toBeNull();
+            expect(root.querySelector('header .count')).toBeNull();
+            expect(root.querySelector('.search-row')).toBeNull();
+            const bar = root.querySelector('.main > .pick-bar')!;
+            expect(bar.querySelector('.count')?.textContent?.trim()).toBe('2 selected');
+            // In the input bar's place: what follows it is hidden (`.pick-bar ~ *`).
+            expect(root.querySelector('.pick-bar ~ aim-composer')).not.toBeNull();
+            bar.querySelector<HTMLButtonElement>('button[title="Copy"]')!.click();
+            expect(copied).toHaveLength(1);
+            expect(chatSearch(store).state.open).toBe(true);
+            await view.updateComplete;
+            expect(root.querySelector('.pick-bar')).toBeNull();
+            await done();
+        } finally {
+            window.matchMedia = real;
+        }
     });
 
     it('opens the selection\'s menu on a right click on the feed\'s empty space while messages are picked (#93)', async () => {
