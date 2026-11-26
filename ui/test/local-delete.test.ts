@@ -6,6 +6,7 @@ import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { mockId } from '../src/protocol/mock/ids.js';
+import { keyOf } from '../src/protocol/message-key.js';
 import { selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
@@ -160,7 +161,7 @@ describe('Clear history…', () => {
 });
 
 describe('Delete locally', () => {
-    it('is on any row’s menu that has an id: theirs, a call, a sticker, a tombstone, ours in a room; in a secret chat too', async () => {
+    it('is on any row’s menu that has an id but ours: theirs, a call, a sticker, a tombstone; in a room and a secret chat too', async () => {
         const { store, chat } = await page();
         const pavel = chat();
         const room = store.state.chats.find((c) => c.jid === ROOM)!;
@@ -174,8 +175,8 @@ describe('Delete locally', () => {
         for (const c of [pavel, room, { ...pavel, kind: 'secret' } as ChatEntry]) {
             for (const m of rows) {
                 const names = labels(menuItems('message', { acc: ACC, chat: c, message: m }, store));
-                // Ours that can be retracted (not in a room): one Delete… that asks which (#148).
-                const retractable = m === rows[0] && c !== room;
+                // Ours can be retracted, in a room too (anotherim-js#99): one Delete… that asks which (#148).
+                const retractable = m === rows[0];
                 expect(names).toContain(retractable ? 'Delete…' : 'Delete locally');
                 expect(names).not.toContain(retractable ? 'Delete locally' : 'Delete…');
             }
@@ -443,5 +444,24 @@ describe('Delete… on picked messages', () => {
         await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
         expect(toast).toHaveBeenCalledWith('1 message not deleted: No such message to retract');
         expect(n).toBe(3);
+    });
+
+    it('retracts ours in a gateway channel, and says so when tacky refuses (anotherim-js#99)', async () => {
+        const { store } = await page(ROOM);
+        // A tackygram channel: a room whose disco#info says kind = channel.
+        const channel = { ...store.state.chats.find((c) => c.jid === ROOM)!, jid: '-100@telegram.example', channel: true } as ChatEntry;
+        const ours = row({ id: 'post-1', timestamp: 7, is_outgoing: true });
+        const retract = vi.spyOn(store.api, 'messageRetract').mockResolvedValue(undefined as never);
+        const toast = vi.spyOn(store.ui, 'toast');
+        const item = () => menuItems('message', { acc: ACC, chat: channel, message: ours }, store).find((i) => i.label === 'Delete…')!;
+        item().run();
+        expect((await choose(store, 'confirm')).confirm).toBe('Delete for everyone');
+        expect(retract).toHaveBeenCalledWith(ACC, '-100@telegram.example', keyOf(ours));
+        expect(toast).not.toHaveBeenCalled();
+        // The libtacky 1.2.9 error answer reaches the user, never a quiet nothing.
+        retract.mockRejectedValueOnce(new Error('The message has no id to retract it by'));
+        item().run();
+        await choose(store, 'confirm');
+        await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('Message not deleted: The message has no id to retract it by'));
     });
 });

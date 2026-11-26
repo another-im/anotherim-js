@@ -8,6 +8,10 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Rooms and Telegram channels: your own message's menu has "Delete…"
+  again (it was "Delete locally"), and "Delete for everyone" retracts it in
+  the room, as in a 1:1 chat. It reads "Message retracted" for everyone; a
+  retraction that cannot be sent says so (issue #99).
 - Workspace look: the "Use for all chats" switch is gone from "Set
   wallpaper…" (that sheet is for one chat now). A chat's look is its own,
   else its workspace's Appearance, else Settings. An account keeps only its

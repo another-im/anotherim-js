@@ -7078,7 +7078,8 @@ def own_menu_screen(theme, chat_kind, what, w, h):
     else:
         label = '3 views' if room else '1 view'
         steps.append((f'the reaction bar, then "{label}", then Reply', f"(() => {{ const v = {VIEWS}; return !!{OVERLAYS}.querySelector('.menu .quick') && !!v && v.querySelector('.label').textContent === '{label}' && v.nextElementSibling?.textContent.trim() === 'Reply'; }})()"))
-        steps.append(('every group there: Edit history and View XML' + (', Copy URL' if what == 'picture' else '') + ('' if room else ', Delete… last'), f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return {'true' if room else "t.at(-1) === 'Delete…'"} && t.includes('Edit history') && t.includes('View XML') && t.includes('Select') && {'t.includes(\'Copy URL\')' if what == 'picture' else 'true'}; }})()"))
+        # Delete… last in a room too: ours is retracted there by its stanza-id (anotherim-js#99).
+        steps.append(('every group there: Edit history and View XML' + (', Copy URL' if what == 'picture' else '') + ', Delete… last', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.at(-1) === 'Delete…' && t.includes('Edit history') && t.includes('View XML') && t.includes('Select') && {'t.includes(\'Copy URL\')' if what == 'picture' else 'true'}; }})()"))
     steps.append(MENU_WHOLE)
     if w > 720:
         steps.append(MENU_TIGHT)
