@@ -27,6 +27,7 @@
         "allow-file-drop",
         "allow-file-save",
         "allow-file-save-from",
+        "allow-file-pick-folder",
         "allow-file-open",
         "allow-file-dropped",
         "allow-file-dropped-hold",

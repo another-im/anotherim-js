@@ -4,7 +4,7 @@ import { isCard, isNotice, isReply, messageAttachments, messageBody, messageCall
 import { bodyLinks, overlay, spanRanges } from './linkify.js';
 import { chatSearch } from '../state/chat-search.js';
 import { copyText, drafts } from '../state/drafts.js';
-import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
+import { forwardProps } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
@@ -321,7 +321,8 @@ export function linkToCopy(m: Message, at?: string): string {
  * Which file's items it has is where it was opened (#143, #144; `menuFiles`):
  * on a file, that file's alone; on the words, none; elsewhere on a message
  * of one file, that file's, and on a message of several, none of any one
- * but "Save all".
+ * but "Save all" (on its words too). Forward… is the same: on one file of
+ * several that file alone, anywhere else the whole message (`forwardProps`).
  *
  * A message that did not go out has a menu of its own (`failed-message`
  * below), with no reactions over it.
@@ -404,14 +405,8 @@ contribute('message', 120, ({ acc, chat, message: m, link: at, file, text }, sto
             !isSecret(chat) && {
                 label: t('Forward…'),
                 icon: 'forwardTo',
-                run: () =>
-                    store.ui.open('forward', {
-                        acc,
-                        chat: chat.jid,
-                        messageKey: keyOf(m),
-                        encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
-                        preview: forwardPreview(store, acc, chat.jid, [m]),
-                    }),
+                // Opened on one file of several, that file alone; else the whole message (`forwardProps`).
+                run: () => store.ui.open('forward', forwardProps(store, acc, chat.jid, m, file)),
             },
         editItem(store, acc, chat, m),
         ...copyItems(store, m, at, { file, text }),
@@ -700,7 +695,9 @@ export function copyableUrl(url: string): boolean {
  * its files, has "Save all" instead (#144).
  */
 contribute('message', 400, ({ message: m, file, text }, store) => {
-    const several = file === undefined && !text ? messageAttachments(m).filter((a) => a.url) : [];
+    // On the bubble and on its caption alike (the user, 2026-11-26: "clicking
+    // the bubble itself should be able to ... save it all"); on one file, that file's.
+    const several = file === undefined ? messageAttachments(m).filter((a) => a.url) : [];
     if (several.length > 1) {
         return separated([{ label: t('Save all'), icon: 'save', run: () => void saveAll(store, several) }]);
     }

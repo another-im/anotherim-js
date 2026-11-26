@@ -399,7 +399,13 @@ pub const CANCELLED: &str = "cancelled";
 /// Either way the file is marked as downloaded and noted in `Saved`, so
 /// `file_open` takes it wherever it is.
 #[tauri::command]
-pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: State<'_, Saved>, request: Request<'_>) -> Result<String, String> {
+pub async fn file_save(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    saved: State<'_, Saved>,
+    folders: State<'_, Folders>,
+    request: Request<'_>,
+) -> Result<String, String> {
     let name = ipc_body::name(header(&request, "x-name")?)?;
     // Only a page window saves without the dialog: the XML console's
     // capability promises the reader chooses (the audit of 2026-10-26, finding 11).
@@ -408,9 +414,18 @@ pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: Stat
     // The dialog's title in the page's language (Linux's portal dialog
     // needs one; the plugin's has its own).
     let title = request.headers().get("x-title").and_then(|v| v.to_str().ok()).and_then(|t| ipc_body::name(t).ok()).unwrap_or_default();
+    // Into a folder the reader picked for "Save all" (`file_pick_folder`):
+    // no dialog per file, never over what is there.
+    let into = match request.headers().get("x-folder") {
+        Some(v) if crate::page_windows::is_page(window.label()) => Some(folders.get(v.to_str().map_err(|_| "x-folder is not text".to_string())?)?),
+        Some(_) => return Err("not a page window".into()),
+        None => None,
+    };
     let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = if quiet || cfg!(target_os = "android") {
+    let path = if let Some(into) = into {
+        write_fresh(&into, &name, &bytes)?
+    } else if quiet || cfg!(target_os = "android") {
         write_fresh(&dir, &name, &bytes)?
     } else {
         let path = ask(&app, &window, &title, &dir, &name).await?;
@@ -435,20 +450,30 @@ pub async fn file_save_from(
     app: AppHandle,
     window: tauri::WebviewWindow,
     saved: State<'_, Saved>,
+    folders: State<'_, Folders>,
     path: String,
     name: String,
     title: Option<String>,
     quiet: Option<bool>,
+    folder: Option<String>,
 ) -> Result<String, String> {
     let src = xfer_path(&app, path)?;
     if !src.symlink_metadata().map(|m| m.is_file()).unwrap_or(false) {
         return Err(format!("{}: not a file", src.display()));
     }
     // As file_save: only a page window saves without the dialog.
-    let quiet = quiet.unwrap_or(false) && crate::page_windows::is_page(window.label());
+    let page = crate::page_windows::is_page(window.label());
+    let quiet = quiet.unwrap_or(false) && page;
+    let into = match folder {
+        Some(id) if page => Some(folders.get(&id)?),
+        Some(_) => return Err("not a page window".into()),
+        None => None,
+    };
     let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = if quiet || cfg!(target_os = "android") {
+    let path = if let Some(into) = into {
+        tauri::async_runtime::spawn_blocking(move || move_fresh(&src, &into, &name)).await.map_err(|e| e.to_string())??
+    } else if quiet || cfg!(target_os = "android") {
         tauri::async_runtime::spawn_blocking(move || move_fresh(&src, &dir, &name)).await.map_err(|e| e.to_string())??
     } else {
         let chosen = match ask(&app, &window, title.as_deref().unwrap_or(""), &dir, &name).await {
@@ -463,6 +488,82 @@ pub async fn file_save_from(
     crate::open::mark_downloaded(&path);
     saved.remember(&path);
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// The folders the reader picked for "Save all" (`file_pick_folder`), by
+/// the name the page was given for each: the page names a folder by that
+/// alone, never by a path, so it can write only where the reader chose. In
+/// memory only, as `Saved`.
+#[derive(Default)]
+pub struct Folders(std::sync::Mutex<std::collections::HashMap<String, PathBuf>>);
+
+impl Folders {
+    /// Note `dir`, picked; the name the page calls it by.
+    pub fn add(&self, dir: PathBuf) -> String {
+        let mut map = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let id = format!("folder-{}", map.len() + 1);
+        map.insert(id.clone(), dir);
+        id
+    }
+
+    /// The folder `id` names.
+    pub fn get(&self, id: &str) -> Result<PathBuf, String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned().ok_or_else(|| "no such folder".to_owned())
+    }
+}
+
+/// A folder picked: the page's name for it and where it is (for the notice).
+#[derive(serde::Serialize)]
+pub struct PickedFolder {
+    id: String,
+    path: String,
+}
+
+/// "Save all": the platform's folder chooser, once, over the window, in the
+/// downloads folder; the folder picked, which `file_save` and
+/// `file_save_from` then write each file into under a name nothing has
+/// (`folder`), or `CANCELLED`. A page window's alone. Android has none:
+/// there every file goes to Downloads.
+#[tauri::command]
+pub async fn file_pick_folder(app: AppHandle, window: tauri::WebviewWindow, folders: State<'_, Folders>, title: Option<String>) -> Result<PickedFolder, String> {
+    if !crate::page_windows::is_page(window.label()) {
+        return Err("not a page window".into());
+    }
+    let dir = downloads_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let title = title.as_deref().and_then(|t| ipc_body::name(t).ok()).unwrap_or_default();
+    let picked = ask_folder(&app, &window, &title, &dir).await?;
+    if !picked.is_dir() {
+        return Err(format!("{}: not a folder", picked.display()));
+    }
+    Ok(PickedFolder { path: picked.to_string_lossy().into_owned(), id: folders.add(picked) })
+}
+
+/// The platform's folder chooser (the plugin's, or the FileChooser portal's
+/// inside the Flatpak, as `ask`); the folder, or `CANCELLED`.
+#[cfg(not(target_os = "android"))]
+async fn ask_folder(app: &AppHandle, window: &tauri::WebviewWindow, title: &str, dir: &Path) -> Result<PathBuf, String> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    if crate::portal::in_flatpak() {
+        let title = if title.trim().is_empty() { "Save all" } else { title };
+        return crate::portal::pick_folder(window, title, dir).await?.ok_or_else(|| CANCELLED.into());
+    }
+    let _ = title;
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let dialog = app.dialog().file().set_directory(dir).set_parent(window);
+    dialog.pick_folder(move |chosen| {
+        let _ = tx.send(chosen);
+    });
+    match rx.await {
+        Ok(Some(chosen)) => chosen.into_path().map_err(|e| e.to_string()),
+        _ => Err(CANCELLED.into()),
+    }
+}
+
+#[cfg(target_os = "android")]
+async fn ask_folder(_app: &AppHandle, _window: &tauri::WebviewWindow, _title: &str, _dir: &Path) -> Result<PathBuf, String> {
+    Err("no folder chooser here".into())
 }
 
 /// `src` moved to `dest`, over what is there (the reader chose it in the

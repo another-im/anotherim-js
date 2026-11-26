@@ -39,7 +39,7 @@ import { onUploadStatus } from './upload-fallback.js';
 import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, type NoteMark, type PendingUpload } from './uploads.js';
 import type { GatewayChats } from './gateway-chat.js';
 import { thumbnail } from '../protocol/thumbs.js';
-import { writeFile, type TransportFiles } from '../protocol/transport.js';
+import { writeFile, type SaveOptions, type TransportFiles } from '../protocol/transport.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
@@ -1728,7 +1728,7 @@ export class Store {
         return this.#attachments.bytes(url);
     }
 
-    async saveAttachment(url: string, name: string, mime = '', options?: { quiet?: boolean }): Promise<string> {
+    async saveAttachment(url: string, name: string, mime = '', options?: SaveOptions): Promise<string> {
         // By path where the host takes one: the file never comes into the
         // page, whatever its size (#112).
         const out = this.#handOutByPath();
@@ -1760,7 +1760,7 @@ export class Store {
     }
 
     /** Bytes the page made (the XML console's log), saved the way an attachment is. */
-    saveBytes(name: string, bytes: Uint8Array, mime = '', options?: { quiet?: boolean }): Promise<string> {
+    saveBytes(name: string, bytes: Uint8Array, mime = '', options?: SaveOptions): Promise<string> {
         const android = androidFiles();
         if (android) return saveToDownloads(android, name, mime, bytes, t('Saved to Downloads'));
         const files = this.backend.files;

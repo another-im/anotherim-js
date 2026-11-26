@@ -181,14 +181,31 @@ export class TauriTransport implements Transport {
         },
         // The Save dialog is the app's own: the focus it takes is not away (window-attention.ts).
         saveFrom: (path, name, options) =>
-            ownDialog(this.#call<string>('file_save_from', { path, name, title: t('Save'), quiet: options?.quiet === true }), options?.quiet),
+            ownDialog(
+                this.#call<string>('file_save_from', {
+                    path,
+                    name,
+                    title: t('Save'),
+                    quiet: options?.quiet === true,
+                    ...(options?.folder ? { folder: options.folder } : {}),
+                }),
+                options?.quiet || !!options?.folder,
+            ),
+        pickFolder: () => ownDialog(this.#call<{ id: string; path: string }>('file_pick_folder', { title: t('Save all') })),
         scratch: (name) => this.#call<string>('file_scratch', { name }),
         take: async (path) => new Uint8Array(await this.#call<ArrayBuffer>('file_take', { path })),
         drop: async (path) => {
             await this.#call<null>('file_drop', { path });
         },
         save: (name, bytes, options) =>
-            ownDialog(this.#call<string>('file_save', bytes, { ...saveHeaders(name, bytes), ...(options?.quiet ? { 'x-quiet': '1' } : {}) }), options?.quiet),
+            ownDialog(
+                this.#call<string>('file_save', bytes, {
+                    ...saveHeaders(name, bytes),
+                    ...(options?.quiet ? { 'x-quiet': '1' } : {}),
+                    ...(options?.folder ? { 'x-folder': options.folder } : {}),
+                }),
+                options?.quiet || !!options?.folder,
+            ),
         clipboardImage: async () => {
             const png = await this.#call<ArrayBuffer>('clipboard_image', {});
             return png.byteLength ? new Uint8Array(png) : null;

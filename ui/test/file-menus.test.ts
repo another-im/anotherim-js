@@ -118,7 +118,9 @@ describe('a message of several files (#144)', () => {
         expect(of(album('three cats'), { file: 0 }).map((i) => i.label)).not.toContain('Copy text');
         const words = of(album('three cats'), { text: true }).map((i) => i.label);
         expect(words).toContain('Copy text');
-        for (const l of ['Copy image', 'Save…', 'Save all', 'Copy URL', 'Delete from cache']) expect(words).not.toContain(l);
+        // The album's own Save all stays (the user, 2026-11-26), no one picture's items.
+        expect(words).toContain('Save all');
+        for (const l of ['Copy image', 'Save…', 'Copy URL', 'Delete from cache']) expect(words).not.toContain(l);
     });
 });
 
@@ -221,5 +223,95 @@ describe('the bubble says where the menu was opened', () => {
         });
         ds.press(new CustomEvent('message-press', { detail: { key: keyOf(m), x: 1, y: 2, pointerId: 3, file: 1 }, cancelable: true }));
         expect(menus).toEqual([[keyOf(m), 1, 2, undefined, { file: 1, text: undefined }]]);
+    });
+});
+
+/*
+ * Forward and Save by where the menu was opened (the user, 2026-11-26:
+ * "the click should respect which photo we clicked -- then we can
+ * forward/save it separately; while clicking the bubble itself should be
+ * able to 1) forward it all 2) save it all").
+ */
+describe('one picture of an album, or the album', () => {
+    it('Forward… on a picture forwards that picture alone, its preview narrowed to it', async () => {
+        const { store, of } = await menu();
+        const m = album('three cats');
+        const open = vi.spyOn(store.ui, 'open').mockImplementation(() => {});
+        of(m, { file: 1 })
+            .find((i) => i.label === 'Forward…')!
+            .run();
+        const [kind, props] = open.mock.calls[0]! as [string, Record<string, unknown>];
+        expect(kind).toBe('forward');
+        expect(props).toMatchObject({ acc: ACC, chat: PAVEL, messageKey: keyOf(m), files: { [keyOf(m)]: [1] }, encryptedFiles: 0 });
+    });
+
+    it('Forward… on the bubble or the caption forwards the whole album', async () => {
+        const { store, of } = await menu();
+        const m = album('three cats');
+        const open = vi.spyOn(store.ui, 'open').mockImplementation(() => {});
+        for (const scope of [{}, { text: true }]) {
+            of(m, scope)
+                .find((i) => i.label === 'Forward…')!
+                .run();
+        }
+        for (const [, props] of open.mock.calls as Array<[string, Record<string, unknown>]>) {
+            expect(props.messageKey).toBe(keyOf(m));
+            expect(props).not.toHaveProperty('files');
+        }
+    });
+
+    it('a picture with no url yet, or a message of one picture, forwards the message as it is', async () => {
+        const { store, of } = await menu();
+        const open = vi.spyOn(store.ui, 'open').mockImplementation(() => {});
+        of(captioned(), { file: 0 })
+            .find((i) => i.label === 'Forward…')!
+            .run();
+        const waiting = msg({ content: { type: 'media', caption: '', attachments: [pic(urls[0]!, 'a.jpg'), pic('', 'b.jpg')] } });
+        of(waiting, { file: 1 })
+            .find((i) => i.label === 'Forward…')!
+            .run();
+        for (const [, props] of open.mock.calls as Array<[string, Record<string, unknown>]>) expect(props).not.toHaveProperty('files');
+    });
+
+    it('Save all on the desktop asks for a folder once and puts every file in it', async () => {
+        const { store, of } = await menu();
+        const files = store.backend.files!;
+        const pick = vi.fn().mockResolvedValue({ id: 'folder-1', path: '/home/ann/Pictures' });
+        (files as { pickFolder?: unknown }).pickFolder = pick;
+        const save = vi.spyOn(store, 'saveAttachment').mockResolvedValue('/home/ann/Pictures/x.jpg');
+        const toast = vi.spyOn(store.ui, 'toast');
+        of(album())
+            .find((i) => i.label === 'Save all')!
+            .run();
+        await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+        expect(pick).toHaveBeenCalledTimes(1);
+        expect(save.mock.calls.map((c) => [c[0], c[3]])).toEqual(urls.map((u) => [u, { folder: 'folder-1' }]));
+        expect(toast).toHaveBeenCalledWith('Saved to /home/ann/Pictures.', 5000);
+    });
+
+    it('Save all with the folder chooser closed saves nothing', async () => {
+        const { store, of } = await menu();
+        (store.backend.files as { pickFolder?: unknown }).pickFolder = vi.fn().mockRejectedValue(new Error('cancelled'));
+        const save = vi.spyOn(store, 'saveAttachment').mockResolvedValue('');
+        const toast = vi.spyOn(store.ui, 'toast');
+        of(album())
+            .find((i) => i.label === 'Save all')!
+            .run();
+        await new Promise((r) => setTimeout(r, 10));
+        expect(save).not.toHaveBeenCalled();
+        expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('Save all with no folder chooser (a browser) puts every file in the downloads', async () => {
+        const { store, of } = await menu();
+        delete (store.backend.files as { pickFolder?: unknown }).pickFolder;
+        const save = vi.spyOn(store, 'saveAttachment').mockResolvedValue('');
+        const toast = vi.spyOn(store.ui, 'toast');
+        of(album())
+            .find((i) => i.label === 'Save all')!
+            .run();
+        await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+        expect(save.mock.calls.map((c) => c[3])).toEqual([{ quiet: true }, { quiet: true }, { quiet: true }]);
+        expect(toast).toHaveBeenCalledWith('3 files saved to your downloads');
     });
 });
