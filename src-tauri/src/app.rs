@@ -791,12 +791,12 @@ async fn build_target() -> BuildTarget {
     BuildTarget { os, arch, tauri: tauri::VERSION, webview: tauri::webview_version().unwrap_or_default() }
 }
 
-fn backend_args() -> Vec<String> {
-    let mut args = crate::args::fixed_backend_args(CLIENT_FORM);
-    // An `xmpp:` URI is the page's (`deep_link.rs`), and `--profile NAME`
-    // the shell's (profile.rs), never the backend's.
+/// Our own command line as the backend takes it: an `xmpp:` URI is the
+/// page's (`deep_link.rs`), and `--profile NAME` the shell's (profile.rs),
+/// never the backend's.
+fn own_args() -> Vec<String> {
     let all: Vec<String> = std::env::args().skip(1).collect();
-    let own: Vec<String> = crate::profile::strip(&all)
+    crate::profile::strip(&all)
         .into_iter()
         .filter(|a| {
             a != UNIFIEDPUSH_FLAG
@@ -804,20 +804,38 @@ fn backend_args() -> Vec<String> {
                 && a != crate::frame_logic::NO_CUSTOM_CSS_FLAG
                 && !crate::deep_link::has_xmpp_scheme(a)
         })
-        .collect();
-    let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
-    for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
-        if named(flag) {
-            continue;
-        }
-        if let Some(v) = std::env::var_os(var) {
-            let v = v.to_string_lossy().trim().to_owned();
-            if !v.is_empty() {
-                args.push(format!("--{flag}"));
-                args.push(v);
-            }
-        }
-    }
+        .collect()
+}
+
+/// Which of the log's two switches this run was started with, by the
+/// command line or by `ANOTHERIM_DEBUG_LEVEL` / `ANOTHERIM_DEBUG_FILE`
+/// (`args::debug_given`).
+#[derive(serde::Serialize)]
+struct DebugGiven {
+    /// `--debug-level` was given.
+    level: bool,
+    /// `--debug-file` was given.
+    file: bool,
+}
+
+/// For the page's preferences: a level or a file given at the start wins
+/// over the stored `log_level` / `log_to_file` for the run (interop #40),
+/// so the page does not push the stored ones over them.
+#[tauri::command]
+fn debug_given() -> DebugGiven {
+    let (level, file) = crate::args::debug_given(&own_args(), env_var);
+    DebugGiven { level, file }
+}
+
+fn env_var(k: &str) -> Option<String> {
+    std::env::var_os(k).map(|v| v.to_string_lossy().into_owned())
+}
+
+fn backend_args() -> Vec<String> {
+    let mut args = crate::args::fixed_backend_args(CLIENT_FORM);
+    let own = own_args();
+    let named = |flag: &str| crate::args::names(&own, flag);
+    args.extend(crate::args::env_debug_args(&own, env_var));
     // A profile's store (profile.rs): taco's own directories with
     // `profiles/NAME` after them, made now. A directory the command line
     // names wins over the profile's, and is not given twice.
@@ -1541,7 +1559,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                     + &crate::clock::init_script())
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_pick_folder, files::file_open, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move, window_frame::display_caps])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::file_begin, files::file_append, files::file_end, files::file_adopt, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_save_from, files::file_pick_folder, files::file_open, files::file_dropped, files::file_dropped_hold, files::file_dropped_release, files::window_drop_raise, clipboard::clipboard_image, clipboard::clipboard_put_image, sticker_webp::sticker_webp, notify::notify_show, notify::notify_withdraw, notify::notify_context, call_notice::notify_call, call_notice::notify_call_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, device_lock_watch::device_screen_locked, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_rang, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_parent, call_window::call_window_shown, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, build_target, debug_given, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move, window_frame::display_caps])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before

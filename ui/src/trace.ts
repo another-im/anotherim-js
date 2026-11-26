@@ -24,6 +24,8 @@
  *     anotherim.trace('')                  // stop
  */
 
+import { unforwarded } from './console-sink.js';
+
 /** Where a trace goes besides the console. `main.ts` points this at the API. */
 type Sink = (level: string, text: string, obj: string) => void;
 
@@ -95,8 +97,9 @@ export function trace(topic: string, msg: string, detail?: Record<string, unknow
  */
 export function report(topic: string, msg: string, detail?: Record<string, unknown>): void {
     const line = format(msg, detail);
+    // Not forwarded by console-sink.ts as well: the sink below writes it.
     // eslint-disable-next-line no-console
-    console.warn(`[${topic}] ${line}`);
+    unforwarded(() => console.warn(`[${topic}] ${line}`));
     sink?.('warning', line, `frontend.${topic}`);
 }
 

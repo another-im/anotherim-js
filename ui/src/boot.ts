@@ -7,7 +7,7 @@ import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
 import { chosenBackend, workerUrl } from './protocol/backend-choice.js';
 import type { Transport } from './protocol/transport.js';
-import { Store } from './state/store.js';
+import { Store, onStoreOpen } from './state/store.js';
 import { oauthSignIn } from './state/oauth-signin.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
@@ -41,6 +41,7 @@ import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, mockDesktopDeliveryEnv, mockGmsDeliveryEnv, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
+import { consoleSink, forwardConsole } from './console-sink.js';
 import { startMark, startSink, startSynced, traceRequests, tracingStart, watchStart } from './startup-trace.js';
 import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 import { mockWindowShell, tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
@@ -149,6 +150,9 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
 export async function main(): Promise<void> {
     const params = new URLSearchParams(location.search);
     const transport = await pickTransport(params);
+    // The page's warnings and errors into the backend's log (console-sink.ts),
+    // where its stderr is not this console: held until the backend is up.
+    if (transport instanceof TauriTransport) forwardConsole();
     traceRequests(transport);
     // One of the desktop app's windows beside the main one (state/windows.ts):
     // its own block of request tokens, and the main window's duties left to it.
@@ -462,6 +466,7 @@ export async function main(): Promise<void> {
      * one flag is the whole point.
      */
     traceSink((level, text, obj) => store.api.logWrite(level, text, obj));
+    consoleSink((level, text) => store.api.logWrite(level, text, 'frontend.console'));
     // The start's timeline (startup-trace.ts) at `warning`, which the default log keeps.
     startSink((line) => store.api.logWrite('warning', line, 'frontend.start'));
     const traceAsked = params.get('trace');
@@ -472,15 +477,11 @@ export async function main(): Promise<void> {
         // the backend answers in order, so the traces are on before the
         // store hears anything back -- the backend's own start is what the
         // first answer waits for, and the store's no longer waits behind it
-        // for a round trip of its own. An old backend without `get_level`
-        // is not a reason to fail to start; it only means tracing waits to
-        // be asked for by name.
-        store.api.logGetLevel().then(
-            (level) => {
-                if (/^(debug|verbose)$/.test(level)) traceTopics('all');
-            },
-            () => undefined,
-        );
+        // for a round trip of its own. A refusal is not a reason to fail to
+        // start: a libtacky that installs its log module only once the
+        // store is open refuses it this early, so it is asked again then
+        // (`traceFromLevel`).
+        traceFromLevel(store);
     }
 
     Object.defineProperty(globalThis, 'anotherim', {
@@ -502,6 +503,33 @@ export async function main(): Promise<void> {
     // Opened from a notification with no window left to raise: the service
     // worker names the chat in the URL (push/sw.ts, `focusChat`).
     if (params.get('chat')) activate(params.get('acc') ?? '', params.get('chat') ?? '');
+}
+
+/**
+ * Every trace topic on when the backend's log is at `debug` or `verbose`
+ * (`anotherim --debug-level debug` turns both halves up). Asked now, and if
+ * refused (the log module not there before the store opens), once more when
+ * the store opens; a second refusal is said in the console, which reaches
+ * the log where that works (console-sink.ts).
+ */
+export function traceFromLevel(store: Store): void {
+    const take = (level: string): void => {
+        if (/^(debug|verbose)$/.test(level)) traceTopics('all');
+    };
+    store.api.logGetLevel().then(take, (first: unknown) => {
+        console.debug('anotherim: log get_level refused before the store opened, asked again once it does', first);
+        let off: (() => void) | null = null;
+        let done = false;
+        off = onStoreOpen((opened) => {
+            if (done || opened !== store) return;
+            done = true;
+            // Run at once for a store already open, before `off` is assigned.
+            queueMicrotask(() => off?.());
+            store.api.logGetLevel().then(take, (err: unknown) => {
+                console.warn('anotherim: log get_level refused, tracing follows no level', err);
+            });
+        });
+    });
 }
 
 /**

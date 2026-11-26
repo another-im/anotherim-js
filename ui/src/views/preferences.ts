@@ -2730,13 +2730,13 @@ export class AimPreferences extends LitElement {
      */
     #logRows(p: Preferences): unknown[] {
         const fileLog = TauriTransport.available();
-        const writing = !fileLog || p.get(LOG_TO_FILE) !== '0';
+        const writing = !fileLog || p.logToFile;
         return [
             fileLog
                 ? toggleRow({
                       title: t('Write a log file'),
                       subtitle: t('Turn on, reproduce the problem, then send the log with your report.'),
-                      checked: p.get(LOG_TO_FILE) !== '0',
+                      checked: p.logToFile,
                       cls: 'log-to-file',
                       onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
                   })
@@ -2751,7 +2751,7 @@ export class AimPreferences extends LitElement {
                             ),
                       name: 'log-level',
                       options: LEVEL_OPTIONS,
-                      value: p.get(LOG_LEVEL),
+                      value: p.logLevel,
                       control: 'select',
                       onPick: (v) => p.set(LOG_LEVEL, v),
                   })
