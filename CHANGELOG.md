@@ -21,6 +21,10 @@ new words: the end-to-end tests find controls by their English labels.
   your name anywhere in the text or in a link (libtacky issue #55).
 - A workspace made from a Telegram folder shows the folder's groups and
   channels too, once the gateway names their folders (libtacky issue #56).
+- Change password works after a reconnect or a restart (libtacky #59):
+  on servers that only take it right after a password sign-in, the app
+  now signs in once more with the current password to make the change.
+  A wrong current password says so.
 - Group encryption (MLS): "Schedule message…" is not offered in a
   room or channel with MLS, since it would go out unencrypted; messages
   already scheduled there when MLS comes on are cancelled, and the chat

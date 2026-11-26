@@ -250,7 +250,9 @@ export class TackyApi {
     /**
      * The account's password changed at the server (XEP-0077, libtacky's
      * `account change_password`), which stores the new one on success.
-     * `oldPassword` goes to a server whose password form asks for it.
+     * `oldPassword` goes to a server whose password form asks for it, and
+     * signs in the change's own stream where the account's may not change
+     * it (ejabberd after a FAST sign-in, libtacky #59).
      */
     accountChangePassword(acc: string, password: string, oldPassword = ''): Promise<string> {
         return this.wire.account.change_password<string>(oldPassword ? { acc, password, old_password: oldPassword } : { acc, password });
