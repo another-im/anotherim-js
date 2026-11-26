@@ -1901,7 +1901,7 @@ export class AimComposer extends LitElement {
         const next = `${c.command} ${rest}`;
         this.cmdPicker = null;
         if (el) {
-            el.value = next;
+            if (!this.#edit(el, next)) el.value = next;
             el.setSelectionRange(next.length, next.length);
             el.focus();
         }
@@ -2030,7 +2030,7 @@ export class AimComposer extends LitElement {
         this.#closePicker();
         const next = head + after;
         if (el) {
-            el.value = next;
+            if (!this.#edit(el, next)) el.value = next;
             el.setSelectionRange(head.length, head.length);
         }
         this.draft = next;
@@ -2062,7 +2062,7 @@ export class AimComposer extends LitElement {
                   },
         );
         this.#closePicker();
-        el.value = next.text;
+        if (!this.#edit(el, next.text)) el.value = next.text;
         el.setSelectionRange(next.caret, next.caret);
         this.draft = next.text;
         this.value = next.text;
@@ -2370,6 +2370,36 @@ export class AimComposer extends LitElement {
         this.armed = false;
         this.#closePicker();
     };
+
+    /**
+     * The field's words made `next` as an edit of its own (a mention or a
+     * command picked): only the part that differs is selected and typed over
+     * with insertText, so Ctrl+Z takes the pick back as it would a typed word
+     * (issue #170). A plain `value` write empties the field's undo. Only with
+     * the caret in the field, where the engine edits; false when it was not
+     * done, and the caller sets the words by hand.
+     */
+    #edit(el: HTMLTextAreaElement, next: string): boolean {
+        if (this.shadowRoot?.activeElement !== el || typeof document.execCommand !== 'function') return false;
+        const now = el.value;
+        if (now === next) return true;
+        let a = 0;
+        while (a < now.length && a < next.length && now[a] === next[a]) a++;
+        let b = 0;
+        while (b < now.length - a && b < next.length - a && now[now.length - 1 - b] === next[next.length - 1 - b]) b++;
+        const words = next.slice(a, next.length - b);
+        el.setSelectionRange(a, now.length - b);
+        this.#inserting = true;
+        try {
+            document.execCommand(words ? 'insertText' : 'delete', false, words);
+        } finally {
+            this.#inserting = false;
+        }
+        // The input it fired may have read a picker into being: the pick is made.
+        this.#closePicker();
+        this.cmdPicker = null;
+        return el.value === next;
+    }
 
     /**
      * `text` where the caret is, over what is selected. insertText keeps the

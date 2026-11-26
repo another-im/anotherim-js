@@ -19,6 +19,7 @@ import { networkBadges, useCallGateways } from './state/network-badge.js';
 import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
+import { installUndoKeys } from './views/undo-keys.js';
 import { idleReport } from './state/idle.js';
 import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
 import { macDesktop, noticeShellSync, tauriNoticeShell } from './state/notice-shell.js';
@@ -246,6 +247,9 @@ export async function main(): Promise<void> {
     installEmptySpace(document, { shell: inTauri, desktop: inTauri && !androidShell(), dev: import.meta.env.DEV });
     // A pinch never zooms the page (views/no-zoom.ts).
     installNoZoom(window);
+    // Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) in a text field on Linux, where
+    // WebKitGTK binds no key to undo (views/undo-keys.ts, issue #170).
+    if (inTauri || import.meta.env.VITE_MOCK === '1') installUndoKeys(window);
     // The mock as the Android gms build (`?gms`): the delivery step's Google
     // choice; with a desktop's background settings (`?autostart`): Settings'
     // "Start with the system".
