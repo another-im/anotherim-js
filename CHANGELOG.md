@@ -12,6 +12,8 @@ new words: the end-to-end tests find controls by their English labels.
   room or channel with MLS, since it would go out unencrypted; messages
   already scheduled there when MLS comes on are cancelled, and the chat
   says so.
+- Android: a long press on a workspace tile keeps its menu open when
+  the finger lifts, as the chat rows' does since #98.
 - Start at login is off until you turn it on, on every system. The app
   no longer adds itself to the desktop's autostart, the Windows Run key or
   the Flatpak's background apps once the tray icon shows, and the Windows
