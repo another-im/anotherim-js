@@ -29,8 +29,8 @@ chat's page instead of timing anything.
     BENCH_SIZE=3840x2160 make bench-typing
     docker/run.sh env BENCH_SIZE=3840x2160 python3 tools/perf/bench-typing-webkit.py build/ui-mock
     BENCH_MODES=type,caret,blur BENCH_REPS=3 BENCH_SIZE=1400x800 BENCH_BIG=2000,5000,20000
-    BENCH_DAMAGE=default|all|keep    # default: UseDamagingInformationForCompositing off, as the shell does;
-                                     # all: both features off (0.7.20); keep: WebKit's own default, both on
+    BENCH_DAMAGE=keep|compositing|all  # keep: WebKit's own default, both on, as the shell runs since WebKitGTK 2.54.2;
+                                     # compositing: UseDamagingInformationForCompositing off (0.8 to 0.9.0-beta10); all: both off (0.7.20)
     BENCH_CHAT=<jid>                 # the chat to type in (default: the long chat under BENCH_BIG, else the first)
     BENCH_DISPLAY=broadway|wayland   # wayland: a headless weston, GL by Mesa's software renderer, WebKit's accelerated path
     BENCH_TARGET=composer|filter|plain|plainchat|plainlist|plainform|plaincomposer
@@ -66,7 +66,7 @@ MODES = (os.environ.get('BENCH_MODES') or 'type,caret,blur').split(',')
 REPS = int(os.environ.get('BENCH_REPS') or 3)
 BIG = os.environ.get('BENCH_BIG') or ''
 WIDTH, HEIGHT = (int(x) for x in (os.environ.get('BENCH_SIZE') or '1400x800').split('x'))
-DAMAGE = os.environ.get('BENCH_DAMAGE') or 'default'
+DAMAGE = os.environ.get('BENCH_DAMAGE') or 'keep'
 CHAT = os.environ.get('BENCH_CHAT') or ''
 TEXT = os.environ.get('BENCH_TEXT') or 'The quick brown fox jumps over the lazy dog, and then it types some more'
 RATE_MS = int(os.environ.get('BENCH_RATE_MS') or 100)
@@ -489,7 +489,7 @@ def sample() -> dict:
 
 def apply_damage(settings: WebKit2.Settings) -> list[str]:
     """The damage features as BENCH_DAMAGE asks; what was turned off."""
-    off = {'default': ['UseDamagingInformationForCompositing'],
+    off = {'compositing': ['UseDamagingInformationForCompositing'],
            'all': ['UseDamagingInformationForCompositing', 'PropagateDamagingInformation'],
            'keep': []}[DAMAGE]
     done = []

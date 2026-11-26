@@ -376,7 +376,6 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
-        whole_frames(window);
         allow_own_capture(window);
         no_pinch_zoom(window);
         no_native_menu(window);
@@ -390,146 +389,6 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
     let _ = window;
-}
-
-/// WebKitGTK's compositor set to paint whole frames (webkit_damage.rs):
-/// the header's blink between two chats, a buffer of the compositor's swap
-/// chain kept stale. The page still reports the damage of each frame; the
-/// GTK3 UI process redraws the view whole regardless.
-///
-/// Before the view's first load (L-9): the web process takes the
-/// preferences as they are when its page is made, at the view's first
-/// load, which wry issues inside the window's `build()`; `with_webview`
-/// runs only on a later turn of the loop, after it. So the features are
-/// set from an emission hook on GtkWidget's `parent-set`, which wry's
-/// `new_gtk` emits when it packs the new view into the window, before it
-/// loads anything (wry 0.57 `add_to_container`, then `load_uri`): every
-/// view of the process, the first window's included. Installed once,
-/// before the main window is made (`make_window`); where it cannot be,
-/// each page window's view is reached as before (`whole_frames`). The
-/// line said once on stderr names whether the view had begun to load.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-static DAMAGE_HOOKED: AtomicBool = AtomicBool::new(false);
-
-/// The features to turn off, from `ANOTHERIM_WEBKIT_DAMAGE`; empty, said
-/// once, when they are kept as they are.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn damage_off() -> &'static [&'static str] {
-    use crate::webkit_damage;
-    static OFF: OnceLock<&'static [&'static str]> = OnceLock::new();
-    OFF.get_or_init(|| {
-        let keep = std::env::var(webkit_damage::KEEP_VAR).ok();
-        let off = webkit_damage::off_features(keep.as_deref());
-        if off.is_empty() {
-            eprintln!("anotherim: WebKitGTK's damage features kept as they are ({}={})", webkit_damage::KEEP_VAR, keep.unwrap_or_default());
-        }
-        off
-    })
-}
-
-/// The features off on `view`'s settings; said once, with whether the
-/// view had already begun its first load. On GTK's thread.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn damage_apply(view: &webkit2gtk::WebView, off: &'static [&'static str]) {
-    use crate::webkit_damage::{self, Applied};
-    use gtk::glib::translate::ToGlibPtr;
-    use webkit2gtk::WebViewExt;
-    static SAID: AtomicBool = AtomicBool::new(false);
-    let Some(settings) = view.settings() else {
-        eprintln!("anotherim: the webview has no settings, WebKit's damage features stay as they are");
-        return;
-    };
-    let loading = view.is_loading() || view.uri().is_some_and(|u| !u.is_empty());
-    let raw: *mut webkit2gtk::ffi::WebKitSettings = settings.to_glib_none().0;
-    // SAFETY: the view's own WebKitSettings, alive for the call, on GTK's thread.
-    let applied = unsafe { webkit_damage::apply(raw.cast::<std::ffi::c_void>(), off) };
-    if SAID.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let when = if loading { "after its first load began" } else { "before its first load" };
-    match applied {
-        Applied::NoApi => eprintln!("anotherim: WebKitGTK before 2.42, no feature API: damage features left as they are"),
-        Applied::Off(turned) if turned.is_empty() => eprintln!("anotherim: WebKitGTK lists no damage feature, nothing to turn off"),
-        Applied::Off(turned) => eprintln!(
-            "anotherim: WebKitGTK damage features off {when}: {} ({}=1 keeps WebKit's default, =0 turns both off)",
-            turned.join(", "),
-            webkit_damage::KEEP_VAR
-        ),
-    }
-}
-
-/// The `parent-set` emission hook (`DAMAGE_HOOKED`), installed once on
-/// the main thread. Its failure leaves the per-window path.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn whole_frames_before_load() {
-    use gtk::glib::gobject_ffi;
-    use gtk::glib::translate::IntoGlib;
-    use gtk::prelude::StaticType;
-    if DAMAGE_HOOKED.load(Ordering::SeqCst) || !gtk::is_initialized_main_thread() {
-        return;
-    }
-    if damage_off().is_empty() {
-        DAMAGE_HOOKED.store(true, Ordering::SeqCst);
-        return;
-    }
-    // On GTK's thread, for every `parent-set` of any widget: `values[0]` is
-    // the widget; only a WebKitWebView's settings are touched.
-    unsafe extern "C" fn hook(
-        _hint: *mut gobject_ffi::GSignalInvocationHint,
-        n: u32,
-        values: *const gobject_ffi::GValue,
-        _data: gtk::glib::ffi::gpointer,
-    ) -> gtk::glib::ffi::gboolean {
-        use gtk::glib::translate::FromGlibPtrNone;
-        // SAFETY: GLib hands the emission's `n` values, the instance first;
-        // the object is checked to be a WebKitWebView before it is taken as
-        // one, and a reference is held for the call.
-        unsafe {
-            if n == 0 || values.is_null() {
-                return gtk::glib::ffi::GTRUE;
-            }
-            let obj = gobject_ffi::g_value_get_object(values);
-            if obj.is_null() || gobject_ffi::g_type_check_instance_is_a(obj.cast(), webkit2gtk::ffi::webkit_web_view_get_type()) == 0 {
-                return gtk::glib::ffi::GTRUE;
-            }
-            let view = webkit2gtk::WebView::from_glib_none(obj.cast::<webkit2gtk::ffi::WebKitWebView>());
-            damage_apply(&view, damage_off());
-        }
-        gtk::glib::ffi::GTRUE
-    }
-    let widget = gtk::Widget::static_type().into_glib();
-    // SAFETY: GTK is initialised and this is its thread; the class is
-    // referenced for good so its signals exist, and the hook is a plain
-    // function with no data to free.
-    let id = unsafe {
-        gobject_ffi::g_type_class_ref(widget);
-        gobject_ffi::g_signal_lookup(c"parent-set".as_ptr(), widget)
-    };
-    if id == 0 {
-        eprintln!("anotherim: GtkWidget has no parent-set signal, WebKit's damage features follow each window");
-        return;
-    }
-    // SAFETY: as above; `parent-set` is not a G_SIGNAL_NO_HOOKS signal.
-    unsafe {
-        gobject_ffi::g_signal_add_emission_hook(id, 0, Some(hook), std::ptr::null_mut(), None);
-    }
-    DAMAGE_HOOKED.store(true, Ordering::SeqCst);
-}
-
-/// The per-window path, where the hook is not installed: the window's view
-/// reached on a later turn of the loop, after its first load was issued.
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn whole_frames(window: &tauri::WebviewWindow) {
-    if DAMAGE_HOOKED.load(Ordering::SeqCst) {
-        return;
-    }
-    let off = damage_off();
-    if off.is_empty() {
-        return;
-    }
-    if let Err(err) = window.with_webview(move |wv| damage_apply(&wv.inner(), off)) {
-        eprintln!("anotherim: WebKit's damage features stay as they are, the webview was not reached: {err}");
-    }
 }
 
 /// Whether this process runs in the Flatpak, whose sandbox has
@@ -1151,9 +1010,6 @@ fn mono_ms() -> u64 {
 /// `chat`: the account and the chat the page opens at start (a push's
 /// notice clicked before there was a page, boot.ts's `chat`).
 fn make_window(app: &AppHandle, chat: Option<(String, String)>) {
-    // Before any view is made (L-9, `DAMAGE_HOOKED`).
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-    whole_frames_before_load();
     window_frame::setup(app, chat);
     // The system's sleep closes the messages' tier on macOS and Windows,
     // the screen's lock holds the prompt (device_lock.rs); nothing on

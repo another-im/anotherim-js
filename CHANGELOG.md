@@ -8,6 +8,11 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Linux: the workaround for the chat header's blink is gone, since
+  WebKitGTK 2.54.2 fixed the blink itself; WebKit draws only what changed
+  again, so the app uses less CPU when idle. ANOTHERIM_WEBKIT_DAMAGE is
+  gone with it. The Flatpak is built on the GNOME 50 runtime with
+  WebKitGTK 2.54.3.
 - Group encryption (MLS): "Schedule message…" is not offered in a
   room or channel with MLS, since it would go out unencrypted; messages
   already scheduled there when MLS comes on are cancelled, and the chat
