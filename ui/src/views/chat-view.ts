@@ -3205,7 +3205,7 @@ export class AimChatView extends LitElement {
         // A message picked file by file (#144 item 3) loses those files on
         // this device only, so it never offers Delete for everyone.
         const rows = sel.rows;
-        const ours = rows.some((m) => !sel.filesOf(keyOf(m)) && canDelete(m, chat));
+        const ours = rows.some((m) => !sel.filesOf(keyOf(m)) && canDelete(m));
         if (ours || rows.some(deletableLocally)) {
             out.push({
                 id: ours ? 'delete' : 'delete-locally',

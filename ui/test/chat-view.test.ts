@@ -1251,13 +1251,17 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('hides Delete in a room', async () => {
+    it('offers Delete… on ours in a room, Delete locally on another\'s (anotherim-js#99)', async () => {
         const { store, done } = await page(ROOM);
         const chat = CHATS.find((c) => c.jid === ROOM)!;
         const m = { ...HISTORY[ROOM]!.at(-1)!, is_outgoing: true };
         const labels = menuItems('message', { acc: ACC, chat, message: m }, store).map((i) => i.label);
         expect(labels).toContain('Edit');
-        expect(labels).not.toContain('Delete');
+        expect(labels).toContain('Delete…');
+        expect(labels).not.toContain('Delete locally');
+        const theirs = menuItems('message', { acc: ACC, chat, message: { ...m, is_outgoing: false } }, store).map((i) => i.label);
+        expect(theirs).toContain('Delete locally');
+        expect(theirs).not.toContain('Delete…');
         await done();
     });
 
