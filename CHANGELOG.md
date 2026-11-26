@@ -8,122 +8,38 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
-- Albums: Forward… on one picture of an album (right-click or long press
-  on it, or the viewer's Forward) sends that picture alone; on the caption
-  or beside the pictures it sends the whole album. "Save all" is on the
-  caption's menu too, and on the desktop it asks for a folder once and saves
-  every file there (issue #144).
-- Linux: Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redo in the composer
-  and every other text field; WebKitGTK binds no key to undo, so they did
-  nothing (issue #170). A mention or a bot command picked into the
-  composer is undone with one Ctrl+Z as well.
-- New messages, replies among them, show again while the chat is open
-  after a jump into older messages (a reply's quote, a search hit, a pin)
-  and the way back to where you were or down to the newest message (#171).
-  They showed only after leaving the chat and opening it again.
-- Rooms and Telegram channels: your own message's menu has "Delete…"
-  again (it was "Delete locally"), and "Delete for everyone" retracts it in
-  the room, as in a 1:1 chat. It reads "Message retracted" for everyone; a
-  retraction that cannot be sent says so (issue #99).
-- Workspace look: the "Use for all chats" switch is gone from "Set
-  wallpaper…" (that sheet is for one chat now). A chat's look is its own,
-  else its workspace's Appearance, else Settings. An account keeps only its
-  colour. The look an account had for all its chats moves once into the
-  Chats workspace's Appearance (wallpaper and a colour accent; dim, blur
-  and an Auto accent are dropped). With several accounts, the first enabled
-  account's look wins, and what Chats already set stays.
-- Settings, Appearance: while the workspace in front has its own theme or
-  accent, one line says "This workspace uses its own theme", with Edit to
-  open it. The Theme row shows this device's pick.
-- Account colour rings in the chat list are thinner, and show only when
-  the chats in view come from two accounts or more.
-- With two accounts or more, the list's header names the workspace in front
-  (Default too, when it is the only one) over "N accounts connected"; it
-  said "Chats" while Default was alone.
-- Linux: the workaround for the chat header's blink is gone, since
-  WebKitGTK 2.54.2 fixed the blink itself; WebKit draws only what changed
-  again, so the app uses less CPU when idle. ANOTHERIM_WEBKIT_DAMAGE is
-  gone with it. The Flatpak is built on the GNOME 50 runtime with
-  WebKitGTK 2.54.3.
-- Linux AppImage: WebKitGTK 2.54.3 (was 2.54.2), the security release
-  WSA-2026-0007.
-- Linux AppImage: no more "undefined symbol: g_once_init_leave_pointer"
-  and "Failed to load module" lines on hosts with a newer GLib. The
-  AppImage loads its own GIO modules instead of the host's, so settings
-  are saved to the desktop's dconf again, and the file dialog shows network
-  places and Trash through the host's GVfs. The PackageKit GTK module
-  message is gone too.
-- Linux AppImage: HTTPS in the app's web view (WebKit) works on Debian
-  and Ubuntu, checked against the system's trusted authorities; Fedora,
-  EL, Arch and openSUSE use their own store the same way.
-- A chat's notifications are one menu entry, "Notifications", in the chat
-  list's and the chat's menus (was "Mute…" or "Unmute", and for a room
-  "Every message" or "Mentions only"). It opens the levels in the menu's
-  place: "All messages", for a room "Mentions only", "Quiet" (every
-  message shown with no sound, a mention still rings; libtacky 1.3, synced
-  to your other devices and pushed silently) and "Off…" (the durations).
-  A quiet chat shows a crossed speaker in the list. The swipe's Mute and
-  contact info's Mute… stay.
-- Mentions: only messages that address you notify in a room on "Mentions
-  only": an @-mention, or your name opening the message ("Max: ..."), not
-  your name anywhere in the text or in a link (libtacky issue #55).
-- A workspace made from a Telegram folder shows the folder's groups and
-  channels too, once the gateway names their folders (libtacky issue #56).
-- Change password works after a reconnect or a restart (libtacky #59):
-  on servers that only take it right after a password sign-in, the app
-  now signs in once more with the current password to make the change.
-  A wrong current password says so.
+## 0.9.0-beta11 — 2026-11-26
+
+Built on libtacky 1.3.0-rc5.
+
 - Workspaces: one workspace, "Chats", holds every chat of every account
-  and takes the place of the "Everything" tile. It syncs, can be renamed
-  and edited, and deleted while another workspace is there; the last one
-  always stays. A new install starts with Chats alone. Its name is shown in
-  your language until you rename it.
-- On a phone, pull the chat list down at the top for the search bar, as on
-  iOS, and up past its end for the workspaces' bar (the tiles and "+ New").
-  The pulled bar goes again when the list scrolls or you tap elsewhere; a
-  long press on a tile edits or deletes it. "Show search bar" still keeps
-  the search out; with two workspaces or more the bar stays out as before.
-- Group encryption (MLS): "Schedule message…" is not offered in a
-  room or channel with MLS, since it would go out unencrypted; messages
-  already scheduled there when MLS comes on are cancelled, and the chat
-  says so.
-- Android: a long press on a workspace tile keeps its menu open when
-  the finger lifts, as the chat rows' does since #98.
-- The account menu of 0.8 is back: Set status…, My profile, Saved
-  messages, Calls, Contacts, Bookmarks, Stickers, Service discovery; then
-  XML console, Disconnect (Reconnect) and Log out…; then Settings and Open
-  new window. With one account the list header is that account again
-  (picture, name, status) and a click opens the menu, with "Add an
-  account…" in it. With two or more the header has the ☰, the list's name
-  and "N accounts connected"; the drawer holds the same menu under the ▾
-  account list. The header switches as accounts are added, removed,
-  enabled or disabled.
-- Start at login is off until you turn it on, on every system. The app
-  no longer adds itself to the desktop's autostart, the Windows Run key or
-  the Flatpak's background apps once the tray icon shows, and the Windows
-  installer's "Start with Windows" box is unticked unless the app already
-  starts with Windows. An autostart that is already there is left as it
-  is; Settings' "Start with the system" turns it off.
-- Group encryption (MLS) beside a room: a device just added reads the
-  message sent with its welcome, and what the room's history holds from
-  before a late welcome, instead of showing it as unreadable for good.
-- Rooms: MLS beside a room. The padlock's menu has "MLS (group)" between
-  "OMEMO" and "No encryption" in a members-only room; a room another
-  member turned MLS on for says MLS in its padlock and Room details, not
-  OMEMO; its MLS lines are no longer marked "Not encrypted"; "No
-  encryption" there turns MLS off for this device too (interop #39).
-- The arrow at the foot of a chat goes back to where you were reading
-  before a jump (a reply's quote, a search hit, a pin, the media
-  browser), then to the newest message on the next press, as Telegram's
-  does. Jumping on from where a jump landed, as through search hits,
-  keeps the place you first left; reading back down to it lets it go.
-  While it would go back, the arrow is named "Back to where you were
-  reading" instead of "Jump to the latest message".
-- Group encryption (MLS): a file, picture, voice message or album sent
-  into a room or channel with MLS is always uploaded encrypted, its key
-  and preview only inside the sealed message, and is no longer marked
-  "Not encrypted"; forwarding an encrypted file there no longer asks to
-  send it unencrypted.
+  in place of "Everything" and always remains; a workspace has its own
+  Appearance (theme, accent, wallpaper, shape), and an account keeps
+  only its colour. On a phone, pull the list down for search and up past
+  its end for the workspaces' bar.
+- Notifications are one menu entry with "All messages", "Mentions only",
+  "Quiet" (no sound, mentions still ring; synced) and "Off…". Only
+  messages that address you count as mentions (libtacky #55).
+- The account menu of 0.8 is back (one account: the header opens it;
+  several: the ☰ drawer holds it). Start at login is off until you turn
+  it on.
+- Chats: the arrow at the foot goes back to where you were reading
+  after a jump, then to the newest; new messages show again after a jump
+  (#171). Rooms: "Delete for everyone" on your own message (#99).
+  Albums: Forward… on one picture sends it alone, "Save all" asks for a
+  folder on the desktop (#144).
+- Group encryption (MLS) beside a room: "MLS (group)" in the padlock's
+  menu; files go up encrypted; nothing is scheduled there; a device just
+  added reads what came with its welcome.
+- Linux: Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo (#170); WebKitGTK
+  2.54.3 (AppImage, Flatpak on GNOME 50), less idle CPU, the AppImage's
+  HTTPS checked against the system's authorities and its GIO modules its
+  own. Change password works after a reconnect (libtacky #59); a
+  Telegram folder's workspace shows its groups and channels (#56).
+- Rooms: a private message to a room member goes from inside the room;
+  the device joins the room first if it only follows it or lost its seat
+  in a reconnect, and a room that will not let it in shows "Not sent: you
+  are not in this room" with Retry (interop #52).
 
 ## 0.9.0-beta10 — 2026-11-24
 

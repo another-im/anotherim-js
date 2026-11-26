@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.9.0~beta11" date="2026-11-26" type="development">
+      <description>
+        <p>
+          another.im 0.9.0-beta11, built on libtacky 1.3.0-rc5: the Chats
+          workspace and workspace appearance, one Notifications menu with
+          a quiet level, the account menu back, the way back after a jump,
+          MLS rooms in the padlock menu, and undo on Linux.
+        </p>
+      </description>
+    </release>
     <release version="0.9.0~beta10" date="2026-11-24" type="development">
       <description>
         <p>
