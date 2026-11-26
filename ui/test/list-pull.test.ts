@@ -6,6 +6,7 @@ import { chatlistView, SHOW_SEARCH, SHOW_WORKSPACES } from '../src/state/chatlis
 import { Store } from '../src/state/store.js';
 import { tags } from '../src/state/tags.js';
 import { workspaces } from '../src/state/workspaces.js';
+import { backAtRoot, dismissRootLayer } from '../src/state/shell.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import { ListPull, PULL_PX, REVEAL_AT, pullProgress, type PullEnd } from '../src/views/list-pull.js';
 import '../src/views/features.js';
@@ -51,7 +52,7 @@ describe('ListPull', () => {
     function host(may: PullEnd[] = ['top', 'end']) {
         const seen: string[] = [];
         const pullHost = {
-            may: (end: PullEnd) => may.includes(end),
+            may: (end: PullEnd, _at: number) => may.includes(end),
             progress: (end: PullEnd, p: number) => seen.push(`${end} ${p.toFixed(2)}`),
             done: (end: PullEnd, open: boolean) => seen.push(`${end} ${open ? 'open' : 'back'}`),
         };
@@ -77,7 +78,8 @@ describe('ListPull', () => {
         fire('pointerup', x1, y1);
     }
 
-    it('follows the finger at half its travel, the Swift threshold keeping the bar out', () => {
+    it('follows the finger, a short pull (72 px, kept past some 63) the whole bar', () => {
+        expect(PULL_PX).toBe(72);
         expect(pullProgress(PULL_PX / 2)).toBe(0.5);
         expect(pullProgress(PULL_PX * 3)).toBe(1);
         expect(pullProgress(-20)).toBe(0);
@@ -163,7 +165,7 @@ describe('the chat list on a phone', () => {
         return { store, el, root, scroll: root.querySelector<HTMLElement>('.scroll')! };
     }
 
-    it('pulled down at the top, the search row grows with the finger and stays out past the threshold, unfocused', async () => {
+    it('pulled down at the top, the search row grows with the finger and stays out past the threshold, focused as the glass leaves it', async () => {
         phone();
         const { el, root, scroll } = await world();
         const row = () => root.querySelector<HTMLElement>('.search-row')!;
@@ -173,15 +175,61 @@ describe('the chat list on a phone', () => {
         expect(row().hidden).toBe(false);
         expect(row().classList.contains('pulling')).toBe(true);
         expect(row().style.height).toBe('21px');
+        expect(row().classList.contains('ready')).toBe(false);
         lift();
         await el.updateComplete;
         // Short of the threshold: back.
         expect(row().hidden).toBe(true);
-        pull(scroll, 100, 100 + PULL_PX)();
+        // Far enough, the row says so before the finger lifts.
+        const go = pull(scroll, 100, 100 + PULL_PX);
+        await el.updateComplete;
+        expect(row().classList.contains('ready')).toBe(true);
+        go();
+        // The caret in the field at the lift itself (the keyboard comes with it on Android).
+        expect(root.activeElement).toBe(root.querySelector('input.search'));
         await el.updateComplete;
         expect(row().hidden).toBe(false);
         expect(row().classList.contains('pulling')).toBe(false);
+        expect(root.activeElement).toBe(root.querySelector('input.search'));
+    });
+
+    it('a finger scrolling the list takes the caret (and the keyboard) away; empty, the pulled row goes', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
+        const input = root.querySelector<HTMLInputElement>('input.search')!;
+        expect(root.activeElement).toBe(input);
+        // A scroll with no finger on the list (the keyboard resizing it) keeps it.
+        scroll.dispatchEvent(new Event('scroll'));
+        expect(root.activeElement).toBe(input);
+        const touch = (type: string, n: number) => {
+            const e = new Event(type, { bubbles: true }) as Event & { touches: unknown[] };
+            Object.defineProperty(e, 'touches', { value: n ? [{ clientX: 150, clientY: 300 }] : [] });
+            scroll.dispatchEvent(e);
+        };
+        touch('touchstart', 1);
+        scroll.dispatchEvent(new Event('scroll'));
+        touch('touchend', 0);
         expect(root.activeElement).toBeNull();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
+    });
+
+    it('the press that stops a flick at the top is no pull', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        const e = new Event('scroll');
+        clock = Math.max(clock, performance.now()) + 30;
+        Object.defineProperty(e, 'timeStamp', { value: clock });
+        scroll.dispatchEvent(e);
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
+        clock += 400;
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(false);
     });
 
     it('with Show search bar on there is nothing to pull: the row is out already', async () => {
@@ -228,16 +276,28 @@ describe('the chat list on a phone', () => {
         expect(ws.pulled).toBe(false);
     });
 
-    it('no pull up with Show workspaces off, nor with the bar out already (two workspaces)', async () => {
+    it('no pull up with Show workspaces off', async () => {
         phone();
         const off = await world({ [SHOW_WORKSPACES]: '0' });
         expect(workspaces(off.store).pullable).toBe(false);
         pull(off.scroll, 500, 500 - PULL_PX)();
         expect(workspaces(off.store).pulled).toBe(false);
-        document.body.replaceChildren();
-        const two = await world();
-        await tags(two.store).save({ name: 'Work', filter: {} });
-        expect(workspaces(two.store).railShown).toBe(true);
-        expect(workspaces(two.store).pullable).toBe(false);
+    });
+
+    it('with two workspaces the bar is away too until pulled up (the user, 2026-11-27: "just like search bar, hidden by default"); a step back puts it away', async () => {
+        phone();
+        const { store, scroll } = await world();
+        await tags(store).save({ name: 'Work', filter: {} });
+        const ws = workspaces(store);
+        expect(ws.railShown).toBe(true);
+        expect(ws.barShown).toBe(false);
+        expect(ws.pullable).toBe(true);
+        pull(scroll, 500, 500 - PULL_PX)();
+        await waitUntil(() => ws.pulled);
+        expect(ws.barShown).toBe(true);
+        expect(backAtRoot(store)).toBe(false);
+        expect(dismissRootLayer()).toBe(true);
+        expect(ws.pulled).toBe(false);
+        expect(ws.barShown).toBe(false);
     });
 });

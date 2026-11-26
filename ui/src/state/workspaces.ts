@@ -182,21 +182,25 @@ export class Workspaces extends Observable {
     /**
      * The phone's bar pulled up past the list's end (views/list-pull.ts; the
      * user, 2026-11-26: "pulling up at the bottom opens the workspaces list
-     * with +"), there until the list scrolls or a press lands elsewhere.
-     * Only while Show workspaces is on and the bar is not out anyway.
+     * with +"), there until the list scrolls, a press lands elsewhere or a
+     * step back. Only while Show workspaces is on.
      */
     get pulled(): boolean {
-        return this.#pulled && !this.railShown && chatlistView(this.#store).workspacesShown;
+        return this.#pulled && chatlistView(this.#store).workspacesShown;
     }
 
-    /** The phone's bar: out with two workspaces or more, or pulled up. */
+    /**
+     * The phone's bar is out only when pulled up, however many workspaces
+     * there are (the user, 2026-11-27: "for workspaces: just like search
+     * bar, hidden by default"); the desk's rail is `railShown`.
+     */
     get barShown(): boolean {
-        return this.railShown || this.pulled;
+        return this.pulled;
     }
 
-    /** Whether a pull at the list's end may bring the bar up: Show workspaces on, the bar not out. */
+    /** Whether the phone's bar is there to be pulled up: Show workspaces on. */
     get pullable(): boolean {
-        return chatlistView(this.#store).workspacesShown && !this.railShown;
+        return chatlistView(this.#store).workspacesShown;
     }
 
     /** Bring the pulled bar up, or put it away. */

@@ -39,11 +39,10 @@ export function glideMs(remaining: number, width: number, speed: number): number
 
 /**
  * Where the two pages are drawn with the drag `offset` px forward on a page
- * `width` wide: the list moved the finger's way (rightward, leftward right
- * to left), the next tab's page a width behind it, coming in.
+ * `width` wide, the finger going `way` (1 rightward, -1 leftward): the list
+ * moved the finger's way, the other tab's page a width behind it, coming in.
  */
-export function pageShift(offset: number, width: number, rtl: boolean): { page: number; peek: number } {
-    const way = rtl ? -1 : 1;
+export function pageShift(offset: number, width: number, way: 1 | -1): { page: number; peek: number } {
     return { page: way * offset, peek: way * (offset - width) };
 }
 
@@ -51,7 +50,6 @@ export interface TabPagerHost {
     /** The list's page and the next tab's (null until drawn). */
     page(): HTMLElement | null;
     peek(): HTMLElement | null;
-    rtl(): boolean;
     /** The glide is over, the pages back in place: on to the next tab, or not. */
     landed(next: boolean): void;
 }
@@ -68,6 +66,7 @@ export class TabPager {
     #on = false;
     #width = 0;
     #offset = 0;
+    #way: 1 | -1 = 1;
     #frame = 0;
     #glide: Glide | null = null;
 
@@ -78,10 +77,11 @@ export class TabPager {
         return this.#on;
     }
 
-    /** A drag began on a page `width` wide; a glide still going lands first. */
-    start(width: number) {
+    /** A drag began on a page `width` wide, going `way` (1 rightward, -1 leftward); a glide still going lands first. */
+    start(width: number, way: 1 | -1 = 1) {
         this.land();
         this.#on = true;
+        this.#way = way;
         this.#width = width;
         this.#offset = 0;
         this.#glide = null;
@@ -145,7 +145,7 @@ export class TabPager {
     #paint() {
         const page = this.host.page();
         const peek = this.host.peek();
-        const at = pageShift(this.#offset, this.#width, this.host.rtl());
+        const at = pageShift(this.#offset, this.#width, this.#way);
         if (page) {
             page.style.willChange = 'transform';
             page.style.transform = `translate3d(${at.page}px, 0, 0)`;

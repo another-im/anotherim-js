@@ -60,7 +60,7 @@ import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js'
 import { secretChats } from '../state/otr.js';
 import { backMayChange, onRootLayer } from '../state/shell.js';
 import { androidShell } from '../state/android-shell.js';
-import { ACTION_PX, ListSwipe, nextTab, type RowTarget } from './row-swipe.js';
+import { ACTION_PX, ListSwipe, neighbourTab, SCROLL_REST_MS, type RowTarget } from './row-swipe.js';
 import { pageShift, TabPager } from './tab-pager.js';
 import { pinEntry } from './contacts.js';
 import { rowAddress } from './common-actions.js';
@@ -74,7 +74,7 @@ import { mux } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { shownJid } from '../protocol/jid.js';
-import { ListPull, type PullEnd } from './list-pull.js';
+import { ListPull, REVEAL_AT, type PullEnd } from './list-pull.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -459,6 +459,15 @@ export class AimChatList extends LitElement {
                 margin: 0;
                 overflow: hidden;
                 align-items: flex-end;
+            }
+
+            /* Far enough: let go and it stays (the glass lights up). */
+            .search-row.ready .search-box {
+                box-shadow: 0 0 0 1.5px var(--accent);
+            }
+
+            .search-row.ready .search-box > svg {
+                color: var(--accent);
             }
 
             .search-row {
@@ -940,8 +949,8 @@ export class AimChatList extends LitElement {
         reveal: (key) => {
             this.revealKey = key;
         },
-        tabs: () => this.#tabsShown,
-        tabDragStart: (width) => this.#tabDragStart(width),
+        tabs: (step) => !!this.#tabTo(step),
+        tabDragStart: (width, step, way) => this.#tabDragStart(width, step, way),
         tabDragMove: (offset) => this.#pager.follow(offset),
         tabDragEnd: (next, velocity) => this.#tabDragEnd(next, velocity),
         scrolledAt: () => this.#scrolledAt,
@@ -955,7 +964,7 @@ export class AimChatList extends LitElement {
      * shell under the list, told by `workspaces-pull`).
      */
     #pull = new ListPull({
-        may: (end) => this.#mayPull(end),
+        may: (end, at) => this.#mayPull(end, at),
         progress: (end, p) => {
             if (end === 'top') this.pullTop = p;
             else this.#tellBarPull(p);
@@ -970,9 +979,11 @@ export class AimChatList extends LitElement {
     /** Where the list stood when the pulled bar came up: a scroll away from there puts it away. */
     #barAt = -1;
 
-    #mayPull(end: PullEnd): boolean {
+    #mayPull(end: PullEnd, at: number): boolean {
         const store = this.store;
         if (!store || !this.acc) return false;
+        // The press that stops a flick at the end, or one just after it, is no pull.
+        if (this.#scrolledAt > 0 && at >= this.#scrolledAt && at - this.#scrolledAt < SCROLL_REST_MS) return false;
         if (end === 'top') return !this.#searchShown;
         return workspaces(store).pullable && !workspaces(store).pulled;
     }
@@ -987,6 +998,15 @@ export class AimChatList extends LitElement {
             if (!open || this.#searchShown) return;
             this.#pulledSearch = true;
             this.searching = true;
+            // As the glass does: the caret in the field, now, while the
+            // finger's lift still lets the page bring the keyboard up. The
+            // row is out already (the pull drew it), unless the moves came
+            // faster than the frames: then it is shown here, as the next
+            // render would.
+            const row = this.renderRoot.querySelector<HTMLElement>('.search-row');
+            const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
+            if (row) row.hidden = false;
+            input?.focus();
             return;
         }
         this.#tellBarPull(0);
@@ -1022,6 +1042,31 @@ export class AimChatList extends LitElement {
         }
     }
 
+    /** A finger is on the list: a scroll then is its, and takes the keyboard away. */
+    #fingerDown = false;
+
+    #touchstart = {
+        handleEvent: (e: TouchEvent) => {
+            this.#fingerDown = e.touches.length > 0;
+            this.#pull.touchstart.handleEvent(e);
+        },
+        passive: true,
+    };
+
+    #touchend = {
+        handleEvent: (e: TouchEvent) => {
+            this.#fingerDown = e.touches.length > 0;
+            this.#pull.touchend.handleEvent();
+        },
+        passive: true,
+    };
+
+    /** The list scrolled under a finger: the search field lets go of the caret, so the soft keyboard goes (an empty search then goes too, `#searchBlur`). */
+    #blurSearch() {
+        const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
+        if (input && (this.renderRoot as ShadowRoot).activeElement === input) input.blur();
+    }
+
     /** The list's touchmove: a sideways drag's (row-swipe.ts) or a pull's, either cancels the scroll under it. */
     #touchmove = {
         handleEvent: (e: TouchEvent) => {
@@ -1035,13 +1080,12 @@ export class AimChatList extends LitElement {
     #pager = new TabPager({
         page: () => this.renderRoot.querySelector<HTMLElement>('.scroll'),
         peek: () => this.renderRoot.querySelector<HTMLElement>('.peek'),
-        rtl: () => this.#rtl(),
         landed: (next) => this.#tabLanded(next),
     });
 
     /** The next tab's page beside a tab swipe, by its id ('' for none), and where it is drawn. */
     @state() private peekTab = '';
-    #peekBox = { top: 0, height: 0, width: 0, lead: 0 };
+    #peekBox = { top: 0, height: 0, width: 0, lead: 0, way: 1 as 1 | -1 };
     /** When the list last scrolled by a finger (an event's timeStamp), and a scroll of our own to pass over. */
     #scrolledAt = 0;
     #ownScroll = false;
@@ -1052,6 +1096,15 @@ export class AimChatList extends LitElement {
 
     /** The search as a step back's last layer (state/shell.ts `onRootLayer`). */
     #offRootLayer: (() => void) | undefined;
+    /** The pulled-up workspaces' bar as one too, put away by a step back as the search is. */
+    #offBarLayer: (() => void) | undefined;
+
+    #barBack = (): boolean => {
+        const store = this.store;
+        if (!store || !workspaces(store).pulled) return false;
+        workspaces(store).reveal(false);
+        return true;
+    };
 
     #unsubscribe: (() => void) | undefined;
     #press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
@@ -1086,6 +1139,7 @@ export class AimChatList extends LitElement {
             if (this.#ownScroll) this.#ownScroll = false;
             else {
                 this.#scrolledAt = e.timeStamp;
+                if (this.#fingerDown) this.#blurSearch();
                 this.#scrolledOn(e.currentTarget as HTMLElement);
             }
             // Scrolling puts a revealed Close away.
@@ -1133,6 +1187,7 @@ export class AimChatList extends LitElement {
         this.#minute ??= setInterval(() => this.requestUpdate(), 60_000);
         this.#offListSearch ??= addListSearch(this);
         this.#offRootLayer ??= onRootLayer(this.#searchBack, () => this.#searchOpen);
+        this.#offBarLayer ??= onRootLayer(this.#barBack, () => !!this.store && workspaces(this.store).pulled);
         this.addEventListener('pointerdown', this.#pressOutside);
     }
 
@@ -1220,6 +1275,8 @@ export class AimChatList extends LitElement {
         this.#offListSearch = undefined;
         this.#offRootLayer?.();
         this.#offRootLayer = undefined;
+        this.#offBarLayer?.();
+        this.#offBarLayer = undefined;
         this.removeEventListener('pointerdown', this.#pressOutside);
         this.#rowSwipe.cancel();
         this.#pull.cancel();
@@ -1508,7 +1565,7 @@ export class AimChatList extends LitElement {
                 ${this.acc ? this.#title() : this.#bareTitle()}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
                 <div
-                    class="search-row ${this.pullTop > 0 && !this.#searchShown ? 'pulling' : ''}"
+                    class="search-row ${this.pullTop > 0 && !this.#searchShown ? `pulling${this.pullTop >= REVEAL_AT ? ' ready' : ''}` : ''}"
                     ?hidden=${!this.#searchShown && !(this.pullTop > 0)}
                     style=${this.pullTop > 0 && !this.#searchShown ? `height:${Math.round(this.pullTop * 42)}px;opacity:${this.pullTop.toFixed(2)}` : nothing}
                 >
@@ -1549,10 +1606,10 @@ export class AimChatList extends LitElement {
                     this.#pull.pointerup(e);
                 }}
                 @pointercancel=${this.#rowSwipe.up}
-                @touchstart=${this.#pull.touchstart}
+                @touchstart=${this.#touchstart}
                 @touchmove=${this.#touchmove}
-                @touchend=${this.#pull.touchend}
-                @touchcancel=${this.#pull.touchend}
+                @touchend=${this.#touchend}
+                @touchcancel=${this.#touchend}
             >
                 ${this.store ? html`<aim-delivery-banner .store=${this.store} .acc=${this.acc}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}
@@ -2078,16 +2135,18 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * A tab swipe was claimed: the next tab (from the last, the first) gets
-     * its page beside the list, the list's box measured once for it, and
-     * both follow the finger from now on. None with reduced motion: the
-     * swipe then switches at once when let go.
+     * A tab swipe was claimed: the tab `step` away (1 the next, -1 the one
+     * before) gets its page beside the list on the side the finger left
+     * (going `way`), the list's box measured once for it, and both follow
+     * the finger from now on. None with reduced motion: the swipe then
+     * switches at once when let go.
      */
-    #tabDragStart(width: number): boolean {
+    #tabDragStart(width: number, step: 1 | -1, way: 1 | -1): boolean {
         // A swipe while the last one glides: that one lands first.
         this.#pager.land();
+        this.#tabStep = step;
         if (!this.store || reducedMotion()) return false;
-        const to = nextTab(this.#tabIds(), this.#tabFront());
+        const to = this.#tabTo(step);
         const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
         if (!to || !scroller) return false;
         // The page's first row where the list's will be once it is in front
@@ -2095,11 +2154,20 @@ export class AimChatList extends LitElement {
         const box = scroller.getBoundingClientRect();
         const first = scroller.querySelector<HTMLElement>('ul.chats, p.empty');
         const lead = first ? Math.max(0, first.getBoundingClientRect().top - box.top + scroller.scrollTop - 4) : 0;
-        this.#peekBox = { top: scroller.offsetTop, height: scroller.offsetHeight || box.height, width: width || box.width, lead };
+        this.#peekBox = { top: scroller.offsetTop, height: scroller.offsetHeight || box.height, width: width || box.width, lead, way };
         this.dataset.tabSlide = '';
         this.peekTab = to;
-        this.#pager.start(this.#peekBox.width);
+        this.#pager.start(this.#peekBox.width, way);
         return true;
+    }
+
+    /** The tab a swipe goes to without a page beside it. */
+    #tabStep: 1 | -1 = 1;
+
+    /** The tab `step` away from the one in front ('' past either end, or with no tabs). */
+    #tabTo(step: 1 | -1): string {
+        if (!this.store || !this.#tabsShown) return '';
+        return neighbourTab(this.#tabIds(), this.#tabFront(), step);
     }
 
     /** A tab swipe let go: its pages glide on or back; one without them switches at once. */
@@ -2109,7 +2177,7 @@ export class AimChatList extends LitElement {
             return;
         }
         if (!next || !this.store) return;
-        const to = nextTab(this.#tabIds(), this.#tabFront());
+        const to = this.#tabTo(this.#tabStep);
         if (to) this.#select(to);
     }
 
@@ -2155,7 +2223,7 @@ export class AimChatList extends LitElement {
         const rows = under.slice(0, PEEK_ROWS);
         // The ring and label follow that tab's own rows, not the list beside it.
         const many = this.#accounts(under) > 1;
-        const at = pageShift(0, box.width, this.#rtl());
+        const at = pageShift(0, box.width, box.way);
         const empty = this.peekTab === 'all' ? t('No conversations yet.') : (this.#groupsShown ? t('No chats in this group.') : t('No chats in this workspace.'));
         return html`<div
             class="peek"
