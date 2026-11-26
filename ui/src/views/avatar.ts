@@ -153,6 +153,19 @@ export class AimAvatar extends LitElement {
                 stroke: none;
             }
 
+            /* The account's colour (state/account-color.ts): a thin ring
+               inside the picture's edge, a hairline of the surface between,
+               so it reads on any picture and never moves the layout. */
+            .ring {
+                position: absolute;
+                inset: 0;
+                border-radius: 50%;
+                pointer-events: none;
+                box-shadow:
+                    inset 0 0 0 2px var(--ring),
+                    inset 0 0 0 3px var(--surface);
+            }
+
             /* Block and absolutely sized: WebKit gives an inline <img> in a
                grid cell a baseline gap, and object-fit needs a box to fill. */
             img {
@@ -194,6 +207,9 @@ export class AimAvatar extends LitElement {
     /** No network badge, where the picture is one of a run (a chat's messages). */
     @property({ type: Boolean }) nobadge = false;
 
+    /** A thin ring in this colour: the row's account among several (state/account-color.ts); '' for none. */
+    @property({ type: String }) ring = '';
+
     override connectedCallback() {
         super.connectedCallback();
         live.add(this);
@@ -231,6 +247,7 @@ export class AimAvatar extends LitElement {
         >
             ${src ? html`<img src=${src} alt="" decoding="async" />` : initial(label)}
         </div>
+        ${this.ring ? html`<span class="ring" style="--ring:${this.ring}" aria-hidden="true"></span>` : nothing}
         ${badge
             ? html`<span
                   class="net net--${badge.network}"

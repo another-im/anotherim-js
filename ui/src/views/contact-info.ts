@@ -28,6 +28,9 @@ import { blocking } from '../state/blocking.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
+import { profileStyles } from '../state/profile-styles.js';
+import { accentTokens } from '../state/accent.js';
+import { currentTheme } from '../state/theme.js';
 import { covers } from '../state/covers.js';
 import { directoryListing } from '../state/directory-listing.js';
 import { profileVisibility, visibilityNote, visibilityOptions, type Visibility } from '../state/profile-visibility.js';
@@ -163,6 +166,17 @@ export class AimContactInfo extends LitElement {
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
                 display: contents;
+            }
+
+            /* A person's profile wallpaper behind their page, washed with
+               the page's ground so the words read on any picture. */
+            .page.styled {
+                background-image:
+                    linear-gradient(color-mix(in srgb, var(--background) 45%, transparent), color-mix(in srgb, var(--background) 45%, transparent)),
+                    var(--page-wall, none);
+                background-size: cover;
+                background-position: center;
+                background-attachment: local;
             }
 
             /* Beside the chat, this element is the column the sheet fills. */
@@ -772,6 +786,7 @@ export class AimContactInfo extends LitElement {
             ownPresence(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
             covers(this.store).subscribe(bump),
+            profileStyles(this.store).subscribe(bump),
             this.store.colors.subscribe(bump),
             peerPresence(this.store).subscribe(bump),
             mtproto(this.store).subscribe(bump),
@@ -986,6 +1001,9 @@ export class AimContactInfo extends LitElement {
                 ? this.#selfPage()
                 : this.#personPage(kind);
         const bare = this.wide || this.inline;
+        // A person's profile style (state/profile-styles.ts): the page over
+        // their wallpaper, in their accent.
+        const look = kind === 'self' || kind === 'contact' ? this.#lookStyle(kind === 'self' ? this.acc : this.jid) : '';
         return html`<aim-sheet
             data-sheet="contact-info"
             heading=${heading}
@@ -993,7 +1011,7 @@ export class AimContactInfo extends LitElement {
             ?bare=${bare}
             ?inline=${this.inline}
         >
-            ${bare ? html`<div class="scroll"><div class="page">${body}</div></div>` : html`<div class="page">${body}</div>`}
+            ${bare ? html`<div class="scroll"><div class="page ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div></div>` : html`<div class="page ${look ? 'styled' : ''}" style=${look || nothing}>${body}</div>`}
         </aim-sheet>`;
     }
 
@@ -1308,6 +1326,20 @@ export class AimContactInfo extends LitElement {
         // seen, and none with Settings' "Show status dots" off.
         const dot = showStatusDots(this.store) && (line.dot || (entry?.source === 'roster' && !gone));
         return { text: line.text, tone: line.tone, ...(dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
+    }
+
+    /** The page's style from a person's profile style: '' for none. */
+    #lookStyle(jid: string): string {
+        const ps = profileStyles(this.store);
+        const look = ps.look(this.acc, jid);
+        if (!look) return '';
+        const wall = ps.wallpaper(this.acc, jid);
+        const parts: string[] = [];
+        if (wall) parts.push(`--page-wall:url("${wall}")`);
+        if (/^#[0-9a-f]{6}$/.test(look.accent)) {
+            for (const [k, v] of Object.entries(accentTokens(currentTheme(), look.accent))) if (!k.startsWith('--chat-')) parts.push(`${k}:${v}`);
+        }
+        return parts.join(';');
     }
 
     /** The cover band: the picture, else the colour. */

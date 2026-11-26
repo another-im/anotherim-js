@@ -3,6 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { covers } from '../state/covers.js';
+import { accountColor } from '../state/account-color.js';
+import { chatStyles } from '../state/chat-style.js';
 import { ownPresence } from '../state/own-presence.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -326,6 +328,17 @@ export class AimDrawer extends LitElement {
                 box-shadow: 0 0 0 2px var(--surface);
             }
 
+            /* The account's colour (state/account-color.ts), among several. */
+            .acc .tone {
+                display: inline-block;
+                width: 8px;
+                height: 8px;
+                margin-inline-end: 6px;
+                border-radius: 50%;
+                vertical-align: 1px;
+                background: var(--acct, var(--text-dim));
+            }
+
             .acc .text {
                 flex: 1;
                 min-width: 0;
@@ -384,7 +397,7 @@ export class AimDrawer extends LitElement {
         super.connectedCallback();
         const again = () => this.requestUpdate();
         const s = this.store;
-        this.#off = [s.subscribe(again), accountsState(s).subscribe(again), ownPresence(s).subscribe(again), s.colors.subscribe(again), covers(s).subscribe(again)];
+        this.#off = [s.subscribe(again), accountsState(s).subscribe(again), ownPresence(s).subscribe(again), s.colors.subscribe(again), covers(s).subscribe(again), chatStyles(s).subscribe(again)];
         this.#release = holdLayer(this);
         this.addEventListener('keydown', this.#onKey);
     }
@@ -464,7 +477,10 @@ export class AimDrawer extends LitElement {
                         @contextmenu=${(e: MouseEvent) => this.#accountMenu(e, x)}
                     >
                         <span class="pic"><aim-avatar .acc=${x} .jid=${x} .name=${name}></aim-avatar><span class="dot dot--${line.tone || 'idle'}"></span></span>
-                        <span class="text"><span>${name}</span><span class="line">${line.text}</span></span>
+                        <span class="text"
+                            ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${name}</span
+                            ><span class="line">${line.text}</span></span
+                        >
                         ${x === front ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? html`<span class="badge">${waiting > 99 ? '99+' : waiting}</span>` : nothing}
                     </button>
                 </li>`;

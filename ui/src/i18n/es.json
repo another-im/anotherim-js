@@ -3498,5 +3498,11 @@
     "one": "Mensaje programado cancelado: se habría enviado sin cifrar",
     "many": "{n} mensajes programados cancelados: se habrían enviado sin cifrar",
     "other": "{n} mensajes programados cancelados: se habrían enviado sin cifrar"
-  }
+  },
+  "Choose a wallpaper…": "Elegir un fondo…",
+  "My devices": "Mis dispositivos",
+  "Profile style": "Estilo del perfil",
+  "Remove wallpaper": "Quitar el fondo",
+  "Tells your accounts apart. Only you see it.": "Distingue tus cuentas. Solo tú lo ves.",
+  "Who sees it": "Quién lo ve"
 }

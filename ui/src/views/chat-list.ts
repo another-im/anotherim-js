@@ -8,6 +8,9 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, inRoom, isListed, matchesFilter, roomStatusLine, selfFirst } from '../state/chat-actions.js';
 import { captchas } from '../state/captcha.js';
+import { accountColor } from '../state/account-color.js';
+import { chatStyles } from '../state/chat-style.js';
+import { profileStyles } from '../state/profile-styles.js';
 import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { asDate, clock, dayMonth, shortJid } from './format.js';
@@ -853,8 +856,9 @@ export class AimChatList extends LitElement {
                 white-space: nowrap;
                 padding: 0 5px;
                 border-radius: var(--radius-control);
-                background: var(--field);
-                color: var(--text-dim);
+                /* Tinted with the account's colour (state/account-color.ts). */
+                background: color-mix(in srgb, var(--acct, var(--field)) 22%, var(--field));
+                color: color-mix(in srgb, var(--acct, var(--text-dim)) 70%, var(--text-primary));
                 font-size: var(--font-size-tiny);
                 line-height: 1.4;
             }
@@ -1107,7 +1111,12 @@ export class AimChatList extends LitElement {
                 const offGrid = groupCallGrid(this.store).subscribe(() => this.requestUpdate());
                 // A row's Blocked mark follows the block list at once, an unblock too (#169).
                 const offBlocking = blocking(this.store).subscribe(() => this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking());
+                // An account's colour (its label and ring), chosen here or on another device.
+                const offStyles = chatStyles(this.store).subscribe(() => this.requestUpdate());
+                const offLooks = profileStyles(this.store).subscribe(() => this.requestUpdate());
+                // An account's XEP-0392 colour, its default, once it has come.
+                const offTints = this.store.colors.subscribe(() => this.#accountsShown > 1 && this.requestUpdate());
+                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking(), offStyles(), offLooks(), offTints());
             } else this.#offSecret = undefined;
         }
     }
@@ -1392,6 +1401,7 @@ export class AimChatList extends LitElement {
         const found = this.#contacts();
         const listed = this.#gatewayFound(rows, found);
         const many = this.#accounts(rows) > 1;
+        this.#accountsShown = many ? 2 : 1;
         // A MUX room one row, the channels the user shows their own (protocol/mux.ts flatRooms).
         const items = this.#flat(rows);
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
@@ -1483,6 +1493,9 @@ export class AimChatList extends LitElement {
      * names its own: one since the list is the account in front's, but a
      * list given rows of several (a bare list with no store) still says so.
      */
+    /** Whether the last drawing held rows of more than one account (their colours then matter). */
+    #accountsShown = 1;
+
     #accounts(rows: readonly ChatEntry[]): number {
         return new Set(rows.map((c) => chatAcc(c, this.acc))).size;
     }
@@ -1628,6 +1641,8 @@ export class AimChatList extends LitElement {
         // beside it, dim, on the same line, or a gateway network's mark
         // before it (state/stranger-name.ts).
         const hint = self || pm || otr ? NO_HINT : strangerHint(this.store, acc, c);
+        // The account's colour, where the list holds more than one account (state/account-color.ts).
+        const accTone = many && acc && this.store ? accountColor(this.store, acc) : '';
         // data-pinned, data-muted and data-unread: the row's state for end-to-end tests (issue #68), muted even with nothing unread.
         // A pinned row of the list's own run (not a search's contact): its account and place, for the Ctrl+drag (pin-drag.ts).
         const place = closable && c.pinned ? c.pinned : 0;
@@ -1709,6 +1724,7 @@ export class AimChatList extends LitElement {
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
                         .mark=${self ? selfMark(this.store) : ''}
+                        .ring=${accTone}
                     ></aim-avatar>
                     ${presenceDotMark(dot)}
                 </span>
@@ -1729,7 +1745,7 @@ export class AimChatList extends LitElement {
                             ${secret ? kindLock('telegram', 14, secretLabel, sstate === 'ready') : nothing}
                             ${strangerGlyph(hint)}<span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${hinted(hint) ? 'name--stranger' : ''}">${shownName}</span>
                             ${addressTag(hint.address)}
-                            ${many && acc ? html`<span class="acct" title=${acc}>${acc.split('@')[0]}</span>` : nothing}
+                            ${many && acc ? html`<span class="acct" title=${acc} style=${accTone ? `--acct:${accTone}` : nothing}>${acc.split('@')[0]}</span>` : nothing}
                             ${blocked ? html`<span class="kind kind--blocked" title=${t('Blocked')}>${icon('block', 11)}${t('Blocked')}</span>` : nothing}
                             ${following ? html`<span class="kind kind--following" title=${t('Following without joining')}>${t('Following')}</span>` : nothing}
                         </span>

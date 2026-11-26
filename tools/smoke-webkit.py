@@ -11711,6 +11711,71 @@ def cover_screens(theme, sfx):
 SCREENS += cover_screens('night', '') + cover_screens('day', ' day')
 
 
+# Profile style and account colour (lane PS, the user, 2026-11-26): a
+# profile's wallpaper and accent over PEP, for everyone or only our own
+# devices (state/profile-styles.ts), drawn on Pavel's page and edited in
+# Edit profile; an account's colour, ours alone (state/account-color.ts),
+# picked on the account's page, tinting its label after a chat's name and
+# a thin ring on its chats' faces where the list holds two accounts, and the
+# composer's "sending as" chip. Night and Day, desktop and phone.
+ACCT_COLOR = f"{ACCT}.querySelector('aim-account-color').shadowRoot"
+BOB_ROW = ("anotherim.backend.request('mock', 'emit', { module: 'chatlist', name: 'Item', args: { acc: 'bob@work.example', "
+           "item: { jid: 'lee@work.example', name: 'Lee', last_activity: Date.now() * 1000, unread: 1, "
+           "last_message: { body: 'The report is in', timestamp: Date.now() * 1000, is_outgoing: false } } } })")
+def look_screens(theme, sfx):
+    out = []
+    for w, ph in ((1100, ''), (380, ' phone')):
+        out += [
+            (f'profile style contact{ph}{sfx}', w, 760, [
+                "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+                "",
+                "",
+                ('Pavel\'s page over his wallpaper, in his accent', f"(() => {{ const p = {CI}.querySelector('.page.styled'); const st = (p && p.getAttribute('style')) || ''; return st.includes('--page-wall') && st.includes('--accent:'); }})()"),
+            ], '', None, theme),
+            (f'profile style edit{ph}{sfx}', w, 760, [
+                "anotherim.store.ui.open('profile-edit', { acc: 'ann@another.im' })",
+                "",
+                "",
+                f"{PFED}.querySelector('.pf-look').scrollIntoView({{ block: 'center' }})",
+                f"{PFED}.querySelector('.pf-look [data-accent=teal]').click()",
+                "",
+                ('Profile style: a preview, Choose a wallpaper…, the accents, Who sees it', f"(() => {{ const c = {PFED}.querySelector('.pf-look'); return !!c.querySelector('.look-preview') && c.querySelector('.set-wallpaper').textContent.trim().length > 0 && c.querySelectorAll('.accents button').length === 8 && c.querySelectorAll('.look-access [role=radio]').length === 2; }})()"),
+                ('teal picked, Everyone by default', f"{PFED}.querySelector('.pf-look [data-accent=teal]').getAttribute('aria-pressed') === 'true' && {PFED}.querySelector('.look-access [data-value=public]').getAttribute('aria-checked') === 'true'"),
+                ('nothing sideways', f"(() => {{ const b = {PFED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+            ], '', None, theme),
+            (f'account colour{ph}{sfx}', w, 860, [
+                *TWO_ACCOUNTS,
+                "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
+                "",
+                f"{ACCT_COLOR}.querySelector('[data-color=purple]').click()",
+                "",
+                ('the Colour card first: Auto, then the eight colours, purple picked', f"(() => {{ const b = [...{ACCT_COLOR}.querySelectorAll('.colors button')]; return b.length === 9 && b[0].dataset.color === 'auto' && {ACCT_COLOR}.querySelector('[data-color=purple]').getAttribute('aria-pressed') === 'true'; }})()"),
+                ('one short line under it', f"{ACCT_COLOR}.querySelector('.row.note, .note')?.textContent.trim().length < 60"),
+            ], '', None, theme),
+            (f'account colour list{ph}{sfx}', w, 760, [
+                *TWO_ACCOUNTS,
+                "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#8259dd' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+                BOB_ROW,
+                "",
+                "",
+                ('rows of both accounts: each labelled, ann\'s label in her purple', f"(() => {{ const a = [...{LIST}.querySelectorAll('.acct')]; return a.some((x) => x.textContent === 'bob') && a.some((x) => x.textContent === 'ann' && (x.getAttribute('style') || '').includes('#8259dd')); }})()"),
+                ('a thin ring on the faces of the rows, in their account\'s colour', f"[...{LIST}.querySelectorAll('li aim-avatar')].some((a) => (a.shadowRoot.querySelector('.ring')?.getAttribute('style') || '').includes('#8259dd'))"),
+            ], '', None, theme),
+            (f'account colour composer{ph}{sfx}', w, 760, [
+                *TWO_ACCOUNTS,
+                "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', color: '#8259dd' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+                "anotherim.store.openChat('pavel@another.im')",
+                "",
+                "",
+                ('the composer says who sends: ann, in her colour', f"(() => {{ const c = {SHELL}.querySelector('aim-chat-view').shadowRoot.querySelector('aim-composer').shadowRoot.querySelector('.sender'); return !!c && c.textContent.trim() === 'ann' && (c.getAttribute('style') || '').includes('#8259dd'); }})()"),
+            ], '', None, theme),
+        ]
+    return out
+
+
+SCREENS += look_screens('night', '') + look_screens('day', ' day')
+
+
 # The groups' tab bar (the user, 2026-11-23: where 0.8's All, Unread,
 # Groups were): All, Groups (the rooms), then one tab per roster group
 # with its unread chats' count -- Mira put in Work beside Pavel's Duck

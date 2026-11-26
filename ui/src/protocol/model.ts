@@ -1668,6 +1668,8 @@ export interface ChatStyle {
     dim?: number | string;
     blur?: number | string;
     image?: ChatStyleImage;
+    /** The account's default only: the account's colour among the user's accounts (state/account-color.ts), never the chat's look. */
+    color?: string;
 }
 
 export interface ChatStyleImage {

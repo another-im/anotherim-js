@@ -483,6 +483,8 @@ export type ChatStyle = {
     accent?: string;
     /** How far the host blurs the wallpaper, from 0 to 1. */
     blur?: number;
+    /** The account's default only: the account's colour among the user's accounts, `#rgb` or `#rrggbb`. */
+    color?: string;
     /** How far the host darkens the wallpaper, from 0 to 1. */
     dim?: number;
     /** The picture, with `wallpaper` `image`. Left out when its url's host is none of the account's (the storage service's domain, the upload service's or the account's: never fetched, logged once). */
@@ -3063,6 +3065,30 @@ export type PresenceOwnReply = {
     status?: string;
 };
 
+/** A profile's style (https://ns.another.im/profile-style/0): an accent and a wallpaper, published for contacts or for our own devices. Other fields may arrive, as strings. */
+export type ProfileStyle = {
+    /** The accent: #rgb or #rrggbb, or auto (from the wallpaper); absent for the reader's own. */
+    accent?: string;
+    /** Our own style only: public (everyone reads it) or private (only our devices). */
+    access?: string;
+    /** The wallpaper, when there is one: its bytes come from `wallpaper` by hash. */
+    wallpaper?: ProfileWallpaper;
+};
+
+/** A profile style's wallpaper. Other fields may arrive, as strings. */
+export type ProfileWallpaper = {
+    /** The image's size in bytes, when the style said. */
+    bytes?: number;
+    /** The image's SHA-1 in hex, the key `wallpaper` takes. */
+    hash: string;
+    /** Height in pixels, when the style said. */
+    height?: number;
+    /** The image's MIME type, when the style said. */
+    type?: string;
+    /** Width in pixels, when the style said. */
+    width?: number;
+};
+
 /** A JID's affiliation with a node (XEP-0060 §4.1). Other fields may arrive, as strings. */
 export type PubsubAffiliation = {
     /** owner, publisher, publish-only, member, none or outcast. */
@@ -4995,6 +5021,8 @@ export type ChatsSetStyleArgs = {
     accent?: string;
     /** How far the host blurs the wallpaper, 0 to 1; empty drops it. */
     blur?: number | string;
+    /** The account's default only (no `jid`): the account's colour among the user's accounts (how they are told apart), `#rgb` or `#rrggbb`; empty drops it. Never published to contacts; refused on a chat. */
+    color?: string;
     /** How far the host darkens the wallpaper, 0 to 1; empty drops it. */
     dim?: number | string;
     /** A file path on the host running Tacky: the picture, a JPEG, PNG or WebP of at most 4 MiB, which the host scales down first (1600 px on the long edge is plenty). Read when the call is made and while it goes up; not kept by libtacky. */
@@ -8824,6 +8852,63 @@ export type PresenceSetIdleArgs = {
     acc: Jid;
     /** When we went idle; 0 for not idle. A time in the future is taken as now; the wire carries whole seconds. */
     since: TimestampUs;
+};
+
+export type ProfilestyleClearArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type ProfilestyleGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleInvisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestylePublishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** #rgb, #rrggbb or auto; empty for none. */
+    accent?: string;
+    /** public (everyone, the default) or private (only our devices). */
+    access?: string;
+    /** The wallpaper's height in pixels. */
+    height?: number;
+    /** The wallpaper's MIME type (image/jpeg by default); anything but image/* is refused. */
+    type?: string;
+    /** New wallpaper bytes; empty removes the wallpaper. */
+    wallpaper?: Base64;
+    /** The wallpaper's width in pixels. */
+    width?: number;
+};
+
+export type ProfilestyleRefreshArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleVisibleArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The JID the call is about: a contact, or our own account. */
+    jid: Jid;
+};
+
+export type ProfilestyleWallpaperArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The image's SHA-1, from `get`. */
+    hash: string;
 };
 
 export type PubsubAffiliationsArgs = {
@@ -12886,6 +12971,13 @@ export type PresenceOwnEvent = {
     status?: string;
 };
 
+/** A JID's style changed, or its wallpaper came in: `get` says what it is now. */
+export type ProfilestyleUpdateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    jid?: Jid;
+};
+
 /** A notification (XEP-0060 §7.1.2, §8.2.3, §8.4, §8.5) for a node the account subscribed to through `pubsub subscribe` (or found listed by `subscriptions`) and that no module of libtacky reads itself. Notifications from any other sender, or for a node never subscribed, are not passed on. */
 export type PubsubNotificationEvent = {
     /** The account the event is about. */
@@ -13421,6 +13513,7 @@ export interface TackyEvents {
     'polls.Updated': PollsUpdatedEvent;
     'presence.Changed': PresenceChangedEvent;
     'presence.Own': PresenceOwnEvent;
+    'profilestyle.Update': ProfilestyleUpdateEvent;
     'pubsub.Notification': PubsubNotificationEvent;
     'roster.Changed': RosterChangedEvent;
     'roster.Subscribe': RosterSubscribeEvent;
@@ -16694,6 +16787,50 @@ export class PresenceWire {
     /** Set our own XEP-0319 idle time, sent with our presence from now on. Since 1.3.0 the rooms we are in hear a change of the idle time alone 5 s later (with whatever it is then, so idle and back within 5 s sends them nothing); a change of show or status goes to them at once, with the idle time as it stands. Not kept across restarts: a host sets it again when it knows the user is idle. */
     set_idle<T = string>(args: PresenceSetIdleArgs): Promise<T> {
         return this.#backend.request<T>('presence', 'set_idle', args);
+    }
+}
+
+/** Profile styles: the look a person gives their profile beside the avatar and the cover -- a wallpaper and an accent -- published over PEP for everyone or for the account's own devices only (https://ns.another.im/profile-style/0, docs/protocol/profile-style-0.md); our own (publish, clear) and the cache of everyone else's. */
+export class ProfilestyleWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Remove our style: publish an empty one (the defaults) and drop our local copy. Answers "" once the server has it. */
+    clear<T = string>(args: ProfilestyleClearArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'clear', args);
+    }
+
+    /** The stored style of a JID; empty when it has none, or none is known yet. */
+    get<T = ProfileStyle>(args: ProfilestyleGetArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'get', args);
+    }
+
+    /** The host no longer shows this JID's profile. */
+    invisible(args: ProfilestyleInvisibleArgs): void {
+        this.#backend.notify('profilestyle', 'invisible', args);
+    }
+
+    /** Publish our style; what is not given stays as it was. A new wallpaper is sent as given (cropping, scaling and encoding are the host's), at most 128 KiB (131,072 bytes), else refused before anything is sent (errorcode {TACKY PROFILESTYLE TOO_LARGE}). private keeps the style and wallpaper to the account's own devices (access model whitelist; a server without publish-options refuses it); going private from public first publishes an empty style so contacts drop theirs. Answers "" once the server has it all; <Update> follows for our own JID. */
+    publish<T = string>(args: ProfilestylePublishArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'publish', args);
+    }
+
+    /** Read a JID's style node again, past the cache (a node we may not read is no style). Answers "" once it is read. */
+    refresh<T = string>(args: ProfilestyleRefreshArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'refresh', args);
+    }
+
+    /** The host shows this JID's profile: fetch its wallpaper when it changed and emit <Update>. Our own account's is always fetched. */
+    visible(args: ProfilestyleVisibleArgs): void {
+        this.#backend.notify('profilestyle', 'visible', args);
+    }
+
+    /** The wallpaper bytes stored under a hash; empty when none is. */
+    wallpaper<T = Base64>(args: ProfilestyleWallpaperArgs): Promise<T> {
+        return this.#backend.request<T>('profilestyle', 'wallpaper', args);
     }
 }
 
@@ -20354,6 +20491,43 @@ export class PresenceTell {
     }
 }
 
+/** `profilestyle` with every method sent as a notify (no token, no reply). */
+export class ProfilestyleTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    clear(args: ProfilestyleClearArgs): void {
+        this.#backend.notify('profilestyle', 'clear', args);
+    }
+
+    get(args: ProfilestyleGetArgs): void {
+        this.#backend.notify('profilestyle', 'get', args);
+    }
+
+    invisible(args: ProfilestyleInvisibleArgs): void {
+        this.#backend.notify('profilestyle', 'invisible', args);
+    }
+
+    publish(args: ProfilestylePublishArgs): void {
+        this.#backend.notify('profilestyle', 'publish', args);
+    }
+
+    refresh(args: ProfilestyleRefreshArgs): void {
+        this.#backend.notify('profilestyle', 'refresh', args);
+    }
+
+    visible(args: ProfilestyleVisibleArgs): void {
+        this.#backend.notify('profilestyle', 'visible', args);
+    }
+
+    wallpaper(args: ProfilestyleWallpaperArgs): void {
+        this.#backend.notify('profilestyle', 'wallpaper', args);
+    }
+}
+
 /** `pubsub` with every method sent as a notify (no token, no reply). */
 export class PubsubTell {
     readonly #backend: WireBackend;
@@ -21218,6 +21392,7 @@ export class TackyTell {
     readonly payment: PaymentTell;
     readonly polls: PollsTell;
     readonly presence: PresenceTell;
+    readonly profilestyle: ProfilestyleTell;
     readonly pubsub: PubsubTell;
     readonly push: PushTell;
     readonly register: RegisterTell;
@@ -21294,6 +21469,7 @@ export class TackyTell {
         this.payment = new PaymentTell(backend);
         this.polls = new PollsTell(backend);
         this.presence = new PresenceTell(backend);
+        this.profilestyle = new ProfilestyleTell(backend);
         this.pubsub = new PubsubTell(backend);
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
@@ -21374,6 +21550,7 @@ export class TackyWire {
     readonly payment: PaymentWire;
     readonly polls: PollsWire;
     readonly presence: PresenceWire;
+    readonly profilestyle: ProfilestyleWire;
     readonly pubsub: PubsubWire;
     readonly push: PushWire;
     readonly register: RegisterWire;
@@ -21451,6 +21628,7 @@ export class TackyWire {
         this.payment = new PaymentWire(backend);
         this.polls = new PollsWire(backend);
         this.presence = new PresenceWire(backend);
+        this.profilestyle = new ProfilestyleWire(backend);
         this.pubsub = new PubsubWire(backend);
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
@@ -22024,6 +22202,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'presence.resources': 'request',
     'presence.set': 'request',
     'presence.set_idle': 'request',
+    'profilestyle.clear': 'request',
+    'profilestyle.get': 'request',
+    'profilestyle.invisible': 'notify',
+    'profilestyle.publish': 'request',
+    'profilestyle.refresh': 'request',
+    'profilestyle.visible': 'notify',
+    'profilestyle.wallpaper': 'request',
     'pubsub.affiliations': 'request',
     'pubsub.configuration': 'request',
     'pubsub.create': 'request',

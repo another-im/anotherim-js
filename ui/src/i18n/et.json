@@ -3399,5 +3399,11 @@
   "Scheduled message cancelled: it would have gone unencrypted": {
     "one": "Ajastatud sõnum tühistati: see oleks läinud krüpteerimata",
     "other": "{n} ajastatud sõnumit tühistati: need oleksid läinud krüpteerimata"
-  }
+  },
+  "Choose a wallpaper…": "Vali taustapilt…",
+  "My devices": "Minu seadmed",
+  "Profile style": "Profiili kujundus",
+  "Remove wallpaper": "Eemalda taustapilt",
+  "Tells your accounts apart. Only you see it.": "Eristab su kontosid. Näed ainult sina.",
+  "Who sees it": "Kes näeb"
 }

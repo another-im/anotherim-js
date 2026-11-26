@@ -244,6 +244,24 @@ export class AimComposer extends LitElement {
                field a layout boundary only where it is no flex item): with
                the strip's containment, a key at 4K costs WebKitGTK without
                GL 13 ms instead of 34 with the containment alone. */
+            /* Who sends, among several accounts: the account's name on a
+               wash of its colour, as the chat list's label. */
+            .sender {
+                flex: 0 1 auto;
+                align-self: center;
+                min-width: 0;
+                max-width: 28%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                padding: 1px 7px;
+                border-radius: var(--radius-control);
+                background: color-mix(in srgb, var(--acct, var(--field)) 22%, var(--field));
+                color: color-mix(in srgb, var(--acct, var(--text-dim)) 70%, var(--text-primary));
+                font-size: var(--font-size-tiny);
+                line-height: 1.4;
+            }
+
             .words {
                 position: relative;
                 flex: 1;
@@ -839,6 +857,12 @@ export class AimComposer extends LitElement {
         `,
     ];
 
+    /**
+     * Who sends, where the user has more than one account: the account's
+     * name tinted with its colour (state/account-color.ts); null with one.
+     */
+    @property({ attribute: false }) sender: { label: string; title: string; color: string } | null = null;
+
     /** Telegram's words, dim, in the empty field (the user, 2026-10-25: "there should be placeholder - 'Write a message...' like in telegram in dimmed color"). */
     @property({ type: String }) placeholder = t('Write a message…');
 
@@ -1234,6 +1258,9 @@ export class AimComposer extends LitElement {
                       ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
                   </button>`}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
+            ${this.sender && !this.rec
+                ? html`<span class="sender" title=${this.sender.title} style=${this.sender.color ? `--acct:${this.sender.color}` : nothing}>${this.sender.label}</span>`
+                : nothing}
             <div class="words" ?hidden=${!!this.rec}><textarea
                 part="composer-field"
                 ?hidden=${!!this.rec}
