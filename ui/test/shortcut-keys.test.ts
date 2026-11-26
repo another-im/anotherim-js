@@ -138,7 +138,7 @@ describe('Ctrl+F', () => {
 
     // #76: messages picked by a drag leave the caret in the input bar, picked
     // by the menu's Select they leave it nowhere; the key did two things.
-    it('with messages picked searches the chat wherever the focus is, its bar shown over the selection (#76)', async () => {
+    it('with messages picked searches the chat wherever the focus is, the search under the selection\'s bar (#76)', async () => {
         const [m] = HISTORY[PAVEL]!;
         for (const focus of ['composer', 'none'] as const) {
             const { store, view, list, composer, row } = await page();
@@ -153,12 +153,13 @@ describe('Ctrl+F', () => {
             await list!.updateComplete;
             expect(chatSearch(store).state.open).toBe(true);
             expect(row().hidden).toBe(true);
-            expect(view.shadowRoot!.querySelector('header aim-chat-search-bar')).not.toBeNull();
-            expect(view.shadowRoot!.querySelector('header .count')).toBeNull();
-            // Still picked: the selection bar comes back once the search is closed.
+            // Both at once (2026-11-26): the picks keep the header, the search sits under it.
+            expect(view.shadowRoot!.querySelector('.search-row aim-chat-search-bar')).not.toBeNull();
+            expect(view.shadowRoot!.querySelector('header .count')?.textContent).toContain('1 selected');
             expect(selection(store).count).toBe(1);
             chatSearch(store).close();
             await view.updateComplete;
+            expect(view.shadowRoot!.querySelector('aim-chat-search-bar')).toBeNull();
             expect(view.shadowRoot!.querySelector('header .count')?.textContent).toContain('1 selected');
             await stop?.();
             stop = undefined;
@@ -262,6 +263,29 @@ describe('Ctrl+C on picked messages', () => {
         blurAll();
         expect(press(store, 'c')).toBe(false);
         expect(copy).not.toHaveBeenCalled();
+    });
+
+    // The search bar selects its query whenever it takes the focus: the key
+    // is for the picks there, not for the query (2026-11-26).
+    it('copies them from the chat search box, its query selected', async () => {
+        const { store, view } = await page();
+        const copied: string[] = [];
+        vi.spyOn(store.ui, 'copy').mockImplementation(async (t) => void copied.push(t));
+        chatSearch(store).open();
+        chatSearch(store).setQuery('archive');
+        selection(store).toggle(a!);
+        selection(store).toggle(b!);
+        await view.updateComplete;
+        const bar = view.shadowRoot!.querySelector('aim-chat-search-bar')!;
+        await bar.updateComplete;
+        const box = bar.shadowRoot!.querySelector('input')!;
+        box.focus();
+        box.select();
+        expect(press(store, 'c')).toBe(true);
+        expect(copied).toEqual([text]);
+        expect(chatSearch(store).state.open).toBe(true);
+        // Nothing picked, the box's own copy.
+        expect(press(store, 'c')).toBe(false);
     });
 
     it('is not taken with nothing picked, nor under a sheet such as the media viewer', async () => {

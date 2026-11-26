@@ -18,9 +18,9 @@
 # What Rocky 9 cannot give and this file builds from source, pinned by
 # version and sha256: Tauri v2 links webkit2gtk-4.1 over libsoup3, and EL9
 # (AppStream, CRB, EPEL; 2026-10-15) carries webkit2gtk3 2.54.0 in the 4.0
-# API over libsoup2 only, no libsoup3 at all. So WebKitGTK 2.54.2 -- the
-# version Debian trixie and the web image ship, built from the same tarball
-# -- is compiled here over a libsoup 3.6.6 built first, and under both the
+# API over libsoup2 only, no libsoup3 at all. So WebKitGTK 2.54.3 -- the
+# 2.54 series Debian trixie and the web image ship -- is compiled here
+# over a libsoup 3.6.6 built first, and under both the
 # GLib 2.78 they need (EL9's is 2.68; WebKit wants 2.70, libsoup 3.6 too),
 # ICU 76 (WebKit wants 70; EL9 has 67; Debian's is 76) with a HarfBuzz and
 # a GTK 3 rebuilt clear of the old one so a single ICU goes into the
@@ -314,10 +314,10 @@ RUN cd /tmp \
     && gst-inspect-1.0 avdec_h264 >/dev/null && gst-inspect-1.0 avdec_aac >/dev/null \
     && gst-inspect-1.0 avdec_h265 >/dev/null
 
-# WebKitGTK 2.54.2, the GTK 3 port in the 4.1 API (2.54 knows no other:
-# EL9's 4.0 build is its own libsoup2 patch), from the release tarball
-# Debian's and EL9's packages are built from, configured the way EL9's own
-# webkit2gtk3 spec configures it: clang, no documentation, no speech
+# WebKitGTK 2.54.3 (the security release WSA-2026-0007), the GTK 3 port in
+# the 4.1 API (2.54 knows no other: EL9's 4.0 build is its own libsoup2
+# patch), from the release tarball Debian's and EL9's packages are built
+# from, configured the way EL9's own webkit2gtk3 spec configures it: clang, no documentation, no speech
 # synthesis (flite), no gamepad (manette), no AVIF or JPEG XL, no
 # libbacktrace. Beyond the spec: no introspection
 # (a Rust shell needs no typelib, and EL9's gobject-introspection predates
@@ -327,13 +327,24 @@ RUN cd /tmp \
 # upstream's pull 74262 (EL9's mimalloc.patch), without which the install
 # step installs mimalloc's own files beside WebKit's.
 #
+# The second sed is upstream's one-line build fix for 2.54.3, webkitglib/2.54
+# commit b3aa62a29415 (317695.778@webkitglib/2.54, landed after the
+# release; https://bugs.webkit.org/show_bug.cgi?id=332157): "auto&" to
+# "auto" for the sk_sp that platformImage() hands the cursor code, which
+# otherwise fails with "no viable overloaded '='". The failing line sits
+# in the GTK 4 branch (GTK 4 before 4.22), which this GTK 3 build does
+# not compile, so the fix is taken only to build the tree upstream's
+# branch has; drop it with the next 2.54 tarball. The tarball's sha256 is
+# the one in webkitgtk.org's .sums file, and its .asc verifies with the
+# release key 013A0127AC9C65B34FFA62526C1009B693975393.
+#
 # The helpers go to /usr/libexec/webkit2gtk-4.1 (the EL layout, under
 # CMAKE_INSTALL_LIBEXECDIR) and the injected bundle beside the library in
 # /usr/lib64/webkit2gtk-4.1; docker/appimage.sh rewrites both compiled-in
 # paths in the bundled copy, and names the AppDir directory short enough to
 # fit (its "webkit" step).
-ARG WEBKITGTK_VERSION=2.54.2
-ARG WEBKITGTK_SHA256=a76345b391bef6211fb5ab6cfab2e86b285d18cda17cbb9ade595f1252b86065
+ARG WEBKITGTK_VERSION=2.54.3
+ARG WEBKITGTK_SHA256=2779c1b46f88762e8400650271ba14452dc4e30b37059981552d8b562b7d0862
 RUN cd /tmp \
     && curl -fsSL --retry 5 --retry-delay 10 -o webkitgtk.tar.xz \
         https://webkitgtk.org/releases/webkitgtk-${WEBKITGTK_VERSION}.tar.xz \
@@ -342,6 +353,10 @@ RUN cd /tmp \
     && sed -i 's/^add_subdirectory(mimalloc)$/add_subdirectory(mimalloc EXCLUDE_FROM_ALL)/' \
         Source/bmalloc/mimalloc/CMakeLists.txt \
     && grep -q 'mimalloc EXCLUDE_FROM_ALL' Source/bmalloc/mimalloc/CMakeLists.txt \
+    && sed -i 's/^    auto& platformImage = nativeImage->platformImage();$/    auto platformImage = nativeImage->platformImage();/' \
+        Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp \
+    && grep -q '^    auto platformImage = nativeImage->platformImage();$' \
+        Source/WebKit/UIProcess/API/gtk/WebKitWebViewBase.cpp \
     && cmake -S . -B build -G Ninja \
         -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
         -DCMAKE_BUILD_TYPE=Release \

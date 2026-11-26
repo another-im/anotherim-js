@@ -819,17 +819,29 @@ function inChatField(): boolean {
  * A field with only its caret has nothing to copy: a drag beside the
  * bubbles picks rows with the caret left in the input bar (empty-space.ts
  * keeps it there), and the key copied nothing (#75).
+ * The chat's search box is no field here while messages are picked: the
+ * bar selects its query whenever it takes the focus, and the key is for
+ * the picks, as with the search closed.
  */
 shortcut('Ctrl+C', (_e, store) => {
     const sel = selection(store);
     if (!sel.count) return false;
     const ui = store.ui.state;
     if (ui.sheets.length || ui.menu || ui.dialog || store.ui.shellModal) return false;
-    if (wordsInField(deepActiveElement())) return false;
-    const words = typeof getSelection === 'function' ? getSelection() : null;
-    if (words && words.rangeCount > 0 && !words.isCollapsed) return false;
+    const active = deepActiveElement();
+    if (!inSearchBox(active)) {
+        if (wordsInField(active)) return false;
+        const words = typeof getSelection === 'function' ? getSelection() : null;
+        if (words && words.rangeCount > 0 && !words.isCollapsed) return false;
+    }
     void sel.copy();
 });
+
+/** Whether `el` is the chat search bar's box (chat-search-bar.ts). */
+function inSearchBox(el: Element | null): boolean {
+    const root = el?.getRootNode();
+    return typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot && root.host.localName === 'aim-chat-search-bar';
+}
 
 /**
  * Whether `el` is a field with words selected in it, which Ctrl+C is the

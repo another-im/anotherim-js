@@ -1534,10 +1534,10 @@ SCREENS = [
         "",
         "window.__key('f')",
         "",
-        ('Ctrl+F searches the chat, its bar in the header over the selection, the list\'s row left away', f"(() => {{ const b = {CHAT}.querySelector('header aim-chat-search-bar'); const r = b?.getBoundingClientRect(); return !!r && r.height > 0 && r.width > 0 && !{CHAT}.querySelector('header .count') && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && anotherim.store.feature('selection').count === 2; }})()"),
+        ('Ctrl+F searches the chat, under the selection\'s bar, the list\'s row left away', f"(() => {{ const b = {CHAT}.querySelector('.search-row aim-chat-search-bar'); const r = b?.getBoundingClientRect(); return !!r && r.height > 0 && r.width > 0 && /2 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '') && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && anotherim.store.feature('selection').count === 2; }})()"),
         f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('button[title=\"Close search\"]').click()",
         "",
-        ('closing the search brings the selection\'s bar back', f"/2 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '')"),
+        ('closing the search keeps the selection\'s bar', f"/2 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '') && !{CHAT}.querySelector('aim-chat-search-bar')"),
         "anotherim.store.feature('selection').clear()",
     ]),
     ('selection keys menu', 1100, 720, [
@@ -1559,12 +1559,88 @@ SCREENS = [
         "",
         "window.__key('f')",
         "",
-        ('Ctrl+F searches the chat as after a drag, not the chat list', f"(() => {{ const b = {CHAT}.querySelector('header aim-chat-search-bar'); const r = b?.getBoundingClientRect(); return !!r && r.height > 0 && !{CHAT}.querySelector('header .count') && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && anotherim.store.feature('selection').count === 1; }})()"),
+        ('Ctrl+F searches the chat as after a drag, not the chat list', f"(() => {{ const b = {CHAT}.querySelector('.search-row aim-chat-search-bar'); const r = b?.getBoundingClientRect(); return !!r && r.height > 0 && /1 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '') && {LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && anotherim.store.feature('selection').count === 1; }})()"),
         f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('button[title=\"Close search\"]').click()",
         "",
-        ('closing the search brings the selection\'s bar back', f"/1 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '')"),
+        ('closing the search keeps the selection\'s bar', f"/1 selected/.test({CHAT}.querySelector('header .count')?.textContent ?? '') && !{CHAT}.querySelector('aim-chat-search-bar')"),
         "anotherim.store.feature('selection').clear()",
     ]),
+    # Search and picked messages at once, Telegram's way (2026-11-26: "we
+    # can't search and do actions on selected messages at the same time"):
+    # on a desktop the picks' bar takes the header and the search sits under
+    # it; on a phone the search keeps the header and the picks' bar is at
+    # the bottom in the input bar's place. Copy and Forward work on the
+    # picks, the search keeps its words, Esc clears the picks before it
+    # closes the search.
+    *[(f'search with picks{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"{CHAT}.querySelector('header .tool.search').click()",
+        ('the glass opens the search in the header', f"!!{CHAT}.querySelector('header aim-chat-search-bar')"),
+        f"(() => {{ const i = {CHAT}.querySelector('header aim-chat-search-bar').shadowRoot.querySelector('input'); i.value = 'archive'; i.dispatchEvent(new Event('input', {{ bubbles: true, composed: true }})); }})()",
+        ('the search finds the word', f"/^\\d+\\/\\d+\\+?$/.test({CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('.count').textContent.trim())"),
+        f"(() => {{ const rs = {ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type !== 'call').slice(-2); for (const r of rs) anotherim.store.feature('selection').toggle(r.message); }})()",
+        "",
+        *([
+            ('the picks\' bar in the header with Copy and Forward, the search under it with its words', f"(() => {{ const h = {CHAT}.querySelector('header'); const row = {CHAT}.querySelector('.search-row'); const b = row?.querySelector('aim-chat-search-bar'); return /2 selected/.test(h.querySelector('.count')?.textContent ?? '') && !!h.querySelector('button[title=\"Copy\"]') && !!h.querySelector('button[title=\"Forward…\"]') && !!b && b.shadowRoot.querySelector('input').value === 'archive' && row.getBoundingClientRect().top >= h.getBoundingClientRect().bottom - 1 && !{CHAT}.querySelector('.pick-bar'); }})()"),
+        ] if width > 720 else [
+            ('the search keeps the header, the picks\' bar at the bottom in the input bar\'s place', f"(() => {{ const h = {CHAT}.querySelector('header'); const p = {CHAT}.querySelector('.pick-bar'); const c = {CHAT}.querySelector('aim-composer'); return !!h.querySelector('aim-chat-search-bar') && !!p && /2 selected/.test(p.querySelector('.count')?.textContent ?? '') && !!p.querySelector('button[title=\"Copy\"]') && !!p.querySelector('button[title=\"Forward…\"]') && Math.abs(p.getBoundingClientRect().bottom - {CHAT}.querySelector('.main').getBoundingClientRect().bottom) < 2 && c.getBoundingClientRect().height === 0; }})()"),
+        ]),
+        ('nothing sideways, every button of both bars inside the window', f"document.documentElement.scrollWidth <= window.innerWidth && [...{CHAT}.querySelectorAll('header button, .pick-bar button')].every((b) => b.getBoundingClientRect().right <= window.innerWidth + 0.5)"),
+    ], '&frame' if width > 720 else '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    *[(f'search with picks actions{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "window.__copied = []; anotherim.store.ui.copy = async (t) => void window.__copied.push(t)",
+        "window.__esc = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; (e ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true })); }",
+        f"window.__pick = (n) => {{ const rs = {ROWS}.filter((r) => r.message && !r.message.retracted && r.message.content?.type !== 'call').slice(-n); for (const r of rs) anotherim.store.feature('selection').toggle(r.message); }}",
+        f"window.__bar = () => {CHAT}.querySelector('{'.pick-bar' if width <= 720 else 'header'}')",
+        f"{CHAT}.querySelector('header .tool.search').click()",
+        "",
+        f"(() => {{ const i = {CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('input'); i.value = 'archive'; i.dispatchEvent(new Event('input', {{ bubbles: true, composed: true }})); }})()",
+        "window.__pick(2)",
+        "",
+        ('two hits, the first shown', f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('.count').textContent.trim() === '1/2'"),
+        f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('button[title=\"Previous match\"]').click()",
+        ('stepping to the other hit keeps the picks', f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('.count').textContent.trim() === '2/2' && anotherim.store.feature('selection').count === 2"),
+        "window.__bar().querySelector('button[title=\"Copy\"]').click()",
+        ('Copy copies the two picked and ends the picks, the search open with its words', f"window.__copied.length === 1 && window.__copied[0].split('\\n\\n').length === 2 && anotherim.store.feature('selection').count === 0 && {CHAT}.querySelector('header aim-chat-search-bar')?.shadowRoot.querySelector('input').value === 'archive'"),
+        "window.__pick(2)",
+        "",
+        "window.__bar().querySelector('button[title=\"Forward…\"]').click()",
+        ('Forward takes the two to the picker, the search still open', f"anotherim.store.ui.state.sheets.at(-1)?.kind === 'forward' && anotherim.store.ui.state.sheets.at(-1).props.keys.length === 2 && !!{CHAT}.querySelector('aim-chat-search-bar')"),
+        "anotherim.store.ui.close()",
+        "window.__pick(1)",
+        "",
+        f"{CHAT}.querySelector('aim-chat-search-bar').shadowRoot.querySelector('input').focus()",
+        "window.__esc()",
+        ('the first Esc clears the picks, the search stays', f"anotherim.store.feature('selection').count === 0 && !!{CHAT}.querySelector('header aim-chat-search-bar')"),
+        "window.__esc()",
+        ('the second closes the search, the chat still open', f"!{CHAT}.querySelector('aim-chat-search-bar') && anotherim.store.state.openChat === 'pavel@another.im'"),
+    ], '', None, 'night') for suffix, width in (('', 1100), (' phone', 380))],
+    # The search's own close (the user, 2026-11-26: "the close button
+    # shouldn't close the app itself"): inside the box at its end, clear of
+    # the window's buttons at the header's end, at a full window and a
+    # narrow one; it closes the search alone, and Esc never the window.
+    *[(f'chat search header csd{suffix}', width, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"{CHAT}.querySelector('header .tool.search').click()",
+        "",
+        f"window.__sb = () => {CHAT}.querySelector('header aim-chat-search-bar')",
+        ('the window\'s close at the header\'s end', f"!!{CHAT}.querySelector('header aim-window-controls[side=\"end\"]')?.shadowRoot.querySelector('button.close')"),
+        ('the search\'s close inside the box, after the words, nothing of the bar before the box', f"(() => {{ const r = window.__sb().shadowRoot; const f = r.querySelector('.field'); const c = f?.querySelector('button.close'); const i = f?.querySelector('input'); return !!c && c.title === 'Close search' && c.getBoundingClientRect().left >= i.getBoundingClientRect().right - 1 && c.getBoundingClientRect().right <= f.getBoundingClientRect().right + 0.5 && window.__sb().getBoundingClientRect().left <= f.getBoundingClientRect().left + 0.5; }})()"),
+        ('the bar ends at least 8px before the window\'s buttons', f"(() => {{ const w = {CHAT}.querySelector('header aim-window-controls[side=\"end\"]').getBoundingClientRect(); const last = [...window.__sb().shadowRoot.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).at(-1).getBoundingClientRect(); return w.width > 0 && w.left - last.right >= 8; }})()"),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+        "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))",
+        ('Esc closes the search, the chat and the window stay', f"!{CHAT}.querySelector('aim-chat-search-bar') && anotherim.store.state.openChat === 'pavel@another.im' && document.visibilityState === 'visible'"),
+        f"{CHAT}.querySelector('header .tool.search').click()",
+        "",
+        "window.__sb().shadowRoot.querySelector('.field button.close').click()",
+        ('the search\'s close closes the search alone', f"!{CHAT}.querySelector('aim-chat-search-bar') && anotherim.store.state.openChat === 'pavel@another.im'"),
+        f"{CHAT}.querySelector('header .tool.search').click()",
+        "",
+    ], '&frame', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' narrow', 760), ('night', ' small', 640))],
     ('room paging', 1100, 720, [
         OPEN_ROOM,
         ('a room opens at its newest message', f"(() => {{ const e = {CHAT}.querySelector('.scroll'); return e.scrollHeight - e.scrollTop - e.clientHeight < 40; }})()"),
