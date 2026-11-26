@@ -3051,9 +3051,9 @@
   "{n} GB": "{n} GB",
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
-  "{n} account": {
-    "one": "{n} konto",
-    "other": "{n} kontot"
+  "{n} account connected": {
+    "one": "{n} konto ühendatud",
+    "other": "{n} kontot ühendatud"
   },
   "{n} attachment": {
     "one": "{n} manus",

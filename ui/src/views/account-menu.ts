@@ -6,7 +6,12 @@ import { ownPresence } from '../state/own-presence.js';
 import { chatActions, presenceTone } from '../state/chat-actions.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { chatlistView } from '../state/chatlist-view.js';
-import { contribute } from './menus.js';
+import { contribute, menuItems } from './menus.js';
+import { modules } from '../build-config.js';
+import { xmlConsoleDock } from '../state/xml-console-dock.js';
+import { openSelfChat, savedMessages } from '../state/self-chat.js';
+import { workspaces } from '../state/workspaces.js';
+import { confirmRemove } from './account-fields.js';
 import { shortcut } from './shortcuts.js';
 import './contacts-sheet.js';
 import './account-page.js';
@@ -15,9 +20,10 @@ import './sheets/disco-browser.js';
 
 /*
  * Since the drawer (the user, 2026-11-23; views/drawer.ts) there is no
- * account menu: the drawer has the accounts, the identity's entries and
- * Settings; the account's page the rest (Disconnect, Disable, Log out,
- * Stickers, Service discovery, XML console); the list title's right-click
+ * account menu: the drawer has the accounts and, since 2026-11-26, the
+ * menu's entries again (`accountMenuItems`, also the header's account menu
+ * while there is one account); the account's page keeps Disconnect,
+ * Disable, Log out and its tools as well; the list title's right-click
  * the view switches (`viewMenuItems`). What is left here is shared by
  * them: an account's line and dot (`accountLine`), its windows, Ctrl+N
  * and My profile's More. The history of the menu, kept for the rulings:
@@ -212,6 +218,92 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
     if (state !== 'connected') return { text: stateText(state, enabled, known, a.routeKind(acc)), tone: stateTone(state, enabled, known) };
     const me = ownPresence(store).of(acc);
     return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };
+}
+
+/**
+ * The account menu, for the account in front `acc`: the drawer's entries
+ * under its head with two accounts or more, the header's account menu with
+ * one (chat-list.ts; the user, 2026-11-26: one builder for both), as 0.8's
+ * account menus had them (the user, 2026-11-26: "restore 0.8's
+ * account functions"; only Change account stays the head's ▾):
+ * Set status…, My profile, Saved messages (Chat with myself while
+ * Appearance draws the chat as our own contact), Calls, Contacts,
+ * Bookmarks, Stickers, Service discovery; a line, XML console, Disconnect
+ * (Reconnect while it lasts) and Log out…; a line, Settings, Open new
+ * window where windows open, New workspace while the rail is away, and what
+ * the app adds (`contribute('settings', …)`: Install app). The account's page
+ * keeps Disconnect, Disable and Log out too. With `addAccount` (the header's
+ * menu, which has no ▾ to hold it) Add an account… opens the last group.
+ */
+export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
+    const has = !!acc;
+    const ws = workspaces(store);
+    const accounts = accountsState(store);
+    const dock = xmlConsoleDock(store);
+    // Disconnect is for an enabled account; a disabled one is the account page's Enable.
+    const live = has && (!accounts.known(acc) || accounts.enabled(acc));
+    const off = live && accounts.disconnected(acc);
+    // The rail's "+" while there is no rail to hold it.
+    const newWorkspace = !ws.railShown && chatlistView(store).workspacesShown;
+    return [
+        // Set status ends a Disconnect too (own-presence.ts `#shown`).
+        { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
+        { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
+        savedMessages(store)
+            ? { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSelfChat(store, acc) }
+            : { label: t('Chat with myself'), icon: 'chatBubble', disabled: !has, run: () => void openSelfChat(store, acc) },
+        ...(modules.calls ? [{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.show('calls', { acc }) } satisfies MenuItem] : []),
+        { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.show('contacts', { acc }) },
+        { label: t('Bookmarks'), icon: 'forum', disabled: !has, run: () => store.ui.show('contacts', { acc, only: 'rooms' }) },
+        { label: t('Stickers'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
+        { label: t('Service discovery'), icon: 'search', disabled: !has, run: () => store.ui.show('disco', { acc, jid: domainOf(acc) }) },
+        {
+            label: t('XML console'),
+            icon: 'code',
+            separator: true,
+            disabled: !has,
+            ...(has && dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
+            run: () => dock.toggle(acc),
+        },
+        off
+            ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
+            : { label: t('Disconnect'), icon: 'cloudOff', disabled: !live, run: () => accounts.disconnect(acc) },
+        {
+            label: t('Log out…'),
+            icon: 'logout',
+            danger: true,
+            disabled: !has,
+            run: () =>
+                void confirmRemove(store, acc).then((ok) => {
+                    if (ok) accounts.remove(acc);
+                }),
+        },
+        ...(opts.addAccount ? [{ label: t('Add an account…'), icon: 'add', separator: true, run: opts.addAccount } satisfies MenuItem] : []),
+        { label: t('Settings'), icon: 'settings', separator: !opts.addAccount, run: () => store.ui.open('preferences') },
+        ...(canOpenWindows() ? [{ label: t('Open new window'), icon: 'openInNew', disabled: !has, run: () => openWindow(acc) } satisfies MenuItem] : []),
+        ...(newWorkspace ? [{ label: t('New workspace'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem] : []),
+        ...menuItems('settings', {}, store),
+    ];
+}
+
+/**
+ * The accounts that are on: listed and enabled, or not yet known to be off
+ * (at start, before the backend says which are enabled, so one account's
+ * header does not flash the ☰). Disconnect keeps an account enabled.
+ */
+export function onAccounts(store: Store): string[] {
+    const a = accountsState(store);
+    return a.listed(store.state.accounts).filter((x) => a.enabled(x) || !a.known(x));
+}
+
+/**
+ * The one account that is on, while there is exactly one: the list
+ * header is then that account, its menu the account menu (chat-list.ts);
+ * "" with none or more, when it is the ☰ and the drawer.
+ */
+export function soleAccount(store: Store): string {
+    const on = onAccounts(store);
+    return on.length === 1 ? on[0]! : '';
 }
 
 /**

@@ -3178,7 +3178,7 @@ SCREENS = [
     # logged calls with Pavel, newest first, under a day heading.
     ('calls sheet', 1100, 720, [
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-        f"{LIST}.querySelector('.title .menu').click()",
+        f"(() => {{ const b = {LIST}.querySelector('.title .menu'); if (b) b.click(); else anotherim.store.ui.open('drawer'); }})()",
         "",
         f"[...{OVERLAYS}.querySelector('aim-drawer').shadowRoot.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Calls').click()",
         "",
@@ -5464,8 +5464,8 @@ SCREENS += [
         # The list's account button likewise (the user, 2026-10-12: "it
         # should be clickable along full width. now clickable only in
         # nickname"): from the window buttons to the gear left of the search glass (the "…" 2026-10-27, the gear 2026-11-01).
-        ('the ☰ first, the name\'s button reaching the search glass',
-         f"(() => {{ const d = {LIST}.querySelector('.title .menu').getBoundingClientRect(), m = {LIST}.querySelector('.title .me').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(); return m.left - d.right >= 0 && m.left - d.right <= 12 && f.left - m.right >= 0 && f.left - m.right <= 12; }})()"),
+        ('one account: no ☰, the account\'s button, its picture first, reaching the search glass',
+         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(), p = {LIST}.querySelector('.title .me .pic').getBoundingClientRect(); return !{LIST}.querySelector('.title .menu') && p.left - m.left <= 8 && f.left - m.right >= 0 && f.left - m.right <= 12; }})()"),
         ('and leaves a strip above and below it to drag by',
          f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return m.top - h.top >= 3 && h.bottom - m.bottom >= 3; }})()"),
     ]),
@@ -5484,7 +5484,10 @@ SCREENS += [
 MENU = f"{OVERLAYS}.querySelector('.menu')"
 # The drawer (drawer.ts), opened by the list header's ☰.
 DRAWER = f"{OVERLAYS}.querySelector('aim-drawer').shadowRoot"
-OPEN_DRAWER = f"{LIST}.querySelector('.title .menu').click()"
+# With one account the header has no ☰ (the user, 2026-11-26: the account
+# and its menu, as 0.8's); the drawer's sheet is opened directly then, its
+# entries being that menu's (accountMenuItems).
+OPEN_DRAWER = f"(() => {{ const b = {LIST}.querySelector('.title .menu'); if (b) b.click(); else anotherim.store.ui.open('drawer'); }})()"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
 def account_screens(theme):
     return [
@@ -5495,7 +5498,9 @@ def account_screens(theme):
         (f'drawer {theme}', 1100, 720, [
             OPEN_DRAWER,
             ('the drawer over the window from its left edge, the head on ann\'s cover with her name, address and status', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const h = {DRAWER}.querySelector('.head'); return n.left === 0 && n.height >= innerHeight - 1 && h.classList.contains('has-cover') && h.querySelector('strong').textContent === 'ann' && h.querySelector('.jid').textContent === 'ann@another.im' && h.querySelector('.status').textContent.trim().length > 0; }})()"),
-            ('Set status, Saved messages, Contacts, Calls, New workspace (no rail yet), a line, Settings', f"[...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()).join('|').startsWith('Set status…|Saved messages|Contacts|Calls|New workspace|-|Settings')"),
+            # 0.8's account menus in one list again (the user, 2026-11-26).
+            ('Set status to Service discovery, a line, XML console, Disconnect, Log out, a line, Settings, New workspace (no rail yet)', f"[...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()).join('|').startsWith('Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Disconnect|Log out…|-|Settings|New workspace')"),
+            ('Log out in the negative colour', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items button.row')].find((x) => x.textContent.trim() === 'Log out…'); return !!b && b.classList.contains('danger') && getComputedStyle(b).color !== getComputedStyle({DRAWER}.querySelector('.items button.row')).color; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
         ], '', None, theme),
         (f'drawer accounts {theme}', 1100, 720, [
@@ -5511,12 +5516,37 @@ def account_screens(theme):
         (f'drawer phone {theme}', 360, 760, [
             OPEN_DRAWER,
             ('the drawer fits the phone, the scrim beside it', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); return n.left === 0 && n.right < innerWidth && n.right >= innerWidth * 0.7; }})()"),
+            f"{DRAWER}.querySelector('nav').scrollTop = 1e6",
+            "",
+            ('the longer list scrolls inside the drawer down to its last entry', f"(() => {{ const n = {DRAWER}.querySelector('nav'); const last = [...n.querySelectorAll('.items button.row')].at(-1).getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && last.bottom <= n.getBoundingClientRect().bottom + 1; }})()"),
         ], '', None, theme),
         # The list's view switches: a right-click on the list's name (the account row's aux menu had them).
         (f'list title menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
             ('Show workspaces, Show groups, Show search bar, Sort by name, each a switch', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.map((x) => x.querySelector('.label').textContent.trim()).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name' && b.every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
         ], '', None, theme),
+        # The header by the accounts on (the user, 2026-11-26): one account is
+        # 0.8's -- its picture, name and status, a click its menu (the
+        # drawer's entries, Add an account… too); two or more the ☰, the
+        # list's name over how many are connected. Live both ways.
+        *[(f'header one account {_w} {theme}', _w, 720, [
+            ('one account: its picture with the dot, its name over its status, no ☰', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && !!t.querySelector('.me .pic .state') && t.querySelector('.me strong').textContent === 'ann' && t.querySelector('.me .presence').textContent.trim().length > 0; }})()"),
+            f"{LIST}.querySelector('.title .me').click()",
+            "",
+            ('a click: the account menu, Set status first, Log out and Add an account in it', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item')].map((x) => x.querySelector('.label').textContent.trim()); return k[0] === 'Set status…' && k[1] === 'My profile' && k.includes('Log out…') && k.includes('Add an account…') && k.includes('Settings'); }})()"),
+            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
+        ], '', None, theme) for _w in (1100, 360)],
+        *[(f'header two accounts {_w} {theme}', _w, 720, [
+            *TWO_ACCOUNTS,
+            "", "",
+            ('two accounts: the ☰, the list\'s name over how many are connected, no picture', f"(() => {{ const t = {LIST}.querySelector('.title'); return !!t.querySelector('.menu') && !t.querySelector('.me .pic') && /^[12] accounts? connected$/.test(t.querySelector('.me .presence').textContent.trim()); }})()"),
+            "anotherim.store.api.accountDisable('bob@work.example')",
+            "",
+            ('bob disabled: the header is ann\'s again, live', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && t.querySelector('.me strong').textContent === 'ann'; }})()"),
+            "anotherim.store.api.accountEnable('bob@work.example')",
+            "", "",
+            ('enabled again: the ☰ is back', f"!!{LIST}.querySelector('.title .menu')"),
+        ], '', None, theme) for _w in (1100, 360)],
         # Stickers, Service discovery and the XML console: the account's page, its Tools card.
         (f'account page tools {theme}', 1100, 720, [
             "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
@@ -5707,7 +5737,7 @@ SELF_LI = f"{LIST}.querySelector('li[data-jid=\"ann@another.im\"]')"
 # off, the look of 2026-10-27; it is on by default.
 SAVED_OFF = "anotherim.store.settings.set('saved_messages', '0')"
 def SELF_ENTRY_CHECK(label, glyph):
-    return (f'{label} in the drawer right after Set status, with its glyph', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items button.row')]; const k = b.map((x) => x.textContent.trim()); return k.indexOf('{label}') === k.indexOf('Set status…') + 1 && b[k.indexOf('{label}')].querySelector('[data-icon]').dataset.icon === '{glyph}'; }})()")
+    return (f'{label} in the drawer right after My profile, with its glyph', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items button.row')]; const k = b.map((x) => x.textContent.trim()); return k.indexOf('{label}') === k.indexOf('My profile') + 1 && b[k.indexOf('{label}')].querySelector('[data-icon]').dataset.icon === '{glyph}'; }})()")
 OPEN_SELF = f"{CI}.querySelector('.tile.message').click()"
 MY_PROFILE = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })"
 # My profile's Sessions card (own-sessions.ts).
@@ -7597,13 +7627,13 @@ def keyboard_layer_screens(theme, width):
         f"{LIST}.querySelector('.title .me').focus()",
         f"{LIST}.querySelector('.title .me').click()",
         "",
-        ('the list name\'s menu has the focus on its first item', f"{FOCUSED_LABEL} === 'Show workspaces'"),
+        ('the account\'s menu has the focus on its first item', f"{FOCUSED_LABEL} === 'Set status…'"),
         key_js(DEEP_ACTIVE, 'End'),
         ('End: the last item', f"{DEEP_ACTIVE} === [...{MENU}.querySelectorAll('button:not(:disabled)')].at(-1)"),
         key_js(DEEP_ACTIVE, 'Home'),
-        ('Home: the first', f"{FOCUSED_LABEL} === 'Show workspaces'"),
+        ('Home: the first', f"{FOCUSED_LABEL} === 'Set status…'"),
         key_js(DEEP_ACTIVE, 's'),
-        ('a letter: the next item starting with it', f"{FOCUSED_LABEL} === 'Show groups'"),
+        ('a letter: the next item starting with it', f"{FOCUSED_LABEL} === 'Saved messages'"),
         ('behind the menu a chat row cannot take the focus', f"!{ROW_TAKES_FOCUS}"),
         key_js(DEEP_ACTIVE, 'Tab'),
         "",
@@ -7828,7 +7858,7 @@ SCREENS += [
         "",
         f"{ACCT_FIELDS}.querySelector('.card.danger .disconnect').click()",
         "", "",
-        ('Reconnect dials again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && !{LIST}.querySelector('.title .me .presence') && {NOTICE}.hidden"),
+        ('Reconnect dials again', f"anotherim.store.state.connState['ann@another.im'] === 'connected' && {LIST}.querySelector('.title .me .presence')?.textContent.trim() !== 'Disconnected' && {NOTICE}.hidden"),
     ], '&quiet', None, _t) for _w in (1100, 360) for _t in ('night', 'day')],
 ]
 
@@ -11400,7 +11430,7 @@ def workspace_screens(theme, sfx):
             ws_pick('Everything'),
             "",
             ('the rail at the window\'s left edge, Everything first and in front, its star; no accounts at its foot', f"(() => {{ const r = {RAIL}; const t = [...r.querySelectorAll('.ws[role=tab]')]; return t.length >= 4 && t[0].dataset.ws === 'all' && t[0].getAttribute('aria-selected') === 'true' && t[0].querySelector('.tile').textContent.includes('★') && !r.querySelector('.foot, .me') && {SHELL}.querySelector('aim-workspace-rail.ws-rail').getBoundingClientRect().left === 0; }})()"),
-            ('the header: ☰, Everything over its two accounts, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Everything' && {LIST}.querySelector('.title .presence').textContent.trim() === '2 accounts' && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
+            ('the header: ☰, Everything over how many accounts are connected, the glass and the pencil', f"{LIST}.querySelector('.title strong').textContent === 'Everything' && /^[12] accounts? connected$/.test({LIST}.querySelector('.title .presence').textContent.trim()) && [...{LIST}.querySelectorAll('.title .tool')].map((b) => b.classList[1]).join() === 'menu,find,compose'"),
             ('nothing sideways', "document.scrollingElement.scrollWidth <= innerWidth"),
         ], '', None, theme),
         (f'workspaces identity{sfx}', 1100, 720, [

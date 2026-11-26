@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- The account menu of 0.8 is back: Set status…, My profile, Saved
+  messages, Calls, Contacts, Bookmarks, Stickers, Service discovery; then
+  XML console, Disconnect (Reconnect) and Log out…; then Settings and Open
+  new window. With one account the list header is that account again
+  (picture, name, status) and a click opens the menu, with "Add an
+  account…" in it. With two or more the header has the ☰, the list's name
+  and "N accounts connected"; the drawer holds the same menu under the ▾
+  account list. The header switches as accounts are added, removed,
+  enabled or disabled.
 - Start at login is off until you turn it on, on every system. The app
   no longer adds itself to the desktop's autostart, the Windows Run key or
   the Flatpak's background apps once the tray icon shows, and the Windows

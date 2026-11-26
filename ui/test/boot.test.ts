@@ -79,9 +79,10 @@ describe('boot', () => {
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
 
         const list = await child(shell, 'aim-chat-list');
-        // ☰, the list's name ("Chats" with no workspace), the glass.
-        expect(list.querySelector('.title .menu')).toBeTruthy();
-        expect(list.querySelector('.title .me strong')?.textContent).toBe('Chats');
+        // One account: its picture and name, no ☰ (the drawer is two accounts' or more).
+        expect(list.querySelector('.title .menu')).toBeNull();
+        expect(list.querySelector('.title .me aim-avatar')).toBeTruthy();
+        expect(list.querySelector('.title .me strong')?.textContent).toBe('ann');
         expect(list.querySelectorAll('li').length).toBeGreaterThan(0);
 
         const view = await child(shell, 'aim-chat-view');
@@ -129,18 +130,50 @@ describe('boot', () => {
         await backend.stop();
     });
 
-    it("says the connection under the list's name until the session connects, and the drawer's dot turns green", async () => {
-        const { shell, backend } = await boot();
+    it("is the one account's header -- its picture, name and status, the dot green once connected, a click its account menu -- and turns into the ☰ with a second account, back again without it", async () => {
+        const { shell, store, backend } = await boot();
+        const list = async () => {
+            await shell.updateComplete;
+            const root = await child(shell, 'aim-chat-list');
+            await (root.host as { updateComplete?: Promise<unknown> }).updateComplete;
+            return root;
+        };
         // The mock says connected half a second after the account is enabled.
         await vi.waitFor(async () => {
-            await shell.updateComplete;
-            const list = await child(shell, 'aim-chat-list');
-            await (list.host as { updateComplete?: Promise<unknown> }).updateComplete;
-            expect(list.querySelector('.title .presence')).toBeNull();
+            const root = await list();
+            expect(root.querySelector('.title .presence')?.textContent?.trim()).toBe('Online');
+        }, WAIT);
+        let root = await list();
+        expect(root.querySelector('.title .menu')).toBeNull();
+        expect(root.querySelector('.title .me aim-avatar')).toBeTruthy();
+        expect(root.querySelector('.title .me .pic .state.dot--good')).toBeTruthy();
+        expect(root.querySelector('.title .me strong')!.textContent).toBe('ann');
+        root.querySelector<HTMLButtonElement>('.title .me')!.click();
+        const labels = store.ui.state.menu!.items.map((i) => i.label);
+        expect(labels.slice(0, 3)).toEqual(['Set status…', 'My profile', 'Saved messages']);
+        expect(labels).toContain('Add an account…');
+        store.ui.closeMenu();
+        // A second account on: the ☰, the list's name over how many are connected.
+        await store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' });
+        await store.api.accountEnable('bob@work.example');
+        await vi.waitFor(async () => {
+            const r = await list();
+            expect(r.querySelector('.title .menu')).toBeTruthy();
+            expect(r.querySelector('.title .me aim-avatar')).toBeNull();
+            expect(r.querySelector('.title .me strong')!.textContent).toBe('Chats');
+            expect(r.querySelector('.title .presence')!.textContent!.trim()).toBe('2 accounts connected');
         }, WAIT);
         const drawer = await openDrawer(shell);
         expect(drawer.shadowRoot!.querySelector('.head .jid')?.textContent).toBe(ACCOUNT);
         expect(drawer.shadowRoot!.querySelector('.head .dot--good')).toBeTruthy();
+        store.ui.close();
+        // Disabled, it leaves one account on: the header is ann's again.
+        await store.api.accountDisable('bob@work.example');
+        await vi.waitFor(async () => {
+            root = await list();
+            expect(root.querySelector('.title .menu')).toBeNull();
+            expect(root.querySelector('.title .me strong')!.textContent).toBe('ann');
+        }, WAIT);
         await backend.stop();
     });
 

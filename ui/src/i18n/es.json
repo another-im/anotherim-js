@@ -3092,9 +3092,9 @@
   "{n} GB": "{n} GB",
   "{n} KB": "{n} KB",
   "{n} MB": "{n} MB",
-  "{n} account": {
-    "one": "{n} cuenta",
-    "other": "{n} cuentas"
+  "{n} account connected": {
+    "one": "{n} cuenta conectada",
+    "other": "{n} cuentas conectadas"
   },
   "{n} attachment": {
     "one": "{n} adjunto",

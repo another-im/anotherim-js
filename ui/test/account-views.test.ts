@@ -8,7 +8,8 @@ import { accountsState } from '../src/state/accounts.js';
 import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
 import type { AimQrCode } from '../src/views/qr-code.js';
 import { viewMenuItems } from '../src/views/account-menu.js';
-import { drawerItems } from '../src/views/drawer.js';
+import { accountMenuItems } from '../src/views/account-menu.js';
+import '../src/views/drawer.js';
 import { contribute } from '../src/views/menus.js';
 import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import { chatActions } from '../src/state/chat-actions.js';
@@ -88,34 +89,88 @@ let ticked = false;
 contribute('settings', 100, () => [{ label: 'App item (test)', icon: 'globe', toggle: true, checked: ticked, run: () => (ticked = !ticked) }]);
 
 describe('the drawer (the user, 2026-11-23)', () => {
-    it('is Set status, Saved messages, Contacts, Calls, then Settings and what the app adds; all greyed but Settings without an account', async () => {
+    it('is 0.8\'s account menus in one list: Set status to Service discovery, a line, XML console, Disconnect, Log out, a line, Settings and the app\'s; all greyed but Settings without an account', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-        const items = drawerItems(store, ACCOUNT);
+        const items = accountMenuItems(store, ACCOUNT);
+        const labels = items.map((i) => i.label);
         // One account and no workspace: no rail, so New workspace is here.
-        expect(items.map((i) => i.label)).toEqual(['Set status…', 'Saved messages', 'Contacts', 'Calls', 'New workspace', 'Settings', 'App item (test)']);
-        expect(items.map((i) => !!i.separator)).toEqual([false, false, false, false, false, true, false]);
-        expect(items[1]).toMatchObject({ icon: 'bookmark' });
-        expect(items[2]).toMatchObject({ icon: 'group' });
-        expect(items[3]).toMatchObject({ icon: 'call' });
-        items[0]!.run();
+        expect(labels).toEqual([
+            'Set status…',
+            'My profile',
+            'Saved messages',
+            'Calls',
+            'Contacts',
+            'Bookmarks',
+            'Stickers',
+            'Service discovery',
+            'XML console',
+            'Disconnect',
+            'Log out…',
+            'Settings',
+            'New workspace',
+            'App item (test)',
+        ]);
+        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['XML console', 'Settings']);
+        expect(items.map((i) => i.icon)).toEqual(['edit', 'person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'search', 'code', 'cloudOff', 'logout', 'settings', 'add', 'globe']);
+        expect(items.find((i) => i.label === 'Log out…')).toMatchObject({ danger: true });
+        const pick = (label: string) => items.find((i) => i.label === label)!.run();
+        pick('Set status…');
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'presence', props: { acc: ACCOUNT } });
+        pick('My profile');
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        items[1]!.run();
+        pick('Saved messages');
         expect(open).toHaveBeenCalledWith(ACCOUNT, ACCOUNT);
         open.mockRestore();
-        items[2]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
-        items[3]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
-        items[4]!.run();
+        const show = vi.spyOn(store.ui, 'show');
+        pick('Calls');
+        expect(show).toHaveBeenLastCalledWith('calls', { acc: ACCOUNT });
+        pick('Contacts');
+        expect(show).toHaveBeenLastCalledWith('contacts', { acc: ACCOUNT });
+        pick('Bookmarks');
+        expect(show).toHaveBeenLastCalledWith('contacts', { acc: ACCOUNT, only: 'rooms' });
+        pick('Service discovery');
+        expect(show).toHaveBeenLastCalledWith('disco', { acc: ACCOUNT, jid: 'another.im' });
+        show.mockRestore();
+        pick('Stickers');
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
+        pick('New workspace');
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'workspace-editor' });
-        items[5]!.run();
+        pick('Settings');
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         // The app's contribution keeps its switch.
-        expect(items[6]).toMatchObject({ toggle: true, checked: false });
-        const none = drawerItems(store, '');
-        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['New workspace', 'Settings', 'App item (test)']);
+        expect(items.at(-1)).toMatchObject({ toggle: true, checked: false });
+        const none = accountMenuItems(store, '');
+        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['Settings', 'New workspace', 'App item (test)']);
+        await backend.stop();
+    });
+
+    it('has Disconnect take the account in front off the network and Reconnect while that lasts; the XML console toggles its dock and says Recording', async () => {
+        const { backend, store } = await opened();
+        await vi.waitFor(() => expect(accountsState(store).connState(ACCOUNT)).toBe('connected'), WAIT);
+        const accounts = accountsState(store);
+        const off = vi.spyOn(accounts, 'disconnect');
+        accountMenuItems(store, ACCOUNT).find((i) => i.label === 'Disconnect')!.run();
+        expect(off).toHaveBeenCalledWith(ACCOUNT);
+        off.mockRestore();
+        const was = vi.spyOn(accounts, 'disconnected').mockReturnValue(true);
+        const back = vi.spyOn(accounts, 'reconnect').mockResolvedValue(true);
+        const items = accountMenuItems(store, ACCOUNT);
+        expect(items.map((i) => i.label)).not.toContain('Disconnect');
+        items.find((i) => i.label === 'Reconnect')!.run();
+        expect(back).toHaveBeenCalledWith(ACCOUNT);
+        was.mockRestore();
+        back.mockRestore();
+        const dock = xmlConsoleDock(store);
+        const toggle = vi.spyOn(dock, 'toggle').mockImplementation(() => undefined);
+        accountMenuItems(store, ACCOUNT).find((i) => i.label === 'XML console')!.run();
+        expect(toggle).toHaveBeenCalledWith(ACCOUNT);
+        toggle.mockRestore();
+        vi.spyOn(dock, 'recording', 'get').mockReturnValue(true);
+        vi.spyOn(dock, 'acc', 'get').mockReturnValue(ACCOUNT);
+        expect(accountMenuItems(store, ACCOUNT).find((i) => i.label === 'XML console')).toMatchObject({ subtitle: 'Recording' });
+        vi.restoreAllMocks();
         await backend.stop();
     });
 

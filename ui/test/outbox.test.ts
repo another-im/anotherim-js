@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { drawerItems } from '../src/views/drawer.js';
+import { accountMenuItems } from '../src/views/account-menu.js';
+import '../src/views/drawer.js';
 import { Backend } from '../src/protocol/backend.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -315,7 +316,7 @@ describe('the cache rows on Data and storage', () => {
         overlays.store = store;
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
-        drawerItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
+        accountMenuItems(store, store.state.activeAccount).find((i) => i.label === 'Settings')!.run();
         // The menu opens the category list; the page this looks at is one tap on.
         await (async () => {
             await overlays.updateComplete;
