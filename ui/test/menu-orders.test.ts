@@ -187,7 +187,7 @@ describe('the chat row menu (#147)', () => {
         const pavel = { ...store.state.chats.find((c) => c.jid === PAVEL)!, unread: 2, pinned: 0 } as ChatEntry;
         const items = menuItems('chat-row', { acc: ACC, chat: pavel }, store);
         const all = groups(items);
-        expect(all[0]!.slice(0, 3)).toEqual(['Pin chat', 'Mute…', 'Mark read']);
+        expect(all[0]!.slice(0, 3)).toEqual(['Pin chat', 'Notifications', 'Mark read']);
         // Start call and Start secret chat with them when the contact takes them.
         for (const l of all[0]!.slice(3)) expect(['Start call', 'Start secret chat']).toContain(l);
         expect(all.slice(1)).toEqual([['Rename…', 'Refresh avatar'], ['Close chat', 'Clear history…'], ['Block…', 'Remove…']]);

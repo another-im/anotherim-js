@@ -5811,7 +5811,7 @@ SCREENS += self_contact_screens('night') + self_contact_screens('day')
 SAVED_ON = "anotherim.store.settings.set('saved_messages', '1')"
 SELF_NOTE = "anotherim.store.api.messageSend('ann@another.im', 'ann@another.im', 'A note to myself')"
 SELF_ROW_MENU = f"(() => {{ const b = {SELF_LI}.querySelector('button.row'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()"
-NOT_ABOUT_OTHERS = ('nothing about another person: no Block…, Mute…, Start call, secret chat, Add to contacts, Rename…, Remove…', f"!{OVERLAYS}.querySelector('.menu') ? false : ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => /^(Block…|Mute…|Unmute|Start call|Start secret chat|Add to contacts|Rename…|Remove…)/.test(b.textContent.trim()))")
+NOT_ABOUT_OTHERS = ('nothing about another person: no Block…, Notifications, Start call, secret chat, Add to contacts, Rename…, Remove…', f"!{OVERLAYS}.querySelector('.menu') ? false : ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => /^(Block…|Notifications|Mute…|Unmute|Start call|Start secret chat|Add to contacts|Rename…|Remove…)/.test(b.textContent.trim()))")
 def saved_messages_screens(theme):
     out = [
         (f'saved messages setting {theme}', 1100, 720, [
@@ -8647,7 +8647,7 @@ def message_menu_screens(theme):
 SCREENS += message_menu_screens('night') + message_menu_screens('day')
 
 
-# The chat row's menu in groups (#147): Pin chat, Mute…, Mark read, Start
+# The chat row's menu in groups (#147): Pin chat, Notifications, Mark read, Start
 # call, Start secret chat | Rename…, Refresh avatar | Close chat, Clear
 # history… (a broom, not red) | Block…, Remove… red and last; the address
 # under the name in the head, with its copy button. Pavel's row, in a
@@ -8655,12 +8655,52 @@ SCREENS += message_menu_screens('night') + message_menu_screens('day')
 PAVEL_ROW = f"[...{LIST}.querySelectorAll('li')].find((li) => li.querySelector('.name')?.textContent.trim() === 'Pavel').querySelector('button.row')"
 
 
+# A chat's Notifications (lane NM, 2026-11-26): the row menu's one entry
+# opens the levels in the menu's place -- a room's All messages, Mentions
+# only, Quiet, Off…, the one in force checked; a 1:1 chat's without Mentions
+# only. Quiet (libtacky 1.3) draws a crossed speaker on the row. Desktop and
+# phone, Night and Day.
+ROOM_ROW = f"{LIST}.querySelector('li[data-jid=\"tacky@conference.another.im\"] button.row')"
+ROW_MENU = "(() => {{ const b = {0}; const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: r.left + 40, clientY: r.top + 10 }})); }})()"
+OPEN_LEVELS = f"{MENU_ITEMS}.find((b) => b.textContent.trim().startsWith('Notifications')).click()"
+LEVELS = f"{MENU_ITEMS}.map((b) => b.textContent.trim()).join()"
+CHECKED = f"{MENU_ITEMS}.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.textContent.trim()).join()"
+
+
+def notify_levels_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'notification levels room{kind} {theme}', w, 720, [
+            "anotherim.store.api.chatUnmute('ann@another.im', 'tacky@conference.another.im')",
+            '',
+            ROW_MENU.format(ROOM_ROW),
+            ('the row menu has Notifications, no Mute… beside it', f"{MENU_ITEMS}.some((b) => b.textContent.trim().startsWith('Notifications')) && !{MENU_ITEMS}.some((b) => /^(Mute…|Unmute|Every message)$/.test(b.textContent.trim()))"),
+            OPEN_LEVELS,
+            ("a room's four levels, in the menu's place", f"{LEVELS} === 'All messages,Mentions only,Quiet,Off…'"),
+            ("Mentions only checked, the room's default", f"{CHECKED} === 'Mentions only'"),
+            MENU_INSIDE,
+        ], '', None, theme))
+        out.append((f'notification levels quiet{kind} {theme}', w, 720, [
+            "anotherim.store.api.chatNotifyQuiet('ann@another.im', 'pavel@another.im')",
+            '',
+            ('a quiet chat draws the crossed speaker', f"(() => {{ const m = {LIST}.querySelector('li[data-jid=\"pavel@another.im\"] .marks .quiet'); return !!m && m.getAttribute('title') === 'Quiet' && !!m.querySelector('svg[data-icon=volumeOff]'); }})()"),
+            ROW_MENU.format(PAVEL_ROW),
+            OPEN_LEVELS,
+            ("a 1:1 chat's three levels, Quiet checked", f"{LEVELS} === 'All messages,Quiet,Off…' && {CHECKED} === 'Quiet'"),
+            MENU_INSIDE,
+        ], '', None, theme))
+    return out
+
+
+SCREENS += notify_levels_screens('night') + notify_levels_screens('day')
+
+
 def chat_row_menu_screens(theme):
     return [(f'chat row menu{kind} {theme}', w, 720, [
         f"anotherim.store.feature('blocking').ensure('ann@another.im')",
         '',
         f"(() => {{ const b = {PAVEL_ROW}.getBoundingClientRect(); {PAVEL_ROW}.dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 40, clientY: b.top + 10 }})); }})()",
-        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Mute…(,Mark read)?(,Start call)?(,Start secret chat)?\\|Rename…,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
+        ('the groups: frequent first, Block… and Remove… last', f"/^(Pin|Unpin) chat,Notifications(,Mark read)?(,Start call)?(,Start secret chat)?\\|Rename…,Refresh avatar\\|Close chat,Clear history…\\|Block…,Remove…$/.test({MENU_GROUPS})"),
         ('no Open chat, no Copy address', f"!{MENU_ITEMS}.some((b) => /^(Open chat|Copy address)$/.test(b.textContent.trim()))"),
         ('red only for Block… and Remove…', f"{MENU_ITEMS}.filter((b) => b.classList.contains('danger')).map((b) => b.textContent.trim()).join() === 'Block…,Remove…'"),
         ('the address under the name, with its copy button', f"(() => {{ const h = {OVERLAYS}.querySelector('.menu-title'); return h.querySelector('strong').textContent === 'Pavel' && h.querySelector('.addr:not(.addr-copy)').textContent.trim() === 'pavel@another.im' && !!h.querySelector('.addr-copy svg'); }})()"),

@@ -313,12 +313,12 @@ describe('the self chat\'s menus (#140: "Block…", "Mute notifications…", "Re
         const rostered = store.state.chats.find((c) => c.jid === ACC)!;
         for (const self of [rostered, selfEntry(ACC)]) {
             expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Refresh avatar', 'Clear history…']);
-            for (const verb of ['Start call', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts']) expect(labels(store, 'chat-header', self)).not.toContain(verb);
+            for (const verb of ['Start call', 'Notifications', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts']) expect(labels(store, 'chat-header', self)).not.toContain(verb);
         }
         // A contact keeps them all.
         const pavel = store.state.chats.find((c) => c.jid === PAVEL)!;
-        expect(labels(store, 'chat-row', pavel)).toEqual(expect.arrayContaining(['Start call', 'Mute…', 'Rename…', 'Remove…', 'Block…']));
-        expect(labels(store, 'chat-header', pavel)).toEqual(expect.arrayContaining(['Mute…', 'Block…']));
+        expect(labels(store, 'chat-row', pavel)).toEqual(expect.arrayContaining(['Start call', 'Notifications', 'Rename…', 'Remove…', 'Block…']));
+        expect(labels(store, 'chat-header', pavel)).toEqual(expect.arrayContaining(['Notifications', 'Block…']));
     });
 });
 
@@ -416,7 +416,7 @@ describe('"Show self contact as Saved messages" (Appearance, the user, 2026-11-2
             store.settings.set(SAVED_MESSAGES, on);
             expect(labels(store, 'chat-row', self)).toEqual(['Pin chat', 'Refresh avatar', 'Clear history…']);
             const header = labels(store, 'chat-header', self);
-            for (const verb of ['Start call', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts', 'Start secret chat']) expect(header).not.toContain(verb);
+            for (const verb of ['Start call', 'Notifications', 'Mute…', 'Block…', 'Rename…', 'Remove…', 'Add to contacts', 'Start secret chat']) expect(header).not.toContain(verb);
         }
     });
 });

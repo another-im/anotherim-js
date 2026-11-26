@@ -5,7 +5,7 @@ import { isNotice, sameChat, type ChatEntry } from '../protocol/model.js';
 import { REPORT_IDS, blocking } from '../state/blocking.js';
 import { reason } from '../state/reason.js';
 import { isPm } from '../state/muc-pm.js';
-import { MUTE_CHOICES, isMutedByUser, muteEnd, mutes, roomNotifyMode, type RoomNotifyMode } from '../state/mute.js';
+import { MUTE_CHOICES, chatLevel, isMutedByUser, isQuiet, muteEnd, mutes, roomNotifyMode, type ChatLevel, type RoomNotifyMode } from '../state/mute.js';
 import { stamp } from './format.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
@@ -63,34 +63,66 @@ export function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem 
     };
 }
 
+/** The icon a chat's level draws: the crossed bell off, the crossed speaker quiet, the bell else. */
+export function levelIcon(level: ChatLevel) {
+    return level === 'off' ? 'notificationsOff' : level === 'quiet' ? 'volumeOff' : 'notifications';
+}
+
 /**
- * A room's other alerting mode beside Mute… (`roomNotifyMode`): on every
- * message (the chat list's bell, `notify` `all`) it offers "Mentions only",
- * on mentions only, for a time or not, "Every message" (which also ends the
- * time); a silenced room has Unmute alone, which lands on mentions only.
- *
- * Every message is the state a timed mute's lapse left rooms in before
- * libtacky rc4, and what the Qt app's Unmute still writes, with every
- * message of the room pushed and alerted since the room is then on neither
- * mute list (the user, 2026-10-16: "I still receiving notifications from
- * muc"). Mentions only is a room's default, which `chats unmute` restores
- * since rc4; every message is `notify set -muted 0` (`Mutes.everyMessage`).
+ * The chat's Notifications levels, the workspaces' words (workspace-rail.ts):
+ * All messages; for a room Mentions only (its default); Quiet, every message
+ * with no sound, a mention still ringing (libtacky 1.3); Off…, the mute
+ * sheet's durations, silencing everything. The one in force is checked, a
+ * level with an end says until when.
  */
-export function roomModeEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
-    switch (roomNotifyMode(chat)) {
-        case 'every':
-            return { label: t('Mentions only'), icon: 'notifications', run: () => mutes(store).unmute(acc, chat.jid) };
-        case 'mentions':
-        case 'mentions-until':
-            return { label: t('Every message'), icon: 'notifications', run: () => mutes(store).everyMessage(acc, chat.jid) };
-        default:
-            return false;
-    }
+export function levelItems(acc: string, chat: ChatEntry, store: Store, now = Date.now()): MenuItem[] {
+    const level = chatLevel(chat, now);
+    const m = mutes(store);
+    const until = endWords(chat, now);
+    const room = !!chat.groupchat;
+    const items: Array<MenuItem | false> = [
+        { label: t('All messages'), icon: 'notifications', checked: level === 'all', run: () => m.all(acc, chat.jid, room) },
+        room && {
+            label: t('Mentions only'),
+            icon: 'notifications',
+            checked: level === 'mentions',
+            ...(level === 'mentions' && until ? { trail: until } : {}),
+            run: () => m.unmute(acc, chat.jid),
+        },
+        { label: t('Quiet'), icon: 'volumeOff', checked: level === 'quiet', run: () => m.quiet(acc, chat.jid) },
+        {
+            label: t('Off…'),
+            icon: 'notificationsOff',
+            checked: level === 'off',
+            ...(level === 'off' && until ? { trail: until } : {}),
+            run: () => store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || shownJid(chat.jid), ...(room ? { room: 'off' } : {}) }),
+        },
+    ];
+    return items.filter((i): i is MenuItem => !!i);
+}
+
+/**
+ * The chat menus' one entry for notifications: Notifications, opening its
+ * levels in the menu's place (`levelItems`).
+ */
+export function notificationsEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
+    return {
+        label: t('Notifications'),
+        icon: levelIcon(chatLevel(chat)),
+        more: true,
+        stay: true,
+        run: () => {
+            const at = store.ui.state.menu;
+            const title = chat.name || shownJid(chat.jid);
+            if (at) store.ui.menu({ x: at.x, y: at.y, ...(at.above === undefined ? {} : { above: at.above }), ...(at.up ? { up: true } : {}), title, items: levelItems(acc, chat, store) });
+            else store.ui.closeMenu();
+        },
+    };
 }
 
 // Not the chat with ourselves: nobody there to be quiet about (#140).
-contribute('chat-row', 120, ({ acc, chat }, store) => (isSelfChat(chat, acc) ? [] : [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]), 'act');
-contribute('chat-header', 155, ({ acc, chat }, store) => (isSelfChat(chat, acc) ? [] : [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]));
+contribute('chat-row', 120, ({ acc, chat }, store) => (isSelfChat(chat, acc) ? [] : [notificationsEntry(acc, chat, store)]), 'act');
+contribute('chat-header', 155, ({ acc, chat }, store) => (isSelfChat(chat, acc) ? [] : [notificationsEntry(acc, chat, store)]));
 
 function blockEntry(acc: string, jid: string, store: Store, name: string): MenuItem | false {
     const b = blocking(store);
@@ -291,8 +323,12 @@ export class AimMuteSheet extends LitElement {
     @property() acc = '';
     @property() jid = '';
     @property() name = '';
-    /** A room's mode when the sheet opened (`roomNotifyMode`); '' for a 1:1 chat. */
-    @property() room: RoomNotifyMode | '' = '';
+    /**
+     * A room's mode when the sheet opened (`roomNotifyMode`); '' for a 1:1
+     * chat; `off` from the Notifications levels' Off…, which silences
+     * everything (Mentions only is a level of its own there).
+     */
+    @property() room: RoomNotifyMode | 'off' | '' = '';
     /** For a room on every message: what the mute silences, mentions only being the default. */
     @state() private keep: 'mentions' | 'none' | '' = '';
 
@@ -303,7 +339,7 @@ export class AimMuteSheet extends LitElement {
      */
     get silences(): 'mentions' | 'none' | null {
         if (!this.room) return null;
-        if (!roomOffersMentions(this.room)) return 'none';
+        if (this.room === 'off' || !roomOffersMentions(this.room)) return 'none';
         return this.keep || 'mentions';
     }
 
@@ -317,7 +353,7 @@ export class AimMuteSheet extends LitElement {
                   : t('No notifications from this chat.');
         return html`<aim-sheet data-sheet="mute-chat" heading=${t('Mute {name}', { name: this.name || shownJid(this.jid) })}>
             <div class="settings">
-                ${this.room ? this.#roomCard(what!) : nothing}
+                ${this.room && this.room !== 'off' ? this.#roomCard(what!) : nothing}
                 <section class="card" aria-label=${t('For how long')}>
                     <header>
                         <h3>${t('For how long')}</h3>
@@ -376,7 +412,7 @@ export class AimMuteSheet extends LitElement {
  * message. A room already on mentions only (its default, or for a time)
  * has nothing between that and silence, so its mute silences everything.
  */
-export function roomOffersMentions(mode: RoomNotifyMode | ''): boolean {
+export function roomOffersMentions(mode: RoomNotifyMode | 'off' | ''): boolean {
     return mode === 'every';
 }
 
@@ -387,7 +423,7 @@ registerDialog('mute-chat', { surfaces: ['modal'], width: '420px' }, (props, { s
         .acc=${acc}
         .jid=${String(props.jid ?? '')}
         .name=${String(props.name ?? '')}
-        .room=${(String(props.room ?? '') as RoomNotifyMode | '')}
+        .room=${(String(props.room ?? '') as RoomNotifyMode | 'off' | '')}
     ></aim-mute-sheet>`;
 });
 
@@ -495,6 +531,9 @@ export function notifyMark(c: ChatEntry, now = Date.now()) {
     const until = endWords(c, now);
     if (isMutedByUser(c, now)) {
         return html`<span class="muted" title=${until ? t('Muted until {time}', { time: until }) : t('Muted')}>${icon('notificationsOff', 14)}</span>`;
+    }
+    if (isQuiet(c, now)) {
+        return html`<span class="state quiet" title=${t('Quiet')}>${icon('volumeOff', 14)}</span>`;
     }
     switch (roomNotifyMode(c, now)) {
         case 'every':

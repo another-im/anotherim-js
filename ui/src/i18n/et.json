@@ -1462,6 +1462,8 @@
   "Occupant id": "Osaleja ID",
   "Of the others, only the ticked files.": "Teistest ainult märgitud failid.",
   "Off": "Väljas",
+  "Off…": "Väljas…",
+  "Quiet": "Vaikne",
   "Off for this start (safe mode).": "Selleks käivituseks väljas (turvarežiim).",
   "Off, Enter adds a line and the Send button sends.": "Väljas olles lisab Enter rea ja saadab nupp Saada.",
   "Off, Enter sends and Shift+Enter adds a line.": "Väljas olles saadab Enter ja Shift+Enter lisab rea.",
