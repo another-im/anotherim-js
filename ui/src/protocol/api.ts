@@ -566,7 +566,12 @@ export class TackyApi {
 
     /** Alert on every message of the chat (a room's "Every message"): `notify set -muted 0`. */
     chatNotifyAll(acc: string, jid: string): void {
-        this.wire.tell.notify.set({ acc, chat: jid, muted: '0' });
+        this.wire.tell.notify.set({ acc, chat: jid, muted: '0', quiet: false });
+    }
+
+    /** Every message with no sound unless it mentions us (libtacky 1.3, `notify set -quiet 1`). */
+    chatNotifyQuiet(acc: string, jid: string): void {
+        this.wire.tell.notify.set({ acc, chat: jid, muted: '0', quiet: true });
     }
 
     /** Publish the chat's draft for the other devices; an empty text retracts it. */

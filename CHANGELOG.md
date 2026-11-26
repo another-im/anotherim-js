@@ -8,6 +8,19 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A chat's notifications are one menu entry, "Notifications", in the chat
+  list's and the chat's menus (was "Mute…" or "Unmute", and for a room
+  "Every message" or "Mentions only"). It opens the levels in the menu's
+  place: "All messages", for a room "Mentions only", "Quiet" (every
+  message shown with no sound, a mention still rings; libtacky 1.3, synced
+  to your other devices and pushed silently) and "Off…" (the durations).
+  A quiet chat shows a crossed speaker in the list. The swipe's Mute and
+  contact info's Mute… stay.
+- Mentions: only messages that address you notify in a room on "Mentions
+  only": an @-mention, or your name opening the message ("Max: ..."), not
+  your name anywhere in the text or in a link (libtacky issue #55).
+- A workspace made from a Telegram folder shows the folder's groups and
+  channels too, once the gateway names their folders (libtacky issue #56).
 - Group encryption (MLS): "Schedule message…" is not offered in a
   room or channel with MLS, since it would go out unencrypted; messages
   already scheduled there when MLS comes on are cancelled, and the chat

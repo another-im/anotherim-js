@@ -200,7 +200,7 @@ describe('pinned chats', () => {
             // A secret chat, with one of Pavel's devices: OTR or, as his
             // devices speak it, a Telegram-style one, from its own menu.
             'Start secret chat',
-            'Mute…',
+            'Notifications',
             // The chat's own wallpaper and accent (CHAT_STYLE on).
             'Set wallpaper…',
             'Clear history…',

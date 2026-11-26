@@ -1496,6 +1496,8 @@
   "Occupant id": "ID участника",
   "Of the others, only the ticked files.": "У остальных — только отмеченные файлы.",
   "Off": "Выключено",
+  "Off…": "Выключено…",
+  "Quiet": "Без звука",
   "Off for this start (safe mode).": "Отключён на этот запуск (безопасный режим).",
   "Off, Enter adds a line and the Send button sends.": "Если выключено, Enter добавляет строку, а отправляет кнопка.",
   "Off, Enter sends and Shift+Enter adds a line.": "Если выключено, Enter отправляет, а Shift+Enter добавляет строку.",

@@ -417,7 +417,7 @@ export class Notifications {
                     body: t('Secret message'),
                     unread,
                     mention: false,
-                    ...(flag(args.silent) ? { silent: true } : {}),
+                    ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                     ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
                 });
                 return;
@@ -453,7 +453,9 @@ export class Notifications {
                 unread,
                 mention,
                 icon: this.#store.avatars?.src(acc, jid) || undefined,
-                ...(flag(args.silent) ? { silent: true } : {}),
+                // A quiet chat's alert (libtacky 1.3, `-quiet`): shown as a
+                // message sent quietly is, with no sound.
+                ...(flag(args.silent) || flag(args.quiet) ? { silent: true } : {}),
                 ...(idsOf(args).length ? { ids: idsOf(args) } : {}),
                 ...(str(args.message_id) ? { row: str(args.message_id) } : {}),
             });
