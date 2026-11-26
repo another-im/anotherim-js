@@ -417,7 +417,7 @@ describe('the editor', () => {
 });
 
 describe("the chat list's view switches and the groups' bar", () => {
-    it('the groups: All, Groups (rooms), then each roster group; a roster group holds its contacts\' chats only; counts are unread chats, the muted apart', async () => {
+    it('the groups: All, Groups (rooms), then each group; a group holds its contacts\' chats and its rooms (a room by its bookmark\'s groups); counts are unread chats, the muted apart', async () => {
         const { store } = await world();
         const view = chatlistView(store);
         const rows = [
@@ -430,7 +430,7 @@ describe("the chat list's view switches and the groups' bar", () => {
         expect(ids.slice(0, 2)).toEqual(['all', 'groups']);
         expect(ids).toContain('g:Family');
         expect(ids).toContain('g:Work');
-        expect(rows.filter((r) => underTab('g:Family', r)).map((r) => r.jid)).toEqual(['a@x', 'b@x']);
+        expect(rows.filter((r) => underTab('g:Family', r)).map((r) => r.jid)).toEqual(['a@x', 'b@x', 'r@muc.x']);
         expect(rows.filter((r) => underTab('groups', r)).map((r) => r.jid)).toEqual(['r@muc.x']);
         expect(view.unread('all', rows)).toEqual({ count: 2, muted: 1 });
         expect(view.unread('g:Work', rows)).toEqual({ count: 0, muted: 1 });
