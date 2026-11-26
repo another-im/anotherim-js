@@ -1,0 +1,243 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { chatlistView, SHOW_SEARCH, SHOW_WORKSPACES } from '../src/state/chatlist-view.js';
+import { Store } from '../src/state/store.js';
+import { tags } from '../src/state/tags.js';
+import { workspaces } from '../src/state/workspaces.js';
+import type { AimChatList } from '../src/views/chat-list.js';
+import { ListPull, PULL_PX, REVEAL_AT, pullProgress, type PullEnd } from '../src/views/list-pull.js';
+import '../src/views/features.js';
+import '../src/views/chat-list.js';
+import { waitUntil } from './timing.js';
+
+/*
+ * The user, 2026-11-26: "Android: pulling down at the top of the chat list
+ * opens the search bar (as anotherim-swift does on iOS)" and "the
+ * workspaces bar: same logic as the search bar but at the bottom: pulling
+ * up at the bottom opens the workspaces list with +". On a phone only; the
+ * desk keeps Ctrl+F, the glass and the rail.
+ */
+
+const ACC = 'ann@another.im';
+
+afterEach(() => {
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+function phone(on = true) {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q.includes('720'), media: q, addEventListener() {}, removeEventListener() {} }));
+}
+
+let clock = 1000;
+
+/** A finger on `el`: down at y0, moved to y1 in steps, then (when the returned function is called) lifted. */
+function pull(el: Element, y0: number, y1: number, steps = 8, x = 150) {
+    const fire = (type: string, y: number) => {
+        const e = new PointerEvent(type, { pointerType: 'touch', pointerId: 3, isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true });
+        clock = Math.max(clock, performance.now()) + 30;
+        Object.defineProperty(e, 'timeStamp', { value: clock });
+        el.dispatchEvent(e);
+    };
+    fire('pointerdown', y0);
+    for (let i = 1; i <= steps; i++) fire('pointermove', y0 + ((y1 - y0) * i) / steps);
+    return () => fire('pointerup', y1);
+}
+
+describe('ListPull', () => {
+    function host(may: PullEnd[] = ['top', 'end']) {
+        const seen: string[] = [];
+        const pullHost = {
+            may: (end: PullEnd) => may.includes(end),
+            progress: (end: PullEnd, p: number) => seen.push(`${end} ${p.toFixed(2)}`),
+            done: (end: PullEnd, open: boolean) => seen.push(`${end} ${open ? 'open' : 'back'}`),
+        };
+        return { seen, pullHost };
+    }
+
+    function scroller(top: number, height = 1000, client = 400) {
+        const el = document.createElement('div');
+        Object.defineProperty(el, 'scrollTop', { value: top });
+        Object.defineProperty(el, 'scrollHeight', { value: height });
+        Object.defineProperty(el, 'clientHeight', { value: client });
+        return el;
+    }
+
+    function drive(p: ListPull, el: HTMLElement, y0: number, y1: number, x1 = 150) {
+        el.addEventListener('pointerdown', p.pointerdown);
+        el.addEventListener('pointermove', p.pointermove);
+        el.addEventListener('pointerup', p.pointerup);
+        const fire = (type: string, x: number, y: number) =>
+            el.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: x, clientY: y }));
+        fire('pointerdown', 150, y0);
+        for (let i = 1; i <= 6; i++) fire('pointermove', 150 + ((x1 - 150) * i) / 6, y0 + ((y1 - y0) * i) / 6);
+        fire('pointerup', x1, y1);
+    }
+
+    it('follows the finger at half its travel, the Swift threshold keeping the bar out', () => {
+        expect(pullProgress(PULL_PX / 2)).toBe(0.5);
+        expect(pullProgress(PULL_PX * 3)).toBe(1);
+        expect(pullProgress(-20)).toBe(0);
+        expect(REVEAL_AT).toBe(0.87);
+    });
+
+    it('down at the top far enough: the top bar out; short of the threshold: back', () => {
+        phone();
+        const a = host();
+        drive(new ListPull(a.pullHost), scroller(0), 100, 100 + PULL_PX);
+        expect(a.seen.at(-1)).toBe('top open');
+        const b = host();
+        drive(new ListPull(b.pullHost), scroller(0), 100, 100 + PULL_PX * 0.5);
+        expect(b.seen.at(-1)).toBe('top back');
+    });
+
+    it('up at the end: the end bar; up in the middle of the list or down at the end: nothing', () => {
+        phone();
+        const a = host();
+        drive(new ListPull(a.pullHost), scroller(600), 500, 500 - PULL_PX);
+        expect(a.seen.at(-1)).toBe('end open');
+        const b = host();
+        drive(new ListPull(b.pullHost), scroller(300), 500, 500 - PULL_PX);
+        drive(new ListPull(b.pullHost), scroller(600), 300, 300 + PULL_PX);
+        expect(b.seen).toEqual([]);
+    });
+
+    it('a sideways swipe is no pull, nor is a mouse, a desk, or an end the host refuses', () => {
+        phone();
+        const a = host();
+        drive(new ListPull(a.pullHost), scroller(0), 100, 140, 300);
+        expect(a.seen).toEqual([]);
+        const mouse = host();
+        const p = new ListPull(mouse.pullHost);
+        const el = scroller(0);
+        el.addEventListener('pointerdown', p.pointerdown);
+        el.addEventListener('pointermove', p.pointermove);
+        el.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', clientX: 0, clientY: 0 }));
+        el.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', clientX: 0, clientY: 200 }));
+        expect(mouse.seen).toEqual([]);
+        const refused = host(['end']);
+        drive(new ListPull(refused.pullHost), scroller(0), 100, 100 + PULL_PX);
+        expect(refused.seen).toEqual([]);
+        phone(false);
+        const desk = host();
+        drive(new ListPull(desk.pullHost), scroller(0), 100, 100 + PULL_PX);
+        expect(desk.seen).toEqual([]);
+    });
+
+    it('a touchmove it takes is cancelled, so the list does not scroll under the pull', () => {
+        phone();
+        const a = host();
+        const p = new ListPull(a.pullHost);
+        const el = scroller(0);
+        const touch = (y: number) => ({ clientX: 150, clientY: y }) as Touch;
+        p.touchstart.handleEvent({ touches: [touch(100)], currentTarget: el } as unknown as TouchEvent);
+        const small = { touches: [touch(103)], cancelable: true, preventDefault: vi.fn() };
+        p.touchmove.handleEvent(small as unknown as TouchEvent);
+        expect(small.preventDefault).not.toHaveBeenCalled();
+        const far = { touches: [touch(100 + PULL_PX)], cancelable: true, preventDefault: vi.fn() };
+        p.touchmove.handleEvent(far as unknown as TouchEvent);
+        expect(far.preventDefault).toHaveBeenCalled();
+        p.touchend.handleEvent();
+        expect(a.seen.at(-1)).toBe('top open');
+    });
+});
+
+describe('the chat list on a phone', () => {
+    async function world(settings: Record<string, string> = {}) {
+        const transport = new MockTransport({ autoScript: false, settings });
+        const backend = new Backend(transport, { timeoutMs: 4000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await waitUntil(() => tags(store).loaded && store.state.chats.length > 0);
+        const el = document.createElement('aim-chat-list') as AimChatList;
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        return { store, el, root, scroll: root.querySelector<HTMLElement>('.scroll')! };
+    }
+
+    it('pulled down at the top, the search row grows with the finger and stays out past the threshold, unfocused', async () => {
+        phone();
+        const { el, root, scroll } = await world();
+        const row = () => root.querySelector<HTMLElement>('.search-row')!;
+        expect(row().hidden).toBe(true);
+        const lift = pull(scroll, 100, 100 + PULL_PX * 0.5);
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        expect(row().classList.contains('pulling')).toBe(true);
+        expect(row().style.height).toBe('21px');
+        lift();
+        await el.updateComplete;
+        // Short of the threshold: back.
+        expect(row().hidden).toBe(true);
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
+        expect(row().hidden).toBe(false);
+        expect(row().classList.contains('pulling')).toBe(false);
+        expect(root.activeElement).toBeNull();
+    });
+
+    it('with Show search bar on there is nothing to pull: the row is out already', async () => {
+        phone();
+        const { el, root, scroll } = await world({ [SHOW_SEARCH]: '1' });
+        await waitUntil(() => chatlistView(el.store!).searchShown);
+        await el.updateComplete;
+        const lift = pull(scroll, 100, 100 + PULL_PX * 0.5);
+        await el.updateComplete;
+        expect(root.querySelector('.search-row.pulling')).toBeNull();
+        lift();
+    });
+
+    it('on a desk a pull is nothing: the glass and Ctrl+F bring the row', async () => {
+        phone(false);
+        const { el, root, scroll } = await world();
+        pull(scroll, 100, 100 + PULL_PX)();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLElement>('.search-row')!.hidden).toBe(true);
+    });
+
+    it('pulled up at the end with Default alone, the workspaces bar comes (told to the shell as it grows) and a scroll away puts it back', async () => {
+        phone();
+        const { store, el, scroll } = await world();
+        const ws = workspaces(store);
+        expect(ws.tiles.length).toBe(1);
+        expect(ws.barShown).toBe(false);
+        expect(ws.pullable).toBe(true);
+        const told: number[] = [];
+        document.body.addEventListener('workspaces-pull', (e) => told.push((e as CustomEvent<{ progress: number }>).detail.progress));
+        pull(scroll, 500, 500 - PULL_PX * 0.5)();
+        expect(ws.pulled).toBe(false);
+        pull(scroll, 500, 500 - PULL_PX)();
+        await waitUntil(() => ws.pulled);
+        expect(ws.barShown).toBe(true);
+        expect(told.some((p) => p > 0 && p < 1)).toBe(true);
+        expect(told.at(-1)).toBe(0);
+        await el.updateComplete;
+        // The list scrolled on: the bar goes.
+        await new Promise((r) => requestAnimationFrame(r));
+        await new Promise((r) => setTimeout(r, 0));
+        Object.defineProperty(scroll, 'scrollTop', { value: 200, configurable: true });
+        scroll.dispatchEvent(new Event('scroll'));
+        expect(ws.pulled).toBe(false);
+    });
+
+    it('no pull up with Show workspaces off, nor with the bar out already (two workspaces)', async () => {
+        phone();
+        const off = await world({ [SHOW_WORKSPACES]: '0' });
+        expect(workspaces(off.store).pullable).toBe(false);
+        pull(off.scroll, 500, 500 - PULL_PX)();
+        expect(workspaces(off.store).pulled).toBe(false);
+        document.body.replaceChildren();
+        const two = await world();
+        await tags(two.store).save({ name: 'Work', filter: {} });
+        expect(workspaces(two.store).railShown).toBe(true);
+        expect(workspaces(two.store).pullable).toBe(false);
+    });
+});

@@ -2980,6 +2980,7 @@
   "what retracted messages said, and their downloaded files;": "lo que decían los mensajes retirados y sus archivos descargados;",
   "with OMEMO ({trust})": "con OMEMO ({trust})",
   "within {n} m": "con una precisión de {n} m",
+  "workspace name\u0004Default": "Principal",
   "yes": "sí",
   "{account} and {n} more": {
     "one": "{account} y {n} más",

@@ -8,10 +8,11 @@ import { findMockHandler, mockHandler, type MockContext } from './handlers.js';
 /*
  * The chat list's tags (libtacky's tags.tcl), which the app draws as
  * workspaces, kept in memory: the three built-in ones (not drawn) and the
- * user's, none at first -- the account's own workspace comes by itself
- * (`ensure`, as tags.tcl has it since 1.3.0-rc1), and `mock workspaces`
- * adds the samples a screen asks for (WORKSPACE_SAMPLES). Every change is announced as `tags <Changed>` with the whole
- * list and the active id, as the backend does.
+ * user's, none at first; the first `workspaces` verb makes Default (as
+ * tags.tcl has it since 1.3.0-rc5: every chat, first, in front, the last
+ * one never removed), and `mock workspaces` adds the samples a screen asks
+ * for (WORKSPACE_SAMPLES). Every change is announced as `tags <Changed>`
+ * with the whole list and the active id, as the backend does.
  */
 
 const BUILTIN: readonly Tag[] = [
@@ -25,6 +26,25 @@ interface TagsState {
     active: string;
     /** The auto keys removed or dismissed (tags.tcl's Gone). */
     gone: string[];
+    /** A host of workspaces came (tags.tcl's Floor): Default made, the last workspace kept. */
+    floor: boolean;
+}
+
+/** Default's id, tags.tcl's: `t` and SHA-1(`default`)'s first 8 hex digits. */
+export const DEFAULT_WORKSPACE = 't7505d64a';
+
+/** tags.tcl EnsureDefault: Default made when there is none and `migrate`, or the list is empty, while the floor holds. */
+function ensureDefault(ctx: MockContext, s: TagsState, migrate: boolean): void {
+    if (!s.floor || (!migrate && s.custom.length)) return;
+    if (s.custom.some((x) => (x.filter as Record<string, unknown>).auto === 'default' || x.id === DEFAULT_WORKSPACE)) return;
+    s.custom.unshift({ id: DEFAULT_WORKSPACE, name: 'Default', filter: { auto: 'default' } as TagFilter, builtin: false });
+    if (s.active === 'all' || !find(s, s.active)) s.active = DEFAULT_WORKSPACE;
+    announce(ctx, s);
+}
+
+/** tags.tcl ActiveId's fallback: the first workspace on the floor, else `all`. */
+function fallback(s: TagsState): string {
+    return s.floor && s.custom[0] ? s.custom[0].id : 'all';
 }
 
 function held(ctx: MockContext): TagsState {
@@ -34,6 +54,7 @@ function held(ctx: MockContext): TagsState {
             custom: [],
             active: 'all',
             gone: [],
+            floor: false,
         };
         ctx.state.set('tags', s);
     }
@@ -66,7 +87,10 @@ function builtinRefused(id: string): never {
 
 mockHandler('tags.list', (_args, ctx) => all(held(ctx)) as unknown as JsonValue);
 
-mockHandler('tags.active', (_args, ctx) => held(ctx).active);
+mockHandler('tags.active', (_args, ctx) => {
+    const s = held(ctx);
+    return find(s, s.active) ? s.active : fallback(s);
+});
 
 mockHandler('tags.select', (args, ctx) => {
     const s = held(ctx);
@@ -132,9 +156,10 @@ function workspaceKeys(f: Record<string, unknown>): void {
     }
 }
 
-/** tags.tcl's NormAuto: `account <acc>` or `room <acc> <room>`, lowercased; '' otherwise. */
+/** tags.tcl's NormAuto: `account <acc>`, `room <acc> <room>`, lowercased, or `default`; '' otherwise. */
 export function normAuto(raw: unknown): string {
     const w = String(raw ?? '').trim().split(/\s+/).map((x) => x.toLowerCase());
+    if (w.length === 1 && w[0] === 'default') return 'default';
     if (w[0] === 'account' && w.length === 2 && w[1]!.includes('@')) return `account ${w[1]}`;
     if (w[0] === 'room' && w.length === 3 && w[1]!.includes('@') && w[2]!.includes('@')) return `room ${w[1]} ${w[2]!.replace(/\?join$/, '')}`;
     return '';
@@ -209,17 +234,19 @@ mockHandler('tags.remove', (args, ctx) => {
     if (at < 0) throw new Error(`no such tag: ${id}`);
     const auto = (s.custom[at]!.filter as Record<string, unknown>).auto;
     const gone = !(args.gone === false || args.gone === 0 || args.gone === '0');
-    if (typeof auto === 'string' && auto && gone && !s.gone.includes(auto)) s.gone.push(auto);
+    if (s.floor && gone && s.custom.length === 1) throw new Error(`the last workspace cannot be removed: ${id}`);
+    if (typeof auto === 'string' && auto && auto !== 'default' && gone && !s.gone.includes(auto)) s.gone.push(auto);
     s.custom.splice(at, 1);
-    if (s.active === id) s.active = 'all';
+    if (s.active === id) s.active = fallback(s);
     announce(ctx, s);
+    ensureDefault(ctx, s, false);
     return '';
 });
 
 mockHandler('tags.ensure', (args, ctx) => {
     const s = held(ctx);
     const auto = normAuto(args.auto);
-    if (!auto) throw new Error('tags ensure: -auto must be `account <acc>` or `room <acc> <room>`');
+    if (!auto || auto === 'default') throw new Error('tags ensure: -auto must be `account <acc>` or `room <acc> <room>`');
     if (s.gone.includes(auto)) return '';
     const had = s.custom.find((x) => (x.filter as Record<string, unknown>).auto === auto);
     if (had) return had.id;
@@ -243,12 +270,13 @@ mockHandler('tags.ensure', (args, ctx) => {
 mockHandler('tags.dismiss', (args, ctx) => {
     const s = held(ctx);
     const auto = normAuto(args.auto);
-    if (!auto) throw new Error('tags dismiss: -auto must be `account <acc>` or `room <acc> <room>`');
+    if (!auto || auto === 'default') throw new Error('tags dismiss: -auto must be `account <acc>` or `room <acc> <room>`');
     if (!s.gone.includes(auto)) s.gone.push(auto);
     const kept = s.custom.filter((x) => (x.filter as Record<string, unknown>).auto !== auto);
     if (kept.length !== s.custom.length && !kept.some((x) => x.id === s.active)) s.active = 'all';
     s.custom = kept;
     announce(ctx, s);
+    ensureDefault(ctx, s, false);
     return '';
 });
 
@@ -381,6 +409,7 @@ function wsPins(ctx: MockContext, tag: Tag): { acc: string; jid: string }[] {
 
 for (const verb of ['pin', 'unpin', 'move'] as const) {
     mockHandler(`workspaces.${verb}`, (args, ctx) => {
+        workspacesHost(ctx);
         const s = held(ctx);
         const id = typeof args.id === 'string' ? args.id.trim() : '';
         if (!id) throw new Error(`workspaces ${verb} needs -id`);
@@ -413,9 +442,20 @@ for (const verb of ['pin', 'unpin', 'move'] as const) {
     });
 }
 
+/** tags.tcl WorkspacesHost: the first `workspaces` verb makes Default, kept from then on. */
+function workspacesHost(ctx: MockContext): void {
+    const s = held(ctx);
+    if (s.floor) return;
+    s.floor = true;
+    ensureDefault(ctx, s, true);
+}
+
 /* Module `workspaces` (libtacky 1.3.0-rc1): the same list and verbs as `tags`, which is deprecated. */
 for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match', 'ensure', 'dismiss']) {
-    mockHandler(`workspaces.${verb}`, (args, ctx) => findMockHandler(`tags.${verb}`)!(args, ctx));
+    mockHandler(`workspaces.${verb}`, (args, ctx) => {
+        workspacesHost(ctx);
+        return findMockHandler(`tags.${verb}`)!(args, ctx);
+    });
 }
 
 /**

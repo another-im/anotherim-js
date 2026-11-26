@@ -9,7 +9,8 @@ import { viewMenuItems } from '../src/views/account-menu.js';
 import { Store } from '../src/state/store.js';
 import { chatType, tagMatches } from '../src/state/tag-filter.js';
 import { tags } from '../src/state/tags.js';
-import { asWorkspace, EVERYTHING, ROOM_TAGS, roomKey, untouchedAccountTile, workspaces } from '../src/state/workspaces.js';
+import { DEFAULT_WORKSPACE } from '../src/protocol/mock/tags.js';
+import { asWorkspace, ROOM_TAGS, roomKey, untouchedAccountTile, workspaces } from '../src/state/workspaces.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import type { AimWorkspaceEditorSheet } from '../src/views/workspace-editor-sheet.js';
 import type { AimWorkspaceRail } from '../src/views/workspace-rail.js';
@@ -21,8 +22,8 @@ import { waitUntil } from './timing.js';
  * Workspaces replace tags (the user, 2026-11-23; WSP-DESIGN.md): one per
  * MUX room made by themselves and never again once removed, the user's
  * own with rules on accounts, kinds of chat and domains, the old room tags
- * moved over, a per-workspace notification setting, the rail led by
- * Everything, Ctrl+1…9. No workspace per account since the drawer (the
+ * moved over, a per-workspace notification setting, one Default workspace
+ * that always remains (the user, 2026-11-26), Ctrl+1…9. No workspace per account since the drawer (the
  * same day): the accounts are the drawer's (drawer.test.ts).
  */
 
@@ -136,18 +137,18 @@ describe('the rule, key for key with libtacky tags.tcl Matches', () => {
 });
 
 describe('made by themselves', () => {
-    it("makes none per account: one 0.9.0-beta7 made and the user never changed goes once, for good; a changed one stays; Everything leads", async () => {
+    it("makes none per account: one 0.9.0-beta7 made and the user never changed goes once, for good; a changed one stays; Default leads", async () => {
         const { store } = await world({}, ['Duck pond', 'Work'], async (backend) => {
             await backend.request('tags', 'ensure', { auto: `account ${ACC}`, name: 'ann', filter: { accounts: [ACC] } });
             await backend.request('tags', 'ensure', { auto: `account ${BOB}`, name: 'bob', filter: { accounts: [BOB], symbol: '★', color: 'red' } });
         });
         await waitUntil(() => !workspaces(store).list.some((w) => w.auto === `account ${ACC}`));
-        expect(workspaces(store).list.map((x) => x.name)).toEqual(['Duck pond', 'Work', 'bob']);
+        expect(workspaces(store).list.map((x) => x.name)).toEqual(['Default', 'Duck pond', 'Work', 'bob']);
         // Gone everywhere: no device makes it again.
         expect(await tags(store).ensure(`account ${ACC}`, 'ann', { accounts: [ACC] })).toBe('');
-        // Everything first, in front: every chat of every account.
-        expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['Everything', 'Duck pond', 'Work', 'bob']);
-        expect(workspaces(store).current).toMatchObject({ id: EVERYTHING, all: true });
+        // Default first, in front (where Everything was): every chat of every account.
+        expect(workspaces(store).tiles.map((x) => x.name)).toEqual(['Default', 'Duck pond', 'Work', 'bob']);
+        expect(workspaces(store).current).toMatchObject({ id: DEFAULT_WORKSPACE, isDefault: true, symbol: '★' });
         expect(workspaces(store).railShown).toBe(true);
         // A second account makes no workspace of its own.
         store.api.accountAdd({ acc: BOB, password: 'pw' });
@@ -168,16 +169,33 @@ describe('made by themselves', () => {
         expect(untouchedAccountTile(asWorkspace({ id: 't1', name: 'Ann', builtin: false, filter: made.filter }), 'Ann')).toBe(true);
     });
 
-    it('has no Everything with one account and no workspace, and one with a second account', async () => {
+    it('a new installation has Default alone: in front, no rail, every chat; the last workspace is never deleted', async () => {
         const { store } = await world({}, []);
-        expect(workspaces(store).tiles).toEqual([]);
-        expect(workspaces(store).current).toBeNull();
-        store.api.accountAdd({ acc: BOB, password: 'pw' });
-        await waitUntil(() => store.state.accounts.includes(BOB));
-        expect(workspaces(store).tiles.map((w) => w.id)).toEqual([EVERYTHING]);
-        // One tile: no rail, but Everything is the list (every account's chats).
-        expect(workspaces(store).railShown).toBe(false);
-        expect(workspaces(store).current?.id).toBe(EVERYTHING);
+        const ws = workspaces(store);
+        expect(ws.tiles.map((w) => [w.id, w.name, w.isDefault])).toEqual([[DEFAULT_WORKSPACE, 'Default', true]]);
+        expect(ws.current?.id).toBe(DEFAULT_WORKSPACE);
+        expect(ws.railShown).toBe(false);
+        expect(ws.canRemove(ws.current!)).toBe(false);
+        await expect(ws.remove(DEFAULT_WORKSPACE)).rejects.toThrow(/last workspace/);
+        await waitUntil(() => store.state.chats.length > 0);
+        expect(store.state.chats.every((c) => ws.shows(ws.current!, c, ACC))).toBe(true);
+        // A second workspace: the rail comes, and Default may go; the one in front falls to the first left.
+        const work = await tags(store).save({ name: 'Mine', filter: {} });
+        expect(ws.railShown).toBe(true);
+        expect(ws.canRemove(ws.current!)).toBe(true);
+        await ws.remove(DEFAULT_WORKSPACE);
+        expect(ws.tiles.map((w) => w.id)).toEqual([work.id]);
+        expect(ws.current?.id).toBe(work.id);
+        await expect(ws.remove(work.id)).rejects.toThrow(/last workspace/);
+    });
+
+    it("Default's name is drawn in the user's language until renamed, and its look is Everything's", () => {
+        const d = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Default', builtin: false, filter: { auto: 'default' } as TagFilter });
+        expect(d).toMatchObject({ isDefault: true, name: 'Default', tagName: 'Default', symbol: '★' });
+        const renamed = asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Home', builtin: false, filter: { auto: 'default' } as TagFilter });
+        expect(renamed).toMatchObject({ isDefault: true, name: 'Home' });
+        // An older version dropped the key: a workspace like any other.
+        expect(asWorkspace({ id: DEFAULT_WORKSPACE, name: 'Default', builtin: false, filter: {} }).isDefault).toBe(false);
     });
 
     it("moves lane SL's room tags over once: a kept one gets the room's key, a removed one is dismissed", async () => {
@@ -247,33 +265,39 @@ describe('the rail', () => {
         return el;
     }
 
-    it('a tile per workspace after Everything, the one in front selected; a click puts one in front; Ctrl+2 the second', async () => {
+    it('a tile per workspace, Default first, the one in front selected; a click puts one in front; Ctrl+2 the second', async () => {
         const { store } = await world();
-        await waitUntil(() => workspaces(store).list.length === 2);
+        await waitUntil(() => workspaces(store).list.length === 3);
         const el = await rail(store);
         await waitUntil(() => el.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 3);
         const tabs = () => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.ws[role=tab]')];
-        expect(tabs().map((b) => b.querySelector('.label')!.textContent)).toEqual(['Everything', 'Duck pond', 'Work']);
+        expect(tabs().map((b) => b.querySelector('.label')!.textContent)).toEqual(['Default', 'Duck pond', 'Work']);
         expect(tabs()[0]!.getAttribute('aria-selected')).toBe('true');
         tabs()[2]!.click();
         expect(workspaces(store).current?.name).toBe('Work');
         const e = new KeyboardEvent('keydown', { key: '2', code: 'Digit2', ctrlKey: true, cancelable: true });
         expect(dispatchShortcut(e, store)).toBe(true);
         expect(workspaces(store).current?.name).toBe('Duck pond');
-        // Ctrl+1: Everything again.
+        // Ctrl+1: Default again.
         expect(dispatchShortcut(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', ctrlKey: true, cancelable: true }), store)).toBe(true);
-        expect(workspaces(store).current?.id).toBe(EVERYTHING);
+        expect(workspaces(store).current?.id).toBe(DEFAULT_WORKSPACE);
     });
 
-    it("has no accounts at its foot (the drawer's), and Everything's menu is Mark all read alone", async () => {
+    it("has no accounts at its foot (the drawer's); Default's menu is any workspace's, Delete but for the last one", async () => {
         const { store } = await world();
         const el = await rail(store);
         await waitUntil(() => el.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 3);
         expect(el.shadowRoot!.querySelector('.foot, .me')).toBeNull();
-        el.shadowRoot!.querySelector<HTMLElement>(`.ws[data-ws="${EVERYTHING}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Mark all read']);
-        el.shadowRoot!.querySelector<HTMLElement>('.ws[data-ws]:not([data-ws="all"])')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Edit workspace…', 'Notifications', 'Mark all read', 'Delete workspace…']);
+        const menuOf = async (id: string) => {
+            await el.updateComplete;
+            el.shadowRoot!.querySelector<HTMLElement>(`.ws[data-ws="${id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: 5, clientY: 5 }));
+            return store.ui.state.menu!.items.map((i) => i.label);
+        };
+        const all = ['Edit workspace…', 'Notifications', 'Mark all read', 'Delete workspace…'];
+        expect(await menuOf(DEFAULT_WORKSPACE)).toEqual(all);
+        for (const w of workspaces(store).list.filter((x) => !x.isDefault)) await workspaces(store).remove(w.id);
+        await waitUntil(() => el.shadowRoot!.querySelectorAll('.ws[role=tab]').length === 1);
+        expect(await menuOf(DEFAULT_WORKSPACE)).toEqual(all.slice(0, 3));
     });
 });
 

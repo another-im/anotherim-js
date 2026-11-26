@@ -23,6 +23,7 @@ import { chatAcc } from '../src/protocol/model.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { tags } from '../src/state/tags.js';
 import { workspaces } from '../src/state/workspaces.js';
+import { DEFAULT_WORKSPACE } from '../src/protocol/mock/tags.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import type { AimChatList } from '../src/views/chat-list.js';
@@ -741,8 +742,8 @@ describe("a workspace's category rules (a support desk)", () => {
                 .map((x) => (isVoiceRow(x) ? `voice ${x.jid}` : x.jid.replace(/\?join$/, '')));
         await waitUntil(() => shown().length === 2);
         expect(shown().sort()).toEqual(['desk.t101@mux.another.im', 'desk.t102@mux.another.im']);
-        // Everything keeps the room one row: the tickets fold into it there.
-        workspaces(store).select('all');
+        // Default keeps the room one row: the tickets fold into it there.
+        workspaces(store).select(DEFAULT_WORKSPACE);
         expect(shown().filter((j) => j.startsWith('desk'))).toEqual([MUX_DESK]);
         // A ticket moved to Archive leaves the desk's list as its row learns its category.
         workspaces(store).select(desk.id);

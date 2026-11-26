@@ -3018,6 +3018,7 @@
   "what retracted messages said, and their downloaded files;": "текст отозванных сообщений и их загруженные файлы;",
   "with OMEMO ({trust})": "с OMEMO ({trust})",
   "within {n} m": "в пределах {n} м",
+  "workspace name\u0004Default": "Основное",
   "yes": "да",
   "{account} and {n} more": {
     "one": "{account} и ещё {n}",

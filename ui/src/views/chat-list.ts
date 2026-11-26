@@ -70,6 +70,7 @@ import { mux } from '../state/mux.js';
 import { muxVoice } from '../state/mux-voice.js';
 import { gridKey, groupCallGrid } from '../state/group-call-grid.js';
 import { shownJid } from '../protocol/jid.js';
+import { ListPull, type PullEnd } from './list-pull.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -422,6 +423,13 @@ export class AimChatList extends LitElement {
             /* The search box: one slim pill with the glass leading the text, the row's only thing. */
             .search-row[hidden] {
                 display: none;
+            }
+
+            /* Pulled out at the list's top (list-pull.ts): it grows with the finger. */
+            .search-row.pulling {
+                margin: 0;
+                overflow: hidden;
+                align-items: flex-end;
             }
 
             .search-row {
@@ -911,6 +919,88 @@ export class AimChatList extends LitElement {
         android: () => !!androidShell(),
     });
 
+    /**
+     * The phone's pulls past the list's ends (list-pull.ts): down at the
+     * top the search row, up at the end the workspaces' bar (drawn by the
+     * shell under the list, told by `workspaces-pull`).
+     */
+    #pull = new ListPull({
+        may: (end) => this.#mayPull(end),
+        progress: (end, p) => {
+            if (end === 'top') this.pullTop = p;
+            else this.#tellBarPull(p);
+        },
+        done: (end, open) => void this.#pullDone(end, open),
+    });
+
+    /** How far the search row is pulled out (0..1), while a pull goes on. */
+    @state() private pullTop = 0;
+    /** The search row came out by a pull: it goes again when the list scrolls on, empty and not typed in. */
+    #pulledSearch = false;
+    /** Where the list stood when the pulled bar came up: a scroll away from there puts it away. */
+    #barAt = -1;
+
+    #mayPull(end: PullEnd): boolean {
+        const store = this.store;
+        if (!store || !this.acc) return false;
+        if (end === 'top') return !this.#searchShown;
+        return workspaces(store).pullable && !workspaces(store).pulled;
+    }
+
+    #tellBarPull(progress: number) {
+        this.dispatchEvent(new CustomEvent('workspaces-pull', { detail: { progress }, bubbles: true, composed: true }));
+    }
+
+    async #pullDone(end: PullEnd, open: boolean) {
+        if (end === 'top') {
+            this.pullTop = 0;
+            if (!open || this.#searchShown) return;
+            this.#pulledSearch = true;
+            this.searching = true;
+            return;
+        }
+        this.#tellBarPull(0);
+        if (!open || !this.store) return;
+        workspaces(this.store).reveal(true);
+        // The list grew shorter under the bar: its end kept in view.
+        await this.updateComplete;
+        await new Promise((r) => requestAnimationFrame(r));
+        const scroller = this.renderRoot.querySelector<HTMLElement>('.scroll');
+        if (!scroller) return;
+        const to = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        if (scroller.scrollTop !== to) {
+            this.#ownScroll = true;
+            scroller.scrollTop = to;
+        }
+        this.#barAt = scroller.scrollTop;
+    }
+
+    /** The list scrolled: a search row or a bar a pull brought out goes once it moved on. */
+    #scrolledOn(scroller: HTMLElement) {
+        if (this.#pulledSearch) {
+            const input = this.renderRoot.querySelector<HTMLInputElement>('input.search');
+            if (!this.searching || this.filter) this.#pulledSearch = false;
+            else if (scroller.scrollTop > 48 && (this.renderRoot as ShadowRoot).activeElement !== input) {
+                this.#pulledSearch = false;
+                this.searching = false;
+            }
+        }
+        const store = this.store;
+        if (store && this.#barAt >= 0 && workspaces(store).pulled && Math.abs(scroller.scrollTop - this.#barAt) > 24) {
+            this.#barAt = -1;
+            workspaces(store).reveal(false);
+        }
+    }
+
+    /** The list's touchmove: a sideways drag's (row-swipe.ts) or a pull's, either cancels the scroll under it. */
+    #touchmove = {
+        handleEvent: (e: TouchEvent) => {
+            this.#rowSwipe.touchmove.handleEvent(e);
+            this.#pull.touchmove.handleEvent(e);
+        },
+        passive: false,
+    };
+
     /** The tab swipe's two pages, following the finger (tab-pager.ts). */
     #pager = new TabPager({
         page: () => this.renderRoot.querySelector<HTMLElement>('.scroll'),
@@ -964,7 +1054,10 @@ export class AimChatList extends LitElement {
     #onScroll = {
         handleEvent: (e: Event) => {
             if (this.#ownScroll) this.#ownScroll = false;
-            else this.#scrolledAt = e.timeStamp;
+            else {
+                this.#scrolledAt = e.timeStamp;
+                this.#scrolledOn(e.currentTarget as HTMLElement);
+            }
             // Scrolling puts a revealed Close away.
             this.#rowSwipe.hide();
             this.#viewMoved();
@@ -1092,6 +1185,7 @@ export class AimChatList extends LitElement {
         this.#offRootLayer = undefined;
         this.removeEventListener('pointerdown', this.#pressOutside);
         this.#rowSwipe.cancel();
+        this.#pull.cancel();
         this.#pager.land();
         this.#pinDrag.cancel();
         this.#unsubscribe?.();
@@ -1333,7 +1427,11 @@ export class AimChatList extends LitElement {
             <header data-window-drag>
                 ${this.acc ? this.#title() : this.#bareTitle()}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
-                <div class="search-row" ?hidden=${!this.#searchShown}>
+                <div
+                    class="search-row ${this.pullTop > 0 && !this.#searchShown ? 'pulling' : ''}"
+                    ?hidden=${!this.#searchShown && !(this.pullTop > 0)}
+                    style=${this.pullTop > 0 && !this.#searchShown ? `height:${Math.round(this.pullTop * 42)}px;opacity:${this.pullTop.toFixed(2)}` : nothing}
+                >
                     <div class="search-box">
                         ${icon('search', 18)}
                         <input
@@ -1358,11 +1456,23 @@ export class AimChatList extends LitElement {
             <div
                 class="scroll"
                 @scroll=${this.#onScroll}
-                @pointerdown=${(e: PointerEvent) => this.#rowSwipe.down(e)}
-                @pointermove=${this.#rowSwipe.move}
-                @pointerup=${this.#rowSwipe.up}
+                @pointerdown=${(e: PointerEvent) => {
+                    this.#rowSwipe.down(e);
+                    this.#pull.pointerdown(e);
+                }}
+                @pointermove=${(e: PointerEvent) => {
+                    this.#rowSwipe.move(e);
+                    this.#pull.pointermove(e);
+                }}
+                @pointerup=${(e: PointerEvent) => {
+                    this.#rowSwipe.up(e);
+                    this.#pull.pointerup(e);
+                }}
                 @pointercancel=${this.#rowSwipe.up}
-                @touchmove=${this.#rowSwipe.touchmove}
+                @touchstart=${this.#pull.touchstart}
+                @touchmove=${this.#touchmove}
+                @touchend=${this.#pull.touchend}
+                @touchcancel=${this.#pull.touchend}
             >
                 ${this.store ? html`<aim-delivery-banner .store=${this.store} .acc=${this.acc}></aim-delivery-banner>` : nothing}
                 ${this.store ? html`<aim-room-invites-card .store=${this.store} .acc=${this.acc}></aim-room-invites-card>` : nothing}

@@ -8,6 +8,15 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Workspaces: one workspace, "Default", holds every chat of every account
+  and takes the place of the "Everything" tile. It syncs, can be renamed
+  and edited, and deleted while another workspace is there; the last one
+  always stays. A new install starts with Default alone.
+- On a phone, pull the chat list down at the top for the search bar, as on
+  iOS, and up past its end for the workspaces' bar (the tiles and "+ New").
+  The pulled bar goes again when the list scrolls or you tap elsewhere; a
+  long press on a tile edits or deletes it. "Show search bar" still keeps
+  the search out; with two workspaces or more the bar stays out as before.
 - Start at login is off until you turn it on, on every system. The app
   no longer adds itself to the desktop's autostart, the Windows Run key or
   the Flatpak's background apps once the tray icon shows, and the Windows

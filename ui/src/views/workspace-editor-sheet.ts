@@ -309,7 +309,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
         const f = w.filter;
         this.name = w.name;
         this.symbol = w.symbol;
-        this.color = w.color || (w.room ? 'purple' : w.account ? 'blue' : 'teal');
+        this.color = w.color || (w.room || w.isDefault ? 'purple' : w.account ? 'blue' : 'teal');
         this.notify = w.notify;
         const tri = (inn: readonly string[] | undefined, out: readonly string[] | undefined) => {
             const m: Record<string, Tri> = {};
@@ -459,7 +459,7 @@ export class AimWorkspaceEditorSheet extends LitElement {
                         onPick: (v) => (this.notify = v),
                     }),
                 ])}
-                ${this.wsId
+                ${this.wsId && this.#old && workspaces(this.store).canRemove(this.#old)
                     ? card({ title: t('Delete workspace'), cls: 'ws-delete', bare: true }, [
                           actionRow({ title: t('Delete workspace…'), cls: 'delete', danger: true, trailing: 'none', onClick: () => void this.#delete() }),
                       ])
@@ -743,8 +743,11 @@ export class AimWorkspaceEditorSheet extends LitElement {
 
     #save = async (e: Event) => {
         e.preventDefault();
-        const name = this.name.trim();
-        if (this.busy || !name) return;
+        const typed = this.name.trim();
+        if (this.busy || !typed) return;
+        // Default's name drawn in the user's language and left as it was stays the record's own.
+        const old = this.#old;
+        const name = old?.isDefault && typed === old.name ? old.tagName : typed;
         this.busy = true;
         this.error = '';
         try {

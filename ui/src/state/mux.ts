@@ -859,7 +859,7 @@ export class Mux extends Observable {
      */
     #ruleListed(acc: string, room: string): string[] {
         const w = chatActions(this.#store).viewWorkspace();
-        const rules = w && !w.all ? categoryRules(w.filter.room_categories) : [];
+        const rules = w ? categoryRules(w.filter.room_categories) : [];
         if (!rules.length) return [];
         const r = low(room);
         const me = normJid(acc);
