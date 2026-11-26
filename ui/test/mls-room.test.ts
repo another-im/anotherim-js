@@ -372,6 +372,42 @@ describe('the room state', () => {
     });
 });
 
+describe('the composer while the group is being made', () => {
+    const note = (view: AimChatView) => view.shadowRoot!.querySelector('.mls-checking')?.textContent?.trim() ?? null;
+
+    it('says "Setting up encryption…" while MLS is on and this device is not in the group, then nothing; the field stays (libtacky holds what is sent)', async () => {
+        const { store, view, redraw, mock, done } = await page();
+        await redraw();
+        expect(note(view)).toBeNull();
+        mock('mls_room', { jid: ROOM, ready: false });
+        await until(() => mlsRooms(store).status(ACC, ROOM)?.on);
+        await redraw();
+        expect(note(view)).toBe('Setting up encryption…');
+        expect(view.shadowRoot!.querySelector('.mls-checking')!.getAttribute('role')).toBe('status');
+        expect(view.shadowRoot!.querySelector('aim-composer')).not.toBeNull();
+        mock('mls_room', { jid: ROOM });
+        await until(() => mlsRooms(store).status(ACC, ROOM)?.ready);
+        await redraw();
+        expect(note(view)).toBeNull();
+        await done();
+    });
+
+    it('says it again while the group is repaired, and nothing once MLS is off', async () => {
+        const { store, view, redraw, mock, done } = await page();
+        mock('mls_room', { jid: ROOM });
+        await until(() => mlsRooms(store).status(ACC, ROOM)?.ready);
+        mock('emit', { module: 'mls', name: 'Status', args: { acc: ACC, jid: ROOM, on: true, ready: false, members: 0, people: 0, epoch: 0, strangers: 0, full: false } });
+        await until(() => mlsRooms(store).status(ACC, ROOM)?.ready === false);
+        await redraw();
+        expect(note(view)).toBe('Setting up encryption…');
+        mock('mls_room', { jid: ROOM, on: false });
+        await until(() => mlsRooms(store).status(ACC, ROOM)?.on === false);
+        await redraw();
+        expect(note(view)).toBeNull();
+        await done();
+    });
+});
+
 describe('mlsRefusal', () => {
     const err = (text: string) => new BackendError('mls', 'enable', text);
     it("says each of libtacky's reasons in words", () => {

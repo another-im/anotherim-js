@@ -4579,8 +4579,8 @@ export class AimChatView extends LitElement {
      * Send held, or right-clicked: "Send without sound" anywhere (silent
      * passes through a room and a secret chat alike); "Schedule message…"
      * where the chat's scheduler takes it, else greyed with the reason (a
-     * room we are not subscribed to, a secret chat, a server without one),
-     * and not there at all in a room or channel MLS seals.
+     * room we are not subscribed to, a secret chat, a server without one,
+     * a room or channel MLS seals).
      * The send itself is the composer's, so what goes is what Send would
      * have sent, its mentions included.
      */
@@ -4597,23 +4597,25 @@ export class AimChatView extends LitElement {
         // scheduler can hold it (libtacky refuses it too, AUDIT-B B15).
         const forwarding = !!drafts(store).get(acc, jid).forward;
         const matrix = !!matrixChats(store).entry(acc, jid)?.encrypted;
-        const why = forwarding
-            ? t('A forward cannot be scheduled')
-            : matrix
-              ? unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })
-              : unsupportedText(support);
-        // A room or channel MLS seals: no scheduling at all, not even
-        // greyed (a scheduler would send it unencrypted; mls-0 §5).
+        // A room or channel MLS seals: never scheduled (a scheduler would
+        // send it unencrypted; mls-0 §5), greyed with why (interop #39 s11).
         const sealed = support?.reason === 'mls' || s.mlsSeals(acc, chat);
+        const why = sealed
+            ? unsupportedText({ supported: false, max_at: 0, reason: 'mls' })
+            : forwarding
+              ? t('A forward cannot be scheduled')
+              : matrix
+                ? unsupportedText({ supported: false, max_at: 0, reason: 'matrix' })
+                : unsupportedText(support);
         store.ui.menu({
             x: d.x,
             y: d.y,
             items: [
                 { label: t('Send without sound'), icon: 'notificationsOff', run: () => d.send({ silent: true }) },
-                !sealed && {
+                {
                     label: t('Schedule message…'),
                     icon: 'schedule',
-                    disabled: forwarding || matrix || !support?.supported,
+                    disabled: sealed || forwarding || matrix || !support?.supported,
                     subtitle: why || undefined,
                     run: () =>
                         store.ui.open('schedule-message', {

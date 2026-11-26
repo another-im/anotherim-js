@@ -7,6 +7,8 @@ import { roomOf } from '../protocol/model.js';
 import type { MlsChannelDevice, MlsNoticeKind } from '../protocol/mls-channel.js';
 import { joinErrorText, mlsChannels, needsAppText, type MlsView } from '../state/mls-channels.js';
 import { MLS1_NS, safetyCode } from '../protocol/mls-channel.js';
+import { mlsRooms } from '../state/mls-rooms.js';
+import { isPm } from '../state/muc-pm.js';
 import { mux } from '../state/mux.js';
 import { omemoDevices } from '../state/omemo.js';
 import { registerDialog } from './sheets/registry.js';
@@ -94,13 +96,20 @@ export function mlsOnTheWay(v: MlsView): boolean {
 
 /**
  * Above an MLS channel's composer while its devices are checked
- * (`verifying`, which can last minutes while a key fetch is retried): a
- * quiet line, never an error. The composer stays: what is sent meanwhile
- * waits in libtacky and goes by itself once the channel is ready.
+ * (`verifying`, which can last minutes while a key fetch is retried), and
+ * above a room's while MLS is on for it but this device is not in its
+ * group yet (being made, joined by a welcome or repaired: `on` and not
+ * `ready`, interop #39 s7): a quiet line, never an error. The composer
+ * stays: what is sent meanwhile waits in libtacky (mls.tcl `outgoing`
+ * holds it) and goes sealed by itself once the group is there.
  */
 export function mlsComposerNote(store: Store, acc: string, chat: ChatEntry): TemplateResult | typeof nothing {
-    if (mlsChannels(store).view(acc, chat) !== 'verifying') return nothing;
-    return html`<p class="mls-checking" role="status">${t('Checking devices…')}</p>`;
+    const channels = mlsChannels(store);
+    if (channels.view(acc, chat) === 'verifying') return html`<p class="mls-checking" role="status">${t('Checking devices…')}</p>`;
+    if (!chat.groupchat || isPm(chat) || chat.mux_room || channels.isMls(acc, chat)) return nothing;
+    const st = mlsRooms(store).status(acc, roomOf(chat.jid));
+    if (!st?.on || st.ready) return nothing;
+    return html`<p class="mls-checking" role="status">${t('Setting up encryption…')}</p>`;
 }
 
 /** The header's padlock for an MLS channel, opening its sheet; nothing for any other chat. */

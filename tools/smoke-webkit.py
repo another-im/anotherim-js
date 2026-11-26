@@ -856,6 +856,25 @@ def mls_room_screens():
                 LOCK_HOLD,
                 ('MLS (group) is checked now, OMEMO not', f"{checked} === 'false,true,false'"),
             ], '', None, theme))
+            # MLS on, this device not in the group yet (made, awaited or
+            # repaired, interop #39 s7): one quiet line over the composer,
+            # the field still there (libtacky holds what is sent), gone once
+            # the group is ready.
+            note = f"{CHAT}.querySelector('.mls-checking')"
+            out.append((f'room mls setting up{sfx}', w, 720, [
+                OPEN_ROOM,
+                f"anotherim.backend.notify('mock', 'mls_room', {{ jid: {room}, ready: false }})",
+                ('one line over the composer: Setting up encryption…', f"{note}?.textContent.trim() === 'Setting up encryption…' && {note}.getAttribute('role') === 'status'"),
+                ('the field is still there', f"!!{CHAT}.querySelector('aim-composer')?.shadowRoot.querySelector('textarea')"),
+                ('the line is inside the window, nothing sideways', f"{note}.getBoundingClientRect().right <= innerWidth + 0.5 && document.documentElement.scrollWidth <= window.innerWidth"),
+            ], '', None, theme))
+            out.append((f'room mls ready{sfx}', w, 720, [
+                OPEN_ROOM,
+                f"anotherim.backend.notify('mock', 'mls_room', {{ jid: {room}, ready: false }})",
+                ('setting up', f"!!{note}"),
+                joined,
+                ('the line is gone once the group is ready', f"!{note} && {LOCK}.title.startsWith('MLS · ')"),
+            ], '', None, theme))
             out.append((f'room mls joined{sfx}', w, 720, [
                 OPEN_ROOM,
                 joined,
@@ -2463,13 +2482,14 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true }}))",
         ('the release sent nothing', f"!{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'goodnight, see you tomorrow') && {COMPOSER}.querySelector('textarea').value !== ''"),
     ]),
-    # A room MLS seals (libtacky 1.3.0, mls-0 §5): Schedule is not offered at all.
+    # A room MLS seals (libtacky 1.3.0, mls-0 §5): Schedule greyed, with why (interop #39 s11).
     *[(f'send menu mls room{sfx}', w, 720, [
         OPEN_ROOM,
         "anotherim.backend.notify('mock', 'mls_room', { jid: 'tacky@conference.another.im' })",
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'see you all at nine'; a.dispatchEvent(new Event('input')); }})()",
         f"{COMPOSER}.querySelector('.send').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: innerWidth - 40, clientY: innerHeight - 40 }}))",
-        ('only Send without sound: no Schedule under MLS', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound'"),
+        ('Send without sound, and Schedule greyed under MLS', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Schedule message…' && [...{OVERLAYS}.querySelectorAll('.menu button.item')][1].disabled"),
+        ('its one line says why', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].querySelector('.line2')?.textContent.trim() === 'Messages cannot be scheduled where MLS is on'"),
         ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
     ]) for sfx, w in (('', 1100), (' phone', 380))],
     ('schedule sheet', 1100, 720, [

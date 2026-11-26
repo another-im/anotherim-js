@@ -327,7 +327,9 @@ mockHandler('mock.mls_channel', (args, ctx) => {
  *
  * which puts a room in another member's group, as a welcome does (`on`,
  * ready, two sealed lines in its history, one of them ours), or out of it
- * (`on: false`); `refuse` makes the next `enable` fail with that reason.
+ * (`on: false`), or on with this device not in the group yet (`ready:
+ * false`, what libtacky says while it makes, awaits or repairs the group);
+ * `refuse` makes the next `enable` fail with that reason.
  */
 
 interface RoomMls {
@@ -402,6 +404,11 @@ mockHandler('mock.mls_room', (args, ctx) => {
     }
     if (args.on === false) {
         putRoom(ctx, jid, { ...ROOM_OFF });
+        return null;
+    }
+    // On, this device not in the group yet (being made, a welcome awaited, repaired).
+    if (args.ready === false) {
+        putRoom(ctx, jid, { ...ROOM_OFF, on: true });
         return null;
     }
     const members = mockRoomMembers(jid) ?? [ctx.acc];
