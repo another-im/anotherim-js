@@ -1706,7 +1706,7 @@ SCREENS = [
         ('Pattern, Plain and Picture, Pattern picked', f"[...{WPS}.querySelectorAll('[data-group=\"chat-wallpaper\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'pattern*,plain,image'"),
         ('Auto, the theme\'s own and the seven presets, the theme\'s own picked', f"(() => {{ const s = [...{WPS}.querySelectorAll('.accents [role=radio]')]; return s.length === 9 && s[1].dataset.accent === 'theme' && s[1].getAttribute('aria-checked') === 'true'; }})()"),
         ('a preview of three bubbles on the pattern', f"{WPS}.querySelectorAll('.preview .bubble').length === 3 && {WPS}.querySelector('.preview .paper').dataset.kind === 'pattern'"),
-        ('Dim, Use for all chats, Reset (nothing to reset) and Apply', f"!!{WPS}.querySelector('input.dim') && !!{WPS}.querySelector('button.for-all') && {WPS}.querySelector('button.reset').disabled && !!{WPS}.querySelector('button.apply')"),
+        ('Dim, no "Use for all chats" (a workspace\'s Appearance is that), Reset (nothing to reset) and Apply', f"!!{WPS}.querySelector('input.dim') && !{WPS}.querySelector('button.for-all') && {WPS}.querySelector('button.reset').disabled && !!{WPS}.querySelector('button.apply')"),
         f"{WPS}.querySelector('.accents [data-accent=\"theme\"]').focus()",
         f"{WPS}.querySelector('.accents [data-accent=\"theme\"]').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowRight', bubbles: true, composed: true }}))",
         ('an arrow moves to the next swatch and picks it', f"{WPS}.querySelector('.accents [data-accent=\"blue\"]').getAttribute('aria-checked') === 'true'"),
