@@ -8,6 +8,12 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- MUX rooms: in Chats (and any workspace you made) a room is one row
+  again with its channels under it, folded until you press the new arrow
+  beside it ("Show channels" / "Hide channels"). A room's own workspace
+  lists the room and every channel as plain rows, the ones you have not
+  joined dimmed. A new room joins the text channels it was made with, so
+  they show at once; it showed its lobby alone.
 - MLS rooms: your own corrected line keeps its shield; it was drawn red,
   "Not encrypted · edited", though it went encrypted (interop #39).
 

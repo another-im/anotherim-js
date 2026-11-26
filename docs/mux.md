@@ -10,8 +10,8 @@ and the bookmarks for each channel's chat.
 ## Where it lives
 
 - `ui/src/protocol/mux.ts`: the types of the `mux` answers the page
-  reads, the channel presets over overwrites, the chat list's flat rows
-  (`flatRooms`) and the invite-link parser.
+  reads, the channel presets over overwrites, the chat list's nested and room-workspace
+  rows (`nestRooms`, `roomWorkspaceRows`) and the invite-link parser.
 - `ui/src/state/mux.ts`: the `Mux` feature: services, a room's facts,
   its channels, our permissions, and the verbs. Membership is whether the
   room tells us our permissions; a knock room's `registration-required`
@@ -20,10 +20,18 @@ and the bookmarks for each channel's chat.
   `mux-channel-new`, `mux-access`, `mux-create`, `mux-invite`,
   `mux-join`), the pencil menu's two entries, the read-only composer gate
   of a channel without `send`, and the room card on a channel's details.
-- `ui/src/views/chat-list.ts`: plain rows only (the user's ruling of
-  2026-11-23). A room is one row, its lobby under the room's name and
-  picture; the unread, mentions and newest message of its channels not
-  shown roll up onto it (a muted channel's unread do not). A channel the
+- `ui/src/views/chat-list.ts`, two ways (the user's ruling of
+  2026-11-27, over the flat rows of 2026-11-23): in Chats and any
+  workspace not made for one room, a room is nested -- one row, its lobby
+  under the room's name and picture, folded by default (the fold beside
+  it, kept per device in `aim.mux.open`); folded, the unread, mentions and
+  newest message of its channels roll up onto it (a muted channel's unread
+  do not); unfolded, its channels follow it set in, in the room's order,
+  the ones not joined dimmed (not in a workspace the user made). In a
+  room's own workspace ("Mattermost mode") nothing nests: the lobby, then
+  every channel as a row of its own by its name, the ones not joined
+  dimmed (a press joins). A new room joins the text channels it was made
+  with. A channel the
   user shows ("Show in chat list" in its menu on the room page) is a row
   of its own, "Channel · Room"; a voice one follows the room's row and a
   press joins its call. The choice is kept in the room's bookmark

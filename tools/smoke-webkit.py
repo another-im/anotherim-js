@@ -2944,12 +2944,13 @@ SCREENS = [
         "",
         ('the hats filled in their hues, two hues, words 4.5:1 on each', f"(() => {{ const p = __pal; const h = [...{sheet('aim-muc-details')}.querySelectorAll('.occupant .hat.hued')]; return h.length >= 2 && new Set(h.map((x) => p.css(x, 'background-color'))).size >= 2 && h.every((x) => p.cr(p.css(x, 'color'), p.css(x, 'background-color')) >= 4.5); }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
-    # MUX rooms with channels (lane UI, gc3; flat since lane FR, the user's
-    # ruling of 2026-11-23): the mock's room `another` owned, one plain row in
-    # the chat list -- its lobby under the room's name and picture, dev's
-    # unread rolled up onto it -- plus the channels shown in the list
-    # (releases, a text one, as "releases · Another IM"; Voice right after
-    # the room's row). No head, no fold, no dimmed rows. Then the room's page,
+    # MUX rooms with channels (lane UI, gc3; nested again in Chats since lane
+    # MW, the user's ruling of 2026-11-27): the mock's room `another` owned,
+    # its row in the chat list -- its lobby under the room's name and
+    # picture, folded, dev's unread rolled up onto it, the fold beside it --
+    # plus the channels shown in the list (releases, a text one, as
+    # "releases · Another IM"; Voice right after the room's row). Unfolded,
+    # its channels under it, set in, by their own names. Then the room's page,
     # a channel's presets, a new room, an invite link made and the card a
     # link opens. Night and Day, a phone's width too.
     *[(f'mux chat list{suffix}', width, 720, [
@@ -2957,14 +2958,26 @@ SCREENS = [
         "",
         "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
         "",
-        ('the room one plain row with dev\'s unread on it, releases and Voice rows of their own, nothing nested', f"(() => {{ const L = {LIST}; const r = L.querySelector('li[data-jid=\"another@mux.another.im\"]'); const rel = L.querySelector('li[data-jid=\"another.releases@mux.another.im\"]'); const v = L.querySelector('li.mux-voice[data-jid=\"another.voice@mux.another.im\"]'); if (!r || !rel || !v) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; return r.querySelector('.name').textContent === 'Another IM' && r.querySelector('.badge')?.textContent === '2' && rel.querySelector('.name').textContent === 'releases · Another IM' && v.querySelector('.name').textContent === 'Voice · Another IM' && lis[lis.indexOf(v) - 1] === r && !L.querySelector('li[data-jid=\"another.dev@mux.another.im\"], li.mux-head, li.mux-ghost, .fold'); }})()"),
-        ('every row as wide as the list, nothing set in, nothing sideways', f"(() => {{ const L = {LIST}; const sc = L.querySelector('.scroll'); const f = [...L.querySelectorAll('ul.chats > li .face')].map((x) => Math.round(x.getBoundingClientRect().left)); return new Set(f).size === 1 && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+        ('the room\'s row folded with dev\'s unread on it and its fold, releases and Voice rows of their own', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const rel = L.querySelector('li[data-jid=\"another.releases@mux.another.im\"]'); const v = L.querySelector('li.mux-voice[data-jid=\"another.voice@mux.another.im\"]'); if (!r || !rel || !v) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; return r.querySelector('.name').textContent === 'Another IM' && r.querySelector('.badge')?.textContent === '2' && r.querySelector('.fold')?.getAttribute('aria-expanded') === 'false' && rel.querySelector('.name').textContent === 'releases · Another IM' && v.querySelector('.name').textContent === 'Voice · Another IM' && lis[lis.indexOf(v) - 1] === r && !L.querySelector('li[data-jid=\"another.dev@mux.another.im\"], li.set-in, li.mux-ghost'); }})()"),
+        ('folded: every row as wide as the list, nothing set in, nothing sideways', f"(() => {{ const L = {LIST}; const sc = L.querySelector('.scroll'); const f = [...L.querySelectorAll('ul.chats > li .face')].map((x) => Math.round(x.getBoundingClientRect().left)); return new Set(f).size === 1 && sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # The room unfolded (its fold pressed): dev and general under it, set in,
+    # by their own names; the shown releases keeps its own row.
+    *[(f'mux chat list open{suffix}', width, 720, [
+        "anotherim.backend.notify('mock', 'mux_room', { listed: ['another.releases@mux.another.im'] })",
+        "",
+        "void anotherim.store.feature('mux').refreshChannels('ann@another.im', 'another@mux.another.im')",
+        "",
+        f"{LIST}.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"] .fold').click()",
+        "",
+        ('unfolded: dev under the room, set in, by its own name; the room\'s row without dev\'s unread', f"(() => {{ const L = {LIST}; const r = L.querySelector('li.mux-head[data-jid=\"another@mux.another.im\"]'); const d = L.querySelector('li.set-in[data-jid=\"another.dev@mux.another.im\"]'); if (!r || !d) return false; const lis = [...L.querySelectorAll('ul.chats > li')]; return r.querySelector('.fold').getAttribute('aria-expanded') === 'true' && !r.querySelector('.badge') && d.querySelector('.name').textContent === 'dev' && lis.indexOf(d) > lis.indexOf(r) && d.querySelector('.face').getBoundingClientRect().left > r.querySelector('.face').getBoundingClientRect().left + 10; }})()"),
+        ('nothing sideways', f"(() => {{ const sc = {LIST}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
     # A room no channel of which is shown: its lobby alone stands for it.
     *[(f'mux chat list plain{suffix}', 1100, 720, [
         "anotherim.backend.notify('mock', 'mux_room', {})",
         "",
-        ('the room\'s lobby alone, the room\'s name and dev\'s unread on it', f"(() => {{ const L = {LIST}; const rows = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return rows.length === 1 && rows[0].querySelector('.name').textContent === 'Another IM' && rows[0].querySelector('.badge')?.textContent === '2'; }})()"),
+        ('the room\'s lobby alone, folded, the room\'s name and dev\'s unread on it', f"(() => {{ const L = {LIST}; const rows = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return rows.length === 1 && rows[0].querySelector('.name').textContent === 'Another IM' && rows[0].querySelector('.badge')?.textContent === '2' && rows[0].querySelector('.fold')?.getAttribute('aria-expanded') === 'false'; }})()"),
     ], '', None, theme) for theme, suffix in (('night', ''), ('day', ' day'))],
     # A channel's menu on the room's page: "Show in chat list".
     *[(f'mux channel menu{suffix}', width, 720, [
@@ -3191,8 +3204,9 @@ SCREENS = [
         ('nothing to scroll in the sheet', f"(() => {{ const b = {sheet('aim-mux-channel-new')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1; }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A room joined has a workspace of its own (the tag of lane SL until
-    # 0.9.0-beta7): flat as every list since lane FR, the room's lobby row
-    # alone until a channel is shown; the room's page holds the rest.
+    # 0.9.0-beta7): flat ("Mattermost mode", lane MW, the user's ruling of
+    # 2026-11-27): the lobby first under the room's name, then every channel
+    # a row of its own by its name, no fold and nothing set in.
     *[(f'mux room tag{suffix}', width, 720, [
         "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
         "",
@@ -3205,7 +3219,7 @@ SCREENS = [
         ('the room\'s workspace in the rail', f"[...{WS_TILES}].some((t) => t.textContent.includes('Another IM'))"),
         f"[...{WS_TILES}].find((t) => t.textContent.includes('Another IM')).click()",
         "",
-        ('the room\'s workspace: the room\'s row, no sections, heads or dimmed rows', f"(() => {{ const L = {LIST}; const r = L.querySelector('li[data-jid=\"another@mux.another.im\"]'); return !!r && r.querySelector('.name').textContent === 'Another IM' && !L.querySelector('.ws-section, li.mux-head, li.mux-ghost'); }})()"),
+        ('the room\'s workspace: the lobby first under the room\'s name, the channels rows of their own, no fold, nothing set in', f"(() => {{ const L = {LIST}; const lis = [...L.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && lis[0].querySelector('.name').textContent === 'Another IM' && lis.slice(1).every((li) => !li.querySelector('.name').textContent.includes(' · ')) && !L.querySelector('.ws-section, li.mux-head, li.set-in, .fold'); }})()"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380))],
     # A voice channel shown in the list (lane UIV, flat since FR): one press
     # joins its call into the group-call grid, as the room page's voice row does.
@@ -11810,7 +11824,7 @@ def workspace_screens(theme, sfx):
             *WS_SETUP,
             ws_pick('Another IM'),
             "",
-            ('the room\'s workspace: its name in the header, the room one plain row, no sections (flat since lane FR)', f"!{LIST}.querySelector('.ws-section, li.mux-head, li.mux-ghost') && !!{LIST}.querySelector('ul.chats > li[data-jid=\"another@mux.another.im\"]') && {LIST}.querySelector('.title strong').textContent === 'Another IM'"),
+            ('the room\'s workspace: its name in the header, the lobby first, then the channels flat, no fold (lane MW)', f"(() => {{ const lis = [...{LIST}.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && !{LIST}.querySelector('.ws-section, li.mux-head, li.set-in, .fold') && {LIST}.querySelector('.title strong').textContent === 'Another IM'; }})()"),
         ], '', None, theme),
         (f'workspaces phone{sfx}', 380, 760, [
             *WS_SETUP,
@@ -11829,7 +11843,7 @@ def workspace_screens(theme, sfx):
             "",
             ws_pick('Another IM'),
             "",
-            ('the room workspace on a phone: the room one plain row, no sections', f"!{LIST}.querySelector('.ws-section, li.mux-head, li.mux-ghost') && !!{LIST}.querySelector('ul.chats > li[data-jid=\"another@mux.another.im\"]')"),
+            ('the room workspace on a phone: the lobby first, then the channels flat, no fold', f"(() => {{ const lis = [...{LIST}.querySelectorAll('ul.chats > li[data-jid$=\"@mux.another.im\"]')]; return lis.length >= 3 && lis[0].dataset.jid === 'another@mux.another.im' && !{LIST}.querySelector('.ws-section, li.mux-head, li.set-in, .fold') && document.scrollingElement.scrollWidth <= innerWidth; }})()"),
         ], '', None, theme),
         (f'workspace editor{sfx}', 1100, 900, [
             *WS_SETUP,

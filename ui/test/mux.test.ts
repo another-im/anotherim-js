@@ -6,8 +6,10 @@ import {
     HAT_EVERYONE,
     HAT_MODERATOR,
     channelName,
-    flatRooms,
+    isGhost,
     isVoiceRow,
+    nestRooms,
+    roomWorkspaceRows,
     presetChange,
     presetOf,
     tokenOfLink,
@@ -52,16 +54,20 @@ afterEach(() => {
     localStorage.clear();
 });
 
-describe('a room as one row of the list (flatRooms)', () => {
-    const opts = (listed: string[] = [], voice: Array<{ jid: string; name?: string }> = []) => ({
+describe('a room nested in the list, folded by default (nestRooms)', () => {
+    type Ch = { jid: string; name?: string; kind?: string; position?: number };
+    const opts = (listed: string[] = [], channels: Ch[] | null = null, o: { open?: boolean; ghosts?: boolean } = {}) => ({
         acc: () => ACC,
         listed: () => listed,
-        voice: () => voice,
+        channels: () => channels,
         muted: (c: ChatEntry) => !!c.muted,
+        open: () => !!o.open,
+        ghosts: !!o.ghosts,
     });
-    const ids = (out: ListItem[]) => out.map((x) => (isVoiceRow(x) ? `voice ${x.jid}` : x.jid));
+    const nest = (rows: ChatEntry[], o: ReturnType<typeof opts>) => nestRooms(rows, o);
+    const ids = (out: ListItem[]) => out.map((x) => (isVoiceRow(x) ? `voice ${x.jid}` : isGhost(x) ? `ghost ${x.jid}` : x.jid));
 
-    it("draws the room as its lobby where the room's newest row stood, its other channels left out, no head and no fold", () => {
+    it("draws a folded room as its lobby where the room's newest row stood, its fold on it, its other channels left out", () => {
         const rows = [
             row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2, unread_mentions: 1 }),
             row({ jid: 'alice@x', groupchat: false }),
@@ -69,26 +75,50 @@ describe('a room as one row of the list (flatRooms)', () => {
             row({ jid: 'p.ann@m', mux_room: 'p@m' }),
             row({ jid: 'tcl@conference.x' }),
         ];
-        expect(ids(flatRooms(rows, opts()))).toEqual(['p@m', 'alice@x', 'tcl@conference.x']);
+        const out = nest(rows, opts());
+        expect(ids(out)).toEqual(['p@m', 'alice@x', 'tcl@conference.x']);
+        expect(out[0]).toMatchObject({ mux_place: { head: { room: 'p@m', open: false, channels: 2 } } });
     });
 
-    it("rolls the channels left out up onto the room's row: unread, mentions and a newer last message, a muted channel's not", () => {
+    it("rolls the folded channels up onto the room's row: unread, mentions and a newer last message, a muted channel's not", () => {
         const newer = { id: 'm2', from: 'bob', body: 'in dev', timestamp: 50 } as unknown as ChatEntry['last_message'];
         const rows = [
             row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2, unread_mentions: 1, last_activity: 50, last_message: newer }),
             row({ jid: 'p.off@m', mux_room: 'p@m', unread: 7, unread_mentions: 3, muted: 1, muted_until: 'never' }),
             row({ jid: 'p@m', mux_room: 'p@m', unread: 1, last_activity: 10 }),
         ];
-        const [head] = flatRooms(rows, opts()) as ChatEntry[];
+        const [head] = nest(rows, opts()) as ChatEntry[];
         expect(head).toMatchObject({ jid: 'p@m', unread: 3, unread_mentions: 1, last_activity: 50 });
         expect(head!.last_message).toBe(newer);
         // The rows themselves are left as they were.
         expect(rows[2]!.unread).toBe(1);
     });
 
+    it("unfolded, puts every channel under the room's row in the room's order, set in, the ones without a chat dimmed, and rolls nothing up", () => {
+        const rows = [
+            row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 }),
+            row({ jid: 'a@x', groupchat: false }),
+            row({ jid: 'p@m', mux_room: 'p@m', unread: 1 }),
+            row({ jid: 'p.ann@m', mux_room: 'p@m' }),
+        ];
+        const chans: Ch[] = [
+            { jid: 'p@m', name: 'general', position: 10 },
+            { jid: 'p.ann@m', name: 'announcements', position: 20 },
+            { jid: 'p.dev@m', name: 'dev', position: 30 },
+            { jid: 'p.voice@m', name: 'Voice', kind: 'voice', position: 40 },
+        ];
+        const out = nest(rows, opts([], chans, { open: true, ghosts: true }));
+        expect(ids(out)).toEqual(['p@m', 'p.ann@m', 'p.dev@m', 'ghost p.voice@m', 'a@x']);
+        expect(out[0]).toMatchObject({ unread: 1, mux_place: { head: { open: true, channels: 3 } } });
+        expect(out[1]).toMatchObject({ mux_place: { inner: { room: 'p@m', setIn: true } } });
+        expect(out[3]).toMatchObject({ mux_ghost: true, kind: 'voice', name: 'Voice' });
+        // In a workspace the user made: the chats its rules take, no channel without a chat.
+        expect(ids(nest(rows, opts([], chans, { open: true })))).toEqual(['p@m', 'p.ann@m', 'p.dev@m', 'a@x']);
+    });
+
     it("shows a designated text channel as its own row, out of the roll-up, and a designated voice channel after the room's row", () => {
         const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', mux_room: 'p@m', unread: 1 })];
-        const out = flatRooms(rows, opts(['p.dev@m', 'p.voice@m'], [{ jid: 'p.voice@m', name: 'Voice' }, { jid: 'p.stage@m', name: 'Stage' }]));
+        const out = nest(rows, opts(['p.dev@m', 'p.voice@m'], [{ jid: 'p.voice@m', name: 'Voice', kind: 'voice' }, { jid: 'p.stage@m', name: 'Stage', kind: 'voice' }]));
         expect(ids(out)).toEqual(['p.dev@m', 'a@x', 'p@m', 'voice p.voice@m']);
         expect((out[2] as ChatEntry).unread).toBe(1);
         expect(out[3]).toMatchObject({ mux_voice: true, room: 'p@m', name: 'Voice' });
@@ -96,25 +126,57 @@ describe('a room as one row of the list (flatRooms)', () => {
 
     it("lets the room's newest row stand for it while its lobby is not in the list, never twice with a shown channel", () => {
         const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 }), row({ jid: 'p.ann@m', mux_room: 'p@m', unread: 1 })];
-        const out = flatRooms(rows, opts());
+        const out = nest(rows, opts());
         expect(ids(out)).toEqual(['p.dev@m']);
         expect((out[0] as ChatEntry).unread).toBe(3);
-        expect(ids(flatRooms([row({ jid: 'p.dev@m', mux_room: 'p@m' })], opts(['p.dev@m'])))).toEqual(['p.dev@m']);
+        expect(ids(nest([row({ jid: 'p.dev@m', mux_room: 'p@m' })], opts(['p.dev@m'])))).toEqual(['p.dev@m']);
     });
 
     it('keeps a pinned channel as a row of its own; with no MUX row, is the list as it was', () => {
         const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', pinned: 1, unread: 5 }), row({ jid: 'a@x', groupchat: false }), row({ jid: 'p@m', mux_room: 'p@m' })];
-        const out = flatRooms(rows, opts());
+        const out = nest(rows, opts());
         expect(ids(out)).toEqual(['p.dev@m', 'a@x', 'p@m']);
         expect((out[2] as ChatEntry).unread).toBe(0);
         const plain = [row({ jid: 'a@x' }), row({ jid: 'b@x' })];
-        expect(flatRooms(plain, opts())).toEqual(plain);
+        expect(nest(plain, opts())).toEqual(plain);
     });
 
     it("names a channel by the room's list, else its row's name less the room's", () => {
         expect(channelName({ jid: 'p.dev@m', name: 'Project · dev' }, 'Project')).toBe('dev');
         expect(channelName({ jid: 'p.dev@m', name: 'Project · dev' }, 'Project', { jid: 'p.dev@m', name: 'development' })).toBe('development');
         expect(channelName({ jid: 'p.dev@m' }, 'Project')).toBe('dev');
+    });
+});
+
+describe("a room's own workspace, flat (roomWorkspaceRows)", () => {
+    const chans = [
+        { jid: 'p@m', name: 'general', position: 10 },
+        { jid: 'p.random@m', name: 'random', position: 20 },
+        { jid: 'p.dev@m', name: 'dev', position: 30 },
+        { jid: 'p.voice@m', name: 'Voice', kind: 'voice', position: 40 },
+    ];
+    const ids = (out: ListItem[]) => out.map((x) => (isVoiceRow(x) ? `voice ${x.jid}` : isGhost(x) ? `ghost ${x.jid}` : x.jid));
+    const o = (list: typeof chans | null = chans) => ({ acc: () => ACC, channels: () => list });
+
+    it('lists the lobby first, then every channel in the room\'s order as rows of their own, none nested, the ones without a chat dimmed', () => {
+        const rows = [row({ jid: 'p.dev@m', mux_room: 'p@m', unread: 2 }), row({ jid: 'p@m', mux_room: 'p@m' }), row({ jid: 'p.random@m', mux_room: 'p@m' })];
+        const out = roomWorkspaceRows(rows, ACC, 'p@m', o());
+        expect(ids(out)).toEqual(['p@m', 'p.random@m', 'p.dev@m', 'ghost p.voice@m']);
+        expect(out[2]).toMatchObject({ unread: 2, mux_place: { inner: { room: 'p@m', setIn: false } } });
+        expect(out.some((x) => (x as { mux_place?: { head?: unknown } }).mux_place?.head)).toBe(false);
+    });
+
+    it("takes a row as the room's by its JID while libtacky has not said so (no mux_room yet), and shows the room's channels before any row of theirs", () => {
+        const out = roomWorkspaceRows([row({ jid: 'p@m' })], ACC, 'p@m', o());
+        expect(ids(out)).toEqual(['p@m', 'ghost p.random@m', 'ghost p.dev@m', 'ghost p.voice@m']);
+        expect(out[0]).toMatchObject({ mux_place: { inner: { room: 'p@m' } } });
+        // Its list not read yet: the lobby alone, as it is.
+        expect(ids(roomWorkspaceRows([row({ jid: 'p@m' })], ACC, 'p@m', o(null)))).toEqual(['p@m']);
+    });
+
+    it('leaves other rows and pinned ones where they are', () => {
+        const rows = [row({ jid: 'a@x', groupchat: false }), row({ jid: 'p.dev@m', mux_room: 'p@m', pinned: 1 }), row({ jid: 'p@m', mux_room: 'p@m' })];
+        expect(ids(roomWorkspaceRows(rows, ACC, 'p@m', o(chans.slice(0, 3))))).toEqual(['a@x', 'p.dev@m', 'p@m', 'ghost p.random@m']);
     });
 });
 
@@ -394,7 +456,7 @@ async function mount<T extends HTMLElement & { updateComplete: Promise<boolean> 
 }
 
 describe('MUX rooms against the mock', () => {
-    it("draws the room as one plain row, its lobby under the room's name with the other channels' unread on it", async () => {
+    it("nests the room in Chats: its lobby's row under the room's name, folded, the channels' unread on it; the fold opens the channels under it", async () => {
         const { backend, store } = await world();
         backend.notify('mock', 'mux_room', {});
         await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
@@ -406,15 +468,50 @@ describe('MUX rooms against the mock', () => {
         });
         const lobby = root.querySelector<HTMLElement>(`li[data-jid="${MUX_ROOM}"]`)!;
         expect(lobby.querySelector('.name')!.textContent).toBe('Another IM');
-        // dev's two unread roll up onto the room's row; no other channel, head, fold or "not joined" row.
+        // Folded by default: dev's two unread roll up onto the room's row, no channel under it.
         expect(lobby.querySelector('.badge')!.textContent).toBe('2');
+        expect(lobby.classList.contains('mux-head')).toBe(true);
         expect(root.querySelectorAll('li[data-jid$="@mux.another.im"]')).toHaveLength(1);
-        expect(root.querySelector('li.mux-head, li.mux-ghost, .fold')).toBeNull();
+        expect(lobby.querySelector('.fold')!.getAttribute('aria-expanded')).toBe('false');
         // A press opens the lobby's chat, as any row's.
         let opened: unknown = null;
         el.addEventListener('open-chat', (e) => (opened = (e as CustomEvent).detail));
         lobby.querySelector<HTMLButtonElement>('button.row')!.click();
         expect(opened).toMatchObject({ acc: ACC, jid: MUX_ROOM });
+        // The fold: every channel under the room's row, set in, by its own name; kept on this device.
+        const off = mux(store).subscribe(() => (el.chats = [...store.state.chats]));
+        lobby.querySelector<HTMLButtonElement>('.fold')!.click();
+        await waitUntil(() => root.querySelectorAll('li.set-in').length >= 2);
+        const under = [...root.querySelectorAll<HTMLElement>('li.set-in')].map((li) => li.querySelector('.name')!.textContent);
+        expect(under.length).toBeGreaterThanOrEqual(2);
+        expect(under.every((n) => !!n && !n.includes(' · '))).toBe(true);
+        expect(root.querySelector(`li[data-jid="${MUX_ROOM}"] .badge`)).toBeNull();
+        expect(JSON.parse(localStorage.getItem('aim.mux.open') ?? '[]')).toEqual([`${ACC} ${MUX_ROOM}`]);
+        root.querySelector<HTMLButtonElement>(`li[data-jid="${MUX_ROOM}"] .fold`)!.click();
+        await waitUntil(() => !root.querySelector('li.set-in'));
+        off();
+    });
+
+    it("lists the room flat in its own workspace: the lobby and every channel rows of their own, no fold", async () => {
+        const { backend, store } = await world();
+        backend.notify('mock', 'mux_room', {});
+        await waitUntil(() => store.state.chats.filter((c) => c.mux_room).length === 3);
+        // The room's workspace comes with the first read of its channels (made with the room, or its page opened).
+        mux(store).channels(ACC, MUX_ROOM);
+        await waitUntil(() => workspaces(store).list.some((w) => w.room?.jid === MUX_ROOM));
+        workspaces(store).select(workspaces(store).list.find((w) => w.room?.jid === MUX_ROOM)!.id);
+        const el = await mount<AimChatList>('aim-chat-list', { store, acc: ACC, chats: store.state.chats });
+        const root = el.shadowRoot!;
+        const off = mux(store).subscribe(() => (el.chats = [...store.state.chats]));
+        await waitUntil(() => {
+            el.chats = [...store.state.chats];
+            return root.querySelectorAll('li[data-jid$="@mux.another.im"]').length >= 3;
+        });
+        expect(root.querySelector('.fold, li.mux-head, li.set-in')).toBeNull();
+        const names = [...root.querySelectorAll<HTMLElement>('li[data-jid$="@mux.another.im"] .name')].map((n) => n.textContent);
+        expect(names[0]).toBe('Another IM');
+        expect(names.slice(1).every((n) => !!n && !n.includes(' · '))).toBe(true);
+        off();
     });
 
     it("drops a channel's rolled-up unread from the room's row once it is read elsewhere, the row following live", async () => {
@@ -597,8 +694,14 @@ describe('MUX rooms against the mock', () => {
         expect(mux(store).room(ACC, room)).toMatchObject({ name: 'Bike club' });
         await waitUntil(() => mux(store).room(ACC, room)?.owner === true);
         expect(mux(store).channels(ACC, room)!.map((c) => c.name)).toEqual(['general', 'announcements', 'random', 'Voice']);
-        // Its lobby is joined as any room.
+        // Its lobby is joined as any room, and so is every text channel it was made with (lane MW).
         await waitUntil(() => store.state.chats.some((c) => c.jid.replace(/\?join$/, '') === room && c.mux_room === room));
+        const texts = mux(store).channels(ACC, room)!.filter((c) => c.kind !== 'voice' && c.jid !== room).map((c) => c.jid.toLowerCase());
+        expect(texts.length).toBe(2);
+        await waitUntil(() => texts.every((j) => store.state.chats.some((c) => c.jid.replace(/\?join$/, '').toLowerCase() === j)));
+        // And its workspace takes the lobby and those channels.
+        await waitUntil(() => workspaces(store).list.some((w) => w.room?.jid === room));
+        expect(workspaces(store).list.find((w) => w.room?.jid === room)!.filter.chats).toEqual(expect.arrayContaining([room, ...texts]));
     });
 
     it('makes an invite link and shows only its xmpp: URI, with its code and when it expires, never an https page', async () => {
@@ -708,7 +811,7 @@ describe('the keys that step through the list (RV-PR138 M6)', () => {
         const listed = () =>
             m
                 .flat(chatActions(store).visible(store.state.chats), () => ACC)
-                .filter((x): x is ChatEntry => !isVoiceRow(x))
+                .filter((x): x is ChatEntry => !isVoiceRow(x) && !isGhost(x))
                 .map((c) => c.jid.replace(/\?join$/, ''));
         const keys = chatKeys(store);
         expect(listed().filter((j) => j.endsWith('@mux.another.im'))).toEqual([MUX_ROOM]);
