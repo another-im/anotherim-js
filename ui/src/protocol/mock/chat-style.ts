@@ -86,6 +86,12 @@ function setStyle(args: Args, ctx: MockContext): void {
     }
     if (args.dim !== undefined) next.dim = Number(args.dim);
     if (args.blur !== undefined) next.blur = Number(args.blur);
+    // The account's colour, on the default only (libtacky refuses it on a chat).
+    if (args.color !== undefined) {
+        if (key) throw new Error("color is the account's, not a chat's: give no -jid");
+        if (String(args.color)) next.color = String(args.color).toLowerCase();
+        else delete next.color;
+    }
     if (next.wallpaper === 'none') delete next.image;
     let refused = '';
     if (args.image !== undefined && args.wallpaper !== undefined && String(args.wallpaper) !== 'image') throw new Error('image needs the wallpaper image');

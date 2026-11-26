@@ -535,6 +535,43 @@ export async function encodeCover(file: Blob): Promise<{ data: string; type: str
     }
 }
 
+/** A profile wallpaper's longest edges and JPEG qualities, tried in turn until one fits libtacky's 128 KiB. */
+const PROFILE_WALLPAPER_STEPS: ReadonlyArray<readonly [number, number]> = [
+    [1600, 0.8],
+    [1600, 0.68],
+    [1280, 0.68],
+    [1080, 0.62],
+    [900, 0.55],
+    [720, 0.5],
+    [600, 0.45],
+];
+
+/** libtacky's cap for a profile wallpaper (`profilestyle publish`). */
+export const PROFILE_WALLPAPER_MAX_BYTES = 131_072;
+
+/**
+ * A profile wallpaper from a picked file (state/profile-styles.ts): the
+ * whole picture, scaled down (never up) and encoded as a JPEG, smaller and
+ * plainer until it fits 128 KiB.
+ */
+export async function encodeProfileWallpaper(file: Blob): Promise<{ data: string; type: string; width: number; height: number }> {
+    const source = await decodeOrRefuse(file);
+    try {
+        const w = source.width;
+        const h = source.height;
+        for (const [longest, quality] of PROFILE_WALLPAPER_STEPS) {
+            const k = Math.min(1, longest / Math.max(w, h));
+            const width = Math.max(1, Math.round(w * k));
+            const height = Math.max(1, Math.round(h * k));
+            const data = draw(source, [0, 0, w, h], width, height, 'image/jpeg', quality);
+            if (base64Bytes(data) <= PROFILE_WALLPAPER_MAX_BYTES) return { data, type: 'image/jpeg', width, height };
+        }
+        throw new Error(t('The picture is too large to publish'));
+    } finally {
+        if ('close' in source) source.close();
+    }
+}
+
 async function decodeOrRefuse(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
     let source: ImageBitmap | HTMLImageElement;
     try {

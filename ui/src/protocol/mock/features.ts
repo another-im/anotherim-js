@@ -39,5 +39,6 @@ import './chat-style.js';
 import './history-transfer.js';
 import './mls.js';
 import './cover.js';
+import './profile-style.js';
 
 import 'virtual:optional-mocks';

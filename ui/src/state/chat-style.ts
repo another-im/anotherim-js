@@ -68,6 +68,11 @@ function unit(v: unknown): number {
     return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
 }
 
+/** Whether a style says anything of a chat's look (the account's default may hold only the account's colour). */
+export function drawsChat(style: ChatStyle): boolean {
+    return ['wallpaper', 'accent', 'dim', 'blur', 'image'].some((k) => style[k as keyof ChatStyle] !== undefined && style[k as keyof ChatStyle] !== '');
+}
+
 /** A layer's accent as the sheet picks it: `auto`, a `#rrggbb`, or the app's own. */
 export function accentOf(style: ChatStyle | null | undefined): StyleAccent {
     const a = String(style?.accent ?? '').trim().toLowerCase();
@@ -213,7 +218,7 @@ export class ChatStyles extends Observable {
             const own = this.own(acc, styleJid(chat));
             if (own) return this.#resolve(acc, own, 'chat');
             const all = this.own(acc, null);
-            if (all) return this.#resolve(acc, all, 'account');
+            if (all && drawsChat(all)) return this.#resolve(acc, all, 'account');
         }
         return deviceStyle();
     }
@@ -336,8 +341,11 @@ export class ChatStyles extends Observable {
     /** Drop a chat's own style, or with `jid` null the account's default; '' or the refusal in words. */
     async reset(acc: string, jid: string | null): Promise<string> {
         let refused = '';
+        // The default also keeps the account's colour, which is no part of the look: kept.
+        const color = jid ? '' : String(this.own(acc, null)?.color ?? '');
         try {
             await this.#store.api.chatClearStyle(acc, jid ?? undefined);
+            if (color) await this.#store.api.chatSetStyle(acc, { color });
         } catch (err) {
             refused = refusal(err);
         }
