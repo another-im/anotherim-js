@@ -1479,6 +1479,15 @@ export class AimMessageRow extends LitElement {
             .body--caption {
                 margin-top: 4px;
             }
+            /* A caption wraps at the media's width rather than widening the
+               bubble past it (#77): it adds nothing to the bubble's width and
+               fills what the picture (or a header, a quote) made, as Telegram
+               draws it; 200px at least, so a tall narrow picture's words stay
+               readable. */
+            .body--caption {
+                width: 0;
+                min-width: max(100%, 200px);
+            }
 
             /*
              * Our own picture on its way up: the same box the sent picture

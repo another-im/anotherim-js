@@ -1079,7 +1079,9 @@ export class AimChatList extends LitElement {
                 // A voice channel's row: who is in its call, and whether we are.
                 const offVoice = muxVoice(this.store).subscribe(() => this.requestUpdate());
                 const offGrid = groupCallGrid(this.store).subscribe(() => this.requestUpdate());
-                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid());
+                // A row's Blocked mark follows the block list at once, an unblock too (#169).
+                const offBlocking = blocking(this.store).subscribe(() => this.requestUpdate());
+                this.#offSecret = () => (offSecret(), offGateways(), offListed(), offDestroyed(), offMux(), offVoice(), offGrid(), offBlocking());
             } else this.#offSecret = undefined;
         }
     }

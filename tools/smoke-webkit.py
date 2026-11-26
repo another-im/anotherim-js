@@ -4473,6 +4473,8 @@ SCREENS = [
         ('our name with its pencil', f"!!{CI}.querySelector('.fact.own-name .pencil')"),
         ('under it Phone number, Personal code and the directory switch, off', f"!!{CI}.querySelector('.listing-phone input') && !!{CI}.querySelector('.listing-code input') && {CI}.querySelector('button.switch.listed').getAttribute('aria-checked') === 'false'"),
         ('no status switches, no Remove contact, no Block, no account settings', f"!{CI}.querySelector('.card.sharing, .card.last, aim-account-fields')"),
+        f"{CI}.querySelector('.fact.own-name .pencil').click()",
+        ('editing, the check is level with the name field (#165)', f"(() => {{ const i = {CI}.querySelector('.fact.own-name #nick').getBoundingClientRect(); const b = {CI}.querySelector('.fact.own-name .pencil').getBoundingClientRect(); return Math.abs((i.top + i.bottom) / 2 - (b.top + b.bottom) / 2) <= 1.5 && b.left >= i.right; }})()"),
     ]),
     # Profile cards (vCards, XEP-0292 + XEP-0054; state/vcard-profiles.ts):
     # every field a contact published, and our own in My profile's editor.
@@ -8679,6 +8681,31 @@ def chat_row_menu_screens(theme):
 
 
 SCREENS += chat_row_menu_screens('night') + chat_row_menu_screens('day')
+
+# Unblocking takes the Blocked mark off the chat's row at once (#169): it
+# stayed until something else redrew the list, a click on another chat.
+PAVEL_LI = f"[...{LIST}.querySelectorAll('li')].find((li) => li.querySelector('.name')?.textContent.trim() === 'Pavel')"
+SCREENS += [(f'unblock row mark{suffix}', width, 720, [
+    "anotherim.store.feature('blocking').ensure('ann@another.im')",
+    '',
+    "anotherim.store.feature('blocking').block('ann@another.im', 'pavel@another.im')",
+    '',
+    ('blocked, his row says so', f"!!{PAVEL_LI}.querySelector('.kind--blocked')"),
+    "anotherim.store.feature('blocking').unblock('ann@another.im', 'pavel@another.im')",
+    '',
+    ('unblocked, the mark is gone with nothing else redrawing the list', f"!{PAVEL_LI}.querySelector('.kind--blocked')"),
+], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))]
+
+# Editing our own name in My profile: the check that saves it is level with
+# the field (#165), not centred on the caption and the field together.
+SCREENS += [(f'own name edit{suffix}', width, 720, [
+    "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+    f"{CI}.querySelector('.fact.own-name .pencil').click()",
+    '',
+    ('the check\'s middle is the field\'s, right of it, inside the window', f"(() => {{ const i = {CI}.querySelector('.fact.own-name #nick').getBoundingClientRect(); const b = {CI}.querySelector('.fact.own-name .pencil').getBoundingClientRect(); return Math.abs((i.top + i.bottom) / 2 - (b.top + b.bottom) / 2) <= 1.5 && b.left >= i.right && b.right <= innerWidth; }})()"),
+    f"{CI}.querySelector('.fact.own-name').scrollIntoView({{ block: 'center' }})",
+    '',
+], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))]
 # The chat with ourselves (saved_messages_screens above), once the menu helpers are here.
 SCREENS += saved_messages_screens('night') + saved_messages_screens('day')
 
@@ -9807,6 +9834,40 @@ ALBUM_CHECKS = [
     ('nothing scrolls sideways', "(() => { const b = document.getElementById('smoke-album'); return b.scrollWidth <= b.clientWidth + 1; })()"),
 ]
 SCREENS.append(('album', 1100, 900, [ALBUM_ROWS, *ALBUM_CHECKS]))
+
+# One picture with a caption of several paragraphs (#77): the caption wraps
+# at the picture's width (200px at least) instead of widening the bubble
+# past it, so nothing is empty right of the picture; the picture keeps its
+# own box, never shrunk (0.8.0-rc2's column did that and was reverted).
+# Landscape, portrait, short; the desktop's width and a phone's, Night and Day.
+CAPTION_LONG = ("Back from the lake. The ice held the whole way across, and we walked to the island and back before the light went. "
+                "\\n\\nNext weekend the forecast says it stays cold, so anyone who wants to come along, say so by Thursday and we will sort out the cars. "
+                "\\n\\nBring skates if you have them; the far side is smooth.")
+CAPTION_ROWS = (
+    "const pic = (w, h, c) => { const k = document.createElement('canvas'); k.width = w; k.height = h; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, w, h); return k.toDataURL('image/png'); }; "
+    "const box = document.createElement('div'); box.id = 'smoke-caption'; "
+    "box.style.cssText = 'position: fixed; left: 0; top: 0; right: 0; bottom: 0; overflow: auto; z-index: 99; background: var(--surface, #fff)'; "
+    "const row = (n, w, h, c, caption) => { const url = `https://example.org/upload/c${n}.png`; const r = document.createElement('aim-message-row'); "
+    "  r.message = { timestamp: n, is_outgoing: n === 2, from_jid: 'pavel@another.im', body: '', server_status: '', content: { type: 'media', caption, attachments: [{ type: 'image', url, name: `c${n}.png`, mime: 'image/png', size: 4, path: '', thumb_width: w, thumb_height: h }] } }; "
+    "  r.transfers = { [url]: { state: 'done', loaded: 4, total: 4, src: pic(w, h, c), width: w, height: h, error: '' } }; return r; }; "
+    f"box.append(row(1, 1600, 1000, '#3a7bd5', '{CAPTION_LONG}'), row(2, 800, 1200, '#d53a7b', '{CAPTION_LONG}'), row(3, 1600, 1000, '#7bd53a', 'Short'), row(4, 300, 1200, '#d5a03a', '{CAPTION_LONG}')); "
+    "document.body.append(box)"
+)
+CAPTION_ROW = lambda i: f"document.querySelectorAll('#smoke-caption aim-message-row')[{i}].shadowRoot"
+def caption_checks():
+    rect = lambda i, sel: f"{CAPTION_ROW(i)}.querySelector('{sel}').getBoundingClientRect()"
+    return [
+        ('every picture drew', "[...document.querySelectorAll('#smoke-caption aim-message-row')].every((e) => [...e.shadowRoot.querySelectorAll('img')].every((i) => i.complete && i.naturalWidth > 0))"),
+        ('a long caption wraps at the picture: its edges on the picture\'s, no gap beside it', f"(() => {{ const i = {rect(0, 'img.shot')}; const b = {rect(0, '.body--caption')}; return Math.abs(i.left - b.left) < 1.5 && Math.abs(i.right - b.right) < 1.5; }})()"),
+        ('the picture keeps its own box, not shrunk', f"(() => {{ const i = {rect(0, 'img.shot')}; const bb = {rect(0, '.bubble')}; return i.width >= Math.min(319, bb.width - 30) && Math.abs(i.width / i.height - 1.6) < 0.02; }})()"),
+        ('our own portrait one too: the caption at the picture\'s width', f"(() => {{ const i = {rect(1, 'img.shot')}; const b = {rect(1, '.body--caption')}; return Math.abs(i.width - b.width) < 1.5 && i.height <= 321; }})()"),
+        ('a short caption leaves the picture its own box', f"(() => {{ const i = {rect(2, 'img.shot')}; return i.width >= 200 && Math.abs(i.width / i.height - 1.6) < 0.02; }})()"),
+        ('a very narrow picture: the caption takes 200px, still readable', f"(() => {{ const b = {rect(3, '.body--caption')}; return b.width >= 199 && b.width < 260; }})()"),
+        ('every bubble inside the window', "[...document.querySelectorAll('#smoke-caption aim-message-row')].every((e) => { const b = e.shadowRoot.querySelector('.bubble').getBoundingClientRect(); return b.left >= -0.5 && b.right <= innerWidth + 0.5; })"),
+        ('nothing scrolls sideways', "(() => { const b = document.getElementById('smoke-caption'); return b.scrollWidth <= b.clientWidth + 1; })()"),
+    ]
+SCREENS.extend((f'picture caption{suffix}', width, 900, [CAPTION_ROWS, *caption_checks()], '', None, theme)
+               for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 360), ('day', ' phone day', 360)))
 
 # A Telegram GIF through the gateway (#65): the mock's Telegram chat has one
 # (fixtures.ts, IMG_5649.MOV, video/mp4, kind `animation` as libtacky reads
