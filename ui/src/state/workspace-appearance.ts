@@ -1,0 +1,156 @@
+import type { ChatStyle } from '../protocol/model.js';
+import { setAccentOverride } from './accent.js';
+import { chatStyles, setWorkspaceLayer } from './chat-style.js';
+import { Observable } from './observable.js';
+import type { Store } from './store.js';
+import { setThemeOverride } from './theme.js';
+import { workspaces, type Workspace } from './workspaces.js';
+
+/**
+ * A workspace's appearance (the user, 2026-11-26): one bundle per
+ * workspace -- its wallpaper, light or dark, accent, and the shape of every
+ * avatar it shows -- kept in the workspace's record (libtacky 1.3.0's
+ * workspace keys `theme`, `accent`, `shape`, `wallpaper`, tags-0.md §3d)
+ * and synced with it. While a workspace is in front its appearance is in
+ * force over the app's: chat > workspace > app (state/chat-style.ts has the
+ * wallpaper's place); an account's colour is in no part of it.
+ *
+ * The avatars' shape goes on <html> as two custom properties the avatars
+ * read (views/avatar.ts): `--avatar-radius` for people and
+ * `--avatar-radius-room` for rooms. Without a workspace's own the default
+ * is people round and rooms a rounded square.
+ *
+ * A picture wallpaper is the picture's aesgcm:// URL on the personal
+ * storage, uploaded encrypted (`file upload -encrypt 1 -personal 1`); each
+ * device fetches it once (`file download`) and chat-style.ts reads it from
+ * the file store as a chat style's picture.
+ */
+
+export type WsTheme = 'auto' | 'light' | 'dark';
+export type WsShape = 'round' | 'rounded' | 'square';
+export type WsWallpaper = 'pattern' | 'plain' | 'none' | 'image';
+
+export interface WsAppearance {
+    theme: WsTheme | '';
+    accent: string;
+    shape: WsShape | '';
+    wallpaper: WsWallpaper | '';
+    /** With `image`: the picture's aesgcm:// URL. */
+    picture: string;
+}
+
+export const NO_APPEARANCE: WsAppearance = { theme: '', accent: '', shape: '', wallpaper: '', picture: '' };
+
+/** The radius each shape draws an avatar with. */
+export const SHAPE_RADIUS: Record<WsShape, string> = { round: '50%', rounded: '28%', square: '10%' };
+
+/** A workspace record's filter as its appearance. */
+export function appearanceOf(filter: Record<string, unknown> | undefined | null): WsAppearance {
+    const f = filter ?? {};
+    const theme = ['auto', 'light', 'dark'].includes(String(f.theme)) ? (f.theme as WsTheme) : '';
+    const accent = /^#[0-9a-f]{6}$/.test(String(f.accent ?? '')) ? String(f.accent) : '';
+    const shape = ['round', 'rounded', 'square'].includes(String(f.shape)) ? (f.shape as WsShape) : '';
+    const w = String(f.wallpaper ?? '').trim();
+    let wallpaper: WsAppearance['wallpaper'] = '';
+    let picture = '';
+    if (w === 'pattern' || w === 'plain' || w === 'none') wallpaper = w;
+    else if (/^image aesgcm:\/\/\S+$/.test(w)) {
+        wallpaper = 'image';
+        picture = w.slice(6);
+    }
+    return { theme, accent, shape, wallpaper, picture };
+}
+
+/** An appearance as the record's keys ('' left out). */
+export function appearanceKeys(a: WsAppearance): Record<string, string> {
+    const out: Record<string, string> = {};
+    if (a.theme) out.theme = a.theme;
+    if (a.accent) out.accent = a.accent;
+    if (a.shape) out.shape = a.shape;
+    if (a.wallpaper === 'image' && a.picture) out.wallpaper = `image ${a.picture}`;
+    else if (a.wallpaper && a.wallpaper !== 'image') out.wallpaper = a.wallpaper;
+    return out;
+}
+
+/** The record keys an appearance owns. */
+export const APPEARANCE_KEYS = ['theme', 'accent', 'shape', 'wallpaper'] as const;
+
+export class WorkspaceAppearance extends Observable {
+    #store: Store;
+    #shown = '';
+    /** Picture URL -> 'fetching' | 'in' | 'failed'. */
+    #pictures = new Map<string, string>();
+
+    constructor(store: Store) {
+        super();
+        this.#store = store;
+        setWorkspaceLayer((acc) => this.#layer(acc));
+        workspaces(store).subscribe(() => this.#apply());
+        this.#apply();
+    }
+
+    /** The workspace in front's appearance; none without one. */
+    get current(): WsAppearance {
+        const w = workspaces(this.#store).current;
+        return w ? appearanceOf(w.filter as Record<string, unknown>) : NO_APPEARANCE;
+    }
+
+    /** `w`'s appearance. */
+    of(w: Workspace | null | undefined): WsAppearance {
+        return w ? appearanceOf(w.filter as Record<string, unknown>) : NO_APPEARANCE;
+    }
+
+    #apply(): void {
+        const a = this.current;
+        const key = JSON.stringify(a);
+        if (key === this.#shown) return;
+        this.#shown = key;
+        setThemeOverride(a.theme === 'auto' ? 'system' : a.theme === 'light' ? 'day' : a.theme === 'dark' ? 'night' : null);
+        setAccentOverride(a.accent || null);
+        const root = document.documentElement.style;
+        if (a.shape) {
+            root.setProperty('--avatar-radius', SHAPE_RADIUS[a.shape]);
+            root.setProperty('--avatar-radius-room', SHAPE_RADIUS[a.shape]);
+        } else {
+            root.removeProperty('--avatar-radius');
+            root.removeProperty('--avatar-radius-room');
+        }
+        chatStyles(this.#store).repaint();
+        this.changed();
+    }
+
+    /** The wallpaper layer for a chat of `acc`: null when the workspace in front has none. */
+    #layer(acc: string): ChatStyle | null {
+        const a = this.current;
+        if (!a.wallpaper) return null;
+        if (a.wallpaper !== 'image') return { wallpaper: a.wallpaper };
+        this.#fetch(acc, a.picture);
+        const done = this.#pictures.get(a.picture) === 'in';
+        // Until the picture is in the file store the pattern stands in.
+        return done ? { wallpaper: 'image', image: { url: a.picture, path: '', encrypted: true, type: 'image/jpeg' } } : { wallpaper: 'pattern' };
+    }
+
+    #fetch(acc: string, url: string): void {
+        if (!acc || this.#pictures.has(url)) return;
+        this.#pictures.set(url, 'fetching');
+        void this.#store.api.fileDownload(acc, url).then(
+            () => {
+                this.#pictures.set(url, 'in');
+                chatStyles(this.#store).repaint();
+            },
+            () => this.#pictures.set(url, 'failed'),
+        );
+    }
+
+    /** Upload `jpeg` (bytes a host made, from `encodeWallpaper`) as a workspace picture; its aesgcm:// URL. */
+    async upload(acc: string, path: string): Promise<string> {
+        const id = `ws-wallpaper-${Date.now().toString(36)}`;
+        const url = await this.#store.api.wire.file.upload<string>({ acc, id, path, encrypt: true, personal: true });
+        if (!url || !url.startsWith('aesgcm://')) throw new Error('no personal storage');
+        return url;
+    }
+}
+
+export function workspaceAppearance(store: Store): WorkspaceAppearance {
+    return store.feature('workspace-appearance', (s) => new WorkspaceAppearance(s));
+}

@@ -3635,6 +3635,8 @@ export type TagCategoryRule = {
 
 /** The display filters a tag is made of, each optional (since 1.3.0-rc1 also the keys a host that draws tags as workspaces keeps: `symbol`, `color`, `notify`, `auto`, and the rules `skip_accounts` (checked first), `types`, `skip_types`, `domains`, `skip_domains` (after `chats`; `types` and `domains` are selectors); since 1.3.0-rc4 `room_categories`, channels of a MUX room shown by their heading as `chats` are). `exclude` (on the accounts `exclude_accounts` gives a chat, when it names it), `accounts`, `unread` and `muted` hold for every chat (a chosen one too); a chat in `chats` is then shown (only on the accounts `chat_accounts` gives it, when it names the chat); any other is shown when the selectors `groups`, `jid`, `kind`, `bot` and `channel` all hold (AND), and, with no selector, only when `chats` is empty (a tag of chosen chats alone is those chats; an empty filter matches everything). A host applies them to its chat rows (ChatEntry) as `tags match` does; a key this version does not know is kept as it came from another device and ignored here, so a newer client's filters survive a round trip. Other fields may arrive, as strings. */
 export type TagFilter = {
+    /** A workspace's accent while it is in front, `#rrggbb` (lower-case): the host's accent then, its bubbles' too. Since 1.3.0; an older version keeps the key and ignores it. */
+    accent?: string;
     /** Only chats of these accounts (bare JIDs); absent or empty for any account. */
     accounts?: Jid[];
     /** What made the tag, for a host that draws tags as workspaces: `account <acc>` (one per account) or `room <acc> <room>` (one per MUX room joined), JIDs bare and lowercased; absent for one the user made. Set by `ensure` alone: `set` ignores one from the host and keeps the tag's own. Since 1.3.0-rc1. */
@@ -3669,6 +3671,8 @@ export type TagFilter = {
     pins?: TagMatch[];
     /** A workspace's category rules: each a MUX room on an account and headings of its channel list. A channel row of that room (ChatEntry.mux_room) on that account whose `mux_category` is one of the headings is shown as a chat of `chats` is (after `exclude`, `accounts`, `unread` and `muted`, whatever the selectors say), and leaves the workspace when its channel moves to another heading; a workspace of rules and no selector shows those channels alone. One rule per account and room (`set` joins the headings of two). Synced as one `<room_categories/>` element, each heading `ACC/ROOM/HEADING` between spaces (the heading's %, spaces and other blanks percent-encoded); a version before 1.3.0-rc4 keeps it as it came and ignores it (a workspace of rules alone shows every chat there). Since 1.3.0-rc4. */
     room_categories?: TagCategoryRule[];
+    /** The shape a workspace draws every avatar in, `round`, `rounded` or `square`; absent, the host's (people round, rooms a rounded square). Since 1.3.0; an older version keeps the key and ignores it. */
+    shape?: string;
     /** Never chats of these accounts (bare JIDs), checked first. Synced as one `<skip_accounts/>` element, the JIDs between spaces. Since 1.3.0-rc1; an older version keeps the key and ignores it. */
     skip_accounts?: Jid[];
     /** Never chats of these domains (as `domains`), whatever else holds but a chat in `chats`. Since 1.3.0-rc1; an older version keeps the key and ignores it. */
@@ -3677,10 +3681,14 @@ export type TagFilter = {
     skip_types?: string[];
     /** A workspace's symbol: one glyph (at most 4 characters, no space), drawn by the host. Since 1.3.0-rc1; an older version keeps the key and ignores it. */
     symbol?: string;
+    /** A workspace's light or dark while it is in front: `auto` (the system's), `light` or `dark`; absent, the app's. Since 1.3.0; an older version keeps the key and ignores it. */
+    theme?: string;
     /** A selector: only these kinds of chat, any of them: `people`, `bots`, `groups`, `channels` (rooms and MIX channels by the row's `channel`), `rooms` (a MUX room's channels: the row's `mux_room`), `secret` (OTR and MTProto secret chats). Synced as one `<types/>` element, the words between spaces. Since 1.3.0-rc1; an older version keeps the key and ignores it. */
     types?: string[];
     /** Only chats with unread messages or marked unread (`ChatEntry.marked_unread`, since 1.2.14) (true), or only chats with neither (false); absent for both. */
     unread?: boolean;
+    /** A workspace's chat wallpaper: `pattern`, `plain`, `none`, or `image` and a space and the picture's aesgcm:// URL on the account's personal storage (the host uploads it with `file upload -encrypt 1 -personal 1`; the list is sealed to our own devices). A chat's own style wins over it. Since 1.3.0; an older version keeps the key and ignores it. */
+    wallpaper?: string;
 };
 
 /** One chat on an account: what `tags match` found, or a workspace's pin (TagFilter.pins); the account, and the chat JID as the chat list keys it (a room with `?join`). Other fields may arrive, as strings. */

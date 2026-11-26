@@ -14,8 +14,9 @@ import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from '
  * the account's devices, sealed to them.
  *
  * What a chat draws, in this order: the chat's own style (its row's
- * `style`); else the account's default (the entry with no JID, "Use for
- * all chats"); else this device's pick, today's behaviour. A layer is taken
+ * `style`); else the workspace in front's wallpaper (its appearance,
+ * state/workspace-appearance.ts); else the account's default (the entry
+ * with no JID, "Use for all chats"); else this device's pick. A layer is taken
  * whole: its wallpaper, its dim and blur, and its accent -- which, absent,
  * is the app's own (the device's pick), never a colour of its own. The
  * accent of a chat's layer is drawn on the chat column only (the `--chat-*`
@@ -28,7 +29,7 @@ import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from '
  * draws the device's pick.
  */
 
-export type StyleSource = 'chat' | 'account' | 'device';
+export type StyleSource = 'chat' | 'workspace' | 'account' | 'device';
 
 /** What the sheet picks for the accent: the app's own, Auto (from the picture), or a colour. */
 export type StyleAccent = 'theme' | 'auto' | string;
@@ -103,6 +104,17 @@ export function deviceStyle(): ResolvedStyle {
     };
 }
 
+/**
+ * The workspace in front's wallpaper (state/workspace-appearance.ts), as a
+ * chat style for an account: the layer between a chat's own style and the
+ * rest; null without one.
+ */
+let workspaceLayer: ((acc: string) => ChatStyle | null) | null = null;
+
+export function setWorkspaceLayer(fn: ((acc: string) => ChatStyle | null) | null): void {
+    workspaceLayer = fn;
+}
+
 /** What the sheet hands over. */
 export interface StylePick {
     wallpaper: 'pattern' | 'plain' | 'image';
@@ -149,6 +161,11 @@ export class ChatStyles extends Observable {
         };
         store.subscribe(scan);
         scan();
+    }
+
+    /** Draw every chat again: a layer from outside moved (the workspace in front's, state/workspace-appearance.ts). */
+    repaint(): void {
+        this.changed();
     }
 
     /** Whether the backend keeps chat styles at all. */
@@ -217,6 +234,9 @@ export class ChatStyles extends Observable {
         if (this.supported) {
             const own = this.own(acc, styleJid(chat));
             if (own) return this.#resolve(acc, own, 'chat');
+            // The workspace in front's (the user, 2026-11-26: chat > workspace > app).
+            const ws = workspaceLayer?.(acc);
+            if (ws) return this.#resolve(acc, ws, 'workspace');
             const all = this.own(acc, null);
             if (all && drawsChat(all)) return this.#resolve(acc, all, 'account');
         }

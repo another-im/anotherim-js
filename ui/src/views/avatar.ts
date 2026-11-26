@@ -90,10 +90,12 @@ export class AimAvatar extends LitElement {
                 flex: 0 0 auto;
             }
 
+            /* People round and rooms a rounded square, unless the workspace
+               in front draws every face one shape (state/workspace-appearance.ts). */
             .shape {
                 width: 100%;
                 height: 100%;
-                border-radius: 50%;
+                border-radius: var(--avatar-radius, 50%);
                 display: grid;
                 place-items: center;
                 overflow: hidden;
@@ -156,10 +158,15 @@ export class AimAvatar extends LitElement {
             /* The account's colour (state/account-color.ts): a thin ring
                inside the picture's edge, a hairline of the surface between,
                so it reads on any picture and never moves the layout. */
+            :host([room]) .shape,
+            :host([room]) .ring {
+                border-radius: var(--avatar-radius-room, 28%);
+            }
+
             .ring {
                 position: absolute;
                 inset: 0;
-                border-radius: 50%;
+                border-radius: var(--avatar-radius, 50%);
                 pointer-events: none;
                 box-shadow:
                     inset 0 0 0 2px var(--ring),
@@ -193,7 +200,7 @@ export class AimAvatar extends LitElement {
     /** The account the JID is a contact of; enables the lookup. */
     @property({ type: String }) acc = '';
 
-    @property({ type: Boolean }) room = false;
+    @property({ type: Boolean, reflect: true }) room = false;
 
     /** An icon drawn instead of a picture or an initial (`views/icons.ts`). */
     @property({ type: String }) mark: IconName | '' = '';

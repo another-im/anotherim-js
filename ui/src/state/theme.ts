@@ -119,8 +119,23 @@ export function followsSystem(): boolean {
     return p === SYSTEM || p === null;
 }
 
+/**
+ * A workspace's own light or dark (state/workspace-appearance.ts) while it
+ * is in front: over the pick, never stored; null for the pick.
+ */
+let override: Theme | 'system' | null = null;
+
+/** Put a workspace's theme in force, or with null the pick again. */
+export function setThemeOverride(v: Theme | 'system' | null): void {
+    if (v === override) return;
+    override = v;
+    applyTheme();
+}
+
 /** The theme in force. */
 export function currentTheme(): Theme {
+    if (override === 'system') return systemTheme();
+    if (override) return override;
     const p = pick();
     if (p === SYSTEM || p === null) return systemTheme();
     return p;

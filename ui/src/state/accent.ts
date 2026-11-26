@@ -449,8 +449,19 @@ export function customAccent(): string | null {
     return custom;
 }
 
+/** A workspace's own accent (state/workspace-appearance.ts) while it is in front; null for the pick. */
+let accentOverride: string | null = null;
+
+/** Put a workspace's accent in force, or with null the pick again. */
+export function setAccentOverride(hex: string | null): void {
+    if (hex === accentOverride) return;
+    accentOverride = hex;
+    applyAccent();
+}
+
 /** The colour asked for, before it is made readable; null is the theme's own. */
 export function accentColour(): string | null {
+    if (accentOverride) return accentOverride;
     const p = accentPick();
     if (p === 'theme') return null;
     if (p === 'auto') return autoAccent();
