@@ -717,7 +717,6 @@
   "Everyone": "",
   "Everyone in the room": "",
   "Everyone with this hat": "",
-  "Everything": "",
   "Everything else this server lets you set": "",
   "Everything on this device is being encrypted. It can take a while.": "",
   "Everything {jid} receives would come to this device. Continue only if this is your own account.": "",
@@ -2966,6 +2965,7 @@
   "what retracted messages said, and their downloaded files;": "",
   "with OMEMO ({trust})": "",
   "within {n} m": "",
+  "workspace name\u0004Default": "",
   "yes": "",
   "{account} and {n} more": {
     "one": "{account} and {n} more",

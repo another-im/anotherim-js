@@ -6,7 +6,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## Accounts
 
 - Several accounts in a ☰ drawer (phone and desktop): the one picked is who you write as; the chat list keeps its workspace
-- Workspaces on a rail (a bar on a phone), Everything first; one per account is yours to make with the account rule
+- Workspaces on a rail (a bar on a phone, pulled up past the list's end), Default first and always one; one per account is yours to make with the account rule
+- Pull the chat list down on a phone for the search bar
 - Profile cover (https://ns.another.im/cover/0): shown on the drawer and profiles, set in Edit profile
 - Sign in by password or OAuth
 - Organisation sign-in through an SSO broker

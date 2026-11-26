@@ -19,13 +19,14 @@ import './avatar.js';
  * of the user's its glyph in its colour -- the one in front filled, with a
  * pill at the edge; on the tile's corner the chats that wait unread (dim
  * when all are muted, "@" for a mention of us); "+" for a new one.
- * Everything leads them (state/workspaces.ts `tiles`). The accounts are
- * the drawer's since 2026-11-23 (views/drawer.ts), not the rail's foot.
- * On a phone (`layout="bar"`) the tiles are a bottom bar under the list.
+ * Default is one of them (state/workspaces.ts). The accounts are the
+ * drawer's since 2026-11-23 (views/drawer.ts), not the rail's foot.
+ * On a phone (`layout="bar"`) the tiles are a bottom bar under the list,
+ * out with two workspaces or pulled up past the list's end.
  *
  * A tile's menu (a right-click, a long press, the menu key or Shift+F10):
- * Edit workspace…, Notifications ›, Mark all read, Delete workspace…;
- * Everything's Mark all read alone, and it is not dragged.
+ * Edit workspace…, Notifications ›, Mark all read, Delete workspace… (not
+ * for the last one).
  * Dragged with the mouse a tile moves in the rail. The arrows, Home and
  * End walk the tiles, Enter or Space puts one in front; Ctrl+1…9 and
  * Ctrl+Alt+↑/↓ anywhere.
@@ -252,7 +253,7 @@ export class AimWorkspaceRail extends LitElement {
 
     #off: Array<() => void> = [];
     /** A tile pressed with the mouse: where, and whether it is being dragged. */
-    #press: { id: string; x: number; y: number; dragging: boolean; timer: number; fixed: boolean } | null = null;
+    #press: { id: string; x: number; y: number; dragging: boolean; timer: number } | null = null;
     #dropAt = -1;
     #swallowClick = false;
 
@@ -356,10 +357,6 @@ export class AimWorkspaceRail extends LitElement {
                 ] as Array<[WsNotify, string]>
             ).map(([v, label]) => ({ label, checked: (ws.list.find((x) => x.id === w.id)?.notify ?? '') === v, run: () => void ws.setNotify(w, v) }));
         const read: MenuItem = { label: t('Mark all read'), icon: 'doneAll', disabled: !ws.unread(w).count && !ws.unread(w).muted, run: () => ws.markAllRead(w) };
-        if (w.all) {
-            this.store.ui.menu({ ...at, title: w.name, items: [read] });
-            return;
-        }
         const items: MenuItem[] = [
             { label: t('Edit workspace…'), icon: 'edit', run: () => this.store.ui.open('workspace-editor', { id: w.id }) },
             {
@@ -369,7 +366,7 @@ export class AimWorkspaceRail extends LitElement {
                 run: () => this.store.ui.menu({ ...at, title: w.name, items: notifyItems() }),
             },
             read,
-            { label: t('Delete workspace…'), icon: 'trash', danger: true, separator: true, run: () => void confirmDelete(this.store, w) },
+            ...(ws.canRemove(w) ? [{ label: t('Delete workspace…'), icon: 'trash', danger: true, separator: true, run: () => void confirmDelete(this.store, w) } satisfies MenuItem] : []),
         ];
         this.store.ui.menu({ ...at, title: w.name, items });
     }
@@ -391,8 +388,7 @@ export class AimWorkspaceRail extends LitElement {
                       this.#menu(new MouseEvent('contextmenu', { clientX: r.left + r.width / 2, clientY: r.top }), w);
                   }, LONG_PRESS_MS)
                 : 0;
-        // Everything stays first: a long press opens its menu, the mouse does not drag it.
-        this.#press = { id: w.id, x: e.clientX, y: e.clientY, dragging: false, timer, fixed: !!w.all };
+        this.#press = { id: w.id, x: e.clientX, y: e.clientY, dragging: false, timer };
     }
 
     #pointerMove = (e: PointerEvent) => {
@@ -403,7 +399,7 @@ export class AimWorkspaceRail extends LitElement {
             if (Math.abs(along) < 6 && Math.abs(this.layout === 'bar' ? e.clientY - p.y : e.clientX - p.x) < 6) return;
             window.clearTimeout(p.timer);
             // A finger scrolls the bar; only the mouse (and a pen) drags.
-            if (e.pointerType === 'touch' || p.fixed) {
+            if (e.pointerType === 'touch') {
                 this.#press = null;
                 return;
             }
@@ -432,10 +428,8 @@ export class AimWorkspaceRail extends LitElement {
         window.clearTimeout(p.timer);
         if (!p.dragging) return;
         this.#swallowClick = true;
-        // Places among the workspaces, Everything (first, fixed) not counted.
-        const lead = workspaces(this.store).everything ? 1 : 0;
         const from = workspaces(this.store).list.findIndex((w) => w.id === p.id);
-        const drop = Math.max(0, this.#dropAt - lead);
+        const drop = Math.max(0, this.#dropAt);
         const to = drop > from ? drop - 1 : drop;
         this.#dropAt = -1;
         this.requestUpdate();

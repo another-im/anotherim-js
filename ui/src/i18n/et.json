@@ -2944,6 +2944,7 @@
   "what retracted messages said, and their downloaded files;": "tagasivõetud sõnumite sisu ja nende allalaaditud failid;",
   "with OMEMO ({trust})": "OMEMO-ga ({trust})",
   "within {n} m": "{n} m täpsusega",
+  "workspace name\u0004Default": "Peamine",
   "yes": "jah",
   "{account} and {n} more": {
     "one": "{account} ja veel {n}",
