@@ -390,44 +390,92 @@ export interface MuxVoiceRow {
     requires?: string[];
 }
 
-export type ListItem = ChatEntry | MuxVoiceRow;
+/**
+ * A channel of a room that has no chat row (not joined, or a voice or feed
+ * channel), drawn dimmed in its place among the room's channels: under an
+ * unfolded room in the nested list, or in the room's own workspace. A
+ * press joins a text one and opens it, or joins a voice one's call.
+ */
+export interface MuxGhost {
+    mux_ghost: true;
+    acc: string;
+    room: string;
+    jid: string;
+    name: string;
+    /** `text`, `voice`, `feed`, or a kind this version does not know. */
+    kind: string;
+    /** The channel's `requires`: the features a client must have to join it. */
+    requires?: string[];
+}
+
+/**
+ * How a chat row stands in the nested list or a room's workspace: `head`, a
+ * room's row with its fold (the room, whether unfolded, and how many
+ * channels fold under it); `inner`, a channel drawn under its room's row
+ * (set in) or in its room's own workspace (not set in), by its channel name.
+ */
+export interface MuxPlace {
+    head?: { room: string; open: boolean; channels: number };
+    inner?: { room: string; setIn: boolean };
+}
+
+/** A chat row with its place among its room's (`mux_place`), when it has one. */
+export type PlacedRow = ChatEntry & { mux_place?: MuxPlace };
+
+export type ListItem = PlacedRow | MuxVoiceRow | MuxGhost;
 
 export function isVoiceRow(x: ListItem): x is MuxVoiceRow {
     return (x as MuxVoiceRow).mux_voice === true;
 }
 
-/** A chat row of the list, not a voice channel's. */
-export function isRow(x: ListItem): x is ChatEntry {
-    return !isVoiceRow(x);
+export function isGhost(x: ListItem): x is MuxGhost {
+    return (x as MuxGhost).mux_ghost === true;
 }
 
-/** Whether `flatRooms` may fold a row into its room's: a MUX channel that is not pinned (a pin keeps its own row). */
-export function foldable(c: ChatEntry): boolean {
-    return !!c.mux_room && !c.pinned;
+/** A chat row of the list: not a voice channel's nor a channel without a chat. */
+export function isRow(x: ListItem): x is PlacedRow {
+    return !isVoiceRow(x) && !isGhost(x);
+}
+
+function ghostOf(acc: string, room: string, ch: MuxChannel): MuxGhost {
+    const jid = ch.jid.toLowerCase();
+    return { mux_ghost: true, acc, room, jid, name: ch.name || jid.split('@')[0]!, kind: ch.kind ?? 'text', ...(ch.requires?.length ? { requires: ch.requires } : {}) };
+}
+
+/** Rows and channels without rows of one room, in the room's order: the lobby first, the rest by `order` (lower-case JIDs), else by name. */
+function inRoomOrder(room: string, rows: readonly ChatEntry[], ghosts: readonly MuxGhost[], order: readonly string[] | null): Array<ChatEntry | MuxGhost> {
+    const place = (x: ChatEntry | MuxGhost) => {
+        const jid = isGhost(x) ? x.jid : roomOf(x.jid).toLowerCase();
+        if (jid === room) return -1;
+        const i = order ? order.indexOf(jid) : -1;
+        return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    const label = (x: ChatEntry | MuxGhost) => (isGhost(x) ? x.name : (x.name ?? x.jid));
+    return [...rows, ...ghosts].sort((a, b) => place(a) - place(b) || label(a).localeCompare(label(b)));
+}
+
+interface RoomListOpts {
+    acc: (c: ChatEntry) => string;
+    /** The channels the user shows as rows of their own (lower-case JIDs, the room's bookmark), beside the room's. */
+    listed: (acc: string, room: string) => readonly string[];
+    muted?: (c: ChatEntry) => boolean;
+    /** A room's channels as its list says, in its order; null while not read. */
+    channels: (acc: string, room: string) => readonly MuxChannel[] | null;
 }
 
 /**
- * The chat list with each MUX room as one row (the user's ruling of
- * 2026-11-23: no nested rooms, only plain rows): the room's lobby, or its
- * newest row while the lobby is not in the list, where the room's newest
- * row stood. Every other channel of the room is left out unless the user
- * shows it (`listed`, lower-case JIDs, kept in the room's bookmark): a text
- * one keeps its own row, a voice one ({@link MuxVoiceRow}, from `voice`)
- * follows the room's row. What the left-out channels hold rolls up onto the
- * room's row: their unread and mentions (a muted channel's not), and their
- * newest message when it is newer than the row's own. A pinned channel keeps
- * a row of its own.
+ * The chat list with each MUX room nested (the user's ruling of 2026-11-27,
+ * in the all-chats list and any workspace not made for one room): the
+ * room's row (its lobby under the room's name, or its newest row while the
+ * lobby is not in the list) where the room's newest row stood, folded by
+ * default (`open` says which rooms are unfolded); folded, what its channels
+ * hold rolls up onto it (`rollUp`). Unfolded, every other channel of
+ * the room follows it, set in, in the room's order: the joined ones as
+ * their chat rows, the others ({@link MuxGhost}, when `ghosts`) dimmed. A
+ * channel the user shows on its own ("Show in chat list") and a pinned one
+ * keep a row of their own; a shown voice channel follows the room's row.
  */
-export function flatRooms(
-    rows: readonly ChatEntry[],
-    opts: {
-        acc: (c: ChatEntry) => string;
-        listed: (acc: string, room: string) => readonly string[];
-        muted?: (c: ChatEntry) => boolean;
-        /** The voice channels among `listed`, as the room lists them; none while unread. */
-        voice?: (acc: string, room: string) => ReadonlyArray<{ jid: string; name?: string; requires?: string[] }>;
-    },
-): ListItem[] {
+export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { open: (acc: string, room: string) => boolean; ghosts: boolean }): ListItem[] {
     const groups = new Map<string, ChatEntry[]>();
     const key = (c: ChatEntry) => `${opts.acc(c)}\u001f${roomOf(c.mux_room!).toLowerCase()}`;
     for (const c of rows) {
@@ -457,19 +505,70 @@ export function flatRooms(
         const k = key(c);
         if (done.has(k)) continue;
         done.add(k);
-        // The rows the room's one row stands for: every one not shown on its own.
         const members = groups.get(k)!.filter((r) => roomOf(r.jid).toLowerCase() === room || !listed.has(roomOf(r.jid).toLowerCase()));
-        // The lobby stands for the room; while it is not in the list, the room's newest row.
         const head = members.find(isLobby) ?? members[0]!;
-        const folded = members.filter((r) => r !== head);
-        out.push(rollUp(head, folded, muted));
-        for (const v of opts.voice?.(acc, room) ?? []) {
-            const vj = roomOf(v.jid).toLowerCase();
-            if (!listed.has(vj)) continue;
+        const rest = members.filter((r) => r !== head);
+        const all = opts.channels(acc, room);
+        const have = new Set(members.map((r) => roomOf(r.jid).toLowerCase()));
+        const ghosts = opts.ghosts ? (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase()) && !listed.has(ch.jid.toLowerCase()) && ch.jid.toLowerCase() !== room).map((ch) => ghostOf(acc, room, ch)) : [];
+        const count = Math.max(rest.length + ghosts.length, (all?.length ?? 0) - 1 - [...listed].filter((j) => j !== room).length, 0);
+        const open = opts.open(acc, room);
+        const shownHead = open ? head : rollUp(head, rest, muted);
+        out.push({ ...shownHead, mux_place: { head: { room, open, channels: count } } });
+        for (const v of all ?? []) {
+            const vj = v.jid.toLowerCase();
+            if (v.kind !== 'voice' || !listed.has(vj)) continue;
             out.push({ mux_voice: true, acc, room, jid: vj, name: v.name || vj.split('@')[0]!, ...(v.requires?.length ? { requires: v.requires } : {}) });
+        }
+        if (!open) continue;
+        const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
+        for (const x of inRoomOrder(room, rest, ghosts, order)) {
+            out.push(isGhost(x) ? x : { ...x, mux_place: { inner: { room, setIn: true } } });
         }
     }
     return out;
+}
+
+/**
+ * A room's own workspace (the user's ruling of 2026-11-27, "Mattermost
+ * mode"): no nesting, every channel of `room` a row of its own as the
+ * room lists them -- the lobby first under the room's name, then each
+ * channel by its name in the room's order, the ones without a chat row
+ * ({@link MuxGhost}) dimmed among them -- where the room's first row stood.
+ * A row is the room's by its `mux_room`, or by its JID among the room's
+ * channels while libtacky has not said it yet. Other rows (the workspace's
+ * rules may take more) and pinned rows keep their places.
+ */
+export function roomWorkspaceRows(rows: readonly ChatEntry[], acc: string, room: string, opts: Pick<RoomListOpts, 'acc' | 'channels'>): ListItem[] {
+    const r = room.toLowerCase();
+    const all = opts.channels(acc, r);
+    const jids = new Set([r, ...(all ?? []).map((c) => c.jid.toLowerCase())]);
+    const ofRoom = (c: ChatEntry) =>
+        opts.acc(c) === acc && (c.mux_room ? roomOf(c.mux_room).toLowerCase() === r : !!c.groupchat && jids.has(roomOf(c.jid).toLowerCase()));
+    const mine = (c: ChatEntry) => !c.pinned && ofRoom(c);
+    const members = rows.filter(mine);
+    // A pinned channel keeps its own place, and is no channel without a chat.
+    const have = new Set(rows.filter(ofRoom).map((c) => roomOf(c.jid).toLowerCase()));
+    const ghosts = (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase())).map((ch) => ghostOf(acc, r, ch));
+    const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
+    const block: ListItem[] = inRoomOrder(r, members, ghosts, order).map((x) => (isGhost(x) ? x : { ...x, mux_place: { inner: { room: r, setIn: false } } }));
+    const out: ListItem[] = [];
+    let placed = false;
+    for (const c of rows) {
+        if (!mine(c)) {
+            out.push(c);
+            continue;
+        }
+        if (!placed) out.push(...block);
+        placed = true;
+    }
+    if (!placed) out.push(...block);
+    return out;
+}
+
+/** Whether `nestRooms` may fold a row into its room's: a MUX channel that is not pinned (a pin keeps its own row). */
+export function foldable(c: ChatEntry): boolean {
+    return !!c.mux_room && !c.pinned;
 }
 
 /** The room's row with what its folded channels hold: their unread, mentions and newer last message. */

@@ -3,7 +3,8 @@ import type { ChatEntry } from '../protocol/model.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
 import {
     channelOrder,
-    flatRooms,
+    nestRooms,
+    roomWorkspaceRows,
     presetChange,
     slugOf,
     type MuxChannel,
@@ -90,6 +91,18 @@ interface Account {
 
 /** The fold state of the nested list before 0.9.0-beta8, removed once from this device. */
 const OLD_FOLD_KEYS = ['aim.mux.collapsed', 'aim.mux.expanded'];
+
+/** The rooms unfolded in the nested chat list on this device (`acc room`); every other one folded. */
+const OPEN_KEY = 'aim.mux.open';
+
+function readOpen(): Set<string> {
+    try {
+        const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as unknown;
+        return new Set(Array.isArray(v) ? v.map(String) : []);
+    } catch {
+        return new Set();
+    }
+}
 
 function dropOldFolds(): void {
     try {
@@ -511,8 +524,20 @@ export class Mux extends Observable {
         // Its workspace, made once the channels are read.
         // <created/> names the channels; their places come with the space node.
         await this.refreshChannels(acc, room);
-        // The creator is its owner and a member: its lobby joins as any room.
+        // The creator is its owner and a member: its lobby joins as any room,
+        // and so does every text channel the room was made with, so the
+        // room's channels are chats from the start (lane MW: a new room's
+        // workspace held its lobby alone); an MLS one by its group.
         chatActions(this.#store).joinRoom(acc, room);
+        for (const c of this.channels(acc, room) ?? []) {
+            const ch = low(c.jid);
+            if (ch === room || (c.kind ?? 'text') !== 'text') continue;
+            const m = mlsChannels(this.#store);
+            if (m.missing(acc, c).length) continue;
+            if (requiresMls(c)) {
+                if (m.wantsJoin(acc, ch)) void m.join(acc, ch);
+            } else chatActions(this.#store).joinRoom(acc, ch);
+        }
         return { room, invite: created.invite?.token ? created.invite : null };
     }
 
@@ -834,12 +859,24 @@ export class Mux extends Observable {
     }
 
     /**
-     * The rows as the chat list draws them: each MUX room one row, the
-     * channels the user shows rows of their own (protocol/mux.ts flatRooms).
+     * The rows as the chat list draws them (the user's ruling of
+     * 2026-11-27): in a workspace made for one MUX room ("Mattermost
+     * mode") that room's lobby and channels as rows of their own, no
+     * nesting (protocol/mux.ts roomWorkspaceRows); anywhere else each room
+     * nested, its channels under its row, folded until unfolded on this
+     * device (nestRooms). The channels the user shows on their own ("Show
+     * in chat list", or a workspace's category rule) keep their own rows.
      * The list and the keys that step through it (state/keys.ts) both take this.
      */
     flat(rows: readonly ChatEntry[], accOf: (c: ChatEntry) => string): ListItem[] {
-        return flatRooms(rows, {
+        const w = chatActions(this.#store).viewWorkspace();
+        // A room's list, read when first drawn (`channels` asks it once).
+        const channels = (acc: string, room: string) => (acc ? this.channels(acc, room) : null);
+        if (w?.room) {
+            const acc = this.#store.state.accounts.find((a) => normJid(a) === normJid(w.room!.acc)) ?? w.room.acc;
+            return roomWorkspaceRows(rows, acc, w.room.jid, { acc: accOf, channels });
+        }
+        return nestRooms(rows, {
             acc: accOf,
             listed: (acc, room) => {
                 const own = this.listed(acc, room);
@@ -847,9 +884,33 @@ export class Mux extends Observable {
                 return taken.length ? [...own, ...taken] : own;
             },
             muted: (c) => isMuted(c),
-            voice: (acc, room) => (this.#account(acc).channels.get(low(room)) ?? []).filter((c) => c.kind === 'voice'),
+            // A room's channels, read once its row is unfolded (not for every room of the list).
+            channels: (acc, room) => (this.isOpen(acc, room) ? channels(acc, room) : (this.#account(acc).channels.get(low(room)) ?? null)),
+            open: (acc, room) => this.isOpen(acc, room),
+            // A workspace the user made shows the chats its rules take, not the channels it does not.
+            ghosts: !w || w.isDefault || !!w.account,
         });
     }
+
+    /** Whether a room's channels are unfolded under its row in the nested list (this device; folded by default). */
+    isOpen(acc: string, room: string): boolean {
+        return this.#open.has(`${normJid(acc)} ${low(room)}`);
+    }
+
+    setOpen(acc: string, room: string, open: boolean): void {
+        const k = `${normJid(acc)} ${low(room)}`;
+        if (open === this.#open.has(k)) return;
+        if (open) this.#open.add(k);
+        else this.#open.delete(k);
+        try {
+            localStorage.setItem(OPEN_KEY, JSON.stringify([...this.#open]));
+        } catch {
+            // Not kept: folded again at the next start.
+        }
+        this.changed();
+    }
+
+    #open = readOpen();
 
     /**
      * The channels of `room` that the workspace in front takes by category
