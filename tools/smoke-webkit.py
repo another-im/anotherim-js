@@ -8672,6 +8672,31 @@ def chat_row_menu_screens(theme):
 
 
 SCREENS += chat_row_menu_screens('night') + chat_row_menu_screens('day')
+
+# Unblocking takes the Blocked mark off the chat's row at once (#169): it
+# stayed until something else redrew the list, a click on another chat.
+PAVEL_LI = f"[...{LIST}.querySelectorAll('li')].find((li) => li.querySelector('.name')?.textContent.trim() === 'Pavel')"
+SCREENS += [(f'unblock row mark{suffix}', width, 720, [
+    "anotherim.store.feature('blocking').ensure('ann@another.im')",
+    '',
+    "anotherim.store.feature('blocking').block('ann@another.im', 'pavel@another.im')",
+    '',
+    ('blocked, his row says so', f"!!{PAVEL_LI}.querySelector('.kind--blocked')"),
+    "anotherim.store.feature('blocking').unblock('ann@another.im', 'pavel@another.im')",
+    '',
+    ('unblocked, the mark is gone with nothing else redrawing the list', f"!{PAVEL_LI}.querySelector('.kind--blocked')"),
+], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))]
+
+# Editing our own name in My profile: the check that saves it is level with
+# the field (#165), not centred on the caption and the field together.
+SCREENS += [(f'own name edit{suffix}', width, 720, [
+    "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+    f"{CI}.querySelector('.fact.own-name .pencil').click()",
+    '',
+    ('the check\'s middle is the field\'s, right of it, inside the window', f"(() => {{ const i = {CI}.querySelector('.fact.own-name #nick').getBoundingClientRect(); const b = {CI}.querySelector('.fact.own-name .pencil').getBoundingClientRect(); return Math.abs((i.top + i.bottom) / 2 - (b.top + b.bottom) / 2) <= 1.5 && b.left >= i.right && b.right <= innerWidth; }})()"),
+    f"{CI}.querySelector('.fact.own-name').scrollIntoView({{ block: 'center' }})",
+    '',
+], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))]
 # The chat with ourselves (saved_messages_screens above), once the menu helpers are here.
 SCREENS += saved_messages_screens('night') + saved_messages_screens('day')
 
