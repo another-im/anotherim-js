@@ -12991,24 +12991,6 @@ export type SignalStateEvent = {
     state: string;
 };
 
-/** The server acknowledged stanzas (for the modules). */
-export type SmAckEvent = {
-    /** The stanzas acknowledged, as the debug tap shows them (since 1.2.1): a <password/> (a password change's new one, a room's), a form's private field, a password attribute and an xmpp: URI's invitation token taken out. */
-    stanzas?: string;
-};
-
-/** A stanza queued while no stream was ready that the next stream refused when it flushed, dropped unsent and never to be acknowledged (for the modules): message fails its row with fail_reason `too-large` when it is over that server's XEP-0478 limit. Since 1.2.0 also a stanza the server ended a stream over (a stream error naming what a stanza said: `invalid-from`, `policy-violation`, `not-well-formed`, ...; RFC 6120 4.9.3): the one written last before the error, or one still unacknowledged across two such errors, is taken off stream management's queue and not written again on the next stream; message fails its row with the condition as fail_reason. Not a `policy-violation` whose text names unacknowledged stanzas (ejabberd's "Too many unacked stanzas", its max_ack_queue): that is about the server's queue to us, not about anything we wrote, so nothing is refused and the whole queue is replayed. */
-export type SmRefusedEvent = {
-    /** Since 1.2.0: the server's stream error condition when the stream was ended over the stanza, else ''. */
-    condition?: string;
-    /** The refusal, as `send` would have answered it. */
-    error?: string;
-    /** The stanza, its secrets taken out as in `<Ack>`. */
-    stanzas?: string;
-    /** 1 when the stanza is over the server's limit, else 0. */
-    too_large?: string;
-};
-
 /** The account's spaces, or the rooms in one, changed; spaces list has the new state. */
 export type SpacesChangedEvent = {
     /** The account the event is about. */
@@ -13448,8 +13430,6 @@ export interface TackyEvents {
     'setting.Changed': SettingChangedEvent;
     'signal.IdentityChanged': SignalIdentityChangedEvent;
     'signal.State': SignalStateEvent;
-    'sm.Ack': SmAckEvent;
-    'sm.Refused': SmRefusedEvent;
     'spaces.Changed': SpacesChangedEvent;
     'status.Changed': StatusChangedEvent;
     'stickers.CreateProgress': StickersCreateProgressEvent;
