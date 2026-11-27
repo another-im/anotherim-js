@@ -37,6 +37,7 @@ import { icon } from './icon.js';
 import { readAt } from './format.js';
 import { withVoice } from '../state/guest-link.js';
 import './sheet.js';
+import { pickRow } from './list-row.js';
 import './mux-voice.js';
 import './avatar.js';
 import './qr-code.js';
@@ -424,18 +425,15 @@ export class AimMuxRoom extends LitElement {
                         // An MLS channel on its way in says so on its own line: the room's channels join one after another.
                         const mls = text && requiresMls(c) ? mlsChannels(this.store).channelView(this.acc, c.jid) : null;
                         const way = mls && mlsOnTheWay(mls) ? mlsLine(mls) : '';
-                        return html`<li class="${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}" data-jid=${c.jid} data-mls=${mls ?? nothing}>
-                            <button type="button" class="pick" ?disabled=${!text} @click=${() => this.#open(c)}>
-                                ${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}
-                                <span class="two"
-                                    ><span class="l1">${c.name || c.jid}</span>${text
-                                        ? way
-                                            ? html`<span class="l2 mls-way">${way}</span>`
-                                            : nothing
-                                        : html`<span class="l2">${lacks.length ? needsAppText(lacks) : t('Later')}</span>`}</span
-                                >
-                            </button>
-                            ${manage && text
+                        return pickRow({
+                            cls: `${text ? 'text' : 'later'} ${lacks.length ? 'needs' : ''}`,
+                            data: { jid: c.jid, mls: mls ?? undefined },
+                            lead: text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16),
+                            title: c.name || c.jid,
+                            ...(text ? (way ? { sub: way, subCls: 'mls-way' } : {}) : { sub: lacks.length ? needsAppText(lacks) : t('Later') }),
+                            disabled: !text,
+                            onOpen: () => this.#open(c),
+                            end: html`${manage && text
                                 ? html`<button
                                       type="button"
                                       class="head-button access"
@@ -445,9 +443,8 @@ export class AimMuxRoom extends LitElement {
                                   >
                                       ${icon('lock', 16)}
                                   </button>`
-                                : nothing}
-                            ${text ? this.#more(c) : nothing}
-                        </li>`;
+                                : nothing}${text ? this.#more(c) : nothing}`,
+                        });
                     })}`,
                 )}
             </ul>

@@ -16,6 +16,7 @@ import { icon } from './icon.js';
 import { holdLayer, trapTab } from './modal-layer.js';
 import { menuItemBody, stepFocus } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
+import { badge, badgeStyles } from './badge.js';
 import { presenceDotStyles, presenceWords } from './chat-row-styles.js';
 import { registerSheet } from './sheets/registry.js';
 import './avatar.js';
@@ -51,6 +52,7 @@ import './avatar.js';
 export class AimDrawer extends LitElement {
     static override styles = [
         sharedStyles,
+        badgeStyles,
         presenceDotStyles,
         presenceWords,
         css`
@@ -380,23 +382,6 @@ export class AimDrawer extends LitElement {
                 color: var(--accent);
             }
 
-            /* An account's unread count, as the menus draw it (overlays.ts .menu .badge). */
-            .badge {
-                flex: 0 0 auto;
-                min-width: 18px;
-                height: 18px;
-                padding: 0 5px;
-                box-sizing: border-box;
-                border-radius: 999px;
-                background: var(--accent-fill);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                line-height: 1;
-                display: grid;
-                place-items: center;
-            }
-
             hr {
                 margin: 4px 0;
                 border: 0;
@@ -598,7 +583,7 @@ export class AimDrawer extends LitElement {
                             ><span class="name">${all.length > 1 ? html`<span class="tone" style="--acct:${accountColor(store, x)}" aria-hidden="true"></span>` : nothing}${accountLabel(store, x, name)}</span
                             ><span class="line">${line.text}</span></span
                         >
-                        ${x === front ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? html`<span class="badge">${waiting > 99 ? '99+' : waiting}</span>` : nothing}
+                        ${x === front ? html`<span class="check">${icon('check', 18)}</span>` : waiting ? badge(waiting) : nothing}
                     </button>
                 </li>`;
             })}

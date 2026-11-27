@@ -172,10 +172,10 @@ export function listEmpty(text: unknown, cls = '', busy = false): TemplateResult
     return html`<p class="empty ${cls}" aria-busy=${busy ? 'true' : nothing}>${text}</p>`;
 }
 
-/** listEmpty's look; a list sets --empty-pad, and --empty-align: inherit to keep its own alignment. */
+/** listEmpty's look; a list sets --empty-pad, --empty-margin, and --empty-align: start for a line at the start. */
 export const emptyStyles = css`
     .empty {
-        margin: 0;
+        margin: var(--empty-margin, 0);
         padding: var(--empty-pad, 18px var(--list-gutter));
         color: var(--text-dim);
         text-align: var(--empty-align, center);
@@ -309,7 +309,14 @@ export interface PickSpec {
     sub2Cls?: string;
     /** In the row after `.two`: buttons, chips. */
     trailing?: unknown;
+    /** After the button, in the <li>: the row's own buttons. */
+    end?: unknown;
+    disabled?: boolean;
+    /** aria-current="page": the open one. */
+    current?: boolean;
     onOpen?: (e: MouseEvent) => void;
+    /** Right-click on the <li>. */
+    onMenu?: (e: MouseEvent) => void;
 }
 
 export function pickRow(o: PickSpec): TemplateResult {
@@ -321,8 +328,19 @@ export function pickRow(o: PickSpec): TemplateResult {
                 ? html`<span class="l2 ${o.sub2Cls ?? ''}">${o.sub2}</span>`
                 : nothing}</span
         >${o.trailing ?? nothing}`;
-    return html`<li class=${o.cls || nothing} ${dataAttrs(o.data)}>
-        ${o.onOpen ? html`<button class="pick ${o.rowCls ?? ''}" ${dataAttrs(o.rowData)} @click=${o.onOpen}>${inner}</button>` : inner}
+    return html`<li class=${o.cls || nothing} ${dataAttrs(o.data)} @contextmenu=${o.onMenu ?? nothing}>
+        ${o.onOpen
+            ? html`<button
+                  type="button"
+                  class="pick ${o.rowCls ?? ''}"
+                  ${dataAttrs(o.rowData)}
+                  ?disabled=${!!o.disabled}
+                  aria-current=${o.current ? 'page' : nothing}
+                  @click=${o.onOpen}
+              >
+                  ${inner}
+              </button>`
+            : inner}${o.end ?? nothing}
     </li>`;
 }
 
@@ -430,7 +448,8 @@ export interface OccupantSpec {
     lines: Array<{ cls?: string; text: unknown } | null>;
     /** Whether the row opens a menu: the person a button, the menu button after it. */
     menu: boolean;
-    menuLabel: string;
+    /** The menu button's label; absent: no menu button. */
+    menuLabel?: string;
     onClick?: (e: MouseEvent) => void;
     onMenu?: (e: MouseEvent) => void;
     onMenuButton?: (e: MouseEvent) => void;
@@ -448,7 +467,7 @@ export function occupantRow(o: OccupantSpec): TemplateResult {
         </span>`;
     return html`<div class="occupant ${o.menu ? 'can' : ''} ${o.cls ?? ''}" ${dataAttrs(o.data)} @click=${o.onClick ?? nothing} @contextmenu=${o.onMenu ?? nothing}>
         ${o.menu ? html`<button type="button" class="open" aria-haspopup="menu">${inner}</button>` : html`<span class="open">${inner}</span>`}
-        ${o.menu
+        ${o.menu && o.menuLabel
             ? html`<button
                   class="head-button occupant-menu"
                   title=${o.menuLabel}
