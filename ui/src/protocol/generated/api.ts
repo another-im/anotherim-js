@@ -419,8 +419,12 @@ export type ChatEntry = {
     muted_until?: string;
     /** Since 1.3.0-rc4, beside mux_room: the heading the room's channel list puts the channel under (its space node item's, or its disco#info's, `category`), as last learnt: the room's list read, its notifications, the channel's disco#info; empty for none or not known. A workspace's `room_categories` rules match it. */
     mux_category?: string;
+    /** Since 1.3.0-rc7, on the row of a MUX Megolm channel's Matrix room (matrix_jid?join, beside mux_room and mux_megolm): the channel's JID, for the channel's verbs (mux megolm_invite, megolm_members, update_channel). */
+    mux_channel?: Jid;
     /** Since 1.3.0-rc1, beside mux_room: the channel's kind, text, voice or feed. */
     mux_kind?: string;
+    /** Since 1.3.0-rc7: the row is a MUX Megolm channel's Matrix room (https://ns.another.im/mux-megolm/0): its chat is the matrix module's, under mux_room, the channel being mux_channel; mux_kind is text and mux_category the channel's heading. */
+    mux_megolm?: boolean;
     /** Since 1.3.0-rc1, beside mux_room: an MLS text channel (https://ns.another.im/mls/1), whose chat mls fills: no XEP-0045 join, messages encryption mls. */
     mux_mls?: boolean;
     /** Since 1.3.0-rc1. A room row that is a MUX channel (its disco#info carries the https://ns.another.im/mux/0#channel form): the MUX room it belongs to, so a host groups a room's channels under it (the lobby's is its own JID). Learnt from the channel's disco#info and kept in the account's store; absent for every other row. */
@@ -452,7 +456,7 @@ export type ChatEntry = {
     presence?: string;
     /** Since 1.3.0-rc5. The chat is on every message (`notify` `all`) but quiet: its alerts make no sound unless they mention us (`notify set -quiet`). */
     quiet?: boolean;
-    /** Since 1.3.0-rc1, beside mux_room: the feature vars a client needs to use the MUX channel (mux-0 7.1), as learnt from its disco#info or the room's channel list; https://ns.another.im/mls/1 for an MLS channel (mux_mls). Empty or absent for none. */
+    /** Since 1.3.0-rc1, beside mux_room: the feature vars a client needs to use the MUX channel (mux-0 7.1), as learnt from its disco#info or the room's channel list; https://ns.another.im/mls/1 for an MLS channel (mux_mls), https://ns.another.im/mux-megolm/0 for a Megolm channel. Empty or absent for none. */
     requires?: string[];
     /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0-beta1. */
     resource?: string;
@@ -2290,6 +2294,14 @@ export type MuxChannel = {
     jid: Jid;
     /** text, voice or feed. */
     kind: string;
+    /** Since 1.3.0-rc7, beside megolm: the Matrix room's alias (#alias:server) as the room's node names it; empty for none or a value of another shape. */
+    matrix_alias?: string;
+    /** Since 1.3.0-rc7, beside megolm: the Matrix room's JID at the gateway (#alias%server@gateway), which this device joins as a room for the channel's live traffic and whose chat (matrix_jid?join) is the channel's; empty when the item names none or one of another shape (the channel is then unsupported: `requires` names https://ns.another.im/mux-megolm/0 among the missing). */
+    matrix_jid?: string;
+    /** Since 1.3.0-rc7, beside megolm: the Matrix room's id (!id:server); empty for none. */
+    matrix_room?: string;
+    /** Since 1.3.0-rc7. A Megolm channel: its requirements name https://ns.another.im/mux-megolm/0 (the MUX component's mux-megolm-0.md), a Matrix room on the account's own gateway, end-to-end encrypted by the matrix module. */
+    megolm?: boolean;
     /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1 (since 1.3.0-rc1; the `mls` flag before). */
     mls?: boolean;
     /** Its name. */
@@ -2308,6 +2320,14 @@ export type MuxChannelInfo = {
     category?: string;
     /** text, voice or feed. */
     kind: string;
+    /** Since 1.3.0-rc7, beside megolm: the form's megolm#alias. */
+    matrix_alias?: string;
+    /** Since 1.3.0-rc7, beside megolm: the form's megolm#jid, the Matrix room's JID at the gateway (see MuxChannel.matrix_jid). */
+    matrix_jid?: string;
+    /** Since 1.3.0-rc7, beside megolm: the form's megolm#room. */
+    matrix_room?: string;
+    /** Since 1.3.0-rc7. A Megolm channel (its requirements name https://ns.another.im/mux-megolm/0). */
+    megolm?: boolean;
     /** Whether it is an MLS text channel: its requirements name https://ns.another.im/mls/1 (since 1.3.0-rc1; the `mls` flag before). */
     mls?: boolean;
     /** Its place in the room's channel list. */
@@ -2422,6 +2442,16 @@ export type MuxJoined = {
     room: Jid;
     /** Our subscription levels. */
     subscriptions?: MuxSubscription[];
+};
+
+/** Since 1.3.0-rc7. A member of a MUX Megolm channel's Matrix room, as the channel's <members/> (https://ns.another.im/mux-megolm/0) lists them. */
+export type MuxMegolmMember = {
+    /** A user of the MUX room's own domain (a MUX member, kept by the room's mirror); false for a Matrix guest, invited through megolm_invite and removed through megolm_remove. */
+    local?: boolean;
+    /** join or invite. */
+    membership: string;
+    /** The Matrix user id (@user:server). */
+    user: string;
 };
 
 /** One overwrite of a MUX channel: a hat's or a member's allow and deny there. */
@@ -8069,7 +8099,7 @@ export type MuxCreateChannelArgs = {
     position?: number;
     /** inherit (default), hats or explicit. */
     privacy?: string;
-    /** Since 1.3.0-rc1. The feature vars a client needs to join it (mux-0 7.1): https://ns.another.im/mls/1 for an MLS text channel (refused on a public channel). A channel with requirements has no XEP-0045 face. */
+    /** Since 1.3.0-rc1. The feature vars a client needs to join it (mux-0 7.1): https://ns.another.im/mls/1 for an MLS text channel (refused on a public channel), https://ns.another.im/mux-megolm/0 for a Megolm channel (since 1.3.0-rc7: a Matrix room on the gateway, made by the service; never public, not with MLS). A channel with requirements has no XEP-0045 face. */
     requires?: string[];
     /** The room's bare JID (its lobby's). */
     room: Jid;
@@ -8174,6 +8204,33 @@ export type MuxLeaveArgs = {
     acc: Jid;
     /** The room's bare JID (its lobby's). */
     room: Jid;
+};
+
+export type MuxMegolmInviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Megolm channel's JID. */
+    channel: Jid;
+    /** The Matrix user id (@user:server). */
+    user: string;
+};
+
+export type MuxMegolmMembersArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Megolm channel's JID. */
+    channel: Jid;
+};
+
+export type MuxMegolmRemoveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Megolm channel's JID. */
+    channel: Jid;
+    /** Why, for the guest. */
+    reason?: string;
+    /** The Matrix user id (@user:server). */
+    user: string;
 };
 
 export type MuxOverwritesArgs = {
@@ -16312,7 +16369,7 @@ export class MucsubWire {
     }
 }
 
-/** MUX (https://ns.another.im/mux/0, the MUX design), since 1.3.0-rc1: multi-channel rooms on a MUX service, a component whose rooms are worlds with members, hats and channels. This module is the native side: services, rooms and channels discovered, created and changed, the room joined as a member, subscriptions, members, the per-channel summary, permissions, overwrites, hats and invites. A text channel is a XEP-0045 room and its chat is module muc's (its row carries mux_room and mux_kind); the room's channel list is its XEP-0503 space node on the room JID. A refusal is the service's text, else words by condition. Nothing is advertised. */
+/** MUX (https://ns.another.im/mux/0, the MUX design), since 1.3.0-rc1: multi-channel rooms on a MUX service, a component whose rooms are worlds with members, hats and channels. This module is the native side: services, rooms and channels discovered, created and changed, the room joined as a member, subscriptions, members, the per-channel summary, permissions, overwrites, hats and invites. A text channel is a XEP-0045 room and its chat is module muc's (its row carries mux_room and mux_kind); the room's channel list is its XEP-0503 space node on the room JID. A refusal is the service's text, else words by condition. Nothing is advertised. Since 1.3.0-rc7 a Megolm channel (requires https://ns.another.im/mux-megolm/0, the MUX component's mux-megolm-0.md; MuxChannel.megolm) is a Matrix room on the account's own gateway: a device whose matrix module has a device and a gateway advertises that feature; the room (MuxChannel.matrix_jid, named by the MUX room's own channel list, never by the room itself, and only one at our own gateway, of our own Matrix server) is joined as a XEP-0045 room through the gateway as soon as a MUX room we are a member of lists it, the gateway's invite to it is taken up with no request, and leaving the MUX room or the channel's removal leaves it; after each join the channel's archive is read from where it was left and each event in it filed through the archive path of the room's chat, where the matrix module opens it as any archived event (one from anyone but an occupant of that room is dropped, one already shown is the same row). Its chat is matrix_jid?join (ChatEntry mux_megolm, mux_channel). A channel whose room is on another gateway, or with no matrix device here, has the feature among its missing ones (ChatEntry.requires). */
 export class MuxWire {
     readonly #backend: WireBackend;
 
@@ -16383,6 +16440,21 @@ export class MuxWire {
     /** End our membership of a MUX room (<leave/>); the room's only owner may not. <Left> follows; the space node's notifications are no longer taken. */
     leave<T = string>(args: MuxLeaveArgs): Promise<T> {
         return this.#backend.request<T>('mux', 'leave', args);
+    }
+
+    /** Invite a Matrix user into a Megolm channel (<invite/> under https://ns.another.im/mux-megolm/0 to the channel; MUX permission invite): a Matrix guest of that channel alone, no MUX member. */
+    megolm_invite<T = string>(args: MuxMegolmInviteArgs): Promise<T> {
+        return this.#backend.request<T>('mux', 'megolm_invite', args);
+    }
+
+    /** The members of a Megolm channel's Matrix room (<members/> under https://ns.another.im/mux-megolm/0 to the channel): the MUX members the room's mirror keeps there and the Matrix guests. */
+    megolm_members<T = MuxMegolmMember[]>(args: MuxMegolmMembersArgs): Promise<T> {
+        return this.#backend.request<T>('mux', 'megolm_members', args);
+    }
+
+    /** Remove a Matrix guest from a Megolm channel (<remove/> under https://ns.another.im/mux-megolm/0 to the channel; MUX permission kick). */
+    megolm_remove<T = string>(args: MuxMegolmRemoveArgs): Promise<T> {
+        return this.#backend.request<T>('mux', 'megolm_remove', args);
     }
 
     /** A MUX channel's overwrites (manage-channels or manage-hats). */
@@ -20185,6 +20257,18 @@ export class MuxTell {
         this.#backend.notify('mux', 'leave', args);
     }
 
+    megolm_invite(args: MuxMegolmInviteArgs): void {
+        this.#backend.notify('mux', 'megolm_invite', args);
+    }
+
+    megolm_members(args: MuxMegolmMembersArgs): void {
+        this.#backend.notify('mux', 'megolm_members', args);
+    }
+
+    megolm_remove(args: MuxMegolmRemoveArgs): void {
+        this.#backend.notify('mux', 'megolm_remove', args);
+    }
+
     overwrites(args: MuxOverwritesArgs): void {
         this.#backend.notify('mux', 'overwrites', args);
     }
@@ -22253,6 +22337,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mux.invites': 'request',
     'mux.join': 'request',
     'mux.leave': 'request',
+    'mux.megolm_invite': 'request',
+    'mux.megolm_members': 'request',
+    'mux.megolm_remove': 'request',
     'mux.overwrites': 'request',
     'mux.participants': 'request',
     'mux.permissions': 'request',
