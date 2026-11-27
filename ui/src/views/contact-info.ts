@@ -112,10 +112,8 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
 }
 
 /**
- * Contact info: one page for every person (the user, 2026-10-12: "we
- * should have single unified codebase for self account info, for foreign
- * account info, et cetera, we just want to remove that boilerplate we have
- * for different accounts"), laid out after Telegram's profile and drawn in
+ * Contact info: one page for every person (oneself, a contact, a
+ * stranger, an occupant), laid out after Telegram's profile and drawn in
  * our cards and rows. Top to bottom, each part only where it applies:
  *
  *   - the picture, the name, and the presence or last seen line (as the
@@ -123,19 +121,16 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *     a new one, and the line is our own presence. A contact's name is
  *     ours for them, the roster's, and renames in place: a click (or Enter
  *     or F2 on it) turns it into a field, Enter or leaving the field saves,
- *     Escape puts it back, and an empty one drops our name for theirs (the
- *     user, 2026-10-22: "Contact name - we can edit it");
+ *     Escape puts it back, and an empty one drops our name for theirs;
  *   - the tiles: Open chat (the chat with them; with oneself, for oneself;
- *     the private one, for an occupant -- the user, 2026-10-27: "in other
- *     contacts profile the Open chat button should also present"), Call, Encryption -- the Encryption information
+ *     the private one, for an occupant), Call, Encryption -- the Encryption information
  *     window, on our own account for oneself, which is where "My OMEMO
  *     keys" went -- and Mute or Unmute, the chat menus' own entry, where
  *     there is a chat to mute ("More button becomes Mute and Unmute");
  *     and More, the menu of `contribute('contact-info', …)`: for oneself
  *     set status, an invitation, the connection info; for a contact or a
  *     stranger with a chat, Pin chat or Unpin chat, the chat menus' own
- *     entry (the user, 2026-10-23: "no pin in contact menu.. there is a
- *     'more' menu, why its not that");
+ *     entry;
  *   - the facts, each a value over a dim caption, all read only -- what the
  *     server and they themselves published: the address, copied on a tap,
  *     with its QR code; what their vCard says, where they are online (for
@@ -709,7 +704,7 @@ export class AimContactInfo extends LitElement {
                 color: var(--negative);
             }
 
-            .row .text.one {
+            .row .glyph + .text {
                 align-self: center;
             }
         `,
@@ -1058,7 +1053,7 @@ export class AimContactInfo extends LitElement {
                       long: true,
                   })
                 : this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
-            // Mute is on More (the user, 2026-10-25: "move 'mute' to 'more'. so the 4 buttons remains").
+            // Mute is on More, so four tiles remain.
             this.#moreTile(kind, entry, this.jid),
         ];
         const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
@@ -1273,8 +1268,7 @@ export class AimContactInfo extends LitElement {
     ) {
         const self = this.kind === 'self';
         // The presence dot on the name line, after the name, as the chat
-        // header has it (the user, 2026-10-31: "the status circle ... should
-        // be moved upstairs, to the nick line"); the line under it is words.
+        // header has it; the line under it is words.
         const dot = line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}" aria-hidden="true"></span>` : nothing;
         // A person's profile cover behind the picture, ours and a contact's
         // (state/covers.ts); their XEP-0392 colour while they have none.
@@ -1322,7 +1316,7 @@ export class AimContactInfo extends LitElement {
         // the state alone (state/idle.ts personLine).
         const line = personLine(show, status, idle, now, false, gone);
         // The dot on the name line is the online indicator, for every roster
-        // contact (the chat header's rule, 2026-10-31); none on a gateway's last
+        // contact (the chat header's rule); none on a gateway's last
         // seen, and none with Settings' "Show status dots" off.
         const dot = showStatusDots(this.store) && (line.dot || (entry?.source === 'roster' && !gone));
         return { text: line.text, tone: line.tone, ...(dot ? { dot: TONE_COLOUR[line.tone] ?? 'var(--text-dim)' } : {}) };
@@ -1409,8 +1403,7 @@ export class AimContactInfo extends LitElement {
     /**
      * Call: pressed where they can take one; drawn inactive but still pressed
      * where they appear offline (the call is placed after a confirm,
-     * store.startCall -- the user, 2026-11-20: "I can't call that appears
-     * offline, however I should be able to call with confirmation"); greyed
+     * store.startCall); greyed
      * and dead where nothing can ring them (state/call-reach.ts).
      */
     #callTile(name: string) {
@@ -1701,7 +1694,7 @@ export class AimContactInfo extends LitElement {
 
     /**
      * Their local time, one plain row as Mattermost's profile popover has
-     * it (the user, 2026-11-19): "Local time (EEST)" over "10:51 PM (2 hr
+     * it: "Local time (EEST)" over "10:51 PM (2 hr
      * ahead)", the difference left out when the clocks agree; no row at all
      * while their time is unknown.
      */
@@ -1755,8 +1748,8 @@ export class AimContactInfo extends LitElement {
 
     /**
      * "Show who read" (state/read-eyes.ts): the eye under each of our
-     * messages they read, on unless turned off here, for this chat alone
-     * (the user, 2026-11-18); a room's is in its details.
+     * messages they read, on unless turned off here, for this chat alone;
+     * a room's is in its details.
      */
     #eyesCard() {
         const eyes = readEyes(this.store);
@@ -1912,10 +1905,7 @@ export class AimContactInfo extends LitElement {
     }
 
     #glyphRow(glyph: IconName, title: string, cls: string, onClick: () => void, danger: boolean) {
-        return html`<button type="button" class="row action ${cls} ${danger ? 'danger' : ''}" @click=${onClick}>
-            <span class="glyph">${icon(glyph, 20)}</span>
-            <span class="text one"><span class="title">${title}</span></span>
-        </button>`;
+        return actionRow({ glyph, title, cls, onClick, danger, trailing: 'none' });
     }
 
     async #removeContact() {

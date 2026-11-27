@@ -382,6 +382,44 @@ export function installWindowFrame(doc: Document = document): void {
 }
 
 /**
+ * The title bar a window of its own draws (the call window, the XML console
+ * window): the window buttons at both ends, the heading between, the header
+ * bars' height. `titleBarStyles` goes in the owner's styles.
+ */
+export function windowTitleBar(heading: string) {
+    return html`<header class="titlebar" data-window-drag>
+        <aim-window-controls side="start"></aim-window-controls>
+        <span class="heading">${heading}</span>
+        <aim-window-controls side="end"></aim-window-controls>
+    </header>`;
+}
+
+export const titleBarStyles = css`
+    .titlebar {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: 0 0 auto;
+        min-height: var(--header-height);
+        padding: 0 var(--gutter);
+        background: var(--surface);
+        border-bottom: var(--hairline-width) solid var(--hairline);
+        user-select: none;
+        -webkit-user-select: none;
+    }
+
+    .titlebar .heading {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: center;
+        font-weight: 600;
+    }
+`;
+
+/**
  * Preferences, Appearance: "Use the system title bar", on Linux and macOS.
  * Off (the default) the app draws its own (Linux) or has the overlay title
  * bar (macOS); on, the window manager's frame comes back at once (Linux), or

@@ -200,3 +200,32 @@ export const sharedStyles = css`
         white-space: nowrap;
     }
 `;
+
+/*
+ * A pane's header bar (the chat's, the thread's): the name and the picture
+ * at the start, a flat row of small tools at the end, the chat list
+ * header's height.
+ */
+export const paneHeaderStyles = css`
+    header {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 6px var(--gutter);
+        min-height: var(--header-height);
+        background: var(--surface);
+        border-bottom: var(--hairline-width) solid var(--hairline);
+        flex: 0 0 auto;
+    }
+`;
+
+/* A notice floating at the top centre of the page, over it rather than taking a strip; each sets its z-index. */
+export const floatNoticeStyles = css`
+    :host {
+        position: fixed;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(420px, calc(100% - 24px));
+    }
+`;

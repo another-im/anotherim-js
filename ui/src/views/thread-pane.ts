@@ -24,7 +24,7 @@ import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
-import { sharedStyles } from './shared-styles.js';
+import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
 import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
@@ -46,6 +46,7 @@ import { openMessageHistory } from './message-row.js';
 export class AimThreadPane extends LitElement {
     static override styles = [
         sharedStyles,
+        paneHeaderStyles,
         css`
             :host {
                 position: absolute;
@@ -66,14 +67,8 @@ export class AimThreadPane extends LitElement {
             }
 
             header {
-                display: flex;
-                gap: 10px;
-                align-items: center;
                 padding: 8px var(--gutter);
                 min-height: 56px;
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                flex: 0 0 auto;
             }
 
             .who {

@@ -20,6 +20,7 @@ import { shownJid } from '../protocol/jid.js';
 import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { infoHead, infoHeadStyles } from './info-head.js';
 import { icon } from './icon.js';
 import { bareJid, plausibleJid } from './jid.js';
 import { addressField, addressStyles, joinModelLabel, refusalText, slugMax, slugProblem, templateLabel } from './mux.js';
@@ -107,6 +108,7 @@ export class AimRoomSheet extends LitElement {
         sharedStyles,
         formStyles,
         addressStyles,
+        infoHeadStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -223,16 +225,6 @@ export class AimRoomSheet extends LitElement {
 
             .advanced-box .field:last-child {
                 margin-bottom: 0;
-            }
-
-            .preview-card .head {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-            }
-
-            .preview-card aim-avatar {
-                --size: 48px;
             }
 
             .members {
@@ -707,20 +699,16 @@ export class AimRoomSheet extends LitElement {
     }
 
     #card(c: { room: string; preview: MuxPreview }) {
-        return html`<section class="card preview-card">
-            <div class="head">
-                <aim-avatar .acc=${this.account} .jid=${c.room} .name=${c.preview.name || c.room} ?room=${true}></aim-avatar>
-                <div class="two">
-                    <span class="l1 room-name">${c.preview.name || c.room}</span>
-                    ${c.preview.inviter ? html`<span class="l2 inviter">${t('Invited by {who}', { who: c.preview.inviter })}</span>` : nothing}
-                </div>
-            </div>
-            ${c.preview.description ? html`<p class="caption">${c.preview.description}</p>` : nothing}
-            <div class="chips">
-                ${typeof c.preview.members === 'number' ? html`<span class="chip">${tn('{n} member', '{n} members', c.preview.members)}</span>` : nothing}
-                ${typeof c.preview.online === 'number' ? html`<span class="chip">${tn('{n} online', '{n} online', c.preview.online)}</span>` : nothing}
-            </div>
-        </section>`;
+        return infoHead({
+            cls: 'preview-card',
+            acc: this.account,
+            jid: c.room,
+            name: c.preview.name || c.room,
+            line: c.preview.inviter ? { text: t('Invited by {who}', { who: c.preview.inviter }), cls: 'inviter' } : null,
+            description: c.preview.description,
+            chips: html`${typeof c.preview.members === 'number' ? html`<span class="chip">${tn('{n} member', '{n} members', c.preview.members)}</span>` : nothing}
+            ${typeof c.preview.online === 'number' ? html`<span class="chip">${tn('{n} online', '{n} online', c.preview.online)}</span>` : nothing}`,
+        });
     }
 
     #joinAdvanced() {

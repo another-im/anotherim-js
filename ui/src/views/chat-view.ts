@@ -94,7 +94,7 @@ import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { menuItems, type MenuScope } from './menus.js';
-import { sharedStyles } from './shared-styles.js';
+import { paneHeaderStyles, sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
 import type { MenuItem, MenuSpec } from '../state/ui.js';
@@ -275,6 +275,7 @@ export class AimChatView extends LitElement {
      */
     static override styles = [
         sharedStyles,
+        paneHeaderStyles,
         deviceRowStyles,
         // The chat side's colours (Day: ocean's; views/chat-side.ts).
         chatSide(),
@@ -527,20 +528,6 @@ export class AimChatView extends LitElement {
             :host([dragging]) {
                 outline: 2px dashed var(--accent);
                 outline-offset: -4px;
-            }
-
-            /* Signal Desktop's header: the name and the picture at the left,
-               a flat row of small tools at the right (.tools and .tool in
-               shared-styles.ts), one height with the chat list's header. */
-            header {
-                display: flex;
-                gap: 10px;
-                align-items: center;
-                padding: 6px var(--gutter);
-                min-height: var(--header-height);
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                flex: 0 0 auto;
             }
 
             /* Back to the list: only where the list is not beside the chat
