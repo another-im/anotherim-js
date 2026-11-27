@@ -15,6 +15,12 @@ new words: the end-to-end tests find controls by their English labels.
   A publish that did not go through is sent again the same way. The card
   says "Not saved" until then. Changes made quickly one after another are
   sent in order, so the last one wins.
+- After the 0.9 betas moved an account's "Use for all chats" background
+  into the Default workspace, that background showed nowhere while Use
+  workspaces was off. It goes back onto the account's Appearance once
+  (only where the account has none of its own). A failed read of your
+  published style no longer counts as "none": it is read again at the
+  next connect.
 - A MUX room's categories work as groups in that room's own workspace:
   the groups' bar there shows All, then one tab per category (Text,
   Voice, …) and per group of yours, with no Groups tab. A category's tab
