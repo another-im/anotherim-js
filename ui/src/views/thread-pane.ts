@@ -1,7 +1,7 @@
 import { keyOf, replyKey, type MsgKey } from '../protocol/message-key.js';
 import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
 import { readers } from '../state/readers.js';
-import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
+import { readEyes } from '../state/read-eyes.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { pressAction, quickPressed } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
@@ -9,8 +9,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { messageBody, type Message, type Transfer } from '../protocol/model.js';
 import { mentionSource, type MentionsDetail } from '../state/mentions.js';
-import { authorOf, authors, namesWithSelf } from '../state/authors.js';
-import { selfName } from '../state/self-chat.js';
+import { authorOf, authors } from '../state/authors.js';
 import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
@@ -27,9 +26,10 @@ import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import { askOfflineSend, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, doubleEnter, newlineEnter } from '../state/preferences.js';
 import './composer.js';
 import { openMessageHistory } from './message-row.js';
+import { feedContext } from './message-feed.js';
 
 /**
  * One XEP-0201 thread, read and written in (THREADS.md §4): the root pinned
@@ -364,17 +364,7 @@ export class AimThreadPane extends LitElement {
             return html`<p class="blank">${t('No replies in this thread yet.')}</p>`;
         }
         const root = pane.root ? keyOf(pane.root) : '';
-        const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
-        const noStickers = this.store ? this.store.settings.get(SHOW_STICKERS, '1') === '0' : false;
-        // "Play GIFs automatically", off unless the reader turned it on.
-        const autoplayGifs = gifAutoplay(this.store?.settings);
-        const noLinkPreviews = linkPreviewMode(this.store?.settings) === 'never';
-        // A 1:1 reaction chip's faces are named as the rows are, ours too.
-        const reactorNames = pane.groupchat ? NO_NAME_MAP : namesWithSelf(names, pane.acc, selfName(this.store, pane.acc));
-        // The eyes, as the chat's own (state/read-eyes.ts).
-        const store = this.store;
-        const eyes = !!store && readers(store).counting && readEyes(store).shown(pane.acc, pane.jid);
-        const readerList = eyes && store ? readers(store).list(pane.acc, pane.jid) : [];
+        const { plain, noStickers, autoplayGifs, noLinkPreviews, reactorNames, seenOf } = feedContext(this.store, pane.acc, pane.jid, pane.groupchat, names);
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -399,7 +389,7 @@ export class AimThreadPane extends LitElement {
                 ?noLinkPreviews=${noLinkPreviews}
                 ?highlighted=${!!this.hist?.highlight && this.hist.highlight === keyOf(m)}
                 .readBy=${pane.groupchat && this.store && m.is_outgoing && m.remote_status === 'read' ? roomReadersOf(this.store, pane.acc, pane, m).length : 0}
-                .seenCount=${!eyes ? 0 : pane.groupchat ? roomReadCount(readerList, m) : directReadCount(m)}
+                .seenCount=${seenOf(m)}
                 .seenBy=${this.#seenBy}
                 .chosen=${this.store && !m.is_outgoing && m.encryption && m.actions?.length ? quickPressed(this.store).chosen(pane.acc, pane.jid, keyOf(m)) : ''}
             ></aim-message-row>`;
@@ -508,5 +498,3 @@ declare global {
         'aim-thread-pane': AimThreadPane;
     }
 }
-
-const NO_NAME_MAP: Readonly<Record<string, string>> = {};

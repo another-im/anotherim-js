@@ -9,7 +9,7 @@ import type { ChatEntry, Message, OccupantHat, TextRange, Transfer } from '../pr
 import { isNotice, isService, messageAttachments, messageBody, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { deletableLocally } from './local-delete.js';
 import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
-import { authorOf, authors, knownName, namesWithSelf, rowAuthor } from '../state/authors.js';
+import { authorOf, authors, knownName, rowAuthor } from '../state/authors.js';
 import { rowTransfers } from '../state/attachments.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -37,8 +37,7 @@ import { sharedPins } from '../state/shared-pins.js';
 import { hasPins } from './pin-entries.js';
 import { SEND_CHAT_MARKERS, readers } from '../state/readers.js';
 import { openReaders, readersOfRow, roomReadersOf, seenFaces, viewsHead, viewsLater, type SeenFace } from './room-views.js';
-import type { MessageReader } from '../protocol/generated/api.js';
-import { directReadCount, readEyes, roomReadCount } from '../state/read-eyes.js';
+import { readEyes } from '../state/read-eyes.js';
 import { ephemeral } from '../state/ephemeral.js';
 import { ephemeralMark } from './ephemeral-actions.js';
 import { schedule, unsupportedText } from '../state/schedule.js';
@@ -65,7 +64,7 @@ import { destroyedRooms } from '../state/destroyed-rooms.js';
 import { membershipName, serviceActor } from './rows/service-row.js';
 import { personLine, type PersonLine } from '../state/idle.js';
 import { deviceRow, deviceRowStyles } from './device-rows.js';
-import { isSelfChat, onSavedMessages, selfMark, selfName, selfTitle } from '../state/self-chat.js';
+import { isSelfChat, onSavedMessages, selfMark, selfTitle } from '../state/self-chat.js';
 import { ownPresence } from '../state/own-presence.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import { callReach, offlineCallTitle } from '../state/call-reach.js';
@@ -94,6 +93,7 @@ import { asDate, dayLabel, shortJid } from './format.js';
 import { nickOf } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { below, menuItems, type MenuScope } from './menus.js';
+import { feedContext } from './message-feed.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
@@ -143,7 +143,7 @@ import { linkPreviews, secretChat } from '../state/link-previews.js';
 import { isGuestAccount } from '../state/guest-link.js';
 import { accountOff, askOfflineSend, notConnectedTitle, sendHold } from '../state/offline-send.js';
 import type { AccountsState } from '../state/accounts.js';
-import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, gifAutoplay, STATUS_DOTS, doubleEnter, linkPreviewMode, newlineEnter, showStatusDots } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SEND_OFFLINE, SHOW_STICKERS, GIF_AUTOPLAY, STATUS_DOTS, doubleEnter, newlineEnter, showStatusDots } from '../state/preferences.js';
 import './media-sheet.js';
 import { NO_HINT, strangerHint } from '../state/stranger-name.js';
 import { addressStyles, addressTag, strangerGlyph } from './address-tag.js';
@@ -3270,22 +3270,12 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat!;
         const names = store ? authors(store).names(this.acc, chat.jid) : NO_AUTHORS;
-        // Our own rows' name in a 1:1 (rowAuthor, M33): never the JID.
-        const ownName = selfName(store, this.acc);
-        // A 1:1 reaction chip's faces are named as the rows are, ours too.
-        const reactorNames = chat.groupchat ? NO_NAME_MAP : namesWithSelf(names, this.acc, ownName);
+        const feed = feedContext(store, this.acc, chat.jid, chat.groupchat, names);
+        const { ownName, plain, noStickers, autoplayGifs, noLinkPreviews, reactorNames, counting, seenOf } = feed;
         const sel = store ? selection(store) : null;
         const selecting = !!sel?.count;
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
-        // "Render message styling", on unless the reader turned it off.
-        const plain = store ? store.settings.get('message_styling', '1') === '0' : false;
-        // "Show stickers", on unless the reader turned it off; and the
-        // stickers in view, for a reply to one to say so.
-        const noStickers = store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false;
-        // "Play GIFs automatically", off unless the reader turned it on.
-        const autoplayGifs = gifAutoplay(store?.settings);
-        // Link previews `never`: the ones rows carry are not drawn either.
-        const noLinkPreviews = linkPreviewMode(store?.settings) === 'never';
+        // The stickers in view, for a reply to one to say so.
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => keyOf(m)));
         // The room's people, for the hats on its authors' lines (XEP-0317).
         const people = store && chat.groupchat ? mentionSource(store, this.acc, chat) : null;
@@ -3326,21 +3316,6 @@ export class AimChatView extends LitElement {
             if (!r.is_outgoing && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !isNotice(r)) lastTheirs = r;
         }
         const theirFrom = lastTheirs ? (lastTheirs.from_jid ?? '') : chat.jid;
-        // The eyes (the user, 2026-11-18): one under each message someone
-        // read, in a room anyone's with how many, in a 1:1 chat each of ours
-        // the peer read ("1"), unless the chat's details turned them off.
-        // Read receipts off (Settings, Privacy; tacky's send_chat_markers):
-        // none at all, as no marker of ours goes out (the user, 2026-10-31:
-        // "a way to disable read indicator completely"). A room's counts come
-        // from its read points, sorted once per readers list
-        // (state/read-eyes.ts), so a <Readers> redraws only the rows whose
-        // count moved; a 1:1 chat's from each row's own read state.
-        const counting = !store || readers(store).counting;
-        const eyes = counting && (!store || readEyes(store).shown(this.acc, chat.jid));
-        // Asked once, kept by <Readers>: a 1:1 chat's peer with when they
-        // read (libtacky 1.2.22), for the hover card and the list.
-        const readerList = eyes && store ? readers(store).list(this.acc, chat.jid) : NO_READER_ROWS;
-        const seenOf = (m: Message) => (!eyes ? 0 : chat.groupchat ? roomReadCount(readerList, m) : directReadCount(m));
         // Matrix end-to-end encryption switched on (experimental): its key pill and its shields.
         const matrixOn = !!store && matrixChats(store).enabled;
         for (let i = 0; i < list.length; i++) {
@@ -5972,8 +5947,6 @@ export function phoneLayout(): boolean {
  */
 const NO_MARKS: TextRange[] = [];
 const NO_NAMES: readonly string[] = [];
-const NO_READER_ROWS: readonly MessageReader[] = [];
-const NO_NAME_MAP: Readonly<Record<string, string>> = {};
 const NO_AUTHORS: Record<string, string> = {};
 /** A row with no hats: one array, so an unchanged row is not drawn again. */
 const NO_HATS: OccupantHat[] = [];
