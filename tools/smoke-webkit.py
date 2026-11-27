@@ -8017,6 +8017,16 @@ SCREENS += [
         ('the chats, with the account asked for in front', f"!!{LIST} && anotherim.store.state.activeAccount === 'ann@another.im' && anotherim.store.state.chats.length > 0"),
         ('no notices of its own', "anotherim.store.feature('notifications', () => 'none') === 'none'"),
     ], '&window=2&acc=ann%40another.im'),
+    # A window beside the main one draws the same title bar as the main
+    # window where the shell has it draw one (the user, 2026-11-27: Ctrl+N's
+    # window had the system's title bar; window_frame.rs `dress_page`): the
+    # window's buttons at the header's end, the frame drawn round it.
+    ('second window frame', 1100, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        ('the window\'s close at the chat header\'s end', f"(() => {{ const b = {CHAT}.querySelector('header aim-window-controls[side=\"end\"]')?.shadowRoot.querySelector('button.close'); return !!b && b.getBoundingClientRect().width > 0; }})()"),
+        ('the page draws the title bar and the frame, as the main window\'s', "document.documentElement.hasAttribute('data-csd') && document.documentElement.hasAttribute('data-csd-frame')"),
+    ], '&window=2&acc=ann%40another.im&frame'),
 ]
 # The modal layers from the keyboard (views/modal-layer.ts; UI audit 0.7.9
 # K1-K3): a sheet, the confirm dialog and the popup menu leave the window
