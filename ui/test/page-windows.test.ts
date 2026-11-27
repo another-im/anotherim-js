@@ -149,13 +149,15 @@ describe('the account menu’s windows', () => {
         return el.shadowRoot!;
     }
 
-    it("has Open new window after Settings in the drawer, and Open in this window / Open in new window on each account's right-click", async () => {
+    it("has Open new window after Log out… and Settings last in the drawer, and Open in this window / Open in new window on each account's right-click", async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
         const items = accountMenuItems(store, ACCOUNT);
         const labels = items.map((i) => i.label);
-        expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Settings') + 1);
+        expect(labels.indexOf('Open new window')).toBe(labels.indexOf('Log out…') + 1);
+        expect(items.find((i) => i.label === 'Open new window')!.separator).toBe(true);
+        expect(labels.at(-1)).toBe('Settings');
         expect(items.find((i) => i.label === 'Open new window')).toMatchObject({ icon: 'openInNew', disabled: false });
         expect(accountMenuItems(store, '').find((i) => i.label === 'Open new window')!.disabled).toBe(true);
         items.find((i) => i.label === 'Open new window')!.run();

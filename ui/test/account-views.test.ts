@@ -89,7 +89,7 @@ let ticked = false;
 contribute('settings', 100, () => [{ label: 'App item (test)', icon: 'globe', toggle: true, checked: ticked, run: () => (ticked = !ticked) }]);
 
 describe('the drawer (the user, 2026-11-23)', () => {
-    it('is 0.8\'s account menus in one list: Set status to Service discovery, a line, XML console, Disconnect, Log out, a line, Settings and the app\'s; all greyed but Settings without an account', async () => {
+    it('is 0.8\'s account menus in one list: Set status to Service discovery, a line, XML console, Disconnect, Log out, a line, the app\'s and Settings last; all greyed but Settings without an account', async () => {
         const { backend, store } = await opened();
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         const items = accountMenuItems(store, ACCOUNT);
@@ -107,12 +107,12 @@ describe('the drawer (the user, 2026-11-23)', () => {
             'XML console',
             'Disconnect',
             'Log out…',
-            'Settings',
             'New workspace',
             'App item (test)',
+            'Settings',
         ]);
-        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['XML console', 'Settings']);
-        expect(items.map((i) => i.icon)).toEqual(['edit', 'person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'search', 'code', 'cloudOff', 'logout', 'settings', 'add', 'globe']);
+        expect(items.filter((i) => i.separator).map((i) => i.label)).toEqual(['XML console', 'New workspace']);
+        expect(items.map((i) => i.icon)).toEqual(['edit', 'person', 'bookmark', 'call', 'group', 'forum', 'sticker', 'search', 'code', 'cloudOff', 'logout', 'add', 'globe', 'settings']);
         expect(items.find((i) => i.label === 'Log out…')).toMatchObject({ danger: true });
         const pick = (label: string) => items.find((i) => i.label === label)!.run();
         pick('Set status…');
@@ -140,9 +140,9 @@ describe('the drawer (the user, 2026-11-23)', () => {
         pick('Settings');
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         // The app's contribution keeps its switch.
-        expect(items.at(-1)).toMatchObject({ toggle: true, checked: false });
+        expect(items.at(-2)).toMatchObject({ toggle: true, checked: false });
         const none = accountMenuItems(store, '');
-        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['Settings', 'New workspace', 'App item (test)']);
+        expect(none.filter((i) => !i.disabled).map((i) => i.label)).toEqual(['New workspace', 'App item (test)', 'Settings']);
         await backend.stop();
     });
 

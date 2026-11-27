@@ -5736,13 +5736,13 @@ def account_screens(theme):
     return [
         # The drawer (the user, 2026-11-23, Telegram's accounts in a ☰
         # drawer): its head the identity on its cover, ▾ the accounts; under
-        # it Set status through Settings. Replaces the account menu, its aux
+        # it Set status through Settings (last since 2026-11-27). Replaces the account menu, its aux
         # menu and the gear.
         (f'drawer {theme}', 1100, 720, [
             OPEN_DRAWER,
             ('the drawer over the window from its left edge, the head on ann\'s cover with her name, address and status', f"(() => {{ const n = {DRAWER}.querySelector('nav').getBoundingClientRect(); const h = {DRAWER}.querySelector('.head'); return n.left === 0 && n.height >= innerHeight - 1 && h.classList.contains('has-cover') && h.querySelector('strong').textContent === 'ann' && h.querySelector('.jid').textContent === 'ann@another.im' && h.querySelector('.status').textContent.trim().length > 0; }})()"),
             # 0.8's account menus in one list again (the user, 2026-11-26).
-            ('Set status to Service discovery, a line, XML console, Disconnect, Log out, a line, Settings, New workspace (no rail yet)', f"[...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()).join('|').startsWith('Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Disconnect|Log out…|-|Settings|New workspace')"),
+            ('Set status to Service discovery, a line, XML console, Disconnect, Log out, a line, New workspace (no rail yet), Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); const i = k.indexOf('Settings'); return k.join('|').startsWith('Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Disconnect|Log out…|-|New workspace|') && i > k.indexOf('New workspace') && (i === k.length - 1 || k[i + 1] === '-'); }})()"),
             ('Log out in the negative colour', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items button.row')].find((x) => x.textContent.trim() === 'Log out…'); return !!b && b.classList.contains('danger') && getComputedStyle(b).color !== getComputedStyle({DRAWER}.querySelector('.items button.row')).color; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
         ], '', None, theme),
@@ -7819,8 +7819,8 @@ SCREENS += matrix_screens('night') + matrix_screens('day')
 # "More..." account menu add "New window"'; since 2026-10-27 in the "…" and
 # the aux account menu, and Ctrl+N), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:
-# the aux account menu has Open new window right after Settings
-# (2026-11-05; the click's menu before), Ctrl+N, and an account's right-click opens "Open in this
+# the aux account menu has Open new window opening its last group, Settings
+# last (2026-11-27; right after Settings from 2026-11-05, the click's menu before), Ctrl+N, and an account's right-click opens "Open in this
 # window" and "Open in new window" (Account settings left it on
 # 2026-10-27). Then a page booted as window 2 on the account, as the shell
 # opens one: the chats, that account in front, and no notices of its own. Two real windows over one backend are the desktop
@@ -7828,7 +7828,7 @@ SCREENS += matrix_screens('night') + matrix_screens('day')
 SCREENS += [
     ('drawer new window', 1100, 720, [
         OPEN_DRAWER,
-        ('the drawer: a line, Settings, then Open new window', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); const i = k.indexOf('Settings'); return i > 0 && k[i - 1] === '-' && k[i + 1] === 'Open new window'; }})()"),
+        ('the drawer: Log out, a line, Open new window, Settings after it', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); const i = k.indexOf('Open new window'); return i > 1 && k[i - 1] === '-' && k[i - 2] === 'Log out…' && k.indexOf('Settings') > i; }})()"),
         f"[...{DRAWER}.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Open new window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
         "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",

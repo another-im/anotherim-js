@@ -229,11 +229,13 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
  * Set status…, My profile, Saved messages (Chat with myself while
  * Appearance draws the chat as our own contact), Calls, Contacts,
  * Bookmarks, Stickers, Service discovery; a line, XML console, Disconnect
- * (Reconnect while it lasts) and Log out…; a line, Settings, Open new
- * window where windows open, New workspace while the rail is away, and what
- * the app adds (`contribute('settings', …)`: Install app). The account's page
- * keeps Disconnect, Disable and Log out too. With `addAccount` (the header's
- * menu, which has no ▾ to hold it) Add an account… opens the last group.
+ * (Reconnect while it lasts) and Log out…; a line, Open new window where
+ * windows open, New workspace while the rail is away, what the app adds
+ * (`contribute('settings', …)`: Install app), and Settings last (the user,
+ * 2026-11-27: "Settings should be last in the account click menu"). The
+ * account's page keeps Disconnect, Disable and Log out too. With
+ * `addAccount` (the header's menu, which has no ▾ to hold it) Add an
+ * account… opens the last group.
  */
 export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
     const has = !!acc;
@@ -245,6 +247,14 @@ export function accountMenuItems(store: Store, acc: string, opts: { addAccount?:
     const off = live && accounts.disconnected(acc);
     // The rail's "+" while there is no rail to hold it.
     const newWorkspace = !ws.railShown && chatlistView(store).workspacesShown;
+    // The last group, Settings at its very end; its first item draws the line.
+    const last: MenuItem[] = [
+        ...(opts.addAccount ? [{ label: t('Add an account…'), icon: 'add', run: opts.addAccount } satisfies MenuItem] : []),
+        ...(canOpenWindows() ? [{ label: t('Open new window'), icon: 'openInNew', disabled: !has, run: () => openWindow(acc) } satisfies MenuItem] : []),
+        ...(newWorkspace ? [{ label: t('New workspace'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem] : []),
+        ...menuItems('settings', {}, store),
+        { label: t('Settings'), icon: 'settings', run: () => store.ui.open('preferences') },
+    ];
     return [
         // Set status ends a Disconnect too (own-presence.ts `#shown`).
         { label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) },
@@ -278,11 +288,7 @@ export function accountMenuItems(store: Store, acc: string, opts: { addAccount?:
                     if (ok) accounts.remove(acc);
                 }),
         },
-        ...(opts.addAccount ? [{ label: t('Add an account…'), icon: 'add', separator: true, run: opts.addAccount } satisfies MenuItem] : []),
-        { label: t('Settings'), icon: 'settings', separator: !opts.addAccount, run: () => store.ui.open('preferences') },
-        ...(canOpenWindows() ? [{ label: t('Open new window'), icon: 'openInNew', disabled: !has, run: () => openWindow(acc) } satisfies MenuItem] : []),
-        ...(newWorkspace ? [{ label: t('New workspace'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem] : []),
-        ...menuItems('settings', {}, store),
+        ...last.map((i, n) => (n === 0 ? { ...i, separator: true } : i)),
     ];
 }
 
