@@ -3,6 +3,7 @@ import type { VcardSetArgs } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { withHourCycle } from '../views/format.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * Profile cards (vCards): what a person says about themselves, read with
@@ -367,10 +368,6 @@ export function webHref(url: string): string {
     return `https://${u}`;
 }
 
-function key(acc: string, jid: string): string {
-    return `${acc}\n${jid}`;
-}
-
 export class VcardProfiles extends Observable {
     #store: Store;
     #known = new Map<string, Profile>();
@@ -390,19 +387,19 @@ export class VcardProfiles extends Observable {
 
     /** The card as last read; null while it is being read the first time or could not be. */
     get(acc: string, jid: string): Profile | null {
-        return this.#known.get(key(acc, jid)) ?? null;
+        return this.#known.get(accChatKey(acc, jid)) ?? null;
     }
 
     /** It is being read and nothing is known yet: the page says it is loading. */
     loading(acc: string, jid: string): boolean {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         return !this.#known.has(k) && !this.#failed.has(k);
     }
 
     /** Read the card once, unless it is known or being read; `force` reads it again. */
     ensure(acc: string, jid: string, force = false): void {
         if (!acc || !jid) return;
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         if (this.#asking.has(k) || (!force && (this.#known.has(k) || this.#failed.has(k)))) return;
         void this.#read(k, acc, jid);
     }
@@ -424,7 +421,7 @@ export class VcardProfiles extends Observable {
 
     #moved(acc: string, jid: string): void {
         if (!acc || !jid) return;
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         this.#failed.delete(k);
         // Only a card someone has looked at is read again; the rest wait to be asked.
         if (this.#known.has(k)) void this.#read(k, acc, jid, true);
@@ -444,8 +441,8 @@ export class VcardProfiles extends Observable {
         this.changed();
         try {
             const p = profileFrom(await this.#store.api.wire.vcard.set(setArgs(acc, fields, access)));
-            this.#known.set(key(acc, acc), p);
-            this.#failed.delete(key(acc, acc));
+            this.#known.set(accChatKey(acc, acc), p);
+            this.#failed.delete(accChatKey(acc, acc));
             return true;
         } catch (err) {
             this.error = errorText(err);

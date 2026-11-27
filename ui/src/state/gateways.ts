@@ -8,6 +8,7 @@ import { openRoom } from './bookmarks.js';
 import { probeRoom } from './room-discovery.js';
 import { requestNick } from './own-presence.js';
 import { Observable, Stateful } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
 /** XEP-0100 jabber:iq:gateway: the gateway translates what its network goes by into a JID. */
@@ -152,6 +153,9 @@ export class Gateways extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#byAcc, this.#asked, this.#linking)) this.changed();
+        });
         store.backend.on('search', 'Services', (args) => {
             const acc = String(args.acc ?? '');
             if (acc) this.apply(acc, Array.isArray(args.services) ? args.services : []);

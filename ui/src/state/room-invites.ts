@@ -4,6 +4,7 @@ import { roomRow } from './bookmarks.js';
 import { keyArgs, type MsgKey } from '../protocol/message-key.js';
 import { errorText, Observable } from './observable.js';
 import { t } from '../i18n/index.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** How long an accepted MUX channel invitation's room join is watched for a refusal. */
 const REFUSAL_WAIT_MS = 20_000;
@@ -58,6 +59,9 @@ export class RoomInvites extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#rows, this.#stored)) this.changed();
+        });
         store.backend.on('muc', 'Invite', (args) => {
             const acc = String(args.acc ?? '');
             const room = String(args.jid ?? '');

@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- An account removed and added again without a restart starts clean: no
+  MUX room membership, encryption status, voice channel, bookmarks or
+  requests left over from before it was removed.
 - A MUX room's categories work as groups in that room's own workspace:
   the groups' bar there shows All, then one tab per category (Text,
   Voice, …) and per group of yours, with no Groups tab. A category's tab

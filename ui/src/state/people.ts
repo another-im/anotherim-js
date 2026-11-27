@@ -5,6 +5,7 @@ import { gateways, isGateway, localResolution, matrixId, serviceOf, translates, 
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 import { Observable, Stateful } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 export type { Service } from './gateways.js';
 
@@ -324,6 +325,10 @@ export class Directories extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            for (const [k, p] of this.#retry) if (k === acc || k.startsWith(`${acc}\n`)) clearTimeout(p.timer);
+            if (dropAccount(acc, this.#has, this.#asked, this.#retry)) this.changed();
+        });
         store.backend.on('search', 'Services', (args) => {
             const acc = String(args.acc ?? '');
             if (acc) this.apply(acc, (Array.isArray(args.services) ? args.services : []).map(serviceOf));

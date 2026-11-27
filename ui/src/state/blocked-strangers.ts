@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { bareJid } from '../views/jid.js';
 import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** A stranger whose one-to-one messages tacky dropped, coalesced. */
 export interface BlockedSender {
@@ -41,6 +42,9 @@ export class BlockedStrangers extends Observable {
     constructor(store: Store, now: () => number = Date.now) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#senders, this.#rows)) this.changed();
+        });
         store.backend.on('message', 'Blocked', (args) => {
             if (String(args.reason ?? '') !== 'stranger') return;
             const acc = String(args.acc ?? '');

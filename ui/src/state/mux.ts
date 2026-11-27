@@ -42,6 +42,7 @@ import { WEB_APPS, guestWebLink, roomServer } from './guest-link.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
 import { localJson, localSet, localSetJson } from './local.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** What a join came to: in, filed for a moderator (a knock room), or refused with the room's words. */
 export type MuxJoinResult = { ok: true; joined: MuxJoined } | { ok: false; knocked: true } | { ok: false; knocked: false; error: string };
@@ -156,6 +157,9 @@ export class Mux extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#accounts, this.#ruleJoined)) this.changed();
+        });
         dropOldFolds();
         // The channels each room shows in the list come with its bookmark.
         bookmarks(store).subscribe(() => this.changed());

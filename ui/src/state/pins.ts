@@ -3,6 +3,7 @@ import type { PinnedMessage } from '../protocol/generated/api.js';
 import type { Message } from '../protocol/model.js';
 import { Observable } from './observable.js';
 import { eventKey, keyOf, type MsgKey } from '../protocol/message-key.js';
+import { accChatKey } from './per-account.js';
 
 /**
  * Pinned messages, the account's own (the user, 2026-10-05: "Implement
@@ -126,15 +127,15 @@ export class PinLists<P extends PinLike> extends Observable {
                 if (name === 'Confirmed' && Number(args.newtimestamp) === Number(args.timestamp)) return;
                 const row = rowKey(acc, jid, eventKey(args, name === 'Expired' ? 'message_id' : 'id'));
                 // An expiry may name its row by its stanza id alone: the chat's rows are read again.
-                this.#forget((k) => k === row || (name === 'Expired' && k.startsWith(key(acc, jid) + '\n')));
+                this.#forget((k) => k === row || (name === 'Expired' && k.startsWith(accChatKey(acc, jid) + '\n')));
             });
         }
         store.backend.on('message', 'Cleared', (args) => {
             const { acc, jid } = kept(args);
-            this.#forget((k) => k.startsWith(jid ? key(acc, jid) + '\n' : `${acc}\n`));
+            this.#forget((k) => k.startsWith(jid ? accChatKey(acc, jid) + '\n' : `${acc}\n`));
         });
         store.subscribe((s) => {
-            const k = key(s.activeAccount, s.openChat);
+            const k = accChatKey(s.activeAccount, s.openChat);
             if (k === this.#open) return;
             this.#open = k;
             if (s.openChat && this.#lists.has(k)) this.#refresh(s.activeAccount, s.openChat);
@@ -145,7 +146,7 @@ export class PinLists<P extends PinLike> extends Observable {
 
     /** The chat's pins in pinning order; [] until read. */
     list(acc: string, jid: string): readonly P[] {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         const got = this.#lists.get(k);
         if (got) return got;
         if (acc && jid && !this.#reading.has(k)) {
@@ -214,7 +215,7 @@ export class PinLists<P extends PinLike> extends Observable {
 
     /** Read the chat's list again, keeping the one held until the answer; one read at a time. */
     #refresh(acc: string, jid: string): void {
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         if (this.#refreshing.has(k)) {
             this.#refreshing.set(k, true);
             return;
@@ -237,7 +238,7 @@ export class PinLists<P extends PinLike> extends Observable {
     /** Take a chat's list as tacky answered or told it. */
     protected put(acc: string, jid: string, raw: unknown): void {
         const list = Array.isArray(raw) ? (raw as P[]).map((p) => ({ ...p, timestamp: Number(p.timestamp) || 0, at: Number(p.at) || 0 })) : [];
-        const k = key(acc, jid);
+        const k = accChatKey(acc, jid);
         // A read again that found what is held already: nothing to draw.
         if (same(this.#lists.get(k), list)) return;
         this.#lists.set(k, list);
@@ -289,10 +290,6 @@ export function pinKey(p: PinLike): MsgKey {
 
 function has(list: readonly PinLike[], k: MsgKey): boolean {
     return !!k && list.some((p) => pinKey(p) === k);
-}
-
-function key(acc: string, jid: string): string {
-    return `${acc}\n${jid}`;
 }
 
 function rowKey(acc: string, jid: string, k: MsgKey): string {

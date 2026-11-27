@@ -5,6 +5,7 @@ import { chatActions, inRoom } from './chat-actions.js';
 import { wireBool } from '../protocol/coerce.js';
 import { Observable } from './observable.js';
 import { byShownName } from './order.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * One bookmarked room (XEP-0402), as `bookmarks get` answers it: the
@@ -75,6 +76,9 @@ export class Bookmarks extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#byAcc, this.#inflight, this.#again)) this.changed();
+        });
         store.backend.on('bookmarks', 'Changed', (args) => {
             const acc = String(args.acc ?? '');
             if (this.#byAcc.has(acc)) void this.refresh(acc);

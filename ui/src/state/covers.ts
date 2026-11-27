@@ -3,6 +3,7 @@ import { roomOf } from '../protocol/model.js';
 import { dataUrl } from './avatars.js';
 import { Observable, errorText } from './observable.js';
 import type { Store } from './store.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /**
  * Profile covers (the user, 2026-11-23): the wide picture behind a person's
@@ -34,6 +35,9 @@ export class Covers extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#hash, this.#bytes, this.#visible)) this.changed();
+        });
         store.backend.on('cover', 'Update', (args) => {
             const a = args as { acc?: string; jid?: string; hash?: string };
             if (!a.jid) return;

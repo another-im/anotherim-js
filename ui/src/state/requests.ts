@@ -4,6 +4,7 @@ import type { Store } from './store.js';
 import { isListed } from './chat-actions.js';
 import { gateways } from './gateways.js';
 import { Observable } from './observable.js';
+import { dropAccount, onAccountRemoved } from './per-account.js';
 
 /** One person asking to be a contact. */
 export interface SubscriptionRequest {
@@ -52,6 +53,9 @@ export class SubscriptionRequests extends Observable {
     constructor(store: Store) {
         super();
         this.#store = store;
+        onAccountRemoved(store.backend, (acc) => {
+            if (dropAccount(acc, this.#asking, this.#rows, this.#accepted)) this.changed();
+        });
         store.backend.on('roster', 'Subscribe', (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
