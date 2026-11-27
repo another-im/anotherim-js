@@ -26,6 +26,13 @@ new words: the end-to-end tests find controls by their English labels.
   going on in the clear. It was taken for an unencrypted call when the
   server answered first (needs the libtacky that says a call is
   encrypted when it opens the connection).
+- Publish appearance: turning it off while the server does not answer
+  no longer leaves your accent and background public. The withdrawal is
+  sent again at every connect until the server takes it, and any of your
+  devices that finds the switch off with the copy still up takes it down.
+  A publish that did not go through is sent again the same way. The card
+  says "Not saved" until then. Changes made quickly one after another are
+  sent in order, so the last one wins.
 - A MUX room's categories work as groups in that room's own workspace:
   the groups' bar there shows All, then one tab per category (Text,
   Voice, …) and per group of yours, with no Groups tab. A category's tab
