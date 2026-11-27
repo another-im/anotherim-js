@@ -243,6 +243,8 @@ export class GroupCallGrid {
     #sharing = new Map<string, Set<string>>();
     /** The calls whose screen was opened once already: put aside, it is not pushed up again. */
     #opened = new Set<string>();
+    /** The calls a page draws itself (`drawnElsewhere`): no sheet, no strip. */
+    #elsewhere = new Set<string>();
     #listeners = new Set<() => void>();
     /** Whether Mute is `groupcall set_mute` (`GROUPCALL_SET_MUTE`); a test sets it. */
     canSetMute = GROUPCALL_SET_MUTE;
@@ -425,6 +427,7 @@ export class GroupCallGrid {
         this.#sids.delete(k);
         this.#legPreview.delete(k);
         this.#opened.delete(k);
+        this.#elsewhere.delete(k);
         this.#mutedBeforeDeaf.delete(k);
         this.#rawParticipants.delete(k);
         this.#watched.delete(k);
@@ -472,6 +475,12 @@ export class GroupCallGrid {
      */
     drawnElsewhere(key: string): void {
         this.#opened.add(key);
+        this.#elsewhere.add(key);
+    }
+
+    /** Whether a page draws the call itself (`drawnElsewhere`), so nothing else should. */
+    isDrawnElsewhere(key: string): boolean {
+        return this.#elsewhere.has(key);
     }
 
     /** Bring the call's screen up (the dialog `groupcall`). */

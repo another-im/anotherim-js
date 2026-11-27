@@ -8,12 +8,16 @@ import { callDevices } from '../state/call-devices.js';
 import { t } from '../i18n/index.js';
 import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { callStripStyles } from './call-strip-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { applyPlayback, feedNative, feedSinks, mediaHome, releaseSinks } from './call-media.js';
 import { sameChat } from '../protocol/model.js';
 import { callWindowsOf } from '../state/call-window.js';
+import { groupCallGrid } from '../state/group-call-grid.js';
+import { minimizedGridCalls } from '../state/ongoing-calls.js';
 import './avatar.js';
+import './group-call-bar.js';
 
 /**
  * The top of the window, where a call lives when its sheet is put aside:
@@ -42,6 +46,10 @@ import './avatar.js';
  *    `DISMISS_DELAY`), as its card used to: the sheet shows the end, the
  *    strip says "Call ended" in red, then both go.
  *
+ * A group call put aside (a voice channel, Muji, MatrixRTC) gets a bar of
+ * its own here too (group-call-bar.ts, `minimizedGridCalls`), the same
+ * strip with Mute and Leave, so a call is never out of sight.
+ *
  * The state word is a live region, so a screen reader hears "Connected"
  * and "Call ended" without the clock being read out every second.
  */
@@ -52,6 +60,7 @@ export class AimCallDock extends LitElement {
 
     static override styles = [
         sharedStyles,
+        callStripStyles,
         css`
             :host {
                 display: block;
@@ -64,144 +73,6 @@ export class AimCallDock extends LitElement {
 
             .media {
                 display: none;
-            }
-
-            .strip {
-                display: flex;
-                align-items: center;
-                gap: 6px;
-                min-height: 40px;
-                padding: 3px var(--gutter) 3px 10px;
-                /* Across the window's top: room for macOS's traffic lights
-                   under the overlay title bar (state/window-frame.ts). */
-                padding-left: max(10px, var(--traffic-lights, 0px));
-                border-left: 4px solid var(--positive);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                background: var(--surface);
-                /* The tint: a wash of the state's colour over the surface. */
-                background: color-mix(in srgb, var(--positive) 16%, var(--surface));
-            }
-
-            /* The way back to a call in its own window: a slim chip. */
-            .strip--chip {
-                min-height: 34px;
-            }
-
-            .chip-word {
-                display: inline-flex;
-                align-items: center;
-                gap: 4px;
-                flex: 0 0 auto;
-                padding: 2px 10px 2px 8px;
-                border-radius: 999px;
-                color: #fff;
-                background: var(--positive);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-                white-space: nowrap;
-            }
-
-            .strip--chip aim-avatar {
-                display: none;
-            }
-
-            .strip--over {
-                border-left-color: var(--negative);
-                background: color-mix(in srgb, var(--negative) 16%, var(--surface));
-            }
-
-            .restore {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                flex: 1;
-                min-width: 0;
-                padding: 2px 6px 2px 2px;
-                border-radius: var(--radius-control);
-                text-align: left;
-            }
-
-            .restore:hover {
-                background: rgb(0 0 0 / 6%);
-            }
-
-            .who {
-                display: flex;
-                align-items: baseline;
-                gap: 8px;
-                min-width: 0;
-                flex: 1;
-            }
-
-            .name {
-                font-weight: 600;
-                min-width: 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .state {
-                flex: 0 0 auto;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-            }
-
-            .strip--over .state {
-                color: var(--negative);
-            }
-
-            .time {
-                flex: 0 0 auto;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-variant-numeric: tabular-nums;
-            }
-
-            .quick {
-                display: flex;
-                gap: 6px;
-                flex: 0 0 auto;
-            }
-
-            .quick button {
-                display: grid;
-                place-items: center;
-                width: 32px;
-                height: 32px;
-                border-radius: 50%;
-                color: #fff;
-                background: var(--text-dim);
-            }
-
-            .quick button:hover {
-                filter: brightness(0.92);
-            }
-
-            /* A finger's size on a phone (WCAG's 44 px). */
-            @media (pointer: coarse), (max-width: 600px) {
-                .quick {
-                    gap: 8px;
-                }
-
-                .quick button {
-                    width: 44px;
-                    height: 44px;
-                }
-            }
-
-            .quick .positive {
-                background: var(--positive);
-            }
-
-            .quick .negative {
-                background: var(--negative);
-                color: var(--text-on-negative);
-            }
-
-            .quick .warning {
-                background: var(--warning);
             }
         `,
     ];
@@ -231,6 +102,8 @@ export class AimCallDock extends LitElement {
             this.store.ui.subscribe((u) => (this.sheets = u.sheets)),
             devices.subscribe(() => applyPlayback(devices.playback())),
             callWindowsOf(this.store)?.subscribe(() => this.#read(this.store.state)) ?? (() => undefined),
+            // A group call joined, left or its grid put aside: its bar (group-call-bar.ts).
+            groupCallGrid(this.store).subscribe(() => this.requestUpdate()),
         ];
         this.#read(this.store.state);
     }
@@ -303,12 +176,19 @@ export class AimCallDock extends LitElement {
 
     override render() {
         const strips = this.#minimized();
-        this.toggleAttribute('quiet', strips.length === 0);
+        // A group call put aside (a voice channel, Muji, MatrixRTC): its own bar, as a one-to-one call's strip.
+        const groups = minimizedGridCalls(this.store, this.sheets);
+        this.toggleAttribute('quiet', strips.length === 0 && groups.length === 0);
         return html`<div class="media" aria-hidden="true"></div>
             ${repeat(
                 strips,
                 (c) => c.key,
                 (c) => this.#strip(c),
+            )}
+            ${repeat(
+                groups,
+                (k) => k,
+                (k) => html`<aim-group-call-bar .store=${this.store} .key=${k}></aim-group-call-bar>`,
             )}`;
     }
 
