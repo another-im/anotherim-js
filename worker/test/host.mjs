@@ -69,6 +69,13 @@ const Module = await createTacky({
 });
 const call = (fn, types = [], args = []) => Module.ccall(fn, 'number', types, args);
 
+// The frame E2EE glue's way in (web/frames.js): the transform linked and
+// exported with the heap and its allocator; no fn or ctx is a dropped frame.
+check('tacky_wasm_frame_transform, _malloc, _free and HEAPU8 are exported',
+    typeof Module._tacky_wasm_frame_transform === 'function' && typeof Module._malloc === 'function'
+        && typeof Module._free === 'function' && Module.HEAPU8 instanceof Uint8Array);
+check('a frame with no transform context is dropped (-1)', Module._tacky_wasm_frame_transform(0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0) === -1);
+
 // The store the worker mounts says who acks (src/tacky.c, tacky_host_receipt):
 // this one is not IDBFS, so the commit is the durable point.
 globalThis.tackyHostReceipt = false;

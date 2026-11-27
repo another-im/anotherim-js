@@ -41,7 +41,7 @@ while [ -n "$queue" ]; do
         queue="$queue $d"
     done
 done
-set -- "$@" tacky/tacky-worker.js tacky/store.js tacky/tacky.mjs tacky/tacky.wasm tacky/tacky.data
+set -- "$@" tacky/tacky-worker.js tacky/store.js tacky/frames.js tacky/tacky.mjs tacky/tacky.wasm tacky/tacky.data
 total=0; ui=0
 printf '%10s %10s %-8s %s\n' bytes wire encoding file
 for f in "$@"; do

@@ -3,6 +3,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { TackyApi } from '../src/protocol/api.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
+import type { FrameTransformOptions } from '../src/protocol/frame-e2ee.js';
 import { Calls, MEDIA_TIMEOUT_MS, screenMsid, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
 
@@ -72,6 +73,14 @@ class FakePeerConnection {
         const sender = { track };
         this.senders.push(sender);
         return { sender, mid: null };
+    }
+    /** What the browser received (an SFU subscriber's tracks), for getTransceivers. */
+    receivers: Array<{ track: FakeTrack | null }> = [];
+    getTransceivers() {
+        return [
+            ...this.senders.map((sender) => ({ sender, receiver: { track: null } })),
+            ...this.receivers.map((receiver) => ({ sender: { track: null }, receiver })),
+        ];
     }
     removeTrack(sender: { track: FakeTrack | null }) {
         this.log.push(['removeTrack', sender.track]);
@@ -684,6 +693,81 @@ describe("an SFU call's legs (MatrixRTC, <MediaOpen> -sfu)", () => {
         deny = false;
         expect(failed).toEqual([`${ACC}: Permission denied`]);
         expect(pc.calls('addTransceiver').map((a) => (a as { track: FakeTrack }).track.kind)).toEqual(['audio']);
+    });
+
+    /** An engine whose frame transforms the test records (frame-e2ee.ts's attach); `can` false: a page without RTCRtpScriptTransform. */
+    async function framed(can = true) {
+        const transport = new StubTransport();
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        await backend.start();
+        const attached: Array<[unknown, FrameTransformOptions]> = [];
+        const eng = new Calls(new TackyApi(backend), () => undefined, {
+            peerConnection: (cfg) => new FakePeerConnection(cfg) as unknown as RTCPeerConnection,
+            userMedia,
+            displayMedia: () => {
+                const st = new FakeMediaStream();
+                st.addTrack(new FakeTrack('video'));
+                return Promise.resolve(st as unknown as MediaStream);
+            },
+            legAudio: () => undefined,
+            frameTransform: (target, o) => {
+                if (!can) return false;
+                attached.push([target, o]);
+                return true;
+            },
+        });
+        backend.on('calls', null, (args, _m, name) => eng.handle(name, args));
+        return { transport, attached };
+    }
+
+    it('<MediaFrameTransform> puts the publisher\'s lines, and those added later, through the worker\'s transform (direction 0, their kind)', async () => {
+        const { transport, attached } = await framed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'pub', fn: 17, ctx: 4096 });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        // Before the first offer: nothing goes out in the clear.
+        const first = attached.map(([, o]) => o);
+        expect(first).toEqual([{ fn: 17, ctx: 4096, direction: 0, track: '', kind: 1 }]);
+        expect(pc.log.findIndex(([m]) => m === 'createOffer')).toBeGreaterThan(-1);
+        transport.emit('calls', 'MediaAddScreen', { acc: ACC, sid: 'pub' });
+        await settle();
+        expect(attached.map(([, o]) => [o.direction, o.kind])).toEqual([
+            [0, 1],
+            [0, 2],
+        ]);
+        // Each once: another offer attaches nothing again.
+        transport.emit('calls', 'MediaAddVideo', { acc: ACC, sid: 'pub' });
+        await settle();
+        expect(attached).toHaveLength(3);
+    });
+
+    it('<MediaFrameTransform> on the subscriber decrypts each received track under the id it was reported by (direction 1)', async () => {
+        const { transport, attached } = await framed();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'sub', role: 'answer', video: false, ice_servers: [], sfu: 'subscriber' });
+        await settle();
+        const pc = FakePeerConnection.made[0]!;
+        const a = Object.assign(new FakeTrack('audio'), { id: 'TR_a' });
+        pc.receivers.push({ track: a });
+        (pc.ontrack as unknown as (e: object) => void)({ track: a, transceiver: { mid: '0' } });
+        expect(attached).toEqual([]);
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'sub', fn: 9, ctx: 77 });
+        const v = Object.assign(new FakeTrack('video'), { id: 'TR_v' });
+        pc.receivers.push({ track: v });
+        (pc.ontrack as unknown as (e: object) => void)({ track: v, transceiver: { mid: '1' } });
+        expect(attached.map(([, o]) => o)).toEqual([
+            { fn: 9, ctx: 77, direction: 1, track: 'TR_a', kind: 1 },
+            { fn: 9, ctx: 77, direction: 1, track: 'TR_v', kind: 2 },
+        ]);
+    });
+
+    it('<MediaFrameTransform> on a page that cannot attach it fails the pc (media_failed), never sends in the clear', async () => {
+        const { transport } = await framed(false);
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid: 'pub', role: 'offer', video: false, ice_servers: [], sfu: 'publisher' });
+        await settle();
+        transport.emit('calls', 'MediaFrameTransform', { acc: ACC, sid: 'pub', fn: 1, ctx: 2 });
+        await settle();
+        expect(transport.sent.filter((f) => f[0] === 'calls' && f[1] === 'media_failed').map((f) => (f[2] as { sid: string }).sid)).toEqual(['pub']);
     });
 
     /** A publisher open on an engine whose getDisplayMedia the test answers. */
