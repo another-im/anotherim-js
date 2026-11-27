@@ -48,10 +48,10 @@ export const GUEST_SLOWPOW = 'lab@muc.slowpow.example';
 export const GUEST_SLOWPOW_TOKEN = 'S1owP0wT0kenAbCdEfGhIj';
 export const GUEST_POWFAIL = 'den@muc.powfail.example';
 export const GUEST_POWFAIL_TOKEN = 'P0wFa1lT0kenAbCdEfGhIj';
-/** A meeting on another server's MUX service (example.org, which names its web app): a guest link for it is that web app's (lane GLX). */
+/** A meeting on another server's MUX service (example.org, which names its web app): a guest link for it is that web app's. */
 export const GUEST_REMOTE = 'meetup@mux.example.org';
 export const GUEST_REMOTE_TOKEN = 'R3m0teM33tupT0kenAbCdE';
-/** A room of another server's MUX service that takes guests, open to anyone: its browser guest link is that server's web app's (lane GLX). */
+/** A room of another server's MUX service that takes guests, open to anyone: its browser guest link is that server's web app's. */
 export const MUX_REMOTE_ROOM = 'lounge@mux.example.org';
 
 /**

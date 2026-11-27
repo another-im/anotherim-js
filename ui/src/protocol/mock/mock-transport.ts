@@ -47,7 +47,7 @@ export class MockTransport implements Transport {
     #timers = new Set<ReturnType<typeof setTimeout>>();
     #accounts = new Set<string>([ACCOUNT]);
     #enabled = new Set<string>([ACCOUNT]);
-    /** The accounts `account disconnect` holds off for this run (libtacky 1.3.0-rc1). */
+    /** The accounts `account disconnect` holds off for this run. */
     #disconnected = new Set<string>();
     #passwords = new Map<string, string>([[ACCOUNT, 'hunter2']]);
     /** Each account's stored `websocket_url`, as the real backend keeps it; absent means TCP. */
@@ -68,7 +68,7 @@ export class MockTransport implements Transport {
      * last said, else tacky's default -- for a 1:1, on when the peer
      * announces an OMEMO device (every mock contact but Reed, whose client
      * has none: `mockPeerHasOmemo`), and for a room on when it is eligible,
-     * since 1.0.0-beta2: the mock's `tacky` is taken to be members-only and
+     * as the mock's `tacky` is taken to be members-only and
      * non-anonymous, and a room joined from the sheet open to anyone.
      */
     #omemoOn(jid: string): boolean {
@@ -259,7 +259,7 @@ export class MockTransport implements Transport {
 
     /**
      * Each account's store does its one-time work at start, as an existing
-     * store's first open after an update does (libtacky 1.3.0-rc1's index
+     * store's first open after an update does (libtacky's index
      * builds): `storage <Upgrading>` with `done` 0 of 4 before the first
      * piece and after each but the last, `<Upgraded>` after the last, and
      * only then the account connects. `hold` stays at the second piece and
@@ -516,7 +516,7 @@ export class MockTransport implements Transport {
         if (ejabberd) q.set('jid', acc);
         const page = ejabberd ? `https://${domain}:5443/oauth/authorization_token` : `https://${domain}/oauth/authorize`;
         const flow = ejabberd ? 'implicit' : 'code';
-        // libtacky's carried sign-in (since 1.2.16), its verifier stood in for by the state.
+        // libtacky's carried sign-in, its verifier stood in for by the state.
         const oauth_pending = `tp1.${btoa(JSON.stringify({ acc, flow, state }))}`;
         return { url: `${page}?${q.toString()}`, state, flow, redirect_uri: redirect, oauth_pending };
     }
@@ -663,7 +663,7 @@ export class MockTransport implements Transport {
                 };
             case 'account.add':
                 this.#accounts.add(acc);
-                // libtacky's anonymous account (guests, since 1.3.0-rc1): the server binds a JID of its own.
+                // libtacky's anonymous account (guests): the server binds a JID of its own.
                 if (args.anonymous === 1 || args.anonymous === true) mockAnonymous(this.#featureState).set(acc, String(args.nick ?? ''));
                 if ('password' in args) this.#passwords.set(acc, String(args.password ?? ''));
                 this.#storeAccountFields(acc, args);
@@ -728,7 +728,7 @@ export class MockTransport implements Transport {
                 this.#emit('account', 'Disabled', { acc });
                 this.#emit('conn', 'State', { acc, state: 'disconnected' });
                 return null;
-            // libtacky 1.3.0-rc1: off for this run (kept enabled), and on again; a disabled one is refused.
+            // Off for this run (kept enabled), and on again; a disabled one is refused.
             case 'account.disconnect':
                 if (!this.#enabled.has(acc) || this.#disconnected.has(acc)) return '';
                 this.#disconnected.add(acc);
@@ -812,7 +812,7 @@ export class MockTransport implements Transport {
                 // (the marker is only what a restart would act on).
                 if (this.#storageStatus !== 'pending-encrypt' && this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
                 if ('key' in args) {
-                    // The device slot as the first and only one (libtacky 1.0.0-beta7).
+                    // The device slot as the first and only one.
                     if (atob(String(args.key ?? '')).length !== 32) throw new Error('key must be exactly 32 bytes');
                     this.#deviceKey = String(args.key);
                     this.#keyOnly = true;
@@ -993,7 +993,7 @@ export class MockTransport implements Transport {
                     ...(args.thread ? { thread: String(args.thread) } : {}),
                     ...(root ? { thread_root_ts: root.timestamp } : {}),
                     ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
-                    // A reply of ours says its body holds no quote (libtacky 1.2.26 reply_fallback).
+                    // A reply of ours says its body holds no quote (libtacky reply_fallback).
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts), reply_fallback: true } : {}),
                     ...silentOf(args),
                     // XEP-0439 chips and buttons of ours (mock/quick-replies.ts).
@@ -1036,7 +1036,7 @@ export class MockTransport implements Transport {
                     headers: ['Authorization', 'Bearer mock'],
                     max_file_size: 10 * 1024 * 1024,
                     encrypt: this.#omemoOn(jid) || this.#mlsSeals(jid),
-                    // As libtacky 1.3.0 asks the slot: a sealed chat's file as
+                    // As libtacky asks the slot: a sealed chat's file as
                     // application/octet-stream (the mock keeps the name in its url).
                     content_type: this.#omemoOn(jid) || this.#mlsSeals(jid) ? 'application/octet-stream' : String(args.mime ?? ''),
                 } as unknown as JsonValue;
@@ -1346,8 +1346,8 @@ export class MockTransport implements Transport {
                     }
                 }
                 this.#emit('setting', 'Changed', { ...(args.acc ? { acc: String(args.acc) } : {}), key: String(args.key ?? ''), value: String(args.value ?? '') });
-                // The at-rest walk (file.tcl's Sweep, file <Sweep> since
-                // libtacky 1.2.0): each account's cached OMEMO files decrypted
+                // The at-rest walk (file.tcl's Sweep, file <Sweep>): each
+                // account's cached OMEMO files decrypted
                 // in place, or sealed again, in a few steps.
                 if (args.key === 'keep_attachments_decrypted') {
                     const mode = String(args.value ?? '') === '1' ? 'unseal' : 'seal';
@@ -1920,7 +1920,7 @@ function mockColor(text: string): string {
 function noteOf(args: Args): Partial<Attachment> {
     const out: Partial<Attachment> = {};
     if (args.kind === 'voice' || args.kind === 'video_note') out.kind = args.kind;
-    // `-animation 1` (libtacky 1.3.0): the share read back as a GIF, as a receiver reads https://ns.another.im/animation/0.
+    // `-animation 1`: the share read back as a GIF, as a receiver reads https://ns.another.im/animation/0.
     else if (args.animation === 1 || args.animation === true) out.kind = 'animation';
     if (Number(args.duration) > 0) out.duration = Number(args.duration);
     if (Number(args.width) > 0) out.width = Number(args.width);
@@ -1939,7 +1939,7 @@ function silentOf(args: Args): Partial<Message> {
 }
 
 /**
- * `send_file -caption` and `-reply_to_ts` (libtacky 1.1.5) on the row the
+ * `send_file -caption` and `-reply_to_ts` on the row the
  * mock stored: the caption is folded into it as libtacky folds its caption
  * message (`content.caption`, `caption_ts`), the reply its own.
  */

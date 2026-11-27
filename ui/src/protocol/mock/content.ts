@@ -5,7 +5,7 @@ import { mockHandler, type MockContext } from './handlers.js';
 import { stanzaId } from './ids.js';
 
 /*
- * libtacky 1.1.5's richer content in the mock: the sends (send_contact,
+ * libtacky's richer content in the mock: the sends (send_contact,
  * send_location with a venue, polls send/vote/close/results (and
  * `mock polls`, a room's four polls, and `mock poll_vote`, someone's vote),
  * set_caption), `roster last_activity` for a gateway's contact, and
@@ -452,7 +452,7 @@ mockHandler('mock.content', (args, ctx) => {
 /*
  * The gateway contact of the fixtures (Mari Kask, TELEGRAM_PEER) as a bot
  * with a full profile once `mock content` ran with `bot: 1`: what tackygram
- * 0.3.5 says of a Telegram bot -- its vCard's About, phone, birthday,
+ * says of a Telegram bot -- its vCard's About, phone, birthday,
  * @username and site, a client/bot identity, its /commands and its page's
  * commands. Read by contacts.ts (vcard fetch) and people.ts (disco info,
  * adhoc list and execute).

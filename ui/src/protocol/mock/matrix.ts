@@ -6,7 +6,7 @@ import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 import { addMockService, MATRIX_SERVICE } from './people.js';
 
 /*
- * libtacky's module `matrix` as libtacky 1.2 has it (docs/protocol/matrix-e2e-0.md,
+ * libtacky's module `matrix` as libtacky has it (docs/protocol/matrix-e2e-0.md,
  * the schema's module `matrix`): a Matrix gateway at
  * matrix.another.im (people.ts lists it once the world is added), an encrypted DM with Bob of
  * matrix.org (two devices, neither verified), an unencrypted DM with Dave,

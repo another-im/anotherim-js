@@ -169,7 +169,7 @@ mockHandler('vcard.set', (args, ctx) => {
 });
 
 /**
- * `vcard visibility`: the level chosen (libtacky 1.2.1), else the vCard's
+ * `vcard visibility`: the level chosen, else the vCard's
  * access read off the card, public or contacts.
  */
 mockHandler('vcard.visibility', (_args, ctx) => {
@@ -249,7 +249,7 @@ function addStranger(ctx: MockContext, jid = 'kadri.kask@another.im', name = 'Ka
     if (had) return had;
     const chat: ChatEntry = {
         jid,
-        // The name their own message carried (libtacky 1.1.3): nobody
+        // The name their own message carried: nobody
         // vouched for it, so the app shows the address beside it.
         name,
         name_source: 'carried',

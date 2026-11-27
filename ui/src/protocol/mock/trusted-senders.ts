@@ -6,7 +6,7 @@ import { ROSTER } from './fixtures.js';
 import { MOCK_ROOMS, type MockRoom } from './rooms.js';
 
 /*
- * The senders trusted for auto-download, as libtacky 1.3.0-beta6 keeps them
+ * The senders trusted for auto-download, as libtacky keeps them
  * (`file trusted_senders`, `trust_sender`, `untrust_sender`, `<TrustedSenders>`)
  * and its gate's sender half (`file sender_admitted`): a mutual contact,
  * ourselves or a trusted sender; a room's occupant by the real JID the room

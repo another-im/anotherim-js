@@ -10,7 +10,7 @@ import { wireBool } from '../coerce.js';
  * The chat list's tags (libtacky's tags.tcl), which the app draws as
  * workspaces, kept in memory: the three built-in ones (not drawn) and the
  * user's, none at first; the first `workspaces` verb makes Default (as
- * tags.tcl has it since 1.3.0-rc5: every chat, first, in front, the last
+ * tags.tcl has it: every chat, first, in front, the last
  * one never removed), and `mock workspaces` adds the samples a screen asks
  * for (WORKSPACE_SAMPLES). Every change is announced as `tags <Changed>`
  * with the whole list and the active id, as the backend does.
@@ -29,7 +29,7 @@ interface TagsState {
     gone: string[];
     /** A host of workspaces came (tags.tcl's Floor): Default made, the last workspace kept. */
     floor: boolean;
-    /** The Workspaces switch (tags.tcl's Switch, libtacky 1.3.0-rc7): null until a device sets it. */
+    /** The Workspaces switch (tags.tcl's Switch): null until a device sets it. */
     switch: boolean | null;
 }
 
@@ -100,7 +100,7 @@ function find(s: TagsState, id: string): Tag | undefined {
 
 function announce(ctx: MockContext, s: TagsState): void {
     ctx.emit('tags', 'Changed', { tags: all(s) as unknown as JsonValue, active: s.active });
-    // The successor's name, told with it (libtacky 1.3.0-rc1).
+    // The successor's name, told with it.
     ctx.emit('workspaces', 'Changed', { tags: all(s) as unknown as JsonValue, active: s.active });
 }
 
@@ -133,15 +133,15 @@ mockHandler('tags.select', (args, ctx) => {
 /** tags.tcl's FILTER_KEYS: the criteria a host may send. */
 const FILTER_KEYS = [
     'accounts', 'bot', 'channel', 'chat_accounts', 'chats', 'exclude', 'exclude_accounts', 'groups', 'jid', 'kind', 'muted', 'unread',
-    // The workspace keys (libtacky 1.3.0-rc1).
+    // The workspace keys.
     'auto', 'color', 'domains', 'notify', 'skip_accounts', 'skip_domains', 'skip_types', 'symbol', 'types',
-    // A workspace's own pins (1.3.0-rc1), the pin verbs' alone.
+    // A workspace's own pins, the pin verbs' alone.
     'pins',
-    // A workspace's category rules (1.3.0-rc4).
+    // A workspace's category rules.
     'room_categories',
-    // A workspace's appearance (1.3.0, tags-0.md §3d).
+    // A workspace's appearance (tags-0.md §3d).
     'theme', 'accent', 'shape', 'wallpaper',
-    // A workspace's description (1.3.0-rc7, tags-0.md §3e).
+    // A workspace's description (tags-0.md §3e).
     'description',
 ];
 const TYPES = ['people', 'bots', 'groups', 'channels', 'rooms', 'secret'];
@@ -426,7 +426,7 @@ export const MOCK_BOT = '100200500@telegram.another.im';
 export const MOCK_CHANNEL = '-1009876543@telegram.another.im';
 
 /*
- * The rows a People / Bots / Groups / Channels tag sorts (anotherim-js #84):
+ * The rows a People / Bots / Groups / Channels tag sorts:
  * a bot contact (`bot`, its client/bot identity known) and a broadcast
  * channel (`channel`, its https://ns.another.im/room/1 form says so), each with an
  * unread message so the tabs' counts show them. Asked for, not in the
@@ -470,7 +470,7 @@ function pinOf(acc: unknown, jid: unknown): { acc: string; jid: string } | null 
 }
 
 /**
- * A workspace's pins (tags.tcl pinChange, since 1.3.0-rc1): its own
+ * A workspace's pins (tags.tcl pinChange): its own
  * list, or -- one that never had one -- the account lists' pins of the
  * chats it shows (ChatEntry.pinned), by place, an equal place in the
  * accounts' order, taken as its own at its first change. The account
@@ -544,7 +544,7 @@ function liveRow(c: ChatEntry): boolean {
 }
 
 /**
- * tags.tcl Sweep (libtacky 1.3.0-rc7), the part a screen meets: a
+ * tags.tcl Sweep, the part a screen meets: a
  * workspace that names its chats by hand (`chats`, a room's own) and no
  * rule, every one of them a row that is no chat of the list any more (a
  * room left, a chat closed), goes -- not as deleted; the one in front gives
@@ -588,7 +588,7 @@ mockHandler('workspaces.sweep', (_args, ctx) => {
     return mockSweep(ctx) as unknown as JsonValue;
 });
 
-/* Module `workspaces` (libtacky 1.3.0-rc1): the same list and verbs as `tags`, which is deprecated. */
+/* Module `workspaces`: the same list and verbs as `tags`, which is deprecated. */
 for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match']) {
     mockHandler(`workspaces.${verb}`, (args, ctx) => {
         workspacesHost(ctx);
@@ -597,7 +597,7 @@ for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match
 }
 
 /**
- * A workspace an older version (0.9.0-beta7..beta12) made by itself, come
+ * A workspace an older version made by itself, come
  * with that device's list: `auto` (`room <acc> <room>`, `account <acc>`),
  * `name`, `filter`, its id from the key as `tags ensure` made it. Answers
  * the id; nothing when the key is gone (an older device's ensure refuses it).

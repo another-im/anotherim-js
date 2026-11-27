@@ -3,7 +3,7 @@ import { findMockHandler, mockHandler, mockStartup, type MockContext } from './h
 import { addMockService } from './people.js';
 
 /*
- * libtacky 1.3's `chatmail` and `ox` modules (docs/protocol/mail-0.md), as
+ * libtacky's `chatmail` and `ox` modules (docs/protocol/mail-0.md), as
  * the mock's server would have them with a Delta Chat gateway at
  * delta.another.im: the gateway listed among the services once the world is
  * added (`mock.deltachat`, and by itself under the timed script, so `make

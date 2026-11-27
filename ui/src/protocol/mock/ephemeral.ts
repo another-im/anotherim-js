@@ -106,7 +106,7 @@ mockHandler('mock.ephemeral', (args, ctx) => {
 
 /**
  * `mock expire`: the disappearing rows of a chat whose time is up, told as
- * libtacky 1.1.10 tells them: with `preserve_history` on (the default) the
+ * libtacky tells them: with `preserve_history` on (the default) the
  * row is retracted, what it said kept as its history and its timer left on
  * it (`<Retracted>`); off, it is deleted (`<Expired>`).
  */

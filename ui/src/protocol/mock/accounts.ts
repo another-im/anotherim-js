@@ -33,7 +33,7 @@ function session(ctx: MockContext, token: string): SignUp {
 
 /*
  * `connect` is a notify whose answer is an event: `<Form>` (with the
- * challenges offered and the one answered, as libtacky 1.0.0-beta7 says
+ * challenges offered and the one answered, as libtacky says
  * them) once the server has sent its questions, then a `<MediaReady>` for a
  * CAPTCHA. Which challenges a host asks, by name: `closed.example` hands out
  * no accounts, `legacy.example` the pre-XEP-0004 fields alone,
@@ -60,7 +60,7 @@ function sendForm(ctx: MockContext, token: string, s: SignUp) {
 
 mockHandler('register.connect', (args, ctx) => {
     const token = String(args.token ?? '');
-    // `domain` since libtacky 1.0.0-alpha9; `host` alone is its old spelling.
+    // `domain`; `host` alone is its old spelling.
     const s = { host: String(args.domain ?? args.host ?? ''), challenge: String(args.challenge ?? 'pow') };
     signUps(ctx).set(token, s);
     ctx.later(() => {

@@ -5,7 +5,7 @@ import { nowUs } from './fixtures.js';
 import { stanzaId } from './ids.js';
 
 /*
- * Scheduled messages (https://ns.another.im/schedule/0) as libtacky 1.1.4 answers them:
+ * Scheduled messages (https://ns.another.im/schedule/0) as libtacky answers them:
  * a send with `at` is kept here, not in the history, listed by `schedule
  * list`, changed, cancelled or sent early, and told as `schedule <Changed>`
  * with the chat's count. At its time (a timer, so `make dev` shows a release
@@ -85,7 +85,7 @@ function refusal(ctx: MockContext, jid: string): string {
     const bare = jid.replace(/\?join$/, '');
     const chat = ctx.chats.find((c) => c.jid === jid || c.jid === bare);
     if (chat?.kind === 'mtproto') return 'secret';
-    // A room MLS seals (mls.ts' rooms; libtacky 1.3.0's `mls`): a scheduler would send it unencrypted.
+    // A room MLS seals (mls.ts' rooms; libtacky's `mls`): a scheduler would send it unencrypted.
     if ((ctx.state.get('mls-rooms') as Map<string, { on?: boolean }> | undefined)?.get(bare)?.on) return 'mls';
     if (chat?.pm || (bare.includes('/') && bare.split('/')[0] === ROOM)) return 'pm';
     if (chat?.groupchat || bare === ROOM) return 'not_subscribed';

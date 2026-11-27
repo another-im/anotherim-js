@@ -3,7 +3,7 @@ import type { Message } from '../model.js';
 import { mockHandler } from './handlers.js';
 
 /*
- * XEP-0439's sending side as libtacky 1.3.0 keeps it: `message send` with
+ * XEP-0439's sending side as libtacky keeps it: `message send` with
  * `responses` (values, each its own label) and `actions` ({id, label})
  * stores them on our own row, and a reader's press of one comes back as
  * `message <ActionSelected>` {acc chat id message_id from}. `mock

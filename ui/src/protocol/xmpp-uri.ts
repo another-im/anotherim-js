@@ -121,8 +121,8 @@ export function deviceLoginFromUri(text: string): DeviceLoginUri | null {
  * The host a device link's `ws` endpoint names when it is neither the
  * JID's own domain nor a subdomain of it; '' when it is, or when the link
  * names no endpoint. libtacky connects a linked account to that endpoint,
- * so a question about a link from elsewhere must name it (the audit of
- * 2026-10-27, U2). An endpoint that is no URL is named as written.
+ * so a question about a link from elsewhere must name it. An endpoint
+ * that is no URL is named as written.
  */
 export function foreignLoginHost(login: Pick<DeviceLoginUri, 'jid' | 'ws'>): string {
     if (!login.ws) return '';

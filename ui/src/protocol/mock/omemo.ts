@@ -313,7 +313,7 @@ mockHandler('omemo.set_mode', (args, ctx) => {
 /*
  * Not a backend method: a list grown with every reinstall, for the WebKit
  * smoke's screens of our own row's shield menu and the own devices page
- * (the user, 2026-10-27: a menu of 23 "Trust Device …" lines).
+ * (a menu of 23 "Trust Device …" lines).
  *
  *     anotherim.backend.notify('mock', 'omemoDevices', { n: 14 })
  *
@@ -348,7 +348,7 @@ mockHandler('mock.omemoDevices', (args, ctx) => {
 
 /**
  * Not a backend method: a send to a room that some members' keys could not
- * be reached for (libtacky #12), for the WebKit smoke's screens of the room's
+ * be reached for, for the WebKit smoke's screens of the room's
  * banner, our row's "Not delivered to ..." line and its Encryption
  * information card.
  *

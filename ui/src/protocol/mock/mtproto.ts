@@ -16,12 +16,12 @@ import { stanzaId } from './ids.js';
  * scripted run, `ready` two seconds later, as if she accepted on her phone.
  * Edits and reactions in a secret chat are refused, as libtacky refuses
  * them. The key is a fixed 36-byte hash, drawn as Telegram draws it. Mari
- * sent a picture, `mtproto:<id>/<chat tag>/<name>` as libtacky 1.1.3 names
+ * sent a picture, `mtproto:<id>/<chat tag>/<name>` as libtacky names
  * a secret chat's file: not on the device until it is opened (`file
  * download`, which the mock answers at once, the file then kept for `file
  * read`), never fetched by itself.
  *
- * The direct mode (libtacky 1.1.5, experimental: a Telegram-style secret
+ * The direct mode (experimental: a Telegram-style secret
  * chat with an XMPP contact's device): Pavel is online on two devices that
  * speak it (the picker), Mira on one (straight in), as the OTR mock has
  * them. A chat started with a device is `requested` and goes `ready` when
@@ -299,8 +299,8 @@ mockHandler('mtproto.end', (args, ctx) => {
     return 'ended';
 });
 
-// As libtacky since the user's rule of 2026-10-25 that no message is ever
-// deleted: the chat ends and its rows leave it for the message archive
+// As libtacky, which never deletes a message: the chat ends and its rows
+// leave it for the message archive
 // (message <Cleared>); only a pending offer, which has none, goes.
 mockHandler('mtproto.forget', (args, ctx) => {
     const [jid, c] = chatOf(args, ctx);

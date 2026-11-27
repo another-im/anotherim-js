@@ -85,7 +85,7 @@ export interface MuxService {
         invite_max_uses?: number;
         /** How the service finds anonymous logins of its server (mux-policy-0); '' when the operator says there are none, so no guest signs in there. */
         anonymous_users?: string;
-        /** The web app whose guest page takes the service's guests (mux -web, since libtacky 1.3.0-rc1); '' when it names none. */
+        /** The web app whose guest page takes the service's guests (mux -web); '' when it names none. */
         web?: string;
     };
 }
@@ -194,7 +194,7 @@ export interface MuxInvite {
     id?: string;
     token?: string;
     uri?: string;
-    /** The https page mux 0.1 still sends; never shown or shared: invite links are `xmpp:` only (2026-11-23). */
+    /** The https page mux 0.1 still sends; never shown or shared: invite links are `xmpp:` only. */
     landing_url?: string;
     /** When it expires, µs since the epoch. */
     expire?: number;
@@ -204,7 +204,7 @@ export interface MuxInvite {
     uses?: number;
     /** Its `counter`: the uses granted on a link just made, the uses left in a listing; 0 also when unbounded. */
     counter?: number;
-    /** The uses it has left, 0 once used up; absent when it has no count (libtacky 1.3.0-rc1). */
+    /** The uses it has left, 0 once used up; absent when it has no count. */
     uses_left?: number;
     /** Revoked (a listing keeps it, marked). */
     revoked?: boolean;
@@ -419,8 +419,7 @@ export interface MuxPlace {
     /**
      * `from`: the channel (lower-case JID) whose message the room's row shows
      * as its preview, when that is not the row's own -- the room's newest
-     * message across its channels, folded or not (the user, 2026-11-27:
-     * "#dev · pavel: text").
+     * message across its channels, folded or not ("#dev · pavel: text").
      */
     head?: { room: string; open: boolean; channels: number; live?: boolean; from?: string };
     inner?: { room: string; setIn: boolean };
@@ -430,8 +429,8 @@ export interface MuxPlace {
 export type PlacedRow = ChatEntry & { mux_place?: MuxPlace };
 
 /**
- * The voice channel whose call we are in (the user's ask of 2026-11-27,
- * Discord's live channel), in its room's block at the top of the list:
+ * The voice channel whose call we are in (Discord's live channel), in its
+ * room's block at the top of the list:
  * its row, with who is in the call under it ({@link MuxLiveOccupant}).
  */
 export interface MuxLiveVoice {
@@ -465,8 +464,7 @@ export interface MuxLiveCall {
 /**
  * A small heading between an unfolded room's channels in the nested list:
  * the category the channels after it are under (TEXT, VOICE, ...), drawn
- * only when the room has more than one (lane CG, the user's ruling of
- * 2026-11-27). Not a row: no press, no key.
+ * only when the room has more than one. Not a row: no press, no key.
  */
 export interface MuxCategoryHead {
     mux_cat: true;
@@ -553,8 +551,8 @@ interface RoomListOpts {
     /**
      * The call we are in among the room's voice channels, null for none: that
      * room's block goes to the top of the list, above the pinned rows,
-     * unfolded, its live channel with its participants (the user's ask of
-     * 2026-11-27); back in its place and fold once we leave.
+     * unfolded, its live channel with its participants; back in its place
+     * and fold once we leave.
      */
     live?: (acc: string, room: string) => MuxLiveCall | null;
     /** The channels the user shows as rows of their own (lower-case JIDs, the room's bookmark), beside the room's. */
@@ -565,8 +563,8 @@ interface RoomListOpts {
 }
 
 /**
- * The chat list with each MUX room nested (the user's ruling of 2026-11-27,
- * in the all-chats list and any workspace not made for one room): the
+ * The chat list with each MUX room nested (in the all-chats list and any
+ * workspace not made for one room): the
  * room's row (its lobby under the room's name, or its newest row while the
  * lobby is not in the list) where the room's newest row stood, folded by
  * default (`open` says which rooms are unfolded); folded, what its channels
@@ -675,8 +673,8 @@ function liveBlock(acc: string, room: string, group: readonly ChatEntry[], call:
 }
 
 /**
- * A room's own workspace (the user's ruling of 2026-11-27, "Mattermost
- * mode"): no nesting, every channel of `room` a row of its own as the
+ * A room's own workspace ("Mattermost mode"): no nesting, every channel of
+ * `room` a row of its own as the
  * room lists them -- the lobby first under the room's name, then each
  * channel by its name in the room's order, the ones without a chat row
  * ({@link MuxGhost}) dimmed among them -- where the room's first row stood.
