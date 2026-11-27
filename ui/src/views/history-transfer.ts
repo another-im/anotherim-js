@@ -7,6 +7,7 @@ import { resourceOf } from '../state/secret-chat.js';
 import { registerDialogMeta } from '../state/dialogs.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { sasEmoji, sasLead, sasStyles } from './sas-compare.js';
 import './sheet.js';
 import './fingerprint.js';
 
@@ -33,6 +34,7 @@ registerDialogMeta('history-transfer', { surfaces: ['modal'] });
 export class AimHistoryTransfer extends LitElement {
     static override styles = [
         sharedStyles,
+        sasStyles,
         css`
             :host {
                 display: contents;
@@ -40,17 +42,6 @@ export class AimHistoryTransfer extends LitElement {
 
             p {
                 margin: 0 0 12px;
-            }
-
-            .lead {
-                display: flex;
-                gap: 10px;
-                align-items: flex-start;
-            }
-
-            .lead .glyph {
-                flex: none;
-                color: var(--accent);
             }
 
             .dim {
@@ -78,44 +69,6 @@ export class AimHistoryTransfer extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            /*
-             * Seven emoji in one row where they fit, else wrapped between
-             * emoji, never inside a name ("Strawberry", not "Strawberr y"):
-             * each takes its name's width.
-             */
-            .emoji {
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 10px 8px;
-                margin: 4px 0 14px;
-                padding: 0;
-                list-style: none;
-            }
-
-            .emoji li {
-                display: grid;
-                justify-items: center;
-                gap: 4px;
-                flex: 0 0 auto;
-                min-width: 48px;
-                max-width: 100%;
-                text-align: center;
-            }
-
-            .emoji .glyph {
-                font-size: 34px;
-                line-height: 1.1;
-            }
-
-            .emoji .name {
-                font-size: var(--font-size-tiny);
-                color: var(--text-dim);
-                /* Whole words; a name wider than the whole row (a long translation) breaks only then. */
-                word-break: normal;
-                overflow-wrap: break-word;
-            }
-
             .keys {
                 margin: 0 0 12px;
             }
@@ -131,14 +84,6 @@ export class AimHistoryTransfer extends LitElement {
             progress {
                 width: 100%;
                 margin: 0 0 12px;
-            }
-
-            .done .glyph {
-                color: var(--positive);
-            }
-
-            .failed .glyph {
-                color: var(--negative);
             }
         `,
     ];
@@ -197,17 +142,13 @@ export class AimHistoryTransfer extends LitElement {
                 return html`<p class="dim waiting">${t('Waiting for {device} to answer…', { device: this.#deviceName(v) })}</p>
                     <button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => tr.cancel()}>${t('Cancel')}</button>`;
             case 'compare':
-                return html`<p class="lead">
-                        <span class="glyph">${icon('shieldQuestion', 20)}</span>
-                        <span>
-                            ${v.role === 'receiver'
-                                ? t('Does {device} show the same emoji?', { device: this.#deviceName(v) })
-                                : t('{device} asks for your messages. Same emoji there?', { device: this.#deviceName(v) })}
-                        </span>
-                    </p>
-                    <ul class="emoji" role="img" aria-label=${t('Security emoji: {names}', { names: v.sas.map((e) => e.name || e.emoji).join(', ') })}>
-                        ${v.sas.map((e) => html`<li><span class="glyph" aria-hidden="true">${e.emoji}</span><span class="name">${e.name}</span></li>`)}
-                    </ul>
+                return html`${sasLead(
+                        'ask',
+                        v.role === 'receiver'
+                            ? t('Does {device} show the same emoji?', { device: this.#deviceName(v) })
+                            : t('{device} asks for your messages. Same emoji there?', { device: this.#deviceName(v) }),
+                    )}
+                    ${sasEmoji(v.sas, t('Security emoji: {names}', { names: v.sas.map((e) => e.name || e.emoji).join(', ') }), 'img')}
                     ${this.#keys(v)} ${v.notice ? html`<p class="dim notice" role="status">${v.notice}</p>` : nothing}
                     <button slot="actions" type="button" class="btn btn--danger mismatch" @click=${() => tr.cancel()}>${t("They don't match")}</button>
                     <button slot="actions" type="button" class="btn match" ?disabled=${!v.sas.length} @click=${() => tr.confirm()}>${t('They match')}</button>`;
@@ -216,21 +157,17 @@ export class AimHistoryTransfer extends LitElement {
                     ${v.total > 0 ? html`<progress max=${v.total} .value=${v.done}></progress>` : nothing}
                     <button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => tr.cancel()}>${t('Cancel')}</button>`;
             case 'done':
-                return html`<p class="lead done">
-                        <span class="glyph">${icon('shieldCheck', 20)}</span>
-                        <span class="summary">
-                            ${v.role === 'receiver'
-                                ? tn('{n} message was added to your chats.', '{n} messages were added to your chats.', v.count)
-                                : tn('{n} message was sent to your other device.', '{n} messages were sent to your other device.', v.count)}
-                        </span>
-                    </p>
+                return html`${sasLead(
+                        'done',
+                        v.role === 'receiver'
+                            ? tn('{n} message was added to your chats.', '{n} messages were added to your chats.', v.count)
+                            : tn('{n} message was sent to your other device.', '{n} messages were sent to your other device.', v.count),
+                        'summary',
+                    )}
                     <button slot="actions" type="button" class="btn finish" @click=${() => tr.dismiss()}>${t('Done')}</button>`;
             case 'failed':
             default:
-                return html`<p class="lead failed">
-                        <span class="glyph">${icon('shieldCross', 20)}</span>
-                        <span class="why">${transferFailure(v.reason)}</span>
-                    </p>
+                return html`${sasLead('failed', transferFailure(v.reason), 'why')}
                     <button slot="actions" type="button" class="btn finish" @click=${() => tr.dismiss()}>${t('Close')}</button>`;
         }
     }
