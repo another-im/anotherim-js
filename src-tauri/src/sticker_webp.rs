@@ -1,8 +1,7 @@
 //! A picture made into a sticker: decoded, fitted into 512 px on its longer
-//! side and written as lossless WebP (the user, 2026-10-29: "I guess stickers
-//! should go to webP when we save it"), before the page hands it to
+//! side and written as lossless WebP, before the page hands it to
 //! `stickers add_files` or `stickers create_pack`. The host's work, not
-//! libtacky's (image work is the host's, 2026-09-29).
+//! libtacky's (image work is the host's).
 //!
 //! Pure Rust throughout: the `image` crate's PNG, JPEG (zune-jpeg), GIF and
 //! WebP decoders and image-webp's lossless encoder, no libpng, libjpeg or

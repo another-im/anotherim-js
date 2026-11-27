@@ -69,8 +69,8 @@ fn text(bytes: &[u8]) -> Option<String> {
 /// A string value under HKEY_CLASSES_ROOT\`key` (the per-user classes
 /// over the machine's, as Windows itself resolves a scheme), REG_SZ or
 /// REG_EXPAND_SZ, with its `%NAME%`s expanded: what another program's
-/// installer wrote for a class, in whichever of the two it chose (the
-/// shell audit of 2026-11-03, D-5). RRF_RT_ANY, since a REG_EXPAND_SZ
+/// installer wrote for a class, in whichever of the two it chose.
+/// RRF_RT_ANY, since a REG_EXPAND_SZ
 /// filter without RRF_NOEXPAND is refused; Windows expands it, and
 /// url_scheme::expand covers one that comes back as written.
 pub fn read_class_str(key: &str, name: &str) -> Option<String> {

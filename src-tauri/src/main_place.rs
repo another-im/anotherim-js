@@ -1,8 +1,6 @@
-//! The main window's place on Windows, kept between starts (the shell
-//! audit of 2026-11-02, windows-7): every start used to open it at
-//! 1100x720 where Windows put it, unmaximised, on the primary screen, and a
-//! tray app started at login and brought back several times a day had to be
-//! put back each time. Its last place and size in the ordinary state, and
+//! The main window's place on Windows, kept between starts, so a tray app
+//! started at login and brought back several times a day need not be put
+//! back each time. Its last place and size in the ordinary state, and
 //! whether it was maximised, are kept in `main-window.json` (or
 //! `main-window-NAME.json` under `--profile NAME`) in the app's config
 //! directory, written as the app quits or hides the window, and given back

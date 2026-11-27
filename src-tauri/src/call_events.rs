@@ -67,8 +67,8 @@ pub const SEALED_READ: &str = "notify.SealedRead";
 pub const OWN_READ: &str = "message.OwnRead";
 
 /// A chat read or written on another device, for the shell to withdraw its
-/// notice while the page is paused (the user, 2026-11-01: "739 new
-/// notifications" from a chat answered on the desktop): libtacky's call
+/// notice while the page is paused (else a chat answered on the desktop
+/// piles up hundreds of notices): libtacky's call
 /// tier says `notify <SealedRead>` (a sent carbon, a `<displayed/>`
 /// marker's, a XEP-0490 read position, with the messages locked), a full
 /// client `message <OwnRead>` (the read watermark moved, here or on another
@@ -84,8 +84,7 @@ pub fn read_event(frame: &str) -> Option<(&'static str, &str)> {
 /// opened or closed (`storage <Unlocked>`, `<Locked>`) or a migration done
 /// (`<MigrationComplete>`), the events the page's store re-asks the status
 /// on. The window kept over the keyguard for a call (MainActivity
-/// `overLockForCall`) asks again on them instead of every 2 s (the shell
-/// audit of 2026-11-02, android-15).
+/// `overLockForCall`) asks again on them instead of every 2 s.
 pub const STORAGE_EVENTS: [(&str, &str); 3] =
     [("Unlocked", "storage.Unlocked"), ("Locked", "storage.Locked"), ("MigrationComplete", "storage.MigrationComplete")];
 

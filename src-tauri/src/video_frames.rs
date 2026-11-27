@@ -21,7 +21,7 @@
 //! Only the backend's own streams are ever connected to: on Windows a pipe
 //! `\\.\pipe\tv-<hex>`, elsewhere a `tv-<hex>.sock` directly in the
 //! backend's frame directory (`<cache>/frames`, `Streams::under`), never a
-//! socket of that name anywhere else on the disk (review 2026-11-08 N3).
+//! socket of that name anywhere else on the disk.
 //!
 //! One reader thread per stream, started by the first request for it: the
 //! stream serves one reader at a time and skips a slow one to its newest

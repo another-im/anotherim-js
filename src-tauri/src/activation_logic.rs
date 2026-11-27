@@ -1,5 +1,5 @@
 //! The plain-`std` half of raising a window with a startup token
-//! (`activation.rs` is the GTK half; linux-5, 2026-11-02): which token a
+//! (`activation.rs` is the GTK half): which token a
 //! second launch carries, how it travels to the instance already running,
 //! and the X11 time inside one. `make test-shell` compiles this file alone.
 //!

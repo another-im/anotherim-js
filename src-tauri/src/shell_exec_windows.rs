@@ -1,8 +1,7 @@
 //! Opening a file or a link on Windows: ShellExecuteExW, what Explorer
 //! does on a double-click, in place of a `rundll32 url.dll,
 //! FileProtocolHandler` child per open, whose every failure (no program
-//! for the kind, access denied) was lost with it (the shell audit of
-//! 2026-11-02, windows-10). open.rs and links.rs check what may be opened
+//! for the kind, access denied) would be lost with it. open.rs and links.rs check what may be opened
 //! and say a failure in the page's words; this only hands it over.
 //!
 //! On a thread of its own with COM in a single-threaded apartment, as the
@@ -11,7 +10,7 @@
 //! SEE_MASK_FLAG_NO_UI leaves the error to the page rather than a system
 //! box. The caller is a sync command on the main thread, which is also the
 //! one that pumps this process's windows: it waits only `ANSWER_WAIT` for
-//! the answer (the 2026-11-03 audit, D-1). A refusal comes back within
+//! the answer. A refusal comes back within
 //! that (no program for the kind, no such file, access denied: a registry
 //! look), so the page still says it; a handler's start that takes longer
 //! (a browser's cold start, a Store app, Office's DDE, which broadcasts to

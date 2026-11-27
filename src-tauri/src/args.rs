@@ -1,9 +1,9 @@
 //! The arguments every start of the backend gets, with nothing of Tauri in
 //! them so `make test-shell` compiles this file alone, as it does loopback.rs.
 //!
-//! `-app-name another-im-js` names the product: since 0.14 every client keeps
-//! its profile under `<base>/libtacky/<product>` (the user's ruling, relayed
-//! 2026-09-25; no migration, the person logs in again), so on a desktop taco
+//! `-app-name another-im-js` names the product: every client keeps
+//! its profile under `<base>/libtacky/<product>` (no migration from the
+//! older shared one: the person logs in again), so on a desktop taco
 //! computes `~/.config/libtacky/another-im-js`, `~/.local/share/libtacky/another-im-js`
 //! and `~/.cache/libtacky/another-im-js` from it, and the Qt client is no longer
 //! sharing a store with this shell. On Android, where the directories are
@@ -72,7 +72,7 @@ pub fn env_debug_args(own: &[String], env: impl Fn(&str) -> Option<String>) -> V
 /// Whether the backend starts with a log level and with a log file of the
 /// start's (the command line's or the environment's): (level, file). The
 /// page then leaves its stored `log_level` / `log_to_file` unpushed for
-/// the run (interop #40).
+/// the run.
 pub fn debug_given(own: &[String], env: impl Fn(&str) -> Option<String>) -> (bool, bool) {
     let mut all = own.to_vec();
     all.extend(env_debug_args(own, env));

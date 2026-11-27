@@ -35,8 +35,7 @@ pub const TOKEN_PREFIX: &str = "shell-";
 /// 0` heard while the app was in the background reached the backend after
 /// it was back in front, which then showed "No network" and held the
 /// session, and an `online` said in front arrived once Android had blocked
-/// the app again (the user, 2026-10-04: "Android version says 'No
-/// network'"). These go without a token and are not waited for.
+/// the app again. These go without a token and are not waited for.
 pub const NOT_ANSWERED: &[(&str, &str)] = &[
     ("conn", "network_changed"),
     ("conn", "pull"),
@@ -62,8 +61,7 @@ pub const SHELL_TIMEOUT: Duration = Duration::from_secs(30);
 /// a phone with a few hundred MB of history is well past half a minute.
 /// Under the 30 s every other request has, the Android shell gave up on a
 /// decrypt still running, kept both keys of a store that went plaintext
-/// anyway, and the page put the person's choice back (the audit of
-/// 2026-11-02, P1). An hour: no store takes that long, and a backend that
+/// anyway, and the page put the person's choice back. An hour: no store takes that long, and a backend that
 /// never answers still ends.
 pub const MIGRATION_TIMEOUT: Duration = Duration::from_secs(3600);
 

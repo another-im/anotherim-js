@@ -1,5 +1,5 @@
 //! Staying in the background and starting at login through the XDG
-//! Background portal, in the Flatpak (linux-8, 2026-11-02).
+//! Background portal, in the Flatpak.
 //!
 //! GNOME without the AppIndicator extension has no tray host, so "Stay
 //! connected when closed" was unavailable there and closing the window quit
@@ -7,8 +7,8 @@
 //! its own. `org.freedesktop.portal.Background.RequestBackground` answers
 //! both: once the person allows it, the desktop lists the app among its
 //! background apps (GNOME's quick settings, "Background Apps"), from where
-//! it is reopened or quit -- counted as shown, as a tray icon is (the
-//! supervisor's ruling R2) -- and with `autostart` the portal writes the
+//! it is reopened or quit -- counted as shown, as a tray icon is -- and
+//! with `autostart` the portal writes the
 //! login entry on the host, starting `anotherim --background` in the
 //! sandbox. Outside the Flatpak nothing here runs: GNOME's list is of
 //! sandboxed apps, so a host-run app would be left running unseen.

@@ -1,7 +1,7 @@
 //! The system's 12- or 24-hour clock, asked once at start and handed to
 //! every page as `window.__ANOTHERIM_HOUR_CYCLE__` (app.rs's init script;
-//! ui/src/views/format.ts `hourCycle`): the user, 2026-11-18, "respect the
-//! system locale -- if my system is 24h, no need to show AM/PM". The page
+//! ui/src/views/format.ts `hourCycle`), so a 24-hour system shows no
+//! AM/PM. The page
 //! alone knows only its language (en-US: AM/PM), not the clock the system
 //! was set to. The reading of each answer is clock_logic.rs.
 //!

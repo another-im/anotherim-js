@@ -1,6 +1,5 @@
 //! Whether the system's clock is 12- or 24-hour, read from what each
-//! system writes it in (the user, 2026-11-18: "respect the system locale --
-//! if my system is 24h, no need to show AM/PM"), and the line that hands it
+//! system writes it in (a 24-hour system shows no AM/PM), and the line that hands it
 //! to every page (`window.__ANOTHERIM_HOUR_CYCLE__`, ui/src/views/format.ts).
 //! The asking is clock.rs; this is the reading. Plain `std`, so
 //! `make test-shell` compiles this file alone.

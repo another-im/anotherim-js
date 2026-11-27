@@ -3,9 +3,8 @@
 //! by a push").
 //!
 //! The Tauri app makes its backend in its setup, which runs only when
-//! MainActivity is created. A push that wakes the process with no activity
-//! used to show the sealed summary alone ("who and how many"). Now
-//! `PushConnectWorker.kt` starts a backend here, lets it connect and catch
+//! MainActivity is created. For a push that wakes the process with no
+//! activity, `PushConnectWorker.kt` starts a backend here, lets it connect and catch
 //! up, posts the real notices and stops it again. Kotlin drives it over JNI
 //! (`HeadlessBackend.kt`) and reads its frames by polling, so the backend
 //! thread never calls into Java for them.
@@ -58,7 +57,7 @@ static ARRIVED: Condvar = Condvar::new();
 
 /// Set by `wake`: the poll waiting now (or the next one) returns at once
 /// with nothing, so a long-waiting session (ConnectedService's, which
-/// polls for many seconds; the shell audit of 2026-11-03, A-7) looks at
+/// polls for many seconds) looks at
 /// its stop without a timer.
 static WOKEN: AtomicBool = AtomicBool::new(false);
 

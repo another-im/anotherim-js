@@ -1,9 +1,7 @@
 //! When the desktop shell lets the webview show its own context menu.
 //!
 //! WebKitGTK's menu for a page (Back, Forward, Stop, Reload, and Inspect
-//! Element in a dev build) is no menu of this app's (the user, 2026-10-27:
-//! "pressing right mouse button in the chat sometimes still opens browser
-//! context menu with reload"). The page cancels every right-click outside a
+//! Element in a dev build) is no menu of this app's. The page cancels every right-click outside a
 //! text field itself (ui/src/views/empty-space.ts), on every desktop
 //! engine; on Linux `app.rs` also answers WebKitGTK's `context-menu`
 //! signal with this, so a right-click the page missed shows nothing either.

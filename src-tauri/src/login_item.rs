@@ -1,4 +1,4 @@
-//! Open at Login on macOS (macos-11): the app registered as its own login
+//! Open at Login on macOS: the app registered as its own login
 //! item through `SMAppService.mainAppService` (macOS 13 and later), the
 //! same "Start with the system" setting Linux's XDG autostart entry is
 //! (background.rs). Without push on a Mac the app has to run to receive

@@ -153,9 +153,9 @@ struct Backend(Mutex<Option<Tacky>>);
 /// runs `taco destroy` -- the stores closed, every stream closed politely.
 ///
 /// Managed state is never dropped by Tauri, so without this the process
-/// exited with the backend still in it (review 2026-09-29, M6): the server
-/// kept a hibernated stream-management session and held or lost what was
-/// sent to it meanwhile, and no store was closed. Called from
+/// would exit with the backend still in it: the server would keep a
+/// hibernated stream-management session and hold or lose what was sent to
+/// it meanwhile, and no store would be closed. Called from
 /// `RunEvent::Exit` and before the push-started path's own `exit`. The
 /// backend is taken out under the lock and dropped after it, so a
 /// `tacky_send` racing the exit finds "not running" rather than waiting on
@@ -449,13 +449,11 @@ pub(crate) fn no_native_menu(window: &tauri::WebviewWindow) {
     }
 }
 
-/// No pinch-zoom of the page on a touchpad (the user: "we need to disable
-/// multitouch zoom at least in the desktop"): WebKitGTK scales the page on
+/// No pinch-zoom of the page on a touchpad: WebKitGTK scales the page on
 /// GTK's touchpad pinch itself, before the page could cancel anything
 /// (ui/src/views/no-zoom.ts stops the other engines). Two holds on it. The
-/// view's GDK window stops asking for touchpad gestures; that alone let the
-/// pinch through (the user, 2026-10-05: "In Linux pinch to zoom on touchpad
-/// still work"): the view shares its toplevel's GDK window, which GTK keeps
+/// view's GDK window stops asking for touchpad gestures; that alone lets the
+/// pinch through: the view shares its toplevel's GDK window, which GTK keeps
 /// asking for them, so they still arrive. So the view's own `event` signal,
 /// whose handlers run before WebKit's class handler (it is RUN_LAST), stops
 /// every touchpad pinch outright: WebKit's zoom gesture never sees one. A
@@ -496,8 +494,7 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
 #[cfg(all(test, unix, not(target_os = "macos"), not(target_os = "android")))]
 pub(crate) static PORTAL_ASKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// A drag that starts in the page itself is no file drop (review
-/// 2026-11-08 N1). GTK hands the view's drag destination every drag over
+/// A drag that starts in the page itself is no file drop. GTK hands the view's drag destination every drag over
 /// it, its own included, and WebKitGTK offers as `text/uri-list` whatever
 /// the page set in its `dataTransfer`, which wry reads as dropped paths; so
 /// a page with script in it could name any file and read it back with
@@ -518,7 +515,7 @@ fn own_drags(window: &tauri::WebviewWindow) {
         view.connect_drag_motion(move |_, drag, _, _, time| {
             let dropped = app.state::<crate::dropped::Dropped>();
             dropped.own_drag(&label, drag.drag_get_source_widget().is_some());
-            // The time a drop of it raises the window with (#132).
+            // The time a drop of it raises the window with.
             dropped.drag_moved(&label, time);
             false
         });
@@ -529,8 +526,7 @@ fn own_drags(window: &tauri::WebviewWindow) {
 }
 
 /// Files dragged into the Flatpak from outside it come through the document
-/// portal (the user, 2026-10-21, Fedora 44, GNOME on Wayland, files from
-/// Nautilus: "drag&drop ... does not work"). The file manager offers them
+/// portal (GNOME on Wayland, files from Nautilus). The file manager offers them
 /// as `text/uri-list` with the host's paths, which the sandbox cannot open,
 /// and as `application/vnd.portal.files` (`.filetransfer` before it), a key
 /// GTK trades with the portal's RetrieveFiles for the same files under
@@ -715,7 +711,7 @@ fn no_empty_paste(window: &tauri::WebviewWindow) {
 ///
 /// No `-config-dir` either: with none, taco derives the directories from
 /// `-app-name another-im-js` (`args.rs`), `~/.config/libtacky/another-im-js` and
-/// its siblings, this product's own since 0.14. With `--profile NAME`
+/// its siblings, this product's own. With `--profile NAME`
 /// (profile.rs) the three are named outright, taco's own with
 /// `profiles/NAME` after them, and made here first; the shell's flag itself
 /// never reaches the backend.
@@ -819,7 +815,7 @@ struct DebugGiven {
 }
 
 /// For the page's preferences: a level or a file given at the start wins
-/// over the stored `log_level` / `log_to_file` for the run (interop #40),
+/// over the stored `log_level` / `log_to_file` for the run,
 /// so the page does not push the stored ones over them.
 #[tauri::command]
 fn debug_given() -> DebugGiven {
@@ -1104,7 +1100,7 @@ fn start_backend(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// A push start waiting with its notices (linux-3, push_linger.rs): it
+/// A push start waiting with its notices (push_linger.rs): it
 /// leaves once none of its notices is up and no push came for a while, or
 /// after a long while with no push at all, unless the app was made
 /// meanwhile. The decision is the main thread's, after any `rise` queued
@@ -1174,7 +1170,7 @@ pub(crate) fn push_heard() {
     linger_wake();
 }
 
-/// Make the whole app in a push start, once (linux-3): a notice of its
+/// Make the whole app in a push start, once: a notice of its
 /// clicked (`chat`: the notice's account and chat, opened by the page at
 /// start) or the app launched again. Then, and in an app already made,
 /// the window used last brought up with the click's or the launch's
@@ -1277,7 +1273,7 @@ pub fn run() {
     }
     // Windows: the process's AppUserModelID, before any window, and a
     // portable copy's registration of it, so its toasts are headed
-    // another.im rather than Windows PowerShell (aumid.rs, issue #28).
+    // another.im rather than Windows PowerShell (aumid.rs).
     #[cfg(target_os = "windows")]
     crate::aumid_windows::at_start();
     // Windows: xmpp: links routed here and the app in Default apps, for
@@ -1474,7 +1470,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             }
             // The window used last, of those shown; else the main one,
             // with the second launch's startup token (activation.rs).
-            // A push start (linux-3) makes the whole app first (`rise`).
+            // A push start makes the whole app first (`rise`).
             // A second launch with `--background` (the session's autostart
             // reaching a push start, or a script) shows nothing (`relaunched`).
             relaunched(app, argv);
@@ -1489,8 +1485,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
         // The native engine's video for the page (video_frames.rs): each
         // request on a thread of its own, since it may wait for a frame.
         // Only the backend's own streams, in its frame directory, are
-        // dialled; only the app's own page may read the answer (review
-        // 2026-11-08 N3).
+        // dialled; only the app's own page may read the answer.
         .register_asynchronous_uri_scheme_protocol("tackyvideo", |ctx, request, responder| {
             let path = request.uri().path().to_owned();
             let query = request.uri().query().map(str::to_owned);
@@ -1567,7 +1562,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             let _ = APP.set(app.handle().clone());
             crate::start_trace::step("setup");
             // No file dropped on a window is read from the user's keys or
-            // the app's own store (dropped.rs, review 2026-11-08 N1).
+            // the app's own store (dropped.rs).
             if crate::files::NATIVE_DROPS {
                 // Dropped files an earlier run held and never sent.
                 crate::files::sweep_dropped(app.handle());
@@ -1580,7 +1575,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             if let Some(uri) = crate::deep_link::xmpp_uri_in(std::env::args().skip(1)) {
                 crate::deep_link::put(uri);
             }
-            // Started by the UnifiedPush distributor for a push (linux-3):
+            // Started by the UnifiedPush distributor for a push:
             // no window, no backend, until a notice is clicked or the app
             // is launched (`rise`); only the connector and the notices.
             let push = started_for_a_push();

@@ -160,7 +160,7 @@ pub fn draws_frame(csd: bool, transparent: bool, maximized: bool, fullscreen: bo
 /// resize of a maximised or full-screen one): the main window's, as
 /// `draws_frame` has it. Any other window of the app's (a call's, an XML
 /// console's) is made without an alpha channel and has no shadow round it,
-/// its edges at its own border (forge #82).
+/// its edges at its own border.
 pub fn touch_frame(main: bool, csd: bool, transparent: bool, tiled: bool) -> bool {
     main && draws_frame(csd, transparent, false, false, tiled)
 }
@@ -226,8 +226,7 @@ pub fn holds_title_bar(system_title_bar: bool, live: bool, page_draws_now: bool)
 }
 
 /// The name macOS keeps the main window's place and size under
-/// (`NSWindow.setFrameAutosaveName`, macos-14: Mac apps reopen where they
-/// were; this one opened at 1100x720 in the default place at every start).
+/// (`NSWindow.setFrameAutosaveName`: Mac apps reopen where they were).
 /// One per profile, so two instances side by side keep a place each.
 pub fn main_frame_name(profile: Option<&str>) -> String {
     match profile {
@@ -242,7 +241,7 @@ pub fn main_frame_name(profile: Option<&str>) -> String {
 /// text and border colour per window (DWM), and on macOS, where the app's
 /// appearance (light or dark: the traffic lights, the system title bar,
 /// the save panel, the menus) and the windows' background follow the
-/// page's theme (macos-13). On Linux the page draws the title bar, or the
+/// page's theme. On Linux the page draws the title bar, or the
 /// system's keeps its theme.
 pub fn paints_caption(windows: bool, macos: bool) -> bool {
     windows || macos

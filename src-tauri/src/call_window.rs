@@ -16,7 +16,7 @@
 //! These three are refused from anything but a page window (a call window
 //! has its own, smaller capability, `capabilities/call.json`, without them,
 //! and is refused here too), and the ids they take are capped
-//! (`call_windows::ids_fit`; delta audit Low 8).
+//! (`call_windows::ids_fit`).
 //!
 //! From the call window's own page:
 //!
@@ -66,7 +66,7 @@ pub(crate) static CALLS: Registry = Registry::new();
 /// window's label.
 #[tauri::command]
 /// `ringing`: an incoming call not yet answered, which on a Mac comes up in
-/// front without the keyboard and bounces the Dock (macos-9); optional, so
+/// front without the keyboard and bounces the Dock; optional, so
 /// a page from before it raises as it did.
 pub async fn call_window_open(app: AppHandle, window: WebviewWindow, key: String, acc: String, sid: String, title: String, raise: bool, ringing: Option<bool>) -> Result<String, String> {
     from_page(&window)?;
@@ -85,7 +85,7 @@ pub async fn call_window_open(app: AppHandle, window: WebviewWindow, key: String
 }
 
 /// The call no longer rings (answered, declined, over): on a Mac the Dock
-/// stops bouncing and the window stops floating unless pinned (macos-9).
+/// stops bouncing and the window stops floating unless pinned.
 #[tauri::command]
 pub async fn call_window_rang(app: AppHandle, window: WebviewWindow, key: String) -> Result<(), String> {
     from_page(&window)?;
@@ -117,7 +117,7 @@ pub async fn call_window_raise(app: AppHandle, window: WebviewWindow, key: Strin
     }
 }
 
-/// The window the screen picker of call `key` comes up over (#155): the
+/// The window the screen picker of call `key` comes up over: the
 /// call's own window where it has one, else the page window that asks
 /// (a group call drawn in the main window), named as the desktop portal
 /// takes a parent -- `wayland:<xdg-foreign handle>` or `x11:<XID>` --
@@ -141,7 +141,7 @@ pub async fn call_window_parent(app: AppHandle, window: WebviewWindow, key: Stri
 
 /// Whether the call `key`'s window is up where the person sees it: there,
 /// neither minimised nor hidden. Its notices go to the system's
-/// notifications otherwise (#154: the page's line under the call's name is
+/// notifications otherwise (the page's line under the call's name is
 /// not seen in a window that is down).
 #[tauri::command]
 pub async fn call_window_shown(app: AppHandle, window: WebviewWindow, key: String) -> Result<bool, String> {
@@ -304,7 +304,7 @@ pub async fn call_window_snap(app: AppHandle, window: WebviewWindow) -> Result<(
 const MOBILE: &str = "the call is a screen here";
 
 /// The display kept awake while any call has a window, on macOS
-/// (`call_windows::awake_change`, macos-7): an NSProcessInfo activity with
+/// (`call_windows::awake_change`): an NSProcessInfo activity with
 /// idle display sleep disabled, user-initiated (no idle system sleep, no
 /// App Nap) and latency-critical, as FaceTime and Zoom hold one. The shell
 /// does not know whether a call is audio or video, so a voice call keeps
@@ -449,7 +449,7 @@ mod desk {
 
     /// The window's place (outer) and size (inner), in logical pixels. On
     /// native Wayland, where every window reads as at 0,0, the place is the
-    /// one kept before (`call_windows::frame_seen`; linux-10).
+    /// one kept before (`call_windows::frame_seen`).
     fn frame_of(window: &WebviewWindow) -> Option<Rect> {
         let s = window.scale_factor().ok()?;
         let p = window.outer_position().ok()?;
@@ -493,8 +493,7 @@ mod desk {
             }
             // Known but gone (closed as this was asked): made anew, the
             // call ended first if that window went without letting it go
-            // (a hang-up asked of it, the main window reloading; delta
-            // audit Low 9).
+            // (a hang-up asked of it, the main window reloading).
             gone(&app, &label);
         }
         let n = crate::page_window::NUMBERS.next();
@@ -527,7 +526,7 @@ mod desk {
                 crate::screen_protect::dress(&window);
                 crate::app::page_window_made(&window);
                 // A finger moves it, the tile as the window, and resizes it
-                // only from its edges (Linux; forge #82).
+                // only from its edges (Linux).
                 crate::window_frame::touch_window(&window);
                 awake(CALLS.labels().len());
                 show(&window, showing);
@@ -685,7 +684,7 @@ mod desk {
     /// The tile let go after a drag: to the nearest corner of its screen.
     pub(super) fn call_window_snap(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
         let e = CALLS.get(window.label()).ok_or_else(|| "not a call window".to_owned())?;
-        // No corner to go to where the app cannot place a window (linux-10).
+        // No corner to go to where the app cannot place a window.
         if !e.mini || !can_place() {
             return Ok(());
         }

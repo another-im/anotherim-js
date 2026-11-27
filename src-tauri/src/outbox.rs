@@ -4,8 +4,8 @@
 //! Every file sent from this device is copied into the outbox first, so the
 //! backend uploads from a path and a failed upload can be retried from the
 //! same bytes after a restart (`message retry_upload`). Nothing else ever
-//! removed a copy, so the folder grew by every file ever sent. The user's
-//! call (2026-10-01): keep the copies as the local copy of what was sent,
+//! removed a copy, so the folder would grow by every file ever sent. The
+//! copies are kept as the local copy of what was sent,
 //! bounded by a size cap -- the oldest go first, and a copy whose upload
 //! has not succeeded is never removed, since it is all a Retry has.
 //!
@@ -18,8 +18,8 @@
 //! keeps the file, makes its thumbnail, then hands the path to `send_file`,
 //! and only then is there a row (an album waits for all its files). A trim
 //! in that moment -- another upload finishing, the cap changed, another
-//! window's run -- removed the copy just kept, and the send named a missing
-//! file (the audit of 2026-10-26, finding 6). So a copy younger than
+//! window's run -- could remove the copy just kept, and the send name a
+//! missing file. So a copy younger than
 //! [`GRACE`] is never removed, whatever the cap; the page also names the
 //! paths it holds in flight (ui/src/state/outbox.ts).
 
@@ -126,8 +126,7 @@ pub fn trim(dir: &Path, cap: u64, keep: &HashSet<PathBuf>, grace: Duration) -> R
 /// copied it in (ShareInbox.kt: `<cache>/incoming/<share id>/<index>`):
 /// directly in a share's folder directly under `incoming`, a plain file
 /// and no link, its folder no link either. The only files `adopt` moves:
-/// the page names them, and it is not to hand the backend the disk (the
-/// shell audit of 2026-11-02, android-8).
+/// the page names them, and it is not to hand the backend the disk.
 pub fn adoptable(incoming: &Path, path: &Path) -> Result<PathBuf, String> {
     use std::path::Component;
     let refuse = || Err("not a shared file".to_string());
@@ -309,7 +308,7 @@ mod tests {
 
     #[test]
     fn a_copy_just_kept_for_sending_is_never_removed() {
-        // The audit of 2026-10-26, finding 6: a 600 MB video kept while a
+        // A 600 MB video kept while a
         // photo finishes; the photo's trim must not take the video's copy,
         // on no list yet, even though it alone puts the folder over the cap.
         let dir = outbox("young");

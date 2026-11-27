@@ -1,5 +1,5 @@
-//! How long an instance the UnifiedPush distributor started stays up
-//! (linux-3, 2026-11-02); the glue is app.rs's push start. Plain `std`, so
+//! How long an instance the UnifiedPush distributor started stays up; the
+//! glue is app.rs's push start. Plain `std`, so
 //! `make test-shell` compiles it alone.
 //!
 //! The distributor starts `anotherim --unifiedpush` for a push when no

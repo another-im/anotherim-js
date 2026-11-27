@@ -29,7 +29,7 @@
 //! shell's request waits for libtacky's answer and these hooks run on the
 //! UI thread; the sleep's hook then waits for that answer, at most
 //! `device_lock::SLEEP_WAIT_MS`, since the system sleeps as soon as the hook
-//! returns (macos-4) and the answer comes on the backend's thread. Neither arm can be run here (the build host is Linux): the
+//! returns and the answer comes on the backend's thread. Neither arm can be run here (the build host is Linux): the
 //! macOS one is compiled and its observers seen registering on a Mac, the
 //! Windows one compiled against x86_64-pc-windows-gnu.
 

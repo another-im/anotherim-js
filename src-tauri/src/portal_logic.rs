@@ -1,5 +1,4 @@
-//! The XDG desktop portal's requests, the plain half (linux-6, linux-8,
-//! 2026-11-02): where a request's answer comes, how a window is named to
+//! The XDG desktop portal's requests, the plain half: where a request's answer comes, how a window is named to
 //! the portal, and what its answers mean. The glue is portal.rs (the save
 //! dialog, file_save) and background_portal.rs (staying in the background
 //! and autostart); this is plain `std`, so `make test-shell` compiles it
@@ -107,7 +106,7 @@ pub fn saved_path(uris: &[String]) -> Option<PathBuf> {
     uris.iter().find_map(|u| file_uri_path(u))
 }
 
-/// What the Background portal's autostart entry starts (linux-8): the
+/// What the Background portal's autostart entry starts: the
 /// Flatpak's command, hidden, in the profile when one is named
 /// (autostart_entry.rs's arguments).
 pub fn background_commandline(profile: Option<&str>) -> Vec<String> {

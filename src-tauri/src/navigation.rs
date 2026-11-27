@@ -6,11 +6,9 @@
 //! the system's browser (`links.rs`), a file the page saves goes through
 //! the shell (`files.rs`). But a webview's own default actions do: a link
 //! or a file dropped on a part of the page that does not take it is
-//! loaded in the window, which is what a PDF dragged from the GNOME desktop
-//! did (the user, 2026-10-16: "the another.im window disappears and there
-//! is a 'Error opening file /home/ann/Desktop/toenx.pdf: No such file or
-//! directory'"): WebKitGTK loaded `file:///home/ann/Desktop/toenx.pdf`,
-//! which inside the Flatpak is not there, and WebKit's error page took the
+//! loaded in the window: a PDF dragged from the GNOME desktop makes
+//! WebKitGTK load `file:///home/ann/Desktop/toenx.pdf`,
+//! which inside the Flatpak is not there, and WebKit's error page takes the
 //! app's place in the window. The page guards against that itself
 //! (`ui/src/state/file-drop.ts`); this is the shell's half, for anything
 //! the page did not foresee.
@@ -47,8 +45,7 @@ pub fn may_load(uri: &str) -> bool {
 /// scheme than `tackyvideo://localhost`, or `http://tauri.localhost` beside
 /// `http://tackyvideo.localhost`) may read the answer and its headers;
 /// nothing for any other origin, and nothing for a request without one,
-/// which no browser makes across origins (review 2026-11-08 N3, in place
-/// of `*`).
+/// which no browser makes across origins (in place of `*`).
 pub fn cors_origin(origin: Option<&str>) -> Option<&str> {
     let origin = origin?;
     OWN_ORIGINS.iter().any(|own| origin.eq_ignore_ascii_case(own)).then_some(origin)

@@ -23,7 +23,7 @@
 //! never an address -- `https://` and `http://` are `sso_open`'s and stay
 //! there, so the two doors keep their separate, narrow checks.
 //!
-//! And one list of kinds (review 2026-09-29, H3): the bytes are a remote
+//! And one list of kinds: the bytes are a remote
 //! sender's, and the platform's opener runs what it is given -- an `.hta`,
 //! `.bat` or `.js` on Windows, a `.command` or `.app` on macOS, a
 //! `.desktop` file's `Exec=` on Linux. So "Open" takes any kind of file but
@@ -33,11 +33,9 @@
 //! judged on the name asked for and on the name it resolves to, so a link
 //! called `.pdf` to a saved `.hta` is still an `.hta`), and none without an
 //! extension, whose kind the opener would guess; such a file stays
-//! saved and the page says where. Since 2026-10-21 the rest goes to the
-//! app the system has for it, where it was a short list of pictures,
-//! sounds, videos and documents before: the page now asks the reader to
-//! open or to save a file it cannot show (the user: "Open should open the
-//! file by operating system preferred app"). Every file `file_save` writes is also
+//! saved and the page says where. The rest goes to the app the system has
+//! for it: the page asks the reader to open or to save a file it cannot
+//! show. Every file `file_save` writes is also
 //! marked as downloaded where the platform has a mark (`mark_downloaded`:
 //! `com.apple.quarantine` on macOS, the `Zone.Identifier` stream on
 //! Windows), so Gatekeeper and SmartScreen treat a file opened later from
@@ -72,12 +70,12 @@ const NEVER_OPENED: &[&str] = &[
     "diagcab", "mde", "mda", "mdb", "accde", "ade", "adp", "ins", "isp", "its", "iso", "img", "vhd", "vhdx",
     // ClickOnce, update and cabinet installers, Office add-ins, remote
     // desktop files, Windows Sandbox, themes and search connectors that
-    // reach a network share (the audit of 2026-10-23)
+    // reach a network share
     "appref-ms", "msu", "cab", "vsto", "rdp", "wsb", "theme", "themepack", "deskthemepack", "searchconnector-ms",
     // Certificates (opening one offers to install it as trusted), Access
     // shortcuts and runtime databases, printer exports (installed drivers),
     // Visual Studio macros, Exchange shortcuts, Outlook profiles, and the
-    // network-location shortcuts Explorer follows (the audit of 2026-10-27)
+    // network-location shortcuts Explorer follows
     "cer", "crt", "der", "p7b", "p7c", "pfx", "p12", "accdr", "mam", "maq", "mas", "mat", "maw", "printerexport",
     "vsmacros", "xnk", "prf", "afploc", "ftploc", "smbloc",
     // Office with macros, and the old binary formats
@@ -94,7 +92,7 @@ const NEVER_OPENED: &[&str] = &[
     "shtml", "mht", "mhtml", "webarchive", "svg", "svgz",
     // The interpreters a Windows or Mac user may have installed, which run
     // a script opened (Tcl/Tk, Lua, AutoHotkey, AutoIt), and Windows
-    // provisioning packages, applied with one consent (review 2026-11-08 N2)
+    // provisioning packages, applied with one consent
     "tcl", "tk", "lua", "ahk", "au3", "ppkg",
 ];
 
@@ -129,8 +127,8 @@ fn dropped(c: char) -> bool {
 }
 
 /// A file name a sender chose, made safe to join and to show, its letters
-/// kept in any script (forge #39 of libtacky: a Cyrillic name became one
-/// `_` a letter): the last path segment, without control and bidi
+/// kept in any script (a Cyrillic name never becomes one `_` a letter):
+/// the last path segment, without control and bidi
 /// characters or `: * ? " < > |`, no leading dot, no trailing dot or space,
 /// no Windows device name, and not longer than `NAME_MAX` bytes, cut on a
 /// character from the stem so the extension -- what `openable` and the
@@ -527,15 +525,15 @@ mod tests {
     fn a_program_a_sender_named_is_never_handed_to_the_opener() {
         let (dir, _) = downloads();
         for name in ["invoice.pdf.hta", "run.bat", "x.js", "x.command", "setup.EXE", "a.desktop", "page.html", "p.svg", "m.docm", "noextension", ".pdf",
-            // The audit of 2026-10-23.
+            // Installers, add-ins, remote desktop and the like.
             "invoice.appref-ms", "tool.pyz", "update.msu", "addin.vsto", "old.XLA", "query.iqy", "letter.rtf", "notes.one", "work.rdp", "a.theme", "x.searchconnector-ms", "p.mobileconfig",
-            // The audit of 2026-10-27 (S5): certificates, Access shortcuts,
+            // Certificates, Access shortcuts,
             // printer exports, VS macros, IE and FTP/SMB locations, old Python
             // bytecode, Outlook profiles, Safari archives.
             "root.cer", "ca.CRT", "a.der", "chain.p7b", "chain.p7c", "id.pfx", "id.p12", "db.accdr", "f.mam", "q.maq",
             "s.mas", "t.mat", "v.maw", "printers.printerexport", "m.vsmacros", "x.xnk", "outlook.prf", "old.pyo",
             "share.afploc", "share.ftploc", "share.smbloc", "page.webarchive",
-            // The review of 2026-11-08 (N2): scripts of interpreters a user
+            // Scripts of interpreters a user
             // may have installed, and provisioning packages.
             "notes.tcl", "ui.TK", "x.lua", "macro.ahk", "x.au3", "setup.ppkg"] {
             let file = dir.join(name);
@@ -552,8 +550,8 @@ mod tests {
 
     #[test]
     fn a_kind_the_page_cannot_show_goes_to_the_systems_app_unless_it_runs() {
-        // The user, 2026-10-21: "Open should open the file by operating
-        // system preferred app" -- archives, tables, notes, contacts, ebooks.
+        // Open hands the file to the system's app -- archives, tables,
+        // notes, contacts, ebooks.
         let (dir, _) = downloads();
         for name in ["data.csv", "archive.zip", "notes.md", "contacts.vcf", "book.fb2", "drawing.dwg", "track.gpx", "a.tar.gz"] {
             let file = dir.join(name);

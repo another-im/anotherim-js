@@ -98,8 +98,7 @@ pub const OFF_MARK: &str = "AutostartOff";
 /// Whether a start writes the `Run` value (background.rs): only one naming
 /// another exe that is gone (a portable copy moved), taken over by this
 /// one. None is ever written by default: starting with Windows is the
-/// person's choice alone, in the app or on the installer's finish page (the
-/// owner, 2026-11-25). A value turned off in Task Manager, one naming this
+/// person's choice alone, in the app or on the installer's finish page. A value turned off in Task Manager, one naming this
 /// exe, or one naming another copy that is there is left alone.
 pub fn write_at_start(run_value: Option<&str>, exe: &str, word: Option<&[u8]>, exists: impl Fn(&str) -> bool) -> bool {
     let Some(line) = run_value else {

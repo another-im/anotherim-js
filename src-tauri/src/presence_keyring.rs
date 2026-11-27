@@ -1,5 +1,5 @@
-//! The page's commands for the store's presence key, K2 of the split-vault
-//! design (2026-10-20); `src/presence_key.rs` has the rules and says why the
+//! The page's commands for the store's presence key, K2 of the split
+//! vault; `src/presence_key.rs` has the rules and says why the
 //! key exists. This file is the platforms behind its seams:
 //!
 //! - macOS: a Secure Enclave P-256 key (security-framework 3.x) created with
@@ -32,11 +32,10 @@
 //!   (PresenceUnlock.kt): here the commands answer none.
 //!
 //! Every name above -- the entries, the enclave key's label, the Hello
-//! credential -- is the store's own since the audit of 2026-10-26 (finding
-//! 1): `<name>.store.TAG`, TAG naming the data directory (profile.rs,
+//! credential -- is the store's own: `<name>.store.TAG`, TAG naming the data directory (profile.rs,
 //! `store_scoped`), so two installs with stores of their own (the Flatpak
 //! beside the AppImage, a profile, a directory given by hand) never share or
-//! replace a K2; since the audit of 2026-10-27 (S1) TAG is over the
+//! replace a K2; TAG is over the
 //! directory normalised, with a config directory given by hand folded in.
 //! The names from before -- [`Names::Rc1`], the ones 0.7.5-rc1 gave the
 //! store (its directory as spelled), then [`Names::Legacy`], the names above
@@ -204,8 +203,8 @@ fn platform(names: Names) -> Result<Box<dyn Presence>, PresenceError> {
     let challenge_kept = !plain_kept && challenge.get()?.is_some();
     // Hello's answer is the process's (hello::supported_now keeps it once
     // it came); one that just failed for another of the names is not asked
-    // again with pauses for this one (the shell audit of 2026-11-03, D-9:
-    // three names, three tries each, at every command while Hello is flaky).
+    // again with pauses for this one (three names, three tries each, at
+    // every command while Hello is flaky).
     let recent = hello::failed_recently();
     let keep = presence_key::windows_keep(
         plain_kept,
@@ -307,8 +306,7 @@ mod hello {
         /// RSA-2048 PKCS#1 v1.5 over SHA-256, the credential's only kind:
         /// deterministic, so one challenge always signs to one K2. Only
         /// `create` makes the credential (Hello's own prompt too); a read
-        /// that finds none answers `None` and makes nothing (the review of
-        /// 2026-10-20, finding 6: a credential made by a read signs to
+        /// that finds none answers `None` and makes nothing (a credential made by a read signs to
         /// another K2, which the store refuses as if it were a wrong key,
         /// when the truth is that the key is gone).
         fn sign(&self, challenge: &[u8], _reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError> {
@@ -453,8 +451,7 @@ mod mac {
     const LA_SYSTEM_CANCEL: isize = -4;
 
     /// Whether a CFError from the enclave's key calls is the person backing
-    /// out. Only the real cancel codes (the review of 2026-10-20, finding
-    /// 13): errSecUserCanceled, and LAError's userCancel / systemCancel only
+    /// out. Only the real cancel codes: errSecUserCanceled, and LAError's userCancel / systemCancel only
     /// when the error says it is LocalAuthentication's -- in the OSStatus
     /// domain -4 is errSecUnimplemented, a failure the person must hear
     /// about, not a cancel to swallow.
@@ -601,7 +598,7 @@ mod mac {
             match generic_password(acl_options(self.0)) {
                 Ok(bytes) => Ok(Some(bytes)),
                 Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
-                // Only the person's own cancel is one (finding 13); a failed
+                // Only the person's own cancel is one; a failed
                 // authentication is said.
                 Err(e) if e.code() == ERR_SEC_USER_CANCELED => Err(PresenceError::Cancelled),
                 Err(e) => Err(PresenceError::Failed(e.to_string())),
@@ -782,7 +779,7 @@ mod mac {
     }
 
     impl Presence for Mac {
-        /// What is kept decides (the review of 2026-10-20, finding 10): the
+        /// What is kept decides: the
         /// sealed blob is the enclave, the marker the keychain's access
         /// control, the bare 32 bytes the plain entry -- whatever a
         /// throwaway key would say today, since `create` may have fallen
@@ -818,7 +815,7 @@ mod mac {
         }
 
         /// The Mac's own Touch ID unlock of the last 30 s is tried first
-        /// (touch_reuse.rs, macos-3): when it is reused, K2 is read through
+        /// (touch_reuse.rs): when it is reused, K2 is read through
         /// that context with no second prompt; when it is not, or the
         /// keychain refuses the context, the read asks as it always did.
         fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
@@ -962,8 +959,7 @@ fn noted<T>(what: &str, out: &Result<Option<T>, String>) {
     crate::lock_log::note(&format!("presence key {what}: {said}"));
 }
 
-/// K2 for the page, with whether a prompt stood in front of it (the review
-/// of 2026-10-20, finding 4): the page lets the app lock take the answer as
+/// K2 for the page, with whether a prompt stood in front of it: the page lets the app lock take the answer as
 /// the person's own only when `prompted` is true -- the enclave, the
 /// keychain's access control, the LocalAuthentication gate, Windows Hello --
 /// and never for the plain entry Linux and a Windows without Hello keep,
@@ -1050,8 +1046,7 @@ mod tests {
         assert_eq!(crate::presence_key::derive_k2(&sig, &challenge), expect);
     }
 
-    /// On a Mac with a default keychain (the user on 0.7.11: "it asks 10
-    /// times"): a start as the page makes it -- the device key's probe and
+    /// On a Mac with a default keychain: a start as the page makes it -- the device key's probe and
     /// read, the presence key's probe, its read, and the probe again of a
     /// page reloaded -- asks the keychain three times over two entries,
     /// where it asked eight times. K2 kept as an ad hoc build keeps it,
