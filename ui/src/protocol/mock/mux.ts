@@ -454,6 +454,26 @@ mockHandler('mux.delete_channel', (args, ctx) => {
     return '';
 });
 
+/** A manager changes a channel (`mux update_channel`): its name, place or category; its row and the room's list follow. */
+mockHandler('mux.update_channel', (args, ctx) => {
+    const jid = low(String(args.jid ?? ''));
+    const [room, r] = roomOfChannel(ctx, jid);
+    if (!manager(r)) throw new Error('forbidden');
+    const c = r.channels.find((x) => low(x.jid) === jid)!;
+    if (args.name !== undefined) c.name = String(args.name);
+    if (args.position !== undefined) c.position = Number(args.position);
+    if (args.category !== undefined) {
+        c.category = String(args.category);
+        const row = ctx.chats.find((x) => x.groupchat && low(x.jid) === jid);
+        if (row) {
+            row.mux_category = c.category;
+            ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: row as unknown as JsonValue });
+        }
+    }
+    ctx.later(() => ctx.emit('mux', 'ChannelsChanged', { acc: ctx.acc, room, changed: [c.jid], removed: [] }), 10);
+    return '';
+});
+
 mockHandler('mux.overwrites', (args, ctx) => {
     const jid = low(String(args.channel ?? ''));
     const [, r] = roomOfChannel(ctx, jid);

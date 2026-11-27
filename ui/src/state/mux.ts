@@ -35,6 +35,7 @@ import { workspaces } from './workspaces.js';
 import { MLS1_NS, MLS_API, featuresOfRefusal, requiresMls } from '../protocol/mls-channel.js';
 import { mlsChannels, needsAppText } from './mls-channels.js';
 import { chatActions } from './chat-actions.js';
+import { chatlistView } from './chatlist-view.js';
 import { bookmarks } from './bookmarks.js';
 import { muxVoice } from './mux-voice.js';
 import { WEB_APPS, guestWebLink, roomServer } from './guest-link.js';
@@ -837,6 +838,47 @@ export class Mux extends Observable {
         return jid;
     }
 
+    /**
+     * Put channels under another category of their room (manage-channels,
+     * `mux update_channel -category`): one channel moved, or every channel
+     * of a category when it is renamed. '' when done, else the room's words
+     * (the first refusal stops the rest).
+     */
+    async setCategory(acc: string, room: string, channels: readonly string[], category: string): Promise<string> {
+        for (const c of channels) {
+            const why = await this.#run(acc, 'update_channel', { jid: low(c), category: category.trim() });
+            if (why) {
+                await this.refreshChannels(acc, room);
+                return why;
+            }
+        }
+        await this.refreshChannels(acc, room);
+        return '';
+    }
+
+    /**
+     * Our level for every channel of one category at once (the member's
+     * "subscribe to a category", lane CG): `set_subscription` for each text
+     * channel of it this app can read; `default` hands them back to the
+     * room's rules. '' when done, else the room's words.
+     */
+    async setCategoryLevel(acc: string, room: string, category: string, level: 'all' | 'mentions' | 'none' | 'default'): Promise<string> {
+        for (const c of this.categoryChannels(acc, room, category)) {
+            // An MLS channel takes all or none alone (mux-0 §8): it keeps its level.
+            if (level === 'mentions' && requiresMls(c)) continue;
+            const why = await this.setSubscription(acc, room, c.jid, level);
+            if (why) return why;
+        }
+        return '';
+    }
+
+    /** The text channels of a room's category whose level we may choose (the channels this app can read), in the room's order. */
+    categoryChannels(acc: string, room: string, category: string): MuxChannel[] {
+        const want = category.trim();
+        const missing = mlsChannels(this.#store);
+        return (this.channels(acc, room) ?? []).filter((c) => (c.kind ?? 'text') === 'text' && (c.category ?? '').trim() === want && !missing.missing(acc, c).length);
+    }
+
     async deleteChannel(acc: string, room: string, channel: string): Promise<string> {
         const why = await this.#run(acc, 'delete_channel', { jid: low(channel) });
         if (!why) await this.refreshChannels(acc, room);
@@ -964,7 +1006,10 @@ export class Mux extends Observable {
         const one = w ? workspaces(this.#store).muxRoom(w) : null;
         if (one) {
             const acc = this.#store.state.accounts.find((a) => normJid(a) === normJid(one.acc)) ?? one.acc;
-            return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live });
+            // A category's tab in front (chatlist-view.ts): the room's channels never joined that it holds, no others.
+            const tab = chatlistView(this.#store).front;
+            const only = tab.startsWith('g:') ? (ch: MuxChannel) => (ch.category ?? '').trim() === tab.slice(2) : undefined;
+            return roomWorkspaceRows(rows, acc, one.jid, { acc: accOf, channels, live, ...(only ? { only } : {}) });
         }
         return nestRooms(rows, {
             acc: accOf,

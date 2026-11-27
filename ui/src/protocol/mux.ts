@@ -462,7 +462,26 @@ export interface MuxLiveCall {
     occupants: readonly string[];
 }
 
-export type ListItem = PlacedRow | MuxVoiceRow | MuxGhost | MuxLiveVoice | MuxLiveOccupant;
+/**
+ * A small heading between an unfolded room's channels in the nested list:
+ * the category the channels after it are under (TEXT, VOICE, ...), drawn
+ * only when the room has more than one (lane CG, the user's ruling of
+ * 2026-11-27). Not a row: no press, no key.
+ */
+export interface MuxCategoryHead {
+    mux_cat: true;
+    acc: string;
+    room: string;
+    /** The room's JID (the heading stands for no chat of its own). */
+    jid: string;
+    name: string;
+}
+
+export type ListItem = PlacedRow | MuxVoiceRow | MuxGhost | MuxLiveVoice | MuxLiveOccupant | MuxCategoryHead;
+
+export function isCategoryHead(x: ListItem): x is MuxCategoryHead {
+    return (x as MuxCategoryHead).mux_cat === true;
+}
 
 export function isVoiceRow(x: ListItem): x is MuxVoiceRow {
     return (x as MuxVoiceRow).mux_voice === true;
@@ -482,7 +501,7 @@ export function isLiveOccupant(x: ListItem): x is MuxLiveOccupant {
 
 /** A chat row of the list: not a voice channel's nor a channel without a chat. */
 export function isRow(x: ListItem): x is PlacedRow {
-    return !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x);
+    return !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x) && !isCategoryHead(x);
 }
 
 /**
@@ -612,7 +631,19 @@ export function nestRooms(rows: readonly ChatEntry[], opts: RoomListOpts & { ope
         }
         if (!open) continue;
         const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
+        // A room of more than one category: a small heading where the category changes.
+        const catOf = new Map((all ?? []).map((ch) => [ch.jid.toLowerCase(), (ch.category ?? '').trim()]));
+        const heads = new Set(catOf.values()).size > 1;
+        let at: string | null = null;
         for (const x of inRoomOrder(room, rest, ghosts, order)) {
+            if (heads) {
+                const j = isGhost(x) ? x.jid : roomOf(x.jid).toLowerCase();
+                const cat = catOf.get(j) ?? (isGhost(x) ? '' : (x.mux_category ?? '').trim());
+                if (cat !== at) {
+                    if (cat) out.push({ mux_cat: true, acc, room, jid: room, name: cat });
+                    at = cat;
+                }
+            }
             out.push(isGhost(x) ? x : { ...x, mux_place: { inner: { room, setIn: true } } });
         }
     }
@@ -653,7 +684,12 @@ function liveBlock(acc: string, room: string, group: readonly ChatEntry[], call:
  * channels while libtacky has not said it yet. Other rows (the workspace's
  * rules may take more) and pinned rows keep their places.
  */
-export function roomWorkspaceRows(rows: readonly ChatEntry[], acc: string, room: string, opts: Pick<RoomListOpts, 'acc' | 'channels' | 'live'>): ListItem[] {
+export function roomWorkspaceRows(
+    rows: readonly ChatEntry[],
+    acc: string,
+    room: string,
+    opts: Pick<RoomListOpts, 'acc' | 'channels' | 'live'> & { only?: (ch: MuxChannel) => boolean },
+): ListItem[] {
     const r = room.toLowerCase();
     const all = opts.channels(acc, r);
     const jids = new Set([r, ...(all ?? []).map((c) => c.jid.toLowerCase())]);
@@ -663,7 +699,8 @@ export function roomWorkspaceRows(rows: readonly ChatEntry[], acc: string, room:
     const members = rows.filter(mine);
     // A pinned channel keeps its own place, and is no channel without a chat.
     const have = new Set(rows.filter(ofRoom).map((c) => roomOf(c.jid).toLowerCase()));
-    const ghosts = (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase())).map((ch) => ghostOf(acc, r, ch));
+    // A groups' tab in front (a category, chatlist-view.ts): only its channels never joined.
+    const ghosts = (all ?? []).filter((ch) => !have.has(ch.jid.toLowerCase()) && (!opts.only || opts.only(ch))).map((ch) => ghostOf(acc, r, ch));
     const order = all ? channelOrder(all).map((x) => x.jid.toLowerCase()) : null;
     const block: ListItem[] = inRoomOrder(r, members, ghosts, order).map((x) => (isGhost(x) ? x : { ...x, mux_place: { inner: { room: r, setIn: false } } }));
     // In one of its voice calls: the room's rows at the top, above the pinned ones, the live channel with who is in it.

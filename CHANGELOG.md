@@ -8,6 +8,23 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A MUX room's categories work as groups in that room's own workspace:
+  the groups' bar there shows All, then one tab per category (Text,
+  Voice, …) and per group of yours, with no Groups tab. A category's tab
+  shows its channels, including the ones you never joined. A category
+  and a group with the same name share one tab. Everywhere else the bar
+  is your groups alone, as before.
+- In a MUX room's Channels panel, a category's heading has a menu: All
+  messages, Mentions or Nothing set your level for all its channels at
+  once, and Reset to default gives them back to the room's rules. Those
+  who manage channels also get Rename… there, and Category… on a
+  channel's right-click to move it under another heading.
+- An unfolded MUX room in the chat list shows a small heading (TEXT,
+  VOICE, …) before each category's channels when the room has more than
+  one category.
+- Add to group › works on an MLS channel too. It has no bookmark, so
+  libtacky keeps its groups in the account's private list, which all your
+  devices share.
 - MUX rooms in the chat list are compact and calmer. The room's row
   shows the room's newest message from any of its channels ("#dev ·
   mira: …") and a small arrow right after its name that opens or folds
