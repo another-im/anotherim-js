@@ -5,6 +5,7 @@ import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { gatewayChats, type GatewayChat } from './gateway-chat.js';
 import { wireBool } from '../protocol/coerce.js';
+import { Observable } from './observable.js';
 
 /**
  * What OMEMO can do in one room, as the header's padlock, the room's "not
@@ -140,16 +141,16 @@ export function unreachableReason(reason: string): string {
  * until it is known. A read that fails leaves the room unknown, so no
  * padlock claims anything.
  */
-export class OmemoRooms {
+export class OmemoRooms extends Observable {
     #store: Store;
     #state = new Map<string, OmemoRoomState>();
     #reading = new Map<string, number>();
     #gen = 0;
-    #listeners = new Set<() => void>();
     /** Gateway rooms libtacky had on, switched off here once per session (`#settleGateway`). */
     #gatewayOff = new Set<string>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         // A room found to be a gateway's reads as off from then on.
         gatewayChats(store).subscribe(() => {
@@ -157,7 +158,7 @@ export class OmemoRooms {
                 const at = k.indexOf('\n');
                 this.#settleGateway(k.slice(0, at), k.slice(at + 1));
             }
-            this.#changed();
+            this.changed();
         });
         const on = (name: string, fn: (acc: string, room: string, args: Record<string, JsonValue>) => void) =>
             store.backend.on('omemo', name, (args) => {
@@ -188,13 +189,8 @@ export class OmemoRooms {
                 this.#state.delete(k);
                 this.#reading.delete(k);
             }
-            this.#changed();
+            this.changed();
         });
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -271,7 +267,7 @@ export class OmemoRooms {
     #set(acc: string, room: string, s: OmemoRoomState): void {
         this.#state.set(key(acc, room), s);
         if (s.enabled) this.#settleGateway(acc, room);
-        this.#changed();
+        this.changed();
     }
 
     /**
@@ -289,9 +285,6 @@ export class OmemoRooms {
         this.setEnabled(acc, room, false);
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 function strings(v: unknown): string[] {

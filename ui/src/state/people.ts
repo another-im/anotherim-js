@@ -4,6 +4,7 @@ import { formValues, type WireForm } from './forms.js';
 import { gateways, isGateway, localResolution, matrixId, serviceOf, translates, type Gateway, type Service } from './gateways.js';
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
+import { Observable } from './observable.js';
 
 export type { Service } from './gateways.js';
 
@@ -327,15 +328,15 @@ function rowsOf(answer: JsonValue): PersonHit[] {
  * fails is asked again: after a pause that grows (10 s, doubling, at most
  * five minutes) and whenever the account connects.
  */
-export class Directories {
+export class Directories extends Observable {
     #store: Store;
     #has = new Map<string, boolean>();
     #asked = new Set<string>();
-    #listeners = new Set<() => void>();
     /** A failed question's next try, and how long the pause before it was. */
     #retry = new Map<string, { timer: ReturnType<typeof setTimeout>; ms: number }>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         store.backend.on('search', 'Services', (args) => {
             const acc = String(args.acc ?? '');
@@ -376,13 +377,9 @@ export class Directories {
         this.#retry.delete(acc);
         if (this.#has.get(acc) === has) return;
         this.#has.set(acc, has);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
 }
 
 /** What stands under a greyed Find people: none on the server, or not known yet; nothing when there is one. */

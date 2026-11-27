@@ -5,6 +5,7 @@ import { fromBase64, toBase64 } from '../protocol/bytes.js';
 import { httpGet, httpPut } from '../protocol/http.js';
 import { confirmPresence, type PresenceAnswer } from './android-shell.js';
 import { sasOf } from './calls.js';
+import { Observable } from './observable.js';
 
 /** Another device of the account that can hand its history over (`historytransfer devices`). */
 export interface TransferDevice {
@@ -128,10 +129,9 @@ export function transferFailure(why: string): string {
  * replaces a transfer already on screen (libtacky refuses a second request
  * of ours, and answers one request at a time).
  */
-export class HistoryTransfer {
+export class HistoryTransfer extends Observable {
     #store: Store;
     #view: TransferView | null = null;
-    #listeners = new Set<() => void>();
     #presence: (title: string, subtitle: string) => Promise<PresenceAnswer>;
     /** The `request` whose answer is awaited, 0 for none: its number among this object's asks. */
     #asking = 0;
@@ -155,6 +155,7 @@ export class HistoryTransfer {
         http: { put: typeof httpPut; get: typeof httpGet } = { put: httpPut, get: httpGet },
         presence: (title: string, subtitle: string) => Promise<PresenceAnswer> = confirmPresence,
     ) {
+        super();
         this.#store = store;
         this.#presence = presence;
         const part = (a: Record<string, unknown>) => ({ acc: String(a.acc ?? ''), id: String(a.id ?? ''), index: Number(a.index ?? 0) });
@@ -206,18 +207,13 @@ export class HistoryTransfer {
         return this.#view;
     }
 
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
-    }
-
     /** The picker: which of the account's other devices to ask; a transfer closed while it works comes back. */
     open(acc: string): void {
         if (this.#view?.hidden) return this.#patch({ hidden: false });
         if (this.#view && this.#view.stage !== 'done' && this.#view.stage !== 'failed') return;
         this.#asking = 0;
         this.#view = { ...EMPTY, acc, role: 'receiver', stage: 'pick' };
-        this.#tell();
+        this.changed();
         this.#store.backend.request<TransferDevice[]>('historytransfer', 'devices', { acc }).then(
             (devices) => this.#atPick(acc) && this.#patch({ devices: Array.isArray(devices) ? devices : [] }),
             () => this.#atPick(acc) && this.#patch({ devices: [] }),
@@ -309,7 +305,7 @@ export class HistoryTransfer {
         const next = this.#waiting;
         this.#waiting = null;
         if (next) this.#code('sender', next);
-        else this.#tell();
+        else this.changed();
     }
 
     #drop(acc: string, id: string): void {
@@ -374,18 +370,15 @@ export class HistoryTransfer {
             sas: sasOf(a.sas_emoji, a.sas_names),
             sasIndex: indices,
         };
-        this.#tell();
+        this.changed();
     }
 
     #patch(part: Partial<TransferView>): void {
         if (!this.#view) return;
         this.#view = { ...this.#view, ...part };
-        this.#tell();
+        this.changed();
     }
 
-    #tell(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 export function historyTransfer(store: Store): HistoryTransfer {

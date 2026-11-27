@@ -3,6 +3,7 @@ import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { chatActions, inRoom } from './chat-actions.js';
 import { wireBool } from '../protocol/coerce.js';
+import { Observable } from './observable.js';
 
 /**
  * One bookmarked room (XEP-0402), as `bookmarks get` answers it: the
@@ -64,14 +65,14 @@ export function bookmarkJoined(b: Pick<RoomBookmark, 'state'>): boolean {
  * 2026-10-25, "do both", reversing 2026-10-22's ruling that left them
  * alone).
  */
-export class Bookmarks {
+export class Bookmarks extends Observable {
     #store: Store;
     #byAcc = new Map<string, RoomBookmark[]>();
     #inflight = new Map<string, Promise<void>>();
     #again = new Set<string>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         store.backend.on('bookmarks', 'Changed', (args) => {
             const acc = String(args.acc ?? '');
@@ -103,11 +104,6 @@ export class Bookmarks {
     find(acc: string, jid: string): RoomBookmark | undefined {
         const bare = roomOf(jid);
         return this.#byAcc.get(acc)?.find((b) => b.jid === bare);
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**
@@ -185,7 +181,7 @@ export class Bookmarks {
 
     #set(acc: string, rows: RoomBookmark[]): void {
         this.#byAcc.set(acc, rows);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 }
 

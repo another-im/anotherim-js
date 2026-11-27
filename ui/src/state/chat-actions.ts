@@ -16,6 +16,7 @@ import { gateways } from './gateways.js';
 import { linkedTelegram } from './add-contact.js';
 import { roomFollow } from './room-follow.js';
 import { requestNick } from './own-presence.js';
+import { Observable } from './observable.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
@@ -47,10 +48,9 @@ const TELEGRAM_NAME = /^@[A-Za-z][A-Za-z0-9_]{2,31}$/;
 /** The pause before the Telegram gateway is asked who an @username in the search box is. */
 export const USERNAME_ASK_MS = 400;
 
-export class ChatActions {
+export class ChatActions extends Observable {
     #store: Store;
     #filter = '';
-    #listeners = new Set<() => void>();
     /**
      * Usernames the list's search finds a contact by (#61), bare JID (lower
      * case) to `@name` (lower case): a gateway contact's Telegram @username,
@@ -63,10 +63,11 @@ export class ChatActions {
     #offWait: (() => void) | undefined;
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         store.settings.subscribe((key) => {
             if (key === CHATLIST_SORT) {
-                for (const fn of [...this.#listeners]) fn();
+                this.changed();
             }
         });
     }
@@ -93,7 +94,7 @@ export class ChatActions {
         if (text === this.#filter) return;
         this.#filter = text;
         this.#askUsername(text.trim());
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 
     /**
@@ -107,7 +108,7 @@ export class ChatActions {
         const key = jid.toLowerCase();
         if (this.#usernames.get(key) === name) return;
         this.#usernames.set(key, name);
-        if (this.#filter.trim()) for (const fn of [...this.#listeners]) fn();
+        if (this.#filter.trim()) this.changed();
     }
 
     /** The @username `jid` is known by, '' when none. */
@@ -159,11 +160,6 @@ export class ChatActions {
             });
             this.#offWait = off;
         }, USERNAME_ASK_MS);
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /**

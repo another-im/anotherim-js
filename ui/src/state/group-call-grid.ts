@@ -4,7 +4,7 @@ import { roomOf } from '../protocol/model.js';
 import { callDevices } from './call-devices.js';
 import { muxVoice, occupantOf, type VoiceOccupant } from './mux-voice.js';
 import { leaveGroupCall } from './group-calls.js';
-import { errorText } from './observable.js';
+import { errorText, Observable } from './observable.js';
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import { t } from '../i18n/index.js';
@@ -242,7 +242,7 @@ export function screenTileId(occupantId: string): string {
     return `\nscreen\n${occupantId}`;
 }
 
-export class GroupCallGrid {
+export class GroupCallGrid extends Observable {
     #store: Store;
     #calls = new Map<string, GridCall>();
     /** Per call: nick → its Muji leg's sid, from <PeerJoined>/<PeerLeft>. */
@@ -263,11 +263,11 @@ export class GroupCallGrid {
     #opened = new Set<string>();
     /** The calls a page draws itself (`drawnElsewhere`): no sheet, no strip. */
     #elsewhere = new Set<string>();
-    #listeners = new Set<() => void>();
     /** Whether Mute is `groupcall set_mute` (`GROUPCALL_SET_MUTE`); a test sets it. */
     canSetMute = GROUPCALL_SET_MUTE;
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         const on = (module: string, name: string, fn: (acc: string, a: Args) => void) =>
             store.backend.on(module, name, (args) => {
@@ -306,7 +306,7 @@ export class GroupCallGrid {
                 if (!k.startsWith(`${acc}\n`) || ![...m.values()].includes(sid)) continue;
                 this.#legPreview.set(k, name);
                 const c = this.#calls.get(k);
-                if (c && !c.preview) this.#changed();
+                if (c && !c.preview) this.changed();
             }
         });
         // A voice channel's screen watched or no longer (watch_stream, the share ended, a leave).
@@ -338,7 +338,7 @@ export class GroupCallGrid {
         // The page's screen for an SFU call ended there (the browser's own Stop, the picker closed): the share off.
         store.callEngine.onScreenEnded((acc, why) => void this.#screenEnded(acc, why));
         // The page's own legs (the remote engine): a track came or went.
-        store.callEngine.onLegs(() => this.#changed());
+        store.callEngine.onLegs(() => this.changed());
         // The page's camera for a MatrixRTC call would not open after libtacky turned it on: off again, and said.
         store.callEngine.onCameraFailed((acc, why) => void this.#cameraFailed(acc, why));
     }
@@ -436,7 +436,7 @@ export class GroupCallGrid {
 
     #set(c: GridCall): void {
         this.#calls.set(c.key, c);
-        this.#changed();
+        this.changed();
     }
 
     #drop(k: string): void {
@@ -451,16 +451,7 @@ export class GroupCallGrid {
         this.#rawParticipants.delete(k);
         this.#watched.delete(k);
         this.#sharing.delete(k);
-        if (this.#calls.delete(k)) this.#changed();
-    }
-
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
+        if (this.#calls.delete(k)) this.changed();
     }
 
     /** The keys of the calls we are in. */

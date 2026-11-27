@@ -7,6 +7,7 @@ import { reason } from './reason.js';
 import { openRoom } from './bookmarks.js';
 import { probeRoom } from './room-discovery.js';
 import { requestNick } from './own-presence.js';
+import { Observable } from './observable.js';
 
 export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
 /** XEP-0100 jabber:iq:gateway: the gateway translates what its network goes by into a JID. */
@@ -141,15 +142,15 @@ export function gatewayIcon(kind: string): 'telegram' | 'matrix' | 'sip' | 'open
  * once for an account nothing has told it about. Each gateway's presence is
  * read with `presence get` and re-read on `presence <Changed>`.
  */
-export class Gateways {
+export class Gateways extends Observable {
     #store: Store;
     #byAcc = new Map<string, Gateway[]>();
     #asked = new Set<string>();
-    #listeners = new Set<() => void>();
     /** `acc gateway` -> the Link sheets open on it, and whether a registration read waits for them to close. */
     #linking = new Map<string, { sheets: number; missed: boolean }>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         store.backend.on('search', 'Services', (args) => {
             const acc = String(args.acc ?? '');
@@ -198,11 +199,6 @@ export class Gateways {
         const at = bare.indexOf('@');
         if (at < 0) return undefined;
         return this.find(acc, bare.slice(at + 1));
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** Ask the domain once, for an account nothing has listed yet. */
@@ -315,7 +311,7 @@ export class Gateways {
 
     #set(acc: string, rows: Gateway[]): void {
         this.#byAcc.set(acc, rows);
-        for (const fn of [...this.#listeners]) fn();
+        this.changed();
     }
 }
 

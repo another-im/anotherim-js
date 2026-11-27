@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import { Observable } from './observable.js';
 
 /**
  * Who wrote each message in a chat, by the name tacky resolves -- room nick,
@@ -12,14 +13,14 @@ import type { Store } from './store.js';
  * against the old one is stale and `<Changed>` will not replay it: every map
  * of that account is dropped and asked again the next time it is wanted.
  */
-export class AuthorNames {
+export class AuthorNames extends Observable {
     #store: Store;
     /** "acc\nchat" -> from_jid -> name */
     #names = new Map<string, Record<string, string>>();
     #asked = new Set<string>();
-    #listeners = new Set<() => void>();
 
     constructor(store: Store) {
+        super();
         this.#store = store;
         store.backend.on('author', 'Changed', (args) => {
             const k = key(String(args.acc ?? ''), String(args.chat ?? ''));
@@ -28,7 +29,7 @@ export class AuthorNames {
             const changed = changedNames(args);
             if (!Object.keys(changed).length) return;
             this.#names.set(k, { ...map, ...changed });
-            this.#changed();
+            this.changed();
         });
         store.onConnected((acc) => {
             let dropped = false;
@@ -38,13 +39,8 @@ export class AuthorNames {
                 this.#names.delete(k);
                 dropped = true;
             }
-            if (dropped) this.#changed();
+            if (dropped) this.changed();
         });
-    }
-
-    subscribe(fn: () => void): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** The chat's map, asked for on first use; empty until it lands. */
@@ -57,7 +53,7 @@ export class AuthorNames {
                 (map) => {
                     if (!this.#asked.has(k)) return;
                     this.#names.set(k, { ...(map ?? {}), ...(this.#names.get(k) ?? {}) });
-                    this.#changed();
+                    this.changed();
                 },
                 // Left as it was: the next connected edge asks again.
                 () => undefined,
@@ -72,9 +68,6 @@ export class AuthorNames {
         return this.names(acc, chat)[from] || from;
     }
 
-    #changed(): void {
-        for (const fn of [...this.#listeners]) fn();
-    }
 }
 
 /**

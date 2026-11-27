@@ -14,6 +14,11 @@ export class Observable {
         return () => this.#listeners.delete(fn);
     }
 
+    /** Whether anyone is listening. */
+    protected get watched(): boolean {
+        return this.#listeners.size > 0;
+    }
+
     protected changed(): void {
         for (const fn of [...this.#listeners]) {
             try {

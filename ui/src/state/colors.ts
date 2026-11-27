@@ -1,6 +1,5 @@
 import type { TackyApi } from '../protocol/api.js';
-
-type Listener = () => void;
+import { Observable } from './observable.js';
 
 /**
  * XEP-0392 colours, asked of tacky and kept: one colour per identifier, the
@@ -19,7 +18,7 @@ type Listener = () => void;
  * is the nick's as written. The two are kept apart, since "romeo" the nick
  * and "romeo" the JID are different texts to the XEP.
  */
-export class Colors {
+export class Colors extends Observable {
     #api: TackyApi;
     /** "j\n<jid>" or "n\n<nick>" -> #rrggbb */
     #known = new Map<string, string>();
@@ -28,9 +27,9 @@ export class Colors {
     #queuedJids = new Set<string>();
     #queuedNicks = new Set<string>();
     #flushQueued = false;
-    #listeners = new Set<Listener>();
 
     constructor(api: TackyApi) {
+        super();
         this.#api = api;
     }
 
@@ -44,11 +43,6 @@ export class Colors {
     nick(nick: string): string {
         if (!nick) return '';
         return this.#read(`n\n${nick}`, nick, this.#queuedNicks);
-    }
-
-    subscribe(fn: Listener): () => void {
-        this.#listeners.add(fn);
-        return () => this.#listeners.delete(fn);
     }
 
     /** How many keys are still on their way; for the tests. */
@@ -96,7 +90,7 @@ export class Colors {
             for (const n of nicks) this.#asked.delete(`n\n${n}`);
             return;
         }
-        this.#changed();
+        this.changed();
     }
 
     #settle(key: string, hex: string | undefined) {
@@ -104,13 +98,4 @@ export class Colors {
         if (hex) this.#known.set(key, hex);
     }
 
-    #changed() {
-        for (const fn of this.#listeners) {
-            try {
-                fn();
-            } catch (err) {
-                console.error('anotherim: colour listener threw', err);
-            }
-        }
-    }
 }
