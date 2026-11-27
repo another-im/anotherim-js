@@ -28,8 +28,8 @@ interface TagsState {
     gone: string[];
     /** A host of workspaces came (tags.tcl's Floor): Default made, the last workspace kept. */
     floor: boolean;
-    /** Which auto workspaces `ensure` makes (tags.tcl's Kinds, libtacky 1.3.0-rc7): both off until turned on. */
-    kinds: { rooms: boolean; accounts: boolean };
+    /** The Workspaces switch (tags.tcl's Switch, libtacky 1.3.0-rc7): null until a device sets it. */
+    switch: boolean | null;
 }
 
 /** Default's id, tags.tcl's: `t` and SHA-1(`default`)'s first 8 hex digits. */
@@ -44,10 +44,20 @@ function ensureDefault(ctx: MockContext, s: TagsState, migrate: boolean): void {
     announce(ctx, s);
 }
 
-/** tags.tcl KindOff: whether auto key `auto` is of a kind switched off. */
-function kindOff(s: TagsState, auto: string): boolean {
-    const kind = auto.startsWith('room ') ? 'rooms' : auto.startsWith('account ') ? 'accounts' : '';
-    return kind !== '' && !s.kinds[kind];
+/** tags.tcl UserMade: a workspace the user made (no `auto`: not Default, not an older version's own). */
+function userMade(s: TagsState): boolean {
+    return s.custom.some((x) => !(x.filter as Record<string, unknown>).auto);
+}
+
+/** tags.tcl Enabled: the switch as set, else on while the user has a workspace. */
+function enabled(s: TagsState): boolean {
+    return s.switch ?? userMade(s);
+}
+
+/** An older version's own workspace's key (`room …`, `account …`), '' for any other. */
+function olderKey(tag: Tag): string {
+    const auto = (tag.filter as Record<string, unknown>).auto;
+    return typeof auto === 'string' && (auto.startsWith('room ') || auto.startsWith('account ')) ? auto : '';
 }
 
 /** tags.tcl ActiveId's fallback: the first workspace on the floor, else `all`. */
@@ -63,7 +73,7 @@ function held(ctx: MockContext): TagsState {
             active: 'all',
             gone: [],
             floor: false,
-            kinds: { rooms: false, accounts: false },
+            switch: null,
         };
         ctx.state.set('tags', s);
     }
@@ -263,76 +273,83 @@ mockHandler('tags.remove', (args, ctx) => {
     if (BUILTIN.some((tag) => tag.id === id)) builtinRefused(id);
     const at = s.custom.findIndex((x) => x.id === id);
     if (at < 0) throw new Error(`no such tag: ${id}`);
-    const auto = (s.custom[at]!.filter as Record<string, unknown>).auto;
+    const auto = olderKey(s.custom[at]!);
     const gone = !(args.gone === false || args.gone === 0 || args.gone === '0');
     if (s.floor && gone && s.custom.length === 1) throw new Error(`the last workspace cannot be removed: ${id}`);
-    // tags.tcl KindOff: a kind switched off, its removal is a deletion too (an older device would make it again).
-    if (typeof auto === 'string' && auto && auto !== 'default' && (gone || kindOff(s, auto)) && !s.gone.includes(auto)) s.gone.push(auto);
+    // An older version's own one removed is gone, -gone 0 too (an older device would make it again).
+    if (auto && !s.gone.includes(auto)) s.gone.push(auto);
+    const before = enabled(s);
     s.custom.splice(at, 1);
+    keepSwitch(s, before);
     if (s.active === id) s.active = fallback(s);
     announce(ctx, s);
     ensureDefault(ctx, s, false);
     return '';
 });
 
-mockHandler('tags.ensure', (args, ctx) => {
+/** tags.tcl KeepSwitch: never set and on before, the user's last workspace going sets it on. */
+function keepSwitch(s: TagsState, before: boolean): void {
+    if (s.switch === null && before && !userMade(s)) s.switch = true;
+}
+
+/** tags.tcl Switched (`workspaces enabled`): with `on`, set for every device; answers the switch as it reads. */
+mockHandler('workspaces.enabled', (args, ctx) => {
+    workspacesHost(ctx);
     const s = held(ctx);
-    const auto = normAuto(args.auto);
-    if (!auto || auto === 'default') throw new Error('tags ensure: -auto must be `account <acc>` or `room <acc> <room>`');
-    if (s.gone.includes(auto)) return '';
-    // A kind the list's switch keeps off is not made (libtacky 1.3.0-rc7).
-    if (!s.kinds[auto.startsWith('room ') ? 'rooms' : 'accounts']) return '';
-    const had = s.custom.find((x) => (x.filter as Record<string, unknown>).auto === auto);
-    if (had) return had.id;
-    const adopt = typeof args.id === 'string' ? s.custom.find((x) => x.id === args.id) : undefined;
-    if (adopt && !(adopt.filter as Record<string, unknown>).auto) {
-        adopt.filter = { ...adopt.filter, auto } as TagFilter;
-        announce(ctx, s);
-        return adopt.id;
-    }
-    const name = typeof args.name === 'string' ? args.name.trim() : '';
-    if (!name) throw new Error('tags ensure needs -name');
-    const given = (args.filter && typeof args.filter === 'object' && !Array.isArray(args.filter) ? { ...args.filter } : {}) as Record<string, unknown>;
-    delete given.auto;
-    const filter = { ...strictFilter(given, undefined), auto } as TagFilter;
-    const tag: Tag = { id: autoId(s, auto), name, filter, builtin: false };
-    s.custom.push(tag);
+    if (!('on' in args)) return enabled(s);
+    const v = args.on;
+    if (![true, false, 0, 1, '0', '1', 'true', 'false'].includes(v as never)) throw new Error(`workspaces enabled: -on must be a boolean, got "${String(v)}"`);
+    const on = v === true || v === 1 || v === '1' || v === 'true';
+    if (s.switch === on) return on;
+    s.switch = on;
     announce(ctx, s);
-    return tag.id;
+    return on;
 });
 
-/** tags.tcl `auto`: the kinds of auto workspace made; turning one on lets its deleted keys back. */
-mockHandler('tags.auto', (args, ctx) => {
+/** tags.tcl Migrate (`workspaces migrate`): an older version's own workspaces judged by the host. */
+mockHandler('workspaces.migrate', (args, ctx) => {
+    workspacesHost(ctx);
     const s = held(ctx);
-    const want = { ...s.kinds };
-    for (const kind of ['rooms', 'accounts'] as const) {
-        if (!(kind in args)) continue;
-        const v = args[kind];
-        if (![true, false, 0, 1, '0', '1', 'true', 'false'].includes(v as never)) throw new Error(`workspaces auto: -${kind} must be a boolean, got "${String(v)}"`);
-        want[kind] = v === true || v === 1 || v === '1' || v === 'true';
+    const remove = Array.isArray(args.remove) ? args.remove.map(String) : [];
+    const keep = Array.isArray(args.keep) ? args.keep.map(String) : [];
+    const removed: string[] = [];
+    const kept: string[] = [];
+    const out: Tag[] = [];
+    for (const tag of s.custom) {
+        const key = olderKey(tag);
+        if (!key || (!remove.includes(tag.id) && !keep.includes(tag.id))) {
+            out.push(tag);
+            continue;
+        }
+        if (!s.gone.includes(key)) s.gone.push(key);
+        const [kind, acc = '', room = ''] = key.split(' ');
+        const f = { ...(tag.filter as Record<string, unknown>) };
+        const touched = Object.entries(f).some(([k, v]) => {
+            if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) return false;
+            if (k === 'auto') return false;
+            if (k === 'accounts') return !(Array.isArray(v) && v.length === 1 && v[0] === acc);
+            if (k === 'chats') return kind !== 'room';
+            return true;
+        });
+        if (remove.includes(tag.id) && !touched) {
+            removed.push(tag.id);
+            continue;
+        }
+        kept.push(tag.id);
+        delete f.auto;
+        if (!Array.isArray(f.accounts) || !f.accounts.length) f.accounts = [acc];
+        if (kind === 'room') {
+            const chats = Array.isArray(f.chats) ? (f.chats as string[]) : [];
+            if (!chats.includes(room)) f.chats = [room, ...chats];
+        }
+        out.push({ ...tag, filter: f as TagFilter });
     }
-    if (want.rooms === s.kinds.rooms && want.accounts === s.kinds.accounts) return { ...s.kinds };
-    for (const kind of ['rooms', 'accounts'] as const) {
-        if (s.kinds[kind] || !want[kind]) continue;
-        const prefix = kind === 'rooms' ? 'room ' : 'account ';
-        s.gone = s.gone.filter((k) => !k.startsWith(prefix));
-    }
-    s.kinds = want;
-    announce(ctx, s);
-    return { ...s.kinds };
-});
-
-mockHandler('tags.dismiss', (args, ctx) => {
-    const s = held(ctx);
-    const auto = normAuto(args.auto);
-    if (!auto || auto === 'default') throw new Error('tags dismiss: -auto must be `account <acc>` or `room <acc> <room>`');
-    if (!s.gone.includes(auto)) s.gone.push(auto);
-    const kept = s.custom.filter((x) => (x.filter as Record<string, unknown>).auto !== auto);
-    if (kept.length !== s.custom.length && !kept.some((x) => x.id === s.active)) s.active = 'all';
-    s.custom = kept;
+    if (!removed.length && !kept.length) return { removed: [], kept: [] };
+    s.custom = out;
+    if (removed.includes(s.active)) s.active = s.custom.some((x) => x.id === DEFAULT_WORKSPACE) ? DEFAULT_WORKSPACE : fallback(s);
     announce(ctx, s);
     ensureDefault(ctx, s, false);
-    return '';
+    return { removed, kept };
 });
 
 mockHandler('tags.order', (args, ctx) => {
@@ -538,10 +555,12 @@ export function mockSweep(ctx: MockContext): { id: string; name: string }[] {
     });
     if (!going.length) return [];
     for (const tag of going) {
-        const auto = (tag.filter as Record<string, unknown>).auto;
-        if (typeof auto === 'string' && kindOff(s, auto) && !s.gone.includes(auto)) s.gone.push(auto);
+        const auto = olderKey(tag);
+        if (auto && !s.gone.includes(auto)) s.gone.push(auto);
     }
+    const before = enabled(s);
     s.custom = s.custom.filter((tag) => !going.includes(tag));
+    keepSwitch(s, before);
     if (going.some((tag) => tag.id === s.active)) s.active = s.custom.some((x) => x.id === DEFAULT_WORKSPACE) ? DEFAULT_WORKSPACE : fallback(s);
     announce(ctx, s);
     ensureDefault(ctx, s, false);
@@ -556,12 +575,29 @@ mockHandler('workspaces.sweep', (_args, ctx) => {
 });
 
 /* Module `workspaces` (libtacky 1.3.0-rc1): the same list and verbs as `tags`, which is deprecated. */
-for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match', 'ensure', 'dismiss', 'auto']) {
+for (const verb of ['list', 'active', 'select', 'set', 'remove', 'order', 'match']) {
     mockHandler(`workspaces.${verb}`, (args, ctx) => {
         workspacesHost(ctx);
         return findMockHandler(`tags.${verb}`)!(args, ctx);
     });
 }
+
+/**
+ * A workspace an older version (0.9.0-beta7..beta12) made by itself, come
+ * with that device's list: `auto` (`room <acc> <room>`, `account <acc>`),
+ * `name`, `filter`, its id from the key as `tags ensure` made it. Answers
+ * the id; nothing when the key is gone (an older device's ensure refuses it).
+ */
+mockHandler('mock.olderWorkspace', (args, ctx) => {
+    const s = held(ctx);
+    const auto = normAuto(args.auto);
+    if (!auto || auto === 'default' || s.gone.includes(auto)) return '';
+    const given = (args.filter && typeof args.filter === 'object' && !Array.isArray(args.filter) ? args.filter : {}) as Record<string, unknown>;
+    const tag: Tag = { id: autoId(s, auto), name: String(args.name ?? auto), filter: { ...given, auto } as TagFilter, builtin: false };
+    s.custom.push(tag);
+    announce(ctx, s);
+    return tag.id;
+});
 
 /**
  * A newer list from another own device (tags.tcl applyRemote): `tag` put in

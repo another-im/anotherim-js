@@ -197,8 +197,7 @@ describe('pinned chats', () => {
             // "Threads" only with "Use threads" on.
             'Details',
             'Pin chat',
-            // Its workspaces (Show workspaces on), with Create new… under it.
-            'Move to workspace',
+            // No Move to workspace: workspaces are off on a new installation (Settings, Behaviour).
             // A secret chat, with one of Pavel's devices: OTR or, as his
             // devices speak it, a Telegram-style one, from its own menu.
             'Start secret chat',
@@ -236,15 +235,15 @@ describe('pinned chats', () => {
     });
 
     it('the mock keeps the pin order and re-emits every row whose place moved', async () => {
-        // The account's own list (`chatlist pin`): with the workspaces shown a pin is the one in front's (workspace-pins.test.ts).
-        const backend = new Backend(new MockTransport({ autoScript: false, settings: { chatlist_workspaces: '0' } }), { timeoutMs: 2000 });
+        // The account's own list (`chatlist pin`): the list's own pins are the workspace in front's (workspace-pins.test.ts).
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
         await store.begin();
         const place = (jid: string) => store.state.chats.find((c) => c.jid === jid)?.pinned ?? -1;
         expect(store.state.chats.every((c) => c.pinned === 0)).toBe(true);
-        chatActions(store).pin(ACC, MIRA);
-        chatActions(store).pin(ACC, PAVEL);
+        void backend.request('chatlist', 'pin', { acc: ACC, jid: MIRA });
+        void backend.request('chatlist', 'pin', { acc: ACC, jid: PAVEL });
         await settle();
         expect([place(MIRA), place(PAVEL), place(ROOM)]).toEqual([1, 2, 0]);
         // The unpinned rest keeps its activity order: the room, the OTR
@@ -263,7 +262,7 @@ describe('pinned chats', () => {
             TELEGRAM_PEER,
             `${TELEGRAM_PEER}/e2e-1001`,
         ]);
-        chatActions(store).unpin(ACC, MIRA);
+        void backend.request('chatlist', 'unpin', { acc: ACC, jid: MIRA });
         await settle();
         expect([place(MIRA), place(PAVEL)]).toEqual([0, 1]);
         await backend.stop();

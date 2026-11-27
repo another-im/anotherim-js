@@ -449,8 +449,7 @@ export class ChatActions {
     /**
      * The workspace in front's rows, from every account it takes
      * (state/workspaces.ts), before the groups' tab: what the groups' bar
-     * counts. With the rail hidden (Show workspaces off), or before the
-     * workspaces are read, the account in front's.
+     * counts. Before the workspaces are read, the account in front's.
      */
     workspaceRows(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const ws = workspaces(this.#store);
@@ -482,17 +481,22 @@ export class ChatActions {
 
     /**
      * The workspace whose pins the list draws and the pin verbs change (the
-     * user, 2026-11-23: pins are per workspace): the one in front while
-     * Show workspaces is on; null with it off, when the account in front's
-     * own list (`chatlist pin`) is the list's.
+     * user, 2026-11-23: pins are per workspace): the one in front (Chats
+     * with Workspaces off); null before the list is read, when the account
+     * in front's own list (`chatlist pin`) is the list's.
      */
     pinWorkspace(): Workspace | null {
         return this.viewWorkspace();
     }
 
-    /** The workspace whose chats the list shows: the one in front while Show workspaces is on. */
+    /**
+     * The workspace whose chats the list shows: the one in front while
+     * Workspaces is on; with it off, Chats -- every chat, Default without
+     * its rules (state/workspaces.ts current). Null before the list is read
+     * (or without Default): the account in front's.
+     */
     viewWorkspace(): Workspace | null {
-        return chatlistView(this.#store).workspacesShown ? workspaces(this.#store).current : null;
+        return workspaces(this.#store).current;
     }
 
     /** The 1-based place of chat `jid` of `acc` among the pins the list draws (pinWorkspace), 0 for none. */

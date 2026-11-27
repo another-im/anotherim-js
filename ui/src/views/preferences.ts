@@ -773,7 +773,7 @@ export class AimPreferences extends LitElement {
             // "Hide my IP address": whether each online server has a relay answers late.
             relayAvailability(this.store).subscribe(bump),
             retractHint(this.store).subscribe(bump),
-            // Appearance's Show workspaces, switched from the list title's menu too.
+            // Behaviour's Workspaces, the synced switch (state/tags.ts enabled).
             chatlistView(this.store).subscribe(bump),
             // Behaviour's workspace switches, synced: another device's turn shows here.
             tags(this.store).subscribe(bump),
@@ -1578,16 +1578,7 @@ export class AimPreferences extends LitElement {
 
     /** How the chats look on Appearance: the pictures, their marks, the text's formatting, the stickers, and where the dialogs open. */
     #chatLook(p: Preferences) {
-        const view = chatlistView(this.store);
         return card({ title: t('Chats'), cls: 'chat-look' }, [
-            // The list title's "Show workspaces" (state/chatlist-view.ts), here too
-            // (the user, 2026-11-24): off, the list is the account in front's.
-            toggleRow({
-                title: t('Show workspaces'),
-                checked: view.workspacesShown,
-                cls: 'chatlist-workspaces',
-                onChange: (on) => view.setWorkspacesShown(on),
-            }),
             toggleRow({
                 title: t('Show avatars in chats'),
                 checked: p.get(CHAT_AVATARS) !== '0',
@@ -1685,23 +1676,6 @@ export class AimPreferences extends LitElement {
      */
     #behaviour(p: Preferences) {
         return card({ title: t('Behaviour'), cls: 'chats behaviour', bare: true }, [
-            // A workspace made for each MUX room joined, for each account: off
-            // by default, every chat in Chats (the user, 2026-11-27: "make that
-            // a separate checkbox, and by default put everything into All
-            // chats"). The switch is libtacky's, synced to every device;
-            // off takes away the ones the user never changed (state/workspaces.ts).
-            toggleRow({
-                title: t('Workspace for each group'),
-                checked: tags(this.store).kinds.rooms,
-                cls: 'auto-ws-rooms',
-                onChange: (on) => void workspaces(this.store).setAuto({ rooms: on }),
-            }),
-            toggleRow({
-                title: t('Workspace for each account'),
-                checked: tags(this.store).kinds.accounts,
-                cls: 'auto-ws-accounts',
-                onChange: (on) => void workspaces(this.store).setAuto({ accounts: on }),
-            }),
             // Stickers' own auto-download (the user, 2026-10-27), from
             // contacts or off (2026-11-08: "stickers should be set to
             // contacts only, as images"; no choice takes strangers'): on,
@@ -1730,6 +1704,17 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
+            // Workspaces used at all (the user, 2026-11-27: one switch, next to
+            // Use threads; it replaced Show workspaces): libtacky's synced
+            // switch, off for a new installation. Off, the list is Chats with
+            // every chat; the workspaces stay and come back when it is on.
+            toggleRow({
+                title: t('Workspaces'),
+                subtitle: t('Split chats into separate lists.'),
+                checked: workspaces(this.store).enabled,
+                cls: 'workspaces-on',
+                onChange: (on) => void workspaces(this.store).setEnabled(on),
+            }),
             // Off by default: while the account is connecting the sends look
             // inactive and ask first; on, they queue without asking
             // (state/offline-send.ts; the user, 2026-11-22).

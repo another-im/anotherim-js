@@ -204,90 +204,38 @@ describe('a new channel with an address of its own', () => {
     });
 });
 
-describe("a room's own workspace (replacing its tag)", () => {
+describe("a room and the workspaces (the user's alone since 2026-11-27)", () => {
     const roomWs = (store: Store, room: string) => workspaces(store).list.find((w) => w.auto === roomKey(ACC, room));
-    /** "Workspace for each group" on (Settings, Behaviour; off by default since 2026-11-27). */
-    const roomWorld = async () => {
-        const w = await world();
-        await workspaces(w.store).setAuto({ rooms: true });
-        return w;
-    };
 
-    it('is not made while "Workspace for each group" is off (the default): the room stays in Chats', async () => {
+    it('no workspace is made for a room we join or make: the room stays in Chats, workspaces off', async () => {
         const { store } = await world();
-        await waitUntil(() => tags(store).kindsLoaded);
-        expect(tags(store).kinds).toEqual({ rooms: false, accounts: false });
+        await waitUntil(() => tags(store).enabledCurrent);
+        expect(workspaces(store).enabled).toBe(false);
         await mux(store).join(ACC, MUX_ROOM);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
+        await mux(store).create(ACC, { service: 'mux.another.im', name: 'Bike club', slug: 'bikes', public: false, join_model: 'invite', template: 'team' });
+        await new Promise((r) => setTimeout(r, 50));
         expect(roomWs(store, MUX_ROOM)).toBeUndefined();
         expect(workspaces(store).list.map((w) => w.name)).toEqual(['Chats']);
+        expect(workspaces(store).enabled).toBe(false);
     });
 
-    it('comes when the switch is turned on; turned off, an untouched one goes and a renamed one stays', async () => {
-        const { store } = await world();
+    it("an older version's room workspace: untouched it goes (as deleted), renamed it stays as an ordinary one", async () => {
+        const { backend, store } = await world();
         await mux(store).join(ACC, MUX_ROOM);
         await mux(store).refreshChannels(ACC, MUX_ROOM);
-        await workspaces(store).setAuto({ rooms: true });
-        await waitUntil(() => !!roomWs(store, MUX_ROOM));
-        await workspaces(store).setAuto({ rooms: false });
-        await waitUntil(() => !roomWs(store, MUX_ROOM));
-        // Not deleted for good: on again, it comes back.
-        await workspaces(store).setAuto({ rooms: true });
-        await waitUntil(() => !!roomWs(store, MUX_ROOM));
-        const w = roomWs(store, MUX_ROOM)!;
-        await tags(store).save({ id: w.id, name: 'Our club', filter: w.filter });
-        await workspaces(store).setAuto({ rooms: false });
-        await new Promise((r) => setTimeout(r, 50));
-        expect(roomWs(store, MUX_ROOM)?.name).toBe('Our club');
-    });
-
-    it('comes with a room we join, named as the room, with every channel of it, and follows new channels', async () => {
-        const { store } = await roomWorld();
-        const r = await mux(store).join(ACC, MUX_ROOM);
-        expect(r.ok).toBe(true);
-        await waitUntil(() => !!roomWs(store, MUX_ROOM));
-        const w = roomWs(store, MUX_ROOM)!;
-        expect(w.name).toBe('Another IM');
-        expect(w.room).toEqual({ acc: ACC, jid: MUX_ROOM });
-        expect(w.filter).toMatchObject({
-            accounts: [ACC],
-            chats: [MUX_ROOM, 'another.dev@mux.another.im', 'another.releases@mux.another.im', 'another.voice@mux.another.im', 'another.stage@mux.another.im'],
-        });
-        // Only one, whatever reads the channels again.
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        expect(workspaces(store).list.filter((x) => x.name === 'Another IM')).toHaveLength(1);
-    });
-
-    it('comes with a room we make, and is gone when we leave, to come back on a later join', async () => {
-        const { store } = await roomWorld();
-        const room = await mux(store).create(ACC, { service: 'mux.another.im', name: 'Bike club', slug: 'bikes', public: false, join_model: 'invite', template: 'team' });
-        await waitUntil(() => !!roomWs(store, room));
-        expect(roomWs(store, room)!.filter.chats).toEqual(['bikes@mux.another.im', 'bikes.random@mux.another.im', 'bikes.voice@mux.another.im']);
-        await mux(store).createChannel(ACC, room, { name: 'Rides', slug: 'rides' });
-        await waitUntil(() => !!roomWs(store, room)?.filter.chats?.includes('bikes.rides@mux.another.im'));
-
-        await mux(store).join(ACC, MUX_ROOM);
-        await waitUntil(() => !!roomWs(store, MUX_ROOM));
-        expect(await mux(store).leave(ACC, MUX_ROOM)).toBe('');
-        await waitUntil(() => !roomWs(store, MUX_ROOM));
-        await mux(store).join(ACC, MUX_ROOM);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        await waitUntil(() => !!roomWs(store, MUX_ROOM));
-    });
-
-    it('a re-join right after a leave waits for the old workspace to go, and keeps the new one', async () => {
-        const { store } = await roomWorld();
-        await mux(store).join(ACC, MUX_ROOM);
-        await waitUntil(() => !!roomWs(store, MUX_ROOM));
-        const ws = workspaces(store);
-        const channels = mux(store).order(ACC, MUX_ROOM) ?? [];
-        // The leave's removal still on the wire when the re-join reads the channels (lane MG's flake).
-        const left = ws.roomLeft(ACC, MUX_ROOM);
-        const synced = ws.roomSync(ACC, MUX_ROOM, channels, 'Another IM');
-        await Promise.all([left, synced]);
-        await waitUntil(() => !!roomWs(store, MUX_ROOM));
-        expect(ws.list.filter((x) => x.auto === roomKey(ACC, MUX_ROOM))).toHaveLength(1);
+        await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} ${MUX_ROOM}`, name: 'Another IM', filter: { accounts: [ACC], chats: [MUX_ROOM, 'another.dev@mux.another.im'] } });
+        await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} bikes@mux.another.im`, name: 'Our club', filter: { accounts: [ACC], chats: ['bikes.random@mux.another.im'] } });
+        await waitUntil(() => !workspaces(store).list.some((w) => w.room));
+        const names = workspaces(store).list.map((w) => w.name);
+        expect(names).toEqual(['Chats', 'Our club']);
+        const club = workspaces(store).list.find((w) => w.name === 'Our club')!;
+        expect(club.auto).toBe('');
+        expect(club.filter.chats).toEqual(['bikes@mux.another.im', 'bikes.random@mux.another.im']);
+        // A workspace of the user's: the switch reads on.
+        await waitUntil(() => workspaces(store).enabled);
+        // An older device's ensure would not make the untouched one again.
+        expect(await backend.request('mock', 'olderWorkspace', { auto: `room ${ACC} ${MUX_ROOM}`, name: 'Another IM' })).toBe('');
     });
 
     it('leaving a room in front of its own workspace: the workspaces of that room alone go, Chats comes to the front, said once; one with another chat stays', async () => {
@@ -315,18 +263,6 @@ describe("a room's own workspace (replacing its tag)", () => {
         expect(await tags(store).sweep()).toEqual([]);
         expect(workspaces(store).list.some((x) => x.id === w.id)).toBe(true);
         expect(store.ui.state.toast ?? '').toBe('');
-    });
-
-    it('is not made again once the user removed it', async () => {
-        const { store } = await roomWorld();
-        await mux(store).join(ACC, MUX_ROOM);
-        await waitUntil(() => !!roomWs(store, MUX_ROOM));
-        await workspaces(store).remove(roomWs(store, MUX_ROOM)!.id);
-        await waitUntil(() => !roomWs(store, MUX_ROOM));
-        await mux(store).join(ACC, MUX_ROOM);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        await mux(store).refreshChannels(ACC, MUX_ROOM);
-        expect(workspaces(store).list.some((x) => x.name === 'Another IM')).toBe(false);
     });
 });
 

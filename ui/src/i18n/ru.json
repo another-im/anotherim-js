@@ -2129,6 +2129,7 @@
   "Speak: the bar moves with your voice. Nothing is sent.": "Говорите: полоска движется вместе с голосом. Ничего не отправляется.",
   "Speaker": "Динамик",
   "Speaker {n}": "Динамик {n}",
+  "Split chats into separate lists.": "Разделить чаты на отдельные списки.",
   "Split into {n} message": {
     "one": "Разделить на {n} сообщение",
     "few": "Разделить на {n} сообщения",

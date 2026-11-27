@@ -4,15 +4,18 @@ import { isPm } from './muc-pm.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
 import { onStoreOpen, type Store } from './store.js';
+import { tags } from './tags.js';
 
 /*
  * The chat list's view switches (the user, 2026-11-23), in the list's
  * right-click menu beside Sort by name, kept like it (installation
- * settings): Show workspaces (the rail, the phone's bar), Show groups (the
- * roster groups' tab bar over the list) and Show search bar.
+ * settings): Show groups (the roster groups' tab bar over the list) and
+ * Show search bar. Whether workspaces are used at all is the synced
+ * Workspaces switch of Settings, Behaviour (libtacky's `workspaces
+ * enabled`; the user, 2026-11-27: one switch, it replaced Show workspaces).
  */
 
-/** `1` (the default) draws the workspaces' rail; `0` hides it and the list is the account in front's again. */
+/** Show workspaces until 2026-11-27, an installation setting: no longer read (the synced Workspaces switch took its place). */
 export const SHOW_WORKSPACES = 'chatlist_workspaces';
 /** `1` (the default) draws the groups' tab bar over the list; `0` hides it, every chat of the workspace shown. */
 export const SHOW_GROUPS = 'chatlist_groups';
@@ -50,12 +53,24 @@ export class ChatlistView extends Observable {
         super();
         this.#store = store;
         store.settings.subscribe((key) => {
-            if (key === SHOW_WORKSPACES || key === SHOW_GROUPS || key === SHOW_SEARCH || key === GROUP_TAB) this.changed();
+            if (key === SHOW_GROUPS || key === SHOW_SEARCH || key === GROUP_TAB) this.changed();
+        });
+        let on = tags(store).enabled;
+        tags(store).subscribe(() => {
+            if (tags(store).enabled === on) return;
+            on = tags(store).enabled;
+            this.changed();
         });
     }
 
+    /**
+     * Workspaces used at all: the synced Workspaces switch (Settings,
+     * Behaviour). Off, the list is Chats -- every chat, the account in
+     * front's -- with no rail, bar, workspace header, Move to workspace or
+     * editor; the workspaces stay and come back when it is turned on.
+     */
     get workspacesShown(): boolean {
-        return this.#store.settings.get(SHOW_WORKSPACES, '1') !== '0';
+        return tags(this.#store).enabled;
     }
 
     get groupsShown(): boolean {
@@ -67,7 +82,7 @@ export class ChatlistView extends Observable {
     }
 
     setWorkspacesShown(on: boolean): void {
-        this.#store.settings.set(SHOW_WORKSPACES, on ? '1' : '0');
+        void tags(this.#store).setEnabled(on);
     }
 
     setGroupsShown(on: boolean): void {
@@ -168,7 +183,7 @@ export function underTab(id: string, row: ChatEntry): boolean {
 }
 
 onStoreOpen((store) => {
-    for (const key of [SHOW_WORKSPACES, SHOW_GROUPS, GROUP_TAB]) void store.settings.read(key).catch(() => '');
+    for (const key of [SHOW_GROUPS, GROUP_TAB]) void store.settings.read(key).catch(() => '');
     // The search row this browser kept out before Show search bar: the switch on, once.
     void store.settings
         .read(SHOW_SEARCH)

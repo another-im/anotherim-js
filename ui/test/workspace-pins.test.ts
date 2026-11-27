@@ -112,14 +112,17 @@ describe('pins, each workspace its own', () => {
         expect(pinEntry(ACC, store.state.chats.find((c) => c.jid === NADIA)!, store).label).toBe('Unpin chat');
     });
 
-    it('with Show workspaces off the list and the verbs are the account\'s own list again', async () => {
+    it('with Workspaces off the list and the verbs are Chats\' (Default\'s) own; the account\'s list and the other workspaces stay', async () => {
         const { store, ws, every } = await world();
         ws.select(every().id);
-        chatlistView(store).setWorkspacesShown(false);
-        expect(chatActions(store).pinWorkspace()).toBeNull();
+        await ws.setEnabled(false);
+        expect(chatActions(store).pinWorkspace()?.isDefault).toBe(true);
+        expect(chatlistView(store).workspacesShown).toBe(false);
         chatActions(store).pin(ACC, MIRA);
-        await waitUntil(() => accountPins(store).length === 3);
-        expect(accountPins(store)).toEqual([PAVEL, NADIA, MIRA]);
+        const chats = () => ws.list.find((w) => w.isDefault)!;
+        await waitUntil(() => Array.isArray(chats().filter.pins) && chats().filter.pins!.length === 3);
+        expect(chats().filter.pins!.map((p) => p.jid)).toEqual([PAVEL, NADIA, MIRA]);
+        expect(accountPins(store)).toEqual([PAVEL, NADIA]);
         expect(every().filter.pins).toBeUndefined();
     });
 

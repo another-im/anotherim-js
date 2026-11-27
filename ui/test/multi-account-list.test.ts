@@ -5,8 +5,6 @@ import { Store } from '../src/state/store.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import '../src/views/chat-list.js';
 import '../src/views/drawer.js';
-import { chatlistView } from '../src/state/chatlist-view.js';
-import { unreadTotal } from '../src/state/unread.js';
 import { ACCOUNT_LABELS } from '../src/state/preferences.js';
 import { chatStyles } from '../src/state/chat-style.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
@@ -228,6 +226,7 @@ describe('the list of every account', () => {
         return { store, el, shown, transport };
     }
 
+    // Workspaces off (a new installation; Show workspaces' account-alone list is gone since 2026-11-27): Chats, every account's.
     it('draws every account\'s chats under Default, and keeps them when the drawer picks another identity', async () => {
         const { store, el, shown } = await twoAccounts();
         expect(shown()).toEqual(['mira', 'boss', 'mira']);
@@ -251,25 +250,6 @@ describe('the list of every account', () => {
         await el.updateComplete;
         expect(shown()).toEqual(['mira', 'boss', 'mira']);
         drawer.remove();
-    });
-
-    it("draws the account in front's chats alone with Show workspaces off, the others' unread on the ☰", async () => {
-        const { store, el, shown } = await twoAccounts();
-        chatlistView(store).setWorkspacesShown(false);
-        await flush();
-        el.requestUpdate();
-        await el.updateComplete;
-        expect(shown()).toEqual(['mira']);
-        // No row names its account: they are all the one in front's.
-        expect(el.shadowRoot!.querySelector('.acct')).toBeNull();
-        expect(unreadTotal(store).of(WORK)).toBe(3);
-        expect(el.shadowRoot!.querySelector('.menu .others')?.textContent?.trim()).toBe('3');
-        store.selectAccount(WORK);
-        el.acc = store.state.activeAccount;
-        el.chats = store.state.chats;
-        await el.updateComplete;
-        expect(shown()).toEqual(['boss', 'mira']);
-        expect(el.shadowRoot!.querySelector('.menu .others')).toBeNull();
     });
 
     it("names each row's account once Settings, Accounts' switch is on (off by default), by the name given it, the ring staying either way", async () => {
@@ -302,36 +282,6 @@ describe('the list of every account', () => {
         await el.updateComplete;
         expect(labels()).toEqual([]);
         expect(rings()).toEqual(tones);
-    });
-
-    it('says in the drawer which account the list is, with Show workspaces off: its head and its tick follow a pick', async () => {
-        const { store, el, shown } = await twoAccounts();
-        chatlistView(store).setWorkspacesShown(false);
-        await flush();
-        const opened = async () => {
-            const drawer = document.createElement('aim-drawer');
-            drawer.store = store;
-            document.body.appendChild(drawer);
-            await drawer.updateComplete;
-            drawer.shadowRoot!.querySelector<HTMLButtonElement>('.who')!.click();
-            await drawer.updateComplete;
-            const root = drawer.shadowRoot!;
-            const front = [...root.querySelectorAll<HTMLButtonElement>('.acc')].filter((b) => b.getAttribute('aria-current') === 'true');
-            return { drawer, head: root.querySelector('.head .jid')!.textContent, ticked: front.map((b) => [b.dataset.acc, !!b.querySelector('.check')]) };
-        };
-        let d = await opened();
-        expect([d.head, d.ticked]).toEqual([ANN, [[ANN, true]]]);
-        [...d.drawer.shadowRoot!.querySelectorAll<HTMLButtonElement>('.acc')].find((b) => b.dataset.acc === WORK)!.click();
-        expect(store.state.activeAccount).toBe(WORK);
-        d.drawer.remove();
-        el.acc = store.state.activeAccount;
-        el.chats = store.state.chats;
-        await el.updateComplete;
-        // The whole list went with the pick, and the drawer names the account it is.
-        expect(shown()).toEqual(['boss', 'mira']);
-        d = await opened();
-        expect([d.head, d.ticked]).toEqual([WORK, [[WORK, true]]]);
-        d.drawer.remove();
     });
 });
 

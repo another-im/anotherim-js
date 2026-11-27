@@ -341,8 +341,9 @@ export function soleAccount(store: Store): string {
 /**
  * The list's view switches (the user, 2026-11-23), on a right-click, a long
  * press or the menu key on the list header's title (chat-list.ts; the
- * account row's aux menu had them before the drawer): the workspaces'
- * rail, the groups' bar, the search field; then the order; then, after a
+ * account row's aux menu had them before the drawer; Show workspaces
+ * became the Workspaces switch of Settings, Behaviour, 2026-11-27): the
+ * groups' bar, the search field; then the order; then, after a
  * line, the windows (`windowItems`).
  */
 export function viewMenuItems(store: Store): MenuItem[] {
@@ -350,7 +351,6 @@ export function viewMenuItems(store: Store): MenuItem[] {
     const byName = actions.sort === 'name';
     const view = chatlistView(store);
     return [
-        { label: t('Show workspaces'), icon: 'desktop', toggle: true, checked: view.workspacesShown, run: () => view.setWorkspacesShown(!view.workspacesShown) },
         { label: t('Show groups'), icon: 'folder', toggle: true, checked: view.groupsShown, run: () => view.setGroupsShown(!view.groupsShown) },
         { label: t('Show search bar'), icon: 'search', toggle: true, checked: view.searchShown, run: () => view.setSearchShown(!view.searchShown) },
         { label: t('Sort by name'), icon: 'sortLines', toggle: true, checked: byName, run: () => actions.setSort(byName ? 'activity' : 'name') },

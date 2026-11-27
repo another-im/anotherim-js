@@ -2,10 +2,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { MUX_ROOM } from '../src/protocol/mock/mux.js';
 import { mux } from '../src/state/mux.js';
 import { tags } from '../src/state/tags.js';
-import { roomKey, workspaces } from '../src/state/workspaces.js';
+import { workspaces } from '../src/state/workspaces.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
@@ -30,7 +29,7 @@ async function world() {
     await backend.start();
     const store = new Store(backend);
     await store.begin();
-    await waitUntil(() => tags(store).loaded && tags(store).kindsLoaded);
+    await waitUntil(() => tags(store).loaded && tags(store).enabledCurrent);
     return { backend, store };
 }
 
@@ -62,20 +61,6 @@ const head = (el: AimChatList) => ({
 });
 
 describe('the list header names the workspace in front', () => {
-    it("a MUX room's: its picture, name and description, with one account too", async () => {
-        const { store } = await world();
-        await workspaces(store).setAuto({ rooms: true });
-        await mux(store).join(ACC, MUX_ROOM);
-        await waitUntil(() => workspaces(store).list.some((w) => w.auto === roomKey(ACC, MUX_ROOM)));
-        workspaces(store).select(workspaces(store).list.find((w) => w.auto === roomKey(ACC, MUX_ROOM))!.id);
-        const el = await list(store);
-        await waitUntil(() => {
-            el.requestUpdate();
-            const h = head(el);
-            return h.name === 'Another IM' && h.line === 'The app, the library and the server' && h.room;
-        });
-    });
-
     it("one account's (two accounts on): its picture and dot, its name and status; a press opens its menu", async () => {
         const { store } = await world();
         await store.api.accountAdd({ acc: BOB, password: 'pw' });
