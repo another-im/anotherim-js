@@ -27,6 +27,15 @@ import { encodeWallpaper } from './wallpaper.js';
  * (`profilestyle withdraw`). Another device's flip arrives as a synced flag
  * and publishes nothing here: the device that flipped it did.
  *
+ * What is public must match the switch. A publish or withdraw that did not
+ * go through is owed (`OWED` + the account, a local setting, so a restart
+ * keeps it): marked before the change is written, cleared when the server
+ * took it, sent again at every connect while the card says "Not saved".
+ * Any device that finds the flag off while our public copy is still there
+ * (read some seconds after a connect, or told by its <Update>) withdraws
+ * it, so no device left offline keeps it up. The changes of one account
+ * run one after another, each from what the one before left.
+ *
  * The UI's tint is the accent of the account in focus -- the open chat's
  * account, else the one in front (the drawer's pick), the one account the
  * shown list holds, the first enabled -- through `setAccountAccent`, under
@@ -47,6 +56,14 @@ export const BACKGROUNDS: readonly Background[] = ['pattern', 'plain', 'image', 
 /** The installation's setting saying the old accent pick and profile styles were moved (`migrate`). */
 export const MOVED = 'account_appearance_moved';
 
+/** The local setting (+ the account) naming what the public copy is owed: `publish`, `withdraw`, or '' for nothing. */
+export const OWED = 'account_appearance_owed:';
+
+type Owed = '' | 'publish' | 'withdraw';
+
+/** How long after a connect (or an <Update> of ours) the flag is read before a copy it does not allow is withdrawn: the synced list's read is in by then. */
+const SETTLE_MS = 10_000;
+
 /** A synced flag as libtacky may give it. */
 function truthy(v: unknown): boolean {
     return v === true || v === 1 || v === '1' || v === 'true';
@@ -65,7 +82,15 @@ export class AccountAppearance extends Observable {
     /** The one account the chat list shows, '' when it shows several or none (views/chat-list.ts). */
     #listSole = '';
     #error = '';
-    #busy = false;
+    /** Changes running or waiting, over all accounts. */
+    #running = 0;
+    /** Per account, the end of the last change queued: the next starts after it. */
+    #queues = new Map<string, Promise<unknown>>();
+    /** Per account, the check of the public copy against the flag waiting to run. */
+    #checks = new Map<string, ReturnType<typeof setTimeout>>();
+    /** Per account, the flag as last seen, to tell a flip to off. */
+    #flags = new Map<string, boolean>();
+    #settleMs = SETTLE_MS;
     #encodeWallpaper: (file: Blob) => Promise<string> = encodeWallpaper;
     #encodeProfile: (file: Blob) => Promise<ProfileWall> = encodeProfileWallpaper;
 
@@ -76,10 +101,22 @@ export class AccountAppearance extends Observable {
         store.subscribe(tint);
         chatStyles(store).subscribe(() => {
             this.#tint();
+            this.#flagsMoved();
             this.changed();
         });
         accountsState(store).subscribe(tint);
-        store.onConnected(() => void this.migrate());
+        store.settings.subscribe((key) => {
+            if (key.startsWith(OWED)) this.changed();
+        });
+        store.backend.on('profilestyle', 'Update', (args) => {
+            const acc = typeof args.acc === 'string' ? args.acc : '';
+            const jid = typeof args.jid === 'string' ? args.jid.toLowerCase() : '';
+            if (acc && jid === acc.toLowerCase()) void this.#ownUpdate(acc);
+        });
+        store.onConnected((acc) => {
+            void this.migrate().then(() => this.#reconcile(acc, false));
+            this.#check(acc);
+        });
         this.#tint();
     }
 
@@ -89,12 +126,17 @@ export class AccountAppearance extends Observable {
         if (o.profile !== undefined) this.#encodeProfile = o.profile ?? encodeProfileWallpaper;
     }
 
+    /** Tests shorten the wait before the public copy is checked against the flag. */
+    setSettle(ms: number | null): void {
+        this.#settleMs = ms ?? SETTLE_MS;
+    }
+
     get error(): string {
         return this.#error;
     }
 
     get busy(): boolean {
-        return this.#busy;
+        return this.#running > 0;
     }
 
     // --- focus and tint -----------------------------------------------------
@@ -137,28 +179,67 @@ export class AccountAppearance extends Observable {
         return truthy(this.#own(acc)?.publish);
     }
 
+    /** Whether a publish or withdraw of `acc`'s public copy did not go through and is owed (read with `readOwed`). */
+    owed(acc: string): boolean {
+        return this.#store.settings.get(OWED + acc) !== '';
+    }
+
+    /** Read what `acc`'s public copy is owed (a view asks before it draws `owed`). */
+    async readOwed(acc: string): Promise<boolean> {
+        return (await this.#owedOf(acc)) !== '';
+    }
+
+    async #owedOf(acc: string): Promise<Owed> {
+        const v = await this.#store.settings.read(OWED + acc).catch(() => '');
+        return v === 'publish' || v === 'withdraw' ? v : '';
+    }
+
+    #owe(acc: string, what: Owed): void {
+        if (this.#store.settings.get(OWED + acc) === what && this.#store.settings.has(OWED + acc)) return;
+        try {
+            this.#store.settings.set(OWED + acc, what);
+        } catch {
+            // A backend gone: nothing to send it with either.
+        }
+    }
+
     // --- changes made here --------------------------------------------------
 
-    async #run(fn: () => Promise<string>): Promise<string> {
-        this.#busy = true;
+    /** `fn` after every change of `acc` queued before it. */
+    #serial<T>(acc: string, fn: () => Promise<T>): Promise<T> {
+        this.#running++;
+        const run = (this.#queues.get(acc) ?? Promise.resolve()).then(fn).finally(() => {
+            this.#running--;
+            this.changed();
+        });
+        const end = run.catch(() => undefined);
+        this.#queues.set(acc, end);
+        void end.then(() => {
+            if (this.#queues.get(acc) === end) this.#queues.delete(acc);
+        });
+        return run;
+    }
+
+    #run(acc: string, fn: () => Promise<string>): Promise<string> {
         this.#error = '';
+        const out = this.#serial(acc, async () => {
+            let why = '';
+            try {
+                why = await fn();
+            } catch (err) {
+                why = refusal(err);
+            }
+            this.#error = why;
+            return why;
+        });
         this.changed();
-        let why = '';
-        try {
-            why = await fn();
-        } catch (err) {
-            why = refusal(err);
-        } finally {
-            this.#busy = false;
-        }
-        this.#error = why;
-        this.changed();
-        return why;
+        return out;
     }
 
     /** Choose `acc`'s accent, '' for blue (the default); republished while the switch is on. '' or the refusal in words. */
     setAccent(acc: string, hex: string): Promise<string> {
-        return this.#run(async () => {
+        return this.#run(acc, async () => {
+            if (this.published(acc)) this.#owe(acc, 'publish');
             const color = hex ? (hexColour(hex) ?? '') : '';
             await this.#store.api.chatSetStyle(acc, { color });
             await chatStyles(this.#store).refresh(acc);
@@ -169,7 +250,7 @@ export class AccountAppearance extends Observable {
 
     /** Set `acc`'s background; a picture (`file`) for `image`. Republished while the switch is on. */
     setBackground(acc: string, kind: Background, file?: Blob): Promise<string> {
-        return this.#run(async () => {
+        return this.#run(acc, async () => {
             const files = this.#store.backend.files;
             let path = '';
             let picture: ProfileWall | null = null;
@@ -187,6 +268,7 @@ export class AccountAppearance extends Observable {
                     if (this.published(acc)) picture = await this.#encodeProfile(file).catch(() => null);
                 }
             }
+            if (this.published(acc)) this.#owe(acc, 'publish');
             try {
                 await this.#store.api.chatSetStyle(acc, { wallpaper: kind, ...(path ? { image: path } : {}) });
             } finally {
@@ -200,19 +282,100 @@ export class AccountAppearance extends Observable {
 
     /** Turn "Publish appearance" on (publishes now) or off (withdraws the public copy). */
     setPublished(acc: string, on: boolean): Promise<string> {
-        return this.#run(async () => {
+        return this.#run(acc, async () => {
+            // Owed before the flag is written: cut off between the two, the next connect still sends it.
+            this.#owe(acc, on ? 'publish' : 'withdraw');
             await this.#store.api.chatSetStyle(acc, { publish: on });
             await chatStyles(this.#store).refresh(acc);
-            if (!on) {
-                try {
-                    await this.#store.api.wire.profilestyle.withdraw({ acc });
-                } catch (err) {
-                    return t('Not saved: {reason}', { reason: errorText(err) });
-                }
-                return '';
-            }
+            this.#flags.set(acc, on);
+            if (!on) return this.#withdraw(acc);
             return this.#publish(acc, { wallpaper: true });
         });
+    }
+
+    /** The public copy taken down; owed until the server took it. */
+    async #withdraw(acc: string): Promise<string> {
+        this.#owe(acc, 'withdraw');
+        try {
+            await this.#store.api.wire.profilestyle.withdraw({ acc });
+        } catch (err) {
+            return t('Not saved: {reason}', { reason: errorText(err) });
+        }
+        this.#owe(acc, '');
+        return '';
+    }
+
+    /**
+     * What is owed sent again (at a connect), and with `look` also our own
+     * public copy read: there with the flag off, it is withdrawn. Nothing
+     * is published that this device was not asked to publish.
+     */
+    #reconcile(acc: string, look: boolean): Promise<void> {
+        return this.#serial(acc, async () => {
+            if (this.#store.state.connState[acc] !== 'connected') return;
+            const owed = await this.#owedOf(acc);
+            if (!owed && !look) return;
+            await chatStyles(this.#store).refresh(acc);
+            if (this.published(acc)) {
+                if (owed === 'publish') await this.#publish(acc, { wallpaper: true });
+                // Turned on again since (another device): the copy is that device's to send.
+                else if (owed === 'withdraw') this.#owe(acc, '');
+                return;
+            }
+            if (owed) {
+                await this.#withdraw(acc);
+                return;
+            }
+            // Before the move the flag does not say yet what was public.
+            if (!this.#moved) return;
+            const api = this.#store.api.wire.profilestyle;
+            try {
+                await api.refresh({ acc, jid: acc });
+                if (!this.#copyHeld(await api.get({ acc, jid: acc }))) return;
+            } catch {
+                return;
+            }
+            await this.#withdraw(acc);
+        });
+    }
+
+    /** Whether `get` of our own JID says a style is there. */
+    #copyHeld(st: unknown): boolean {
+        return !!st && typeof st === 'object' && Object.keys(st).length > 0;
+    }
+
+    /** The copy checked against the flag once the synced list is in; a later ask waits with it. */
+    #check(acc: string): void {
+        clearTimeout(this.#checks.get(acc));
+        this.#checks.set(
+            acc,
+            setTimeout(() => {
+                this.#checks.delete(acc);
+                void this.#reconcile(acc, true);
+            }, this.#settleMs),
+        );
+    }
+
+    /** Our own copy changed: one there while the flag is off is checked. */
+    async #ownUpdate(acc: string): Promise<void> {
+        if (!this.#moved || this.published(acc) || this.#checks.has(acc)) return;
+        if (this.#store.state.connState[acc] !== 'connected') return;
+        try {
+            if (!this.#copyHeld(await this.#store.api.wire.profilestyle.get({ acc, jid: acc }))) return;
+        } catch {
+            return;
+        }
+        this.#check(acc);
+    }
+
+    /** A flag that went off here (another device's flip): the copy is checked too. */
+    #flagsMoved(): void {
+        for (const acc of this.#store.state.accounts) {
+            const on = this.published(acc);
+            const was = this.#flags.get(acc);
+            this.#flags.set(acc, on);
+            if (was === true && !on && this.#store.state.connState[acc] === 'connected') this.#check(acc);
+        }
     }
 
     /**
@@ -242,11 +405,13 @@ export class AccountAppearance extends Observable {
                 }
             } else args.wallpaper = '';
         }
+        this.#owe(acc, 'publish');
         try {
             await this.#store.api.wire.profilestyle.publish(args);
         } catch (err) {
             return t('Not saved: {reason}', { reason: errorText(err) });
         }
+        this.#owe(acc, '');
         return why;
     }
 
