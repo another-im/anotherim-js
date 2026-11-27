@@ -8,6 +8,9 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- A push notice for a contact with no name, whose address has an escaped
+  part (a gateway's `bob\40example.org@…`), names them as the chat list
+  does, `bob@example.org`, in the browser and on the desktop.
 - An account removed and added again without a restart starts clean: no
   MUX room membership, encryption status, voice channel, bookmarks or
   requests left over from before it was removed.
