@@ -181,12 +181,14 @@ describe('the row menu', () => {
         // no Copy address (it is under the menu's title).
         expect(groups(store, chat({ jid: 'p@x', source: 'roster', callable: true }))).toEqual([
             ['Pin chat', 'Notifications', 'Start call'],
-            ['Rename…', 'Groups', 'Refresh avatar'],
+            ['Move to workspace', 'Add to group', 'Select'],
+            ['Rename…', 'Refresh avatar'],
             ['Close chat', 'Clear history…'],
             ['Remove…'],
         ]);
         expect(groups(store, chat({ jid: 'p@x', source: 'free', callable: true }))).toEqual([
             ['Pin chat', 'Notifications', 'Start call', 'Add to contacts'],
+            ['Move to workspace', 'Select'],
             ['Refresh avatar'],
             ['Close chat', 'Clear history…'],
         ]);
@@ -267,29 +269,37 @@ describe('the row menu', () => {
         expect(labels(store, chat({ jid: 'p@x', source: 'roster', presence: 'available', presence_stale: true }))).toContain('Start call');
     });
 
-    it('offers a room the bookmark verbs, with Join ticked when it autojoins', async () => {
+    // The user, 2026-11-27: "too many close buttons". One Join where a Join
+    // tick and Force join request were; one way out; Delete bookmark… red.
+    it('offers a room we are in its verbs: no Join, Leave and close…, Delete bookmark… last', async () => {
         const { store } = await seeded();
-        const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks' });
+        const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks', room_state: 'joined' });
         expect(groups(store, room)).toEqual([
             ['Pin chat', 'Notifications'],
-            ['Join', 'Force join request'],
-            ['Edit name…', 'Groups', 'Refresh avatar'],
+            ['Move to workspace', 'Add to group', 'Select'],
+            ['Edit name…', 'Refresh avatar'],
             ['Leave and close…', 'Clear history…'],
-            ['Remove bookmark…'],
+            ['Delete bookmark…'],
         ]);
-        const items = menuItems('chat-row', { acc: ACC, chat: room }, store);
-        expect(items.find((i) => i.label === 'Join')?.icon).toBe('check');
+        const labels = menuItems('chat-row', { acc: ACC, chat: room }, store).map((i) => i.label);
+        expect(labels).not.toContain('Force join request');
+        expect(labels).not.toContain('Remove bookmark…');
     });
 
-    it('leaves a ticked room, and joins an unticked one', async () => {
+    it('offers a room we are out of Join; Join asks again for one set to join, else joins and remembers', async () => {
         const { transport, store } = await seeded();
-        const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true });
+        const room = chat({ jid: 'r@x?join', groupchat: true, autojoin: true, source: 'bookmarks', room_state: 'error' });
+        expect(groups(store, room)[0]).toEqual(['Pin chat', 'Notifications', 'Join']);
+        // Set to join, it still has something to leave; not set to join, it only closes.
+        expect(labels(store, room)).toContain('Leave and close…');
+        expect(labels(store, { ...room, autojoin: false })).toContain('Close chat');
+        expect(labels(store, { ...room, autojoin: false })).not.toContain('Leave and close…');
         menuItems('chat-row', { acc: ACC, chat: room }, store).find((i) => i.label === 'Join')!.run();
-        menuItems('chat-row', { acc: ACC, chat: { ...room, autojoin: false } }, store)
+        menuItems('chat-row', { acc: ACC, chat: { ...room, autojoin: false, room_state: undefined } }, store)
             .find((i) => i.label === 'Join')!
             .run();
         expect(transport.sent).toEqual([
-            ['bookmarks', 'leave', { acc: ACC, jid: 'r@x?join' }],
+            ['bookmarks', 'force_join', { acc: ACC, jid: 'r@x?join' }],
             ['bookmarks', 'item', { acc: ACC, jid: 'r@x?join', autojoin: 1 }],
         ]);
     });
@@ -311,20 +321,26 @@ describe('the row menu', () => {
         expect(transport.sent).toEqual([['roster', 'item', { acc: ACC, jid: 'p@x', name: 'Pasha' }]]);
     });
 
-    it('removes a bookmark only once it is confirmed', async () => {
+    // The user, 2026-11-27: "deleting a bookmark should also close the chat".
+    it('deletes a bookmark only once it is confirmed, and closes the chat with it', async () => {
         const { transport, store } = await seeded();
-        const room = chat({ jid: 'r@x?join', groupchat: true });
-        const item = () => menuItems('chat-row', { acc: ACC, chat: room }, store).find((i) => i.danger)!;
+        const room = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks' });
+        const item = () => menuItems('chat-row', { acc: ACC, chat: room }, store).find((i) => i.label === 'Delete bookmark…')!;
+        expect(item().danger).toBe(true);
         item().run();
         const d = store.ui.state.dialog;
-        expect(d?.type === 'confirm' && d.text).toBe('Remove the bookmark for r@x?');
+        expect(d?.type === 'confirm' && d.title).toBe('Delete bookmark?');
         if (d?.type === 'confirm') d.resolve(false);
         await flush();
+        expect(transport.sent).toEqual([]);
         item().run();
         const d2 = store.ui.state.dialog;
         if (d2?.type === 'confirm') d2.resolve(true);
         await flush();
-        expect(transport.sent).toEqual([['bookmarks', 'remove', { acc: ACC, jid: 'r@x?join' }]]);
+        expect(transport.sent).toEqual([
+            ['bookmarks', 'remove', { acc: ACC, jid: 'r@x?join' }],
+            ['chatlist', 'close', { acc: ACC, jid: 'r@x?join' }],
+        ]);
     });
 
     it('starts a call through the store', async () => {

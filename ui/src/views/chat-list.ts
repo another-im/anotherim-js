@@ -23,7 +23,9 @@ import { stampMs } from '../state/draft-sync.js';
 import { isMuted, isMutedByUser } from '../state/mute.js';
 import { muteEntry, notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON, type IconName } from './icon.js';
-import { menuItems, openMenu } from './menus.js';
+import { below, menuItems, openMenu } from './menus.js';
+import { chatSelection } from '../state/chat-selection.js';
+import { batchItems, deleteBatch, pickedTargets, pinBatch, readBatch, workspaceEntry, workspaceMenu } from './chat-batch.js';
 import { accountLine, accountMenuItems, onAccounts, soleAccount, viewMenuItems } from './account-menu.js';
 import './drawer.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -577,6 +579,59 @@ export class AimChatList extends LitElement {
             li[aria-current='true'] button.row,
             li[aria-current='true'] button.row:hover {
                 background: var(--selection);
+            }
+
+            /* Selection mode (state/chat-selection.ts): a picked row has the
+               open chat's tint and a filled check on its picture's corner;
+               the others an empty ring there; the open chat no tint of its
+               own meanwhile, so the tint means picked. */
+            li.picking[aria-current='true']:not(.picked) button.row {
+                background: transparent;
+            }
+
+            li.picked button.row,
+            li.picked button.row:hover {
+                background: var(--selection);
+            }
+
+            .face .pick {
+                position: absolute;
+                left: -3px;
+                bottom: -3px;
+                width: 20px;
+                height: 20px;
+                box-sizing: border-box;
+                border-radius: 50%;
+                border: 2px solid var(--text-dim);
+                background: var(--surface);
+                color: var(--text-on-accent);
+                display: grid;
+                place-items: center;
+            }
+
+            li.picked .face .pick {
+                border-color: var(--surface);
+                background: var(--accent-fill);
+            }
+
+            /* The selection bar in the header's place: the cross, the count, the verbs. */
+            header .title.selecting {
+                gap: 2px;
+            }
+
+            .title.selecting .sel-count {
+                flex: 1;
+                min-width: 0;
+                padding: 0 6px;
+                font-weight: 600;
+                color: var(--text-primary);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .title.selecting .sel-delete {
+                color: var(--negative);
             }
 
             /* The list's sideways touch drags are the page's (row-swipe.ts):
@@ -1390,7 +1445,107 @@ export class AimChatList extends LitElement {
         this.#offListSearch ??= addListSearch(this);
         this.#offRootLayer ??= onRootLayer(this.#searchBack, () => this.#searchOpen);
         this.#offBarLayer ??= onRootLayer(this.#barBack, () => !!this.store && workspaces(this.store).pulled);
+        this.#offSelectLayer ??= onRootLayer(this.#selectBack, () => this.#selecting);
         this.addEventListener('pointerdown', this.#pressOutside);
+        window.addEventListener('keydown', this.#selectKey);
+    }
+
+    #offSelectLayer: (() => void) | undefined;
+
+    /** Whether the list is in selection mode (state/chat-selection.ts). */
+    get #selecting(): boolean {
+        return !!this.store && chatSelection(this.store).on;
+    }
+
+    /** A step back (Android's back, Esc) in selection mode: the mode ends. */
+    #selectBack = (): boolean => {
+        if (!this.#selecting) return false;
+        chatSelection(this.store!).clear();
+        return true;
+    };
+
+    /** Esc leaves selection mode; Ctrl+A in it picks every row the list draws. Not while a menu or a dialog is up. */
+    #selectKey = (e: KeyboardEvent) => {
+        if (!this.#selecting || e.defaultPrevented) return;
+        const ui = this.store!.ui.state;
+        if (ui.menu || ui.dialog) return;
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            chatSelection(this.store!).clear();
+        } else if ((e.key === 'a' || e.key === 'A') && (e.ctrlKey || e.metaKey) && !e.altKey) {
+            const at = e.composedPath()[0];
+            if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || (at instanceof HTMLElement && at.isContentEditable)) return;
+            e.preventDefault();
+            chatSelection(this.store!).all(this.#order);
+        }
+    };
+
+    /** The keys of the list's own rows as drawn last, in order: a Shift+click's range, Ctrl+A's all. */
+    #order: string[] = [];
+
+    /**
+     * A press on a row of the list's own run in selection mode, or with
+     * Ctrl (Cmd) or Shift on a desk: picks rather than opens. True when it
+     * did.
+     */
+    #pickPress(e: MouseEvent, key: string): boolean {
+        if (!this.store) return false;
+        const sel = chatSelection(this.store);
+        if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            sel.range(this.#order, key);
+            return true;
+        }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+            if (sel.on) sel.toggle(key);
+            else sel.start(key);
+            return true;
+        }
+        if (!sel.on) return false;
+        sel.toggle(key);
+        return true;
+    }
+
+    /** The selection's ⋮ and a right-click in the mode: every batch verb over the picked rows. */
+    #batchMenu(at: { x: number; y: number; above?: number }) {
+        const store = this.store;
+        if (!store) return;
+        const targets = pickedTargets(store, this.chats, this.acc);
+        if (!targets.length) return;
+        store.ui.menu({ ...at, title: tn('{n} selected', '{n} selected', targets.length), items: batchItems(store, targets) });
+    }
+
+    /**
+     * The bar over the list in selection mode, in the header's place: the
+     * cross, how many are picked, then Move to workspace, Pin, Mark read
+     * and Delete as buttons, the rest (Add to group, Mute, Close) under ⋮.
+     */
+    #selectionBar() {
+        const store = this.store!;
+        const targets = pickedTargets(store, this.chats, this.acc);
+        const ws = workspaceEntry(store, targets);
+        const pin = pinBatch(store, targets);
+        const read = readBatch(store, targets);
+        const del = deleteBatch(store, targets);
+        const tool = (cls: string, item: { label: string; icon?: IconName; run: () => void } | null, run?: (el: Element) => void) =>
+            item
+                ? html`<button class="tool ${cls}" title=${item.label} aria-label=${item.label} @click=${(e: MouseEvent) => (run ? run(e.currentTarget as Element) : item.run())}>
+                      ${icon(item.icon ?? 'check', 20)}
+                  </button>`
+                : nothing;
+        return html`<div class="title selecting" role="toolbar" aria-label=${t('Select')} data-window-drag>
+            <aim-window-controls side="start"></aim-window-controls>
+            <button class="tool sel-cancel" title=${t('Cancel')} aria-label=${t('Cancel')} @click=${() => chatSelection(store).clear()}>${icon('close', 20)}</button>
+            <span class="sel-count" aria-live="polite">${tn('{n} selected', '{n} selected', targets.length)}</span>
+            ${tool('sel-ws', ws, (el) => workspaceMenu(store, targets, below(el)))}
+            ${tool('sel-pin', pin)}
+            ${tool('sel-read', read)}
+            ${tool('sel-delete', del)}
+            <button class="tool sel-more" title=${t('More')} aria-label=${t('More')} aria-haspopup="menu" @click=${(e: MouseEvent) => this.#batchMenu(below(e.currentTarget as Element))}>
+                ${icon('moreHoriz', 20)}
+            </button>
+            <aim-window-controls side="end"></aim-window-controls>
+        </div>`;
     }
 
     /** A press on the header or the tag bar puts revealed buttons away too (the list's own presses are row-swipe.ts's). */
@@ -1414,6 +1569,9 @@ export class AimChatList extends LitElement {
             const accs = new Set(this.chats.map((c) => chatAcc(c, this.acc)));
             if (this.acc) accs.add(this.acc);
             for (const acc of accs) if (acc) blocking(this.store).ensure(acc);
+        }
+        if (changed.has('chats') && this.store && chatSelection(this.store).on) {
+            chatSelection(this.store).keep(new Set(this.chats.map((c) => this.#key(c))));
         }
         if (changed.has('store')) {
             this.#unsubscribe?.();
@@ -1441,9 +1599,11 @@ export class AimChatList extends LitElement {
             this.#offTags?.();
             const offWs = this.store ? workspaces(this.store).subscribe(() => this.requestUpdate()) : undefined;
             const offView = this.store ? chatlistView(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            const offSel = this.store ? chatSelection(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offTags = () => {
                 offWs?.();
                 offView?.();
+                offSel?.();
             };
             this.#offSecret?.();
             if (this.store) {
@@ -1479,6 +1639,9 @@ export class AimChatList extends LitElement {
         this.#offRootLayer = undefined;
         this.#offBarLayer?.();
         this.#offBarLayer = undefined;
+        this.#offSelectLayer?.();
+        this.#offSelectLayer = undefined;
+        window.removeEventListener('keydown', this.#selectKey);
         this.removeEventListener('pointerdown', this.#pressOutside);
         this.#rowSwipe.cancel();
         this.#pull.cancel();
@@ -1796,12 +1959,13 @@ export class AimChatList extends LitElement {
         this.#accountsShown = many ? 2 : 1;
         // MUX rooms nested, or a room's own workspace flat (protocol/mux.ts nestRooms, roomWorkspaceRows).
         const items = this.#flat(rows);
+        this.#order = items.filter((x): x is ChatEntry => !isVoiceRow(x) && !isGhost(x) && !isLiveVoice(x) && !isLiveOccupant(x)).map((c) => this.#key(c));
         // A list of hundreds is drawn by the rows near the view (row-window.ts).
         const shown = this.#rowsWindow.slice(items, this.#itemKey);
         const shownFound = this.#foundWindow.slice(found, this.#key);
         return html`
             <header data-window-drag>
-                ${this.acc ? this.#title() : this.#bareTitle()}
+                ${this.#selecting ? this.#selectionBar() : this.acc ? this.#title() : this.#bareTitle()}
                 <label class="sr-only" for="chat-filter">${t('Filter conversations')}</label>
                 <div
                     class="search-row ${this.pullTop > 0 && !this.#searchShown ? `pulling${this.pullTop >= REVEAL_AT ? ' ready' : ''}` : ''}"
@@ -2191,8 +2355,12 @@ export class AimChatList extends LitElement {
         // A pinned row of the list's own run (not a search's contact): its account and place, for the Ctrl+drag (pin-drag.ts).
         const place = closable && c.pinned ? c.pinned : 0;
         const drop = this.pinDrop?.key === key ? `pin-drop-${this.pinDrop.edge}` : '';
+        // Selection mode (state/chat-selection.ts): the list's own rows take a check, a press picks.
+        const sel = closable && this.store ? chatSelection(this.store) : null;
+        const picking = !!sel?.on;
+        const picked = !!sel?.has(key);
         return html`<li
-            class="${chan ? 'mux-channel' : ''} ${inner && place0!.inner!.setIn ? 'set-in' : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
+            class="${picking ? 'picking' : ''} ${picked ? 'picked' : ''} ${chan ? 'mux-channel' : ''} ${inner && place0!.inner!.setIn ? 'set-in' : ''} ${head ? 'mux-head' : ''} ${head?.live ? 'mux-live' : ''} ${lacks.length ? 'needs' : ''} ${this.swipeKey === key ? 'swiping' : ''} ${this.revealKey === key ? 'revealed' : ''} ${this.pinDragKey === key ? 'pin-dragging' : ''} ${drop}"
             style=${swipe ? `--reveal-w:${swipe.width}px` : nothing}
             data-place=${place || nothing}
             data-acc=${place ? acc : nothing}
@@ -2202,6 +2370,7 @@ export class AimChatList extends LitElement {
             data-jid=${c.jid}
             data-secret=${secret ? sstate || 'unknown' : otr ? c.otr_state || 'plaintext' : nothing}
             ?data-pinned=${!!c.pinned}
+            ?data-selected=${picked}
             ?data-muted=${muted}
             data-unread=${c.unread ?? 0}
         >
@@ -2225,6 +2394,7 @@ export class AimChatList extends LitElement {
             <button
                 class="row"
                 part=${open ? 'chat-row chat-row-open' : 'chat-row'}
+                aria-pressed=${picking ? String(picked) : nothing}
                 @click=${(e: MouseEvent) => {
                     if (this.#pinDrag.swallows(e)) return;
                     if (this.#rowSwipe.swallows(e)) return;
@@ -2232,17 +2402,21 @@ export class AimChatList extends LitElement {
                         this.#swallowClick = false;
                         return;
                     }
+                    if (sel && this.#pickPress(e, key)) return;
                     this.#open(acc, c.jid);
                 }}
                 @contextmenu=${(e: MouseEvent) => {
                     e.preventDefault();
                     this.#cancelPress();
-                    this.#menu(c, e.clientX, e.clientY);
+                    if (picking) {
+                        if (!picked) sel!.toggle(key);
+                        this.#batchMenu({ x: e.clientX, y: e.clientY });
+                    } else this.#menu(c, e.clientX, e.clientY);
                 }}
                 @pointerdown=${(e: PointerEvent) => {
-                    if (this.store && this.#pinDrag.down(e, { acc, jid: c.jid, key, pinned: place }, e.currentTarget as Element)) return;
-                    this.#pressStart(c, e);
-                    this.#rowSwipe.down(e, swipe, e.currentTarget as HTMLElement);
+                    if (this.store && !picking && this.#pinDrag.down(e, { acc, jid: c.jid, key, pinned: place }, e.currentTarget as Element)) return;
+                    this.#pressStart(c, e, picking ? key : '');
+                    if (!picking) this.#rowSwipe.down(e, swipe, e.currentTarget as HTMLElement);
                 }}
                 @pointermove=${(e: PointerEvent) => {
                     this.#pinDrag.move(e);
@@ -2271,6 +2445,7 @@ export class AimChatList extends LitElement {
                         .ring=${accTone}
                     ></aim-avatar>
                     ${presenceDotMark(dot)}
+                    ${picking ? html`<span class="pick" aria-hidden="true">${picked ? icon('check', 14) : nothing}</span>` : nothing}
                 </span>
                 <span class="who">
                     <span class="line">
@@ -2740,7 +2915,7 @@ export class AimChatList extends LitElement {
      * TapHandler). Only a touch starts one -- a mouse has its right button --
      * and moving the finger far enough to be a scroll calls it off.
      */
-    #pressStart(c: ChatEntry, e: PointerEvent) {
+    #pressStart(c: ChatEntry, e: PointerEvent, pickKey = '') {
         this.#cancelPress();
         // A long press whose menu came up may have had no click after it
         // (Android sends none once the finger is held): this press is new.
@@ -2750,7 +2925,9 @@ export class AimChatList extends LitElement {
         const timer = setTimeout(() => {
             this.#press = undefined;
             this.#swallowClick = true;
-            this.#menu(c, x, y);
+            // In selection mode a hold picks or unpicks, as a tap does.
+            if (pickKey && this.store) chatSelection(this.store).toggle(pickKey);
+            else this.#menu(c, x, y);
             holdUntilLift();
         }, LONG_PRESS_MS);
         this.#press = { timer, x, y };

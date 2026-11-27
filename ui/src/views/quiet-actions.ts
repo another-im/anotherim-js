@@ -30,7 +30,7 @@ import { shownJid } from '../protocol/jid.js';
  */
 
 /** The label of a mute choice, in words the menu can show. */
-function muteChoiceLabel(id: string): string {
+export function muteChoiceLabel(id: string): string {
     switch (id) {
         case '1h':
             return t('For 1 hour');

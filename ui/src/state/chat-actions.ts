@@ -317,12 +317,18 @@ export class ChatActions {
      * last, or to no chat at all -- whichever account that row is of. A
      * room is not left here: that is `leaveAndClose`, which asks first.
      */
-    close(acc: string, jid: string): void {
+    close(acc: string, jid: string, follow = true): void {
         if (!acc || !jid) return;
         const store = this.#store;
         // null: the closed chat is not the open one; undefined: no chat after it.
         let next: ChatEntry | null | undefined = null;
         if (store.state.openChat === jid && store.state.activeAccount === acc) {
+            // Several closed at once (chat-batch.ts): the caller leaves the open chat, no next one opened (it might be the next one closed).
+            if (!follow) {
+                this.#edit('chatlist', 'close', acc, { jid });
+                store.closeChat();
+                return;
+            }
             const rows = this.chats(store.state.chats, acc);
             const at = rows.findIndex((c) => sameChat(c, acc, jid));
             next = at >= 0 ? (rows[at + 1] ?? rows[at - 1]) : rows[0];

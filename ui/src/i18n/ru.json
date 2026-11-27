@@ -96,6 +96,7 @@
   "Add stickers…": "Добавить стикеры…",
   "Add the chats this tag shows.": "Добавьте чаты, которые будет показывать этот тег.",
   "Add to contacts": "Добавить в контакты",
+  "Add to group": "Добавить в группу",
   "Add to group…": "Добавить в группу…",
   "Add to my contacts": "Добавить в мои контакты",
   "Add to my stickers": "Добавить в мои стикеры",
@@ -374,6 +375,12 @@
   "Close poll": "Завершить опрос",
   "Close search": "Закрыть поиск",
   "Close the poll?": "Завершить опрос?",
+  "Close {n} chat?": {
+    "one": "Закрыть {n} чат?",
+    "few": "Закрыть {n} чата?",
+    "many": "Закрыть {n} чатов?",
+    "other": "Закрыть {n} чата?"
+  },
   "Closed": "Закрыта",
   "Closed · final results": "Завершён · итоговые результаты",
   "Closing the window hides it in the tray. Quit from there or with Ctrl+Q.": "Закрытие окна прячет его в трей. Выход — из меню трея или Ctrl+Q.",
@@ -434,6 +441,7 @@
   "Contact requests from strangers": "Запросы от незнакомых",
   "Contact: {name}": "Контакт: {name}",
   "Contacts": "Контакты",
+  "Contacts are removed, rooms left and their bookmarks deleted.": "Контакты будут удалены, из комнат вы выйдете, их закладки удалятся.",
   "Contacts only": "Только контакты",
   "Contacts who are not online are left out; rooms stay.": "Контакты, которые не в сети, не показываются; комнаты остаются.",
   "Continue": "Продолжить",
@@ -529,6 +537,7 @@
   "Create": "Создать",
   "Create account": "Создать аккаунт",
   "Create an account": "Создать аккаунт",
+  "Create new…": "Создать новое…",
   "Create pack…": "Создать набор…",
   "Create room “{name}”": "Создать комнату «{name}»",
   "Creating…": "Создаём…",
@@ -563,6 +572,8 @@
   "Default notifications": "Уведомления по умолчанию",
   "Delete": "Удалить",
   "Delete and start over": "Удалить и начать заново",
+  "Delete bookmark?": "Удалить закладку?",
+  "Delete bookmark…": "Удалить закладку…",
   "Delete chat": "Удалить чат",
   "Delete for everyone": "Удалить у всех",
   "Delete for everyone? It will read “Message retracted”, and the text is not kept.": "Удалить у всех? Останется «Сообщение отозвано», а текст не сохранится.",
@@ -590,6 +601,18 @@
   "Delete workspace": "Удалить пространство",
   "Delete workspace…": "Удалить пространство…",
   "Delete {name}?": "Удалить «{name}»?",
+  "Delete {n} bookmark?": {
+    "one": "Удалить {n} закладку?",
+    "few": "Удалить {n} закладки?",
+    "many": "Удалить {n} закладок?",
+    "other": "Удалить {n} закладки?"
+  },
+  "Delete {n} chat?": {
+    "one": "Удалить {n} чат?",
+    "few": "Удалить {n} чата?",
+    "many": "Удалить {n} чатов?",
+    "other": "Удалить {n} чата?"
+  },
   "Delete {n} file locally?": {
     "one": "Удалить {n} файл на этом устройстве?",
     "few": "Удалить {n} файла на этом устройстве?",
@@ -807,7 +830,6 @@
   "For how long": "На сколько",
   "For messages that are not encrypted.": "Для незашифрованных сообщений.",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Для другого ПО XMPP. Без шифрования: любой с этим файлом прочтёт всё, включая пароли.",
-  "Force join request": "Принудительно запросить вход",
   "Forget the picture": "Забыть картинку",
   "Format text (bold, italic, code)": "Форматировать текст (жирный, курсив, код)",
   "Forward to": "Переслать",
@@ -1080,7 +1102,14 @@
   "Leave empty for a random address": "Пусто — случайный адрес",
   "Leave out chats…": "Исключить чаты…",
   "Leave room": "Выйти из комнаты",
+  "Leave room…": "Выйти из комнаты…",
   "Leave the current call?": "Выйти из текущего звонка?",
+  "Leave {n} room?": {
+    "one": "Выйти из {n} комнаты?",
+    "few": "Выйти из {n} комнат?",
+    "many": "Выйти из {n} комнат?",
+    "other": "Выйти из {n} комнаты?"
+  },
   "Leave {room} and all its channels?": "Покинуть {room} и все её каналы?",
   "Leave {room} and drop it from your bookmarks?": "Выйти из {room} и удалить её из закладок?",
   "Leave, keep following": "Выйти, но следить",
@@ -1263,6 +1292,7 @@
   "Move right": "Переместить вправо",
   "Move to audience": "В слушатели",
   "Move to group…": "Переместить в группу…",
+  "Move to workspace": "В пространство",
   "Move to…": "Перевести в…",
   "Multiple answers": "Несколько ответов",
   "Mute": "Выключить микрофон",
@@ -2799,6 +2829,9 @@
   "You have no sticker packs yet: add one from All stickers, or create one.": "У вас пока нет наборов стикеров: добавьте набор из раздела «Все стикеры» или создайте свой.",
   "You in this room": "Вы в этой комнате",
   "You joined": "Вы присоединились",
+  "You leave each room and all its channels.": "Вы выйдете из каждой комнаты и всех её каналов.",
+  "You leave the room and its chat closes.": "Вы выйдете из комнаты, и её чат закроется.",
+  "You leave the rooms among them; their bookmarks are kept.": "Из комнат среди них вы выйдете; закладки сохранятся.",
   "You left the meeting.": "Вы вышли со встречи.",
   "You pinned a message": "Вы закрепили сообщение",
   "You pinned “{what}”": "Вы закрепили «{what}»",
@@ -3162,6 +3195,12 @@
     "few": "{n} канала",
     "many": "{n} каналов",
     "other": "{n} канала"
+  },
+  "{n} chat": {
+    "one": "{n} чат",
+    "few": "{n} чата",
+    "many": "{n} чатов",
+    "other": "{n} чата"
   },
   "{n} component": {
     "one": "{n} компонент",

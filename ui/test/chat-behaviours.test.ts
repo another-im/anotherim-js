@@ -197,6 +197,8 @@ describe('pinned chats', () => {
             // "Threads" only with "Use threads" on.
             'Details',
             'Pin chat',
+            // Its workspaces (Show workspaces on), with Create new… under it.
+            'Move to workspace',
             // A secret chat, with one of Pavel's devices: OTR or, as his
             // devices speak it, a Telegram-style one, from its own menu.
             'Start secret chat',

@@ -66,7 +66,7 @@ function groupsMenu(store: Store, acc: string, chat: ChatEntry, at: { x: number;
         separator: items.length > 0,
         run: () => void newGroup(store, acc, chat, mine),
     });
-    store.ui.menu({ ...at, title: t('Groups'), subtitle: chat.name || shownJid(chat.jid), items });
+    store.ui.menu({ ...at, title: t('Add to group'), subtitle: chat.name || shownJid(chat.jid), items });
 }
 
 async function newGroup(store: Store, acc: string, chat: ChatEntry, mine: string[]): Promise<void> {
@@ -77,7 +77,7 @@ async function newGroup(store: Store, acc: string, chat: ChatEntry, mine: string
 export function groupsEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
     if (!groupable(acc, chat)) return false;
     return {
-        label: t('Groups'),
+        label: t('Add to group'),
         icon: 'group',
         more: true,
         stay: true,
@@ -89,4 +89,4 @@ export function groupsEntry(acc: string, chat: ChatEntry, store: Store): MenuIte
     };
 }
 
-contribute('chat-row', 305, ({ acc, chat }, store) => [groupsEntry(acc, chat, store)], 'edit');
+contribute('chat-row', 255, ({ acc, chat }, store) => [groupsEntry(acc, chat, store)], 'organize');

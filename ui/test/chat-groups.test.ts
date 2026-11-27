@@ -53,9 +53,9 @@ describe('Groups on the chat row menu (a group is a folder: people and rooms)', 
     it('is offered for a roster contact and a bookmarked room, not a stranger, a room PM or ourselves', async () => {
         const { store } = await seeded();
         const labels = (c: ChatEntry) => menuItems('chat-row', { acc: ACC, chat: c }, store).map((i) => i.label);
-        expect(labels(ALICE)).toContain('Groups');
-        expect(labels(ROOM)).toContain('Groups');
-        expect(labels(STRANGER)).not.toContain('Groups');
+        expect(labels(ALICE)).toContain('Add to group');
+        expect(labels(ROOM)).toContain('Add to group');
+        expect(labels(STRANGER)).not.toContain('Add to group');
         expect(groupable(ACC, PM)).toBe(false);
         expect(groupable(ACC, chat({ jid: ACC, source: 'roster', self: true } as Partial<ChatEntry> & { jid: string }))).toBe(false);
     });
@@ -64,7 +64,7 @@ describe('Groups on the chat row menu (a group is a folder: people and rooms)', 
         const { store } = await seeded();
         expect(accountGroups(store, ACC)).toEqual(['Books', 'Family', 'Work']);
         (groupsEntry(ACC, ROOM, store) as { run: () => void }).run();
-        expect(opened(store)).toEqual({ title: 'Groups', items: ['[x] Books', '[ ] Family', '[ ] Work', 'New group…'] });
+        expect(opened(store)).toEqual({ title: 'Add to group', items: ['[x] Books', '[ ] Family', '[ ] Work', 'New group…'] });
     });
 
     it("a room's tick sets its bookmark's groups; a contact's its roster item's, the whole list each time", async () => {

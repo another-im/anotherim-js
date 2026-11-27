@@ -95,6 +95,7 @@
   "Add stickers…": "Añadir stickers…",
   "Add the chats this tag shows.": "Añade los chats que mostrará esta etiqueta.",
   "Add to contacts": "Añadir a contactos",
+  "Add to group": "Añadir a grupo",
   "Add to group…": "Añadir al grupo…",
   "Add to my contacts": "Añadir a mis contactos",
   "Add to my stickers": "Añadir a mis stickers",
@@ -371,6 +372,11 @@
   "Close poll": "Cerrar encuesta",
   "Close search": "Cerrar búsqueda",
   "Close the poll?": "¿Cerrar la encuesta?",
+  "Close {n} chat?": {
+    "one": "¿Cerrar {n} chat?",
+    "many": "¿Cerrar {n} chats?",
+    "other": "¿Cerrar {n} chats?"
+  },
   "Closed": "Cerrada",
   "Closed · final results": "Cerrada · resultados finales",
   "Closing the window hides it in the tray. Quit from there or with Ctrl+Q.": "Cerrar la ventana lo oculta en la bandeja. Sal desde ahí o con Ctrl+Q.",
@@ -429,6 +435,7 @@
   "Contact requests from strangers": "Solicitudes de desconocidos",
   "Contact: {name}": "Contacto: {name}",
   "Contacts": "Contactos",
+  "Contacts are removed, rooms left and their bookmarks deleted.": "Se quitan los contactos, se sale de las salas y se borran sus marcadores.",
   "Contacts only": "Solo contactos",
   "Contacts who are not online are left out; rooms stay.": "Se dejan fuera los contactos que no están conectados; las salas se quedan.",
   "Continue": "Continuar",
@@ -524,6 +531,7 @@
   "Create": "Crear",
   "Create account": "Crear cuenta",
   "Create an account": "Crear una cuenta",
+  "Create new…": "Crear nuevo…",
   "Create pack…": "Crear paquete…",
   "Create room “{name}”": "Crear sala «{name}»",
   "Creating…": "Creando…",
@@ -558,6 +566,8 @@
   "Default notifications": "Notificaciones predeterminadas",
   "Delete": "Eliminar",
   "Delete and start over": "Eliminar y empezar de nuevo",
+  "Delete bookmark?": "¿Borrar el marcador?",
+  "Delete bookmark…": "Borrar marcador…",
   "Delete chat": "Eliminar chat",
   "Delete for everyone": "Eliminar para todos",
   "Delete for everyone? It will read “Message retracted”, and the text is not kept.": "¿Borrar para todos? Quedará «Mensaje retirado» y el texto no se conserva.",
@@ -585,6 +595,16 @@
   "Delete workspace": "Eliminar espacio",
   "Delete workspace…": "Eliminar espacio…",
   "Delete {name}?": "¿Eliminar «{name}»?",
+  "Delete {n} bookmark?": {
+    "one": "¿Borrar {n} marcador?",
+    "many": "¿Borrar {n} marcadores?",
+    "other": "¿Borrar {n} marcadores?"
+  },
+  "Delete {n} chat?": {
+    "one": "¿Borrar {n} chat?",
+    "many": "¿Borrar {n} chats?",
+    "other": "¿Borrar {n} chats?"
+  },
   "Delete {n} file locally?": {
     "one": "¿Eliminar {n} archivo en este dispositivo?",
     "many": "¿Eliminar {n} archivos en este dispositivo?",
@@ -799,7 +819,6 @@
   "For how long": "Durante cuánto tiempo",
   "For messages that are not encrypted.": "Para mensajes sin cifrar.",
   "For other XMPP software. Not encrypted: anyone with the file reads everything, passwords included.": "Para otro software XMPP. Sin cifrar: quien tenga el archivo lo lee todo, contraseñas incluidas.",
-  "Force join request": "Forzar la solicitud de entrada",
   "Forget the picture": "Olvidar la imagen",
   "Format text (bold, italic, code)": "Dar formato al texto (negrita, cursiva, código)",
   "Forward to": "Reenviar a",
@@ -1063,7 +1082,13 @@
   "Leave empty for a random address": "Vacío: una dirección al azar",
   "Leave out chats…": "Excluir chats…",
   "Leave room": "Salir de la sala",
+  "Leave room…": "Salir de la sala…",
   "Leave the current call?": "¿Salir de la llamada actual?",
+  "Leave {n} room?": {
+    "one": "¿Salir de {n} sala?",
+    "many": "¿Salir de {n} salas?",
+    "other": "¿Salir de {n} salas?"
+  },
   "Leave {room} and all its channels?": "¿Salir de {room} y de todos sus canales?",
   "Leave {room} and drop it from your bookmarks?": "¿Salir de {room} y quitarla de tus marcadores?",
   "Leave, keep following": "Salir y seguir",
@@ -1246,6 +1271,7 @@
   "Move right": "Mover a la derecha",
   "Move to audience": "Al público",
   "Move to group…": "Mover al grupo…",
+  "Move to workspace": "Mover a espacio",
   "Move to…": "Mover a…",
   "Multiple answers": "Varias respuestas",
   "Mute": "Silenciar",
@@ -2766,6 +2792,9 @@
   "You have no sticker packs yet: add one from All stickers, or create one.": "Aún no tienes paquetes de stickers: añade uno desde Todos los stickers o crea uno.",
   "You in this room": "Tú en esta sala",
   "You joined": "Te uniste",
+  "You leave each room and all its channels.": "Sales de cada sala y de todos sus canales.",
+  "You leave the room and its chat closes.": "Sales de la sala y su chat se cierra.",
+  "You leave the rooms among them; their bookmarks are kept.": "Sales de las salas que haya; sus marcadores se conservan.",
   "You left the meeting.": "Has salido de la reunión.",
   "You pinned a message": "Fijaste un mensaje",
   "You pinned “{what}”": "Fijaste «{what}»",
@@ -3117,6 +3146,11 @@
     "one": "{n} canal",
     "many": "{n} canales",
     "other": "{n} canales"
+  },
+  "{n} chat": {
+    "one": "{n} chat",
+    "many": "{n} chats",
+    "other": "{n} chats"
   },
   "{n} component": {
     "one": "{n} componente",

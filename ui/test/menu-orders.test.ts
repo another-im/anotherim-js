@@ -190,7 +190,7 @@ describe('the chat row menu (#147)', () => {
         expect(all[0]!.slice(0, 3)).toEqual(['Pin chat', 'Notifications', 'Mark read']);
         // Start call and Start secret chat with them when the contact takes them.
         for (const l of all[0]!.slice(3)) expect(['Start call', 'Start secret chat']).toContain(l);
-        expect(all.slice(1)).toEqual([['Rename…', 'Groups', 'Refresh avatar'], ['Close chat', 'Clear history…'], ['Block…', 'Remove…']]);
+        expect(all.slice(1)).toEqual([['Move to workspace', 'Add to group', 'Select'], ['Rename…', 'Refresh avatar'], ['Close chat', 'Clear history…'], ['Block…', 'Remove…']]);
         // No Open chat (a click opens it), no Copy address (it is in the head).
         expect(items.map((i) => i.label)).not.toContain('Open chat');
         expect(items.map((i) => i.label)).not.toContain('Copy address');
