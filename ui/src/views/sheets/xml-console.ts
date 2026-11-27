@@ -12,6 +12,7 @@ import { sizeText } from '../format.js';
 import { icon } from '../icon.js';
 import { formatXml } from './message-xml.js';
 import { windowFrame } from '../../state/window-frame.js';
+import { titleBarStyles, windowTitleBar } from '../window-controls.js';
 import { XML_CONSOLE_META, consoleFullScreen, xmlConsoleDock } from '../../state/xml-console-dock.js';
 import { registerDialog } from './registry.js';
 import { keyed } from 'lit/directives/keyed.js';
@@ -37,8 +38,7 @@ import '../sheet.js';
  * capture; Pop out, on a desktop, moves it to a window of its own
  * (state/xml-console-window.ts).
  *
- * Save (the user, 2026-10-16: "we also need a way to save data from xml
- * console to file") writes what the list shows -- the filter and the
+ * Save writes what the list shows -- the filter and the
  * direction applied, so a reader keeps the exchange they narrowed down to,
  * or everything with neither set -- as a text file (`consoleText`): through
  * the store where the console has one (the desktop's save dialog, the Android
@@ -68,6 +68,7 @@ export function consoleTime(ms: number): string {
 export class AimXmlConsole extends LitElement {
     static override styles = [
         sharedStyles,
+        titleBarStyles,
         css`
             :host {
                 display: contents;
@@ -84,31 +85,9 @@ export class AimXmlConsole extends LitElement {
                 color: var(--positive);
             }
 
-            /* The window's own title bar (console-window.ts): the header
-               bars' height, the traffic lights' room at its start under
-               macOS's overlay. */
+            /* Under macOS's overlay the traffic lights' room at its start. */
             .titlebar {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                flex: 0 0 auto;
-                min-height: var(--header-height);
-                padding: 0 var(--gutter);
                 padding-left: max(var(--gutter), var(--traffic-lights, 0px));
-                background: var(--surface);
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                user-select: none;
-                -webkit-user-select: none;
-            }
-
-            .titlebar .heading {
-                flex: 1 1 auto;
-                min-width: 0;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                text-align: center;
-                font-weight: 600;
             }
 
             aim-sheet {
@@ -200,9 +179,7 @@ export class AimXmlConsole extends LitElement {
                laid out every one of them, a 1000 elements under the
                auto-scroll, as each page came in -- 280-460 ms of the
                page's thread a page in WebKitGTK and a third of a core,
-               160 ms and a fifth with this (make bench-catchup; the user,
-               2026-10-30: "the sync takes long time and took many CPU",
-               with the console open). The height an element had when last
+               160 ms and a fifth with this (make bench-catchup). The height an element had when last
                drawn stands in for it, a guess until then. */
             .entry {
                 border-bottom: var(--hairline-width) solid var(--hairline);
@@ -441,11 +418,7 @@ export class AimXmlConsole extends LitElement {
     /** The window's title bar, where the page draws it (see the class comment). */
     #titleBar() {
         if (!this.windowed || !windowFrame()?.titleBar) return nothing;
-        return html`<header class="titlebar" data-window-drag>
-            <aim-window-controls side="start"></aim-window-controls>
-            <span class="heading">${this.heading}</span>
-            <aim-window-controls side="end"></aim-window-controls>
-        </header>`;
+        return windowTitleBar(this.heading);
     }
 
     override render() {
