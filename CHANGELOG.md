@@ -8,6 +8,14 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- MLS channels: a new encrypted channel's maker gets into it at once.
+  The channel's row went away right after it was made (libtacky said
+  it gone at the next update of that one row), so the chat closed, the
+  list showed the channel as "Not joined" and opening it did nothing
+  until the app was restarted. A channel's device count and the
+  members in its sheet now follow someone joining or leaving without a
+  restart too.
+
 - Workspaces no longer vanish from one device because of another: a room
   joined only on another device keeps its workspace, and a group's own
   workspace taken away while "Workspace for each group" is off is no

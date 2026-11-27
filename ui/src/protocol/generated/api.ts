@@ -12423,7 +12423,7 @@ export type MucInviteEvent = {
     request?: boolean;
 };
 
-/** The room refused a mediated invitation of ours (`invite`): its error message, matched by the invitation's id. A room lets owners and admins invite, and others only where its configuration allows (ejabberd: not-allowed, "Invitations are not allowed in this conference"). Nothing comes for an invitation the room relayed, which is the usual case. */
+/** The room refused a mediated invitation of ours (`invite`): its error message, matched by the invitation's id. A room lets owners and admins invite, and others only where its configuration allows (ejabberd: not-allowed, "Invitations are not allowed in this conference"). Nothing comes for an invitation the room relayed, which is the usual case. Since 1.3.0-rc7 also a direct invitation of ours (`direct_invite`) bounced by its addressee or the addressee's server, matched the same way: remote-server-timeout or remote-server-not-found when that server cannot be reached over s2s (ejabberd then bounces everything to it for up to its s2s_max_retry_delay, 300 s by default, so an invitation sent again at once may bounce too). */
 export type MucInviteFailedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -12433,7 +12433,7 @@ export type MucInviteFailedEvent = {
     jid: Jid;
     /** The room's own words, "" when it sent none. */
     text: string;
-    /** Whom the invitation was for, as `invite` was given it. */
+    /** Whom the invitation was for, as `invite` or `direct_invite` was given it. */
     to: Jid;
 };
 
@@ -16060,7 +16060,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'destroy_room', args);
     }
 
-    /** Invite someone to a room directly (XEP-0249), not through the room: the invitee's client gets the room's JID and joins itself. The room grants nothing, so a members-only room also needs the invitee made a member (`affiliation`) or a mediated `invite`. Since 1.2.8 it carries a body for a client that knows no XEP-0249 ("<account> invites you to the room <room>", the reason after it in brackets, never the password), marked the XEP-0428 fallback for the invitation, so the archive and an offline store keep it and the invitee's client files it in the inviter's chat. */
+    /** Invite someone to a room directly (XEP-0249), not through the room: the invitee's client gets the room's JID and joins itself. The room grants nothing, so a members-only room also needs the invitee made a member (`affiliation`) or a mediated `invite`. Since 1.2.8 it carries a body for a client that knows no XEP-0249 ("<account> invites you to the room <room>", the reason after it in brackets, never the password), marked the XEP-0428 fallback for the invitation, so the archive and an offline store keep it and the invitee's client files it in the inviter's chat. Since 1.3.0-rc7 a bounce of it (an error from the invitee or the invitee's server, such as remote-server-timeout while that server cannot be reached over s2s) is <InviteFailed>. */
     direct_invite(args: MucDirectInviteArgs): void {
         this.#backend.notify('muc', 'direct_invite', args);
     }
