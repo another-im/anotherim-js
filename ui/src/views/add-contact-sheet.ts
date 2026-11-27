@@ -9,7 +9,7 @@ import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
-import './avatar.js';
+import { hitStyles, pickRow } from './list-row.js';
 import './sheet.js';
 import './sheets/disco-browser.js';
 import { shownJid } from '../protocol/jid.js';
@@ -32,6 +32,7 @@ export class AimAddContactSheet extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        hitStyles,
         css`
             :host {
                 display: contents;
@@ -52,19 +53,8 @@ export class AimAddContactSheet extends LitElement {
                 margin: 8px 0 0;
             }
 
-            .hit {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                padding: 6px 0;
-            }
-
-            .hit .btn,
             .hit .net {
                 flex: none;
-            }
-
-            .hit .net {
                 color: var(--text-dim);
             }
         `,
@@ -168,33 +158,29 @@ export class AimAddContactSheet extends LitElement {
     #row(c: Candidate) {
         const net = c.kind === 'xmpp' ? nothing : html`<span class="net" title=${c.kind}>${icon(gatewayIcon(c.kind), 18)}</span>`;
         if (c.state === 'busy') {
-            return html`<li class="hit busy" data-kind=${c.kind}>${net}<span class="two"><span class="l1">${c.label}</span><span class="l2">${t('Looking up…')}</span></span></li>`;
+            return pickRow({ cls: 'hit busy', data: { kind: c.kind }, lead: net, title: c.label, sub: t('Looking up…') });
         }
         if (c.state === 'error' || !c.resolution) {
-            return html`<li class="hit failed" data-kind=${c.kind}>${net}<span class="two"><span class="l1">${c.label}</span><span class="l2 error">${c.error}</span></span></li>`;
+            return pickRow({ cls: 'hit failed', data: { kind: c.kind }, lead: net, title: c.label, sub: c.error, subCls: 'error' });
         }
         const r = c.resolution;
         const contact = r.room ? undefined : this.#known(r.jid);
         const known = !!contact;
         // A contact already: by the name they have in the contact list.
         const name = contact?.name || c.label;
-        return html`<li class="hit ${known ? 'known' : ''}" data-kind=${c.kind} data-jid=${r.jid}>
-            <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${name}></aim-avatar>
-            <span class="two">
-                <span class="l1">${name}</span>
-                ${known
-                    ? html`<span class="l2">${t('In your contacts')}</span>`
-                    : c.label !== r.jid
-                      ? html`<span class="l2">${shownJid(r.jid)}</span>`
-                      : nothing}
-            </span>
-            ${net}
-            ${r.room
-                ? html`<button class="btn join-room" @click=${() => this.#add(c)}>${t('Join room')}</button>`
-                : known
-                  ? html`<button class="btn message" @click=${() => this.#open(c)}>${t('Message')}</button>`
-                  : html`<button class="btn add" @click=${() => this.#add(c)}>${t('Add')}</button>`}
-        </li>`;
+        return pickRow({
+            cls: `hit ${known ? 'known' : ''}`,
+            data: { kind: c.kind, jid: r.jid },
+            avatar: { acc: this.acc, jid: r.jid, name },
+            title: name,
+            sub: known ? t('In your contacts') : c.label !== r.jid ? shownJid(r.jid) : undefined,
+            trailing: html`${net}
+                ${r.room
+                    ? html`<button class="btn join-room" @click=${() => this.#add(c)}>${t('Join room')}</button>`
+                    : known
+                      ? html`<button class="btn message" @click=${() => this.#open(c)}>${t('Message')}</button>`
+                      : html`<button class="btn add" @click=${() => this.#add(c)}>${t('Add')}</button>`}`,
+        });
     }
 
     /** Service discovery at its gateways, over this sheet: once Telegram is linked there, the text is asked again here. */

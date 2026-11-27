@@ -279,3 +279,50 @@ export const requestRowStyles = css`
         margin-left: auto;
     }
 `;
+
+/**
+ * A pick row on formStyles' `.rows`: picture, `.two` (`.l1` over `.l2`) and
+ * what trails it, inside `button.pick` when it opens, else in the <li>.
+ */
+export interface PickSpec {
+    cls?: string;
+    data?: Record<string, string | number | undefined>;
+    /** Classes of the button beside 'pick'. */
+    rowCls?: string;
+    avatar?: RowAvatar;
+    /** Before the picture: a glyph. */
+    lead?: unknown;
+    title: unknown;
+    /** The line under it; undefined leaves it out. */
+    sub?: unknown;
+    subCls?: string;
+    /** In the row after `.two`: buttons, chips. */
+    trailing?: unknown;
+    onOpen?: (e: MouseEvent) => void;
+}
+
+export function pickRow(o: PickSpec): TemplateResult {
+    const a = o.avatar;
+    const inner = html`${o.lead ?? nothing}${a
+            ? html`<aim-avatar .acc=${a.acc ?? ''} .jid=${a.jid ?? ''} .name=${a.name ?? ''} ?room=${!!a.room} style=${a.size ? `--size:${a.size}px` : nothing}></aim-avatar>`
+            : nothing}<span class="two"
+            ><span class="l1">${o.title}</span>${o.sub !== undefined ? html`<span class="l2 ${o.subCls ?? ''}">${o.sub}</span>` : nothing}</span
+        >${o.trailing ?? nothing}`;
+    return html`<li class=${o.cls || nothing} ${dataAttrs(o.data)}>
+        ${o.onOpen ? html`<button class="pick ${o.rowCls ?? ''}" @click=${o.onOpen}>${inner}</button>` : inner}
+    </li>`;
+}
+
+/** A search hit with its buttons at the end (`li.hit` in `.rows.hits`). */
+export const hitStyles = css`
+    .hit {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 0;
+    }
+
+    .hit .btn {
+        flex: none;
+    }
+`;
