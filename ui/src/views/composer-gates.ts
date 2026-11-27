@@ -1,4 +1,4 @@
-import type { TemplateResult } from 'lit';
+import { css, type TemplateResult } from 'lit';
 import type { ChatEntry, Message } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 
@@ -17,6 +17,26 @@ export interface ComposerGateContext {
 }
 
 export type ComposerGate = (ctx: ComposerGateContext) => TemplateResult | null;
+
+/**
+ * A gate's bar in the composer's place: one line of words and its buttons,
+ * dim and small over a hairline. Each gate adds its wrap and spacing.
+ */
+export const gateStyles = css`
+    :host {
+        display: flex;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 12px 16px;
+        border-top: var(--hairline-width, 1px) solid var(--hairline);
+        color: var(--text-dim);
+        font-size: var(--font-size-small);
+    }
+
+    .btn {
+        flex: 0 0 auto;
+    }
+`;
 
 const gates: ComposerGate[] = [];
 

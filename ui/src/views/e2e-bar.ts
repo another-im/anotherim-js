@@ -5,7 +5,7 @@ import type { ChatEntry } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { directLockLabel, isMtproto, isMtprotoDirect, mtproto, mtprotoDevice, mtprotoPeer, stateText, ttlLabel, ttlShort } from '../state/mtproto.js';
 import { details } from '../state/details.js';
-import { registerComposerGate } from './composer-gates.js';
+import { gateStyles, registerComposerGate } from './composer-gates.js';
 import { contribute } from './menus.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
@@ -192,27 +192,17 @@ registerComposerGate(({ store, acc, chat }) => {
 export class AimE2eGate extends LitElement {
     static override styles = [
         sharedStyles,
+        gateStyles,
         css`
             :host {
-                display: flex;
-                align-items: center;
                 flex-wrap: wrap;
                 justify-content: space-between;
-                gap: 8px 12px;
-                padding: 12px 16px;
-                border-top: var(--hairline-width, 1px) solid var(--hairline);
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
             }
 
             .buttons {
                 display: flex;
                 gap: 6px;
                 margin-left: auto;
-            }
-
-            .btn {
-                flex: 0 0 auto;
             }
         `,
     ];

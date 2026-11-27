@@ -7,6 +7,7 @@ import { secretDevice } from '../state/secret-chat.js';
 import type { Store } from '../state/store.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { gateStyles } from './composer-gates.js';
 import { chatBarStyles } from './chat-bar-styles.js';
 import { otrErrorWords } from './secret-words.js';
 
@@ -223,17 +224,11 @@ export class AimSecretBar extends LitElement {
 export class AimSecretGate extends LitElement {
     static override styles = [
         sharedStyles,
+        gateStyles,
         css`
             :host {
-                display: flex;
-                align-items: center;
                 justify-content: space-between;
                 flex-wrap: wrap;
-                gap: 8px 12px;
-                padding: 12px 16px;
-                border-top: var(--hairline-width, 1px) solid var(--hairline);
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
                 background: var(--surface);
             }
 

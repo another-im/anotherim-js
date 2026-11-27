@@ -8,6 +8,7 @@ import { roomOf } from '../protocol/model.js';
 import { openRoom } from '../state/bookmarks.js';
 import { roomFollow } from '../state/room-follow.js';
 import { sharedStyles } from './shared-styles.js';
+import { gateStyles } from './composer-gates.js';
 
 /*
  * The line over a room's composer when we cannot write there (`roomGate`):
@@ -29,22 +30,14 @@ import { sharedStyles } from './shared-styles.js';
 export class AimRoomGate extends LitElement {
     static override styles = [
         sharedStyles,
+        gateStyles,
         css`
             :host {
-                display: flex;
-                align-items: center;
                 flex-wrap: wrap;
-                gap: 8px 12px;
                 padding: 10px 16px;
-                border-top: var(--hairline-width, 1px) solid var(--hairline);
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
             }
             .why {
                 flex: 1 1 12em;
-            }
-            .btn {
-                flex: 0 0 auto;
             }
         `,
     ];
