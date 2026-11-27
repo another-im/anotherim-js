@@ -5084,11 +5084,11 @@ SCREENS = [
         ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode') && !{PICKER}.querySelector('.theme')"),
         ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         # How the chats look, on Appearance since 2026-11-12 (the user: "status dots and network badges (as well as show avatars) should go to appearance. as well as where dialogs open"); text formatting and stickers shown since 2026-11-22 (Appearance is how things look, Behaviour what they do).
-        ('Appearance ends with a Chats card: Workspaces (off, first), avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, GIF autoplay, where dialogs open', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'workspaces-on,chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers,gif-autoplay' && c.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'false' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
+        ('Appearance ends with a Chats card: avatars, status dots, network badges, Saved messages, contact time, text formatting, stickers, GIF autoplay, where dialogs open; no Use workspaces (Behaviour)', f"(() => {{ const c = {PREFS}.querySelector('.pane .card.chat-look'); return !!c && !{PREFS}.querySelector('.pane .switch.workspaces-on') && c.querySelector('header h3')?.textContent.trim() === 'Chats' && [...c.querySelectorAll('.switch')].map((x) => x.classList[1]).join() === 'chat-avatars,status-dots,network-badges,saved-messages,contact-time-in-chat,message-styling,show-stickers,gif-autoplay' && !!c.querySelector('[data-group=\"dialog-mode\"]') && [...{PREFS}.querySelectorAll('.pane .card')].at(-1) === c; }})()"),
         ('nothing of what a chat does on Appearance: no Enter, offline send, threads or stickers download', f"!{PREFS}.querySelector('.pane .double-enter, .pane .send-offline, .pane .use-threads, .pane .autofetch-stickers')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"behaviour\"]').click()",
         # Behaviour, once Chats (the user, 2026-11-22): what a chat does.
-        ('Behaviour is one card: stickers download, threads, send while offline, double Enter last; no Workspaces (Appearance, lane WA)', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Behaviour' && {PREFS}.querySelectorAll('.pane .card').length === 1 && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch')].map((x) => x.classList[1]).join() === 'autofetch-stickers,use-threads,send-offline,double-enter' && !{PREFS}.querySelector('.pane .switch.workspaces-on')"),
+        ('Behaviour is one card: stickers download, threads, Use workspaces (off, right after threads; the user, 2026-11-28), send while offline, double Enter last', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Behaviour' && {PREFS}.querySelectorAll('.pane .card').length === 1 && [...{PREFS}.querySelectorAll('.pane .card.behaviour .switch')].map((x) => x.classList[1]).join() === 'autofetch-stickers,use-threads,workspaces-on,send-offline,double-enter' && {PREFS}.querySelector('.pane .switch.workspaces-on').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.pane .switch.workspaces-on').closest('.row').textContent.includes('Use workspaces')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"appearance\"]').click()",
         ('ten accent swatches, Auto first, Custom… last, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && a[9].dataset.accent === 'custom' && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
         ('no theme preview (the user, 2026-10-27)', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
@@ -6139,10 +6139,11 @@ def account_screens(theme):
             ('a mix: its symbol on its colour, its name, its description', f"(() => {{ const t = {LIST}.querySelector('.title'); return t.querySelector('.me strong').textContent === 'Work' && t.querySelector('.me .pic.glyph')?.textContent.trim().startsWith('⚙') && t.querySelector('.me .presence').textContent.trim() === 'The team and the customers'; }})()"),
         ], '', None, theme) for _w in (1100, 360)],
         # Workspaces are the user's alone, one switch (lane WE; the user,
-        # 2026-11-27): a room joined stays in Chats; Workspaces first on
-        # Appearance's Chats card (lane WA; never in a menu), off on a new
-        # installation, turns them on for every device -- New workspace in
-        # the list's menu -- and off again: Chats, no rail, no Move to workspace.
+        # 2026-11-27): a room joined stays in Chats; Use workspaces on
+        # Behaviour right after Use threads (lane WB, 2026-11-28; never in a
+        # menu), off on a new installation, turns them on for every device --
+        # New workspace in the list's menu, Move to workspace no longer
+        # greyed -- and off again: Chats, no rail, Move to workspace greyed.
         *[(f'workspace switches {_w} {theme}', _w, 720, [
             "anotherim.store.ui.open('mux-room', { acc: 'ann@another.im', jid: 'another@mux.another.im' })",
             "",
@@ -6155,9 +6156,9 @@ def account_screens(theme):
             "",
             ('off: nothing of workspaces in the list title\'s menu', f"!!{MENU}.querySelector('button.item') && ![...{MENU}.querySelectorAll('button.item .label')].some((x) => /workspace/i.test(x.textContent))"),
             "anotherim.store.ui.closeMenu()",
-            "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+            "anotherim.store.ui.open('preferences', { section: 'behaviour' })",
             "",
-            ('Appearance: Workspaces, off, first on the Chats card; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.chat-look .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Workspaces') && k[0] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
+            ('Behaviour: Use workspaces, off, right after Use threads; no switch per group or account', f"(() => {{ const w = {PREFS}.querySelector('.switch.workspaces-on'); const k = [...{PREFS}.querySelectorAll('.card.behaviour .switch')].map((x) => x.classList[1]); return w?.getAttribute('aria-checked') === 'false' && w.closest('.row').textContent.includes('Use workspaces') && k[k.indexOf('use-threads') + 1] === 'workspaces-on' && !{PREFS}.querySelector('.switch.auto-ws-rooms, .switch.auto-ws-accounts'); }})()"),
             f"{PREFS}.querySelector('.switch.workspaces-on').click()",
             "", "",
             ('on: the switch shows on, still Chats alone (nothing made by itself)', f"{PREFS}.querySelector('.switch.workspaces-on').getAttribute('aria-checked') === 'true' && anotherim.store.feature('workspaces', () => null).enabled && anotherim.store.feature('workspaces', () => null).list.map((w) => w.name).join() === 'Chats'"),
@@ -13118,6 +13119,25 @@ def chatlist_menu_screens(theme, sfx):
                 "",
                 ('the editor, Mira already among its chats', "(() => { const s = anotherim.store.ui.state.sheets.at(-1); return s?.kind === 'workspace-editor' && JSON.stringify(s.props.chats) === JSON.stringify([{ acc: 'ann@another.im', jid: 'mira@example.org' }]); })()"),
                 ('its Chats card shows her chip', f"(() => {{ const find = (r) => {{ for (const el of r.querySelectorAll('*')) {{ if (el.tagName === 'AIM-WORKSPACE-EDITOR-SHEET') return el; if (el.shadowRoot) {{ const x = find(el.shadowRoot); if (x) return x; }} }} return null; }}; const e = find(document); return !!e && (e.filter().chats ?? []).includes('mira@example.org'); }})()"),
+            ], '', None, theme),
+            # Use workspaces off (a new installation; lane WB, the user,
+            # 2026-11-28): no Move to workspace anywhere, not in the row
+            # menu, the header menu or the selection bar; on, all three have it.
+            (f'chatlist menu workspaces off{ph}{sfx}', width, height, [
+                cm_menu_on('Pavel'),
+                "",
+                ('off: the row menu has no Move to workspace', f"{MENU_ITEMS}.length > 0 && !{MENU_ITEMS}.some((b) => /workspace/i.test(b.textContent))"),
+                cm_pick('Select'),
+                "",
+                ('off: the selection bar has no Move to workspace', f"!!{CM_BAR} && !{CM_BAR}.querySelector('.sel-ws')"),
+                WS_ON,
+                "", "",
+                ('on: the selection bar has Move to workspace', f"!!{CM_BAR}?.querySelector('.sel-ws')"),
+                f"{LIST}.querySelector('.title.selecting .sel-cancel').click()",
+                "",
+                cm_menu_on('Pavel'),
+                "",
+                ('on: the row menu has Move to workspace', f"{MENU_ITEMS}.some((b) => b.textContent.trim() === 'Move to workspace')"),
             ], '', None, theme),
             (f'chatlist select{ph}{sfx}', width, height, [
                 WS_ON,
