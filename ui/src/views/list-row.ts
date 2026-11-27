@@ -167,10 +167,20 @@ export function listMore(label: unknown, onClick: () => void, o: { disabled?: bo
     </div>`;
 }
 
-/** The one line a list shows instead of rows. */
-export function listEmpty(text: unknown, cls = ''): TemplateResult {
-    return html`<p class="empty ${cls}">${text}</p>`;
+/** The one line a list shows instead of rows; busy while it is being read. */
+export function listEmpty(text: unknown, cls = '', busy = false): TemplateResult {
+    return html`<p class="empty ${cls}" aria-busy=${busy ? 'true' : nothing}>${text}</p>`;
 }
+
+/** listEmpty's look; a list sets --empty-pad, and --empty-align: inherit to keep its own alignment. */
+export const emptyStyles = css`
+    .empty {
+        margin: 0;
+        padding: var(--empty-pad, 18px var(--list-gutter));
+        color: var(--text-dim);
+        text-align: var(--empty-align, center);
+    }
+`;
 
 /**
  * chatRowStyles plus the list's own pieces. A list sets its insets with
@@ -178,18 +188,12 @@ export function listEmpty(text: unknown, cls = ''): TemplateResult {
  */
 export const listStyles = css`
     ${chatRowStyles}
+    ${emptyStyles}
 
     .face {
         position: relative;
         flex: 0 0 auto;
         display: block;
-    }
-
-    .empty {
-        margin: 0;
-        padding: var(--empty-pad, 18px var(--list-gutter));
-        color: var(--text-dim);
-        text-align: center;
     }
 
     .more {

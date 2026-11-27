@@ -15,7 +15,7 @@ import { registerDialog } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
-import { listRow, searchField } from './list-row.js';
+import { listEmpty, listRow, searchField } from './list-row.js';
 import type { IconName } from './icon.js';
 import { shortJid } from './format.js';
 import { BookmarkEditor, bookmarkLine, bookmarkPageStyles, removeBookmark } from './bookmark-pages.js';
@@ -715,7 +715,7 @@ export class AimContactsSheet extends LitElement {
                           { set: this.#pickedRooms, jids: rooms.map((b) => b.jid) },
                       )
                     : nothing}
-                ${q && (this.only === 'rooms' || !rows.length) && !rooms.length ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
+                ${q && (this.only === 'rooms' || !rows.length) && !rooms.length ? html`<li>${listEmpty(t('Nothing matches.'))}</li>` : nothing}
             </ul>`;
     }
 
@@ -746,7 +746,7 @@ export class AimContactsSheet extends LitElement {
                           { set: this.#picked, jids: ungrouped.map((r) => r.jid) },
                       )
                     : nothing}
-            ${!q && !all.length && !groups.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}`;
+            ${!q && !all.length && !groups.length ? html`<li>${listEmpty(t('No contacts yet.'))}</li>` : nothing}`;
     }
 
     /*

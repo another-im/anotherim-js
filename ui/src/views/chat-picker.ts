@@ -18,7 +18,7 @@ import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPrev
 import { drafts } from '../state/drafts.js';
 import { isMtproto } from '../state/mtproto.js';
 import { sharedStyles } from './shared-styles.js';
-import { listRow, listStyles, searchField } from './list-row.js';
+import { listEmpty, listRow, listStyles, searchField } from './list-row.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import { bareJid, plausibleJid } from './jid.js';
@@ -166,6 +166,7 @@ export class AimChatPicker extends LitElement {
         css`
             :host {
                 display: contents;
+                --empty-pad: 18px 14px;
             }
 
             .picker-gateway {
@@ -297,13 +298,6 @@ export class AimChatPicker extends LitElement {
                 padding: 0 14px 10px 66px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-            }
-
-            .empty {
-                margin: 0;
-                padding: 18px 14px;
-                color: var(--text-dim);
-                text-align: center;
             }
 
             .error {
@@ -721,7 +715,7 @@ export class AimChatPicker extends LitElement {
                 ${rows.map((r) => this.#row(r))}`;
         })}
         ${found.more > 0
-            ? html`<li><p class="empty gateway-more">${tn('{n} more: type more of the name', '{n} more: type more of the name', found.more)}</p></li>`
+            ? html`<li>${listEmpty(tn('{n} more: type more of the name', '{n} more: type more of the name', found.more), 'gateway-more')}</li>`
             : nothing}`;
     }
 
@@ -832,7 +826,7 @@ export class AimChatPicker extends LitElement {
                 ${inviting && !this.query.trim() ? this.#byAddressRow() : nothing} ${typed ? this.#inviteAddressRow(typed) : nothing}
                 ${address ? this.#addressRow() : nothing} ${this.#sections(rows)} ${this.#gatewaySection(gw)}
                 ${!rows.length && !address && !typed && !gw.rows.length
-                    ? html`<li><p class="empty">${this.#emptyText()}</p></li>`
+                    ? html`<li>${listEmpty(this.#emptyText())}</li>`
                     : nothing}
             </ul>
             ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
