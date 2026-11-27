@@ -329,6 +329,23 @@ export class AimDrawer extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* Account ›'s mark, and on its Back row the menu's name, both dim at the end. */
+            .row .chev-end,
+            .row .crumb {
+                flex: 0 0 auto;
+                display: inline-flex;
+                color: var(--text-dim);
+            }
+
+            .row .crumb {
+                font-size: var(--font-size-small);
+            }
+
+            :host(:dir(rtl)) .row .chev-end,
+            :host(:dir(rtl)) .row.back .icon {
+                transform: scaleX(-1);
+            }
+
             .acc .face {
                 --size: 28px;
                 cursor: inherit;
@@ -414,6 +431,9 @@ export class AimDrawer extends LitElement {
     /** The accounts listed under the head (▾). */
     @state() private accountsOpen = false;
 
+    /** Account › open: its items in the list's place, Back first (`accountSubItems`). */
+    @state() private subOpen = false;
+
     #off: Array<() => void> = [];
     #release: ((focusBack?: boolean) => void) | null = null;
 
@@ -439,10 +459,20 @@ export class AimDrawer extends LitElement {
     }
 
     #onKey = (e: KeyboardEvent) => {
+        const rtl = getComputedStyle(this).direction === 'rtl';
+        const focused = this.shadowRoot?.activeElement as HTMLElement | null;
         if (e.key === 'Escape') {
             e.stopPropagation();
             e.preventDefault();
-            this.close();
+            // Esc in Account › goes back to the list first, as in a menu.
+            if (this.subOpen) this.#sub(false);
+            else this.close();
+        } else if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') && focused?.matches('.row.more')) {
+            e.preventDefault();
+            this.#sub(true);
+        } else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') && this.subOpen) {
+            e.preventDefault();
+            this.#sub(false);
         } else if (e.key === 'Tab') trapTab(e, this, this.renderRoot.querySelector<HTMLElement>('nav'));
         else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
             // Up and down the drawer's buttons, as in a menu.
@@ -503,9 +533,7 @@ export class AimDrawer extends LitElement {
                 @pointercancel=${this.#up}
             >
                 ${acc ? this.#head(acc) : nothing} ${this.accountsOpen || !acc ? this.#accounts(acc) : nothing}
-                <ul class="items">
-                    ${accountMenuItems(this.store, acc, { status: false }).map((it) => this.#item(it))}
-                </ul>
+                ${this.#items(acc)}
                 <footer>
                     <div class="app">another.im</div>
                     <div>${t('Version {version}', { version: __APP_VERSION__ })} – <button class="about" @click=${() => this.#run(() => store.ui.open('preferences', { section: 'licenses' }))}>${t('About')}</button></div>
@@ -589,13 +617,51 @@ export class AimDrawer extends LitElement {
         this.store.ui.menu({ x: e.clientX, y: e.clientY, items: accountWindowItems(this.store, acc).map((it) => ({ ...it, run: () => this.#run(it.run) })) });
     }
 
+    /**
+     * The menu's items; with Account › open (the user, 2026-11-27) its own
+     * items in their place under a Back row, as a menu draws a second one in
+     * its place: a press, Right (Left right to left) opens it, Back, Left or
+     * Esc goes back.
+     */
+    #items(acc: string) {
+        const items = accountMenuItems(this.store, acc, { status: false, addAccount: this.#addAccount });
+        const sub = this.subOpen ? items.find((i) => i.submenu)?.submenu : undefined;
+        if (!sub)
+            return html`<ul class="items">
+                ${items.map((it) => this.#item(it))}
+            </ul>`;
+        const label = items.find((i) => i.submenu)!.label;
+        return html`<ul class="items sub" aria-label=${label}>
+            <li>
+                <button class="row back" @click=${() => this.#sub(false)}>
+                    ${icon('chevronLeft', 20)}<span class="label">${t('Back')}</span><span class="crumb">${label}</span>
+                </button>
+            </li>
+            ${sub.map((it) => this.#item(it))}
+        </ul>`;
+    }
+
+    #addAccount = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+
+    /** Account › open or shut; the focus on its first row, or back on Account. */
+    #sub(open: boolean) {
+        this.subOpen = open;
+        void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>(open ? '.items.sub .row:not(.back):not([disabled])' : '.items .row.more')?.focus());
+    }
+
     #item(it: MenuItem) {
+        const more = !!it.submenu;
         return html`${it.separator ? html`<li role="separator"><hr /></li>` : nothing}
             <li>
-                <button class="row ${it.danger ? 'danger' : ''}" ?disabled=${!!it.disabled} @click=${() => this.#run(it.run)}>
+                <button
+                    class="row ${it.danger ? 'danger' : ''} ${more ? 'more' : ''}"
+                    aria-expanded=${more ? 'false' : nothing}
+                    ?disabled=${!!it.disabled}
+                    @click=${() => (more ? this.#sub(true) : this.#run(it.run))}
+                >
                     ${it.icon ? icon(it.icon as IconName, 20) : nothing}${it.subtitle
                         ? html`<span class="label two"><span>${it.label}</span><span class="line">${it.subtitle}</span></span>`
-                        : html`<span class="label">${it.label}</span>`}
+                        : html`<span class="label">${it.label}</span>`}${more ? html`<span class="chev-end">${icon('chevronRight', 20)}</span>` : nothing}
                 </button>
             </li>`;
     }

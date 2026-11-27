@@ -24,7 +24,8 @@ export async function addAccountFromDrawer(shell: AimAppShell): Promise<void> {
     if (!list.shadowRoot!.querySelector('.title .menu')) {
         list.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!.click();
         const ui = shell.store!.ui;
-        const item = ui.state.menu!.items.find((i) => i.label === 'Add an account…')!;
+        // Account › holds it (the user, 2026-11-27).
+        const item = ui.state.menu!.items.find((i) => i.label === 'Account')!.submenu!.find((i) => i.label === 'Add an account…')!;
         ui.closeMenu();
         item.run();
         await shell.updateComplete;

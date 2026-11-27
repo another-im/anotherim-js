@@ -199,6 +199,12 @@ import './sheets/disco-browser.js';
  * workspaces, Show groups (Show tags before 0.9.0-beta7), Show search bar
  * and Sort by name (by name, or by activity unticked).
  * Offline is a status in Set status since, the same Disconnect.
+ *
+ * On 2026-11-27 Disconnect, Log out… and Add an account… went under
+ * Account › (the user: "after the separator keep only Account"), Edit
+ * account beside them; XML console joined the first group, and Open new
+ * window, New workspace and Install app went to the list title's
+ * right-click (`viewMenuItems`).
  */
 
 /**
@@ -228,34 +234,21 @@ export function accountLine(store: Store, acc: string, off = t('Disconnected')):
  * account functions"; only Change account stays the head's ▾):
  * Set status…, My profile, Saved messages (Chat with myself while
  * Appearance draws the chat as our own contact), Calls, Contacts,
- * Bookmarks, Stickers, Service discovery; a line, XML console, Disconnect
- * (Reconnect while it lasts) and Log out…; a line, Open new window where
- * windows open, New workspace while the rail is away, what the app adds
- * (`contribute('settings', …)`: Install app), and Settings last (the user,
- * 2026-11-27: "Settings should be last in the account click menu"). The
- * account's page keeps Disconnect, Disable and Log out too. With
- * `addAccount` (the header's menu, which has no ▾ to hold it) Add an
- * account… opens the last group. With `status: false` (the drawer, whose
- * head has the status with its pencil; the user, 2026-11-27) no Set status….
+ * Bookmarks, Stickers, Service discovery, XML console; a line, Account ›
+ * (`accountSubItems`: Disconnect, Edit account, Log out…, a line, Add an
+ * account…) and Settings last (the user, 2026-11-27: "Disconnect, Log out,
+ * Add account must be hidden under a sub-menu ... after the separator keep
+ * only Account"; Settings stays last, the same day's earlier "Settings
+ * should be last"). Open new window, New workspace and the app's additions
+ * (Install app) went to the list title's right-click (`viewMenuItems`).
+ * With `status: false` (the drawer, whose head has the status with its
+ * pencil; the user, 2026-11-27) no Set status…. `addAccount` is Add an
+ * account… in Account ›, where there is one.
  */
 export function accountMenuItems(store: Store, acc: string, opts: { addAccount?: () => void; status?: boolean } = {}): MenuItem[] {
     const has = !!acc;
-    const ws = workspaces(store);
-    const accounts = accountsState(store);
     const dock = xmlConsoleDock(store);
-    // Disconnect is for an enabled account; a disabled one is the account page's Enable.
-    const live = has && (!accounts.known(acc) || accounts.enabled(acc));
-    const off = live && accounts.disconnected(acc);
-    // The rail's "+" while there is no rail to hold it.
-    const newWorkspace = !ws.railShown && chatlistView(store).workspacesShown;
-    // The last group, Settings at its very end; its first item draws the line.
-    const last: MenuItem[] = [
-        ...(opts.addAccount ? [{ label: t('Add an account…'), icon: 'add', run: opts.addAccount } satisfies MenuItem] : []),
-        ...(canOpenWindows() ? [{ label: t('Open new window'), icon: 'openInNew', disabled: !has, run: () => openWindow(acc) } satisfies MenuItem] : []),
-        ...(newWorkspace ? [{ label: t('New workspace'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem] : []),
-        ...menuItems('settings', {}, store),
-        { label: t('Settings'), icon: 'settings', run: () => store.ui.open('preferences') },
-    ];
+    const sub = accountSubItems(store, acc, opts);
     return [
         // Set status ends a Disconnect too (own-presence.ts `#shown`).
         ...(opts.status === false ? [] : [{ label: t('Set status…'), icon: 'edit', disabled: !has, run: () => store.ui.open('presence', { acc }) } satisfies MenuItem]),
@@ -271,14 +264,46 @@ export function accountMenuItems(store: Store, acc: string, opts: { addAccount?:
         {
             label: t('XML console'),
             icon: 'code',
-            separator: true,
             disabled: !has,
             ...(has && dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
             run: () => dock.toggle(acc),
         },
+        {
+            label: t('Account'),
+            icon: 'contactCard',
+            separator: true,
+            more: true,
+            stay: true,
+            submenu: sub,
+            // In a menu: its items in this menu's place, Back first (Left and Esc pick it).
+            run: () => {
+                const menu = store.ui.state.menu;
+                if (!menu) return;
+                store.ui.menu({ ...menu, items: [{ label: t('Back'), back: true, run: () => store.ui.menu(menu) }, ...sub] });
+            },
+        },
+        { label: t('Settings'), icon: 'settings', run: () => store.ui.open('preferences') },
+    ];
+}
+
+/**
+ * The account menu's Account › (the user, 2026-11-27): Disconnect
+ * (Reconnect while it lasts), Edit account (the account's page in
+ * Settings, account-page.ts), Log out…, asked about first; a line and Add
+ * an account… with `addAccount`. The account's page keeps Disconnect,
+ * Disable and Log out too.
+ */
+export function accountSubItems(store: Store, acc: string, opts: { addAccount?: () => void } = {}): MenuItem[] {
+    const has = !!acc;
+    const accounts = accountsState(store);
+    // Disconnect is for an enabled account; a disabled one is the account page's Enable.
+    const live = has && (!accounts.known(acc) || accounts.enabled(acc));
+    const off = live && accounts.disconnected(acc);
+    return [
         off
             ? { label: t('Reconnect'), icon: 'refresh', run: () => void accounts.reconnect(acc) }
             : { label: t('Disconnect'), icon: 'cloudOff', disabled: !live, run: () => accounts.disconnect(acc) },
+        { label: t('Edit account'), icon: 'tune', disabled: !has, run: () => store.ui.open('account', { acc }) },
         {
             label: t('Log out…'),
             icon: 'logout',
@@ -289,7 +314,7 @@ export function accountMenuItems(store: Store, acc: string, opts: { addAccount?:
                     if (ok) accounts.remove(acc);
                 }),
         },
-        ...last.map((i, n) => (n === 0 ? { ...i, separator: true } : i)),
+        ...(opts.addAccount ? [{ label: t('Add an account…'), icon: 'add', separator: true, run: opts.addAccount } satisfies MenuItem] : []),
     ];
 }
 
@@ -317,7 +342,8 @@ export function soleAccount(store: Store): string {
  * The list's view switches (the user, 2026-11-23), on a right-click, a long
  * press or the menu key on the list header's title (chat-list.ts; the
  * account row's aux menu had them before the drawer): the workspaces'
- * rail, the groups' bar, the search field; then the order.
+ * rail, the groups' bar, the search field; then the order; then, after a
+ * line, the windows (`windowItems`).
  */
 export function viewMenuItems(store: Store): MenuItem[] {
     const actions = chatActions(store);
@@ -328,7 +354,27 @@ export function viewMenuItems(store: Store): MenuItem[] {
         { label: t('Show groups'), icon: 'folder', toggle: true, checked: view.groupsShown, run: () => view.setGroupsShown(!view.groupsShown) },
         { label: t('Show search bar'), icon: 'search', toggle: true, checked: view.searchShown, run: () => view.setSearchShown(!view.searchShown) },
         { label: t('Sort by name'), icon: 'sortLines', toggle: true, checked: byName, run: () => actions.setSort(byName ? 'activity' : 'name') },
+        ...windowItems(store),
     ];
+}
+
+/**
+ * The view menu's last group (the user, 2026-11-27: "Open new window goes
+ * into the right-click menu; New workspace too"), out of the account menu:
+ * Open new window on the account in front where windows open, New
+ * workspace while the rail is away (its "+"), and what the app adds
+ * (`contribute('settings', …)`: Install app, in a browser tab, where a
+ * right-click or a long press reaches this menu). The first draws the line.
+ */
+function windowItems(store: Store): MenuItem[] {
+    const acc = store.state.activeAccount;
+    const newWorkspace = !workspaces(store).railShown && chatlistView(store).workspacesShown;
+    const items: MenuItem[] = [
+        ...(canOpenWindows() ? [{ label: t('Open new window'), icon: 'openInNew', disabled: !acc, run: () => openWindow(acc) } satisfies MenuItem] : []),
+        ...(newWorkspace ? [{ label: t('New workspace'), icon: 'add', run: () => store.ui.open('workspace-editor', {}) } satisfies MenuItem] : []),
+        ...menuItems('settings', {}, store),
+    ];
+    return items.map((i, n) => (n === 0 ? { ...i, separator: true } : i));
 }
 
 /** An account's own menu in the drawer's account list (a right-click on it): which window to open it in. */

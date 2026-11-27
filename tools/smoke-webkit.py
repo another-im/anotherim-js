@@ -5851,6 +5851,9 @@ DRAWER = f"{OVERLAYS}.querySelector('aim-drawer').shadowRoot"
 # entries being that menu's (accountMenuItems).
 OPEN_DRAWER = f"(() => {{ const b = {LIST}.querySelector('.title .menu'); if (b) b.click(); else anotherim.store.ui.open('drawer'); }})()"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
+def _key(target, key):
+    """A keydown on `target` (key_js's, which comes later in this file)."""
+    return f"{target}.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}', bubbles: true, composed: true, cancelable: true }}))"
 def account_screens(theme):
     return [
         # The drawer (the user, 2026-11-23, Telegram's accounts in a ☰
@@ -5868,9 +5871,32 @@ def account_screens(theme):
             ('rows as the app\'s menu items: 42px, the menu font', f"(() => {{ const b = {DRAWER}.querySelector('.items button.row'); const r = b.getBoundingClientRect(); return Math.abs(r.height - 42) < 1 && getComputedStyle(b).fontSize === getComputedStyle(document.documentElement).getPropertyValue('--font-size').trim(); }})()"),
             ('the foot: another.im, its version and About', f"(() => {{ const f = {DRAWER}.querySelector('footer'); return f.textContent.includes('another.im') && /Version \\S+/.test(f.textContent) && f.querySelector('.about').textContent.trim() === 'About'; }})()"),
             # 0.8's account menus in one list again (the user, 2026-11-26).
-            ('My profile to Service discovery (Set status is the head\'s pencil), a line, XML console, Disconnect, Log out, a line, New workspace (no rail yet), Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); const i = k.indexOf('Settings'); return k.join('|').startsWith('My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|-|XML console|Disconnect|Log out…|-|New workspace|') && i > k.indexOf('New workspace') && (i === k.length - 1 || k[i + 1] === '-'); }})()"),
-            ('Log out in the negative colour', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items button.row')].find((x) => x.textContent.trim() === 'Log out…'); return !!b && b.classList.contains('danger') && getComputedStyle(b).color !== getComputedStyle({DRAWER}.querySelector('.items button.row')).color; }})()"),
+            # Account › (the user, 2026-11-27): Disconnect, Log out and Add an account under it; Settings stays last.
+            ('My profile to XML console (Set status is the head\'s pencil), a line, Account ›, Settings last', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); return k.join('|') === 'My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|-|Account|Settings'; }})()"),
+            ('Account wears a › at its end, in the dim colour', f"(() => {{ const b = {DRAWER}.querySelector('.items .row.more'); const c = b && b.querySelector('.chev-end'); return !!c && c.getBoundingClientRect().right > b.getBoundingClientRect().right - 40 && getComputedStyle(c).color !== getComputedStyle(b).color && b.getAttribute('aria-expanded') === 'false'; }})()"),
             ('every entry wears its glyph', f"[...{DRAWER}.querySelectorAll('.items button.row')].every((b) => !!b.querySelector('svg[data-icon]'))"),
+        ], '', None, theme),
+        # Account › in the drawer (the user, 2026-11-27): its items in the
+        # list's place under Back; Esc and Left go back, Right opens it.
+        (f'drawer account {theme}', 1100, 720, [
+            OPEN_DRAWER,
+            "",
+            f"{DRAWER}.querySelector('.items .row.more').click()",
+            "",
+            ('Account: Back, Disconnect, Edit account, Log out…, a line, Add an account…', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items.sub li')].map((l) => l.matches('[role=separator]') ? '-' : l.querySelector('.label').textContent.trim()); return k.join('|') === 'Back|Disconnect|Edit account|Log out…|-|Add an account…'; }})()"),
+            ('the focus on Disconnect; Log out in the negative colour; every row its glyph', f"(() => {{ const b = [...{DRAWER}.querySelectorAll('.items.sub button.row')]; const lo = b.find((x) => x.textContent.includes('Log out…')); return {DEEP_ACTIVE}.textContent.includes('Disconnect') && lo.classList.contains('danger') && getComputedStyle(lo).color !== getComputedStyle(b[1]).color && b.every((x) => !!x.querySelector('svg[data-icon]')); }})()"),
+            _key(f"{DRAWER}.querySelector('nav')", 'Escape'),
+            "",
+            ('Esc: back to the list, the focus on Account, the drawer still open', f"!!{OVERLAYS}.querySelector('aim-drawer') && !{DRAWER}.querySelector('.items.sub') && {DEEP_ACTIVE}.matches('.row.more')"),
+            _key(f"{DRAWER}.querySelector('nav')", 'ArrowRight'),
+            "",
+            ('Right opens it again', f"!!{DRAWER}.querySelector('.items.sub')"),
+            _key(f"{DRAWER}.querySelector('nav')", 'ArrowLeft'),
+            "",
+            ('Left goes back', f"!{DRAWER}.querySelector('.items.sub')"),
+            f"{DRAWER}.querySelector('.items .row.more').click()",
+            "",
+            ('open, it fits the window without a scroll', f"(() => {{ const n = {DRAWER}.querySelector('nav'); return n.scrollHeight <= n.clientHeight + 1; }})()"),
         ], '', None, theme),
         (f'drawer accounts {theme}', 1100, 720, [
             *TWO_ACCOUNTS,
@@ -5892,7 +5918,7 @@ def account_screens(theme):
         # The list's view switches: a right-click on the list's name (the account row's aux menu had them).
         (f'list title menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
-            ('Show workspaces, Show groups, Show search bar, Sort by name, each a switch', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.map((x) => x.querySelector('.label').textContent.trim()).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name' && b.every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
+            ('Show workspaces, Show groups, Show search bar, Sort by name, each a switch; a line, New workspace (no rail yet)', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; return b.map((x) => x.querySelector('.label').textContent.trim()).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name|New workspace' && b.slice(0, 4).every((x) => x.getAttribute('role') === 'menuitemcheckbox') && b[4].previousElementSibling.matches('.sep'); }})()"),
         ], '', None, theme),
         # The header by the accounts on (the user, 2026-11-26): one account is
         # 0.8's -- its picture, name and status, a click its menu (the
@@ -5902,8 +5928,25 @@ def account_screens(theme):
             ('one account: its picture with the dot, its name over its status, no ☰', f"(() => {{ const t = {LIST}.querySelector('.title'); return !t.querySelector('.menu') && !!t.querySelector('.me .pic aim-avatar') && !!t.querySelector('.me .pic .state') && t.querySelector('.me strong').textContent === 'ann' && t.querySelector('.me .presence').textContent.trim().length > 0; }})()"),
             f"{LIST}.querySelector('.title .me').click()",
             "",
-            ('a click: the account menu, Set status first, Log out and Add an account in it', f"(() => {{ const k = [...{MENU}.querySelectorAll('button.item')].map((x) => x.querySelector('.label').textContent.trim()); return k[0] === 'Set status…' && k[1] === 'My profile' && k.includes('Log out…') && k.includes('Add an account…') && k.includes('Settings'); }})()"),
+            ('a click: the account menu, Set status to XML console, a line, Account ›, Settings last', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Set status…|My profile|Saved messages|Calls|Contacts|Bookmarks|Stickers|Service discovery|XML console|Account|Settings' && b[9].previousElementSibling.matches('.sep') && !!b[9].querySelector('.more-mark') && b[9].getAttribute('aria-haspopup') === 'menu'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
+        ], '', None, theme) for _w in (1100, 360)],
+        # Account › in the header's menu (the user, 2026-11-27): a second
+        # menu in its place, Back first; Left goes back, Right opens it.
+        *[(f'header account submenu {_w} {theme}', _w, 720, [
+            f"{LIST}.querySelector('.title .me').click()",
+            "",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account').click()",
+            "",
+            ('Account: Back, Disconnect, Edit account, Log out…, a line, Add an account…', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.join('|') === 'Back|Disconnect|Edit account|Log out…|Add an account…' && b[4].previousElementSibling.matches('.sep') && b[3].classList.contains('danger'); }})()"),
+            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 1; }})()"),
+            _key(MENU, 'ArrowLeft'),
+            "",
+            ('Left: the account menu again', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim())[0] === 'Set status…'"),
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account').focus()",
+            _key(MENU, 'ArrowRight'),
+            "",
+            ('Right on Account opens it again', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim())[0] === 'Back'"),
         ], '', None, theme) for _w in (1100, 360)],
         *[(f'header two accounts {_w} {theme}', _w, 720, [
             *TWO_ACCOUNTS,
@@ -8021,9 +8064,14 @@ SCREENS += matrix_screens('night') + matrix_screens('day')
 SCREENS += [
     ('drawer new window', 1100, 720, [
         OPEN_DRAWER,
-        ('the drawer: Log out, a line, Open new window, Settings after it', f"(() => {{ const k = [...{DRAWER}.querySelectorAll('.items li')].map((l) => l.matches('[role=separator]') ? '-' : l.textContent.trim()); const i = k.indexOf('Open new window'); return i > 1 && k[i - 1] === '-' && k[i - 2] === 'Log out…' && k.indexOf('Settings') > i; }})()"),
-        ('with Open new window too, the drawer still fits 720px without a scroll', f"(() => {{ const n = {DRAWER}.querySelector('nav'); return n.scrollHeight <= n.clientHeight + 1; }})()"),
-        f"[...{DRAWER}.querySelectorAll('.items button.row')].find((b) => b.textContent.trim() === 'Open new window').click()",
+        # Open new window left the drawer for the list title's right-click (the user, 2026-11-27).
+        ('the drawer has no Open new window', f"![...{DRAWER}.querySelectorAll('.items button.row')].some((b) => b.textContent.trim() === 'Open new window')"),
+        _key(f"{DRAWER}.querySelector('nav')", 'Escape'),
+        "",
+        f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+        "",
+        ('the title\'s right-click: Sort by name, a line, Open new window, New workspace', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); const i = k.indexOf('Open new window'); return k.join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name|Open new window|New workspace' && b[i].previousElementSibling.matches('.sep'); }})()"),
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Open new window').click()",
         ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
         "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
         ('Ctrl+N asks for another', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im', 'ann@another.im'])"),
@@ -8194,7 +8242,7 @@ SCREENS += [
         f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerdown', {{ pointerType: 'touch', clientX: 120, clientY: 20, bubbles: true, composed: true }}))",
         "",
         "",
-        ('a long press brings up the view switches', f"!!{MENU} && [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name'"),
+        ('a long press brings up the view switches, then the windows\' group', f"!!{MENU} && [...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|').startsWith('Show workspaces|Show groups|Show search bar|Sort by name')"),
         ('the menu fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
         f"{LIST}.querySelector('.title .me').dispatchEvent(new PointerEvent('pointerup', {{ pointerType: 'touch', bubbles: true, composed: true }}))",
     ], '', None, _t) for _t in ('night', 'day')],
@@ -12622,8 +12670,8 @@ def view_switch_screens(theme, sfx):
             (f'list view switches{ph}{sfx}', width, height, [
                 AUX_MENU,
                 "",
-                ('the menu ends with Show workspaces, Show groups, Show search bar and Sort by name, each a switch', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); return k.slice(-4).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name' && b.slice(-4).every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
-                ('Show workspaces and Show groups on, Show search bar off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')].slice(-4); return b.map((x) => x.getAttribute('aria-checked')).join() === 'true,true,false,false'; }})()"),
+                ('the menu has Show workspaces, Show groups, Show search bar and Sort by name, each a switch (the windows\' group after them)', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const k = b.map((x) => x.querySelector('.label').textContent.trim()); const i = k.indexOf('Show workspaces'); return i >= 0 && k.slice(i, i + 4).join('|') === 'Show workspaces|Show groups|Show search bar|Sort by name' && b.slice(i, i + 4).every((x) => x.getAttribute('role') === 'menuitemcheckbox'); }})()"),
+                ('Show workspaces and Show groups on, Show search bar off', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const i = b.findIndex((x) => x.querySelector('.label').textContent.trim() === 'Show workspaces'); return b.slice(i, i + 4).map((x) => x.getAttribute('aria-checked')).join() === 'true,true,false,false'; }})()"),
             ], '', None, theme),
             (f'groups off{ph}{sfx}', width, height, [
                 *GROUPS_SETUP,

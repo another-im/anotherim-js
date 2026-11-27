@@ -151,7 +151,8 @@ describe('boot', () => {
         root.querySelector<HTMLButtonElement>('.title .me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         expect(labels.slice(0, 3)).toEqual(['Set status…', 'My profile', 'Saved messages']);
-        expect(labels).toContain('Add an account…');
+        // Add an account… is under Account › (the user, 2026-11-27).
+        expect(store.ui.state.menu!.items.find((i) => i.label === 'Account')!.submenu!.map((i) => i.label)).toContain('Add an account…');
         store.ui.closeMenu();
         // A second account on: the ☰, the workspace's name (Chats, Default alone) over how many are connected.
         await store.api.accountAdd({ acc: 'bob@work.example', password: 'pw' });
