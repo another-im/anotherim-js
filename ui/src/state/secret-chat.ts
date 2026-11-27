@@ -75,9 +75,6 @@ export function otrGroups(fingerprint: string): string[] {
     return out;
 }
 
-/** A secret chat's trust in the peer's key: libtacky's three levels. */
-export type OtrTrustLevel = 'untrusted' | 'smp' | 'manual';
-
 /** Whether a trust is a verification, by SMP or by hand. */
 export function isVerified(trust: string | undefined): boolean {
     return trust === 'smp' || trust === 'manual';

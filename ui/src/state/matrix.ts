@@ -1,6 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { MatrixChatEntry, MatrixChatTrust, MatrixDevice, MatrixMember, MatrixOwnKeys, MatrixSas, MatrixSasStage, MatrixTrust } from '../protocol/generated/api.js';
-import { roomOf, type ChatEntry, type Message, type SasEmoji } from '../protocol/model.js';
+import { roomOf, type ChatEntry, type SasEmoji } from '../protocol/model.js';
 import { unescapeNode } from '../protocol/jid.js';
 import { t } from '../i18n/index.js';
 import { onStoreOpen, type Store } from './store.js';
@@ -643,8 +643,3 @@ export function matrixChats(store: Store): MatrixChats {
 
 // A <Sas> asked of us before any view looked is not lost.
 onStoreOpen((store) => void matrixChats(store));
-
-/** Whether a message row is a Matrix one: encrypted with Megolm, or a placeholder waiting for its key. */
-export function isMatrixRow(m: Pick<Message, 'encryption' | 'unreadable'>): boolean {
-    return m.encryption === 'matrix' || m.unreadable === 'matrix_key';
-}

@@ -145,42 +145,6 @@ export function conferenceServices(services: unknown, guess = ''): string[] {
     return found.includes(guess) ? [guess, ...found.filter((j) => j !== guess)] : found;
 }
 
-/**
- * Every room service the account's server announces (#119: yax.im has no
- * conference.<domain>), for the join sheet. tacky walks the domain once a
- * session; an empty list may be a walk not finished yet, so a fresh one is
- * asked for and its report awaited, `wait` ms at most. Empty when the
- * server names none, or would not say.
- */
-export async function mucServices(backend: Backend, acc: string, wait = 15_000): Promise<string[]> {
-    const guess = guessedService(acc);
-    const cached = await backend.request<JsonValue>('search', 'services', { acc }).catch(() => null);
-    // A finished walk lists the server's services; one with no room service among them is the answer.
-    if (Array.isArray(cached) && cached.length) return conferenceServices(cached, guess);
-    let stop = () => {};
-    const fresh = new Promise<string[]>((resolve) => {
-        const off = backend.on('search', 'Services', (args) => {
-            if (args.acc !== undefined && args.acc !== acc) return;
-            stop();
-            resolve(conferenceServices(args.services, guess));
-        });
-        const timer = setTimeout(() => {
-            stop();
-            resolve([]);
-        }, wait);
-        stop = () => {
-            off();
-            clearTimeout(timer);
-        };
-    });
-    const now = await backend.request<JsonValue>('search', 'services', { acc, refresh: 1 }).catch(() => null);
-    if (Array.isArray(now) && now.length) {
-        stop();
-        return conferenceServices(now, guess);
-    }
-    return fresh;
-}
-
 /** The vars each setting goes by: the registry's, then ejabberd's and Prosody's own. */
 const VARS = {
     name: ['muc#roomconfig_roomname'],

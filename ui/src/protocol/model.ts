@@ -1851,15 +1851,6 @@ export interface Presence {
     client?: { name?: string; version?: string; features: string[] };
 }
 
-/** `avatar_meta` */
-export interface AvatarMeta {
-    bytes: number;
-    width: number;
-    height: number;
-    type?: string;
-    id?: string;
-}
-
 /** `omemo_trust` -- one row of the trust list. */
 export interface OmemoTrust {
     device: number;

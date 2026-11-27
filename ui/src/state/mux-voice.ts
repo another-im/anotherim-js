@@ -28,8 +28,6 @@ import { dropAccount, onAccountRemoved } from './per-account.js';
  * while it is open (refcounted) and unwatches them when it closes.
  */
 
-export const VOICE_NS = 'https://ns.another.im/mux/voice/0';
-
 /** How long a failed #info read waits before a render asks it again. */
 export const INFO_RETRY_MS = 60_000;
 

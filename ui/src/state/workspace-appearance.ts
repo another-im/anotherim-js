@@ -98,9 +98,6 @@ export function appearanceFromStyle(style: ChatStyle | null | undefined): Partia
 /** The installation's setting saying the accounts' looks were moved into a workspace (`fold`). */
 export const STYLE_FOLDED = 'ws_style_folded';
 
-/** The record keys an appearance owns. */
-export const APPEARANCE_KEYS = ['theme', 'accent', 'shape', 'wallpaper'] as const;
-
 export class WorkspaceAppearance extends Observable {
     #store: Store;
     #shown = '';

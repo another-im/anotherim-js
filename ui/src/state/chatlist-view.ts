@@ -18,8 +18,6 @@ import { localGet, localSet } from './local.js';
  * enabled`; the user, 2026-11-27: one switch, it replaced Show workspaces).
  */
 
-/** Show workspaces until 2026-11-27, an installation setting: no longer read (the synced Workspaces switch took its place). */
-export const SHOW_WORKSPACES = 'chatlist_workspaces';
 /** `1` (the default) draws the groups' tab bar over the list; `0` hides it, every chat of the workspace shown. */
 export const SHOW_GROUPS = 'chatlist_groups';
 /**
