@@ -16,7 +16,13 @@ import type { Store } from './store.js';
  */
 export class ChatSelection extends Observable {
     #keys: string[] = [];
+    #index = new Set<string>();
     #anchor = '';
+
+    #put(keys: string[]): void {
+        this.#keys = keys;
+        this.#index = new Set(keys);
+    }
 
     /** Whether the list is in selection mode. */
     get on(): boolean {
@@ -37,19 +43,19 @@ export class ChatSelection extends Observable {
     }
 
     has(key: string): boolean {
-        return this.#keys.includes(key);
+        return this.#index.has(key);
     }
 
     /** Start the mode with `key` picked (the menu's Select, a Ctrl+click with nothing picked). */
     start(key: string): void {
-        this.#keys = [key];
+        this.#put([key]);
         this.#anchor = key;
         this.changed();
     }
 
     /** Tick `key` in or out; the mode ends with the last one out. */
     toggle(key: string): void {
-        this.#keys = this.has(key) ? this.#keys.filter((k) => k !== key) : [...this.#keys, key];
+        this.#put(this.has(key) ? this.#keys.filter((k) => k !== key) : [...this.#keys, key]);
         this.#anchor = key;
         if (!this.#keys.length) this.#anchor = '';
         this.changed();
@@ -65,14 +71,14 @@ export class ChatSelection extends Observable {
         const from = order.indexOf(this.#anchor);
         if (to < 0) return;
         if (from < 0) {
-            if (!this.has(key)) this.#keys = [...this.#keys, key];
+            if (!this.has(key)) this.#put([...this.#keys, key]);
             this.#anchor = key;
             this.changed();
             return;
         }
         const [a, b] = from <= to ? [from, to] : [to, from];
         const add = order.slice(a, b + 1).filter((k) => !this.has(k));
-        this.#keys = [...this.#keys, ...add];
+        this.#put([...this.#keys, ...add]);
         this.changed();
     }
 
@@ -80,7 +86,7 @@ export class ChatSelection extends Observable {
     all(order: readonly string[]): void {
         const add = order.filter((k) => !this.has(k));
         if (!add.length) return;
-        this.#keys = [...this.#keys, ...add];
+        this.#put([...this.#keys, ...add]);
         this.changed();
     }
 
@@ -88,15 +94,30 @@ export class ChatSelection extends Observable {
     keep(present: ReadonlySet<string>): void {
         const left = this.#keys.filter((k) => present.has(k));
         if (left.length === this.#keys.length) return;
-        this.#keys = left;
+        this.#put(left);
         if (!left.includes(this.#anchor)) this.#anchor = left.at(-1) ?? '';
+        this.changed();
+    }
+
+    /** How many of `keys` are picked. */
+    count(keys: readonly string[]): number {
+        return keys.filter((k) => this.has(k)).length;
+    }
+
+    /** A section's check: every one of `keys` picked, or none of them when all were already. */
+    toggleAll(keys: readonly string[]): void {
+        if (!keys.length) return;
+        const all = keys.every((k) => this.has(k));
+        const those = new Set(keys);
+        this.#put(all ? this.#keys.filter((k) => !those.has(k)) : [...this.#keys, ...keys.filter((k) => !this.has(k))]);
+        if (!this.has(this.#anchor)) this.#anchor = this.#keys.at(-1) ?? '';
         this.changed();
     }
 
     /** Leave the mode. */
     clear(): void {
         if (!this.#keys.length && !this.#anchor) return;
-        this.#keys = [];
+        this.#put([]);
         this.#anchor = '';
         this.changed();
     }

@@ -9,6 +9,7 @@ import { onStatusDots, presenceDot } from '../state/presence-dot.js';
 import { presenceDotMark } from './presence-dot.js';
 import { networkBadges } from '../state/network-badge.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
+import { ChatSelection } from '../state/chat-selection.js';
 import { directories, directoryNote } from '../state/people.js';
 import { details } from '../state/details.js';
 import { statusText } from '../state/one-status.js';
@@ -106,7 +107,7 @@ interface Action {
 
 /** A section's rows for its check: the set their ticks are in and the JIDs the search shows. */
 interface Pick {
-    set: Set<string>;
+    set: ChatSelection;
     jids: string[];
 }
 
@@ -368,8 +369,8 @@ export class AimContactsSheet extends LitElement {
     /** The last refusal, in words; '' when none. */
     @state() error = '';
     /** The contacts and the rooms ticked, by JID. */
-    #picked = new Set<string>();
-    #pickedRooms = new Set<string>();
+    #picked = new ChatSelection();
+    #pickedRooms = new ChatSelection();
     /** Sections folded away: group names, '' for No group, ROOMS. */
     #folded = new Set<string>();
     /** Groups made here that no item carries yet, of the account listed. */
@@ -537,7 +538,7 @@ export class AimContactsSheet extends LitElement {
             if (!r || (p.groups && sameGroups(r.groups ?? [], p.groups))) this.#pending.delete(jid);
         }
         // A tick on someone no longer in the roster goes with them.
-        for (const jid of this.#picked) if (!this.roster.some((x) => x.jid === jid)) this.#picked.delete(jid);
+        this.#picked.keep(new Set(this.roster.map((x) => x.jid)));
     }
 
     // -- what is listed -------------------------------------------------------
@@ -594,20 +595,15 @@ export class AimContactsSheet extends LitElement {
 
     // -- selection ------------------------------------------------------------
 
-    #toggle(set: Set<string>, jid: string) {
-        if (set.has(jid)) set.delete(jid);
-        else set.add(jid);
+    #toggle(set: ChatSelection, jid: string) {
+        set.toggle(jid);
         this.selecting = true;
         this.requestUpdate();
     }
 
     /** A section's check: every row of it ticked, or, all of them ticked already, none. */
     #pickSection(p: Pick) {
-        const all = p.jids.every((j) => p.set.has(j));
-        for (const j of p.jids) {
-            if (all) p.set.delete(j);
-            else p.set.add(j);
-        }
+        p.set.toggleAll(p.jids);
         this.requestUpdate();
     }
 
@@ -814,7 +810,7 @@ export class AimContactsSheet extends LitElement {
     /** A section heading's right in a selection: "{n} selected" of its rows, and the check that ticks them all. */
     #sectionPick(title: string, p: Pick) {
         if (!p.jids.length) return nothing;
-        const n = p.jids.filter((j) => p.set.has(j)).length;
+        const n = p.set.count(p.jids);
         const all = n === p.jids.length;
         return html`<span class="selection-count">${tn('{n} selected', '{n} selected', n)}</span>
             <button
