@@ -33,7 +33,13 @@
 export const PRELUDE = `(() => {
     const Pc = window.RTCPeerConnection;
     window.__pcs = [];
-    window.RTCPeerConnection = function (...a) { const pc = new Pc(...a); window.__pcs.push(pc); return pc; };
+    window.__ontrack = [];
+    window.RTCPeerConnection = function (...a) {
+        const pc = new Pc(...a);
+        window.__pcs.push(pc);
+        pc.addEventListener('track', (e) => window.__ontrack.push(e.track.id));
+        return pc;
+    };
     window.RTCPeerConnection.prototype = Pc.prototype;
     for (const m of ['setRemoteDescription', 'setLocalDescription', 'addIceCandidate', 'createOffer', 'createAnswer']) {
         const f = Pc.prototype[m];
@@ -75,14 +81,40 @@ window.__frameCounts = async () => {
     }
     return null;
 };
+window.__waitAudio = async (n, ms) => {
+    // Until N received audio tracks came as tracks (ontrack: the page knows
+    // them, libtacky was told) and got packets: a newcomer's track is
+    // negotiated on the subscriber a moment after its join.
+    const end = Date.now() + ms;
+    for (;;) {
+        let got = 0;
+        for (const pc of window.__pcs) {
+            if (pc.connectionState === 'closed') continue;
+            for (const r of pc.getReceivers()) {
+                if (!r.track || r.track.kind !== 'audio' || r.track.readyState !== 'live' || !window.__ontrack.includes(r.track.id)) continue;
+                let p = 0;
+                (await pc.getStats(r.track)).forEach((s) => { if (s.type === 'inbound-rtp') p += s.packetsReceived || 0; });
+                if (p > 0) got++;
+            }
+        }
+        if (got >= n) return got;
+        if (Date.now() > end) return got;
+        await new Promise((res) => setTimeout(res, 250));
+    }
+};
 window.__listen = async (ms) => {
     const ctx = (window.__actx ??= new AudioContext({ sampleRate: 48000 }));
     await ctx.resume().catch(() => undefined);
     const rx = [];
-    for (const pc of window.__pcs) {
-        if (pc.connectionState === 'closed') continue;
-        for (const r of pc.getReceivers()) if (r.track && r.track.kind === 'audio' && r.track.readyState === 'live') rx.push({ pc, r });
-    }
+    window.__pcs.forEach((pc, pcIndex) => {
+        if (pc.connectionState === 'closed') return;
+        for (const tr of pc.getTransceivers()) {
+            const r = tr.receiver;
+            if (r.track && r.track.kind === 'audio' && r.track.readyState === 'live') {
+                rx.push({ pc, r, where: { pc: pcIndex, mid: tr.mid, dir: tr.currentDirection, transform: !!r.transform, ontrack: window.__ontrack.includes(r.track.id) } });
+            }
+        }
+    });
     const stat = async ({ pc, r }) => {
         let packets = 0, got = 0, hid = 0;
         (await pc.getStats(r.track)).forEach((s) => {
@@ -118,7 +150,7 @@ window.__listen = async (ms) => {
     const s1 = await Promise.all(rx.map(stat));
     const c1 = (await window.__frameCounts())?.tracks ?? {};
     const hzPerBin = ctx.sampleRate / 8192;
-    return rx.map(({ r }, i) => {
+    return rx.map(({ r, where }, i) => {
         const p = probes[i];
         p.src.disconnect(); p.el.srcObject = null;
         let peak = 0, total = 0;
@@ -130,7 +162,7 @@ window.__listen = async (ms) => {
         const id = r.track.id;
         const a = c0[id] ?? { ok: 0, dropped: 0 }, b = c1[id] ?? { ok: 0, dropped: 0 };
         return {
-            id, state: ctx.state,
+            id, state: ctx.state, ...where,
             rms: Math.sqrt(p.sq / Math.max(1, p.samples)),
             peakHz: Math.round(peak * hzPerBin), share: total > 0 ? near / total : 0,
             packets: s1[i].packets - s0[i].packets, decoded: (s1[i].got - s0[i].got) - (s1[i].hid - s0[i].hid),

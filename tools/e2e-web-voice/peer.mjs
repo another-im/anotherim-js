@@ -135,6 +135,9 @@ try {
             void appendFile(log, `[exception] ${JSON.stringify(msg.params.exceptionDetails).slice(0, 2000)}\n`);
         }
     });
+    // The clear control's pass-through worker is a blob: the page's CSP
+    // (worker-src 'self') would refuse it; this harness's page only.
+    if (neg === 'clear') await send('Page.setBypassCSP', { enabled: true }, sessionId);
     await send('Page.addScriptToEvaluateOnNewDocument', { source: PRELUDE }, sessionId);
     const loaded = new Promise((resolve) => listeners.push((m) => m.method === 'Page.loadEventFired' && resolve()));
     await send('Page.navigate', { url: `http://localhost:${port}/` }, sessionId);
@@ -171,8 +174,13 @@ try {
     // leave in the clear, the sender's transform taken off; juliet must then
     // not hear our tone (browser.mjs).
     if (neg === 'clear') {
+        // The app's transform replaced by a pass-through one in a worker of
+        // our own (Chromium stops a sender whose transform is just taken
+        // away): each frame leaves as the encoder made it.
         const off = await page(`let n = 0;
-            for (const pc of window.__pcs) for (const x of pc.getSenders()) if (x.track && x.track.kind === 'audio' && x.transform) { x.transform = null; n++; }
+            const src = 'onrtctransform = (e) => { const t = e.transformer; t.readable.pipeTo(t.writable); };';
+            const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+            for (const pc of window.__pcs) for (const x of pc.getSenders()) if (x.track && x.track.kind === 'audio' && x.transform) { x.transform = new RTCRtpScriptTransform(w, {}); n++; }
             return n;`);
         console.log('peer: our audio sent in the clear (negative control), senders', off);
     }
@@ -184,10 +192,16 @@ try {
             const st = (await s.backend.request('groupcall', 'get', { acc, jid }))[0];
             return st?.keys?.state === 'ready' && (st.participants || []).length >= 2 ? st.keys : null;
         }, 40000, 'the call keys ready with juliet and romeo');
+        await __waitAudio(1, 30000);
         await new Promise((r) => setTimeout(r, 2000));
         return JSON.stringify({ keys: k.state, mode: k.mode, tracks: await __listen(5000) });`);
-    const hj = JSON.parse(heardJuliet);
-    const t = tone(hj.tracks, JULIET_HZ);
+    let hj = JSON.parse(heardJuliet);
+    let t = tone(hj.tracks, JULIET_HZ);
+    // Juliet's track may be negotiated after romeo's: listened again a few times.
+    for (let i = 0; i < 4 && !t.heard; i++) {
+        hj = { ...hj, tracks: JSON.parse(await page(`return JSON.stringify(await __listen(4000));`)) };
+        t = tone(hj.tracks, JULIET_HZ);
+    }
     const verdict = { hz: JULIET_HZ, heard: t.heard, expect: true, ok: t.heard && hj.keys === 'ready' && hj.mode === 'pairwise', keys: hj.keys, mode: hj.mode, track: t.track, tracks: hj.tracks };
     console.log('peer: juliet\'s tone', JSON.stringify(verdict));
     await say('peer-heard', JSON.stringify(verdict));

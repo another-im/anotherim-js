@@ -342,7 +342,10 @@ try {
             const st = (await s.backend.request('groupcall', 'get', { acc, jid }))[0];
             return st?.keys?.state === 'ready' && (st.participants || []).length >= 2;
         }, 40000, 'the call keys ready with the second browser');
+        // romeo's track and the second browser's, both negotiated and fed.
+        const fed = await __waitAudio(2, 30000);
         await new Promise((r) => setTimeout(r, 2000));
+        console.log('juliet: audio tracks fed', fed);
         return JSON.stringify(await __listen(5000));`);
     const peer = verdict(JSON.parse(fromPeer), PEER_HZ, neg !== 'clear');
     console.log('web: heard the second browser', JSON.stringify(peer));
