@@ -4,40 +4,52 @@ import { chatAcc, type ChatEntry, type ChatStyle } from '../protocol/model.js';
 import type { ChatStyleArgs, ChatStyleEntry } from '../protocol/api.js';
 import { ACCENT_PRESETS, accentPick, customAccent, customColour, pictureAccent, type AccentPreset } from './accent.js';
 import { errorText, Observable } from './observable.js';
+import { profileStyles, type ProfileLook } from './profile-styles.js';
 import type { Store } from './store.js';
 import { encodeWallpaper, wallpaperImage, wallpaperKind, type Wallpaper } from './wallpaper.js';
 
 /**
- * A chat's own wallpaper and accent ("Set wallpaper", libtacky 1.3.0's
- * `chats set_style`, https://ns.another.im/chatstyle/0): a layer over the device's
- * wallpaper (state/wallpaper.ts) and accent (state/accent.ts), synced to
- * the account's devices, sealed to them.
+ * A chat's look ("Chat appearance…", libtacky 1.3.0's `chats set_style`,
+ * https://ns.another.im/chatstyle/0), synced to the account's devices,
+ * sealed to them. Each chat draws one of three looks (the user,
+ * 2026-11-28):
  *
- * What a chat draws, in this order: the chat's own style (its row's
- * `style`); else the workspace in front's wallpaper (its appearance,
- * state/workspace-appearance.ts); else this device's pick (the user,
- * 2026-11-26: chat > workspace > app). The account's default (the entry
- * with no JID) holds only the account's colour now; the look 0.9 betas kept
- * there ("Use for all chats") is moved once into the Default workspace
- * (workspace-appearance.ts `fold`) and drawn nowhere. A layer is taken
- * whole: its wallpaper, its dim and blur, and its accent -- which, absent,
- * is the app's own (the device's pick), never a colour of its own. The
- * accent of a chat's layer is drawn on the chat column only (the `--chat-*`
- * twins, views/chat-view.ts), the rest of the window keeps the app's.
+ * - `theirs`: the contact's published appearance (profile-style-0, read by
+ *   state/profile-styles.ts): their accent and background; while their
+ *   picture is not in, the pattern stands in. One-to-one chats only.
+ * - `default`: the workspace in front's wallpaper and accent where it sets
+ *   them (state/workspace-appearance.ts), else the account's background
+ *   (the wallpaper on the account's default entry) and the account's accent
+ *   (its `color`; none: the app's own, blue), else this device's pick.
+ * - `own`: the chat's own wallpaper, accent, dim and blur.
  *
- * A picture is drawn from the file libtacky fetched and decrypted
- * (`image.path`); until it has, the pattern stands in and the row's update
- * brings the picture. Everything here is off while the pinned libtacky has
- * no chat styles (`TackyApi.chatStyle`, `CHAT_STYLE`): every chat then
- * draws the device's pick.
+ * Which one: the entry's `look`, else `own` when the entry holds a look of
+ * its own (entries from before `look`), else `theirs` when the contact
+ * publishes a style, else `default`. A room has no `theirs`; nor has a
+ * chat whose contact published nothing (any more): it draws `default`.
+ *
+ * The accent is drawn on the chat column only (the `--chat-*` twins,
+ * views/chat-view.ts); null is the app's own. A chat's own picture is drawn
+ * from the file libtacky fetched and decrypted (`image.path`); until it
+ * has, the pattern stands in and the row's update brings it. Everything
+ * here is off while the pinned libtacky has no chat styles
+ * (`TackyApi.chatStyle`, `CHAT_STYLE`): every chat then draws the device's
+ * pick.
  */
 
-export type StyleSource = 'chat' | 'workspace' | 'device';
+export type ChatLook = 'theirs' | 'default' | 'own';
+
+export const CHAT_LOOKS: readonly ChatLook[] = ['theirs', 'default', 'own'];
+
+/** Which layer the drawn look came from: the chat's own, the contact's, the workspace's, the account's background, this device's. */
+export type StyleSource = 'chat' | 'theirs' | 'workspace' | 'account' | 'device';
 
 /** What the sheet picks for the accent: the app's own, Auto (from the picture), or a colour. */
 export type StyleAccent = 'theme' | 'auto' | string;
 
 export interface ResolvedStyle {
+    /** Which look the chat draws. */
+    look: ChatLook;
     /** Which layer won. */
     source: StyleSource;
     /** What to draw now; `image` only with a picture to draw (else the pattern stands in). */
@@ -77,6 +89,37 @@ export function drawsChat(style: ChatStyle): boolean {
     return ['wallpaper', 'accent', 'dim', 'blur', 'image'].some((k) => style[k as keyof ChatStyle] !== undefined && style[k as keyof ChatStyle] !== '');
 }
 
+/** The look an entry asked for; undefined for none, or one this app does not know. */
+export function askedLook(style: ChatStyle | null | undefined): ChatLook | undefined {
+    const v = String(style?.look ?? '');
+    return (CHAT_LOOKS as readonly string[]).includes(v) ? (v as ChatLook) : undefined;
+}
+
+/** Whether a chat is a room's (or a room's private chat): no contact of its own to publish a look. */
+export function isRoomChat(chat: Pick<ChatEntry, 'jid' | 'groupchat'> & { kind?: ChatEntry['kind'] }): boolean {
+    return chat.kind === 'muc' || (chat.kind === undefined && !!chat.groupchat) || chat.jid.endsWith('?join') || chat.jid.includes('/');
+}
+
+/**
+ * The look a chat draws: the entry's `look`; else `own` for an entry with
+ * a look of its own; else `theirs` when the contact publishes one; else
+ * `default`. `theirs` is never a room's, nor a chat's whose contact
+ * publishes nothing.
+ */
+export function chatLook(entry: ChatStyle | null | undefined, room: boolean, publishes: boolean): ChatLook {
+    const theirs = !room && publishes;
+    const asked = askedLook(entry);
+    if (asked === 'theirs') return theirs ? 'theirs' : 'default';
+    if (asked) return asked;
+    if (entry && drawsChat(entry)) return 'own';
+    return theirs ? 'theirs' : 'default';
+}
+
+/** Whether a published look draws anything (an empty style is a withdrawn one). */
+export function publishesLook(look: ProfileLook | null | undefined): boolean {
+    return !!look && (!!look.accent || !!look.wallpaper || !!look.background);
+}
+
 /** A layer's accent as the sheet picks it: `auto`, a `#rrggbb`, or the app's own. */
 export function accentOf(style: ChatStyle | null | undefined): StyleAccent {
     const a = String(style?.accent ?? '').trim().toLowerCase();
@@ -96,6 +139,7 @@ function deviceAccent(): StyleAccent {
 export function deviceStyle(): ResolvedStyle {
     const kind = wallpaperKind();
     return {
+        look: 'default',
         source: 'device',
         wallpaper: kind,
         asked: kind,
@@ -108,9 +152,9 @@ export function deviceStyle(): ResolvedStyle {
 }
 
 /**
- * The workspace in front's wallpaper (state/workspace-appearance.ts), as a
- * chat style for an account: the layer between a chat's own style and the
- * rest; null without one.
+ * The workspace in front's wallpaper and accent (state/workspace-appearance.ts),
+ * as a chat style for an account: Default's first layer; null when it sets
+ * neither. Each is taken on its own (a workspace may set only one).
  */
 let workspaceLayer: ((acc: string) => ChatStyle | null) | null = null;
 
@@ -232,19 +276,81 @@ export class ChatStyles extends Observable {
         return this.#styles.get(acc)?.get(jid ?? '');
     }
 
-    /** What a chat draws: its own style, else the workspace in front's, else this device's pick. */
+    /** What a chat draws (the module's comment): its look as the entry, the contact and the workspace say. */
     styleFor(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'> & { kind?: ChatEntry['kind'] }): ResolvedStyle {
-        if (this.supported) {
-            const own = this.own(acc, styleJid(chat));
-            if (own) return this.#resolve(acc, own, 'chat');
-            // The workspace in front's (the user, 2026-11-26: chat > workspace > app).
-            const ws = workspaceLayer?.(acc);
-            if (ws) return this.#resolve(acc, ws, 'workspace');
-        }
-        return deviceStyle();
+        if (!this.supported) return deviceStyle();
+        return this.styleIn(acc, chat, this.lookOf(acc, chat));
     }
 
-    #resolve(acc: string, style: ChatStyle, source: StyleSource): ResolvedStyle {
+    /** The look a chat draws now (the module's comment). */
+    lookOf(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'> & { kind?: ChatEntry['kind'] }): ChatLook {
+        const room = isRoomChat(chat);
+        return chatLook(this.own(acc, styleJid(chat)), room, !room && this.publishes(acc, chat.jid));
+    }
+
+    /** Whether the contact `jid` publishes a look `acc` can draw (asks for it the first time). */
+    publishes(acc: string, jid: string): boolean {
+        return publishesLook(profileStyles(this.#store).look(acc, jid));
+    }
+
+    /** What a chat would draw with `look` (the sheet previews each); `theirs` of a room, or of nothing published, is Default's. */
+    styleIn(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'> & { kind?: ChatEntry['kind'] }, look: ChatLook): ResolvedStyle {
+        if (!this.supported) return deviceStyle();
+        if (look === 'own') return this.#resolve(acc, this.own(acc, styleJid(chat)) ?? {}, 'chat', 'own');
+        if (look === 'theirs' && !isRoomChat(chat)) {
+            const theirs = profileStyles(this.#store).look(acc, chat.jid);
+            if (publishesLook(theirs)) return this.#theirs(acc, chat.jid, theirs!);
+        }
+        return this.#default(acc);
+    }
+
+    /** The contact's published look: their background and accent; what they leave unsaid is Default's. */
+    #theirs(acc: string, jid: string, look: ProfileLook): ResolvedStyle {
+        const base = this.#default(acc);
+        const ps = profileStyles(this.#store);
+        // A picture without `background` is one (older publishers); nothing said of it keeps Default's.
+        const asked: Wallpaper | 'none' | '' = look.background || (look.wallpaper ? 'image' : '');
+        const pick = accentOf({ accent: look.accent });
+        let wallpaper: Wallpaper | 'none' = base.wallpaper;
+        let image: string | null = base.image;
+        if (asked) {
+            // Marks the JID shown, so libtacky fetches the picture (state/profile-styles.ts).
+            image = asked === 'image' ? ps.wallpaper(acc, jid) || null : null;
+            wallpaper = asked === 'image' && !image ? 'pattern' : asked;
+        }
+        let accent: string | null = null;
+        if (pick === 'auto') accent = image && asked === 'image' ? this.#auto(image) : null;
+        else if (pick !== 'theme') accent = pick;
+        return {
+            look: 'theirs',
+            source: 'theirs',
+            asked: asked || base.asked,
+            wallpaper,
+            image,
+            accent: accent ?? base.accent,
+            accentPick: accent ? pick : base.accentPick,
+            dim: asked ? 0 : base.dim,
+            blur: asked ? 0 : base.blur,
+        };
+    }
+
+    /**
+     * Default: the workspace in front's wallpaper, else the account's
+     * background, else this device's pick; the workspace's accent, else the
+     * account's (its colour), else the app's own.
+     */
+    #default(acc: string): ResolvedStyle {
+        const ws = workspaceLayer?.(acc) ?? null;
+        const account = this.own(acc, null);
+        let out: ResolvedStyle;
+        if (ws?.wallpaper) out = this.#resolve(acc, { ...ws, accent: undefined }, 'workspace', 'default');
+        else if (account?.wallpaper) out = this.#resolve(acc, { wallpaper: account.wallpaper, image: account.image, dim: account.dim, blur: account.blur }, 'account', 'default');
+        else out = deviceStyle();
+        const accent = customColour(String(ws?.accent ?? '').toLowerCase()) ?? customColour(String(account?.color ?? '').toLowerCase());
+        return { ...out, accent, accentPick: accent ?? 'theme' };
+    }
+
+    #resolve(acc: string, style: ChatStyle, source: StyleSource, look: ChatLook): ResolvedStyle {
         const asked = kindOf(style.wallpaper);
         const image = asked === 'image' ? this.#picture(acc, style) : null;
         const pick = accentOf(style);
@@ -252,6 +358,7 @@ export class ChatStyles extends Observable {
         if (pick === 'auto') accent = image ? this.#auto(image) : null;
         else if (pick !== 'theme') accent = pick;
         return {
+            look,
             source,
             asked,
             wallpaper: asked === 'image' && !image ? 'pattern' : asked,
@@ -325,6 +432,7 @@ export class ChatStyles extends Observable {
     async apply(acc: string, jid: string, pick: StylePick): Promise<string> {
         const args: ChatStyleArgs = {
             jid,
+            look: 'own',
             wallpaper: pick.wallpaper,
             // '' drops an accent the style had: the app's own.
             accent: pick.accent === 'theme' ? '' : pick.accent,
@@ -351,6 +459,24 @@ export class ChatStyles extends Observable {
             refused = refusal(err);
         } finally {
             if (path) await files?.drop?.(path).catch(() => undefined);
+        }
+        await this.refresh(acc);
+        return refused;
+    }
+
+    /**
+     * Draw `look` in a chat (`jid`, its style key): Theirs or Default. The
+     * chat's own wallpaper, accent, dim and blur go; the entry keeps the
+     * look alone (synced as any other). '' or the refusal in words.
+     */
+    async setLook(acc: string, jid: string, look: Exclude<ChatLook, 'own'>): Promise<string> {
+        let refused = '';
+        try {
+            const had = this.own(acc, jid);
+            if (had && drawsChat(had)) await this.#store.api.chatClearStyle(acc, jid);
+            await this.#store.api.chatSetStyle(acc, { jid, look });
+        } catch (err) {
+            refused = refusal(err);
         }
         await this.refresh(acc);
         return refused;

@@ -8,6 +8,16 @@ new words: the end-to-end tests find controls by their English labels.
 
 ## Unreleased
 
+- Each chat picks its look: Theirs, Default or My own. "Set
+  wallpaper…" in a chat's menu is now "Chat appearance…", with that
+  choice on top. Theirs is a contact's published accent and background,
+  shown only when they publish one, and then it is the chat's default.
+  Default is your account's background and accent (a workspace's own
+  wallpaper or accent first, where workspaces are on). My own shows the
+  wallpaper, accent and Dim pickers as before. The choice syncs to your
+  own devices only. A room has no Theirs. Chats styled before keep
+  their own look.
+
 - MUX rooms in the chat list are compact and calmer. The room's row
   shows the room's newest message from any of its channels ("#dev ·
   mira: …") and a small arrow right after its name that opens or folds

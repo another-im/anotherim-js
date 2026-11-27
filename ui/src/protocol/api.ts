@@ -133,6 +133,10 @@ export interface ChatStyleArgs {
     color?: string;
     /** The account's default only: the account's name among the user's accounts; '' drops it. */
     label?: string;
+    /** The account's default only: publish the appearance for contacts (1) or not (0). */
+    publish?: boolean | number;
+    /** A chat only: which look it draws; '' drops it (libtacky refuses `theirs` for a room). */
+    look?: 'theirs' | 'default' | 'own' | '';
 }
 
 /** One entry of `chats styles` / `chats <ChatStyles>`: a style and its chat, no `jid` for the account's default. */

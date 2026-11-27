@@ -100,6 +100,21 @@ function setStyle(args: Args, ctx: MockContext): void {
         if (v) next.label = v;
         else delete next.label;
     }
+    // Whether the appearance is published, on the default only.
+    if (args.publish !== undefined) {
+        if (key) throw new Error("publish is the account's, not a chat's: give no -jid");
+        if (Number(args.publish) || args.publish === true) next.publish = true;
+        else delete next.publish;
+    }
+    // Which look a chat draws, on a chat only; a room has no "theirs" (an entry with only the look is kept).
+    if (args.look !== undefined) {
+        const look = String(args.look);
+        if (!key) throw new Error("look is a chat's, not the account's: give -jid");
+        if (look && !['theirs', 'default', 'own'].includes(look)) throw new Error(`look must be theirs, default or own, not "${look}"`);
+        if (look === 'theirs' && (key.endsWith('?join') || key.includes('/'))) throw new Error('a room has no published look: theirs is for a one-to-one chat');
+        if (look) next.look = look;
+        else delete next.look;
+    }
     if (next.wallpaper === 'none') delete next.image;
     let refused = '';
     if (args.image !== undefined && args.wallpaper !== undefined && String(args.wallpaper) !== 'image') throw new Error('image needs the wallpaper image');

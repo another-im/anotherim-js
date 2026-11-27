@@ -3691,5 +3691,10 @@
   },
   "Everyone in the call should see these emoji": "У всех в звонке должны быть эти же эмодзи",
   "Removed empty workspace {name}": "Удалено пустое пространство {name}",
-  "Removed empty workspaces: {names}": "Удалены пустые пространства: {names}"
+  "Removed empty workspaces: {names}": "Удалены пустые пространства: {names}",
+  "Chat appearance…": "Оформление чата…",
+  "Chat appearance": "Оформление чата",
+  "Style": "Стиль",
+  "Theirs": "Собеседника",
+  "My own": "Своё"
 }

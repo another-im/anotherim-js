@@ -203,7 +203,7 @@ describe('pinned chats', () => {
             'Start secret chat',
             'Notifications',
             // The chat's own wallpaper and accent (CHAT_STYLE on).
-            'Set wallpaper…',
+            'Chat appearance…',
             'Clear history…',
             'Close chat',
         ]);

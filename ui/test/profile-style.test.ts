@@ -23,6 +23,8 @@ import { waitUntil } from './timing.js';
  */
 
 const PAVEL = 'pavel@another.im';
+/** The mock's contact with a published style (protocol/mock/profile-style.ts). */
+const NADIA = 'nadia@example.org';
 
 type Lit = HTMLElement & { updateComplete: Promise<unknown> };
 
@@ -68,16 +70,21 @@ describe('a profile style', () => {
             wallpaperType: 'image/jpeg',
         });
         expect(lookOf({ access: 'private' })?.access).toBe('private');
+        // `background`: one of four; `image` only with a picture; out of the set it is not said.
+        expect(lookOf({ background: 'plain' })).toMatchObject({ background: 'plain' });
+        expect(lookOf({ background: 'image' })).toBeNull();
+        expect(lookOf({ accent: '#abcdef', background: 'sparkly' })?.background).toBeUndefined();
+        expect(lookOf({ background: 'image', wallpaper: { hash: 'h1' } })?.background).toBe('image');
     });
 
     it("asks a JID's style once, fetches the wallpaper once shown, and publishes only what changes", async () => {
         const { backend, store, sent } = await opened();
         const ps = profileStyles(store);
-        expect(ps.look(ACCOUNT, PAVEL)).toBeNull();
-        await waitUntil(() => ps.look(ACCOUNT, PAVEL) !== null);
-        expect(ps.look(ACCOUNT, PAVEL)!.accent).toBe('#80cbc4');
-        ps.wallpaper(ACCOUNT, PAVEL);
-        await waitUntil(() => ps.wallpaper(ACCOUNT, PAVEL).startsWith('data:image/svg+xml'));
+        expect(ps.look(ACCOUNT, NADIA)).toBeNull();
+        await waitUntil(() => ps.look(ACCOUNT, NADIA) !== null);
+        expect(ps.look(ACCOUNT, NADIA)).toMatchObject({ accent: '#f5a9d0', background: 'image' });
+        ps.wallpaper(ACCOUNT, NADIA);
+        await waitUntil(() => ps.wallpaper(ACCOUNT, NADIA).startsWith('data:image/svg+xml'));
         expect(sent.filter(([, f]) => f === 'get' && sent.length).length).toBeGreaterThan(0);
         expect(await ps.publish(ACCOUNT, { accent: '#f5a9d0', access: 'private' })).toBe(true);
         expect(sent.find(([, f]) => f === 'publish')![2]).toEqual({ acc: ACCOUNT, accent: '#f5a9d0', access: 'private' });
@@ -90,7 +97,7 @@ describe('a profile style', () => {
 
     it("draws a contact's profile page over their wallpaper, in their accent", async () => {
         const { backend, store, overlays } = await opened();
-        store.ui.open('contact-info', { acc: ACCOUNT, jid: PAVEL });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: NADIA });
         const ci = await sheet(overlays, 'aim-contact-info');
         await waitUntil(() => (ci.shadowRoot!.querySelector<HTMLElement>('.page.styled')?.getAttribute('style') ?? '').includes('--page-wall'));
         expect(ci.shadowRoot!.querySelector<HTMLElement>('.page.styled')!.getAttribute('style')).toContain('--accent:');
@@ -137,18 +144,18 @@ describe("an account's colour", () => {
         await backend.stop();
     });
 
-    it("is no part of a chat's look: the default's colour, or an old 'all chats' look, draws the device's, and a reset keeps the colour", async () => {
+    it("is the accent of a chat drawing Default; the default's wallpaper is the account's background, and a reset keeps the colour", async () => {
         const { backend, store } = await opened();
         expect(drawsChat({ color: '#123456' })).toBe(false);
         expect(drawsChat({ color: '#123456', accent: '#abcdef' })).toBe(true);
         await setAccountColor(store, ACCOUNT, '#2a9a52');
         const cs = chatStyles(store);
-        expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false }).source).toBe('device');
-        // A look a 0.9 beta kept on the account ("Use for all chats") is in no layer now.
+        expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false })).toMatchObject({ source: 'device', accent: '#2a9a52' });
+        // The default's wallpaper is the account's background (lane AP, 2026-11-28); its old `accent` is no chat's.
         await store.api.chatSetStyle(ACCOUNT, { wallpaper: 'plain', accent: '#c5aef5' });
         await cs.refresh(ACCOUNT);
         expect(drawsChat(cs.own(ACCOUNT, null)!)).toBe(true);
-        expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false }).source).toBe('device');
+        expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false })).toMatchObject({ source: 'account', wallpaper: 'plain', accent: '#2a9a52' });
         await cs.reset(ACCOUNT, null);
         expect(cs.own(ACCOUNT, null)).toEqual({ color: '#2a9a52' });
         expect(cs.styleFor(ACCOUNT, { jid: PAVEL, groupchat: false }).source).toBe('device');

@@ -3577,5 +3577,10 @@
   },
   "Everyone in the call should see these emoji": "Todos en la llamada deberían ver estos emoji",
   "Removed empty workspace {name}": "Se quitó el espacio vacío {name}",
-  "Removed empty workspaces: {names}": "Se quitaron los espacios vacíos: {names}"
+  "Removed empty workspaces: {names}": "Se quitaron los espacios vacíos: {names}",
+  "Chat appearance…": "Apariencia del chat…",
+  "Chat appearance": "Apariencia del chat",
+  "Style": "Estilo",
+  "Theirs": "El suyo",
+  "My own": "El mío"
 }

@@ -532,6 +532,7 @@ PAL_JS = ("window.__pal = (() => { "
           "const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; }; "
           "return { px, css, same, cr, ratio, tok, hue }; })()")
 OPEN_PAVEL = "anotherim.store.openChat('pavel@another.im')"
+OPEN_NADIA = "anotherim.store.openChat('nadia@example.org')"
 # The quote-jump screens' rows (`quote jump ...`), put into Pavel's chat
 # through the mock's `mock.message`: his question, three pictures of ours in
 # a row (own_id q-a, q-b, q-c), his reply quoting the second, and our reply
@@ -1941,6 +1942,9 @@ SCREENS = [
         "anotherim.store.api.chatStyle = true",
         "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sheet is up', f"!!{WPS}?.querySelector('aim-sheet[data-sheet=\"chat-wallpaper\"]')"),
+        # Lane AP-JC (the user, 2026-11-28): the look first; Pavel publishes none, so no Theirs, and Default it is.
+        ('the look on top: Default (picked) and My own, no Theirs; no pickers under Default', f"[...{WPS}.querySelectorAll('[data-group=\"chat-look\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'default*,own' && !{WPS}.querySelector('.accents')"),
+        f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
         ('Pattern, Plain and Picture, Pattern picked', f"[...{WPS}.querySelectorAll('[data-group=\"chat-wallpaper\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'pattern*,plain,image'"),
         ('Auto, the theme\'s own and the seven presets, the theme\'s own picked', f"(() => {{ const s = [...{WPS}.querySelectorAll('.accents [role=radio]')]; return s.length === 9 && s[1].dataset.accent === 'theme' && s[1].getAttribute('aria-checked') === 'true'; }})()"),
         ('a preview of three bubbles on the pattern', f"{WPS}.querySelectorAll('.preview .bubble').length === 3 && {WPS}.querySelector('.preview .paper').dataset.kind === 'pattern'"),
@@ -1967,6 +1971,7 @@ SCREENS = [
         f"window.__acc = getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--accent').trim()",
         "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
+        f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
         f"{WPS}.querySelector('.accents [data-accent=\"pink\"]').click()",
         f"{WPS}.querySelector('[data-group=\"chat-wallpaper\"] [data-value=\"plain\"]').click()",
         f"{WPS}.querySelector('button.apply').click()",
@@ -1975,6 +1980,59 @@ SCREENS = [
         ('our own bubble in it', f"(() => {{ const own = {ROWS}.find((r) => r.classList.contains('row--own') || r.shadowRoot.querySelector('.row--own')); const b = own && own.shadowRoot.querySelector('.bubble'); return !!b && getComputedStyle(b).backgroundColor.replace(/\\s/g, '') === ((h) => `rgb(${{parseInt(h.slice(1, 3), 16)}},${{parseInt(h.slice(3, 5), 16)}},${{parseInt(h.slice(5, 7), 16)}})`)(getComputedStyle({SHELL}.querySelector('aim-chat-view')).getPropertyValue('--chat-bubble-out').trim()); }})()"),
         ('the window keeps the app\'s accent', "document.documentElement.style.getPropertyValue('--chat-accent') === ''"),
     ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' day', 1100), ('night', ' phone', 380), ('day', ' phone day', 380))],
+    # A chat's look (lane AP-JC, the user, 2026-11-28): Theirs (a contact's
+    # published appearance, the default where there is one), Default (the
+    # account's background and accent) or My own; a room has no Theirs.
+    # Nadia publishes pink over a garden (protocol/mock/profile-style.ts).
+    *[(f'chat look theirs{suffix}', width, 720, [
+        OPEN_NADIA,
+        "",
+        ('Nadia\'s garden is behind her chat by default', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'theirs' && p.dataset.kind === 'image' && /data:image\\/svg/.test(getComputedStyle(p).backgroundImage); }})()"),
+        ('in her accent, on the chat column only', f"(() => {{ const v = {SHELL}.querySelector('aim-chat-view'); return v.hasAttribute('own-accent') && v.style.getPropertyValue('--chat-accent') !== '' && document.documentElement.style.getPropertyValue('--chat-accent') === ''; }})()"),
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
+        ('the sheet: Theirs first and picked, then Default and My own', f"[...{WPS}.querySelectorAll('[data-group=\"chat-look\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'theirs*,default,own'"),
+        ('the preview shows her look, no pickers', f"{WPS}.querySelector('.preview').dataset.look === 'theirs' && {WPS}.querySelector('.preview .paper').dataset.kind === 'image' && !{WPS}.querySelector('.accents')"),
+        ('nothing sideways', f"document.documentElement.scrollWidth <= window.innerWidth && {WPS}.querySelector('aim-sheet').getBoundingClientRect().right <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
+    *[(f'chat look default{suffix}', width, 720, [
+        OPEN_NADIA,
+        "",
+        ('hers first', f"{CHAT}.querySelector('.wallpaper')?.dataset.source === 'theirs'"),
+        # The account's background and accent: plain, amber (once the account is up).
+        "anotherim.backend.request('chats', 'set_style', { acc: 'ann@another.im', wallpaper: 'plain', color: '#f6d58e' }).then(() => anotherim.store.feature('chat-style', () => null).refresh('ann@another.im'))",
+        ('the account\'s background is in', "anotherim.store.feature('chat-style', () => null).own('ann@another.im', null)?.wallpaper === 'plain'"),
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
+        f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"default\"]').click()",
+        ('Default previews the account\'s plain background', f"{WPS}.querySelector('.preview').dataset.look === 'default' && {WPS}.querySelector('.preview .paper').dataset.kind === 'plain' && {WPS}.querySelector('.preview').style.getPropertyValue('--chat-accent') !== ''"),
+        f"{WPS}.querySelector('button.apply').click()",
+        ('Apply closes the sheet', f"!{OVERLAYS}.querySelector('aim-wallpaper-sheet')"),
+        ('the chat draws the account\'s background, in the account\'s accent', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); const v = {SHELL}.querySelector('aim-chat-view'); return p?.dataset.source === 'account' && p.dataset.kind === 'plain' && v.hasAttribute('own-accent'); }})()"),
+        ('the chat keeps only the look, synced: Default', "JSON.stringify(anotherim.store.feature('chat-style', () => null).own('ann@another.im', 'nadia@example.org')) === '{\"look\":\"default\"}'"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
+    *[(f'chat look own{suffix}', width, 720, [
+        OPEN_NADIA,
+        "",
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
+        f"{WPS}.querySelector('[data-group=\"chat-look\"] [data-value=\"own\"]').click()",
+        ('My own shows the wallpaper, the accents and Dim', f"!!{WPS}.querySelector('[data-group=\"chat-wallpaper\"]') && {WPS}.querySelectorAll('.accents [role=radio]').length === 9 && !!{WPS}.querySelector('input.dim')"),
+        f"{WPS}.querySelector('.accents [data-accent=\"purple\"]').click()",
+        f"{WPS}.querySelector('[data-group=\"chat-wallpaper\"] [data-value=\"plain\"]').click()",
+        ('the preview takes them', f"{WPS}.querySelector('.preview').dataset.look === 'own' && {WPS}.querySelector('.preview .paper').dataset.kind === 'plain' && {WPS}.querySelector('.preview').style.getPropertyValue('--chat-accent') !== ''"),
+        f"{WPS}.querySelector('button.apply').click()",
+        ('Apply closes the sheet', f"!{OVERLAYS}.querySelector('aim-wallpaper-sheet')"),
+        ('the chat draws its own plain wallpaper, in its own accent', f"(() => {{ const p = {CHAT}.querySelector('.wallpaper'); return p?.dataset.source === 'chat' && p.dataset.kind === 'plain' && {SHELL}.querySelector('aim-chat-view').hasAttribute('own-accent'); }})()"),
+        ('set_style carried look own with them', "(() => { const o = anotherim.store.feature('chat-style', () => null).own('ann@another.im', 'nadia@example.org'); return o?.look === 'own' && o.wallpaper === 'plain' && o.accent === '#c5aef5'; })()"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
+    *[(f'chat look room{suffix}', width, 720, [
+        OPEN_ROOM,
+        "",
+        "anotherim.store.ui.open('chat-wallpaper', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', groupchat: true, kind: 'muc' })",
+        ('the sheet is up', f"!!{WPS}?.querySelector('button.apply')"),
+        ('a room: Default (picked) and My own, no Theirs', f"[...{WPS}.querySelectorAll('[data-group=\"chat-look\"] [data-value]')].map((b) => b.dataset.value + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join() === 'default*,own'"),
+        ('nothing sideways', f"document.documentElement.scrollWidth <= window.innerWidth && {WPS}.querySelector('aim-sheet').getBoundingClientRect().right <= window.innerWidth"),
+    ], '', None, theme) for theme, suffix, width in (('night', '', 1100), ('day', ' phone day', 380))],
     ('chat markup', 1100, 720, [
         OPEN_PAVEL,
         ('the styled message draws its spans', f"!!{MARKUP_ROW}"),
@@ -12724,10 +12782,10 @@ def look_screens(theme, sfx):
     for w, ph in ((1100, ''), (380, ' phone')):
         out += [
             (f'profile style contact{ph}{sfx}', w, 760, [
-                "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+                "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'nadia@example.org' })",
                 "",
                 "",
-                ('Pavel\'s page over his wallpaper, in his accent', f"(() => {{ const p = {CI}.querySelector('.page.styled'); const st = (p && p.getAttribute('style')) || ''; return st.includes('--page-wall') && st.includes('--accent:'); }})()"),
+                ('Nadia\'s page over her wallpaper, in her accent', f"(() => {{ const p = {CI}.querySelector('.page.styled'); const st = (p && p.getAttribute('style')) || ''; return st.includes('--page-wall') && st.includes('--accent:'); }})()"),
             ], '', None, theme),
             (f'profile style edit{ph}{sfx}', w, 760, [
                 "anotherim.store.ui.open('profile-edit', { acc: 'ann@another.im' })",
