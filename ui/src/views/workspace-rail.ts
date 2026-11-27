@@ -9,6 +9,7 @@ import { LONG_PRESS_MS } from './composer.js';
 import { holdUntilLift } from './hold-until-lift.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { badge } from './badge.js';
 import { shortcut } from './shortcuts.js';
 import './avatar.js';
 
@@ -343,7 +344,7 @@ export class AimWorkspaceRail extends LitElement {
 
     #tile(w: Workspace, front: boolean, i: number) {
         const u = workspaces(this.store).unread(w);
-        const badge = u.count + u.muted;
+        const n = u.count + u.muted;
         const pic = !w.symbol;
         const acc = this.store.state.accounts.find((a) => a.toLowerCase() === w.account) ?? w.account;
         const p = this.#press;
@@ -367,10 +368,8 @@ export class AimWorkspaceRail extends LitElement {
                         ? html`<aim-avatar room .acc=${w.room.acc} .jid=${w.room.jid} .name=${w.name}></aim-avatar>`
                         : html`<aim-avatar .acc=${acc} .jid=${acc} .name=${w.name}></aim-avatar>`
                     : html`${w.symbol}\uFE0E`}
-                ${badge
-                    ? html`<span class="badge ${u.mentions ? 'at' : u.count ? '' : 'dim'}" aria-label=${t('{n} unread', { n: badge })}
-                          >${u.mentions ? '@' : badge > 99 ? '99+' : badge}</span
-                      >`
+                ${n
+                    ? badge(n, { cls: u.mentions ? 'at' : u.count ? '' : 'dim', label: t('{n} unread', { n }), ...(u.mentions ? { text: '@' } : {}) })
                     : nothing}
             </span>
             <span class="label">${w.name}</span>

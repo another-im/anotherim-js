@@ -19,6 +19,7 @@ import { channelGlyph } from './mls-channel.js';
 import { hatPills, hatStyles } from './hats.js';
 import { nickStyle, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { sharedStyles } from './shared-styles.js';
+import { badge, badgeStyles } from './badge.js';
 import { emptyStyles, listEmpty, occupantRow, occupantStyles, pickRow } from './list-row.js';
 import { registerDialog } from './sheets/registry.js';
 import { icon, type IconName } from './icon.js';
@@ -66,6 +67,7 @@ export class AimMuxLobby extends LitElement {
         hatStyles,
         occupantStyles,
         emptyStyles,
+        badgeStyles,
         css`
             :host {
                 display: contents;
@@ -253,21 +255,7 @@ export class AimMuxLobby extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* The chat list's count (chat-row-styles.ts .badge): the accent's fill, a mention's in the negative. */
             .badge {
-                flex: none;
-                display: grid;
-                place-items: center;
-                min-width: 18px;
-                height: 18px;
-                padding: 0 5px;
-                box-sizing: border-box;
-                border-radius: 999px;
-                background: var(--accent-fill);
-                color: var(--text-on-accent);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                line-height: 1;
                 font-variant-numeric: tabular-nums;
             }
 
@@ -556,8 +544,8 @@ export class AimMuxLobby extends LitElement {
             lead: html`<span class="glyph">${text || lacks.length ? channelGlyph(this.store, this.acc, requiresMls(c), 16, c.jid) : icon('forum', 16)}</span>`,
             title: name,
             sub: line || undefined,
-            trailing: html`${mentions ? html`<span class="badge mention" title=${t('Mentions')}>@</span>` : nothing}${unread
-                ? html`<span class="badge" aria-label=${t('{n} unread', { n: unread })}>${unread > 99 ? '99+' : unread}</span>`
+            trailing: html`${mentions ? badge(mentions, { cls: 'mention', title: t('Mentions'), text: '@' }) : nothing}${unread
+                ? badge(unread, { label: t('{n} unread', { n: unread }) })
                 : nothing}`,
             disabled: !text,
             current,

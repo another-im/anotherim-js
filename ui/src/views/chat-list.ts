@@ -37,6 +37,7 @@ import { cornerMark } from './corner-mark.js';
 import { RowWindow } from './row-window.js';
 import { sharedStyles } from './shared-styles.js';
 import { emptyStyles, listEmpty } from './list-row.js';
+import { badge, countText } from './badge.js';
 import './avatar.js';
 import './window-controls.js';
 import './room-invites-card.js';
@@ -1937,7 +1938,7 @@ export class AimChatList extends LitElement {
         const one = !!sole && sole === acc;
         const others = store ? this.#othersUnread(store) : 0;
         const badge = others
-            ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}>${others > 99 ? '99+' : others}</span>`
+            ? html`<span class="others" title=${tn('{n} unread in your other accounts', '{n} unread in your other accounts', others)}>${countText(others)}</span>`
             : nothing;
         let name: string;
         let line = '';
@@ -2546,7 +2547,7 @@ export class AimChatList extends LitElement {
                         ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 14)}</span>` : nothing}
                         ${notifyMark(c)}
                         ${c.unread
-                            ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}">${c.unread > 99 ? '99+' : c.unread}</span>`
+                            ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` })
                             : nothing}
                     </span>
                 </span>
@@ -2836,9 +2837,7 @@ export class AimChatList extends LitElement {
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
                             ${notifyMark(c)}
                             ${c.unread
-                                ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}"
-                                      >${c.unread > 99 ? '99+' : c.unread}</span
-                                  >`
+                                ? badge(c.unread, { cls: `${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}` })
                                 : nothing}
                         </span>
                     </span>

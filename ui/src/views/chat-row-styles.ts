@@ -1,5 +1,6 @@
 import { css } from 'lit';
 import { cornerMark } from './corner-mark.js';
+import { badgeStyles } from './badge.js';
 
 /**
  * One row of the conversation pane, as the chat list draws a chat and the
@@ -283,31 +284,5 @@ export const chatRowStyles = css`
         line-height: 14px;
     }
 
-    /* The count: a disc as the avatar is, 18 px (the user, 2026-09-28: the
-       20 px box was "oversized ... it may be round as avatar"); two digits
-       widen it into a pill. */
-    .badge {
-        min-width: 18px;
-        height: 18px;
-        padding: 0 5px;
-        border-radius: 999px;
-        background: var(--accent-fill);
-        color: var(--text-on-accent);
-        font-size: var(--font-size-tiny);
-        font-weight: 700;
-        line-height: 1;
-        display: grid;
-        place-items: center;
-    }
-
-    .badge--mention {
-        background: var(--negative);
-        color: var(--text-on-negative);
-    }
-
-    /* A muted row (NOTIFY.md §2): the count is quiet too. */
-    .badge--muted {
-        background: var(--text-dim);
-        opacity: 0.7;
-    }
+    ${badgeStyles}
 `;
