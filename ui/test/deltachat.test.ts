@@ -301,6 +301,29 @@ describe('the join sheet', () => {
         await el.updateComplete;
         expect(root.querySelector('.error')!.textContent).toBe('not a Delta Chat invite: an invite needs i');
     });
+
+    it('opens no camera for a refusal that comes after the sheet closed', async () => {
+        (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {
+            detect = async () => [];
+        };
+        const getUserMedia = vi.fn(async () => Object.assign(new MediaStream(), { getTracks: () => [{ stop() {} }] }));
+        Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+        try {
+            const { transport, el } = await sheet();
+            await flush();
+            expect(getUserMedia).toHaveBeenCalledTimes(1);
+            const tried = el.use(INVITE);
+            await flush();
+            el.remove();
+            transport.fail('chatmail', 'join', 'expired');
+            expect(await tried).toBe(false);
+            await flush();
+            expect(getUserMedia).toHaveBeenCalledTimes(1);
+        } finally {
+            delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector;
+            delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+        }
+    });
 });
 
 describe('the key sheet', () => {

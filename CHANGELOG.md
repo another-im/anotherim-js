@@ -108,6 +108,12 @@ new words: the end-to-end tests find controls by their English labels.
   one-to-one call does: its name, the time, Mute and Leave; a tap
   brings the call back.
 
+- Join room: switching the account clears a nickname you did not type,
+  so the new account gets its own default and never the first
+  account's name.
+- Delta Chat invite and Link this device again: a refused code no
+  longer turns the camera back on once the sheet is closed.
+
 ## 0.9.0-beta12 — 2026-11-27
 
 Built on libtacky 1.3.0-rc6.

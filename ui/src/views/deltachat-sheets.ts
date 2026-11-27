@@ -245,7 +245,8 @@ export class AimDeltachatJoin extends LitElement {
     }
 
     async #startCamera() {
-        if (!this.canScan) return;
+        // A sheet closed meanwhile (a refusal after Esc) opens no camera nobody can stop.
+        if (!this.canScan || !this.isConnected) return;
         const got = await this.#scanner.start();
         if (got !== 'stopped') this.cameraState = got;
     }
